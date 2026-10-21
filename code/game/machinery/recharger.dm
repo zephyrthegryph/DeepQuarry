@@ -81,9 +81,9 @@ GLOBAL_LIST_INIT(recharger_battery_exempt, list(
 	var/charge_phase = RECHARGER_IDLE
 	circuit = /obj/item/circuitboard/recharger
 
-TRACKED(/obj/machinery/recharger, charge_phase)
 
 CAPABILITIES(/obj/machinery/recharger)
+	setup(PROC_REF(settle_power))
 	configure(uses_power(idle = 4, active = 40000))
 	default_parts()
 	machine_basics(repair = NONE)
@@ -124,10 +124,6 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 	configure(uses_power(active = 60000))
 	without(CAP_ANCHOR)
 
-/obj/machinery/recharger/Initialize(mapload)
-	. = ..()
-	settle_power()
-
 /obj/machinery/recharger/RefreshParts()
 	var/E = get_part_rating(/obj/item/stock_parts/capacitor)
 	efficiency = power_of(src).active * (1+ (E - 1)*0.5)
@@ -139,7 +135,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 	var/obj/item/held = A.held
 	if(!held)
 		return MSG(req_failed)
-	for(var/type in (small ? GLOB.allowed_wallcharger_devices : GLOB.allowed_recharger_devices)) // ALLOW(reads): the lists are constants and an item's type is fixed for its life
+	for(var/type in (small ? GLOB.allowed_wallcharger_devices : GLOB.allowed_recharger_devices))
 		if(istype(held, type))
 			return null
 	return MSG(req_failed)

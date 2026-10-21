@@ -26,9 +26,9 @@
 		animation.name = "water"
 		animation.set_density(FALSE)
 		animation.set_anchored(TRUE)
-		animation.icon = 'icons/mob/mob.dmi'
-		animation.plane = MOB_PLANE
-		animation.layer = ABOVE_MOB_LAYER
+		animation.set_icon('icons/mob/mob.dmi')
+		animation.set_plane(MOB_PLANE)
+		animation.set_layer(ABOVE_MOB_LAYER)
 		rel_set(animation, nameof(animation.master), holder)
 		target.extinguish_mob()
 		if(target?.buckled_to())
@@ -48,7 +48,7 @@
 	var/mobloc = holder.last_valid_turf()
 	animation.forceMove(mobloc)
 	jaunt_steam(mobloc)
-	target.canmove = 0
+	target.set_canmove(0)
 	holder.reappearing = 1
 	after(src, 2 SECONDS, PROC_REF(jaunt_reform), with = list(target, holder, animation), keeps_dead = TRUE)
 
@@ -68,13 +68,13 @@
 				if(T)
 					if(target.forceMove(T))
 						break
-		target.canmove = 1
+		target.set_canmove(1)
 		target.reset_perspective() // Fixes a blackscreen
 	spent(animation)
 	spent(holder)
 
 /datum/spell/targeted/ethereal_jaunt/proc/jaunt_disappear(atom/movable/overlay/animation, mob/living/target)
-	animation.icon_state = "liquify"
+	animation.set_icon_state("liquify")
 	flick("liquify",animation)
 
 /datum/spell/targeted/ethereal_jaunt/proc/jaunt_reappear(atom/movable/overlay/animation, mob/living/target)
@@ -104,6 +104,7 @@
 CAPABILITIES(/obj/effect/dummy/spell_jaunt)
 	owns_many(nameof(contents), on_destroy = ON_DESTROY_SPILL)
 	extend(/datum/act/hit/projectile, instead())
+	ref_one(nameof(last_valid_turf))
 
 /obj/effect/dummy/spell_jaunt/relaymove(mob/user, direction)
 	if (!src.canmove || reappearing) return

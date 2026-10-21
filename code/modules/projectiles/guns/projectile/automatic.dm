@@ -180,6 +180,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/wt550)
 	var/obj/item/gun/launcher/grenade/underslung/launcher
 
 CAPABILITIES(/obj/item/gun/projectile/automatic/z8)
+	setup(TYPE_PROC_REF(/atom/movable, update_transform))
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_combat(force = 10))
 	owns_one(nameof(launcher), /obj/item/gun/launcher/grenade/underslung, starts = /obj/item/gun/launcher/grenade/underslung)
@@ -256,7 +257,6 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/l6_saw)
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_combat(force = 10))
 
-TRACKED(/obj/item/gun/projectile/automatic/l6_saw, cover_open)
 
 /obj/item/gun/projectile/automatic/l6_saw/special_check(mob/user)
 	if(cover_open)
@@ -805,7 +805,6 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/mg42)
 	configure(item_worn(slots = 0))
 	configure(item_combat(force = 10))
 
-TRACKED(/obj/item/gun/projectile/automatic/mg42, cover_open)
 
 /obj/item/gun/projectile/automatic/mg42/special_check(mob/user)
 	if(cover_open)

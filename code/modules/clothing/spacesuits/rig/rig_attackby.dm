@@ -28,12 +28,12 @@
 	// Lock or unlock the access panel.
 	if(W.GetID())
 		if(subverted)
-			locked = 0
+			set_locked(0)
 			to_chat(user, span_danger("It looks like the locking system has been shorted out."))
 			return OP_PASS
 
 		if(!LAZYLEN(req_access) && !LAZYLEN(req_one_access))
-			locked = 0
+			set_locked(0)
 			to_chat(user, span_danger("\The [src] doesn't seem to have a locking mechanism."))
 			return OP_PASS
 
@@ -41,7 +41,7 @@
 			to_chat(user, span_danger("Access denied."))
 			return OP_PASS
 
-		locked = !locked
+		set_locked(!locked)
 		to_chat(user, "You [locked ? "lock" : "unlock"] \the [src] access panel.")
 		return OP_PASS
 
@@ -106,7 +106,7 @@
 	if(!open && locked)
 		to_chat(user, "The access panel is locked shut.")
 		return OP_OK
-	open = !open
+	set_open(!open)
 	to_chat(user, "You [open ? "open" : "close"] the access panel.")
 	return OP_OK
 
@@ -198,10 +198,10 @@
 /obj/item/rig/proc/on_emag(datum/act/op/A)
 	var/mob/user = A.actor
 	if(!subverted)
-		req_access = null
-		req_one_access = null
-		locked = 0
-		subverted = 1
+		set_req_access(null)
+		set_req_one_access(null)
+		set_locked(0)
+		set_subverted(1)
 		to_chat(user, span_danger("You short out the access protocol for the suit."))
 		return OP_OK
 	return OP_DECLINE

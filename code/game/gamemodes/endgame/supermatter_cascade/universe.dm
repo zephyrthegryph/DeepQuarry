@@ -15,9 +15,9 @@ GLOBAL_VAR_INIT(universe_has_ended, 0)
 /datum/universal_state/supermatter_cascade/OnTurfChange(turf/T)
 	var/turf/space/S = T
 	if(istype(S))
-		S.color = "#0066FF"
+		S.set_color("#0066FF")
 	else
-		S.color = initial(S.color)
+		S.set_color(initial(S.color))
 
 /datum/universal_state/supermatter_cascade/DecayTurf(turf/T)
 	if(istype(T,/turf/simulated/wall))
@@ -53,7 +53,7 @@ GLOBAL_VAR_INIT(universe_has_ended, 0)
 	OverlayAndAmbientSet()
 
 	// Disable Nar-Sie.
-	GLOB.cult.allow_narsie = 0
+	antag_cult().allow_narsie = 0
 
 	PlayerSet()
 
@@ -105,8 +105,8 @@ GLOBAL_VAR_INIT(universe_has_ended, 0)
 
 	for(var/obj/machinery/computer/shuttle_control/C in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		if(istype(C, /obj/machinery/computer/shuttle_control/research) || istype(C, /obj/machinery/computer/shuttle_control/mining))
-			C.req_access = list()
-			C.req_one_access = list()
+			C.set_req_access(list())
+			C.set_req_one_access(list())
 	after(src, 5 MINUTES, PROC_REF(universe_collapses))
 
 /datum/universal_state/supermatter_cascade/proc/universe_collapses()

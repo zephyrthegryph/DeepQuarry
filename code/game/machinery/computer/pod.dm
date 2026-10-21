@@ -15,17 +15,7 @@
 /obj/machinery/computer/pod/var/list/obj/machinery/mass_driver/pod_drivers
 
 /obj/machinery/computer/pod/var/timing = FALSE
-TRACKED_BRIDGED(/obj/machinery/computer/pod, timing, CHANGE_MACHINE_SETTINGS)
-/datum/scheduler_field_definition/obj/machinery/computer/pod/timing
-	of = /obj/machinery/computer/pod
-	field = "timing"
-	channel = CHANGE_MACHINE_SETTINGS
 // Keyed by id: linked when either end materializes (replaces the LateInitialize and per-use scans).
-/obj/machinery/computer/pod/relations()
-	. = ..()
-	. += rel_one(nameof(connected), keyed = nameof(id), keyed_target = /obj/machinery/mass_driver)
-	. += rel_many(nameof(pod_doors), keyed = nameof(id), keyed_target = /obj/machinery/door/blast)
-	. += rel_many(nameof(pod_drivers), keyed = nameof(id), keyed_target = /obj/machinery/mass_driver)
 
 /obj/machinery/computer/pod/proc/alarm()
 	if(!operable())
@@ -61,6 +51,9 @@ TRACKED_BRIDGED(/obj/machinery/computer/pod, timing, CHANGE_MACHINE_SETTINGS)
 MSG_DEF_SELF(pod/access_denied, "access denied")
 
 CAPABILITIES(/obj/machinery/computer/pod)
+	ref_one(nameof(connected), /obj/machinery/mass_driver, by = nameof(id))
+	ref_many(nameof(pod_doors), /obj/machinery/door/blast, by = nameof(id))
+	ref_many(nameof(pod_drivers), /obj/machinery/mass_driver, by = nameof(id))
 	configure(light_glow(color = "#00b000"))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(timing), gate = PROC_REF(operable), wakes_on = list(nameof(timing), STAT_OPERABLE))
 	interface("PodComputer")
@@ -113,15 +106,15 @@ CAPABILITIES(/obj/machinery/computer/pod)
 	return TRUE
 
 /obj/machinery/computer/pod/proc/ui_act_adjust_time(datum/act/op/A, value)
-	time = CLAMP(round(value), 0, 120)
+	set_time(CLAMP(round(value), 0, 120))
 	return TRUE
 
 /obj/machinery/computer/pod/proc/work_step(datum/act/timer/A)
 	if(time > 0)
-		time = round(time) - 1
+		set_time(round(time) - 1)
 	else
 		alarm()
-		time = 0
+		set_time(0)
 		set_timing(FALSE)
 
 /obj/machinery/computer/pod/old

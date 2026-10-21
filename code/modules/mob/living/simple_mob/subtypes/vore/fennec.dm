@@ -16,7 +16,7 @@
 	<br>\
 	Virgo fennecs have been observed to be passive and do not actively hunt large prey as their bodies have \
 	grown accustomed to less available food sources. However, travellers are still cautioned on approaching \
-	them as Virgo Fennec have been known to swallow prey whole depending on the prey's size." //CHOMPedit
+	them as Virgo Fennec have been known to swallow prey whole depending on the prey's size."
 	value = CATALOGUER_REWARD_TRIVIAL
 
 /mob/living/simple_mob/vore/fennec
@@ -70,11 +70,11 @@ CAPABILITIES(/mob/living/simple_mob/vore/fennec)
 	var/obj/belly/B = vore_selected_of(src)
 	B.name = "stomach"
 	B.desc = "Warm, slick, and wet. You're somewhere hot, tight, and very cramped, unless you happen to somehow be smaller than the fennec you're in! It's hard to see, as rippling pink walls clench and smother over your form. If you don't want to be here, a newspaper from a friend ought to get you out. ...right?"
-	B.vore_sound = "Tauric Swallow"
-	B.release_sound = "Pred Escape"
-	B.fancy_vore = TRUE
-	B.belly_fullscreen_color = "#c47cb4"
-	B.belly_fullscreen = "VBOanim_belly1"
+	B.set_vore_sound("Tauric Swallow")
+	B.set_release_sound("Pred Escape")
+	B.set_fancy_vore(TRUE)
+	B.set_belly_fullscreen_color("#c47cb4")
+	B.set_belly_fullscreen("VBOanim_belly1")
 
 /datum/say_list/fennec
 	speak = list("SKREEEE!","Chrp?","Ararrrararr.")
@@ -151,7 +151,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/fennec/huge)
 	*/
 
 /mob/living/simple_mob/vore/fennec/huge/on_death(gibbed)
-	vore_prefs.devourable = TRUE
+	vore_prefs.set_devourable(TRUE)
 	return ..()
 
 /mob/living/simple_mob/vore/fennec/huge/apply_attack(atom/A, damage_to_do, stance = I_HURT)

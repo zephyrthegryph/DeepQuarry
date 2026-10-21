@@ -73,9 +73,9 @@
 	if(!ready && client?.login_hold_refuses()) // the login gate is still checking them
 		return TRUE
 	if(!SSticker || ticker_current_state() <= GAME_STATE_PREGAME)
-		ready = !ready
+		set_ready(!ready)
 	else
-		ready = 0
+		set_ready(0)
 	return TRUE
 
 /mob/new_player/proc/ui_act_manifest(datum/act/op/A)
@@ -140,7 +140,7 @@
 	if(!user.client.is_localhost() || !check_rights_for(user.client, R_SERVER))
 		return FALSE
 
-	SSticker.start_immediately = TRUE
+	SSticker.request_immediate_start(TRUE)
 	if(ticker_current_state() == GAME_STATE_STARTUP)
 		to_chat(user, span_admin("The server is still setting up, but the round will be started as soon as possible."))
 
@@ -151,8 +151,7 @@
 
 /// The observe question opens once the round is set up (the handler says why not otherwise).
 /mob/new_player/proc/round_observable(datum/act/op/A)
-	var/datum/system/ticker/service = SSticker
-	return service && service.current_state != GAME_STATE_STARTUP
+	return SSticker && ticker_current_state() != GAME_STATE_STARTUP
 
 /mob/new_player/proc/observe_apply()
 	if(!spawning)
@@ -165,7 +164,7 @@
 		var/mob/observer/dead/observer = new(mannequin)
 		observer.moveToNullspace() //Let's not stay in our doomed mannequin
 
-		spawning = 1
+		set_spawning(1)
 		if(client.media)
 			client.media.stop_music() // MAD JAMS cant last forever yo
 
@@ -187,7 +186,7 @@
 		if(!check_rights_for(client, R_HOLDER) && !CONFIG_GET(flag/antag_hud_allowed))           // For new ghosts we remove the verb from even showing up if it's not allowed.
 			grant(observer, granted_verb(/mob/observer/dead/verb/toggle_antagHUD, hidden = TRUE), verb_source(VERB_SOURCE_CONFIG)) // Poor guys, don't know what they are missing!
 
-		observer.key = key
+		bind_player(observer, key)
 
 		observer.set_respawn_timer(time_till_respawn()) // Will keep their existing time if any, or return 0 and pass 0 into set_respawn_timer which will use the defaults
 		observer.client.init_verbs()

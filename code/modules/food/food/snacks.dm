@@ -20,6 +20,10 @@
 	var/nutriment_amt = 0
 	var/list/nutriment_desc = list("food" = 1) // ALLOW(instance_list): d: add_reagent() stores it by reference as the nutriment data, and nutriment mix_data() edits that list; sharing it gains nothing (see memory_lists_audit.md)
 	var/tmp/datum/reagent/nutriment/coating/coating
+	/// The batter or breading over the food, as an image of its flattened icon (raw while it is uncooked, cooked after cook()).
+	var/image/coating_look
+	/// The icon_state of the filling layer a cooking machine made this from, drawn in `filling_color`; null for a food that has none.
+	var/filling_layer
 	var/icon/flat_icon = null //Used to cache a flat icon generated from dipping in batter. This is used again to make the cooked-batter-overlay
 	var/do_coating_prefix = 1 //If 0, we wont do "battered thing" or similar prefixes. Mainly for recipes that include batter but have a special name
 
@@ -146,6 +150,12 @@
 // is unwrapped and a sealed one opened by using it in hand. A loaf is sliced by an edged thing on a table or a tray, and anything small enough (and a knife
 // off a table) may be hidden in it; a fork or spoon scoops it up; held to an open container of batter it is coated; and an egg or a fruit with `opens_into`
 // is emptied into an open container. Whatever is stuffed inside it drops out when it is destroyed.
+/obj/item/reagent_containers/food/snacks/draw(datum/look/look)
+	..()
+	if(filling_layer)
+		look.overlay(look_overlay_image(icon, filling_layer, color = filling_color))
+	look.overlay(coating_look, when = !!coating_look)
+
 CAPABILITIES(/obj/item/reagent_containers/food/snacks)
 	configure(item_combat(force = 0))
 	configure(reagents(last = list(REAGENT_ID_NUTRIMENT = PROC_REF(nutriment_units)), data = list(REAGENT_ID_NUTRIMENT = nameof(nutriment_desc))))
@@ -165,6 +175,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks)
 	op("coat", at_target(), priority(OP_PRIORITY_PART), when(PROC_REF(target_has_coating)), label("Dip in it"), then(PROC_REF(dipped_in_coating)))
 	op("pour_out", at_target(), priority(OP_PRIORITY_PART + 1), when(PROC_REF(pours_into_target)), label("Empty it into"),
 		needs(req_reagent_room(because = MSG(reagent_container/full))), costs(RES_REAGENTS, PROC_REF(pour_amount)), consumes(), says(PROC_REF(pour_message)))
+	ref_one(nameof(coating))
 
 MSG_DEF(snack/crack, "You crack %I% into %T%.", "%U% cracks %I% into %T%.")
 MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% tears %I% open, pouring it into %T%.")
@@ -180,11 +191,11 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 
 /// It is wrapped, and its own use in hand is not something else (a type with special_handling has a use of its own).
 /obj/item/reagent_containers/food/snacks/proc/is_wrapped(datum/act/op/A)
-	return package && !special_handling // ALLOW(reads): the food's own state is read when the click asks; it asks again at the end
+	return package && !special_handling
 
 /// It is sealed in a can, and its own use in hand is not something else.
 /obj/item/reagent_containers/food/snacks/proc/is_sealed(datum/act/op/A)
-	return canned && !special_handling // ALLOW(reads): the food's own state is read when the click asks; it asks again at the end
+	return canned && !special_handling
 
 /obj/item/reagent_containers/food/snacks/proc/unwrapped(datum/act/op/A)
 	unpackage(A.actor)
@@ -202,7 +213,7 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 
 /// Where a loaf may be cut: it lies on a table, an operating table or a tray.
 /obj/item/reagent_containers/food/snacks/proc/on_cutting_surface()
-	return isturf(loc) && ((locate_within(loc, /obj/structure/table)) || (locate_within(loc, /obj/machinery/optable)) || (locate_within(loc, /obj/item/tray))) // ALLOW(reads): where the loaf lies is read when it is cut; the click asks again
+	return isturf(loc) && ((locate_within(loc, /obj/structure/table)) || (locate_within(loc, /obj/machinery/optable)) || (locate_within(loc, /obj/item/tray)))
 
 /// An edged thing is held to a loaf on a cutting surface.
 /obj/item/reagent_containers/food/snacks/proc/is_cut_by_held(datum/act/op/A)
@@ -302,7 +313,7 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 	return min(reagents_giveable(src), reagents_takeable(A.target))
 
 /obj/item/reagent_containers/food/snacks/proc/unpackage(mob/user)
-	package = FALSE
+	set_package(FALSE)
 	to_chat(user, span_notice("You unwrap [src]."))
 	balloon_alert(user, "unwrapped \the [src].")
 	playsound(user,opening_sound, 15, 1)
@@ -310,17 +321,17 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 		var/obj/item/T = new package_trash
 		user.put_in_hands(T)
 	if(package_open_state)
-		icon_state = package_open_state
+		set_icon_state(package_open_state)
 		if(package_opening_state)
 			flick(package_opening_state, src)
 
 /obj/item/reagent_containers/food/snacks/proc/uncan(mob/user)
-	canned = FALSE
+	set_canned(FALSE)
 	to_chat(user, span_notice("You unseal \the [src] with a crack of metal."))
 	balloon_alert(user, "unsealed \the [src]")
 	playsound(loc,opening_sound, rand(10,50), 1)
 	if(canned_open_state)
-		icon_state = canned_open_state
+		set_icon_state(canned_open_state)
 
 ////////////////////////////////////////////////////////////////////////////////
 /// FOOD END
@@ -330,7 +341,7 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 		return
 	act_message(user, src, MSG_SELF(span_info("You nibble away at %T%.")), MSG_OTHERS(span_infoplain(span_bold("%U%") + " nibbles away at %T%.")))
 	user.balloon_alert_visible("nibbles away at \the [src].","nibbled away at \the [src].")
-	bitecount++
+	set_bitecount(bitecount + 1)
 	if(reagents)
 		reagents.trans_to_mob(user, bitesize, CHEM_INGEST)
 	// On_Consume() deletes the food once it is empty: the emote fires for a finished meal.
@@ -772,13 +783,13 @@ MSG_DEF_SELF(snack/egg_refuses, "The egg refuses to take on this color!")
 /obj/item/reagent_containers/food/snacks/egg/proc/takes_colour(datum/act/op/A)
 	var/static/list/colours = list("blue", "green", "mime", "orange", "purple", "rainbow", "red", "yellow")
 	var/obj/item/pen/crayon/C = A.held
-	return ((C.colourName in colours)) ? null : /datum/msg/snack/egg_refuses // ALLOW(reads): the food's own state is read when the click asks; it asks again at the end
+	return ((C.colourName in colours)) ? null : /datum/msg/snack/egg_refuses
 
 /obj/item/reagent_containers/food/snacks/egg/proc/coloured(datum/act/op/A)
 	var/obj/item/pen/crayon/C = A.held
 	var/clr = C.colourName
 	to_chat(A.actor, span_blue("You color \the [src] [clr]"))
-	icon_state = "egg-[clr]"
+	set_icon_state("egg-[clr]")
 	return OP_OK
 
 /obj/item/reagent_containers/food/snacks/egg/blue
@@ -1010,10 +1021,6 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/mushroomslice)
 	bitesize = 6
 
 
-/obj/item/reagent_containers/food/snacks/xenomeat/spidermeat/Initialize(mapload)
-	. = ..()
-	reagents.remove_reagent(REAGENT_ID_PACID,6)
-
 /obj/item/reagent_containers/food/snacks/meatball
 	name = "meatball"
 	desc = "A great meal all round."
@@ -1059,7 +1066,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/donkpocket)
 	warm = 1
 	for(var/reagent in TYPE_TABLE_GET(src, donkpocket_heated_reagents))
 		reagents.add_reagent(reagent, TYPE_TABLE_GET(src, donkpocket_heated_reagents)[reagent])
-	bitesize = 6
+	set_bitesize(6)
 	name = "warm [name]"
 	cooltime()
 
@@ -1135,11 +1142,11 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/donkpocket/sinpocket)
 MSG_DEF_SELF(snack/heat_spent, "The heating chemicals have already been spent.")
 
 /obj/item/reagent_containers/food/snacks/donkpocket/sinpocket/proc/not_yet_heated(datum/act/op/A)
-	return (!has_been_heated) ? null : /datum/msg/snack/heat_spent // ALLOW(reads): the food's own state is read when the click asks; it asks again at the end
+	return (!has_been_heated) ? null : /datum/msg/snack/heat_spent
 
 /obj/item/reagent_containers/food/snacks/donkpocket/sinpocket/proc/crushed(datum/act/op/A)
 	var/mob/user = A.actor
-	has_been_heated = TRUE
+	set_has_been_heated(TRUE)
 	act_message(user, src, MSG_SELF("You crush %T% package and feel a comfortable heat build up. Now just to wait for it to be ready."), \
 		MSG_OTHERS(span_notice("%U% crushes %T% package.")))
 	after(src, 20 SECONDS, PROC_REF(self_heated), key = "self_heated", with = list(user))
@@ -1569,7 +1576,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/popcorn)
 /obj/item/reagent_containers/food/snacks/popcorn/On_Consume(mob/living/M)
 	if(prob(unpopped))	//lol ...what's the point?
 		to_chat(M, span_red("You bite down on an un-popped kernel!"))
-		unpopped = max(0, unpopped-1)
+		set_unpopped(max(0, unpopped-1))
 	. = ..()
 
 /obj/item/reagent_containers/food/snacks/fries
@@ -1790,7 +1797,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/monkeycube)
 	op("unwrap_cube", in_hand(), priority(OP_PRIORITY_PART), when(PROC_REF(cube_is_wrapped)), label("Unwrap it"), then(PROC_REF(cube_unwrapped)))
 
 /obj/item/reagent_containers/food/snacks/monkeycube/proc/cube_is_wrapped(datum/act/op/A)
-	return !!wrapped // ALLOW(reads): the food's own state is read when the click asks; it asks again at the end
+	return !!wrapped
 
 /obj/item/reagent_containers/food/snacks/monkeycube/proc/cube_unwrapped(datum/act/op/A)
 	Unwrap(A.actor)
@@ -1810,17 +1817,17 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/monkeycube)
 	if(possessed_voice && LAZYLEN(possessed_voice))
 		var/mob/living/voice/V = possessed_voice[1]
 		V.mind.transfer_to(H)
-		H.set_tf_mob_holder(V.tf_mob_holder)
+		rel_set(H, nameof(H.tf_mob_holder), V.tf_mob_holder)
 		spent(V)
 	replace_with(src, H)
 	return H
 
 /obj/item/reagent_containers/food/snacks/monkeycube/proc/Unwrap(mob/user as mob)
-	icon_state = "monkeycube"
+	set_icon_state("monkeycube")
 	desc = "Just add water!"
 	to_chat(user, "You unwrap the cube.")
-	wrapped = FALSE
-	flags |= OPENCONTAINER
+	set_wrapped(FALSE)
+	set_open_by_flag(TRUE)
 	return
 
 /obj/item/reagent_containers/food/snacks/monkeycube/On_Consume(mob/M)
@@ -2732,8 +2739,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/bearchili)
  *  whole item, transferring the reagents and deleting the whole item, which may
  *  have performance implications.
  */
-/obj/item/reagent_containers/food/snacks/slice/Initialize(mapload)
-	. = ..()
+/obj/item/reagent_containers/food/snacks/slice/proc/fill_from_whole_food()
 	if(filled)
 		var/obj/item/reagent_containers/food/snacks/whole = new whole_path()
 		if(whole && whole.slices_num)
@@ -3639,6 +3645,8 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/excitingsuppermattershard)
 	center_of_mass_y = 11
 	nutriment_desc = list("pizza crust" = 10, PLANT_TOMATO = 10, REAGENT_ID_CHEESE = 15)
 	nutriment_amt = 35
+	// 70 nutriment + 5 protein + 6 tomato juice: the default 80 overflowed by one and logged a WARNING whenever a random MRE meal rolled this pizza.
+	volume = 81
 	bitesize = 2
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/sliceable/pizza/margherita)
@@ -3830,9 +3838,6 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/sliceable/pizza/oldpizza)
 	var/pizza_type
 	var/list/boxes // If the boxes are stacked, they come here
 	var/boxtag = ""
-TRACKED(/obj/item/pizzabox, ismessy)
-TRACKED(/obj/item/pizzabox, open)
-TRACKED(/obj/item/pizzabox, boxtag)
 
 // A pizza box: using it opens and shuts it (a stack stays shut); an empty hand takes the pizza out of an open one, or the top box off a stack held in the
 // other hand; a box goes on a shut box up to five high, a pizza into an open one, and a pen writes on the tag of a shut one.
@@ -3848,6 +3853,7 @@ CAPABILITIES(/obj/item/pizzabox)
 		needs(req(PROC_REF(is_open))), then(PROC_REF(pizza_put_in)))
 	op("write_tag", item(/obj/item/pen), priority(OP_PRIORITY_PART), when(req(PROC_REF(is_shut))), label("Write on the tag"),
 		asks(/datum/prompt/text, fields = list("question" = "Enter what you want to add to the tag:", "title" = "Write", "max_len" = 30)), then(PROC_REF(tag_written)))
+	examine_line(PROC_REF(pizza_text))
 
 MSG_DEF_SELF(pizzabox/stacked, "It is under a stack of boxes.")
 MSG_DEF_SELF(pizzabox/close_first, "Close the box first!")
@@ -3864,7 +3870,7 @@ MSG_DEF_SELF(pizzabox/lid_shut, "You try to push it through the lid but it doesn
 
 	// Set appropriate description
 	if(open && pizza)
-		look.identity(desc = "A box suited for pizzas. It appears to have a [pizza.name] inside.")
+		look.identity(desc = "A box suited for pizzas. It appears to have a pizza inside.")
 	else if(stacked > 0)
 		var/stack_desc = "A pile of boxes suited for pizzas. There appears to be [stacked + 1] boxes in the pile."
 		var/toptag = topbox.boxtag
@@ -3888,6 +3894,12 @@ MSG_DEF_SELF(pizzabox/lid_shut, "You try to push it through the lid but it doesn
 	if(tagged)
 		look.overlay(look_overlay_image('icons/obj/food.dmi', "pizzabox_tag", pixel_y = stacked * 3))
 	look.state("pizzabox[stacked + 1]")
+
+/// Which pizza an open box holds, asked when it is examined (a name is not a tracked read, so it is not part of the look).
+/obj/item/pizzabox/proc/pizza_text(datum/act/A)
+	if(!open || !pizza)
+		return null
+	return "The pizza inside is a [read_once(pizza.name)]."
 
 /// A stack stays shut.
 /obj/item/pizzabox/proc/not_stacked(datum/act/op/A)
@@ -4703,14 +4715,13 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/bageltwo)
 	if (!flat_icon)
 		flat_icon = getFlatIcon(src)
 	var/icon/I = flat_icon
-	color = "#FFFFFF" //Some fruits use the color var. Reset this so it doesnt tint the batter
+	set_color("#FFFFFF") //Some fruits use the color var. Reset this so it doesnt tint the batter
 	I.Blend(new /icon('icons/obj/food_custom.dmi', rgb(255,255,255)),ICON_ADD)
 	I.Blend(new /icon('icons/obj/food_custom.dmi', coating().icon_raw),ICON_MULTIPLY)
 	var/image/J = image(I)
 	J.alpha = 200
 	J.blend_mode = BLEND_OVERLAY
-	J.tag = "coating"
-	add_overlay(J)
+	set_coating_look(J)
 
 	if (user)
 		act_message(user, src, MSG_SELF(span_notice("You dip %T% into \the [coating().name]")), \
@@ -4721,27 +4732,15 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/bageltwo)
 //Called by cooking machines. This is mainly intended to set properties on the food that differ between raw/cooked
 /obj/item/reagent_containers/food/snacks/proc/cook()
 	if (coating())
-		var/list/temp = overlays.Copy()
-		for (var/i in temp)
-			if (istype(i, /image))
-				var/image/I = i
-				if (I.tag == "coating")
-					temp.Remove(I)
-					break
-
-		overlays = temp
-		//Carefully removing the old raw-batter overlay
-
 		if (!flat_icon)
 			flat_icon = getFlatIcon(src)
 		var/icon/I = flat_icon
-		color = "#FFFFFF" //Some fruits use the color var
+		set_color("#FFFFFF") //Some fruits use the color var
 		I.Blend(new /icon('icons/obj/food_custom.dmi', rgb(255,255,255)),ICON_ADD)
 		I.Blend(new /icon('icons/obj/food_custom.dmi', coating().icon_cooked),ICON_MULTIPLY)
 		var/image/J = image(I)
 		J.alpha = 200
-		J.tag = "coating"
-		add_overlay(J)
+		set_coating_look(J) //replaces the raw-batter look
 
 		if (do_coating_prefix == 1)
 			name = "[coating().coated_adj] [name]"
@@ -4750,7 +4749,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/bageltwo)
 		if (istype(R, /datum/reagent/nutriment/coating))
 			var/datum/reagent/nutriment/coating/C = R
 			C.data["cooked"] = 1
-			C.name = C.cooked_name
+			C.set_name(C.cooked_name)
 
 /obj/item/reagent_containers/food/snacks/proc/on_consume(mob/eater, mob/feeder = null)
 	if(!reagents.total_volume)
@@ -4843,11 +4842,11 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/chickenkatsu)
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 6, REAGENT_ID_BEERBATTER = 2, REAGENT_ID_OIL = 1)))
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/sliceable/pizza/crunch)
+	setup(PROC_REF(bind_batter_coating))
 	configure(reagents(add = list(REAGENT_ID_BATTER = 6.5)))
 	configure(reagents(add = list(REAGENT_ID_OIL = 4)))
 
-/obj/item/reagent_containers/food/snacks/sliceable/pizza/crunch/Initialize(mapload)
-	. = ..()
+/obj/item/reagent_containers/food/snacks/sliceable/pizza/crunch/proc/bind_batter_coating()
 	rel_set(src, nameof(coating), reagents.get_reagent(REAGENT_ID_BATTER))
 
 /obj/item/reagent_containers/food/snacks/funnelcake
@@ -5304,13 +5303,14 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/honeybun)
 
 // An empty hand takes a chip from the basket.
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/chipplate)
+	drag_onto(PROC_REF(plate_dropped))
 	op("take_chip", hand(), priority(OP_PRIORITY_PART), label("Take a chip"), then(PROC_REF(chip_taken)))
 
 /obj/item/reagent_containers/food/snacks/chipplate/proc/chip_taken(datum/act/op/A)
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/food/snacks/returningitem = new vendingobject(loc)
 	reagents.trans_to(returningitem, bitesize)
-	returningitem.bitesize = 2
+	returningitem.set_bitesize(2)
 	user.put_in_hands(returningitem)
 	if (reagents && reagents.total_volume)
 		to_chat(user, "You take a chip from the plate.")
@@ -5322,12 +5322,13 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/chipplate)
 		consume(src, user)
 	return OP_OK
 
-/obj/item/reagent_containers/food/snacks/chipplate/MouseDrop(mob/user) //Dropping the chip onto the user
-	if(istype(user) && user == usr)
+/obj/item/reagent_containers/food/snacks/chipplate/proc/plate_dropped(datum/act/input/A)
+	var/mob/user = A.over
+	if(istype(user) && user == A.actor)
 		user.put_in_active_hand(src)
-		src.pickup(user)
+		pickup(user)
 		return
-	. = ..()
+	return INPUT_FALLTHROUGH
 
 /obj/item/reagent_containers/food/snacks/chipplate/nachos
 	name = "basket of nachos"
@@ -5360,7 +5361,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/dip)
 
 /// What a chip dipped here becomes, or null when it is not one that can be.
 /obj/item/reagent_containers/food/snacks/dip/proc/dipped_type(obj/item/reagent_containers/food/snacks/item)
-	if(istype(item, /obj/item/reagent_containers/food/snacks/chip/nacho) && item.icon_state == "nacho") // ALLOW(reads): the food's own state is read when the click asks; it asks again at the end
+	if(istype(item, /obj/item/reagent_containers/food/snacks/chip/nacho) && item.icon_state == "nacho")
 		return nachotrans
 	if(istype(item, /obj/item/reagent_containers/food/snacks/chip) && (item.icon_state == "chip" || item.icon_state == "chip_half"))
 		return chiptrans
@@ -5379,15 +5380,15 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/dip)
 	var/memed = 0
 	item.reagents.trans_to(returningitem, item.reagents.total_volume) //Old chip to new chip
 	if(item.icon_state == "chip_half")
-		returningitem.icon_state = "[returningitem.icon_state]_half"
-		returningitem.bitesize = clamp(returningitem.reagents.total_volume,1,10)
+		returningitem.set_icon_state("[returningitem.icon_state]_half")
+		returningitem.set_bitesize(clamp(returningitem.reagents.total_volume,1,10))
 	else if(prob(1))
 		memed = 1
 		to_chat(user, "You scoop up some dip with the chip, but mid-scop, the chip breaks off into the dreadful abyss of dip, never to be seen again...")
-		returningitem.icon_state = "[returningitem.icon_state]_half"
-		returningitem.bitesize = clamp(returningitem.reagents.total_volume,1,10)
+		returningitem.set_icon_state("[returningitem.icon_state]_half")
+		returningitem.set_bitesize(clamp(returningitem.reagents.total_volume,1,10))
 	else
-		returningitem.bitesize = clamp(returningitem.reagents.total_volume*0.5,1,10)
+		returningitem.set_bitesize(clamp(returningitem.reagents.total_volume*0.5,1,10))
 	consume(item, user)
 	reagents.trans_to(returningitem, bitesize) //Dip to new chip
 	user.put_in_hands(returningitem)
@@ -7341,12 +7342,11 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/greentealeaf)
 	nutriment_desc = list("bread" = 4, "sweetness" = 6)
 	bitesize = 4
 
-// ALLOW(init/INSTANCE_STATE): a one in a hundred roll swaps it for the sequel
-/obj/item/reagent_containers/food/snacks/tastybread/Initialize(mapload)
-	. = ..()
+/obj/item/reagent_containers/food/snacks/tastybread/proc/roll_bread_sequel()
 	if(prob(1))
 		new /obj/item/reagent_containers/food/snacks/tastybread/sequel(src)
-		return INITIALIZE_HINT_QDEL
+		spent(src)
+		return
 
 /obj/item/reagent_containers/food/snacks/sliceable/blondies
 	name = "blondies"
@@ -8609,3 +8609,9 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/acorn)
 /// the coating this refers to (a relation view: null once it is deleted).
 /obj/item/reagent_containers/food/snacks/proc/coating() as /datum/reagent/nutriment/coating
 	return coating
+
+CAPABILITIES(/obj/item/reagent_containers/food/snacks/slice)
+	setup(PROC_REF(fill_from_whole_food))
+
+CAPABILITIES(/obj/item/reagent_containers/food/snacks/tastybread)
+	setup(PROC_REF(roll_bread_sequel))

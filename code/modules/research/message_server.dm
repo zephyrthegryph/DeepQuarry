@@ -73,6 +73,8 @@
 	var/noisy = FALSE
 
 CAPABILITIES(/obj/machinery/message_server)
+	rolls(nameof(decryptkey), PROC_REF(roll_decryptkey))
+	setup(PROC_REF(send_startup_message))
 	configure(uses_power(idle = 10, active = 100))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(active), wakes_on = list(nameof(active), STAT_OPERABLE), unpowered = TRUE)
 	owns_one(nameof(soundloop), /datum/looping_sound/tcomms, starts = pick_one(list(/datum/looping_sound/tcomms = 50, /datum/looping_sound/tcomms/two = 30, /datum/looping_sound/tcomms/three = 9, /datum/looping_sound/tcomms/four = 36))) // most hum the first midloop, the rest one of three others
@@ -83,9 +85,7 @@ CAPABILITIES(/obj/machinery/message_server)
 
 REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 
-/obj/machinery/message_server/Initialize(mapload)
-	. = ..()
-	decryptkey = GenerateKey()
+/obj/machinery/message_server/proc/send_startup_message()
 	send_pda_message("System Administrator", "system", "This is an automated message. The messaging system is functioning correctly.")
 
 
@@ -132,7 +132,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 	for (var/obj/machinery/requests_console/Console in REGISTRY_MEMBERS(REGISTRY_ALARM_CONSOLES))
 		if (ckey(Console.department) == ckey(recipient))
 			if(!Console.operable())
-				LAZYADD(Console.message_log, list(list("Message lost due to console failure.","Please contact [station_name()] system adminsitrator or AI for technical assistance.")))
+				Console.add_message_log(list(list("Message lost due to console failure.","Please contact [station_name()] system adminsitrator or AI for technical assistance.")))
 				continue
 			if(Console.newmessagepriority < priority)
 				Console.set_newmessagepriority(priority)
@@ -141,12 +141,12 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 					if(!Console.silent)
 						play_sfx(Console, SFX_MACHINES_TWOBEEP)
 						Console.audible_message(text("[icon2html(Console,hearers(Console))] *The Requests Console beeps: 'PRIORITY Alert in [sender]'"),,5, runemessage = "beep! beep!")
-					LAZYADD(Console.message_log, list(list("High Priority message from [sender]", "[authmsg]")))
+					Console.add_message_log(list(list("High Priority message from [sender]", "[authmsg]")))
 				else
 					if(!Console.silent)
 						play_sfx(Console, SFX_MACHINES_TWOBEEP)
 						Console.audible_message(text("[icon2html(Console,hearers(Console))] *The Requests Console beeps: 'Message from [sender]'"),,4, runemessage = "beep beep")
-					LAZYADD(Console.message_log, list(list("Message from [sender]", "[authmsg]")))
+					Console.add_message_log(list(list("Message from [sender]", "[authmsg]")))
 			set_glow(Console, GLOW(2, null, null))
 
 /obj/machinery/message_server/proc/interaction_toggle(datum/act/op/A)
@@ -157,7 +157,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 
 /// No side effects: whether this server can currently take the upgrade board.
 /obj/machinery/message_server/proc/can_upgrade(mob/actor, atom/target, obj/item/held)
-	return active && operable() && (spamfilter_limit < MESSAGE_SERVER_DEFAULT_SPAM_LIMIT*2) // ALLOW(reads): the legacy check is read when the op is tried, never from a cached menu
+	return active && operable() && (spamfilter_limit < MESSAGE_SERVER_DEFAULT_SPAM_LIMIT*2)
 
 /// Requirement (was REQ_* can_upgrade): the legacy check answers TRUE to pass.
 /obj/machinery/message_server/proc/can_upgrade_holds(datum/act/op/A)
@@ -169,7 +169,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 	var/obj/item/O = A.held
 	if(!consume(O, user))
 		return TRUE
-	spamfilter_limit += round(MESSAGE_SERVER_DEFAULT_SPAM_LIMIT / 2)
+	set_spamfilter_limit(spamfilter_limit + (round(MESSAGE_SERVER_DEFAULT_SPAM_LIMIT / 2)))
 	to_chat(user, span_filter_notice("You install additional memory and processors into message server. Its filtering capabilities been enhanced."))
 	return TRUE
 
@@ -233,6 +233,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 /datum/feedback_variable/proc/set_details(text)
 	if(istext(text))
 		details = text
+		tracked_changed(src, nameof(details))
 
 /datum/feedback_variable/proc/add_details(text)
 	if(istext(text))
@@ -456,3 +457,10 @@ CAPABILITIES(/obj/machinery/blackbox_recorder)
 
 #undef MESSAGE_SERVER_SPAM_REJECT
 #undef MESSAGE_SERVER_DEFAULT_SPAM_LIMIT
+
+/obj/machinery/message_server/proc/roll_decryptkey(datum/roller/R)
+	var/newKey
+	newKey += R.choose(list("the", "if", "of", "as", "in", "a", "you", "from", "to", "an", "too", "little", "snow", "dead", "drunk", "rosebud", "duck", "al", "le"))
+	newKey += R.choose(list("diamond", "beer", "mushroom", "assistant", "clown", "captain", "twinkie", "security", "nuke", "small", "big", "escape", "yellow", "gloves", "monkey", "engine", "nuclear", "ai"))
+	newKey += R.choose(list("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"))
+	return newKey

@@ -1,7 +1,9 @@
 // Private Notes / OOC Notes — structured TGUI panels via dedicated panel datums.
 // Owner edits gated to user==host; OOC view is open to anyone.
 
+/// Open panels: host key -> the panel's ref_token (a deleted panel stops resolving).
 GLOBAL_LIST_EMPTY(dq_private_notes_panels)
+/// Open panels: host key -> the panel's ref_token (a deleted panel stops resolving).
 GLOBAL_LIST_EMPTY(dq_ooc_notes_panels)
 
 // ---- Private Notes --------------------------------------------------------
@@ -19,6 +21,7 @@ GLOBAL_LIST_EMPTY(dq_ooc_notes_panels)
 		GLOB.dq_private_notes_panels -= "[REF(host)]"
 
 CAPABILITIES(/datum/private_notes_panel)
+	ref_one(nameof(host), /mob/living)
 	interface("PrivateNotes", state = nameof(GLOB.tgui_default_state))
 	op("edit", ui_act("edit"), then(PROC_REF(ui_act_edit)))
 	op("save", ui_act("save"), then(PROC_REF(ui_act_save)))
@@ -60,13 +63,13 @@ CAPABILITIES(/datum/private_notes_panel)
 	if(user != src)
 		return
 	if(!private_notes)
-		private_notes = " "
+		set_private_notes(" ")
 		return
 	var/key = "[REF(src)]"
-	var/datum/private_notes_panel/panel = LAZYACCESS(GLOB.dq_private_notes_panels, key)
+	var/datum/private_notes_panel/panel = resolve_token(LAZYACCESS(GLOB.dq_private_notes_panels, key))
 	if(!panel)
 		panel = new(src)
-		GLOB.dq_private_notes_panels[key] = panel
+		GLOB.dq_private_notes_panels[key] = ref_token(panel)
 	panel.tgui_interact(user)
 
 // ---- OOC Notes ------------------------------------------------------------
@@ -84,6 +87,7 @@ CAPABILITIES(/datum/private_notes_panel)
 		GLOB.dq_ooc_notes_panels -= "[REF(host)]"
 
 CAPABILITIES(/datum/ooc_notes_panel)
+	ref_one(nameof(host), /mob/living)
 	interface("OocNotes", state = nameof(GLOB.tgui_default_state))
 	op("print", ui_act("print"), then(PROC_REF(ui_act_print)))
 	op("save", ui_act("save"), then(PROC_REF(ui_act_save)))
@@ -190,9 +194,9 @@ CAPABILITIES(/datum/ooc_notes_panel)
 	if(!identity().ooc_notes)
 		return
 	var/key = "[REF(src)]"
-	var/datum/ooc_notes_panel/panel = LAZYACCESS(GLOB.dq_ooc_notes_panels, key)
+	var/datum/ooc_notes_panel/panel = resolve_token(LAZYACCESS(GLOB.dq_ooc_notes_panels, key))
 	if(!panel)
 		panel = new(src)
-		GLOB.dq_ooc_notes_panels[key] = panel
+		GLOB.dq_ooc_notes_panels[key] = ref_token(panel)
 	panel.tgui_interact(user)
 

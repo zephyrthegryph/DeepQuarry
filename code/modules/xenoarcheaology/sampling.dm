@@ -164,7 +164,7 @@ CAPABILITIES(/obj/item/core_sampler)
 			filled_bag.name = "sample bag"
 			filled_bag.desc = "a bag for holding research samples."
 
-			icon_state = "sampler1"
+			set_icon_state("sampler1")
 			--num_stored_bags
 
 			//put in a rock sliver
@@ -173,9 +173,7 @@ CAPABILITIES(/obj/item/core_sampler)
 
 			//update the sample bag
 			filled_bag.icon_state = "evidence"
-			var/image/I = image("icon"=R, "layer"=FLOAT_LAYER)
-			add_overlay(I)
-			add_overlay("evidence")
+			rel_set(filled_bag, nameof(filled_bag.stored_item), R) // the bag draws the sliver it holds
 			filled_bag.set_w_class(ITEMSIZE_TINY)
 
 			to_chat(user, span_notice("You take a core sample of the [item_to_sample]."))
@@ -194,7 +192,7 @@ CAPABILITIES(/obj/item/core_sampler)
 		if(!success)
 			filled_bag.forceMove(get_turf(src))
 		rel_take(src, nameof(filled_bag))
-		icon_state = "sampler0"
+		set_icon_state("sampler0")
 	else
 		to_chat(user, span_warning("The core sampler is empty."))
 

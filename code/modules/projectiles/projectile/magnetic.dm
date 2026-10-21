@@ -1,7 +1,7 @@
 // Rod for railguns. Slightly less nasty than the sniper round.
 /obj/item/projectile/bullet/magnetic
 	name = "rod"
-	icon = 'icons/obj/projectiles.dmi' //Ywedit, uses default icon path not _yw
+	icon = 'icons/obj/projectiles.dmi'
 	icon_state = "rod"
 	fire_sound = SFX_WEAPONS_RAILGUN
 	damage = 65
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/item/projectile/bullet/magnetic/bore)
 	if(ismineralturf(A))
 		var/turf/simulated/mineral/MI = A
 		forceMove(get_turf(A)) // Careful.
-		permutated.Add(A)
+		rel_add(src, nameof(permutated), A)
 		MI.GetDrilled(TRUE)
 		return 0
 	else if(istype(A, /turf/simulated/wall) || istype(A, /turf/simulated/shuttle/wall))	// Cause a loud, but relatively minor explosion on the wall it hits.

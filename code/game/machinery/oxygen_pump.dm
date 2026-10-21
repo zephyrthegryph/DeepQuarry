@@ -32,10 +32,6 @@ CAPABILITIES(/obj/machinery/oxygen_pump)
 
 /// Who wears the mask (a relation view), or null.
 /obj/machinery/oxygen_pump/var/mob/living/carbon/breather
-/datum/scheduler_field_definition/obj/machinery/oxygen_pump/breather
-	of = /obj/machinery/oxygen_pump
-	field = "breather"
-	channel = CHANGE_MACHINE_OCCUPANT
 /// Keeps the mask and internals right while a mask is on someone.
 // the mask retracts from its breather.
 /obj/machinery/oxygen_pump/lifecycle_prerelease()
@@ -181,7 +177,7 @@ MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 	set_maintenance(!under_maintenance())
 	act_message(user, src, MSG_SELF(span_notice("You [under_maintenance() ? "open" : "close"] %T%.")), \
 		MSG_OTHERS(span_notice("%U% [under_maintenance() ? "opens" : "closes"] %T%.")))
-	icon_state = (under_maintenance()) ? icon_state_open : icon_state_closed
+	set_icon_state((under_maintenance()) ? icon_state_open : icon_state_closed)
 	return OP_OK
 
 /obj/machinery/oxygen_pump/examine(mob/user)
@@ -378,8 +374,8 @@ MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 					H.apply_body_effect(/datum/body_effect/bloodpump, 6 SECONDS)
 					// A ventilator and circulatory pump: floors under the
 					// breathing drive and cardiac output while attached.
-					H.body?.add_support(src, BF_RESP_DRIVE, 1, 6 SECONDS)
-					H.body?.add_support(src, BF_PUMP, 1, 6 SECONDS)
+					H.body?.add_support(src, STAT_RESP_DRIVE, 1, 6 SECONDS)
+					H.body?.add_support(src, STAT_PUMP, 1, 6 SECONDS)
 
 /// breather (a relation view: it reads null once the target is deleted).
 /obj/machinery/oxygen_pump/proc/breather() as /mob/living/carbon

@@ -124,7 +124,7 @@
 		return null
 	if(!istext(key) || !op_known_anywhere(actor, target, held, key))
 		var/datum/op_result/unknown = new
-		unknown.key = key
+		unknown.set_key(key)
 		unknown.origin = origin
 		unknown.outcome = ACT_REFUSED
 		unknown.reason = /datum/msg/op/unknown
@@ -154,7 +154,7 @@
 	var/datum/op_cand/winner = op_resolution_winner(R)
 	if(!winner)
 		var/datum/op_result/refused = new
-		refused.key = key
+		refused.set_key(key)
 		refused.origin = origin
 		refused.outcome = ACT_REFUSED
 		refused.reason = op_resolution_refusal(R)
@@ -227,7 +227,7 @@
 	RETURN_TYPE(/datum/op_result)
 	var/mob/actor = R.actor
 	var/datum/op_result/result = new
-	result.key = C.oplan.key
+	result.set_key(C.oplan.key)
 	result.origin = R.origin
 	// An actor has any number of pending ops: a question never keeps another input out. What conflicts is claims: the pending ops of the actor that
 	// hold hands or body while they wait (CLAIM_*) against what this op needs. The actor's policy decides: a player's input stops the older op
@@ -304,6 +304,19 @@
 /// and the pre-checks of the actions the effects start. Nothing is reserved and nothing is written.
 /proc/op_require_reason(datum/act/op/A, datum/op_plan/P, datum/entry/part/bind/B)
 	lookup_reads_prepare(A.holder, A)
+	// Lazy caches the requirements read are refreshed here, outside the purity guard, so a requirement never writes one.
+	// Settling refreshes caches before anything is read; it is not an admission read, so an enclosing menu read neither records nor is marked
+	// uncacheable by what it touches (a mob's body settle sampled read_once() and made every human's menu rebuild on each read).
+	var/list/menu_frame = GLOB.op_menu_read_frame
+	GLOB.op_menu_read_frame = null
+	try
+		A.holder?.settle_for_reads()
+		A.actor?.settle_for_reads()
+		A.target?.settle_for_reads()
+	catch(var/exception/settle_fault)
+		GLOB.op_menu_read_frame = menu_frame
+		throw settle_fault
+	GLOB.op_menu_read_frame = menu_frame
 	var/previous_pure_depth = GLOB.op_pure_depth
 	op_pure_begin()
 	try
@@ -444,7 +457,8 @@
 	var/list/args_saved
 	var/list/ordered_args_saved
 	var/list/log_saved
-	var/list/step_answers_saved
+	/// The answered prompts of the steps so far, by step name (an alist the op owns: request_done() adopts each, the end of the op deletes them).
+	var/list/answered_steps
 	var/list/captured_saved
 	/// wait(repeats =): the laps of the current series finished so far (the act reads it as A.laps()).
 	var/laps = 0
@@ -462,6 +476,7 @@ CAPABILITIES(/datum/pending_op)
 	ref_one(nameof(answerer), /mob, on_other_deleted = OTHER_DELETE_ME) // asks(answerer =): the third party an open question was put to
 	ref_one(nameof(kept), /atom, on_other_deleted = OTHER_DELETE_ME) // asks(keeps_answer = TRUE): the thing the question was answered with, held like the target
 	ref_one(nameof(request), /datum/request, on_other_deleted = OTHER_CLEAR) // the open question: it ends first when its owner (this record) is deleted, so it must not hold it back
+	owns_many(nameof(answered_steps), /datum/request) // the answered prompts (step name -> prompt): the op keeps them alive for its handlers and disposes of them when it ends
 	owns_one(nameof(progbar), /datum/progress_view)
 	owns_one(nameof(cog), /datum/cog_view)
 	owns_one(nameof(lookup_scope), /datum/lookup_read_scope)
@@ -475,7 +490,7 @@ CAPABILITIES(/datum/pending_op)
 
 /// actor ref text -> the list of its pending ops, oldest first: an actor has any number at once (OP_PENDING_CAP), exclusive only where their claims overlap.
 GLOBAL_LIST_EMPTY(op_pending_by_actor)
-/// REF(pending op) -> every pending op that is waiting, the system-origin ones too ("List Pending Ops").
+/// REF(pending op) -> the handle of every pending op that is waiting, the system-origin ones too ("List Pending Ops"); read with resolve_token().
 GLOBAL_LIST_EMPTY(op_pending_all)
 
 /// What this pending op holds against the actor's other input right now: hands and body while a timed wait runs or one of its questions is open.
@@ -571,7 +586,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		P.registered = TRUE
 		P.registered_ref = "[REF(A.actor)]"
 		LAZYADD(GLOB.op_pending_by_actor[P.registered_ref], P)
-	GLOB.op_pending_all["[REF(P)]"] = P
+	GLOB.op_pending_all["[REF(P)]"] = ref_token(P)
 	if((P.claim_mask & CLAIM_TARGET) && A.target)
 		P.claim_target(A.target)
 	P.watch_begin(A)
@@ -586,6 +601,8 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		. &= ~STAY
 	if(isnull(A.held_provider()))
 		. &= ~HELD
+	if(A.actor && A.actor.stat != CONSCIOUS)
+		. &= ~ALIVE // a lobby player or a ghost was never conscious: ALIVE guards an actor that falls, and would stop every one of its ops
 	var/policy = op_reach_policy(A.oplan, B)
 	if(!B || !(policy == REACH_ADJACENT || policy >= REACH_RANGE_BASE) || !A.actor)
 		. &= ~ADJACENT
@@ -596,7 +613,6 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	args_saved = A.args
 	ordered_args_saved = A.ordered_args
 	log_saved = A.log_lines
-	step_answers_saved = A.step_answers
 	captured_saved = A.captured_values
 	A.holder = null // ALLOW(ownership): a pooled transient: reset on release
 	A.target = null
@@ -628,7 +644,9 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	A.args = args_saved
 	A.ordered_args = ordered_args_saved
 	A.log_lines = log_saved
-	A.step_answers = step_answers_saved
+	A.step_answers = null
+	for(var/step_name in answered_steps)
+		LAZYSET(A.step_answers, step_name, answered_steps[step_name])
 	A.captured_values = captured_saved
 	A.laps_done = laps
 	return TRUE
@@ -792,6 +810,8 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	A.request = R // ALLOW(ownership): a pooled transient: reset on release
 	A.answer = R // ALLOW(ownership): a pooled transient: reset on release
 	LAZYSET(A.step_answers, R.step_name || "answer", R) // ALLOW(ownership): a pooled transient: reset on release
+	R.kept_by_op = TRUE // request_end() does not delete it: the op owns it from here, so a later step's handler still reads its fields
+	rel_add(src, nameof(answered_steps), R, R.step_name || "answer")
 	if(Q.args["keeps_answer"])
 		var/atom/chosen = A.answer_target()
 		if(QDELETED(chosen))
@@ -1000,19 +1020,19 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		watch_collect(next, pair)
 	for(var/index in watch_extra?.Copy())
 		var/list/extra = watch_extra[index]
-		var/datum/extra_owner = length(extra) == 2 && isdatum(extra[1]) ? extra[1] : null
-		if(length(extra) != 2 || !extra_owner || QDELETED(extra_owner))
+		var/datum/extra_owner = length(extra) == 2 ? resolve_token(extra[1]) : null
+		if(!extra_owner)
 			watch_extra -= index
 			continue
-		watch_collect(next, extra)
+		watch_collect(next, list(extra_owner, extra[2]))
 	if(!length(watch_extra))
 		watch_extra = null
 	for(var/index in watch_index)
 		if(index in next)
 			continue
 		var/list/pair = watch_index[index]
-		var/datum/D = pair[1]
-		if(!QDELETED(D))
+		var/datum/D = resolve_token(pair[1])
+		if(D)
 			rx_watch_adjust(D, pair[2], -1)
 		var/list/on = GLOB.op_watchers[index]
 		if(on)
@@ -1023,7 +1043,9 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		if(watch_index && (index in watch_index))
 			continue
 		var/list/pair = next[index]
-		var/datum/D = pair[1]
+		var/datum/D = resolve_token(pair[1])
+		if(!D)
+			continue // the read's owner was deleted since it was collected: nothing to subscribe to
 		rx_watch_adjust(D, pair[2], 1)
 		var/list/on = GLOB.op_watchers[index]
 		if(!on)
@@ -1039,7 +1061,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	var/datum/read_owner = length(pair) == 2 && isdatum(pair[1]) ? pair[1] : null
 	if(length(pair) != 2 || !read_owner || QDELETED(read_owner))
 		return
-	rows["[REF(pair[1])]|[pair[2]]"] = pair.Copy()
+	rows["[REF(read_owner)]|[pair[2]]"] = list(ref_token(read_owner), pair[2]) // the row holds its owner by handle: a long wait must not keep a deleted entity alive
 
 /datum/pending_op/proc/watch_begin(datum/act/op/A)
 	if(watch_ready)
@@ -1052,11 +1074,12 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	if(!D || QDELETED(D))
 		return
 	var/index = "[REF(D)]|[key_name]"
-	LAZYSET(watch_extra, index, list(D, key_name))
+	var/list/row = list(ref_token(D), key_name)
+	LAZYSET(watch_extra, index, row)
 	if(watch_index && (index in watch_index))
 		return
-	LAZYSET(watch_index, index, list(D, key_name))
-	LAZYADD(watching, list(list(D, key_name)))
+	LAZYSET(watch_index, index, row.Copy())
+	LAZYADD(watching, list(row.Copy()))
 	rx_watch_adjust(D, key_name, 1)
 	var/list/on = GLOB.op_watchers[index]
 	if(!on)
@@ -1076,8 +1099,8 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		rel_clear(src, nameof(lookup_scope))
 	for(var/index in watch_index)
 		var/list/pair = watch_index[index]
-		var/datum/D = pair[1]
-		if(!QDELETED(D))
+		var/datum/D = resolve_token(pair[1])
+		if(D)
 			rx_watch_adjust(D, pair[2], -1)
 		var/list/on = GLOB.op_watchers[index]
 		if(on)
@@ -1167,7 +1190,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 /// The target is claimed for the length of the wait: a claim is in the registry under the target's ref, and the target is told it changed.
 /datum/pending_op/proc/claim_target(datum/claimed)
 	claim_ref = "[REF(claimed)]"
-	rx_of(claimed).claimed_by = src
+	rel_set(rx_of(claimed), nameof(/datum/rx_state::claimed_by), src)
 	op_changed(claimed)
 
 /// The claim ends with the wait.
@@ -1176,7 +1199,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		return
 	var/datum/claimed = locate(claim_ref)
 	if(claimed?.rx?.claimed_by == src)
-		claimed.rx.claimed_by = null // ALLOW(ownership): the claim ends with the waiting op that made it
+		rel_set(claimed.rx, nameof(/datum/rx_state::claimed_by), null)
 	claim_ref = null
 	if(claimed)
 		op_changed(claimed)
@@ -1201,7 +1224,6 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	args_saved = null
 	ordered_args_saved = null
 	log_saved = null
-	step_answers_saved = null
 	captured_saved = null
 	cancel_after(src, "op_wait")
 	if(request)
@@ -1256,7 +1278,6 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 	args_saved = null
 	ordered_args_saved = null
 	log_saved = null
-	step_answers_saved = null
 	captured_saved = null
 	..()
 

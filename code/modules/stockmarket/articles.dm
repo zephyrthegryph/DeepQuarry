@@ -14,11 +14,12 @@
 		M += ucfirst(P)
 	return jointext(M, " ")
 
+/// Borrower -> list of the entity handles of their open borrows (handles: a borrow that goes away stops resolving).
 GLOBAL_LIST_EMPTY(FrozenAccounts)
 
-/proc/list_frozen()
+/proc/list_frozen(mob/user)
 	for (var/A in GLOB.FrozenAccounts)
-		to_chat(usr, "[A]: [length(GLOB.FrozenAccounts[A])] borrows")
+		to_chat(user, "[A]: [length(GLOB.FrozenAccounts[A])] borrows")
 
 /datum/article
 	var/headline = "Something big is happening"
@@ -127,3 +128,6 @@ GLOBAL_LIST_EMPTY(FrozenAccounts)
 /// the about this refers to (a relation view: null once it is deleted).
 /datum/article/proc/about() as /datum/stock
 	return about
+
+CAPABILITIES(/datum/article)
+	ref_one(nameof(about))

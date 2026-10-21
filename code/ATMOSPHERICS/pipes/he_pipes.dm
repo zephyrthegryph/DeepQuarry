@@ -46,8 +46,6 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(he_step)), when = nameof(tending))
 	on_change(nameof(parent), ANY, then(PROC_REF(reconsider)))
 
-TRACKED(/obj/machinery/atmospherics/pipe/simple/heat_exchanging, in_space)
-TRACKED(/obj/machinery/atmospherics/pipe/simple/heat_exchanging, tending)
 
 /// The pipe's shell is its heat body: it couples to its turf like any atom's (slot 0) and to its pipeline's gas (slot 1).
 /obj/machinery/atmospherics/pipe/simple/heat_exchanging/thermal_properties()
@@ -78,7 +76,7 @@ TRACKED(/obj/machinery/atmospherics/pipe/simple/heat_exchanging, tending)
 		reconsider()
 
 // BubbleWrap END
-	color = "#404040" //we don't make use of the fancy overlay system for colours, use this to set the default.
+	set_color("#404040") //we don't make use of the fancy overlay system for colours, use this to set the default.
 
 /obj/machinery/atmospherics/pipe/simple/heat_exchanging/init_dir()
 	..()

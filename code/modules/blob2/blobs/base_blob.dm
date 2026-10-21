@@ -40,8 +40,6 @@ CAPABILITIES(/obj/structure/blob)
 
 DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX_EFFECTS_SPLAT))
 
-TRACKED(/obj/structure/blob, look_title)
-TRACKED(/obj/structure/blob, look_tint)
 
 /// What the overmind gives the look: its blob type's name and colour, copied here so the look reads only this blob's own state. Called wherever the overmind
 /// or its type changes (inert blobs turn into other blobs with magic if another blob core claims one with pulsing).
@@ -236,10 +234,10 @@ TRACKED(/obj/structure/blob, look_tint)
 	O.set_dir(dir)
 	if(controller)
 		var/mob/observer/blob/BO = controller
-		O.color = BO.blob_type.color
-		O.alpha = 200
+		O.set_color(BO.blob_type.color)
+		O.set_alpha(200)
 	else if(overmind)
-		O.color = overmind.blob_type.color
+		O.set_color(overmind.blob_type.color)
 	if(A)
 		O.do_attack_animation(A) //visually attack the whatever
 	return O //just in case you want to do something to the animation.

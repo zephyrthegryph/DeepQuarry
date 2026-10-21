@@ -13,8 +13,8 @@
 /datum/unit_test/dq_hc_computers/arcade_battle_newgame/run_gate()
 	var/obj/machinery/computer/arcade/battle/C = hc_console(/obj/machinery/computer/arcade/battle)
 	var/mob/living/carbon/human/H = hc_actor()
-	C.player_hp = 3
-	C.gameover = 1
+	C.set_player_hp(3)
+	C.set_gameover(1)
 	press(H, C, "newgame")
 	TEST_ASSERT_EQUAL(C.player_hp, 30, "a new game resets the player's health")
 	TEST_ASSERT_EQUAL(C.enemy_hp, 45, "and the enemy's")
@@ -27,17 +27,17 @@
 /datum/unit_test/dq_hc_computers/arcade_claw_machine/run_gate()
 	var/obj/machinery/computer/arcade/clawmachine/C = hc_console(/obj/machinery/computer/arcade/clawmachine)
 	var/mob/living/carbon/human/H = hc_actor()
-	C.gamepaid = 0
+	C.set_gamepaid(0)
 	var/status = C.gameStatus
 	press(H, C, "newgame")
 	TEST_ASSERT_EQUAL(C.gameStatus, status, "an unpaid game does not start")
-	C.gamepaid = 1
+	C.set_gamepaid(1)
 	press(H, C, "newgame")
 	TEST_ASSERT_EQUAL(C.gameStatus, "CLAWMACHINE_ON", "a paid game starts")
 	TEST_ASSERT_EQUAL(C.wintick, 0, "from the first move")
 	press(H, C, "pointless")
 	TEST_ASSERT_EQUAL(C.wintick, 1, "a move counts")
-	C.wintick = 9
+	C.set_wintick(9)
 	C.winprob = 0
 	press(H, C, "pointless")
 	TEST_ASSERT_EQUAL(C.gameStatus, "CLAWMACHINE_END", "the tenth move ends the game")
@@ -62,7 +62,7 @@
 	var/enemy = C.enemy_hp
 	press(H, C, "attack")
 	TEST_ASSERT(C.enemy_hp < enemy, "an attack hurts the enemy")
-	C.player_hp = 10
+	C.set_player_hp(10)
 	press(H, C, "heal")
 	TEST_ASSERT(C.player_hp > 10, "healing restores health")
 	var/list/data = hc_data(C, H)
@@ -74,11 +74,11 @@
 	var/obj/machinery/computer/arcade/battle/C = hc_console(/obj/machinery/computer/arcade/battle)
 	var/mob/living/carbon/human/H = hc_actor()
 	press(H, C, "newgame")
-	C.gameover = 1
+	C.set_gameover(1)
 	var/enemy = C.enemy_hp
 	press(H, C, "attack")
 	TEST_ASSERT_EQUAL(C.enemy_hp, enemy, "nothing happens once the game is over")
-	C.gameover = 0
+	C.set_gameover(0)
 	C.blocked = 1
 	press(H, C, "attack")
 	TEST_ASSERT_EQUAL(C.enemy_hp, enemy, "nor while a move is under way")
@@ -109,7 +109,7 @@
 // Public sequencer swipes pin the legacy declarations before replacement.
 /datum/unit_test/dq_hc_computers/proc/hc_emag(mob/living/carbon/human/H)
 	var/obj/item/card/emag/E = allocate(/obj/item/card/emag, hc_side())
-	E.uses = 8
+	E.set_uses(8)
 	TEST_ASSERT(H.put_in_active_hand(E), "the sequencer is held for an actual click")
 	return E
 
@@ -123,7 +123,7 @@
 	TEST_ASSERT_EQUAL(B.player_hp, 30, "battle mode resets the player's health")
 	TEST_ASSERT(B.emagged(), "battle cheat mode sets its own gameplay state")
 	TEST_ASSERT_EQUAL(E.uses, 7, "battle mode spends one sequencer use")
-	B.player_hp = 7
+	B.set_player_hp(7)
 	test_click(H, B, E)
 	TEST_ASSERT_EQUAL(B.player_hp, 7, "a second swipe cannot reset a one-shot battle mode")
 	TEST_ASSERT_EQUAL(E.uses, 7, "a refused repeat does not spend a use")
@@ -177,7 +177,7 @@
 /datum/unit_test/dq_hc_computers/orion_topic_dispatch_and_schema/run_gate()
 	var/obj/machinery/computer/arcade/orion_trail/C = hc_console(/obj/machinery/computer/arcade/orion_trail)
 	var/mob/living/carbon/human/ordinary = hc_actor()
-	C.event = C.events[1]
+	C.set_event(C.events[1])
 	var/starting_event = C.event
 	C.canContinueEvent = FALSE
 	var/datum/op_result/no_transport = own(op_topic(ordinary, C, "eventclose", list("eventclose" = "1")))
@@ -210,10 +210,10 @@
 	TEST_ASSERT_EQUAL(denied?.outcome, ACT_REFUSED, "the generated window binding cannot bypass the syndicate credential requirement")
 	TEST_ASSERT_EQUAL(denied?.reason, MSG(pod/access_denied), "public window dispatch preserves the canonical access refusal")
 	var/obj/item/card/id/I = allocate(/obj/item/card/id, hc_side())
-	I.access = list(ACCESS_SYNDICATE)
+	I.set_access(list(ACCESS_SYNDICATE))
 	var/obj/item/clothing/under/color/grey/U = allocate(/obj/item/clothing/under/color/grey, hc_side())
-	TEST_ASSERT(H.equip_to_slot_if_possible(U, SLOT_ID_UNIFORM, disable_warning = TRUE), "the actual uniform supplies the worn credential slot")
-	TEST_ASSERT(H.equip_to_slot_if_possible(I, SLOT_ID_ID, disable_warning = TRUE), "the actual credential is worn in the ID slot")
+	TEST_ASSERT(H.equip_to_slot_if_possible(U, SLOT_ID_UNIFORM, quiet = TRUE), "the actual uniform supplies the worn credential slot")
+	TEST_ASSERT(H.equip_to_slot_if_possible(I, SLOT_ID_ID, quiet = TRUE), "the actual credential is worn in the ID slot")
 	TEST_ASSERT_NULL(H.get_active_hand(), "the public hand click uses the actor's actual empty hand")
 	TEST_ASSERT(C.allowed(H), "the actual worn credential grants console access")
 	var/datum/op_result/accepted = own(test_click(H, C, null))
@@ -228,16 +228,16 @@
 	TEST_ASSERT_EQUAL(no_access?.outcome, ACT_REFUSED, "the generated window cannot bypass the prison credential gate")
 	TEST_ASSERT_EQUAL(reason_text(no_access?.reason), "access denied", "the real access policy supplies the refusal")
 	var/obj/item/card/id/I = allocate(/obj/item/card/id, hc_side())
-	I.access = list(ACCESS_SECURITY)
+	I.set_access(list(ACCESS_SECURITY))
 	var/obj/item/clothing/under/color/grey/U = allocate(/obj/item/clothing/under/color/grey, hc_side())
-	TEST_ASSERT(H.equip_to_slot_if_possible(U, SLOT_ID_UNIFORM, disable_warning = TRUE), "the actual uniform supplies the worn credential slot")
-	TEST_ASSERT(H.equip_to_slot_if_possible(I, SLOT_ID_ID, disable_warning = TRUE), "the actual credential is worn in the ID slot")
+	TEST_ASSERT(H.equip_to_slot_if_possible(U, SLOT_ID_UNIFORM, quiet = TRUE), "the actual uniform supplies the worn credential slot")
+	TEST_ASSERT(H.equip_to_slot_if_possible(I, SLOT_ID_ID, quiet = TRUE), "the actual credential is worn in the ID slot")
 	TEST_ASSERT_NULL(H.get_active_hand(), "the public hand click uses the actor's actual empty hand")
-	C.prison_break = TRUE
+	C.set_prison_break(TRUE)
 	var/datum/op_result/broken_route = own(test_click(H, C, null))
 	TEST_ASSERT_EQUAL(broken_route?.outcome, ACT_REFUSED, "a real credential cannot bypass a broken prison route")
 	TEST_ASSERT_EQUAL(reason_text(broken_route?.reason), "unable to locate shuttle", "the actual route failure supplies its refusal")
-	C.prison_break = FALSE
+	C.set_prison_break(FALSE)
 	var/datum/op_result/accepted = own(test_click(H, C, null))
 	TEST_ASSERT_EQUAL(accepted?.key, "ui_open", "the generated binding remains the actual public window operation")
 	TEST_ASSERT_EQUAL(accepted?.outcome, ACT_COMMITTED, "restoring the route permits the actual credentialed actor")

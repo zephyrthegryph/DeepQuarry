@@ -61,14 +61,13 @@ fn quote(s: &str) -> String {
 
 /// The ids a `#define` outside the generated file already gives.
 fn defined_elsewhere(cx: &GenCx, out_rel: &str) -> BTreeSet<String> {
-    let mut set = BTreeSet::new();
-    for f in cx.tree.select(&crate::tree::CODE_DM) {
-        if f.rel == out_rel {
-            continue;
-        }
+    // Per file, cached by content: an edit reads one file.
+    let files = cx.tree.select(&crate::tree::CODE_DM);
+    let per: Vec<Vec<String>> = crate::incr::facts("gen-defines-per-file", &files, |f| {
         let text = f.text();
+        let mut names = Vec::new();
         if !text.contains("#define") {
-            continue;
+            return names;
         }
         for line in text.lines() {
             let t = line.trim_start();
@@ -77,10 +76,17 @@ fn defined_elsewhere(cx: &GenCx, out_rel: &str) -> BTreeSet<String> {
                 if let Some(rest) = rest.strip_prefix("define") {
                     let name: String = rest.trim_start().chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
                     if !name.is_empty() {
-                        set.insert(name);
+                        names.push(name);
                     }
                 }
             }
+        }
+        names
+    });
+    let mut set = BTreeSet::new();
+    for (f, names) in files.iter().zip(per) {
+        if f.rel != out_rel {
+            set.extend(names);
         }
     }
     set
@@ -471,6 +477,7 @@ impl Generator for Declare {
             out.line("#endif");
         }
         keyed_targets(cx, out);
+        weak_accessors(cx, out);
         static_blocks(cx, out, &caps, &globals, &statics);
         make_procs(cx, out);
         for d in std::mem::take(&mut tests.diags) {
@@ -550,7 +557,9 @@ fn keyed_targets(cx: &GenCx, out: &mut GenOut) {
                     let named = |name: &str| args.iter().filter_map(|x| split_opt(x)).find(|(k, _)| k == name).map(|(_, v)| v);
                     let by = named("target_key").or_else(|| named("by"));
                     if let (Some(ty), Some(by)) = (ty, by) {
-                        let var = by.trim().strip_prefix("nameof(").and_then(|s| s.strip_suffix(')')).unwrap_or(by.trim()).trim().to_string();
+                        let var = by.trim().strip_prefix("nameof(").and_then(|s| s.strip_suffix(')')).unwrap_or(by.trim()).trim();
+                        // nameof(/type::var): the target's var, when the holder type has none of that name.
+                        let var = var.rsplit("::").next().unwrap_or(var).to_string();
                         rows.borrow_mut().insert(ty.trim().to_string(), (var, test_only));
                     }
                     String::new()
@@ -567,6 +576,51 @@ fn keyed_targets(cx: &GenCx, out: &mut GenOut) {
             out.line(crate::sem::gen::TEST_GUARD);
         }
         out.line(format!("	.[{}] = {}", ty, quote(var)));
+        if *test_only {
+            out.line("#endif");
+        }
+    }
+    out.blank();
+}
+
+/// The accessors of the weak references (`ref_one/ref_many(nameof(v), /type, weak = TRUE)`, relations proposal D5): the var holds a handle, so
+/// `v()` on the holder type resolves it (weak_get(): the datum or null, or the live members of a many). Generated, so no site writes its own.
+fn weak_accessors(cx: &GenCx, out: &mut GenOut) {
+    use std::cell::RefCell;
+    let rows: RefCell<BTreeMap<(String, String), (Option<String>, bool, bool)>> = RefCell::new(BTreeMap::new());
+    for m in cx.markers("CAPABILITIES") {
+        let Some(holder) = m.args.first().map(|t| t.trim().to_string()) else { continue };
+        let test_only = crate::sem::gen::test_only(&m.rel);
+        for a in m.args.iter().skip(1) {
+            for name in ["ref_one", "ref_many"] {
+                rewrite_calls(a, name, &|args| {
+                    let weak = args.iter().filter_map(|x| split_opt(x)).any(|(k, v)| k == "weak" && v.trim() == "TRUE");
+                    if !weak {
+                        return String::new();
+                    }
+                    let Some(var) = args.first().and_then(|v| nameof_inner(v.trim())) else { return String::new() };
+                    let ty = args.get(1).filter(|t| split_opt(t).is_none()).map(|t| t.trim().to_string()).filter(|t| t.starts_with('/'));
+                    rows.borrow_mut().insert((holder.clone(), var), (ty, name == "ref_many", test_only));
+                    String::new()
+                });
+            }
+        }
+    }
+    let rows = rows.into_inner();
+    if rows.is_empty() {
+        return;
+    }
+    out.doc("The weak references' accessors (ref_one/ref_many(weak = TRUE)): the var holds a handle; v() reads the live target, or null.");
+    for ((holder, var), (ty, many, test_only)) in &rows {
+        if *test_only {
+            out.line(crate::sem::gen::TEST_GUARD);
+        }
+        match (many, ty) {
+            (false, Some(t)) => out.line(format!("{}/proc/{}() as {}", holder, var, t)),
+            (true, _) => out.line(format!("{}/proc/{}() as /list", holder, var)),
+            _ => out.line(format!("{}/proc/{}()", holder, var)),
+        }
+        out.line(format!("\treturn weak_get(src, {})", quote(var)));
         if *test_only {
             out.line("#endif");
         }
@@ -658,6 +712,9 @@ fn section(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<String
             out.line(format!("{}/declared_entries(list/into)", ty));
             out.line("\t..(into)");
             out.line(format!("\tinto += entry_block({}, {}, {})", quote(&m.rel), m.line, ty));
+            // table_build() marks the chain it asks for: a block whose table is already compiled is not read, so its constructors are not run again.
+            out.line(format!("\tif(declare_block_skipped(into, {}))", ty));
+            out.line("\t\treturn");
             // section(name, "doc") opens a section: the entries after it, to the next section or the block's end, are the type's own
             // entries like any other, and each carries the section's name with its file:line (Explain Type and Interaction print both).
             let mut current: Option<(String, u32, usize)> = None; // name, line, entries so far
@@ -672,6 +729,10 @@ fn section(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<String
                     continue;
                 }
                 let line = m.line_at(offsets[i]);
+                if is_var_assignment(a) {
+                    out.diag(&m.rel, line, format!("`{}` is a var assignment inside the CAPABILITIES block of {}: the block holds entries only, so the type's vars would be lost; put the CAPABILITIES block after the type's var lines", one_line(a), ty));
+                    continue;
+                }
                 if let Some(parts) = section_parts(a) {
                     close_section(&current, out);
                     let name = parts.first().map(|p| p.trim().to_string()).unwrap_or_default();
@@ -705,6 +766,17 @@ fn section(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<String
         lifeform_type_extras(cx, out, &in_half);
 }
 
+/// Whether a block line is `name = value` (a var override that fell into a CAPABILITIES block) and not an entry call.
+fn is_var_assignment(arg: &str) -> bool {
+    let t = arg.trim_start();
+    let end = t.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(t.len());
+    if end == 0 {
+        return false;
+    }
+    let rest = t[end..].trim_start();
+    rest.starts_with('=') && !rest.starts_with("==")
+}
+
 /// The first argument of a `nameof(x)` text: `x`.
 fn nameof_inner(arg: &str) -> Option<String> {
     let t = arg.trim();
@@ -730,11 +802,11 @@ fn block_calls(args: &[String], name: &str) -> Vec<Vec<String>> {
 }
 
 /// The lifecycle forms (code/engine/lifeforms/) a type's block needs the generator for:
-/// - a non-atom type whose block names a form (a type-level every() is one: lifeform_datum_new() arms it), or an owns_one/owns_many with starts =, gets `lifeform_declared = TRUE`, so /datum/New() runs it;
+/// - a non-atom type whose block names a form (a type-level every() is one: lifeform_datum_new() arms it; so is factors(), whose table lifeform_datum_new() puts on the entity its relation names), or an owns_one/owns_many with starts =, gets `lifeform_declared = TRUE`, so /datum/New() runs it;
 /// - a type whose block names click_on(), drag_onto(), drag_over(), hover() or tooltip() gets the native override that reads `usr` (the engine's,
 ///   here) and hands the engine the actor: Click(), MouseDrop(), MouseDrag(), MouseEntered()/MouseExited().
 fn lifeform_type_extras(cx: &GenCx, out: &mut GenOut, in_half: &dyn Fn(&str) -> bool) {
-    const FORMS: &[&str] = &["rolls", "param", "built_from", "registry", "radio_listen", "per_type", "variants", "initial_contents", "knows", "starts_as", "derives", "lives_while", "on_ending", "modes", "every", "keeps_if", "setup", "name_prefix"];
+    const FORMS: &[&str] = &["rolls", "param", "built_from", "registry", "radio_listen", "per_type", "variants", "initial_contents", "knows", "starts_as", "derives", "lives_while", "on_ending", "modes", "every", "keeps_if", "setup", "name_prefix", "factors"];
     let mut lists: Vec<&Marker> = cx.markers("CAPABILITIES").filter(|m| in_half(&m.rel)).collect();
     lists.sort_by(|a, b| (a.args.first(), &a.rel, a.line).cmp(&(b.args.first(), &b.rel, b.line)));
     for m in lists {
@@ -1037,6 +1109,15 @@ CAPABILITIES(/obj/thing, \
     }
 
     #[test]
+    fn a_var_assignment_in_a_block_is_reported() {
+        let (_, _, diags) = gen(vec![("code/a.dm", "CAPABILITIES(/obj/thing)
+	wall(1, 2)
+	pixel_x = -16
+")]);
+        assert!(diags.iter().any(|d| format!("{:?}", d).contains("var assignment")), "{:?}", diags);
+    }
+
+    #[test]
     fn bad_sections_are_reported() {
         let (_, _, diags) = gen(vec![("code/a.dm", "CAPABILITIES(/obj/thing)
 	section(a)
@@ -1067,9 +1148,10 @@ CAPABILITIES(/obj/random/x/y)
         let (_, decl, diags) = gen(vec![("code/a.dm", src)]);
         assert!(diags.is_empty(), "{:?}", diags);
         assert!(decl.contains("/proc/declared_static_blocks()
-	. = list()"), "{}", decl);
-        assert!(decl.contains("	.[/obj/random/x] = list(\"code/a.dm\", 2, list(entry_line(3), global.loot(table = list(/obj/a = 2))))"), "{}", decl);
-        assert!(decl.contains("	.[/obj/random/x/y] = list(\"code/a.dm\", 5, list(entry_line(6), configure(global.loot(chance = 5))))"), "{}", decl);
+	. = list()
+	declared_static_blocks_part1(.)"), "{}", decl);
+        assert!(decl.contains("	into[/obj/random/x] = list(\"code/a.dm\", 2, list(entry_line(3), global.loot(table = list(/obj/a = 2))))"), "{}", decl);
+        assert!(decl.contains("	into[/obj/random/x/y] = list(\"code/a.dm\", 5, list(entry_line(6), configure(global.loot(chance = 5))))"), "{}", decl);
         assert!(!decl.contains("into += list(global.loot"), "a static entry is not in the instance chain: {}", decl);
         assert!(!decl.contains("configure(global.loot(chance = 5))
 	into"), "{}", decl);

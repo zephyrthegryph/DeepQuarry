@@ -22,7 +22,7 @@
 /datum/decl/hierarchy/outfit/job/assign_access(obj/item/card/id/C, rank)
 	var/datum/job/J = SSjob.get_job(rank)
 	if(J)
-		C.access = J.get_access()
+		C.set_access(J.get_access())
 
 /datum/decl/hierarchy/outfit/job/equip_id(mob/living/carbon/human/H, rank, assignment)
 	var/obj/item/card/id/C = ..()
@@ -32,5 +32,5 @@
 		var/datum/mind/M = H.mind
 		if(M.initial_account())
 			var/datum/money_account/A = M.initial_account()
-			C.associated_account_number = A.account_number
+			C.set_associated_account_number(A.account_number)
 	return C

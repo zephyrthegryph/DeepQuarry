@@ -37,7 +37,6 @@ GLOBAL_VAR_INIT(photo_count, 0)
 	var/photo_size = 3
 	resistance_flags = FLAMMABLE
 
-TRACKED(/obj/item/photo, tiny)
 
 /obj/item/photo/proc/assign_photo_id(datum/act/timer/A)
 	id = GLOB.photo_count++
@@ -66,7 +65,7 @@ TRACKED(/obj/item/photo, tiny)
 		if(isnull(txt))
 			return OP_OK
 		if(loc == user && user.stat == 0)
-			scribble = txt
+			set_scribble(txt)
 	return OP_DECLINE
 
 /obj/item/photo/examine(mob/user)
@@ -231,9 +230,9 @@ CAPABILITIES(/obj/item/camera)
 	var/mob/user = A.actor
 	on = !on
 	if(on)
-		src.icon_state = icon_on
+		set_icon_state(icon_on)
 	else
-		src.icon_state = icon_off
+		set_icon_state(icon_off)
 	to_chat(user, "You switch the camera [on ? "on" : "off"].")
 	return OP_OK
 
@@ -333,7 +332,7 @@ CAPABILITIES(/obj/item/camera)
 	pictures_left--
 	desc = "A polaroid camera. It has [pictures_left] photos left."
 	to_chat(user, span_notice("[pictures_left] photos left."))
-	icon_state = icon_off
+	set_icon_state(icon_off)
 	on = 0
 	after(src, 6.4 SECONDS, PROC_REF(recharged))
 
@@ -379,13 +378,13 @@ CAPABILITIES(/obj/item/camera)
 
 	var/obj/item/photo/p = new()
 	p.name = "photo"
-	p.icon = ic
+	p.set_icon(ic)
 	p.set_tiny(pc)
-	p.img = photoimage
+	p.set_img(photoimage)
 	p.desc = mobs
-	p.pixel_x = rand(-10, 10)
-	p.pixel_y = rand(-10, 10)
-	p.photo_size = size
+	p.set_pixel_x(rand(-10, 10))
+	p.set_pixel_y(rand(-10, 10))
+	p.set_photo_size(size)
 	return p
 
 /obj/item/camera/proc/printpicture(mob/user, obj/item/photo/p)
@@ -397,14 +396,14 @@ CAPABILITIES(/obj/item/camera)
 	var/obj/item/photo/p = new/obj/item/photo()
 
 	p.name = name
-	p.icon = icon(icon, icon_state)
+	p.set_icon(icon(icon, icon_state))
 	p.set_tiny(icon(tiny))
-	p.img = icon(img)
+	p.set_img(icon(img))
 	p.desc = desc
-	p.pixel_x = pixel_x
-	p.pixel_y = pixel_y
-	p.photo_size = photo_size
-	p.scribble = scribble
+	p.set_pixel_x(pixel_x)
+	p.set_pixel_y(pixel_y)
+	p.set_photo_size(photo_size)
+	p.set_scribble(scribble)
 
 	if(copy_id)
 		p.id = id
@@ -412,7 +411,7 @@ CAPABILITIES(/obj/item/camera)
 	return p
 
 /obj/item/camera/proc/recharged()
-	icon_state = icon_on
+	set_icon_state(icon_on)
 	on = 1
 
 

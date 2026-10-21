@@ -28,8 +28,7 @@
 /// Pulls things toward its center every magnet_delay() while switched on.
 
 
-/obj/machinery/magnetic_module/Initialize(mapload)
-	. = ..()
+/obj/machinery/magnetic_module/proc/place_magnetic_module()
 	var/turf/T = loc
 	hide(!T.is_plating())
 	rel_set(src, nameof(center), T)
@@ -39,8 +38,7 @@
 
 // update the invisibility and icon
 /obj/machinery/magnetic_module/hide(intact)
-	invisibility = intact ? INVISIBILITY_ABSTRACT : INVISIBILITY_NONE
-	changed(src)
+	hide_under_floor(src, intact)
 
 // update the icon_state
 /// The look (the draw sweep: from its template).
@@ -60,26 +58,26 @@
 	if(command)
 		switch(command)
 			if("set-electriclevel")
-				if(modifier)	electricity_level = modifier
+				if(modifier)	set_electricity_level(modifier)
 			if("set-magneticfield")
-				if(modifier)	magnetic_field = modifier
+				if(modifier)	set_magnetic_field(modifier)
 
 			if("add-elec")
-				electricity_level++
+				set_electricity_level(electricity_level + 1)
 				if(electricity_level > 12)
-					electricity_level = 12
+					set_electricity_level(12)
 			if("sub-elec")
-				electricity_level--
+				set_electricity_level(electricity_level - 1)
 				if(electricity_level <= 0)
-					electricity_level = 1
+					set_electricity_level(1)
 			if("add-mag")
-				magnetic_field++
+				set_magnetic_field(magnetic_field + 1)
 				if(magnetic_field > 4)
-					magnetic_field = 4
+					set_magnetic_field(4)
 			if("sub-mag")
-				magnetic_field--
+				set_magnetic_field(magnetic_field - 1)
 				if(magnetic_field <= 0)
-					magnetic_field = 1
+					set_magnetic_field(1)
 
 			if("set-x")
 				if(modifier)	center_x = modifier
@@ -111,9 +109,11 @@
 /// every power or break change.
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/magnetic_module)
+	setup(PROC_REF(place_magnetic_module))
 	configure(uses_power(idle = 50))
 	every(PROC_REF(magnet_delay), then(PROC_REF(magnetic_process)), when = nameof(on))
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition), wakes_on = list(STAT_OPERABLE), unpowered = TRUE)
+	ref_one(nameof(center))
 
 /obj/machinery/magnetic_module/proc/work_step(datum/act/timer/A)
 	if(power_lost())
@@ -121,9 +121,9 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 
 	// Sanity checks:
 	if(electricity_level <= 0)
-		electricity_level = 1
+		set_electricity_level(1)
 	if(magnetic_field <= 0)
-		magnetic_field = 1
+		set_magnetic_field(1)
 
 	// Limitations:
 	if(abs(center_x) > max_dist)
@@ -131,9 +131,9 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 	if(abs(center_y) > max_dist)
 		center_y = max_dist
 	if(magnetic_field > 4)
-		magnetic_field = 4
+		set_magnetic_field(4)
 	if(electricity_level > 12)
-		electricity_level = 12
+		set_electricity_level(12)
 
 	// Update power usage:
 	if(on)
@@ -182,16 +182,13 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 
 /// TRUE while the magnets are walked along the path.
 /obj/machinery/magnetic_controller/var/path_moving = FALSE
-TRACKED_BRIDGED(/obj/machinery/magnetic_controller, path_moving, CHANGE_MACHINE_SETTINGS)
 /obj/machinery/magnetic_controller/var/path_stopped = FALSE
-TRACKED(/obj/machinery/magnetic_controller, path_stopped)
 /// Walks the magnets one path step every magnet_delay() while moving.
 /obj/machinery/magnetic_controller/proc/reset_path_repeat(datum/act/A)
 	set_path_stopped(FALSE)
 
 /obj/machinery/magnetic_controller/Initialize(mapload)
 	. = ..()
-
 	if(autolink)
 		for(var/obj/machinery/magnetic_module/M in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 			if(M.freq == frequency && M.code == code)
@@ -249,7 +246,7 @@ TRACKED(/obj/machinery/magnetic_controller, path_stopped)
 
 	// Broadcast the signal
 	radio_connection().post_signal(src, signal, radio_filter = RADIO_MAGNETS)
-	updateUsrDialog(user)
+	refresh_ui(src)
 
 /// A local controller operation (`op`): speed, path and movement.
 /obj/machinery/magnetic_controller/proc/magnet_operation(mob/user, op)
@@ -257,26 +254,25 @@ TRACKED(/obj/machinery/magnetic_controller, path_stopped)
 		return
 	switch(op)
 		if("plusspeed")
-			speed ++
+			set_speed(speed + 1)
 			if(speed > 10)
-				speed = 10
+				set_speed(10)
 		if("minusspeed")
-			speed --
+			set_speed(speed - 1)
 			if(speed <= 0)
-				speed = 1
+				set_speed(1)
 
 		if("togglemoving")
 			set_path_moving(!path_moving)
 
-	updateUsrDialog(user)
+	refresh_ui(src)
 
 /obj/machinery/magnetic_controller/proc/magnet_path_entered(datum/act/op/A)
-	var/mob/user = A.actor
 	var/newpath = A.step_value("path")
-	updateUsrDialog(user)
+	refresh_ui(src)
 	if(newpath && newpath != "")
 		set_path_moving(FALSE) // stop moving
-		path = newpath
+		set_path(newpath)
 		pathpos = 1 // reset position
 		filter_path() // renders rpath
 

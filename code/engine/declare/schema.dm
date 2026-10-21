@@ -12,6 +12,8 @@
 
 
 
+/// Compiled once from the declarations and never deleted in a round: a reference to one cannot pin a deleted object (relations proposal D8).
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/schema)
 /// One declared kind of value. Immutable once built.
 /datum/schema
 	var/kind
@@ -229,6 +231,7 @@ GLOBAL_VAR_INIT(schemas_built, FALSE)
  * failure is rejected, unless on_invalid says otherwise. `boundary` is TRUE for input that arrives from a player, a UI arg or a
  * request: an int refuses a fractional number there instead of rounding it.
  */
+PROC_SUMMARY(/proc/schema_check) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/schema_check(datum/schema/S, value, boundary = FALSE, datum/holder = null)
 	switch(S.kind)
 		if(SCHEMA_BOOL)

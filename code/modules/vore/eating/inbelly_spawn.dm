@@ -174,7 +174,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 		stopped("declined")
 		return
 	var/client/prey = prey_client()
-	if(!is_alien_whitelisted(prey, GLOB.all_species[prey.prefs.read_preference(/datum/preference/choiced/species)]))
+	if(alien_whitelist_refusal(prey, GLOB.all_species[prey.prefs.read_preference(/datum/preference/choiced/species)]))
 		to_chat(prey, span_notice("You are not whitelisted to play as currently selected character."))
 		to_chat(actor, span_notice("Prey accepted the confirmation, but something went wrong with spawning their character."))
 		retire()
@@ -221,7 +221,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 		new_character.sync_organ_dna()
 	new_character.sync_addictions()
 	new_character.initialize_vessel()
-	new_character.key = player_key
+	bind_player(new_character, player_key)
 	if(new_character.mind)
 		var/datum/antagonist/antag_data = SSantag.get_antag_data(new_character.mind.special_role)
 		if(antag_data)
@@ -244,7 +244,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 		if(_prey_lang_custom[key])
 			var/datum/language/keylang = GLOB.all_languages[_prey_lang_custom[key]]
 			if(keylang)
-				new_character.language_keys[key] = keylang
+				new_character.set_language_keys_at(key, keylang)
 	// migrated preferred_language
 	var/_preferred_language = prey.prefs.read_preference(/datum/preference/text/human/preferred_language)
 	if(_preferred_language) // Do we have a preferred language?
@@ -254,7 +254,6 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 
 	PUBLISH_LEGACY(new_character, /datum/notice/human_dna_finalized)
 
-	new_character.regenerate_icons()
 
 	new_character.update_transform()
 

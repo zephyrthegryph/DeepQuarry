@@ -24,11 +24,12 @@
 	var/volume_rate = 500              //Needed for borg jetpack transfer
 	actions_types = list(/datum/action/item_action/toggle_jetpack)
 
-/obj/item/tank/jetpack/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare ion trail, after its parents initialize.
+/obj/item/tank/jetpack/proc/prepare_ion_trail()
 	ion_trail.set_up(src)
 
 CAPABILITIES(/obj/item/tank/jetpack)
+	setup(PROC_REF(prepare_ion_trail))
 	owns_one(nameof(ion_trail), /datum/effect/effect/system/ion_trail_follow, starts = /datum/effect/effect/system/ion_trail_follow)
 	op("toggle_rockets_effect", menu(), label("Toggle Jetpack Stabilization"), needs(carried()), then(PROC_REF(toggle_rockets_effect_op)))
 	op("jetpack_toggle_effect", menu(), label("Toggle Jetpack"), needs(carried()), then(PROC_REF(jetpack_toggle_effect_op)))
@@ -47,15 +48,14 @@ CAPABILITIES(/obj/item/tank/jetpack)
 
 	on = !on
 	if(on)
-		icon_state = "[icon_state]-on"
+		set_icon_state("[icon_state]-on")
 		ion_trail.start()
 	else
-		icon_state = initial(icon_state)
+		set_icon_state(initial(icon_state))
 		ion_trail.stop()
 
-	if (ismob(user))
+	if(ismob(user))
 		var/mob/M = user
-		M.update_inv_back()
 		M.update_mob_action_buttons()
 
 	to_chat(user, "You toggle the thrusters [on? "on":"off"].")
@@ -117,6 +117,9 @@ DECLARE_GAS(/obj/item/tank/jetpack/carbondioxide, "air_contents", "volume", T20C
 /obj/item/tank/jetpack/rig
 	name = "jetpack"
 	var/obj/item/rig/holder
+
+CAPABILITIES(/obj/item/tank/jetpack/rig)
+	ref_one(nameof(holder), /obj/item/rig)
 
 /obj/item/tank/jetpack/rig/examine()
 	. = ..()

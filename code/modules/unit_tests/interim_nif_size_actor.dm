@@ -17,7 +17,7 @@
 /datum/unit_test/dq_eg2/interim_nif_size_actor/proc/install_size(mob/living/carbon/human/human)
 	human.mind_initialize()
 	own(human.mind)
-	SSticker?.minds -= human.mind
+	rel_remove(SSticker, nameof(SSticker.minds), human.mind)
 	var/obj/item/nif/implant = allocate(/obj/item/nif/interim_size_actor, run_loc_floor_bottom_left)
 	var/obj/item/organ/brain = human.organ_in(O_BRAIN)
 	TEST_ASSERT(brain, "the real human has a brain to determine implantation location")
@@ -109,3 +109,6 @@
 	test_time(0.1 SECONDS)
 	TEST_ASSERT_EQUAL(software.active, FALSE, "pulse cleanup still runs after the deleted-owner request is retired")
 	TEST_ASSERT_EQUAL(implant.power_usage, 0, "the surviving actual implant has no leaked active power cost")
+
+CAPABILITIES(/obj/interim_nif_size_click)
+	ref_one(nameof(software))

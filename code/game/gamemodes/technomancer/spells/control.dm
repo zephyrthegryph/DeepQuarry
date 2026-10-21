@@ -19,7 +19,6 @@
 	desc = "Now you can command your own army!"
 	cast_methods = CAST_RANGED|CAST_USE
 	aspect = ASPECT_BIOMED //Not sure if this should be something else.
-	var/image/control_overlay = null
 	var/list/controlled_mobs
 	var/allowed_mob_classes = MOB_CLASS_ANIMAL|MOB_CLASS_SYNTHETIC
 
@@ -32,7 +31,7 @@
 		return FALSE
 
 	var/datum/ai_brain/brain = L.ai_brain
-	brain.set_hostile(FALSE)
+	brain.set_attack_on_sight(FALSE)
 	brain.wander = FALSE
 	brain.forget_everything()
 
@@ -41,8 +40,7 @@
 		rel_add(SM, nameof(SM.friends), src.owner_ref())
 	brain.ally_by_effect(src, owner_ref()) // the spell is the source: the standing goes with it
 
-	// Note, this should be refactored to drop priority overlays
-	L.add_overlay(control_overlay, TRUE)
+	L.add_attached_overlays(look_image('icons/obj/spells.dmi', "controlled"))
 	rel_add(src, nameof(controlled_mobs), L)
 
 /obj/item/spell/control/proc/deselect(mob/living/L)
@@ -52,7 +50,7 @@
 	if(L.ai_brain)
 		var/datum/ai_brain/brain = L.ai_brain
 		// Restore defaults so the mob resumes normal behaviour after release.
-		brain.set_hostile(initial(brain.hostile))
+		brain.set_attack_on_sight(initial(brain.hostile))
 		brain.wander = initial(brain.wander)
 		brain.forget_everything()
 
@@ -61,7 +59,7 @@
 		rel_remove(SM, nameof(SM.friends), owner_ref())
 	unstanding(L, owner_ref(), src)
 
-	L.cut_overlay(control_overlay, TRUE)
+	L.remove_attached_overlays(look_image('icons/obj/spells.dmi', "controlled"))
 	rel_remove(src, nameof(controlled_mobs), L)
 
 /obj/item/spell/control/proc/move_all(turf/T)
@@ -77,10 +75,6 @@
 			deselect(L)
 			continue
 		L.ai_brain.give_target(target, TRUE)
-
-/obj/item/spell/control/Initialize(mapload)
-	control_overlay = image('icons/obj/spells.dmi',"controlled")
-	return ..()
 
 // controlled mobs are released.
 /obj/item/spell/control/on_destroy(force)
@@ -149,4 +143,7 @@
 			adjust_instability(length(controlled_mobs))
 			to_chat(user, span_notice("You command your [length(controlled_mobs) > 1 ? "entities" : "[LAZYACCESS(controlled_mobs, 1)]"] to move \
 			towards \the [T]."))
+
+CAPABILITIES(/obj/item/spell/control)
+	ref_many(nameof(controlled_mobs))
 

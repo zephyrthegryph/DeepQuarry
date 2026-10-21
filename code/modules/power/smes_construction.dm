@@ -84,9 +84,8 @@
 	RCon = FALSE
 	input_attempt = TRUE
 
-// ALLOW(init/INSTANCE_STATE): a point of interest's unit starts full and at its coils' caps, numbers its coils decide when it is made
-/obj/machinery/power/smes/buildable/point_of_interest/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare poi charge, after the complete parent chain.
+/obj/machinery/power/smes/buildable/point_of_interest/proc/prepare_poi_charge()
 	set_stored_charge(capacity) // Should be enough for an individual POI.
 	set_input_level(input_level_max)
 	set_output_level(output_level_max)
@@ -113,12 +112,6 @@
 	var/RCon_tag = "NO_TAG"
 	initial_charge = 0
 
-TRACKED(/obj/machinery/power/smes/buildable, failing)
-TRACKED(/obj/machinery/power/smes/buildable, grounding)
-TRACKED(/obj/machinery/power/smes/buildable, RCon)
-TRACKED(/obj/machinery/power/smes/buildable, RCon_tag)
-TRACKED(/obj/machinery/power/smes/buildable, safeties_enabled)
-TRACKED(/obj/machinery/power/smes/buildable, cur_coils)
 
 MSG_DEF_SELF(smes/rcon_cut, "Connection error: Destination Unreachable.")
 MSG_DEF_SELF(smes/overloaded, "The indicator lights are flashing wildly. It seems to be overloaded! Touching it now is probably not a good idea.")
@@ -146,7 +139,7 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 		asks(/datum/prompt/text/rcon_tag),
 		then(PROC_REF(rcon_tag_answered)))
 	extend("ui_open", needs(req_on_authority(AUTH_REMOTE_ACCESS, req_is(nameof(RCon), TRUE, because = MSG(smes/rcon_cut)))), then(PROC_REF(open_wires_beside_the_window)))
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(grounding_frame)), when = cond_not(nameof(grounding)))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(grounding_frame)), when = not(nameof(grounding)))
 
 /// What a unit is made with: thirty lengths of cable, and, placed by a map, its standard coils (a unit built from a frame gets the frame's parts).
 /obj/machinery/power/smes/buildable/proc/starting_parts(datum/act/A)
@@ -331,9 +324,10 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 
 // ---- the coils ----
 
-/// Why the unit cannot be modified now, or null: charged above 1% with the safeties on, or a switch on.
+/// Why the unit cannot be modified now, or null: charged above 1% with the safeties on, or a switch on (the charge is a watched band, read strictly so
+/// exactly 1% is still allowed).
 /obj/machinery/power/smes/buildable/proc/modify_refusal(datum/act/op/A)
-	if((stored_charge() > (capacity/100)) && safeties_enabled)
+	if(safeties_enabled && watched(src, WATCH_CHARGE, list(capacity / 100), strict = TRUE) >= 1)
 		return /datum/msg/smes/safety_circuit
 	if(output_attempt || input_attempt)
 		return /datum/msg/smes/turn_it_off
@@ -441,3 +435,6 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 	if(safeties_enabled)
 		set_safeties_enabled(FALSE)
 		after(src, 1 SECOND, PROC_REF(set_safeties_enabled), key = "failsafe_pulse", with = list(TRUE))
+
+CAPABILITIES(/obj/machinery/power/smes/buildable/point_of_interest)
+	setup(PROC_REF(prepare_poi_charge))

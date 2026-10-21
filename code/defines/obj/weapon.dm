@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/bikehorn)
 	configure(item_worn(slots = SLOT_HOLSTER))
 	configure(item_thrown(force = 3))
 	configure(item_combat(attack_verbs = list("HONKED")))
-	op("honk", in_hand(), label("Honk"), when(cond_not(nameof(special_handling))), then(PROC_REF(honked)))
+	op("honk", in_hand(), label("Honk"), when(not(nameof(special_handling))), then(PROC_REF(honked)))
 
 /obj/item/bikehorn/proc/honked(datum/act/op/A)
 	if(COOLDOWN_FINISHED(src, cooldown))
@@ -299,7 +299,6 @@ MATERIAL_MIX(/obj/item/stock_parts/capacitor, list(MAT_STEEL = 50,MAT_GLASS = 50
 
 /// Stored charge; read by its holder's derived fields as "capacitor.charge" (magnetic guns).
 /obj/item/stock_parts/capacitor/var/charge = 0
-TRACKED(/obj/item/stock_parts/capacitor, charge)
 
 /obj/item/stock_parts/capacitor/Initialize(mapload)
 	. = ..()
@@ -479,4 +478,7 @@ CAPABILITIES(/obj/effect/spawner/parts/t5)
 /// The machine this cable is jacked into (a relation view).
 /obj/item/pai_cable/proc/machine() as /obj/machinery
 	return machine
+
+CAPABILITIES(/obj/item/pai_cable)
+	ref_one(nameof(machine))
 

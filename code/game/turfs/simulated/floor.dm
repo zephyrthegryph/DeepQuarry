@@ -33,14 +33,7 @@
 	thermal_conductivity = 0.040
 	heat_capacity = FLOOR_HEAT_CAPACITY
 
-TRACKED(/turf/simulated/floor, flooring)
-TRACKED(/turf/simulated/floor, flooring_override)
-TRACKED(/turf/simulated/floor, plating_damage_state)
-TRACKED(/turf/simulated/floor, plating_exposed)
-TRACKED(/turf/simulated/floor, scorch_state)
 
-TRACKED(/turf/simulated/floor, broken)
-TRACKED(/turf/simulated/floor, burnt)
 
 /turf/simulated/floor/is_plating()
 	return (!flooring || flooring.is_plating)
@@ -79,7 +72,7 @@ TRACKED(/turf/simulated/floor, burnt)
 /turf/simulated/floor/proc/install_flooring(datum/decl/flooring/newflooring, initializing)
 	if(is_plating() && !initializing) // Plating -> Flooring
 		swap_with_old_decals()
-	set_flooring(newflooring)
+	rel_set(src, nameof(flooring), newflooring)
 	set_plating_exposed(FALSE)
 	set_scorch_state(null)
 	if(flooring?.has_base_range && !flooring_override)
@@ -96,7 +89,7 @@ TRACKED(/turf/simulated/floor, burnt)
 
 	name = base_name
 	desc = base_desc
-	color = null
+	set_color(null)
 
 	if(!is_plating()) // Flooring -> Plating
 		swap_with_old_decals()
@@ -106,7 +99,7 @@ TRACKED(/turf/simulated/floor, burnt)
 		if(newtype) // Has a custom plating type to become
 			install_flooring(get_flooring_data(newtype))
 		else
-			set_flooring(null)
+			rel_set(src, nameof(flooring), null)
 			set_plating_exposed(TRUE)
 
 	set_glow(src, GLOW(0, null, null))

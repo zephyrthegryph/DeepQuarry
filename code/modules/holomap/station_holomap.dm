@@ -25,13 +25,15 @@
 
 	var/original_zLevel = 1	// zLevel on which the station map was initialized.
 	var/offsets_settled_flag = FALSE
+	/// The pixel offset the machine settled on (a machine built from a frame sets it a moment after init): the floor marking cancels it.
+	var/decal_offset_x = 0
+	var/decal_offset_y = 0
 	var/bogus = TRUE		// set to 0 when you initialize the station map on a zLevel that has its own icon formatted for use by station holomaps.
 	var/datum/station_holomap/holomap_datum
 
-TRACKED(/obj/machinery/station_map, bogus)
-TRACKED(/obj/machinery/station_map, offsets_settled_flag)
 
 CAPABILITIES(/obj/machinery/station_map)
+	setup(PROC_REF(prepare_initial_holomap))
 	configure(light_glow(color = "#64C864"))
 	configure(uses_power(idle = 10, active = 500))
 	without("silicon_hand") // silicons can't use it by a plain click
@@ -44,22 +46,19 @@ CAPABILITIES(/obj/machinery/station_map)
 
 /// The mob looking at the map (startWatching()/stopWatching()); it checks on them while set.
 /obj/machinery/station_map/var/mob/watching_mob
-/obj/machinery/station_map/Initialize(mapload)
-	. = ..()
-	original_zLevel = loc.z
-	SSholomaps.station_holomaps += src
+/obj/machinery/station_map/proc/prepare_initial_holomap()
+	set_original_zLevel(loc.z)
 	if(holomaps_holomaps_initialized())
 		setup_holomap()
 
 /// Phase 2: leaves the holomap index and stops watching.
 /obj/machinery/station_map/lifecycle_dematerialize()
 	. = ..()
-	SSholomaps.station_holomaps -= src
 	stopWatching()
 
 /obj/machinery/station_map/proc/setup_holomap()
 	var/turf/T = get_turf(src)
-	original_zLevel = T.z
+	set_original_zLevel(T.z)
 	if(!("[HOLOMAP_EXTRA_STATIONMAP]_[original_zLevel]" in holomaps_extraMiniMaps()))
 		set_bogus(TRUE)
 		holomap_datum.initialize_holomap_bogus()
@@ -72,6 +71,8 @@ CAPABILITIES(/obj/machinery/station_map)
 
 /// The pixel offset of a machine built from a frame is set a moment after init: the floor markings (which cancel it) draw once it has settled.
 /obj/machinery/station_map/proc/offsets_settled()
+	set_decal_offset_x(pixel_x)
+	set_decal_offset_y(pixel_y)
 	set_offsets_settled_flag(TRUE)
 
 MSG_DEF_SELF(station_map/watched, "someone else is currently watching the holomap")
@@ -159,7 +160,7 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 		if(watcher.client)
 			animate(holomap_datum.station_map, alpha = 0, time = 5, easing = LINEAR_EASING)
 			if(QDELETED(watcher))
-				watcher.client.images -= holomap_datum.station_map // no timer on a dying mob
+				client_images_remove(watcher.client, holomap_datum.station_map) // no timer on a dying mob
 			else
 				after(watcher, 0.5 SECONDS, GLOBAL_PROC_REF(remove_client_image), with = list(watcher, holomap_datum.station_map)) //we give it time to fade out
 		unobserve(watcher, /datum/notice/movable_attempted_move, src)
@@ -193,7 +194,7 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 
 	// Put the little "map" overlay down where it looks nice
 	if(!bogus && offsets_settled_flag)
-		look.overlay(look_overlay_image('icons/obj/machines/stationmap.dmi', "decal_station_map", pixel_x = -pixel_x, pixel_y = -pixel_y, dir = dir))
+		look.overlay(look_overlay_image('icons/obj/machines/stationmap.dmi', "decal_station_map", pixel_x = -decal_offset_x, pixel_y = -decal_offset_y, dir = dir))
 
 	look.overlay("station_map-panel", when = panel_open)
 
@@ -236,4 +237,4 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 
 /// after() target: takes an image off a mob's client screen (after a fade-out).
 /proc/remove_client_image(mob/M, image/I)
-	M.client?.images -= I
+	client_images_remove(M.client, I)

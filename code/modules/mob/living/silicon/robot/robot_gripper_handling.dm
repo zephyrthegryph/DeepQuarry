@@ -15,7 +15,6 @@
 
 /// The item the gripper shows (a mirror of held_item, tracked so the look follows it).
 /obj/item/gripper/var/obj/item/shown_item
-TRACKED(/obj/item/gripper, shown_item)
 
 /obj/item/gripper/proc/update_ref(obj/item/new_item)
 	var/had_item = get_wrapped_item()
@@ -23,7 +22,7 @@ TRACKED(/obj/item/gripper, shown_item)
 		rel_set(src, nameof(held_item), new_item)
 	else if(had_item)
 		rel_clear(src, nameof(held_item))
-	set_shown_item(held_item) // the look follows the held item (a relation write redraws nothing by itself)
+	rel_set(src, nameof(shown_item), held_item) // the look follows the held item (the relation write publishes the change)
 	var/holding_item = get_wrapped_item()
 	// Feedback
 
@@ -69,8 +68,7 @@ TRACKED(/obj/item/gripper, shown_item)
 			if(pocket_content.color)
 				pocket_image.color = pocket_content.color
 			if(pocket_content.overlays)
-				for(var/overlay in pocket_content.overlays)
-					pocket_image.overlays += overlay
+				pocket_image = look_composed_image(pocket_image, pocket_content.overlays.Copy())
 			photo_images["[pocket_to_check.name]" + "[pocket_content.name]"] = pocket_image
 
 /// The pocket (when empty) or the pocket's first item that a radial choice built by

@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/paperplane)
 /obj/item/paperplane/proc/fold_from(obj/item/paper/newPaper)
 	if(newPaper)
 		flags = newPaper.flags
-		color = newPaper.color
+		set_color(newPaper.color)
 		if(isstorage(newPaper.loc))
 			var/obj/item/storage/S = newPaper.loc
 			S.remove_from_storage(newPaper, src)
@@ -36,7 +36,6 @@ CAPABILITIES(/obj/item/paperplane)
 	sync_stamps()
 
 
-TRACKED(/obj/item/paperplane, stamp_marks)
 
 /// Copies the stamps of the plane's paper into stamp_marks. Called when the paper is folded in and after a stamp lands on it.
 /obj/item/paperplane/proc/sync_stamps()

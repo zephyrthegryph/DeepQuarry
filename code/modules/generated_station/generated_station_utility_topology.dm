@@ -92,6 +92,12 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber/on/generated_statio
 CAPABILITIES(/datum/generated_station_utility_topology)
 	owns_many(nameof(atmos_objects))
 	owns_many(nameof(power_objects))
+	ref_many(nameof(alarms))
+	ref_many(nameof(apcs))
+	ref_many(nameof(scrub_tanks))
+	ref_many(nameof(scrubbers))
+	ref_many(nameof(supply_tanks))
+	ref_many(nameof(supply_vents))
 
 /datum/generated_station_utility_topology/New()
 	..()
@@ -205,6 +211,8 @@ CAPABILITIES(/datum/generated_station_utility_topology)
 	var/datum/generated_station_utility_topology/result
 
 CAPABILITIES(/datum/generated_station_utility_builder)
+	ref_one(nameof(spec), /datum/generated_station_spec)
+	ref_one(nameof(materialization), /datum/generated_station_materialization)
 	owns_one(nameof(result), /datum/generated_station_utility_topology)
 
 /// Reserves fixtures and station-wide routes against local coordinates before live turfs exist.
@@ -634,17 +642,17 @@ CAPABILITIES(/datum/generated_station_utility_builder)
 		light.set_dir(wall_direction)
 		switch(wall_direction)
 			if(NORTH)
-				light.pixel_x = (T.x % 2) ? 8 : -8
-				light.pixel_y = 26
+				light.set_pixel_x((T.x % 2) ? 8 : -8)
+				light.set_pixel_y(26)
 			if(SOUTH)
-				light.pixel_x = (T.x % 2) ? 8 : -8
-				light.pixel_y = -26
+				light.set_pixel_x((T.x % 2) ? 8 : -8)
+				light.set_pixel_y(-26)
 			if(EAST)
-				light.pixel_x = 26
-				light.pixel_y = (T.y % 2) ? 8 : -8
+				light.set_pixel_x(26)
+				light.set_pixel_y((T.y % 2) ? 8 : -8)
 			if(WEST)
-				light.pixel_x = -26
-				light.pixel_y = (T.y % 2) ? 8 : -8
+				light.set_pixel_x(-26)
+				light.set_pixel_y((T.y % 2) ? 8 : -8)
 		rel_add(result, nameof(result.power_objects), light)
 
 /// Publishes power and lighting only after the power and atmosphere graphs exist.

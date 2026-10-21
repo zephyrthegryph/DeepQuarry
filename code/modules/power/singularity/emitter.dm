@@ -51,9 +51,9 @@ MSG_DEF(emitter/shorted, "You short out the lock.", "%U% emags %T%.")
 
 	max_integrity = 80
 
-TRACKED(/obj/machinery/power/emitter, anomalous)
 
 CAPABILITIES(/obj/machinery/power/emitter)
+	setup(PROC_REF(prepare_initial_emitter_state))
 	configure(uses_power(active = 30000))
 	climb()
 	rotatable()
@@ -72,9 +72,8 @@ CAPABILITIES(/obj/machinery/power/emitter)
 		asks(/datum/prompt/choice, fields = list("title" = "Particle Selection", "question" = "Select particle type", "choices" = ANOMALY_PARTICLE_ALL)),
 		then(PROC_REF(particle_chosen)))
 
-// ALLOW(init/INSTANCE_STATE): the rung a mapped emitter starts on is the one its sprite shows first
-/obj/machinery/power/emitter/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare initial emitter state, after the complete parent chain.
+/obj/machinery/power/emitter/proc/prepare_initial_emitter_state()
 	previous_state = state
 	emp_protection_flags |= EMP_PROTECT_SELF
 
@@ -101,7 +100,7 @@ CAPABILITIES(/obj/machinery/power/emitter)
 /// The sheets repairing `E` takes (integrity is the damage system's, read whole).
 /proc/emitter_repair_sheets(obj/machinery/power/emitter/E)
 	READS_FROM(E)
-	return CEILING((E.max_integrity - E.get_integrity()) / 10, 1) // ALLOW(reads): an emitter's max_integrity is its type's constant
+	return CEILING((E.max_integrity - E.get_integrity()) / 10, 1)
 
 /// The stack in hand holds `n` (a stack's count is its own business, read whole).
 /proc/emitter_stack_holds(obj/item/stack/S, n)
@@ -148,7 +147,6 @@ CAPABILITIES(/obj/machinery/power/emitter)
 		message_admins("Emitter turned on by [key_name(user, user?.client)](<A href='byond://?_src_=holder;[HrefToken()];adminmoreinfo=\ref[user]'>?</A>) in ([x],[y],[z] - <A href='byond://?_src_=holder;[HrefToken()];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)")
 		log_game("EMITTER([x],[y],[z]) ON by [key_name(user)]")
 		investigate_log("turned " + span_green("on") + " by [user?.key]","singulo")
-	changed(src)
 
 /// The ladder moved: welded, it joins the cable network on its tile; loose or bolted, it leaves it. The sprite flicks between the rungs.
 /obj/machinery/power/emitter/proc/rung_moved(datum/act/op/A)
@@ -199,8 +197,8 @@ CAPABILITIES(/obj/machinery/power/emitter)
 	var/datum/material_service/service = material_service_of(src)
 	if(service)
 		service.output_joules += desired_beam
-		service.loss_joules += required_energy - desired_beam
-		service.last_output_watts = desired_beam / max(fire_delay / 10, 0.1)
+		service.set_loss_joules(service.loss_joules + (required_energy - desired_beam))
+		service.set_last_output_watts(desired_beam / max(fire_delay / 10, 0.1))
 		EXPIRY_STAMP(service, last_work_time, CLOCK_WORLD)
 		service.add_heat(required_energy - desired_beam)
 
@@ -274,13 +272,13 @@ CAPABILITIES(/obj/machinery/power/emitter)
 /obj/machinery/power/emitter/proc/get_emitter_beam()
 	if(anomalous)
 		var/obj/item/projectile/energy/anomaly/projectile = new /obj/item/projectile/energy/anomaly(get_turf(src))
-		projectile.particle_type = particle
+		projectile.set_particle_type(particle)
 		return projectile
 	return new /obj/item/projectile/beam/emitter(get_turf(src))
 
 /// Its beam shows while it is on, fed and on a live network.
 /obj/machinery/power/emitter/proc/beam_shown()
-	return powered && power_region && avail(power_of(src).active) && active
+	return !power_lost() && power_region && avail(power_of(src).active) && active
 
 /obj/machinery/power/emitter/draw(datum/look/look)
 	..()
@@ -315,7 +313,6 @@ CAPABILITIES(/obj/machinery/power/emitter)
 	anchored = TRUE
 	state = FLOOR_WELD_WELDED
 
-TRACKED_BRIDGED(/obj/machinery/power/emitter, state, CHANGE_MACHINE_SETTINGS)
 
 /obj/machinery/power/emitter/floor_weld_state()
 	return state

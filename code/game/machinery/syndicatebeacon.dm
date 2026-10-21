@@ -60,19 +60,16 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 /// Offers `M` (who must be `user`) a traitor role; the beacon's accept path.
 /obj/machinery/syndicate_beacon/proc/betraitor(mob/user, mob/M)
 	if(charges < 1)
-		updateUsrDialog(user)
 		return
 	if(!istype(M) || M != user) // self-only: nobody accepts for someone else
 		return
 	if(M.mind?.special_role || jobban_isbanned(M, JOB_SYNDICATE))
-		temptext = span_italics("We have no need for you at this time. Have a pleasant day.") + "<br>"
-		updateUsrDialog(user)
+		set_temptext(span_italics("We have no need for you at this time. Have a pleasant day.") + "<br>")
 		return
-	charges -= 1
+	set_charges(charges - 1)
 	switch(rand(1,2))
 		if(1)
-			temptext = span_red(span_italics(span_bold("Double-crosser. You planned to betray us from the start. Allow us to repay the favor in kind.")))
-			updateUsrDialog(user)
+			set_temptext(span_red(span_italics(span_bold("Double-crosser. You planned to betray us from the start. Allow us to repay the favor in kind."))))
 			after(src, rand(5 SECONDS,20 SECONDS), PROC_REF(selfdestruct))
 			return
 		if(2)
@@ -80,14 +77,13 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 	if(ishuman(M))
 		var/mob/living/carbon/human/N = M
 		to_chat(N, span_infoplain(span_bold("You have joined the ranks of the Syndicate and become a traitor to the station!")))
-		GLOB.traitors.add_antagonist(N.mind)
-		GLOB.traitors.equip(N)
+		antag_traitors().add_antagonist(N.mind)
+		antag_traitors().equip(N)
 		message_admins("[N]/([N.ckey]) has accepted a traitor objective from a syndicate beacon.")
 
-	updateUsrDialog(user)
 
 /obj/machinery/syndicate_beacon/proc/selfdestruct()
-	selfdestructing = 1
+	set_selfdestructing(1)
 	explosion(src.loc, 1, rand(1,3), rand(3,8), 10)
 
 ////////////////////////////////////////
@@ -115,7 +111,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 	for(var/obj/singularity/singulo in REGISTRY_MEMBERS(REGISTRY_SINGULARITIES))
 		if(singulo.z == z)
 			singulo.target = src
-	icon_state = "[icontype]1"
+	set_icon_state("[icontype]1")
 	set_active(1)
 	if(user)
 		to_chat(user, span_notice("You activate the beacon."))
@@ -124,7 +120,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 	for(var/obj/singularity/singulo in REGISTRY_MEMBERS(REGISTRY_SINGULARITIES))
 		if(singulo.target == src)
 			singulo.target = null
-	icon_state = "[icontype]0"
+	set_icon_state("[icontype]0")
 	set_active(0)
 	if(user)
 		to_chat(user, span_notice("You deactivate the beacon."))
@@ -188,21 +184,21 @@ CAPABILITIES(/obj/machinery/power/singularity_beacon)
 
 /obj/machinery/syndicate_beacon/virgo/betraitor(mob/user, mob/M)
 	if(charges < 1)
-		updateUsrDialog(user)
+		refresh_ui(src)
 		return
 	if(!istype(M) || !M.mind)
 		return
 	if(M.mind.tcrystals > 0 || jobban_isbanned(M, JOB_SYNDICATE))
-		temptext = "<i>We have no need for you at this time. Have a pleasant day.</i><br>"
-		updateUsrDialog(user)
+		set_temptext("<i>We have no need for you at this time. Have a pleasant day.</i><br>")
+		refresh_ui(src)
 		return
-	charges -= 1
+	set_charges(charges - 1)
 	if(ishuman(M))
 		var/mob/living/carbon/human/N = M
 		to_chat(N, span_infoplain(span_bold("Access granted, here are the supplies!")))
-		GLOB.traitors.spawn_uplink(N)
+		antag_traitors().spawn_uplink(N)
 		N.mind.tcrystals = DEFAULT_TELECRYSTAL_AMOUNT
 		N.mind.accept_tcrystals = 1
 		message_admins("[N]/([N.ckey]) has received an uplink and telecrystals from the syndicate beacon.")
 
-	updateUsrDialog(user)
+	refresh_ui(src)

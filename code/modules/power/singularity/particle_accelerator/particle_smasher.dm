@@ -23,15 +23,7 @@
 	var/max_storage = 3	// How many items can be jammed into it?
 	var/list/recipes	// The list containing the Particle Smasher's recipes.
 
-/obj/machinery/particle_smasher/Initialize(mapload)
-	. = ..()
-	prepare_recipes()
-
-
-/// How many 'energy' units does this have? Acquired by a Particle Accelerator like a Singularity.
-/// It bleeds it off (work_step(null)) while it has any.
 /obj/machinery/particle_smasher/var/energy = 0
-TRACKED_BRIDGED(/obj/machinery/particle_smasher, energy, CHANGE_MACHINE_SETTINGS)
 /obj/machinery/particle_smasher/examine(mob/user)
 	. = ..()
 	if(Adjacent(user))
@@ -50,6 +42,7 @@ MSG_DEF_SELF(particle_smasher/has_container, "It already has a container attache
 // An analyzer does nothing here (the old attackby swallowed it); a sheet fills the target, a beaker attaches, an ID swipes to no effect, and
 // anything else that can come out of the hand goes into its fabrication storage while there is room. A wrench secures it to the floor.
 CAPABILITIES(/obj/machinery/particle_smasher)
+	setup(PROC_REF(prepare_recipes))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(energy), wakes_on = list(nameof(energy)))
 	owns_many(nameof(recipes))
 	op("analyzer_block", item(/obj/item/analyzer), label("Use"), then(PROC_REF(nothing_happens)))
@@ -62,6 +55,10 @@ CAPABILITIES(/obj/machinery/particle_smasher)
 	op("store", item(/obj/item), label("Store"), when(PROC_REF(can_store_item)), then(PROC_REF(interaction_store)))
 	op("eject_contents", menu(), label("Eject Particle Focus Contents"), when(req_actor_kind(/mob/living)), needs(req(PROC_REF(actor_can_act), because = MSG(particle_smasher/cannot_act))), then(PROC_REF(interaction_eject_contents)))
 	op("secure", tool(TOOL_WRENCH), label("Secure"), wait(0), then(PROC_REF(secured)))
+	owns_one(nameof(target), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(reagent_container), on_destroy = ON_DESTROY_CONTAINED)
+	// Items jammed in for the fabrication phase go back to the floor if the smasher is destroyed.
+	owns_many(nameof(storage), on_destroy = ON_DESTROY_SPILL)
 
 MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 
@@ -89,7 +86,7 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 /// The item can leave the hand (a cyborg's gripper lets go of what it holds; a module item stays) and there is room.
 /obj/machinery/particle_smasher/proc/can_store_item(datum/act/op/A)
 	var/obj/item/held = A.held
-	return (istype(held.loc, /obj/item/gripper) || held.canremove) && length(storage) < max_storage // ALLOW(reads): the hand and the storage are read when the item is used, never from a cached menu
+	return (istype(held.loc, /obj/item/gripper) || held.canremove) && length(storage) < max_storage
 
 /obj/machinery/particle_smasher/proc/interaction_store(datum/act/op/A)
 	move_into(src, nameof(src.storage), A.held, A.actor)
@@ -111,7 +108,6 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 		MSG_OTHERS("[user.name] [anchored ? "secures" : "unsecures"] [src.name] to the floor."), \
 		MSG_BLIND("You hear a ratchet."))
 
-TRACKED(/obj/machinery/particle_smasher, successful_craft)
 
 /// What the focus shows: open and filled with its target's colour once secured (glowing when a craft is waiting), its beaker, and a light
 /// in the target's colour that grows with the stored energy.
@@ -631,12 +627,6 @@ TRACKED(/obj/machinery/particle_smasher, successful_craft)
 #undef PS_RESULT_ITEM
 
 
-/obj/machinery/particle_smasher/ownership()
-	. = ..()
-	. += owns(nameof(target), policy = OWN_CONTAINED)
-	. += owns(nameof(reagent_container), policy = OWN_CONTAINED)
-	// Items jammed in for the fabrication phase go back to the floor if the smasher is destroyed.
-	. += owns(nameof(storage), policy = OWN_SPILL, is_list = TRUE)
 
 /// Holds the beaker (owned, in its contents). The process will consume ALL reagents inside it.
 /obj/machinery/particle_smasher/proc/reagent_container() as /obj/item/reagent_containers

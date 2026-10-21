@@ -108,7 +108,6 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/press)
 	var/valid_access = list(ACCESS_SECURITY) //Default access is security, to be overriden or expanded as desired
 	holo = TRUE
 
-TRACKED(/obj/item/clothing/accessory/badge/holo, emagged)
 
 /obj/item/clothing/accessory/badge/holo/cord
 	icon_state = "holobadge-cord"
@@ -320,6 +319,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/sheriff)
 /obj/item/clothing/accessory/dosimeter/var/obj/item/dosimeter_film/current_film
 
 CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
+	setup(PROC_REF(show_initial_film_state))
 	configure(item_worn(slots = SLOT_TIE))
 	owns_one(nameof(current_film), /obj/item/dosimeter_film, starts = /obj/item/dosimeter_film)
 	op("dosimeter_remove_film_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Dosimeter remove film hand"), then(PROC_REF(dosimeter_remove_film_hand)))
@@ -330,8 +330,7 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 /obj/item/clothing/accessory/dosimeter/proc/film_live(datum/act/A)
 	return current_film && current_film.state < 2
 
-/obj/item/clothing/accessory/dosimeter/Initialize(mapload)
-	. = ..()
+/obj/item/clothing/accessory/dosimeter/proc/show_initial_film_state()
 	update_state(current_film.state)
 
 /obj/item/clothing/accessory/dosimeter/proc/dosimeter_step(datum/act/timer/A)
@@ -365,7 +364,7 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 	return OP_PASS
 
 /obj/item/clothing/accessory/dosimeter/proc/check_holder()
-	var/mob/living/carbon/human/H = wearer
+	var/mob/living/carbon/human/H = ishuman(has_suit()?.loc) ? has_suit().loc : null
 	if(H)
 		if(current_film && (H.radiation >= 25) && (current_film.state == 0))
 			update_state(1)
@@ -380,10 +379,10 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 	var/obj/item/dosimeter_film/film = current_film
 	if(film)
 		film.set_state(tostate)
-		icon_state = "[initial(icon_state)][tostate]"
+		set_icon_state("[initial(icon_state)][tostate]")
 		current_film.icon_state = "dosimeter_film[tostate]"
 	else
-		icon_state = "[initial(icon_state)]-empty"
+		set_icon_state("[initial(icon_state)]-empty")
 
 /obj/item/dosimeter_film
 	name = "dosimeter film"
@@ -395,10 +394,9 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 /// How dark the film is: 0 white, 1 darker, 2 black (same as the icon states). A dosimeter holding it
 /// reads it as current_film.state.
 /obj/item/dosimeter_film/var/state = 0
-TRACKED(/obj/item/dosimeter_film, state)
 
 /obj/item/dosimeter_film/proc/update_state(tostate)
-	icon_state = tostate
+	set_icon_state(tostate)
 
 /obj/item/paper/dosimeter_manual
 	name = "Dosimeter manual"

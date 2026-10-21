@@ -21,6 +21,7 @@
 	var/noisy = TRUE
 
 CAPABILITIES(/obj/machinery/ntnet_relay)
+	setup(PROC_REF(register_initial_relay))
 	configure(uses_power(active = 20000, idle = 100))
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
 	owns_one(nameof(soundloop), /datum/looping_sound/tcomms, starts = pick_one(list(/datum/looping_sound/tcomms = 50, /datum/looping_sound/tcomms/two = 30, /datum/looping_sound/tcomms/three = 9, /datum/looping_sound/tcomms/four = 36))) // most hum the first midloop, the rest one of three others
@@ -29,6 +30,7 @@ CAPABILITIES(/obj/machinery/ntnet_relay)
 	op("restart", ui_act("restart"), then(PROC_REF(ui_act_restart)))
 	op("toggle", ui_act("toggle"), then(PROC_REF(ui_act_toggle)))
 	op("purge", ui_act("purge"), then(PROC_REF(ui_act_purge)))
+	ref_many(nameof(dos_sources))
 
 // TODO: Implement more logic here. For now it's only a placeholder.
 /obj/machinery/ntnet_relay/operable(additional_flags = 0)
@@ -40,8 +42,6 @@ CAPABILITIES(/obj/machinery/ntnet_relay)
 		return 0
 	return 1
 
-TRACKED(/obj/machinery/ntnet_relay, enabled)
-TRACKED(/obj/machinery/ntnet_relay, dos_failure)
 
 /obj/machinery/ntnet_relay/draw(datum/look/look)
 	..()
@@ -68,7 +68,7 @@ TRACKED(/obj/machinery/ntnet_relay, dos_failure)
 		set_use_power(USE_POWER_IDLE)
 
 	if(dos_overload)
-		dos_overload = max(0, dos_overload - dos_dissipate)
+		set_dos_overload(max(0, dos_overload - dos_dissipate))
 
 	// If DoS traffic exceeded capacity, crash.
 	if((dos_overload > dos_capacity) && !dos_failure)
@@ -88,7 +88,7 @@ TRACKED(/obj/machinery/ntnet_relay, dos_failure)
 	return data
 
 /obj/machinery/ntnet_relay/proc/ui_act_restart(datum/act/op/A)
-	dos_overload = 0
+	set_dos_overload(0)
 	set_dos_failure(0)
 	GLOB.ntnet_global.add_log("Quantum relay manually restarted from overload recovery mode to normal operation mode.")
 	. = TRUE
@@ -103,8 +103,7 @@ TRACKED(/obj/machinery/ntnet_relay, dos_failure)
 	GLOB.ntnet_global.add_log("Manual override: Network blacklist cleared.")
 	. = TRUE
 
-/obj/machinery/ntnet_relay/Initialize(mapload)
-	. = ..()
+/obj/machinery/ntnet_relay/proc/register_initial_relay()
 	assign_uid()
 	default_apply_parts()
 	if(GLOB.ntnet_global)
@@ -121,7 +120,7 @@ TRACKED(/obj/machinery/ntnet_relay, dos_failure)
 	if(NTNet())
 		NTNet().add_log("Quantum relay connection severed. Current amount of linked relays: [length(NTNet().relays) - (src in NTNet().relays ? 1 : 0)]")
 	for(var/datum/computer_file/program/ntnet_dos/D in dos_sources)
-		D.error = "Connection to quantum relay severed"
+		D.set_error("Connection to quantum relay severed")
 	..()
 
 /obj/machinery/ntnet_relay

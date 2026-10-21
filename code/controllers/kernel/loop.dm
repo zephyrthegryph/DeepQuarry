@@ -14,6 +14,7 @@
 	var/static/restart_count = 0
 
 CAPABILITIES(/datum/controller/kernel)
+	ref_one(nameof(sched))
 	owns_one(nameof(stack_end_detector), /datum/stack_end_detector)
 	interface("ControllerOverview")
 	op("toggle_fast_update", ui_act("toggle_fast_update"), then(PROC_REF(ui_act_toggle_fast_update)))
@@ -147,7 +148,7 @@ CAPABILITIES(/datum/controller/kernel)
 		//debug
 		if (Kernel.make_runtime)
 			var/datum/system/SS
-			SS.can_fire = 0
+			SS.set_can_fire(0)
 
 		if (!watchdog || (watchdog.processing_interval > 0 && (watchdog.lasttick+(watchdog.processing_interval*5)) < world.time)) // ALLOW(sys_world_time_expiry): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry
 			start_watchdog() // (re)start the watchdog

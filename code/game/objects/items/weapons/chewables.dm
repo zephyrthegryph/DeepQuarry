@@ -10,12 +10,10 @@
 	var/wrapped = FALSE // a wrapped one has no slot_flags until unwrapped (each wrapped type sets slot_flags = null)
 	flags = NOREACT // so it doesn't react until you light it
 
-TRACKED(/obj/item/clothing/mask/chewable, wrapped)
 
 
 /// TRUE while worn in the mask slot by a mob with a mouth.
 /obj/item/clothing/mask/chewable/var/chewing = FALSE
-TRACKED(/obj/item/clothing/mask/chewable, chewing)
 CAPABILITIES(/obj/item/clothing/mask/chewable)
 	configure(item_worn(covers = 0))
 	setup(PROC_REF(configure_wrapped_slots))
@@ -87,7 +85,7 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/tobacco)
 		var/obj/item/butt = new type_butt(src.loc)
 		transfer_fingerprints_to(butt)
 		if(transfer_color)
-			butt.color = color
+			butt.set_color(color)
 		if(brand)
 			butt.desc += " This one is \a [brand]."
 		if(ismob(loc))
@@ -96,10 +94,7 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/tobacco)
 				to_chat(M, span_notice("The [name] runs out of flavor."))
 			if(M.get_equipped_item(SLOT_ID_MASK))
 				M.remove_from_mob(src) //un-equip it so the overlays can update
-				M.update_inv_wear_mask(0)
 				if(!M.equip_to_slot_if_possible(butt, SLOT_ID_MASK))
-					M.update_inv_l_hand(0)
-					M.update_inv_r_hand(1)
 					M.put_in_hands(butt)
 	consume(src)
 
@@ -139,13 +134,10 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/tobacco/nico)
 	starts_with = list(/obj/item/clothing/mask/chewable/tobacco = 6)
 
 CAPABILITIES(/obj/item/storage/chewables)
+	setup(PROC_REF(make_exact_fit))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 2))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_SHOVEL))
-
-/obj/item/storage/chewables/Initialize(mapload)
-	. = ..()
-	make_exact_fit()
 
 //Tobacco Tins
 
@@ -180,7 +172,6 @@ CAPABILITIES(/obj/item/storage/chewables)
 CAPABILITIES(/obj/item/storage/box/fancy/chewables/tobacco/nico)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_BOX))
 
-TRACKED(/obj/item/storage/box/fancy/chewables/tobacco/nico, open)
 
 /obj/item/storage/box/fancy/chewables/tobacco/nico/draw(datum/look/look)
 	. = ..()
@@ -315,6 +306,7 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/candy/lolli)
 	rolls(nameof(flavour), pick_one(list(REAGENT_ID_BANANA, REAGENT_ID_BERRYJUICE, REAGENT_ID_GRAPEJUICE, REAGENT_ID_LEMONJUICE, REAGENT_ID_LIMEJUICE, REAGENT_ID_ORANGEJUICE, REAGENT_ID_WATERMELONJUICE)))
 	configure(reagents(contents_from = PROC_REF(flavour_contents), tint = TRUE))
 	op("stick_on", item(/obj/item/holder), passes(), then(PROC_REF(stuck_on)))
+	owns_many(nameof(victims), on_destroy = ON_DESTROY_SPILL)
 
 /// A small living thing in a holder can be stuck to the lollipop (unwrapped); the click goes on.
 /obj/item/clothing/mask/chewable/candy/lolli/proc/stuck_on(datum/act/op/A)
@@ -386,9 +378,6 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/candy/pocky)
 			to_chat(loc, span_notice("There's no more of \the [name] left!"))
 		spitout(0)
 
-/obj/item/clothing/mask/chewable/candy/lolli/ownership()
-	. = ..()
-	. += owns(nameof(victims), policy = OWN_SPILL, is_list = TRUE)
 
 /obj/item/clothing/mask/chewable/proc/configure_wrapped_slots()
 	if(wrapped)

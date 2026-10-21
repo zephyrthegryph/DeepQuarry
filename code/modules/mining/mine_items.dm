@@ -139,7 +139,6 @@ CAPABILITIES(/obj/item/pickaxe/plasmacutter)
 	var/digspeed = 40
 	var/grave_mode = FALSE
 
-TRACKED(/obj/item/shovel, grave_mode)
 
 CAPABILITIES(/obj/item/shovel)
 	configure(item_worn(slots = SLOT_BELT))
@@ -169,9 +168,9 @@ CAPABILITIES(/obj/item/shovel/wood)
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/item/shovel/wood/proc/carve(_mat)
-	material_static = get_material_by_name(_mat || MAT_WOOD)
+	set_material_static(get_material_by_name(_mat || MAT_WOOD))
 	if(!istype(material(), /datum/material))
-		material_static = null
+		set_material_static(null)
 	else
 		name = "[material().display_name] shovel"
 		set_bulk_material(material().name, 50)
@@ -278,7 +277,7 @@ CAPABILITIES(/obj/item/stack/flag)
 	if(!upright)
 		return OP_DECLINE
 	upright = 0
-	icon_state = base_state
+	set_icon_state(base_state)
 	set_anchored(FALSE)
 	act_message(user, src, others = span_infoplain(span_bold("%U%") + " knocks down %T%."))
 	return OP_OK
@@ -302,7 +301,7 @@ CAPABILITIES(/obj/item/stack/flag)
 	newflag.upright = 1
 	newflag.set_anchored(TRUE)
 	newflag.name = newflag.singular_name
-	newflag.icon_state = "[newflag.base_state]_open"
+	newflag.set_icon_state("[newflag.base_state]_open")
 	act_message(user, newflag, others = span_infoplain(span_bold("%U%") + " plants %T% firmly in the ground."))
 	src.use(1)
 
@@ -380,15 +379,12 @@ CAPABILITIES(/obj/item/stack/lightpole)
 	catalogue_data = list(/datum/category_item/catalogue/material/trail_blazer)
 
 CAPABILITIES(/obj/structure/trailblazer)
+	setup(PROC_REF(set_beacon_glow))
 	climb()
 	op("hand", hand(), ungated(), label("Use"), wait(8 SECONDS), then(PROC_REF(knock_down_done)))
 
-/obj/structure/trailblazer/Initialize(mapload)
-	. = ..()
-	set_color()
-
-/obj/structure/trailblazer/proc/set_color()
-	icon_state = "redtrail_light_on"
+/obj/structure/trailblazer/proc/set_beacon_glow()
+	set_icon_state("redtrail_light_on")
 	set_glow(src, GLOW(2, 2, "#FF0000"))
 
 /obj/structure/trailblazer/proc/knock_down_done(datum/act/op/A)
@@ -408,8 +404,8 @@ CAPABILITIES(/obj/structure/trailblazer)
 	icon_state = "bluetrail_light_on"
 	stack_type = /obj/item/stack/lightpole/blue
 
-/obj/structure/trailblazer/blue/set_color()
-	icon_state = "bluetrail_light_on"
+/obj/structure/trailblazer/blue/set_beacon_glow()
+	set_icon_state("bluetrail_light_on")
 	set_glow(src, GLOW(2, 2, "#C4FFFF"))
 
 /obj/structure/trailblazer/yellow
@@ -418,8 +414,8 @@ CAPABILITIES(/obj/structure/trailblazer)
 	icon_state = "yellowtrail_light_on"
 	stack_type = /obj/item/stack/lightpole/yellow
 
-/obj/structure/trailblazer/yellow/set_color()
-	icon_state = "yellowtrail_light_on"
+/obj/structure/trailblazer/yellow/set_beacon_glow()
+	set_icon_state("yellowtrail_light_on")
 	set_glow(src, GLOW(2, 2, "#ffea00"))
 
 /// Accessor for a shared definition.

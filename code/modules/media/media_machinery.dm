@@ -1,7 +1,6 @@
 // Machinery serving as a media source.
 /// Am I playing right now?
 /obj/machinery/media/var/playing = 0
-TRACKED(/obj/machinery/media, playing)
 /obj/machinery/media
 	var/media_url = ""			// URL of media I am playing
 	EXPIRY_DECLARE(media_start_time) // world.time when it started playing
@@ -66,10 +65,6 @@ TRACKED(/obj/machinery/media, playing)
 	if(anchored)
 		update_music()
 
-/obj/machinery/media/Initialize(mapload)
-	. = ..()
-	update_media_source()
-
 // disconnects from its media source.
 /obj/machinery/media/on_destroy(force)
 	disconnect_media_source()
@@ -78,3 +73,6 @@ TRACKED(/obj/machinery/media, playing)
 /// My area (a plain var: areas never die).
 /obj/machinery/media/proc/master_area() as /area
 	return master_area
+
+CAPABILITIES(/obj/machinery/media)
+	setup(PROC_REF(update_media_source))

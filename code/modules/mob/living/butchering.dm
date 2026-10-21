@@ -2,7 +2,7 @@
 
 /mob/living
 	var/meat_amount = 0					// How much meat to drop from this mob when butchered
-	var/obj/meat_type					// The meat object to drop
+	var/meat_type					// The meat object to drop
 	var/name_the_meat = TRUE
 
 	var/gib_on_butchery = FALSE
@@ -72,8 +72,8 @@
 				while(butchery_loot[path])
 					butchery_loot[path] -= 1
 					var/obj/item/loot = new path(get_turf(src))
-					loot.pixel_x = rand(-12, 12)
-					loot.pixel_y = rand(-12, 12)
+					loot.set_pixel_x(rand(-12, 12))
+					loot.set_pixel_y(rand(-12, 12))
 
 			butchery_loot.Cut()
 			butchery_loot = null

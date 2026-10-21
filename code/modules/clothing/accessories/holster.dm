@@ -1,3 +1,5 @@
+MSG_DEF_SELF(holster/not_holsterable, "it isn't made for a holster")
+
 /obj/item/clothing/accessory/holster
 	name = "shoulder holster"
 	desc = "A handgun holster."
@@ -75,10 +77,11 @@
 
 //YW change start
 CAPABILITIES(/obj/item/clothing/accessory/holster)
-	acceptance("hold", req_acceptance_tag(TAG_HOLSTERABLE, because = "it isn't made for a holster"), mode = ACCEPTANCE_REPLACE)
+	holder_takes(req_tag(TAG_HOLSTERABLE, because = MSG(holster/not_holsterable)))
 	op("holster_draw_hand", hand(), ungated(), stance(I_HURT), priority(OP_PRIORITY_DEFAULT - 1), label("Draw"), then(PROC_REF(holster_draw_hand)))
 	op("holster_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Holster item"), then(PROC_REF(holster_item)))
 	op("holster_quick_holster_verb", menu(), label("Holster"), needs(carried()), then(PROC_REF(holster_quick_holster_verb)))
+	owns_one(nameof(holstered), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand: draw from an attached holster in combat mode.
 /obj/item/clothing/accessory/holster/proc/holster_draw_hand(datum/act/op/A)
@@ -189,7 +192,7 @@ CAPABILITIES(/obj/item/clothing/accessory/holster)
 	overlay_state = "sheath"
 
 CAPABILITIES(/obj/item/clothing/accessory/holster/machete/rapier)
-	acceptance("hold", req_acceptance_type(list(/obj/item/melee/rapier), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	holder_takes(req_type(list(/obj/item/melee/rapier), because = MSG(slot/doesnt_take)))
 
 	configure(item_worn(slots = SLOT_BELT|ACCESSORY_SLOT_WEAPON))
 
@@ -204,29 +207,25 @@ CAPABILITIES(/obj/item/clothing/accessory/holster/machete/rapier)
 	if(!has_full_icon)
 		return
 	if(contents_count(src))
-		overlay_state = "[initial(overlay_state)]-rapier"
+		set_overlay_state("[initial(overlay_state)]-rapier")
 	else
-		overlay_state = initial(overlay_state)
+		set_overlay_state(initial(overlay_state))
 
 /obj/item/clothing/accessory/holster/machete/rapier/swords/occupied()
 	if(!has_full_icon)
 		return
 	if(contents_count(src))
-		overlay_state = "[initial(overlay_state)]-secondary"
+		set_overlay_state("[initial(overlay_state)]-secondary")
 	else
-		overlay_state = initial(overlay_state)
+		set_overlay_state(initial(overlay_state))
 
 /obj/item/clothing/accessory/holster/machete/rapier/holster(obj/item/I, mob/living/user)
 	..()
 	occupied()
-	if(has_suit())
-		has_suit().update_clothing_icon()
 
 /obj/item/clothing/accessory/holster/machete/rapier/unholster(mob/user, stance = I_HELP)
 	..()
 	occupied()
-	if(has_suit())
-		has_suit().update_clothing_icon()
 
 
 /obj/item/clothing/accessory/holster/leg/left
@@ -252,18 +251,15 @@ CAPABILITIES(/obj/item/clothing/accessory/holster/machete/rapier)
 
 
 
-/obj/item/clothing/accessory/holster/ownership()
-	. = ..()
-	. += owns(nameof(holstered), policy = OWN_CONTAINED)
 
 CAPABILITIES(/obj/item/clothing/accessory/holster/waist/kinetic_accelerator)
-	acceptance("hold", req_acceptance_type(list(/obj/item/gun/energy/kinetic_accelerator), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	holder_takes(req_type(list(/obj/item/gun/energy/kinetic_accelerator), because = MSG(slot/doesnt_take)))
 
 CAPABILITIES(/obj/item/clothing/accessory/holster/waist/lanyard)
-	acceptance("hold", req_acceptance_type(list(  /obj/item/melee/baton,  /obj/item/melee/classic_baton,  /obj/item/melee/telebaton  ), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	holder_takes(req_type(list(  /obj/item/melee/baton,  /obj/item/melee/classic_baton,  /obj/item/melee/telebaton  ), because = MSG(slot/doesnt_take)))
 
 CAPABILITIES(/obj/item/clothing/accessory/holster/machete/rapier/swords)
-	acceptance("hold", req_acceptance_type(list(  /obj/item/melee/rapier,  /obj/item/material/sword/katana,  /obj/item/toy/cultsword,  /obj/item/material/sword,  /obj/item/melee/cursedblade,  /obj/item/melee/cultblade  ), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	holder_takes(req_type(list(  /obj/item/melee/rapier,  /obj/item/material/sword/katana,  /obj/item/toy/cultsword,  /obj/item/material/sword,  /obj/item/melee/cursedblade,  /obj/item/melee/cultblade  ), because = MSG(slot/doesnt_take)))
 
 CAPABILITIES(/obj/item/clothing/accessory/holster/case)
-	acceptance("hold", req_acceptance_type(list(/obj/item/instrument), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	holder_takes(req_type(list(/obj/item/instrument), because = MSG(slot/doesnt_take)))

@@ -15,16 +15,10 @@ DECLARE_SHARED_CACHE(reagent_fill_overlays, GLOBAL_PROC_REF(build_reagent_fill_o
 	density = FALSE
 
 /obj/machinery/iv_drip/var/mob/living/carbon/human/attached
-/datum/scheduler_field_definition/obj/machinery/iv_drip/attached
-	of = /obj/machinery/iv_drip
-	field = "attached"
-	channel = CHANGE_MACHINE_OCCUPANT
 /// Drips (or draws) while hooked up to a patient.
 /obj/machinery/iv_drip/mode = 1 // 1 is injecting, 0 is taking blood.
 /obj/machinery/iv_drip/var/obj/item/reagent_containers/beaker = null
 
-TRACKED(/obj/machinery/iv_drip, fill_state)
-TRACKED(/obj/machinery/iv_drip, fill_color)
 /// The fill overlay of the container (a "reagentN" state) and its reagent colour, or null for none: refresh_fill() writes them as the level moves.
 /obj/machinery/iv_drip/var/fill_state
 /obj/machinery/iv_drip/var/fill_color
@@ -61,6 +55,7 @@ TRACKED(/obj/machinery/iv_drip, fill_color)
 		look.overlay(CACHED_KEY(reagent_fill_overlays, "[icon]|[fill_state]|[fill_color]", icon, fill_state, fill_color))
 
 CAPABILITIES(/obj/machinery/iv_drip)
+	passable(pass_flags = PASSTABLE) // movers with PASSTABLE go through (admission.md D7: the old CanPass override)
 	ref_one(nameof(attached), /mob/living/carbon/human)
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(attached), wakes_on = list(nameof(attached)))
 	drag_onto(PROC_REF(drop_input))
@@ -68,6 +63,7 @@ CAPABILITIES(/obj/machinery/iv_drip)
 	op("iv_drip_interaction_item", item(/obj/item/reagent_containers), priority(OP_PRIORITY_DEFAULT - 1), label("Attach container"), needs(req_is(nameof(beaker), FALSE, because = MSG(iv_drip/beaker))), then(PROC_REF(iv_drip_interaction_item)))
 	op("iv_drip_interaction_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Remove container"), then(PROC_REF(iv_drip_interaction_hand)))
 	op("iv_drip_toggle_mode", menu(), label("Toggle Mode"), needs(req_adjacent(), req_capable(), req_actor_kind(/mob/living, because = MSG(iv_drip/actor_type))), then(PROC_REF(iv_drip_toggle_mode)))
+	owns_one(nameof(beaker), on_destroy = ON_DESTROY_CONTAINED)
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). A drop onto a patient attaches them,
 /// then the native drop goes on.
@@ -222,15 +218,6 @@ MSG_DEF_SELF(iv_drip/actor_type, "you can't do that")
 			. += span_notice("No chemicals are attached.")
 
 		. += span_notice("[attached() ? attached() : "No one"] is attached.")
-
-/obj/machinery/iv_drip/CanPass(atom/movable/mover, turf/target)
-	if(istype(mover) && mover.checkpass(PASSTABLE)) //allow bullets, beams, thrown objects, mice, drones, and the like through.
-		return TRUE
-	return ..()
-
-/obj/machinery/iv_drip/ownership()
-	. = ..()
-	. += owns(nameof(beaker), policy = OWN_CONTAINED)
 
 /// attached (a relation view: it reads null once the target is deleted).
 /obj/machinery/iv_drip/proc/attached() as /mob/living/carbon/human

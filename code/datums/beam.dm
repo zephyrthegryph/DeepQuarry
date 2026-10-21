@@ -17,6 +17,8 @@
 	var/beam_type = /obj/effect/ebeam //must be subtype
 
 CAPABILITIES(/datum/beam)
+	ref_one(nameof(origin))
+	ref_one(nameof(target))
 	owns_many(nameof(elements))
 
 /datum/beam/New(beam_origin,beam_target,beam_icon='icons/effects/beam.dmi',beam_icon_state="b_beam",time=5 SECONDS,maxdistance=10,btype = /obj/effect/ebeam,beam_sleep_time=0.3 SECONDS,new_beam_color = null)
@@ -96,7 +98,7 @@ CAPABILITIES(/datum/beam)
 		var/obj/effect/ebeam/X = new beam_type(origin_oldloc)
 
 		if(beam_color)
-			X.color = beam_color
+			X.set_color(beam_color)
 
 		rel_set(X, nameof(X.owner), src)
 		rel_add(src, nameof(elements), X)
@@ -106,9 +108,9 @@ CAPABILITIES(/datum/beam)
 		if(N+32>length)
 			var/icon/II = new(icon, icon_state)
 			II.DrawBox(null,1,(length-N),32,32)
-			X.icon = II
+			X.set_icon(II)
 		else
-			X.icon = base_icon
+			X.set_icon(base_icon)
 		X.transform = rot_matrix
 
 		//Calculate pixel offsets (If necessary)
@@ -134,8 +136,8 @@ CAPABILITIES(/datum/beam)
 			X.y += a
 			Pixel_y %= 32
 
-		X.pixel_x = Pixel_x
-		X.pixel_y = Pixel_y
+		X.set_pixel_x(Pixel_x)
+		X.set_pixel_y(Pixel_y)
 
 		X.on_drawn()
 
@@ -143,6 +145,9 @@ CAPABILITIES(/datum/beam)
 	mouse_opacity = 0
 	anchored = TRUE
 	var/datum/beam/owner
+
+CAPABILITIES(/obj/effect/ebeam)
+	ref_one(nameof(owner))
 
 /obj/effect/ebeam/singularity_pull()
 	return

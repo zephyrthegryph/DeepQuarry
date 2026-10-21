@@ -20,6 +20,7 @@
 
 CAPABILITIES(/obj/item/vehicle_assembly)
 	after_init(0, then(PROC_REF(frame_picture)))
+	ref_one(nameof(cell))
 
 /// Every assembly starts as its bare frame (stage 0 of its pictures).
 /obj/item/vehicle_assembly/proc/frame_picture(datum/act/timer/A)
@@ -30,7 +31,7 @@ CAPABILITIES(/obj/item/vehicle_assembly)
 	if(new_name)
 		name = new_name
 	if(isnum(stage))
-		icon_state = "[initial(icon_state)][stage]"
+		set_icon_state("[initial(icon_state)][stage]")
 
 /// A stage was built: its picture and name, and what the actor is told.
 /obj/item/vehicle_assembly/proc/step_done(datum/act/op/A, stage, new_name, message)

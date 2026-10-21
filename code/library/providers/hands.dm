@@ -45,6 +45,7 @@
 /// A carbon mob grants what its species declares while its species relation names it (the relation scope, scopes.dm): a species change is a write
 /// of the var and everything the old species gave goes in the same step.
 CAPABILITIES(/mob/living/carbon)
+	ref_one(nameof(bloodstr), /datum/reagents/metabolism/bloodstream)
 	cooldowns(taste_cooldown, taste_repeat_cooldown)
 	every(PROC_REF(dream_interval), then(PROC_REF(dream_sequence)), when = nameof(dream_fragments))
 	rel_grants(nameof(species))
@@ -67,6 +68,7 @@ CAPABILITIES(/mob/living/carbon)
 	op("trait_injection", ai(), reach(REACH_ADJACENT), takes("synth"), wait(5 SECONDS), then(PROC_REF(injection_living_done)))
 	op("vv_addorgan", topic_in(VV_TOPIC, VV_HK_ADDORGAN), needs(req_rights(R_SPAWN)), asks(/datum/prompt/choice/vv_spawn, fields = list("title" = "Organ", "question" = "Please choose an organ to add.", "choices" = computed(PROC_REF(vv_organ_type_choices))), step = "organ"), then(PROC_REF(vv_organ_added_apply)))
 	op("vv_remorgan", topic_in(VV_TOPIC, VV_HK_REMOVEORGAN), needs(req_rights(R_SPAWN)), asks(/datum/prompt/choice/vv_spawn, fields = list("title" = "Organ", "question" = "Please choose an organ to remove.", "choices" = computed(PROC_REF(vv_organ_choices))), step = "organ"), then(PROC_REF(vv_organ_removed_apply)))
+	owns_one(nameof(species), on_destroy = ON_DESTROY_PRIVATE_COPY, copy_on_write = TRUE)
 
 /// Every species has hands (has_working_hand() drops them when the body has lost them all). A species without hands overrides this list with
 /// without(); a mob with no species (a carp, a borg, the AI) declares its own providers.
@@ -74,6 +76,7 @@ CAPABILITIES(/datum/species)
 	hands()
 	owns_one(nameof(hud), /datum/hud_data)
 	owns_many(nameof(unarmed_attacks))
+	ref_many(nameof(env_traits))
 
 /mob/living/can_provide_hands(datum/act/A)
 	return has_working_hand(A)

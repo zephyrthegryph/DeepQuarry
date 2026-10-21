@@ -93,22 +93,6 @@ MSG_DEF(smes/terminal_cut, "You cut the cables and dismantle the power terminal.
 	var/noisy = FALSE
 
 // What Rust is told (push_to_rust() reads these), and what the look and the window read.
-TRACKED(/obj/machinery/power/smes, capacity)
-TRACKED(/obj/machinery/power/smes, input_attempt)
-TRACKED(/obj/machinery/power/smes, inputting)
-TRACKED(/obj/machinery/power/smes, input_level)
-TRACKED(/obj/machinery/power/smes, input_level_max)
-TRACKED(/obj/machinery/power/smes, output_attempt)
-TRACKED(/obj/machinery/power/smes, outputting)
-TRACKED(/obj/machinery/power/smes, output_level)
-TRACKED(/obj/machinery/power/smes, output_level_max)
-TRACKED(/obj/machinery/power/smes, input_available)
-TRACKED(/obj/machinery/power/smes, output_used)
-TRACKED(/obj/machinery/power/smes, last_disp)
-TRACKED(/obj/machinery/power/smes, input_cut)
-TRACKED(/obj/machinery/power/smes, output_cut)
-TRACKED(/obj/machinery/power/smes, unwired)
-TRACKED(/obj/machinery/power/smes, grid_check)
 
 /// The unit moves power now: it works (not broken, wired) and no grid check holds it. What push_to_rust() sends as the switches' gate.
 STAT(/obj/machinery/power/smes, working, ALL)
@@ -117,9 +101,9 @@ CAPABILITIES(/obj/machinery/power/smes)
 	after_init(0, then(PROC_REF(mapped_after_init)))
 	machine_basics(repair = NONE, powered = FALSE, area_power = FALSE)
 	membership(joins = REGISTRY_SMES)
-	contributes(STAT_OPERABLE, cond_not(nameof(unwired)), reason = MSG(smes/unwired))
+	contributes(STAT_OPERABLE, not(nameof(unwired)), reason = MSG(smes/unwired))
 	contributes(STAT_WORKING, STAT_OPERABLE)
-	contributes(STAT_WORKING, cond_not(nameof(grid_check)))
+	contributes(STAT_WORKING, not(nameof(grid_check)))
 	space(SPACE_PANEL, door = nameof(panel_open), closed = MSG(smes/hatch_shut))
 	links(/obj/machinery/power/smes::terminals, /obj/machinery/power/terminal/smes_input::unit, a_many = TRUE)
 	owns_one(nameof(soundloop), /datum/looping_sound/generator/smes, starts = PROC_REF(make_soundloop))
@@ -192,8 +176,35 @@ CAPABILITIES(/obj/machinery/power/smes)
 
 /// A mapped SMES's late pass: the coils laid on its tile and its preset settings.
 /obj/machinery/power/smes/proc/mapped_after_init(datum/act/timer/A)
-	if(A.mapload && !unwired) // one without terminals takes no late pass
+	if(!A.mapload)
+		return
+	if(unwired)
+		adopt_mapped_terminals()
+	if(!unwired) // one without terminals takes no late pass
 		map_late()
+
+/// A plain terminal a map laid beside the unit, facing it, with no owner of its own (an APC's terminal has its APC as master): it is this unit's input
+/// terminal. Maps place the base /obj/machinery/power/terminal; the unit's own are /terminal/smes_input, so each is swapped for one in place (same
+/// tile and direction) and the unit wired. Without the swap every mapped unit sits unwired, not operable, and offers its network nothing.
+/obj/machinery/power/smes/proc/adopt_mapped_terminals()
+	if(QDELETED(src) || !needs_terminals())
+		return
+	for(var/d in GLOB.cardinal)
+		var/turf/T = get_step(src, d)
+		if(!T)
+			continue
+		for(var/obj/machinery/power/terminal/plain in turf_contents_of_type(T, /obj/machinery/power/terminal))
+			if(plain.type != /obj/machinery/power/terminal || plain.master() || plain.dir != turn(d, 180))
+				continue
+			var/obj/machinery/power/terminal/smes_input/term = replace_with(plain, /obj/machinery/power/terminal/smes_input)
+			term?.set_dir(plain.dir)
+	add_nearby_terminals()
+	if(!LAZYLEN(terminals))
+		return
+	log_world("SMES_WIRED: [src] at ([x],[y],[z]) adopted [LAZYLEN(terminals)] mapped input terminal(s)")
+	set_unwired(FALSE)
+	if(!power_region)
+		connect_to_network(FALSE)
 
 /obj/machinery/power/smes/proc/map_late()
 	apply_mapped_upgrades()
@@ -241,14 +252,14 @@ CAPABILITIES(/obj/machinery/power/smes)
 
 /// The unit's stored charge in SMES units: read from Rust, never cached in DM.
 /obj/machinery/power/smes/proc/stored_charge()
-	return vg_entity ? get_charge() : initial_charge // ALLOW(reads): the charge is Rust's own, read where it is asked (a requirement re-checks it, a gate is polled), never cached
+	return vg_entity ? get_charge() : initial_charge
 
 /// Adds `delta` (negative removes) to the stored charge. Before the unit registers it moves the seed.
 /obj/machinery/power/smes/proc/adjust_stored_charge(delta)
 	if(vg_entity)
 		adjust_charge(delta)
 	else
-		initial_charge = max(initial_charge + delta, 0)
+		set_initial_charge(max(initial_charge + delta, 0))
 
 /// Sets the stored charge (mapped presets, admin, tests).
 /obj/machinery/power/smes/proc/set_stored_charge(value)
@@ -363,7 +374,7 @@ CAPABILITIES(/obj/machinery/power/smes)
 	var/mob/user = A.actor
 	if(!user)
 		return /datum/msg/op/failed
-	if(user.loc == loc) // ALLOW(reads): where the actor stands is legacy mob state, read when the cable is offered
+	if(user.loc == loc)
 		return /datum/msg/smes/on_the_unit
 	var/list/site = terminal_site_of(user)
 	var/turf/tempLoc = site[1]
@@ -431,7 +442,7 @@ CAPABILITIES(/obj/machinery/power/smes)
 
 /// The casing has damage to weld.
 /obj/machinery/power/smes/proc/casing_damaged(datum/act/A)
-	return (get_integrity() < max_integrity) ? null : MSG(smes/whole) // ALLOW(reads): a unit's max_integrity is its type's constant
+	return (get_integrity() < max_integrity) ? null : MSG(smes/whole)
 
 /// The weld is done: every point of damage is repaired.
 /obj/machinery/power/smes/proc/casing_repaired(datum/act/op/A)
@@ -609,9 +620,9 @@ CAPABILITIES(/obj/machinery/power/smes/buildable/hybrid)
 	without("cut_terminal")
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(hybrid_charge)), when = PROC_REF(hybrid_has_room))
 
-/// There is room for more charge.
+/// There is room for more charge: its charge is below its capacity (a watched band, so the gate wakes when the charge reaches it).
 /obj/machinery/power/smes/buildable/hybrid/proc/hybrid_has_room(datum/act/A)
-	return stored_charge() < capacity
+	return watched(src, WATCH_CHARGE, list(capacity)) < 1
 
 /// Hybrid units make their own charge every frame, never more than there is room for.
 /obj/machinery/power/smes/buildable/hybrid/proc/hybrid_charge(datum/act/timer/A)

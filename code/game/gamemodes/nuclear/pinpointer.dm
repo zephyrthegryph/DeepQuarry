@@ -16,8 +16,8 @@
 
 
 /obj/item/pinpointer/var/active = FALSE
-TRACKED(/obj/item/pinpointer, active)
 CAPABILITIES(/obj/item/pinpointer)
+	ref_one(nameof(the_disk))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	every(2 SECONDS, then(PROC_REF(pinpointer_step)), when = nameof(active))
@@ -36,27 +36,27 @@ CAPABILITIES(/obj/item/pinpointer)
 		to_chat(user, span_notice("You activate the pinpointer"))
 	else
 		set_active(FALSE)
-		icon_state = "pinoff"
+		set_icon_state("pinoff")
 		to_chat(user, span_notice("You deactivate the pinpointer"))
 
 /obj/item/pinpointer/proc/pinpointer_step(datum/act/timer/A)
 	if(!the_disk())
-		rel_set(src, nameof(the_disk), locate(/obj/item/disk/nuclear))
+		rel_set(src, nameof(the_disk), live_nuclear_disk())
 		if(!the_disk())
-			icon_state = "pinonnull"
+			set_icon_state("pinonnull")
 			return
 
 	set_dir(get_dir(src,the_disk()))
 
 	switch(get_dist(src,the_disk()))
 		if(0)
-			icon_state = "pinondirect"
+			set_icon_state("pinondirect")
 		if(1 to 8)
-			icon_state = "pinonclose"
+			set_icon_state("pinonclose")
 		if(9 to 16)
-			icon_state = "pinonmedium"
+			set_icon_state("pinonmedium")
 		if(16 to INFINITY)
-			icon_state = "pinonfar"
+			set_icon_state("pinonfar")
 
 /obj/item/pinpointer/examine(mob/user)
 	. = ..()
@@ -70,7 +70,8 @@ CAPABILITIES(/obj/item/pinpointer)
 	desc = "A larger version of the normal pinpointer, this unit features a helpful quantum entanglement detection system to locate various objects that do not broadcast a locator signal."
 	var/mode = 0  // Mode 0 locates disk, mode 1 locates coordinates.
 	var/turf/location
-	var/obj/target
+	/// What it points at: an item (a stolen-item signature) or a person (a DNA match), not only an object.
+	var/atom/target
 
 /obj/item/pinpointer/advpinpointer/pinpointer_step(datum/act/timer/A)
 	if(mode == 0)
@@ -82,43 +83,43 @@ CAPABILITIES(/obj/item/pinpointer)
 
 /obj/item/pinpointer/advpinpointer/proc/worklocation()
 	if(!get_location())
-		icon_state = "pinonnull"
+		set_icon_state("pinonnull")
 		return
 
 	set_dir(get_dir(src,get_location()))
 
 	switch(get_dist(src,get_location()))
 		if(0)
-			icon_state = "pinondirect"
+			set_icon_state("pinondirect")
 		if(1 to 8)
-			icon_state = "pinonclose"
+			set_icon_state("pinonclose")
 		if(9 to 16)
-			icon_state = "pinonmedium"
+			set_icon_state("pinonmedium")
 		if(16 to INFINITY)
-			icon_state = "pinonfar"
+			set_icon_state("pinonfar")
 
 /obj/item/pinpointer/advpinpointer/proc/workobj()
 	if(!target_ref())
-		icon_state = "pinonnull"
+		set_icon_state("pinonnull")
 		return
 
 	set_dir(get_dir(src,target_ref()))
 
 	switch(get_dist(src,target_ref()))
 		if(0)
-			icon_state = "pinondirect"
+			set_icon_state("pinondirect")
 		if(1 to 8)
-			icon_state = "pinonclose"
+			set_icon_state("pinonclose")
 		if(9 to 16)
-			icon_state = "pinonmedium"
+			set_icon_state("pinonmedium")
 		if(16 to INFINITY)
-			icon_state = "pinonfar"
+			set_icon_state("pinonfar")
 
 /obj/item/pinpointer/advpinpointer/proc/advpinpointer_toggle_mode_effect(datum/act/op/A)
 	var/mob/user = A.actor
 
 	set_active(FALSE)
-	icon_state = "pinoff"
+	set_icon_state("pinoff")
 	rel_clear(src, nameof(target))
 	rel_clear(src, nameof(location))
 
@@ -212,6 +213,9 @@ CAPABILITIES(/obj/item/pinpointer)
 	var/mode = 0	//Mode 0 locates disk, mode 1 locates the shuttle
 	var/obj/machinery/computer/shuttle_control/multi/syndicate/home
 
+CAPABILITIES(/obj/item/pinpointer/nukeop)
+	ref_one(nameof(home))
+
 /// The old override ran the parent's body first (its ..()), so this does too.
 /obj/item/pinpointer/nukeop/pinpointer_toggle(mob/user)
 	..()
@@ -225,7 +229,7 @@ CAPABILITIES(/obj/item/pinpointer)
 			to_chat(user, span_notice("Shuttle Locator active."))
 	else
 		set_active(FALSE)
-		icon_state = "pinoff"
+		set_icon_state("pinoff")
 		to_chat(user, span_notice("You deactivate the pinpointer."))
 
 /obj/item/pinpointer/nukeop/pinpointer_step(datum/act/timer/A)
@@ -243,22 +247,22 @@ CAPABILITIES(/obj/item/pinpointer)
 		return		//Get outta here
 
 	if(!the_disk())
-		rel_set(src, nameof(the_disk), locate(/obj/item/disk/nuclear))
+		rel_set(src, nameof(the_disk), live_nuclear_disk())
 		if(!the_disk())
-			icon_state = "pinonnull"
+			set_icon_state("pinonnull")
 			return
 
 	set_dir(get_dir(src, the_disk()))
 
 	switch(get_dist(src, the_disk()))
 		if(0)
-			icon_state = "pinondirect"
+			set_icon_state("pinondirect")
 		if(1 to 8)
-			icon_state = "pinonclose"
+			set_icon_state("pinonclose")
 		if(9 to 16)
-			icon_state = "pinonmedium"
+			set_icon_state("pinonmedium")
 		if(16 to INFINITY)
-			icon_state = "pinonfar"
+			set_icon_state("pinonfar")
 
 /obj/item/pinpointer/nukeop/proc/worklocation()
 	if(!GLOB.bomb_set)
@@ -270,29 +274,32 @@ CAPABILITIES(/obj/item/pinpointer)
 	if(!home())
 		rel_set(src, nameof(home), locate(/obj/machinery/computer/shuttle_control/multi/syndicate))
 		if(!home())
-			icon_state = "pinonnull"
+			set_icon_state("pinonnull")
 			return
 
 	if(loc.z != home().z)	//If you are on a different z-level from the shuttle
-		icon_state = "pinonnull"
+		set_icon_state("pinonnull")
 
 	else
 		set_dir(get_dir(src, home()))
 
 		switch(get_dist(src, home()))
 			if(0)
-				icon_state = "pinondirect"
+				set_icon_state("pinondirect")
 			if(1 to 8)
-				icon_state = "pinonclose"
+				set_icon_state("pinonclose")
 			if(9 to 16)
-				icon_state = "pinonmedium"
+				set_icon_state("pinonmedium")
 			if(16 to INFINITY)
-				icon_state = "pinonfar"
+				set_icon_state("pinonfar")
 
 // This one only points to the ship.  Useful if there is no nuking to occur today.
 /obj/item/pinpointer/shuttle
 	var/shuttle_comp_id = null
 	var/obj/machinery/computer/shuttle_control/our_shuttle
+
+CAPABILITIES(/obj/item/pinpointer/shuttle)
+	ref_one(nameof(our_shuttle))
 
 /// The old override ran the parent's body first (its ..()), so this does too.
 /obj/item/pinpointer/shuttle/pinpointer_toggle(mob/user)
@@ -302,7 +309,7 @@ CAPABILITIES(/obj/item/pinpointer)
 		to_chat(user, span_notice("Shuttle Locator active."))
 	else
 		set_active(FALSE)
-		icon_state = "pinoff"
+		set_icon_state("pinoff")
 		to_chat(user, span_notice("You deactivate the pinpointer."))
 
 /obj/item/pinpointer/shuttle/pinpointer_step(datum/act/timer/A)
@@ -313,24 +320,24 @@ CAPABILITIES(/obj/item/pinpointer)
 				break
 
 		if(!our_shuttle())
-			icon_state = "pinonnull"
+			set_icon_state("pinonnull")
 			return
 
 	if(loc.z != our_shuttle().z)	//If you are on a different z-level from the shuttle
-		icon_state = "pinonnull"
+		set_icon_state("pinonnull")
 
 	else
 		set_dir(get_dir(src, our_shuttle()))
 
 		switch(get_dist(src, our_shuttle()))
 			if(0)
-				icon_state = "pinondirect"
+				set_icon_state("pinondirect")
 			if(1 to 8)
-				icon_state = "pinonclose"
+				set_icon_state("pinonclose")
 			if(9 to 16)
-				icon_state = "pinonmedium"
+				set_icon_state("pinonmedium")
 			if(16 to INFINITY)
-				icon_state = "pinonfar"
+				set_icon_state("pinonfar")
 
 /obj/item/pinpointer/shuttle/merc
 	shuttle_comp_id = "Mercenary"
@@ -347,7 +354,7 @@ CAPABILITIES(/obj/item/pinpointer)
 	return location
 
 /// Target (a relation view).
-/obj/item/pinpointer/advpinpointer/proc/target_ref() as /obj
+/obj/item/pinpointer/advpinpointer/proc/target_ref() as /atom
 	return target
 
 /// Home (a relation view).
@@ -360,7 +367,9 @@ CAPABILITIES(/obj/item/pinpointer)
 
 /// Old object verbs.
 CAPABILITIES(/obj/item/pinpointer/advpinpointer)
+	ref_one(nameof(target))
 	op("advpinpointer_toggle_mode_effect", menu(), label("Toggle Pinpointer Mode"), then(PROC_REF(advpinpointer_toggle_mode_effect)))
+	ref_one(nameof(location))
 
 /datum/prompt/choice/pinpointer_carried
 	ask_flags = ASK_CARRIED | ASK_CAPABLE
@@ -389,3 +398,10 @@ CAPABILITIES(/obj/item/pinpointer/advpinpointer)
 	if(!istype(user) || QDELETED(user) || !istype(device) || QDELETED(device))
 		return "gone"
 	return can_see(user, device, 1) ? null : "can't see it"
+
+/// The nuclear disk to point at: one that is not being deleted (a disk mid-teardown refuses new links).
+/proc/live_nuclear_disk()
+	for(var/obj/item/disk/nuclear/D in REGISTRY_MEMBERS(REGISTRY_NUKE_DISKS))
+		if(!QDELETED(D))
+			return D
+	return null

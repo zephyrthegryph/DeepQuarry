@@ -23,6 +23,7 @@ CAPABILITIES(/obj/item/card/id/syndicate)
 	owns_one(nameof(agentcard_module), /datum/tgui_module/agentcard, starts = /datum/tgui_module/agentcard)
 	without("show") // its own self-use edits or shows the card
 	op("agent_card", in_hand(), label("Edit or show"), then(PROC_REF(interaction_agent_card)))
+	ref_one(nameof(registered_user), /mob)
 
 // the card's registered user is unset.
 /obj/item/card/id/syndicate/on_destroy(force)
@@ -36,7 +37,7 @@ CAPABILITIES(/obj/item/card/id/syndicate)
 	if(!proximity) return
 	if(istype(O, /obj/item/card/id))
 		var/obj/item/card/id/I = O
-		src.access |= I.GetAccess()
+		include_access(I.GetAccess())
 		if(SSantag.player_is_antag(user.mind) || registered_user() == user)
 			to_chat(user, span_notice("The microscanner activates as you pass it over the ID, copying its access."))
 
@@ -104,6 +105,8 @@ CAPABILITIES(/obj/item/card/id/syndicate)
 
 	return GLOB.id_card_states
 
+/// A prototype made once at world setup and shared, never deleted in a round: a reference to one cannot pin a deleted object (relations proposal wave 2).
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/card_state)
 /datum/card_state
 	var/name
 	var/icon_state

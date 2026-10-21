@@ -1,7 +1,4 @@
-TRACKED(/obj/item/clothing, valid_accessory_slots)
-TRACKED(/obj/item/clothing, restricted_accessory_slots)
 
-TRACKED(/obj/item/clothing/shoes, overshoes)
 
 /obj/item/clothing
 	name = DEVELOPER_WARNING_NAME // "Clothing"
@@ -32,27 +29,21 @@ TRACKED(/obj/item/clothing/shoes, overshoes)
 	var/fit_for_digi = FALSE // flag for if clothing has already been reskinned to digitigrade
 	var/mob/wearer	//Who the person currently wearing us is.
 
-//Updates the icons of the mob wearing the clothing item, if any.
-/obj/item/clothing/proc/update_clothing_icon()
-	return
-
 /obj/item/clothing/Initialize(mapload)
 	. = ..()
 	if(starting_accessories)
 		for(var/T in starting_accessories)
 			var/obj/item/clothing/accessory/tie = new T(src)
 			src.attach_accessory(null, tie)
-	set_clothing_index()
 
 
-/// A clothing item shows its own blood as a layer of its look: drawn from the tracked blood colour and the forensics record, not added by add_blood().
+/// Clothing's own blood and gurgle layers come from the item's look (/obj/item/draw()).
 /obj/item/clothing/draw(datum/look/look)
 	..()
-	look.watch(forensic_data)
-	if(forensic_data?.has_blooddna())
-		look.overlay(item_stain_image(type, icon, icon_state, dq_get_blood_color(src) || SYNTH_BLOOD_COLOUR))
-	if(gurgled)
-		look.overlay(GLOB.gurgled_overlays[gurgled_color || "green"])
+	// Attached accessories show their inventory sprite on the garment.
+	for(var/obj/item/clothing/accessory/attached in accessories)
+		look.watch(attached)
+		look.overlay(attached.get_inv_overlay())
 
 DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_image), SC_NEVER, 2048, 0)
 
@@ -69,13 +60,19 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 	blood.color = colour
 	return blood
 
-/// An effect of a clothing look: whoever holds or wears it redraws that slot (the worn overlay stays the mob's own path).
-/obj/item/clothing/proc/look_effect_redraw_worn()
-	look_redraw_worn(src)
+DECLARE_SHARED_CACHE_EX(item_digest_images, GLOBAL_PROC_REF(build_item_digest_image), SC_NEVER, 1024, 0)
 
-/// add_blood() and the gurgle code leave the stains to the look.
-/obj/item/clothing/stains_in_look()
-	return TRUE
+/// The residue of a digesting item: the gurgle sludge of `colour` cut to the item's silhouette; one shared image per (icon, state, colour).
+/proc/item_digest_image(icon, icon_state, colour)
+	READS_FROM()
+	if(!isfile(icon))
+		return build_item_digest_image(icon, icon_state, colour)
+	return CACHED_KEY(item_digest_images, "[icon]|[icon_state]|[colour]", icon, icon_state, colour)
+
+/proc/build_item_digest_image(icon, icon_state, colour)
+	var/image/temp = new /image(GLOB.gurgled_overlays[colour])
+	temp.filters += filter(type = "alpha", icon = icon(icon, icon_state))
+	return temp
 
 /obj/item/clothing/equipped(mob/user,slot)
 	..()
@@ -179,28 +176,28 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 
 	switch(target_species)
 		if(SPECIES_HUMAN, SPECIES_SKRELL)	//humanoid bodytypes
-			restrict_fit(SPECIES_HUMANOID_CAN_WEAR)
+			restrict_fit_category(FIT_REFIT_HUMANOID)
 		if(SPECIES_UNATHI)
-			restrict_fit(SPECIES_UNATHI_CAN_WEAR)
+			restrict_fit_category(FIT_REFIT_UNATHI)
 		if(SPECIES_TAJARAN)
-			restrict_fit(SPECIES_TAJARAN_CAN_WEAR)
+			restrict_fit_category(FIT_REFIT_TAJARAN)
 		if(SPECIES_VULPKANIN)
-			restrict_fit(SPECIES_VULPKANIN_CAN_WEAR)
+			restrict_fit_category(FIT_REFIT_VULPKANIN)
 		if(SPECIES_SERGAL)
-			restrict_fit(SPECIES_SERGAL_CAN_WEAR)
+			restrict_fit_category(FIT_REFIT_SERGAL)
 		if("Metamorphic")
 			if(sprite_sheets[SPECIES_TESHARI]) //We have a custom teshari species sprite. Sorry teshari, but otherwise the fallback looks awful on you.
-				restrict_fit(SPECIES_ALL_CAN_WEAR)
+				restrict_fit_category(FIT_REFIT_ALL)
 			else
-				restrict_fit(SPECIES_ALL_BUT_TESHARI_CAN_WEAR)
+				restrict_fit_category(FIT_REFIT_ALL_BUT_TESHARI)
 		else
 			restrict_fit(list(target_species))
 
 	//Set icon
 	if (sprite_sheets_obj && (target_species in sprite_sheets_obj))
-		icon = sprite_sheets_obj[target_species]
+		set_icon(sprite_sheets_obj[target_species])
 	else
-		icon = initial(icon)
+		set_icon(initial(icon))
 
 // start
 /obj/item/clothing/proc/change_color()
@@ -218,8 +215,7 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 	if(!A.answer)
 		return
 	if(A.answer.value && (A.answer.value != color))
-		color = A.answer.value
-	update_clothing_icon()
+		set_color(A.answer.value)
 // end
 
 ///////////////////////////////////////////////////////////////////////
@@ -272,11 +268,6 @@ CAPABILITIES(/obj/item/clothing/ears)
 		consume(src, user)
 	return TRUE
 
-/obj/item/clothing/ears/update_clothing_icon()
-	if (ismob(src.loc))
-		var/mob/M = src.loc
-		M.update_inv_ears()
-
 /obj/item/clothing/ears/drop_with_actor(mob/user, obj/over_object)
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
@@ -300,17 +291,26 @@ CAPABILITIES(/obj/item/clothing/ears)
 
 CAPABILITIES(/obj/item/clothing/ears/offear)
 	configure(item_worn(slots = SLOT_EARS | SLOT_TWOEARS))
+	derives(nameof(name), PROC_REF(containing_item_field))
+	derives(nameof(desc), PROC_REF(containing_item_field))
+	derives(nameof(icon), PROC_REF(containing_item_field))
+	derives(nameof(icon_state), PROC_REF(containing_item_field))
+	derives(nameof(dir), PROC_REF(containing_item_field))
 
-// ALLOW(init/INSTANCE_STATE): copies the look of the item it is made inside
-/obj/item/clothing/ears/offear/Initialize(mapload)
-	. = ..()
-	if(isobj(loc))
-		var/obj/O = loc
-		name = O.name
-		desc = O.desc
-		icon = O.icon
-		icon_state = O.icon_state
-		set_dir(O.dir)
+/// A one-time constructor snapshot, not a live link to the original item's later appearance.
+/obj/item/clothing/ears/offear/proc/containing_item_field(target)
+	var/obj/O = isobj(loc) ? loc : src
+	switch(target)
+		if(nameof(name))
+			return O.name
+		if(nameof(desc))
+			return O.desc
+		if(nameof(icon))
+			return O.icon
+		if(nameof(icon_state))
+			return O.icon_state
+		if(nameof(dir))
+			return O.dir
 
 ////////////////////////////////////////////////////////////////////////////////////////
 //Gloves
@@ -355,19 +355,9 @@ CAPABILITIES(/obj/item/clothing/gloves)
 	owns_one(nameof(gloves), /obj/item/clothing/gloves)
 	owns_one(nameof(ring), /obj/item/clothing/accessory)
 	owns_one(nameof(special_attack), /datum/unarmed_attack, starts = nameof(special_attack_type))
+	owns_one(nameof(contents), on_destroy = ON_DESTROY_SPILL)
+	owns_one(nameof(cell), on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/item/clothing/gloves/ownership()
-	. = ..()
-	. += owns(nameof(contents), policy = OWN_SPILL)
-	. += owns(nameof(cell), policy = OWN_CONTAINED)
-
-/obj/item/clothing/proc/set_clothing_index()
-	return
-
-/obj/item/clothing/gloves/update_clothing_icon()
-	if (ismob(src.loc))
-		var/mob/M = src.loc
-		M.update_inv_gloves()
 
 // Called just before an attack_hand(), in mob/UnarmedAttack()
 /obj/item/clothing/gloves/proc/Touch(atom/A, proximity, stance = I_HURT, mob/user)
@@ -438,7 +428,7 @@ CAPABILITIES(/obj/item/clothing/gloves)
 	punch_force = 2
 
 CAPABILITIES(/obj/item/clothing/gloves/ring)
-	acceptance("fit", fits(list(SPECIES_DIONA), exclude = TRUE), mode = ACCEPTANCE_REPLACE)
+	fits_as(FIT_NO_DIONA)
 	configure(item_worn(covers = 0))
 	configure(item_protection(siemens = 1))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_RING, pickup = SFX_ITEMS_PICKUP_RING))
@@ -512,21 +502,7 @@ CAPABILITIES(/obj/item/clothing/head)
 /obj/item/clothing/head/proc/mob_wear_hat(mob/user)
 	if(!Adjacent(user))
 		return 0
-	var/success
-	if(istype(user, /mob/living/silicon/robot/drone))
-		var/mob/living/silicon/robot/drone/D = user
-		if(D.hat)
-			success = 2
-		else
-			D.place_on_head(src)
-			success = 1
-	else if(istype(user, /mob/living/carbon/alien/diona))
-		var/mob/living/carbon/alien/diona/D = user
-		if(D.hat)
-			success = 2
-		else
-			D.wear_hat(src)
-			success = 1
+	var/success = user.receive_loose_hat(src)
 
 	if(!success)
 		return 0
@@ -542,13 +518,7 @@ CAPABILITIES(/obj/item/clothing/head)
 	..()
 	if(light_on)
 		look.overlay(look_cached_image("[light_overlay]-item", 'icons/obj/light_overlays.dmi', light_overlay))
-	look.effect(PROC_REF(look_effect_redraw_worn))
 
-
-/obj/item/clothing/head/update_clothing_icon()
-	if (ismob(src.loc))
-		var/mob/M = src.loc
-		M.update_inv_head()
 
 ///////////////////////////////////////////////////////////////////////
 //Mask
@@ -588,11 +558,6 @@ CAPABILITIES(/obj/item/clothing/mask)
 	configure(item_sounds(drop = SFX_GENERIC_DROP, pickup = SFX_GENERIC_PICKUP))
 
 
-/obj/item/clothing/mask/update_clothing_icon()
-	if (ismob(src.loc))
-		var/mob/M = src.loc
-		M.update_inv_wear_mask()
-
 /obj/item/clothing/mask/proc/filter_air(datum/gas_mixture/air)
 	return
 
@@ -630,13 +595,14 @@ CAPABILITIES(/obj/item/clothing/mask)
 		SPECIES_WEREBEAST = 'icons/inventory/feet/mob_werebeast.dmi'
 		)
 
-	update_icon_define_digi = "icons/inventory/feet/mob_digi.dmi"
+	update_icon_define_digi = 'icons/inventory/feet/mob_digi.dmi'
 	var/list/inside_emotes
 	COOLDOWN_DECLARE(recent_squish)
 
 MSG_DEF_SELF(shoes/layer_locked, "It cannot be worn above your suit.")
 
 CAPABILITIES(/obj/item/clothing/shoes)
+	fits_as(FIT_NO_TESHARI_VOX)
 	configure(item_worn(covers = FEET, slots = SLOT_FEET))
 	configure(item_combat(force = 2))
 	configure(item_protection(siemens = 0.9, heat_parts = FEET, cold_parts = FEET, permeability = 0.50))
@@ -659,7 +625,6 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	return holding ? null : "there is no knife in it"
 
 
-TYPE_TABLE(/obj/item/clothing/shoes, fit_spec, list(REQ_FITS_BODYTYPES(list("exclude",SPECIES_TESHARI, SPECIES_VOX))))
 
 /obj/item/clothing/shoes/Initialize(mapload)
 	. = ..()
@@ -711,14 +676,13 @@ TYPE_TABLE(/obj/item/clothing/shoes, fit_spec, list(REQ_FITS_BODYTYPES(list("exc
 
 /// Old verb "Switch Shoe Layer".
 /obj/item/clothing/shoes/proc/shoes_toggle_layer_verb(datum/act/op/A)
-	shoes_under_pants = !shoes_under_pants
+	set_shoes_under_pants(!shoes_under_pants)
 
 /obj/item/clothing/shoes/draw(datum/look/look)
 	..()
 	var/drawn_state = look.state_so_far(src)
 	if(holding)
 		look.overlay("[drawn_state]_knife")
-	look.effect(PROC_REF(look_effect_redraw_worn))
 
 /obj/item/clothing/shoes/wash()
 	. = ..()
@@ -831,11 +795,6 @@ TYPE_TABLE(/obj/item/clothing/shoes, fit_spec, list(REQ_FITS_BODYTYPES(list("exc
 
 	return
 
-/obj/item/clothing/shoes/update_clothing_icon()
-	if (ismob(src.loc))
-		var/mob/M = src.loc
-		M.update_inv_shoes()
-
 /// Old attack_self: shake micros out. Runs the clothing circuit first, as the old ..() did.
 /obj/item/clothing/shoes/proc/shoes_shake_out_self(datum/act/op/A)
 	var/mob/user = A.actor
@@ -933,19 +892,18 @@ TYPE_TABLE(/obj/item/clothing/shoes, fit_spec, list(REQ_FITS_BODYTYPES(list("exc
 	valid_accessory_slots = (ACCESSORY_SLOT_OVER | ACCESSORY_SLOT_ARMBAND)
 	restricted_accessory_slots = (ACCESSORY_SLOT_ARMBAND)
 
-	update_icon_define_digi = "icons/inventory/suit/mob_digi.dmi"
+	update_icon_define_digi = 'icons/inventory/suit/mob_digi.dmi'
 
-TRACKED(/obj/item/clothing/suit, hood_up)
-TRACKED(/obj/item/clothing/suit, toggleicon)
 
 CAPABILITIES(/obj/item/clothing/suit)
+	extend(/datum/act/equip, needs(req(PROC_REF(limb_clearance))))
+	suit_storage(list(POCKET_EMERGENCY))
 	configure(item_worn(covers = CHEST|ARMS|LEGS, slots = SLOT_OCLOTHING))
 	configure(item_protection(max_heat = T0C+100, heat_parts = ARMS|LEGS|CHEST, cold_parts = ARMS|LEGS|CHEST, siemens = 0.9))
 	configure(item_sounds(equip = SFX_ITEMS_JUMPSUIT_EQUIP))
 	owns_one(nameof(hood), /obj/item/clothing/head)
 
 
-TYPE_TABLE(/obj/item/clothing/suit, suit_storage_spec, list(HOLD_ONLY(list(POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/Initialize(mapload)
 	MakeHood()
@@ -987,7 +945,6 @@ TYPE_TABLE(/obj/item/clothing/suit, suit_storage_spec, list(HOLD_ONLY(list(POCKE
 		if(ishuman(hood.loc))
 			var/mob/living/carbon/H = hood.loc
 			H.unEquip(hood, 1)
-			H.update_inv_wear_suit()
 		hood.forceMove(src)
 
 /obj/item/clothing/suit/proc/ToggleHood()
@@ -1010,19 +967,13 @@ TYPE_TABLE(/obj/item/clothing/suit, suit_storage_spec, list(HOLD_ONLY(list(POCKE
 			H.equip_to_slot_if_possible(hood,SLOT_ID_HEAD,0,0,1)
 			set_hood_up(TRUE)
 			hood.set_canremove(FALSE)
-			H.update_inv_wear_suit()
 ///Hood stuff end.
-
-/obj/item/clothing/suit/update_clothing_icon()
-	if (ismob(src.loc))
-		var/mob/M = src.loc
-		M.update_inv_wear_suit()
 
 /obj/item/clothing/suit/proc/taurize(mob/living/carbon/human/taur, has_taur_tail = FALSE)
 	if(has_taur_tail)
 		var/datum/sprite_accessory/tail/taur/taurtail = taur.tail_style
 		if(taurtail.suit_sprites && (icon_exists(taurtail.suit_sprites, get_worn_icon_state(slot_wear_suit_str))))
-			icon_override = taurtail.suit_sprites
+			set_icon_override(taurtail.suit_sprites)
 			taurized = TRUE
 	// means that if a taur puts on an already taurized suit without a taur sprite
 	// for their taur type, but the previous taur type had a sprite, it stays
@@ -1031,11 +982,11 @@ TYPE_TABLE(/obj/item/clothing/suit, suit_storage_spec, list(HOLD_ONLY(list(POCKE
 		taurized = FALSE
 
 	if(!taurized)
-		icon_override = initial(icon_override)
+		set_icon_override(initial(icon_override))
 		taurized = FALSE
 
 // Taur suits need to be shifted so its centered on their taur half.
-/obj/item/clothing/suit/make_worn_icon(body_type,slot_name,inhands,default_icon,default_layer = 0,icon/clip_mask)
+/obj/item/clothing/suit/make_worn_icon(body_type,slot_name,inhands,default_icon,default_layer = 0,icon/clip_mask, mob/living/carbon/human/wearer = null)
 	var/image/standing = ..()
 	if(taurized) //Special snowflake var on suits
 		standing.pixel_x = -16
@@ -1044,10 +995,12 @@ TYPE_TABLE(/obj/item/clothing/suit, suit_storage_spec, list(HOLD_ONLY(list(POCKE
 
 /obj/item/clothing/suit/apply_accessories(image/standing)
 	if(LAZYLEN(accessories) && taurized)
+		var/list/worn
 		for(var/obj/item/clothing/accessory/A in accessories)
 			var/image/I = new(A.get_mob_overlay())
 			I.pixel_x = 16 //Opposite of the pixel_x on the suit (-16) from taurization to cancel it out and puts the accessory in the correct place on the body.
-			standing.add_overlay(I)
+			LAZYADD(worn, I)
+		return look_composed_image(standing, worn)
 	else
 		return ..()
 
@@ -1112,7 +1065,7 @@ TYPE_TABLE(/obj/item/clothing/suit, suit_storage_spec, list(HOLD_ONLY(list(POCKE
 	var/tmp/icon/rolled_down_icon = 'icons/inventory/uniform/mob_rolled_down.dmi' // an icon file resource ('*.dmi'), not an object reference
 	var/tmp/icon/rolled_down_sleeves_icon = 'icons/inventory/uniform/mob_sleeves_rolled.dmi' // an icon file resource ('*.dmi'), not an object reference
 
-	update_icon_define_digi = "icons/inventory/uniform/mob_digi.dmi"
+	update_icon_define_digi = 'icons/inventory/uniform/mob_digi.dmi'
 
 MSG_DEF_SELF(under/no_roll_down, "It can't be rolled down.")
 MSG_DEF_SELF(under/no_roll_sleeves, "Its sleeves can't be rolled.")
@@ -1205,10 +1158,9 @@ CAPABILITIES(/obj/item/clothing/under)
 	// The _s is because the icon update procs append it.
 	if((under_icon == rolled_down_icon && (icon_exists(under_icon, worn_state))) || (icon_exists(under_icon, "[worn_state]_d")))
 		if(rolled_down != 1)
-			rolled_down = 0
+			set_rolled_down(0)
 	else
-		rolled_down = -1
-	if(H) update_clothing_icon()
+		set_rolled_down(-1)
 
 /obj/item/clothing/under/proc/update_rollsleeves_status()
 	var/mob/living/carbon/human/H
@@ -1230,17 +1182,9 @@ CAPABILITIES(/obj/item/clothing/under)
 	// The _s is because the icon update procs append it.
 	if((under_icon == rolled_down_sleeves_icon && (icon_exists(under_icon, worn_state))) || (icon_exists(under_icon, "[worn_state]_r")))
 		if(rolled_sleeves != 1)
-			rolled_sleeves = 0
+			set_rolled_sleeves(0)
 	else
-		rolled_sleeves = -1
-	if(H) update_clothing_icon()
-
-/obj/item/clothing/under/update_clothing_icon()
-	if (ismob(src.loc))
-		var/mob/M = src.loc
-		M.update_inv_w_uniform()
-
-	set_clothing_index()
+		set_rolled_sleeves(-1)
 
 /obj/item/clothing/under/examine(mob/user)
 	. = ..()
@@ -1308,7 +1252,7 @@ CAPABILITIES(/obj/item/clothing/under)
 	SStgui.update_uis(src)
 
 /obj/item/clothing/under/proc/apply_sensor_mode(mob/user, new_mode)
-	sensor_mode = new_mode
+	set_sensor_mode(new_mode)
 
 	if (src.loc == user)
 		switch(sensor_mode)
@@ -1342,19 +1286,19 @@ CAPABILITIES(/obj/item/clothing/under)
 		to_chat(user, span_notice("You cannot roll down [src]!"))
 		return
 	if((rolled_sleeves == 1) && !(rolled_down))
-		rolled_sleeves = 0
+		set_rolled_sleeves(0)
 
-	rolled_down = !rolled_down
+	set_rolled_down(!rolled_down)
 	if(rolled_down)
 		set_body_parts_covered(worn_of_type(type).covers)
 		set_body_parts_covered(worn_of(src).covers & (~(UPPER_TORSO|ARMS)))
 		protection_of(src).heat_parts &= ~(UPPER_TORSO|ARMS)
 		protection_of(src).cold_parts &= ~(UPPER_TORSO|ARMS)
 		if(icon_exists(rolled_down_icon, worn_state))
-			icon_override = rolled_down_icon
-			LAZYSET(item_state_slots, slot_w_uniform_str, worn_state)
+			set_icon_override(rolled_down_icon)
+			set_item_state_slots_at(slot_w_uniform_str, worn_state)
 		else
-			LAZYSET(item_state_slots, slot_w_uniform_str, "[worn_state]_d")
+			set_item_state_slots_at(slot_w_uniform_str, "[worn_state]_d")
 
 		to_chat(user, span_notice("You roll down your [src]."))
 	else
@@ -1362,10 +1306,9 @@ CAPABILITIES(/obj/item/clothing/under)
 		set_heat_protection(protection_of_type(type).heat_parts)
 		set_cold_protection(protection_of_type(type).cold_parts)
 		if(icon_override == rolled_down_icon)
-			icon_override = initial(icon_override)
-		LAZYSET(item_state_slots, slot_w_uniform_str, worn_state)
+			set_icon_override(initial(icon_override))
+		set_item_state_slots_at(slot_w_uniform_str, worn_state)
 		to_chat(user, span_notice("You roll up your [src]."))
-	update_clothing_icon()
 	worn_protection_changed()
 
 /// Old verb "Roll Up Sleeves".
@@ -1382,34 +1325,30 @@ CAPABILITIES(/obj/item/clothing/under)
 		to_chat(user, span_notice("You must roll up your [src] first!"))
 		return
 
-	rolled_sleeves = !rolled_sleeves
+	set_rolled_sleeves(!rolled_sleeves)
 	if(rolled_sleeves)
 		set_body_parts_covered(worn_of(src).covers & (~(ARMS)))
 		protection_of(src).heat_parts &= ~(ARMS)
 		protection_of(src).cold_parts &= ~(ARMS)
 		if(icon_exists(rolled_down_sleeves_icon, worn_state))
-			icon_override = rolled_down_sleeves_icon
-			LAZYSET(item_state_slots, slot_w_uniform_str, worn_state)
+			set_icon_override(rolled_down_sleeves_icon)
+			set_item_state_slots_at(slot_w_uniform_str, worn_state)
 		else
-			LAZYSET(item_state_slots, slot_w_uniform_str, "[worn_state]_r")
+			set_item_state_slots_at(slot_w_uniform_str, "[worn_state]_r")
 		to_chat(user, span_notice("You roll up your [src]'s sleeves."))
 	else
 		set_body_parts_covered(worn_of_type(type).covers)
 		set_heat_protection(protection_of_type(type).heat_parts)
 		set_cold_protection(protection_of_type(type).cold_parts)
 		if(icon_override == rolled_down_sleeves_icon)
-			icon_override = initial(icon_override)
-		LAZYSET(item_state_slots, slot_w_uniform_str, worn_state)
+			set_icon_override(initial(icon_override))
+		set_item_state_slots_at(slot_w_uniform_str, worn_state)
 		to_chat(user, span_notice("You roll down your [src]'s sleeves."))
-	update_clothing_icon()
 	worn_protection_changed()
 
 CAPABILITIES(/obj/item/clothing/under/rank)
 	rolls(nameof(sensor_mode), pick_one(list(0, 1, 2, 3)))
 
-/obj/item/clothing/ownership()
-	. = ..()
-	. += owns(nameof(contents), policy = OWN_SPILL)
 // Attached accessories are part of the garment: deleted with it, not spilled
 // (dq_lifecycle_spill_declared skips owned children held in contents).
 
@@ -1631,5 +1570,3 @@ CAPABILITIES(/obj/item/clothing/under/rank)
 		return "gone"
 	return suit.sensor_mode_refusal(answerer, !isnull(value))
 
-TRACKED(/obj/item/clothing/gloves, glove_level)
-TRACKED(/obj/item/clothing/gloves, overgloves)

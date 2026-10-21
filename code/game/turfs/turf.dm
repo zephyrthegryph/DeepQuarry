@@ -48,7 +48,7 @@
 
 	var/block_tele = FALSE      // If true, most forms of teleporting to or from this turf tile will fail.
 	var/can_build_into_floor = FALSE // Used for things like RCDs (and maybe lattices/floor tiles in the future), to see if a floor should replace it.
-	var/list/dangerous_objects // List of 'dangerous' objs that the turf holds that can cause something bad to happen when stepped on, used for AI mobs.
+	var/list/dangerous_objects // List of handles (ref_token) of the 'dangerous' objs that the turf holds that can cause something bad to happen when stepped on, used for AI mobs.
 	var/tmp/changing_turf
 
 	var/blocks_nonghost_incorporeal = FALSE
@@ -113,6 +113,12 @@
 	turf_instance_setup()
 
 /// The per-turf part of Initialize(), shared with the init_from_table path (atom_type_table.dm).
+/// Every turf shows the decals laid on it (floor decals, warning stripes, hazard tape).
+/turf/draw(datum/look/look)
+	..()
+	for(var/image/decal as anything in decals)
+		look.overlay(decal)
+
 /turf/proc/turf_instance_setup()
 	PRIVATE_PROC(TRUE)
 	if(length(contents)) // ALLOW(spatial): hot map-load path (one read per turf); skips the loop setup for empty turfs
@@ -182,6 +188,11 @@ CAPABILITIES(/turf)
 	op("crawl_drag", ai(), takes("thing", "from"), wait(PROC_REF(crawl_drag_time)), then(PROC_REF(crawl_drag_done)))
 	op("dig_grave", ai(), takes("delay"), wait(PROC_REF(grave_time)), then(PROC_REF(grave_dug)))
 	op("graffiti", ai(), takes("message", "click_parameters"), wait(PROC_REF(graffiti_time)), then(PROC_REF(graffiti_done)))
+	ref_one(nameof(lighting_corner_NE))
+	ref_one(nameof(lighting_corner_NW))
+	ref_one(nameof(lighting_corner_SE))
+	ref_one(nameof(lighting_corner_SW))
+	ref_one(nameof(lighting_object))
 
 /// The touch op: the old attack_hand.
 /turf/proc/turf_touch_op(datum/act/op/A)
@@ -494,8 +505,8 @@ CAPABILITIES(/turf)
 	var/click_parameters = A.arg("click_parameters")
 	act_message(vandal, src, others = span_danger("%U% carves some graffiti into %T%."))
 	var/obj/effect/decal/writing/graffiti = new(src)
-	graffiti.message = message
-	graffiti.author = vandal.ckey
+	graffiti.set_message(message)
+	graffiti.set_author(vandal.ckey)
 
 	if(click_parameters)
 		var/list/mouse_control = params2list(click_parameters)
@@ -506,8 +517,8 @@ CAPABILITIES(/turf)
 		if(mouse_control["icon-y"])
 			p_y = text2num(mouse_control["icon-y"]) - 16
 
-		graffiti.pixel_x = p_x
-		graffiti.pixel_y = p_y
+		graffiti.set_pixel_x(p_x)
+		graffiti.set_pixel_y(p_y)
 
 	if(lowertext(message) == "elbereth")
 		to_chat(vandal, span_notice("You feel much safer."))
@@ -516,8 +527,9 @@ CAPABILITIES(/turf)
 // Returns false if stepping into a tile would cause harm (e.g. open space while unable to fly, water tile while a slime, lava, etc).
 /turf/proc/is_safe_to_enter(mob/living/L)
 	if(LAZYLEN(dangerous_objects))
-		for(var/obj/O in dangerous_objects)
-			if(!O.is_safe_to_step(L))
+		for(var/danger_handle in dangerous_objects)
+			var/obj/O = resolve_token(danger_handle)
+			if(O && !O.is_safe_to_step(L)) // a deleted object stops resolving
 				return FALSE
 	return TRUE
 
@@ -526,13 +538,13 @@ CAPABILITIES(/turf)
 /turf/proc/register_dangerous_object(obj/O)
 	if(!istype(O))
 		return FALSE
-	LAZYADD(dangerous_objects, O)
+	LAZYDISTINCTADD(dangerous_objects, ref_token(O))
 
 // Similar to above, for when the dangerous object stops being dangerous/gets deleted/moved/etc.
 /turf/proc/unregister_dangerous_object(obj/O)
 	if(!istype(O))
 		return FALSE
-	LAZYREMOVE(dangerous_objects, O)
+	LAZYREMOVE(dangerous_objects, entity_handle_of(O))
 	UNSETEMPTY(dangerous_objects) // This nulls the list var if it's empty.
 
 /turf/occult_act(mob/living/user)
@@ -562,16 +574,16 @@ CAPABILITIES(/turf)
 	if(!V)
 		return
 	if(toxvomit == VOMIT_PURPLE)
-		V.icon_state = "vomitpurp_1"
-		V.random_icon_states = list("vomitpurp_1", "vomitpurp_2", "vomitpurp_3", "vomitpurp_4")
+		V.set_icon_state("vomitpurp_1")
+		V.set_random_icon_states(list("vomitpurp_1", "vomitpurp_2", "vomitpurp_3", "vomitpurp_4"))
 	else if (toxvomit == VOMIT_TOXIC)
-		V.icon_state = "vomittox_1"
-		V.random_icon_states = list("vomittox_1", "vomittox_2", "vomittox_3", "vomittox_4")
+		V.set_icon_state("vomittox_1")
+		V.set_random_icon_states(list("vomittox_1", "vomittox_2", "vomittox_3", "vomittox_4"))
 	else if (toxvomit == VOMIT_NANITE)
 		V.name = "metallic slurry"
 		V.desc = "A puddle of metallic slury that looks vaguely like very fine sand. It almost seems like it's moving..."
-		V.icon_state = "vomitnanite_1"
-		V.random_icon_states = list("vomitnanite_1", "vomitnanite_2", "vomitnanite_3", "vomitnanite_4")
+		V.set_icon_state("vomitnanite_1")
+		V.set_random_icon_states(list("vomitnanite_1", "vomitnanite_2", "vomitnanite_3", "vomitnanite_4"))
 	if(purge && ishuman(M))
 		var/mob/living/carbon/human/H = M
 		if(H.ingested)

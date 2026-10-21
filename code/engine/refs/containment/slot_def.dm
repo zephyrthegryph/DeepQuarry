@@ -11,8 +11,8 @@
 // declaring `holder` (a holder type, or list of them) instead of overriding
 // /atom/proc/slot_def_types(). The registry (registry.dm) builds each holder
 // type's slot list once, from every decl whose `holder` matches. It says what
-// the slot accepts (a P2 predicate, evaluated with the inserted thing as
-// PRED_TARGET and the mover as PRED_ACTOR), how much it holds, and what the
+// the slot accepts (native requirements with the inserted thing as the
+// candidate and the mover as actor), how much it holds, and what the
 // base Destroy() does with its contents. The ledger (ledger.dm) keeps each
 // holder's per-instance state.
 
@@ -40,10 +40,24 @@
 	var/capacity_model = SLOT_CAPACITY_NONE
 	/// Limit in the capacity model's units. See capacity_for().
 	var/capacity = 0
-	/// /datum/predicate subtype the inserted thing must pass, or null for anything.
-	var/accepts
+	/// The holder var that holds the limit (a slot(capacity = nameof(v)) entry): per instance. Null: `capacity` is the limit.
+	var/capacity_var
+	/// Whether the slot takes a quantity: a thing carrying several units (a stack, a shell count) may go in partly, as many units as
+	/// there is room for (move_into(amount =)). The cost of a thing is its unit cost times its units.
+	var/quantity = FALSE
+	/// What the slot admits besides its type list, as requirements (accepts_requirements()), compiled once: an acceptance plan, or null. A declared
+	/// slot's `accepts =` splits into accepts_type (the type list) and this.
+	var/accepts_plan
+	var/accepts_planned = FALSE
+	/// The requirement on size and shape (a slot(fits =)), compiled the same way; asked after accepts and before capacity.
+	var/fits_plan
+	var/fits_planned = FALSE
+	/// What a full slot does with a newcomer: REFUSE (default), REPLACE (the oldest occupant leaves) or REPLACE_IF_BETTER (the worst occupant leaves when
+	/// the newcomer is better by the stat `replace_by`). A displaced occupant goes to where the newcomer came from, else to the holder's turf.
+	var/replace = REFUSE
+	var/replace_by
 	/// CONSTRAINT_* kind the holder declares for this slot (P3), such as
-	/// CONSTRAINT_HOLD for storage: checked after `accepts`, for holders whose
+	/// CONSTRAINT_HOLD for storage: checked after slot requirements, for holders whose
 	/// acceptance varies by type. Null for none.
 	var/holder_constraint
 	/// SLOT_DROP_*.
@@ -84,7 +98,7 @@
 
 	// ---- Operations (operations/routes.dm) ----
 	/// AFF_* mask of what the holder can do through this slot (a hand: hold, manipulate,
-	/// hold small, interface). ops_provider() picks the slot that gives an op's affordance.
+	/// hold small, interface). the provider picks the slot that gives an op's affordance.
 	var/provides = NONE
 	/// BAY_*: the compartment of the holder this slot sits in; paths cross that bay's boundary.
 	var/at
@@ -160,16 +174,16 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 		if(isnull(id) || taken[id] || (istext(id) && (id in holder.vars)))
 			continue
 		taken[id] = TRUE
-		var/capacity = E.args["capacity"]
-		. += declared_slot_def(holder.type, id, isnum(capacity) ? capacity : 0, E.args["at"], E.args["accepts"], !length(defs) && !length(.), E.args["exposure"], E.args["on_destroy"])
+		. += declared_slot_def(holder.type, id, E.args["capacity"], E.args["at"], E.args["accepts"], !length(defs) && !length(.), E.args["exposure"], E.args["on_destroy"], E.args["unit"], E.args["quantity"], E.args["fits"], E.args["replace"], E.args["replace_by"])
 	var/list/graph_slots = holder.construction_slot_declarations(taken, defs, length(.))
 	if(length(graph_slots))
 		. += graph_slots
 
-/// The shared declared slot of holder type `holder_type` with id `id`: `capacity` things (0: no limit), in space `at`, of type `accepts`. An
+/// The shared declared slot of holder type `holder_type` with id `id`: `capacity` (a number, 0: no limit; or the name of a holder var that holds it) in
+/// `unit` (a SLOT_CAPACITY_* model, default COUNT; `quantity` lets a thing go in by units), in space `at`, of type `accepts`. An
 /// `exposure` of SLOT_EXPOSURE_SEALED makes it a sealed slot (an occupant pod's): what is inside lives in the holder's shell. An `on_destroy` of
 /// ON_DESTROY_DELETE deletes the contents with the holder; otherwise they spill.
-/proc/declared_slot_def(holder_type, id, capacity, at, accepts, is_default, exposure = null, on_destroy = null)
+/proc/declared_slot_def(holder_type, id, capacity, at, accepts, is_default, exposure = null, on_destroy = null, unit = null, quantity = FALSE, fits = null, replace = null, replace_by = null)
 	RETURN_TYPE(/datum/relation_definition/slot)
 	var/static/list/made = list()
 	var/cache_key = "[holder_type]|[id]"
@@ -180,10 +194,18 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 	S.holder = holder_type
 	S.slot_id = id
 	S.name = "[id]"
-	S.capacity_model = capacity ? SLOT_CAPACITY_COUNT : SLOT_CAPACITY_NONE
-	S.capacity = capacity
+	if(istext(capacity))
+		S.capacity_var = capacity
+	else if(isnum(capacity))
+		S.capacity = capacity
+	S.capacity_model = (S.capacity || S.capacity_var) ? (unit || SLOT_CAPACITY_COUNT) : SLOT_CAPACITY_NONE
+	S.quantity = !!quantity
 	S.at = at
 	S.set_declared_accepts(accepts)
+	S.set_declared_fits(fits)
+	if(replace)
+		S.replace = replace
+		S.replace_by = replace_by
 	S.is_default = is_default
 	if(on_destroy == ON_DESTROY_DELETE) // slot(..., on_destroy =): what the slot holds goes with the holder instead of spilling
 		S.drop_policy = SLOT_DROP_DELETE
@@ -204,12 +226,21 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 /atom/proc/slot_relation_overrides()
 	return null
 
-/// The limit for this holder. Override for per-instance capacities.
+/// The limit for this holder: a declared capacity_var is read off the holder (per instance); override for any other rule.
 /datum/relation_definition/slot/proc/capacity_for(atom/holder)
+	if(capacity_var)
+		var/limit = holder.vars[capacity_var]
+		return isnum(limit) ? limit : 0
 	return capacity
 
-/// What `thing` costs in this slot, in the capacity model's units.
+/// What `thing` costs in this slot, in the capacity model's units: one unit's cost, times its units in a quantity slot.
 /datum/relation_definition/slot/proc/cost(atom/holder, atom/movable/thing)
+	if(quantity)
+		return unit_cost(holder, thing) * thing.slot_units()
+	return unit_cost(holder, thing)
+
+/// What one unit of `thing` costs in this slot (a thing that is not a quantity is one unit).
+/datum/relation_definition/slot/proc/unit_cost(atom/holder, atom/movable/thing)
 	switch(capacity_model)
 		if(SLOT_CAPACITY_NONE)
 			return 0
@@ -221,16 +252,116 @@ DECLARE_SHARED_CACHE(slot_defs_for, GLOBAL_PROC_REF(build_slot_defs_for), SC_NEV
 			return PROPERTY(thing, PROP_MASS) || 0
 	return 1
 
-/// Why `thing` can't go in this slot on `holder`, not counting capacity, or null.
+/// How many units of `thing` (a thing carrying several: a stack) fit in this slot of `holder` now, counting the latent stock: INFINITY when
+/// the slot has no limit. Whole numbers; 0 when full.
+/datum/relation_definition/slot/proc/room_for(atom/holder, atom/movable/thing)
+	if(capacity_model == SLOT_CAPACITY_NONE)
+		return INFINITY
+	var/limit = capacity_for(holder)
+	if(limit == INFINITY)
+		return INFINITY
+	var/datum/ledger/L = dq_ledger(holder)
+	var/free = limit - (L ? L.current_used(slot_id) : 0) - latent_used(holder)
+	var/each = unit_cost(holder, thing)
+	if(each <= 0)
+		return INFINITY
+	return max(0, round(free / each))
+
+/// The reads that decide capacity_for(): a per-instance limit is a var of the holder.
+/datum/relation_definition/slot/proc/capacity_read_keys(atom/holder)
+	. = list()
+	if(capacity_var)
+		for(var/key in change_read_keys(holder, capacity_var))
+			. += list(list(holder, key))
+
+/// What this slot admits besides a type list, as native requirements (pure: null or a /datum/msg reason): a registry decl overrides this. Compiled once.
+/datum/relation_definition/slot/proc/accepts_requirements()
+	return null
+
+/// The requirement on size and shape (see fits_plan): a registry decl overrides this.
+/datum/relation_definition/slot/proc/fits_requirements()
+	return null
+
+/// The compiled accepts plan, or null when the slot has none.
+/datum/relation_definition/slot/proc/accepts_plan_of()
+	if(!accepts_planned)
+		accepts_planned = TRUE
+		var/list/parts = entry_flatten(list(accepts_requirements()))
+		if(length(parts))
+			accepts_plan = acceptance_compile(list(acceptance(slot_id, parts, mode = ACCEPTANCE_REPLACE)))
+	return accepts_plan
+
+/// The compiled fits plan, or null when the slot has none.
+/datum/relation_definition/slot/proc/fits_plan_of()
+	if(!fits_planned)
+		fits_planned = TRUE
+		var/list/parts = entry_flatten(list(fits_requirements()))
+		if(length(parts))
+			fits_plan = acceptance_compile(list(acceptance(slot_id, parts, mode = ACCEPTANCE_REPLACE)))
+	return fits_plan
+
+/// Why `thing` can't go in this slot on `holder`, not counting capacity, or null. The order is the stated one (admission.md D2h): the slot's
+/// accepts (its type list and requirements), then fits, then the holder's constraint; capacity, occupancy and the insert action's needs() follow in
+/// dq_ledger_refusal().
 /datum/relation_definition/slot/proc/refusal(atom/holder, atom/movable/thing, mob/actor)
-	if(accepts)
-		var/datum/predicate/P = dq_predicate(accepts)
-		. = P.why_not(actor, thing, null)
+	var/datum/entry/part/acceptance_plan/accepts_compiled = accepts_plan_of()
+	if(accepts_compiled)
+		. = acceptance_plan_query(accepts_compiled, holder, slot_id, holder, thing, mover = actor, slot_id = slot_id)
 		if(.)
 			return .
+	var/datum/entry/part/acceptance_plan/fits_compiled = fits_plan_of()
+	if(fits_compiled)
+		. = acceptance_plan_query(fits_compiled, holder, slot_id, holder, thing, mover = actor, slot_id = slot_id)
+		if(.)
+			return .
+	. = acceptance_reason(holder, slot_id, holder, thing, mover = actor, slot_id = slot_id)
+	if(.)
+		return .
 	if(holder_constraint)
 		return holder.containment_constraint_refusal(holder_constraint, thing, actor)
 	return null
+
+/// The reads behind refusal(): the accepts and fits plans' requirements.
+/datum/relation_definition/slot/proc/plan_read_keys(atom/holder, atom/movable/thing, mob/actor)
+	. = list()
+	var/datum/entry/part/acceptance_plan/accepts_compiled = accepts_plan_of()
+	if(accepts_compiled)
+		. += acceptance_plan_query(accepts_compiled, holder, slot_id, holder, thing, mover = actor, slot_id = slot_id, reads_only = TRUE)
+	var/datum/entry/part/acceptance_plan/fits_compiled = fits_plan_of()
+	if(fits_compiled)
+		. += acceptance_plan_query(fits_compiled, holder, slot_id, holder, thing, mover = actor, slot_id = slot_id, reads_only = TRUE)
+
+/// What this slot's accepts and fits depend on (REQ_READS_TYPE or REQ_READS_INSTANCE): the largest of its requirements' levels. A type list alone is
+/// type-level. A slot whose answer is type-level can be asked about a latent entry without making the thing (admission.md D8).
+/datum/relation_definition/slot/proc/accepts_level()
+	. = REQ_READS_TYPE
+	var/datum/entry/part/acceptance_plan/accepts_compiled = accepts_plan_of()
+	if(accepts_compiled)
+		. = max(., accepts_compiled.req_level())
+	var/datum/entry/part/acceptance_plan/fits_compiled = fits_plan_of()
+	if(fits_compiled)
+		. = max(., fits_compiled.req_level())
+
+/// The occupant a full slot would give up for `thing` (replace policy), or null when it refuses a newcomer when full.
+/datum/relation_definition/slot/proc/displaced_for(atom/holder, atom/movable/thing)
+	if(replace == REFUSE)
+		return null
+	var/list/there = holder.slot_contents(slot_id)
+	if(!length(there))
+		return null
+	if(replace == REPLACE)
+		return there[1]
+	var/atom/movable/worst = null
+	var/worst_value = null
+	for(var/atom/movable/occupant as anything in there)
+		var/value = op_key_value(occupant, replace_by)
+		if(!isnum(value))
+			value = 0
+		if(isnull(worst_value) || value < worst_value)
+			worst = occupant
+			worst_value = value
+	var/mine = op_key_value(thing, replace_by)
+	return (isnum(mine) && mine > worst_value) ? worst : null
 
 /// Why `thing` can't leave this slot on `holder`, or null. Default: it can.
 /datum/relation_definition/slot/proc/removal_refusal(atom/holder, atom/movable/thing, mob/actor)
@@ -284,6 +415,9 @@ GLOBAL_DATUM(containment_slot_factory, /datum/containment_slot_factory)
 /datum/relation_definition/slot/proc/set_declared_accepts(accepts)
 	CRASH("Not a declared containment slot")
 
+/datum/relation_definition/slot/proc/set_declared_fits(fits)
+	CRASH("Not a declared containment slot")
+
 /datum/relation_definition/slot/declared
 	name = "declared slot"
 	capacity_model = SLOT_CAPACITY_COUNT
@@ -292,11 +426,7 @@ GLOBAL_DATUM(containment_slot_factory, /datum/containment_slot_factory)
 	var/accepts_type
 
 /datum/relation_definition/slot/declared/refusal(atom/holder, atom/movable/thing, mob/actor)
-	if(istype(accepts_type, /datum/entry/part/acceptance_plan))
-		var/datum/entry/part/acceptance_plan/P = accepts_type
-		. = acceptance_plan_query(P, holder, slot_id, holder, thing, mover = actor, slot_id = slot_id)
-	else
-		. = declared_slot_type_refusal(accepts_type, thing)
+	. = declared_slot_type_refusal(accepts_type, thing)
 	if(.)
 		return .
 	return ..()
@@ -313,25 +443,30 @@ GLOBAL_DATUM(containment_slot_factory, /datum/containment_slot_factory)
 
 
 
+/// `accepts` is a type, a list of types, requirements, or any mix: the types are a type-list check (accepts_type), the requirements a compiled plan
+/// (accepts_plan); both must pass.
 /datum/relation_definition/slot/declared/set_declared_accepts(accepts)
-	var/list/parts = entry_flatten(list(accepts))
-	var/native = FALSE
-	for(var/part in parts)
-		if(istype(part, /datum/entry))
-			native = TRUE
-	if(!native)
-		accepts_type = accepts
-		return
-	for(var/part in parts)
-		if(!istype(part, /datum/entry/part/req))
-			CRASH("slot accepts cannot mix native requirements and type paths")
-	accepts_type = acceptance_compile(list(acceptance(slot_id, parts, mode = ACCEPTANCE_REPLACE)))
+	var/list/types = list()
+	var/list/reqs = list()
+	for(var/part in entry_flatten(list(accepts)))
+		if(istype(part, /datum/entry/part/req))
+			reqs += part
+		else if(ispath(part))
+			types += part
+		else
+			CRASH("slot accepts takes types and requirements, got [part]")
+	accepts_type = length(types) ? types : null
+	accepts_planned = TRUE
+	accepts_plan = length(reqs) ? acceptance_compile(list(acceptance(slot_id, reqs, mode = ACCEPTANCE_REPLACE))) : null
 
-/datum/relation_definition/slot/declared/admission_read_keys(atom/holder, atom/movable/thing, mob/actor)
-	. = ..()
-	if(istype(accepts_type, /datum/entry/part/acceptance_plan))
-		var/datum/entry/part/acceptance_plan/P = accepts_type
-		. += acceptance_plan_query(P, holder, slot_id, holder, thing, mover = actor, slot_id = slot_id, reads_only = TRUE)
+/datum/relation_definition/slot/declared/set_declared_fits(fits)
+	var/list/reqs = list()
+	for(var/part in entry_flatten(list(fits)))
+		if(!istype(part, /datum/entry/part/req))
+			CRASH("slot fits takes requirements, got [part]")
+		reqs += part
+	fits_planned = TRUE
+	fits_plan = length(reqs) ? acceptance_compile(list(acceptance(slot_id, reqs, mode = ACCEPTANCE_REPLACE))) : null
 
 /proc/declared_slot_type_refusal(accepts_type, atom/movable/thing)
 	// A declared slot accepts either one type or a list of types.

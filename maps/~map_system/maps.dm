@@ -167,7 +167,7 @@ GLOBAL_LIST_EMPTY(all_maps)
 /datum/map/proc/get_zlevel_time(z)
 	if(!z)
 		z = 1
-	var/datum/planet/P = z <= SSplanets.z_to_planet.len ? SSplanets.z_to_planet[z] : null
+	var/datum/planet/P = SSplanets.planet_at_z(z)
 	// We found a planet tied to that zlevel, give them the time
 	if(P?.current_time)
 		return P.current_time
@@ -262,11 +262,11 @@ GLOBAL_LIST_EMPTY(all_maps)
 	//Traditional behavior, if not in an overmap sector
 	else
 		//If long range, and they're at least in contact levels, return contact levels.
-		if (long_range && (srcz in contact_levels))
-			return contact_levels.Copy()
+		if (long_range && read_once(srcz in contact_levels))
+			return read_once(contact_levels.Copy())
 		//If in station levels, return station levels
-		else if (srcz in station_levels)
-			return station_levels.Copy()
+		else if (read_once(srcz in station_levels))
+			return read_once(station_levels.Copy())
 		//Just give them back their zlevel
 		else
 			return list(srcz)

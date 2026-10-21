@@ -159,9 +159,6 @@ CAPABILITIES(/obj/item/paper/card)
 	update_space(info)
 	updateinfolinks()
 
-TRACKED(/obj/item/paper, crumpled)
-TRACKED(/obj/item/paper, info)
-TRACKED(/obj/item/paper, stamp_marks)
 
 /// The sheet: blank or written (or a scrap once crumpled), with the stamps on it. The words are the tracked `info` var every printer and form writes
 /// through set_info().
@@ -204,8 +201,8 @@ TRACKED(/obj/item/paper, stamp_marks)
 // handler is unchanged — byond:// hrefs embedded in info_links still
 // route back to it from inside the TGUI window's HTML container.
 /obj/item/paper/proc/show_content(mob/user, forceshow=0)
-	can_read_view = (forceshow || ishuman(user) || isobserver(user) || issilicon(user) || (istype(user) && user.universal_understand))
-	tgui_view = "read"
+	set_can_read_view((forceshow || ui_viewer_fact(user, "paper_readable") || user?.universal_understand))
+	set_tgui_view("read")
 	tgui_interact(user)
 
 /obj/item/paper/ui_data(datum/act/eval/A)
@@ -408,8 +405,8 @@ TRACKED(/obj/item/paper, stamp_marks)
 		dist = get_dist(src, user.camera)
 	else
 		dist = get_dist(src, user)
-	can_read_view = (dist < 2)
-	tgui_view = "read"
+	set_can_read_view((dist < 2))
+	set_tgui_view("read")
 	tgui_interact(user)
 	return OP_OK
 
@@ -423,7 +420,6 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 	var/mob/living/carbon/human/H = A.target
 	act_message(A.actor, H, MSG_SELF(span_notice("You wipe off %T%'s lipstick.")), MSG_OTHERS(span_notice("%U% wipes %T%'s lipstick off with \the [src].")))
 	H.looks.set_lip_style(null)
-	H.update_icons_body()
 	return OP_OK
 
 /obj/item/paper/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
@@ -438,7 +434,6 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 			if(H == user)
 				to_chat(user, span_notice("You wipe off the lipstick with [src]."))
 				H.looks.set_lip_style(null)
-				H.update_icons_body()
 
 /obj/item/paper/proc/set_content(text,title)
 	if(title)
@@ -494,7 +489,7 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 
 /obj/item/paper/proc/clearpaper()
 	set_info(null)
-	stamps = null
+	set_stamps(null)
 	free_space = MAX_PAPER_MESSAGE_LEN
 	stamped = list()
 	set_stamp_marks(null)
@@ -621,13 +616,13 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 			// pen interact opens Paper.tsx in "write" view; the
 			// info_links HTML rendered there still carries the field hrefs
 			// that route back to Topic for the actual write action.
-			can_read_view = TRUE
-			tgui_view = "write"
+			set_can_read_view(TRUE)
+			set_tgui_view("write")
 			tgui_interact(user)
 		return OP_PASS
 
 	else if(istype(P, /obj/item/stamp) || istype(P, /obj/item/clothing/accessory/ring/seal))
-		stamps += (stamps=="" ? "<HR>" : "<BR>") + span_italics(stamp_mark_text(P, "paper"))
+		set_stamps(stamps + ((stamps=="" ? "<HR>" : "<BR>") + span_italics(stamp_mark_text(P, "paper"))))
 		if((!in_range(src, user) && loc != user && !( istype(loc, /obj/item/clipboard) ) && loc.loc != user && user.get_active_hand() != P))
 			return OP_PASS
 		var/x, y

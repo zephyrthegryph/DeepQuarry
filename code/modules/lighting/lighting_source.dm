@@ -36,6 +36,10 @@
 	/// whether we are to be added to SSlighting's sources_queue list for an update
 	var/needs_update = LIGHTING_NO_UPDATE
 
+CAPABILITIES(/datum/light_source)
+	ref_one(nameof(top_atom), /atom)
+	ref_one(nameof(source_atom), /atom)
+
 /datum/light_source/New(atom/owner, atom/top)
 	rel_set(src, nameof(source_atom), owner) // Set our new owner (it owns us in its `light` var).
 	rel_add(source_atom, nameof(source_atom.light_sources), src)
@@ -60,7 +64,7 @@
 // back one when update_corners() deletes it) and removes its light from the corners it lit.
 /datum/light_source/on_destroy(force)
 	if(needs_update != LIGHTING_NO_UPDATE)
-		SSlighting.sources_queue -= src
+		SSlighting.unqueue_source(src)
 	remove_lum()
 	..()
 
@@ -69,7 +73,7 @@
 // Actually that'd be great if you could!
 #define EFFECT_UPDATE(level)				\
 	if (needs_update == LIGHTING_NO_UPDATE) \
-		SSlighting.sources_queue += src; 	\
+		SSlighting.queue_source(src); 	\
 	if (needs_update < level)				\
 		needs_update = level;				\
 

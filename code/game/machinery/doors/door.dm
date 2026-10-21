@@ -42,9 +42,6 @@
 	dir = EAST
 	var/width = 1
 
-	// turf animation
-	var/atom/movable/overlay/c_animation
-
 	/// Sheets of plasteel fitted so far (0 to 2): welded into place they make the door heat proof.
 	var/reinforcing = 0
 	var/tintable = 0
@@ -53,10 +50,6 @@
 
 	var/update_adjacent_tiles = TRUE
 
-TRACKED(/obj/machinery/door, operating)
-TRACKED(/obj/machinery/door, reinforcing)
-TRACKED(/obj/machinery/door, autoclose)
-TRACKED(/obj/machinery/door, normalspeed)
 
 MSG_DEF_SELF(door/already_reinforced, "It is already reinforced.")
 MSG_DEF_SELF(door/repair_first, "It looks broken. Repair it before reinforcing it.")
@@ -72,7 +65,7 @@ CAPABILITIES(/obj/machinery/door)
 	machine_basics(null, repair = NONE, frame = NONE)
 	doors()
 	emag(list(needs(req_is(nameof(density), because = MSG(door/close_first))), then(PROC_REF(door_emag))), repeatable = TRUE)
-	op("strike", item(/obj/item), hostile(), when(req_on_origin(ORIGIN_CLICK | ORIGIN_MENU, req_stance(I_HURT))), when(nameof(density)), when(cond_not(req(/obj/item/card))), when(cond_not(req(/obj/item/stack/material/plasteel))), then(PROC_REF(strike_with)))
+	op("strike", item(/obj/item), hostile(), when(req_on_origin(ORIGIN_CLICK | ORIGIN_MENU, req_stance(I_HURT))), when(nameof(density)), when(not(req(/obj/item/card))), when(not(req(/obj/item/stack/material/plasteel))), then(PROC_REF(strike_with)))
 	op("reinforce", item(/obj/item/stack/material/plasteel), priority(OP_PRIORITY_PART), then(PROC_REF(add_plasteel)),
 		needs(req_is(nameof(heat_proof), FALSE, because = MSG(door/already_reinforced)), req(PROC_REF(not_damaged)), req_is(nameof(density), because = MSG(door/close_first))))
 	op("weld_plasteel", tool(TOOL_WELDER), when(nameof(reinforcing)), priority(OP_PRIORITY_PART + 2), wait(1 SECOND), costs(RES_FUEL, 0),
@@ -84,6 +77,7 @@ CAPABILITIES(/obj/machinery/door)
 	on_notice(/datum/notice/hit, then(PROC_REF(door_thrown_at)))
 	on_notice(/datum/notice/bumped, then(PROC_REF(door_bumped)))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(door_blobbed))))
+	ref_many(nameof(autoclose_blockers))
 
 /// A simple mob's (or a xeno's) generic hit on it, taken over (the hit/generic action): HOOK_DECLINE lets the default generic attack land.
 /obj/machinery/door/proc/smashed_by(datum/act/hit/generic/A)
@@ -332,7 +326,7 @@ CAPABILITIES(/obj/machinery/door)
 
 /// A door that has taken no damage (reinforcing it is allowed).
 /obj/machinery/door/proc/not_damaged(datum/act/A)
-	return (!broken_now() && get_integrity() >= max_integrity) ? null : MSG(door/repair_first) // ALLOW(reads): a door's max_integrity is its type's constant
+	return (!broken_now() && get_integrity() >= max_integrity) ? null : MSG(door/repair_first)
 
 /// Fits sheets of plasteel on the door (up to two in all, over as many visits as it takes).
 /obj/machinery/door/proc/add_plasteel(datum/act/op/A)
@@ -359,7 +353,7 @@ CAPABILITIES(/obj/machinery/door)
 
 /// The welder finished: the door is heat proof and the sheets are spent.
 /obj/machinery/door/proc/plasteel_welded(datum/act/op/A)
-	heat_proof = TRUE
+	set_heat_proof(TRUE)
 	set_reinforcing(0)
 	return OP_OK
 
@@ -376,7 +370,7 @@ CAPABILITIES(/obj/machinery/door)
 
 /// Damaged, with no sheets fitted: a welder repairs it.
 /obj/machinery/door/proc/repairable(datum/act/A)
-	return !reinforcing && get_integrity() < max_integrity // ALLOW(reads): a door's max_integrity is its type's constant
+	return !reinforcing && get_integrity() < max_integrity
 
 /// The repair takes as many deciseconds as the door is damaged.
 /obj/machinery/door/proc/repair_time(datum/act/A)
@@ -434,6 +428,24 @@ CAPABILITIES(/obj/machinery/door)
 				play_sfx(src, SFX_MACHINES_BUZZ_TWO)
 	return
 
+/// A door's density is a stat: shut or open is a hold on it from the door's state, so the served value is the composed one. TRUE when it changed.
+/obj/machinery/door/set_density(new_density)
+	new_density = !!new_density
+	if(density == new_density)
+		return FALSE
+	hold(src, STAT_DENSITY, new_density, SRC_DOOR_STATE, priority = PRIORITY_FORCE)
+	return density == new_density
+
+/// A door's opacity is a stat: the door's state replaces the composed value (an override from SRC_DOOR_STATE), so an open door reads clear whatever its
+/// type's own opacity says. Returns the old opacity when it changed, null when it did not, as /atom/proc/set_opacity() does.
+/obj/machinery/door/set_opacity(new_opacity)
+	new_opacity = !!new_opacity
+	if(new_opacity == opacity)
+		return null
+	. = opacity
+	hold_override(src, STAT_OPACITY, new_opacity, SRC_DOOR_STATE)
+	opacity_light_update(.)
+
 /obj/machinery/door/proc/open(forced = 0)
 	if(!can_open(forced))
 		return
@@ -442,7 +454,7 @@ CAPABILITIES(/obj/machinery/door)
 	publish_navigation_change()
 
 	do_animate("opening")
-	icon_state = "door0"
+	set_icon_state("door0")
 	set_opacity(0)
 	after(src, anim_length_before_density, PROC_REF(open_internalsetdensity), with = list(forced))
 
@@ -456,7 +468,7 @@ CAPABILITIES(/obj/machinery/door)
 /obj/machinery/door/proc/open_internalfinish(forced = 0)
 	PRIVATE_PROC(TRUE) //do not touch this or BYOND will devour you
 	SHOULD_NOT_OVERRIDE(TRUE)
-	layer = open_layer
+	set_layer(open_layer)
 	explosion_resistance = 0
 	set_opacity(0)
 	set_operating(0)
@@ -501,7 +513,7 @@ CAPABILITIES(/obj/machinery/door)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	set_density(TRUE)
 	explosion_resistance = initial(explosion_resistance)
-	layer = closed_layer
+	set_layer(closed_layer)
 	update_nearby_tiles()
 	after(src, anim_length_before_finalize, PROC_REF(close_internalfinish), with = list(forced))
 
@@ -564,12 +576,12 @@ CAPABILITIES(/obj/machinery/door)
 
 /obj/machinery/door/proc/toggle()
 	if(glass)
-		icon = icon_tinted
+		set_icon(icon_tinted)
 		glass = 0
 		if(!operating && density)
 			set_opacity(1)
 	else
-		icon = initial(icon)
+		set_icon(initial(icon))
 		glass = 1
 		if(!operating)
 			set_opacity(0)
@@ -585,7 +597,3 @@ CAPABILITIES(/obj/machinery/door)
 	for(var/obj/machinery/door/D in range(src,range))
 		if(D.icon_tinted && (D.id_tint == src.id || !D.id_tint))
 			D.toggle()
-
-/// c animation (a relation view: it reads null once the target is deleted).
-/obj/machinery/door/proc/c_animation() as /atom/movable/overlay
-	return c_animation

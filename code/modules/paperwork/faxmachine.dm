@@ -5,7 +5,19 @@ GLOBAL_LIST_INIT(admin_departments, list("[using_map.boss_name]", "Solar Central
 GLOBAL_LIST_EMPTY(alldepartments)
 GLOBAL_VAR(last_fax_role_request)
 
+// The links in the admin message point at these copies, so the cache keeps them (bounded by admin_fax_keep()).
 GLOBAL_LIST_EMPTY(adminfaxes)	//cache for faxes that have been sent to admins
+/// The newest faxes the cache keeps: an older copy is deleted, so the cache is not a leak that grows with every fax of the round.
+#define ADMIN_FAX_KEEP 500
+
+/// Files a copy of a fax sent to the admins; the oldest copies past ADMIN_FAX_KEEP are deleted.
+/proc/admin_fax_keep(obj/item/rcvdcopy)
+	GLOB.adminfaxes += rcvdcopy
+	while(length(GLOB.adminfaxes) > ADMIN_FAX_KEEP)
+		var/obj/item/oldest = GLOB.adminfaxes[1]
+		GLOB.adminfaxes.Cut(1, 2)
+		if(!QDELETED(oldest))
+			oldest.expire(0)
 
 /obj/machinery/photocopier/faxmachine
 	name = "fax machine"
@@ -31,7 +43,7 @@ GLOBAL_LIST_EMPTY(adminfaxes)	//cache for faxes that have been sent to admins
 REGISTRY_MEMBERSHIP(/obj/machinery/photocopier/faxmachine, REGISTRY_FAXES)
 
 /obj/machinery/photocopier/faxmachine/proc/register_department(datum/act/timer/A)
-	if(!destination) destination = "[using_map.boss_name]"
+	if(!destination) set_destination("[using_map.boss_name]")
 	if( !(("[department]" in GLOB.alldepartments) || ("[department]" in GLOB.admin_departments)) )
 		GLOB.alldepartments |= department
 
@@ -48,7 +60,7 @@ MSG_DEF_SELF(faxmachine/no_scan, "there is no ID card to remove")
 
 /// A silicon's touch logs it in under its own name and opens the window (borgs use fax machines: the Unity and Clerical modules).
 /obj/machinery/photocopier/faxmachine/proc/silicon_open_ui(datum/act/op/A)
-	authenticated = A.actor.name
+	set_authenticated(A.actor.name)
 	tgui_interact(A.actor)
 	return OP_OK
 
@@ -61,14 +73,15 @@ MSG_DEF_SELF(faxmachine/no_scan, "there is no ID card to remove")
 	if(ishuman(L) && !L.get_active_hand())
 		L.put_in_hands(scan)
 		rel_take(src, nameof(scan))
-	authenticated = null
+	set_authenticated(null)
 	return TRUE
 
 MSG_DEF_SELF(fax/relays_recalibrating, "The global automated relays are still recalibrating. Try again later or relay your request in written form for processing.")
 
 /// The staff request is open: the global relays are not recalibrating after the last request.
 /obj/machinery/photocopier/faxmachine/proc/role_request_ready(datum/act/op/A)
-	return (!GLOB.last_fax_role_request || ELAPSED_SINCE(src, GLOB.last_fax_role_request, CLOCK_WORLD) >= 5 MINUTES) ? null : MSG(fax/relays_recalibrating)
+	var/last_request = read_once(GLOB.last_fax_role_request)
+	return (!last_request || ELAPSED_SINCE(src, last_request, CLOCK_WORLD) >= 5 MINUTES) ? null : MSG(fax/relays_recalibrating)
 
 /// The jobs a fax may request (the talon's offmap crew on its own fax).
 /obj/machinery/photocopier/faxmachine/proc/requestable_jobs(datum/act/A)
@@ -188,6 +201,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	op("faxmachine_open_ui_silicon", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), when(req_actor_kind(/mob/living/silicon)), label("Use"), then(PROC_REF(silicon_open_ui)))
 	op("faxmachine_open_ui", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 2), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	op("faxmachine_remove_card", menu(), label("Remove ID card"), needs(req_adjacent(), req_capable(), req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon), because = /datum/msg/req_failed), req_is(nameof(scan), TRUE, because = MSG(faxmachine/no_scan))), then(PROC_REF(interaction_remove_card)))
+	owns_one(nameof(scan), on_destroy = ON_DESTROY_CONTAINED)
 
 /// The window data.
 /obj/machinery/photocopier/faxmachine/ui_data(datum/act/eval/A)
@@ -216,8 +230,8 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 /obj/machinery/photocopier/faxmachine/proc/ui_data_obj_machinery_photocopier_faxmachine(mob/user, datum/tgui/ui, datum/tgui_state/state)
 	var/list/data = list()
 	data["scan"] = scan ? scan.name : null
-	data["isAI"] = isAI(user)
-	data["isRobot"] = isrobot(user)
+	data["isAI"] = ui_viewer_fact(user, "ai")
+	data["isRobot"] = ui_viewer_fact(user, "robot")
 	data["adminDepartments"] = GLOB.admin_departments
 
 	data["bossName"] = using_map.boss_name
@@ -246,15 +260,11 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 /obj/machinery/photocopier/faxmachine/proc/log_in_as(mob/user, login_type)
 	if(login_type == LOGIN_TYPE_NORMAL && istype(scan))
 		if(check_access(scan))
-			authenticated = scan.registered_name
-			rank = scan.assignment
-	else if(login_type == LOGIN_TYPE_AI && isAI(user))
-		authenticated = user.name
-		rank = JOB_AI
-	else if(login_type == LOGIN_TYPE_ROBOT && isrobot(user))
-		authenticated = user.name
-		var/mob/living/silicon/robot/R = user
-		rank = "[R.modtype] [R.braintype]"
+			set_authenticated(scan.registered_name)
+			set_rank(scan.assignment)
+	else if(login_type != LOGIN_TYPE_NORMAL && login_type == user.records_login_kind())
+		set_authenticated(user.name)
+		set_rank(user.records_login_rank())
 
 /obj/machinery/photocopier/faxmachine/proc/ui_act_logout(datum/act/op/A)
 	var/mob/user = A.actor
@@ -263,7 +273,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 		if(ishuman(user) && !user.get_active_hand())
 			user.put_in_hands(scan)
 		rel_take(src, nameof(scan))
-	authenticated = null
+	set_authenticated(null)
 	return TRUE
 
 /obj/machinery/photocopier/faxmachine/ui_act_remove(datum/act/op/A)
@@ -279,10 +289,10 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	return TRUE
 
 /obj/machinery/photocopier/faxmachine/proc/fax_logged_in(datum/act/op/A)
-	return !!authenticated // ALLOW(reads): asked once, when the button is pressed, to decide whether its question opens
+	return !!authenticated
 
 /obj/machinery/photocopier/faxmachine/proc/can_title(datum/act/op/A)
-	return authenticated && copyitem // ALLOW(reads): asked once, when the button is pressed, to decide whether its question opens
+	return authenticated && copyitem
 
 /obj/machinery/photocopier/faxmachine/proc/paper_title_default(datum/act/op/A)
 	return copyitem?.name
@@ -340,9 +350,9 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	if(!authenticated)
 		return
 	var/lastdestination = destination
-	destination = selected_department
+	set_destination(selected_department)
 	if(!destination)
-		destination = lastdestination
+		set_destination(lastdestination)
 	return TRUE
 
 /// Returns TRUE on "Cancel", an invalid newname or while the questions wait (their answers re-run the
@@ -350,16 +360,16 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 /// Extracted to its own procedure for easier logic handling with paper bundles.
 /// Sending this fax to an admin department, under its default title (or a bundle under its first page's): the send asks to rename it.
 /obj/machinery/photocopier/faxmachine/proc/default_title_to_admins(datum/act/op/A)
-	if(!authenticated || !copyitem || !(destination in GLOB.admin_departments)) // ALLOW(reads): asked once, when the button is pressed, to decide whether its question opens
+	if(!authenticated || !copyitem || !(destination in GLOB.admin_departments))
 		return FALSE
 	if(istype(copyitem, /obj/item/paper_bundle))
 		var/obj/item/paper_bundle/B = copyitem
-		if(B.name != initial(B.name)) // ALLOW(reads): asked once, when the button is pressed, to decide whether its question opens
-			var/atom/page1 = B.pages[1] // ALLOW(reads): asked once, when the button is pressed, to decide whether its question opens
+		if(read_once(B.name) != initial(B.name))
+			var/atom/page1 = B.pages[1]
 			var/atom/page2 = B.pages[2]
-			return (istype(page1) && B.name == page1.name) || (istype(page2) && B.name == page2.name) // ALLOW(reads): asked once, when the button is pressed, to decide whether its question opens
+			return (istype(page1) && read_once(B.name == page1.name)) || (istype(page2) && read_once(B.name == page2.name))
 		return TRUE
-	return copyitem.name == initial(copyitem.name)
+	return read_once(copyitem.name) == initial(copyitem.name)
 
 /obj/machinery/photocopier/faxmachine/proc/default_title_question(datum/act/op/A)
 	var/question_text = "Your fax is set to its default name. It's advisable to rename it to something self-explanatory to"
@@ -393,7 +403,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 			return OP_OK
 		to_chat(user, span_notice("You insert the toner cartridge into \the [src]."))
 		play_sfx(loc, SFX_MACHINES_CLICK)
-		toner += refill_amount
+		set_toner(toner + refill_amount)
 	else
 		to_chat(user, span_notice("This cartridge is not yet ready for replacement! Use up the rest of the toner."))
 		play_sfx(loc, SFX_MACHINES_BUZZ_TWO, 1.5, vary = TRUE)
@@ -411,7 +421,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	return OP_OK
 
 /obj/machinery/photocopier/faxmachine/proc/apply_department_id(input)
-	department = input
+	set_department(input)
 	if(!(("[department]" in GLOB.alldepartments) || ("[department]" in GLOB.admin_departments)) && department != "Unknown")
 		GLOB.alldepartments |= department
 	return ITEM_INTERACT_SUCCESS
@@ -484,7 +494,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 		return
 
 	rcvdcopy.moveToNullspace() //hopefully this shouldn't cause trouble
-	GLOB.adminfaxes += rcvdcopy
+	admin_fax_keep(rcvdcopy)
 
 	//message badmins that a fax has arrived
 
@@ -500,7 +510,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	else
 		message_admins(sender, "[uppertext(destination)] FAX", rcvdcopy, "UNKNOWN")
 
-	sendcooldown = 1800
+	set_sendcooldown(1800)
 	after(src, 5 SECONDS, TYPE_PROC_REF(/atom, visible_message), with = list("[src] beeps, \"Message transmitted successfully.\""))
 
 // Turns objects into just text.
@@ -692,11 +702,8 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 		role_request_discord_message("An automated request for crew has been made.\nJob: [jobname]\nReason: [reason]")
 
 /obj/machinery/photocopier/faxmachine/proc/cooldown_over()
-	sendcooldown = 0
+	set_sendcooldown(0)
 
-/obj/machinery/photocopier/faxmachine/ownership()
-	. = ..()
-	. += owns(nameof(scan), policy = OWN_CONTAINED)
 
 /datum/prompt/text/fax_paper_title
 	question = "Enter new paper title"

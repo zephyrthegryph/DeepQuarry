@@ -152,6 +152,13 @@ GLOBAL_VAR(restart_counter)
  */
 /world/New()
 	log_world("World loaded at [time_stamp()]!")
+#ifdef UNIT_TESTS
+	// `-params boot_profile=1` (DQ_WORLD_PARAMS): the harness stamps launch_tod (deciseconds since midnight UTC) when it spawns DreamDaemon, so this line is the
+	// time the .dmb/.rsc load, global initialisation and the compiled map took before any DM code could log.
+	var/boot_launch_tod = text2num(world.params?["launch_tod"] || "0")
+	if(boot_launch_tod)
+		log_world("Boot timing: world/New reached [round((world.timeofday - boot_launch_tod) / 10, 0.1)]s after DreamDaemon was spawned (world.time [world.time]).")
+#endif
 	Kernel.registration_open = TRUE
 	kernel()
 
@@ -194,7 +201,6 @@ GLOBAL_VAR(restart_counter)
 	GLOB.world_startup_time = world.timeofday
 	GLOB.rollover_safety_date = world.realtime - world.timeofday // 00:00 today (ish, since floating point error with world.realtime) of today
 
-	//ChompADD Start - Newsfile
 	var/savefile/F = new(NEWSFILE)
 	if(F)
 		var/title
@@ -203,11 +209,12 @@ GLOBAL_VAR(restart_counter)
 		var/body
 		F["body"] >> body
 		GLOB.servernews_hash = md5("[title]" + "[body]")
-	//ChompADD End
 
 	InitTgs()
 
 	config.Load(params[OVERRIDE_CONFIG_DIRECTORY_PARAMETER])
+
+	staleness_configure()
 
 	ConfigLoaded()
 
@@ -297,7 +304,7 @@ GLOBAL_VAR(restart_counter)
 /world/proc/HandleTestRun()
 	//trigger things to run the whole process
 	Kernel.sleep_offline_after_initializations = FALSE
-	SSticker.start_immediately = TRUE
+	SSticker.request_immediate_start(TRUE)
 	CONFIG_SET(number/round_end_countdown, 0)
 	var/after_start
 #ifdef UNIT_TESTS
@@ -313,13 +320,17 @@ GLOBAL_VAR(restart_counter)
 	// after 2 s; a test that only passes after the longer settle should wait
 	// for what it needs itself (see doc/testing.md).
 	if(unit_test_is_focused_run())
-		start_delay = 2 SECONDS
+		start_delay = 1 SECONDS
+		// --boot (only dq_boot_gate): the gate reads what the boot logged, so there is nothing to settle.
+		if(unit_test_is_boot_only_run())
+			start_delay = 0
+		log_world("Unit tests: round-start settle [start_delay / (1 SECONDS)] s ([unit_test_is_boot_only_run() ? "boot-only" : "focused"] run).")
 #endif
 	SSticker.OnRoundstart(null, after_start, delay = start_delay)
 
 /// after() target: ends the round now (a test-harness run with no tests compiled in).
 /proc/force_end_round()
-	SSticker.force_ending = ADMIN_FORCE_END_ROUND
+	SSticker.request_round_ending(ADMIN_FORCE_END_ROUND)
 
 /// Returns a list of data about the world state, don't clutter
 /world/proc/get_world_state_for_logging()
@@ -430,7 +441,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_time, world.timeofday)
 		rows = sortTim(rows, GLOBAL_PROC_REF(cmp_numeric_desc), associative = TRUE)
 		if(length(rows) > 40)
 			rows.Cut(41)
-		return json_encode(list("world_time" = world.time, "queued" = length(SSlighting.sources_queue), "by_type" = rows)) // ALLOW(sys_world_time_write): reports the current clock in a diagnostic reply, not a stored time
+		return json_encode(list("world_time" = world.time, "queued" = SSlighting.pending_source_count(), "by_type" = rows)) // ALLOW(sys_world_time_write): reports the current clock in a diagnostic reply, not a stored time
 
 	// Localhost-only census of qdel() by type since boot (SSgarbage's per-type stats), top 40.
 	if (diag == "qdelcensus")
@@ -545,7 +556,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_time, world.timeofday)
 		return list2params(s)
 
 	else if(T == "manifest")
-		if(!SSjob.initialized)
+		if(!SSjob.is_initialized())
 			return null
 
 		var/list/positions = list()
@@ -665,6 +676,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_time, world.timeofday)
 			LAZYADD(fail_reasons, "Missing GLOB.log_directory!")
 	else
 		fail_reasons = list("Missing GLOB!")
+	log_world("Finishing the test run: writing the result markers ([fail_reasons ? "failed" : "clean"]).")
 	if(!fail_reasons)
 		text2file("Success!", "[GLOB.log_directory]/clean_run.lk")
 	else
@@ -674,11 +686,13 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_time, world.timeofday)
 	// is given time to finish before it is declared unclean.
 	if(GLOB && GLOB.log_directory)
 		text2file(fail_reasons ? "Failed" : "Finished", "[GLOB.log_directory]/finished_run.lk")
+		log_world("Result markers written (finished_run.lk).")
 	// Shut down once Reboot() has returned (the MC is already down, so this is a world tick
 	// callback, not a timer): deleting the world from inside Reboot() leaves byond in a bad way.
 	world_next_tick(GLOBAL_PROC_REF(world_finish_test_shutdown))
 
 /proc/world_finish_test_shutdown()
+	log_world("Test world: shutting down the world.")
 	spent(world) //shut it down
 
 /// Callbacks run at the start of the next world tick (/world/Tick()), in order. For world procs
@@ -716,6 +730,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 		else
 			to_chat(world, span_boldannounce("Rebooting world immediately due to host request"))
 	else
+		log_world("Reboot: shutting the kernel down.")
 		Kernel.shutdown_kernel()	//run the systems' shutdowns
 		for(var/client/C in GLOB.clients)
 			if(CONFIG_GET(string/server))	//if you set a server location in config.txt, it sends you there instead of trying to reconnect to the same world address. -- NeoFite

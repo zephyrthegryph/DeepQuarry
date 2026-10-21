@@ -12,6 +12,7 @@
 	var/obj/item/canvas/painting = null
 
 CAPABILITIES(/obj/structure/easel)
+	ref_one(nameof(painting))
 	climb()
 	op("item", item(/obj/item/canvas), label("Use"), then(PROC_REF(interaction_item)))
 
@@ -21,7 +22,7 @@ CAPABILITIES(/obj/structure/easel)
 	user.drop_from_inventory(canvas)
 	rel_set(src, nameof(painting), canvas) // the canvas sits on our turf: a view, not owned
 	canvas.forceMove(get_turf(src))
-	canvas.layer = layer+0.1
+	canvas.set_layer(layer+0.1)
 	act_message(user, src, MSG_SELF(span_notice("You place %I% on %T%.")), MSG_OTHERS(span_notice("%U% puts %I% on %T%.")), item = canvas)
 	return TRUE
 
@@ -74,7 +75,7 @@ CAPABILITIES(/obj/structure/easel)
 	reset_grid()
 
 /obj/item/canvas/proc/reset_grid()
-	grid = new/list(width,height)
+	set_grid(new/list(width,height))
 	for(var/x in 1 to width)
 		for(var/y in 1 to height)
 			grid[x][y] = canvas_color
@@ -85,8 +86,8 @@ CAPABILITIES(/obj/structure/easel)
 	return OP_OK
 
 /obj/item/canvas/dropped(mob/user, equipping, slot)
-	pixel_x = initial(pixel_x)
-	pixel_y = initial(pixel_y)
+	set_pixel_x(initial(pixel_x))
+	set_pixel_y(initial(pixel_y))
 	return ..()
 
 /obj/item/canvas/tgui_state(mob/user)
@@ -112,7 +113,7 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 
 /// A finished painting takes no more strokes.
 /obj/item/canvas/proc/canvas_open(datum/act/op/A)
-	return (!finalized) ? null : MSG(canvas/finished) // ALLOW(reads): a finished painting is read when a stroke is made, never from a cached menu
+	return (!finalized) ? null : MSG(canvas/finished)
 
 /// Old attackby outside combat mode: open the canvas to paint on it (the click goes on).
 /obj/item/canvas/proc/interaction_paint(datum/act/op/A)
@@ -134,8 +135,7 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 		return FALSE
 	if(grid?[x]?[y])
 		grid[x][y] = color
-	used = TRUE
-	update_appearance()
+	set_used(TRUE)
 	. = TRUE
 
 /obj/item/canvas/proc/ui_act_finalize(datum/act/op/A)
@@ -144,27 +144,19 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 		finalize(A.actor)
 
 /obj/item/canvas/proc/finalize(mob/user)
-	finalized = TRUE
+	set_finalized(TRUE)
 	author_name = user.real_name
 	author_ckey = user.ckey
 	generate_proper_overlay()
 	try_rename(user)
 
-/obj/item/canvas/proc/update_appearance()
-	cut_overlays()
+/// The look: the finished painting, or the work in progress once a stroke was made.
+/obj/item/canvas/draw(datum/look/look)
+	..()
 	if(icon_generated)
-		var/mutable_appearance/detail = mutable_appearance(generated_icon)
-		detail.pixel_x = 1
-		detail.pixel_y = 1
-		add_overlay(detail)
+		look.overlay(look_overlay_image(generated_icon, "", pixel_x = 1, pixel_y = 1))
 		return
-	if(!used)
-		return
-
-	var/mutable_appearance/detail = mutable_appearance(icon, "[icon_state]wip")
-	detail.pixel_x = 1
-	detail.pixel_y = 1
-	add_overlay(detail)
+	look.overlay(look_overlay_image(icon, "[icon_state]wip", pixel_x = 1, pixel_y = 1), when = used)
 
 /obj/item/canvas/proc/generate_proper_overlay()
 	if(icon_generated)
@@ -173,9 +165,8 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 	var/result = rustg_dmi_create_png(png_filename,"[width]","[height]",get_data_string())
 	if(result)
 		CRASH("Error generating painting png : [result]")
-	generated_icon = new(png_filename)
-	icon_generated = TRUE
-	update_appearance()
+	set_generated_icon(icon(png_filename))
+	set_icon_generated(TRUE)
 
 /obj/item/canvas/proc/get_data_string()
 	var/list/data = list()
@@ -223,7 +214,6 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 		canvas_color = basecolor
 		reset_grid()
 		act_message(user, src, MSG_SELF("You smear paint on %T%, changing the color of the entire thing."), MSG_OTHERS("%U% smears paint on %T%, covering the entire thing in paint."), runemessage = "smears paint")
-		update_appearance()
 	return OP_PASS
 
 /obj/item/canvas/proc/try_rename(mob/user)
@@ -234,7 +224,7 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 		return
 	var/new_name = A.answer.value
 	if(new_name != painting_name && new_name)
-		painting_name = new_name
+		set_painting_name(new_name)
 		SStgui.update_uis(src)
 
 /obj/item/canvas/nineteen_nineteen
@@ -283,34 +273,22 @@ MSG_DEF_SELF(canvas/finished, "The painting is finished.")
 	icon = 'icons/obj/artstuff.dmi'
 	icon_state = "brush"
 	var/selected_color = "#000000"
-	var/image/color_drop
 	var/hud_level = FALSE
-
-/obj/item/paint_brush/Initialize(mapload)
-	. = ..()
-	color_drop = image(icon, null, "brush_color")
-	color_drop.color = selected_color
 
 // When picked up
 /obj/item/paint_brush/hud_layerise()
 	. = ..()
-	hud_level = TRUE
-	update_paint()
+	set_hud_level(TRUE)
 
 // When put down
 /obj/item/paint_brush/reset_plane_and_layer()
 	. = ..()
-	hud_level = FALSE
-	update_paint()
+	set_hud_level(FALSE)
 
-/obj/item/paint_brush/proc/update_paint(new_color)
-	if(new_color)
-		selected_color = new_color
-		color_drop.color = new_color
-
-	cut_overlays()
-	if(hud_level)
-		add_overlay(color_drop)
+/// The look: a drop of the selected colour while the brush is on the hud.
+/obj/item/paint_brush/draw(datum/look/look)
+	..()
+	look.overlay(look_overlay_image(icon, "brush_color", color = selected_color), when = hud_level)
 
 /obj/item/paint_palette
 	name = "artist's palette"
@@ -329,15 +307,12 @@ CAPABILITIES(/obj/item/paint_palette)
 	var/obj/item/paint_brush/P = A.held
 	return P?.selected_color
 
-/datum/prompt/color/paint_palette
-	var/obj/item/paint_brush/brush
-
 /// Old attackby with a brush: the brush takes the picked colour.
 /obj/item/paint_palette/proc/brush_color_picked(datum/act/op/A)
 	var/datum/prompt/R = A.answer
 	var/obj/item/paint_brush/P = A.held
 	if(R && istype(P))
-		P.update_paint(R.value)
+		P.set_selected_color(R.value)
 	return OP_PASS
 
 /obj/item/frame/painting
@@ -418,16 +393,8 @@ CAPABILITIES(/obj/item/paint_palette)
 /// A frame built on a wall (its constructor param).
 /obj/structure/sign/painting/var/building = FALSE
 
-// ALLOW(init/INSTANCE_STATE): a persistent painting frame joins the persistence system's frames, and a built one sits on its wall
-/obj/structure/sign/painting/Initialize(mapload)
-	. = ..()
-	if(persistence_id)
-		SSpersistence.painting_frames += src // ALLOW(ownership): the persistence system's list of painting frames, joined and left by the frame itself
-
-/// Phase 2: leaves the persistent painting frames.
-/obj/structure/sign/painting/lifecycle_dematerialize()
-	. = ..()
-	SSpersistence.painting_frames -= src // ALLOW(ownership): the persistence system's list of painting frames, joined and left by the frame itself
+/// Every painting frame (the persistence system saves and loads those with a persistence_id): a registry, so a deleted frame leaves it.
+REGISTRY_MEMBERSHIP(/obj/structure/sign/painting, REGISTRY_PAINTING_FRAMES)
 
 CAPABILITIES(/obj/structure/sign/painting)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
@@ -436,6 +403,7 @@ CAPABILITIES(/obj/structure/sign/painting)
 	param(nameof(building), pos = 2)
 	op("vv_removepainting", topic_in(VV_TOPIC, "removepainting"), then(PROC_REF(vv_topic_remove_painting)))
 	rolls(ROLL_PIXEL, WALL_OFFSET(30, 30), when = nameof(building))
+	owns_one(nameof(current_canvas), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/structure/sign/painting/proc/interaction_item(datum/act/op/A)
 	var/mob/user = A.actor
@@ -498,24 +466,15 @@ CAPABILITIES(/obj/structure/sign/painting)
 /obj/structure/sign/painting/proc/update_appearance()
 	name = current_canvas ? "painting - [current_canvas.painting_name]" : initial(name)
 	desc = current_canvas ? desc_with_canvas : initial(desc)
-	icon_state = "[base_icon_state]-[current_canvas?.generated_icon ? "hidden" : "empty"]"
+	set_icon_state("[base_icon_state]-[current_canvas?.generated_icon ? "hidden" : "empty"]")
 
-	cut_overlays()
-
+/// The look: the framed painting and its frame.
+/obj/structure/sign/painting/draw(datum/look/look)
+	..()
 	if(!current_canvas?.generated_icon)
 		return
-
-	. = list()
-	var/mutable_appearance/MA = mutable_appearance(current_canvas.generated_icon)
-	MA.pixel_x = current_canvas.framed_offset_x
-	MA.pixel_y = current_canvas.framed_offset_y
-	. += MA
-	var/mutable_appearance/frame = mutable_appearance(current_canvas.icon,"[current_canvas.icon_state]frame")
-	frame.pixel_x = current_canvas.framed_offset_x + current_canvas.frame_offset_x
-	frame.pixel_y = current_canvas.framed_offset_y + current_canvas.frame_offset_y
-	. += frame
-
-	add_overlay(.)
+	look.overlay(look_overlay_image(current_canvas.generated_icon, "", pixel_x = current_canvas.framed_offset_x, pixel_y = current_canvas.framed_offset_y))
+	look.overlay(look_overlay_image(current_canvas.icon, "[current_canvas.icon_state]frame", pixel_x = current_canvas.framed_offset_x + current_canvas.frame_offset_x, pixel_y = current_canvas.framed_offset_y + current_canvas.frame_offset_y))
 
 /obj/item/canvas/proc/fill_grid_from_icon(icon/I)
 	var/h = I.Height() + 1
@@ -569,10 +528,10 @@ CAPABILITIES(/obj/structure/sign/painting)
 		return
 
 	new_canvas.fill_grid_from_icon(I)
-	new_canvas.generated_icon = I
-	new_canvas.icon_generated = TRUE
-	new_canvas.finalized = TRUE
-	new_canvas.painting_name = title
+	new_canvas.set_generated_icon(I)
+	new_canvas.set_icon_generated(TRUE)
+	new_canvas.set_finalized(TRUE)
+	new_canvas.set_painting_name(title)
 	new_canvas.author_name = author_name
 	new_canvas.author_ckey = author_ckey
 	new_canvas.name = "painting - [title]"
@@ -663,10 +622,10 @@ CAPABILITIES(/obj/structure/sign/painting)
 		return 0
 
 	new_canvas.fill_grid_from_icon(I)
-	new_canvas.generated_icon = I
-	new_canvas.icon_generated = TRUE
-	new_canvas.finalized = TRUE
-	new_canvas.painting_name = title
+	new_canvas.set_generated_icon(I)
+	new_canvas.set_icon_generated(TRUE)
+	new_canvas.set_finalized(TRUE)
+	new_canvas.set_painting_name(title)
 	new_canvas.author_name = author_name
 	new_canvas.author_ckey = author_ckey
 	new_canvas.name = "painting - [title]"
@@ -747,6 +706,3 @@ CAPABILITIES(/obj/structure/sign/painting)
 	return TRUE
 
 // The easel's painting sits on its turf (one-sided REL view).
-/obj/structure/sign/painting/ownership()
-	. = ..()
-	. += owns(nameof(current_canvas), policy = OWN_CONTAINED)

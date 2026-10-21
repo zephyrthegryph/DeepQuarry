@@ -4,8 +4,16 @@
 //	contributes(STAT_X, cond | value | STAT_Y, priority =, reason =, key =, reads =)
 //	contributes_to(nameof(rel), STAT_X, cond | value, priority =, key =, reads =)
 //
+//	factors(table, scale =, stacks =, rel =, part =, priority =, reads =, key =)
+//
+// factors() is the table form: the type's source (an affliction, a stasis hold, a body effect application) contributes a whole table (stat id -> value) to the
+// stats of the entity its relation var `rel` names, at `scale` and `stacks`, exactly as hold_table() places one. `table` is a static alist or a PROC_REF
+// x(datum/act/eval/A) returning one (a stage table, a species-merged table); `scale` and `stacks` are a constant, nameof(v) of a tracked var, or a PROC_REF. The
+// entry re-holds at the exact new value whenever any of them (or the relation, or an enclosing when()) changes, with no banding, and releases its rows when the
+// source or the relation goes. It is a contributes_to entry whose value is a table.
+//
 // A contribution's second argument is a CONDITION when the stat is boolean and a VALUE when it is not: nameof(v) (a var), a PROC_REF (a holder proc
-// x(datum/act/A), which returns the boolean or the number), another stat's id, a capability key id, cond_not()/cond_all()/cond_any() of those, or a
+// x(datum/act/A), which returns the boolean or the number), another stat's id, a capability key id, not()/all_of()/any_of() of those, or a
 // constant. An enclosing when(cond, ...) gates the contribution: its condition is one of the stat's inputs, so the stat is right the moment the
 // condition flips. `reads` is the var names a PROC_REF reads ("var", "rel.var" one hop, or SYSTEM_READ(system, "var")), written by hand until E5's
 // generated reads replace it.
@@ -18,6 +26,7 @@
 #define CV_PROC 5
 #define CV_TREE 6
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_contrib)
 /// A contribution of the entity's type to one of its stats (the compiled form of a contributes() entry).
 /datum/stat_contrib
 	var/stat_id
@@ -34,6 +43,14 @@
 	var/list/reads
 	/// The target entity's relation var, for a contributes_to entry.
 	var/rel
+	/// A factors() entry: how its table, scale and stacks are read (CV_*), what each names, and the part its rows go under. table_kind is 0 for every other entry.
+	var/table_kind = 0
+	var/table_spec
+	var/scale_kind = CV_CONST
+	var/scale_spec = 1
+	var/stacks_kind = CV_CONST
+	var/stacks_spec = 1
+	var/part
 	var/serial = 0
 
 /// One dependent of an input key: a stat to recompute, or a contributes_to entry to re-evaluate.
@@ -59,6 +76,7 @@
 	/// The relation vars to walk from the written entity back to the reader, nearest the reader first: one for "rel.var", more for "a.b.var".
 	var/list/path
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_type_info)
 /// Everything the stat layer knows about one entity type, built from its compiled table. Read-only after build.
 /datum/stat_type_info
 	var/owner_type
@@ -94,6 +112,12 @@
 /proc/contributes_to(rel_var, stat_id, value = null, priority = PRIORITY_DEFAULT, key = null, list/reads = null)
 	return entry_make("contributes_to", key, list("rel" = rel_var, "stat" = stat_id, "value" = value, "priority" = priority, "reads" = reads))
 
+/// factors(table, scale =, stacks =, rel =, part =): see the header. `rel` is nameof(rel), the var naming the entity that receives the table.
+/proc/factors(table, scale = 1, stacks = 1, rel = null, part = null, priority = PRIORITY_DEFAULT, list/reads = null, key = null)
+	if(isnull(rel))
+		declare_report("factors(): `rel` names the relation var of the entity that receives the table (rel = nameof(owner))")
+	return entry_make("factors", key, list("table" = table, "scale" = scale, "stacks" = stacks, "rel" = rel, "part" = part, "priority" = priority, "reads" = reads))
+
 /// immune_to(STATUS_X, when = cond): a contribution that zeroes the status (TRUE on its companion immunity stat).
 /proc/immune_to(status_id, when = null)
 	if(isnull(when))
@@ -112,6 +136,7 @@
 		return info
 	return stat_type_build(E)
 
+PROC_SUMMARY(/proc/stat_type_build) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_type_build(datum/E)
 	var/datum/type_table/T = table_of(E)
 	if(T == table_empty())
@@ -141,7 +166,13 @@
 		var/datum/entry/entry = C.item
 		if(!istype(entry))
 			continue
-		if(entry.kind != "contributes" && entry.kind != "contributes_to")
+		if(entry.kind != "contributes" && entry.kind != "contributes_to" && entry.kind != "factors")
+			continue
+		if(entry.kind == "factors")
+			var/datum/stat_contrib/table_contrib = stat_factors_from(E, entry, C)
+			table_contrib.serial = --serial
+			I.ct_entries += table_contrib // ALLOW(ownership): a flyweight the declaration engine builds once per type and never mutates
+			stat_index_table_inputs(E, I, table_contrib)
 			continue
 		var/datum/stat_contrib/contrib = stat_contrib_from(E, entry, C, I, T)
 		if(!contrib)
@@ -187,12 +218,11 @@
 	stat_check_contribs(E, I, T)
 	stat_untracked_propagate(I)
 	stat_build_ranks(I)
-	for(var/datum/stat_contrib/ct as anything in I.ct_entries)
-		GLOB.stat_input_keys[ct.rel] = TRUE
 	GLOB.stat_type_index[E.type] = I
 	return I
 
 /// The compiled contribution of one contributes() / contributes_to() entry. null (reported) when it is malformed.
+PROC_SUMMARY(/proc/stat_contrib_from) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_contrib_from(datum/E, datum/entry/entry, datum/centry/C, datum/stat_type_info/I, datum/type_table/T)
 	var/datum/stat_contrib/contrib = new
 	contrib.stat_id = entry.args["stat"]
@@ -223,7 +253,41 @@
 		contrib.reads = stat_reads_union(contrib.reads, stat_generated_reads(E, spec))
 	return contrib
 
-GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read it (state_changed() asks before it calls the stat layer)
+/// How an argument of factors() (the table, scale or stacks) is read: a constant (a list or a number), a var of the holder, or a holder proc.
+/proc/stat_factors_kind(datum/E, spec)
+	if(istext(spec))
+		return (spec in E.vars) ? CV_VAR : CV_PROC
+	return CV_CONST
+
+/// The compiled form of one factors() entry.
+PROC_SUMMARY(/proc/stat_factors_from) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
+/proc/stat_factors_from(datum/E, datum/entry/entry, datum/centry/C)
+	var/datum/stat_contrib/contrib = new
+	contrib.priority = entry.args["priority"]
+	contrib.key = entry.key
+	contrib.origin = C.origin
+	contrib.reads = entry.args["reads"]
+	contrib.rel = entry.args["rel"]
+	contrib.part = entry.args["part"]
+	var/list/whens = null
+	for(var/datum/entry/W as anything in C.whens)
+		LAZYADD(whens, list(W))
+	contrib.whens = whens
+	contrib.table_spec = entry.args["table"]
+	contrib.table_kind = stat_factors_kind(E, contrib.table_spec)
+	contrib.scale_spec = entry.args["scale"]
+	contrib.scale_kind = stat_factors_kind(E, contrib.scale_spec)
+	contrib.stacks_spec = entry.args["stacks"]
+	contrib.stacks_kind = stat_factors_kind(E, contrib.stacks_spec)
+	// The generated reads of each holder proc are inputs of the entry; a hand-written reads = list(...) only adds to them.
+	for(var/kind_spec in list(list(contrib.table_kind, contrib.table_spec), list(contrib.scale_kind, contrib.scale_spec), list(contrib.stacks_kind, contrib.stacks_spec)))
+		if(kind_spec[1] == CV_PROC)
+			contrib.reads = stat_reads_union(contrib.reads, stat_generated_reads(E, kind_spec[2]))
+	return contrib
+
+/// var name -> TRUE: some stat may read it (state_changed() asks before it calls the stat layer). Generated, over-inclusive (code/engine/change/plan.dm,
+/// stat_input_names_build()); the stat builder no longer registers into it.
+GLOBAL_LIST_INIT(stat_input_keys, stat_input_names_build())
 
 /// The reads E5's generator recorded for holder proc `proc_name` of E's type (or an ancestor), as input keys: "var", "rel.var", "a.b.var",
 /// "sys:system.var". A read through an actor, held item or target is not an input of the holder and is left out.
@@ -264,6 +328,7 @@ GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read i
 
 /// Registers the inputs of a contribution (its value spec, its when() conditions, its reads) in the type's index: each input key points at the stat
 /// (or contributes_to entry) to recompute when it changes.
+PROC_SUMMARY(/proc/stat_index_inputs) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_index_inputs(datum/E, datum/stat_type_info/I, datum/stat_contrib/contrib, stat_id)
 	var/list/keys = list()
 	var/list/untracked = list()
@@ -277,6 +342,29 @@ GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read i
 		keys += list(read)
 	if(stat_id && length(untracked))
 		stat_note_untracked(I, stat_id, untracked)
+	stat_register_keys(E, I, keys, stat_id, contrib)
+
+/// The inputs of a factors() entry: what its table, scale and stacks read, its when() conditions and its reads.
+PROC_SUMMARY(/proc/stat_index_table_inputs) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
+/proc/stat_index_table_inputs(datum/E, datum/stat_type_info/I, datum/stat_contrib/contrib)
+	var/list/keys = list()
+	var/list/untracked = list()
+	stat_collect_condition_inputs(E, contrib.table_kind, contrib.table_spec, keys, untracked)
+	stat_collect_condition_inputs(E, contrib.scale_kind, contrib.scale_spec, keys, untracked)
+	stat_collect_condition_inputs(E, contrib.stacks_kind, contrib.stacks_spec, keys, untracked)
+	for(var/datum/entry/W as anything in contrib.whens)
+		stat_collect_tree_inputs(E, W.args["cond"], keys, untracked)
+		for(var/read in W.args["reads"])
+			keys += list(read)
+	for(var/read in contrib.reads)
+		keys += list(read)
+	if(length(untracked))
+		declare_report("[contrib.origin]: [declare_rule(RULE_STAT)] [E.type]: factors() reads what nothing publishes ([jointext(untracked, ", ")]): make it a TRACKED var, or the table would not follow it")
+	stat_register_keys(E, I, keys, null, contrib)
+
+/// Registers each input key of a contribution in the type's index (the shared tail of stat_index_inputs and stat_index_table_inputs).
+PROC_SUMMARY(/proc/stat_register_keys) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
+/proc/stat_register_keys(datum/E, datum/stat_type_info/I, list/keys, stat_id, datum/stat_contrib/contrib)
 	for(var/key in keys)
 		// A read through a list relation ("parts[].x") has no one target to follow: the stat cannot see it change.
 		if(istext(key) && findtext(key, "\[]"))
@@ -284,7 +372,7 @@ GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read i
 				stat_note_untracked(I, stat_id, list(key))
 			continue
 		// A hop starts at a var of the holder; one that does not (a generated read through a local the walk typed) cannot be indexed.
-		if(istext(key) && findtext(key, ".") && findtext(key, "sys:") != 1 && !(copytext(key, 1, findtext(key, ".")) in E.vars))
+		if(istext(key) && findtext(key, ".") && findtext(key, "sys:") != 1 && !hop_segment_known(E, copytext(key, 1, findtext(key, "."))))
 			if(stat_id)
 				stat_note_untracked(I, stat_id, list(key))
 			continue
@@ -310,7 +398,8 @@ GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read i
 		if(CV_TREE)
 			stat_collect_tree_inputs(E, spec, keys, untracked)
 
-/// The inputs of a condition tree or a leaf (a var name, a stat or key id, cond_not/all/any of those, a PROC_REF: its generated reads).
+/// The inputs of a condition tree or a leaf (a var name, a stat or key id, not/all_of/any_of of those, a PROC_REF: its generated reads).
+PROC_SUMMARY(/proc/stat_collect_tree_inputs) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_collect_tree_inputs(datum/E, cond, list/keys, list/untracked)
 	if(islist(cond))
 		var/list/tree = cond
@@ -431,9 +520,6 @@ GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read i
 			sys_list = list()
 			I.hops["sys"] = sys_list
 		sys_list += sys
-		var/dot_at = findtext(sys.system, ".")
-		if(dot_at)
-			GLOB.stat_input_keys[copytext(sys.system, dot_at + 1)] = TRUE
 		return
 	if(istext(key) && findtext(key, "stat:") == 1)
 		var/read_id = text2num(copytext(key, 6))
@@ -466,6 +552,9 @@ GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read i
 		hop.skey = stat_id ? "[stat_id]" : null
 		hop.ct = stat_id ? null : contrib // ALLOW(ownership): a flyweight the declaration engine builds once per type and never mutates
 		hop.settle = length(segments) == 1 ? stat_hop_settle(E, hop.rel_var, hop.remote_var) : SETTLE_MARKED
+		// A factors() entry reading its receiver reads the entity that owns it: that entity's sources are few, so the table follows the write at once.
+		if(contrib?.table_kind && length(segments) == 1)
+			hop.settle = SETTLE_INLINE
 		var/list/hop_list = I.hops[hop.remote_var]
 		if(!hop_list)
 			hop_list = list()
@@ -476,7 +565,6 @@ GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read i
 			index = list()
 			GLOB.stat_hop_index[hop.remote_var] = index
 		index += list(list(E.type, hop))
-		GLOB.stat_input_keys[hop.remote_var] = TRUE
 		// The relation itself changing (the reader now names another entity) recomputes the reader too.
 		stat_register_input(E, I, hop.rel_var, stat_id, contrib)
 		return
@@ -489,7 +577,6 @@ GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read i
 		deps = list()
 		I.inputs[key] = deps
 	deps += dep
-	GLOB.stat_input_keys[key] = TRUE
 
 /// Ranks: a stat reads the stats before it, so its rank is one above the highest rank among them (relaxation over the readers graph, which the
 /// cycle check proves finite).
@@ -552,7 +639,14 @@ GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read i
 				var/list/checked = schema_check(def.schema, contrib.value_spec)
 				if(checked[1] == SCHEMA_REJECT || checked[2])
 					declare_report("[contrib.origin]: [declare_rule(RULE_STAT)] [E.type]: a contribution of [contrib.value_spec] to [def.name] does not satisfy its schema ([checked[2]])")
+	var/list/parts_seen = list()
 	for(var/datum/stat_contrib/ct as anything in I.ct_entries)
+		if(ct.table_kind)
+			var/part_key = "[ct.rel]/[ct.part]"
+			if(part_key in parts_seen)
+				declare_report("[ct.origin]: [declare_rule(RULE_STAT)] [E.type]: two factors() entries to [ct.rel] share the part [ct.part ? ct.part : "(none)"]: give each its own part =")
+			parts_seen[part_key] = TRUE
+			continue
 		var/datum/stat_def/ct_def = stat_def_of(ct.stat_id)
 		if(!ct_def)
 			declare_report("[ct.origin]: [declare_rule(RULE_STAT)] [E.type]: contributes_to() names stat [ct.stat_id], which is not declared")
@@ -583,6 +677,7 @@ GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read i
 
 /// The types that declare a FORMULA stat (STAT(type, x, FORMULA)), read from the generated /datum/stat_decl rows so it works while the
 /// globals initialize too (type tables are statics and may be built then).
+PROC_SUMMARY(/proc/stat_formula_types) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_formula_types()
 	var/static/list/types // ALLOW(sys_static_getter): read while the globals initialize (type tables build then), so it cannot be a GLOBAL_LIST_INIT
 	if(!types)
@@ -615,7 +710,7 @@ GLOBAL_LIST_EMPTY(stat_input_keys) // var name -> TRUE: some type's stats read i
 		return FALSE
 	for(var/datum/centry/C as anything in T.items)
 		var/datum/entry/entry = C.item
-		if(istype(entry) && (entry.kind == "contributes" || entry.kind == "contributes_to"))
+		if(istype(entry) && (entry.kind == "contributes" || entry.kind == "contributes_to" || entry.kind == "factors"))
 			return TRUE
 	if(!GLOB.stat_defs_built)
 		stat_defs_build()

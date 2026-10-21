@@ -14,7 +14,6 @@
 	var/is_stump = FALSE // If true, suspends damage tracking and most other effects.
 	var/indestructable = FALSE // If true, the tree cannot die.
 
-TRACKED(/obj/structure/flora/tree, is_stump)
 
 TYPE_TABLE_DECLARE(/obj/structure/flora/tree, winter_icon_suffix, FALSE)
 
@@ -131,8 +130,7 @@ CAPABILITIES(/obj/structure/flora/tree)
 
 	set_is_stump(TRUE)
 	set_density(FALSE)
-	icon_state = "[base_state]_stump"
-	cut_overlays() // For the Sif tree and other future glowy trees.
+	set_icon_state("[base_state]_stump")
 	set_glow(src, GLOW(0, null, null))
 
 
@@ -145,13 +143,13 @@ CAPABILITIES(/obj/structure/flora/tree)
 	if(Proj.get_structure_damage())
 		adjust_health(-Proj.get_structure_damage(), TRUE)
 
-/obj/structure/flora/tree/get_description_interaction()
+/obj/structure/flora/tree/get_description_interaction(mob/viewer)
 	var/list/results = list()
 
 	if(!is_stump)
-		results += "[desc_panel_image("hatchet")]to cut down this tree into logs.  Any sharp and strong weapon will do."
+		results += "[desc_panel_image("hatchet", viewer)]to cut down this tree into logs.  Any sharp and strong weapon will do."
 
-	results += ..()
+	results += ..(viewer)
 
 	return results
 
@@ -189,7 +187,6 @@ CAPABILITIES(/obj/structure/flora/tree)
 	var/gift_type = /obj/item/a_gift
 	var/list/ckeys_that_took
 
-TRACKED(/obj/structure/flora/tree/pine/xmas/presents, ckeys_that_took)
 
 CAPABILITIES(/obj/structure/flora/tree/pine/xmas/presents)
 	op("take_present", hand(), label("Take a present"), priority(OP_PRIORITY_NORMAL + 1), needs(req(PROC_REF(can_take_present), because = MSG(xmas_presents/none_left))), then(PROC_REF(interaction_hand)))
@@ -349,11 +346,13 @@ TYPE_TABLE(/obj/structure/flora/tree/winter1, winter_icon_suffix, TRUE)
 	var/light_shift = 0
 
 /obj/structure/flora/tree/sif/choose_icon_state(datum/roller/R)
-	light_shift = R.number(0, 5)
+	set_light_shift(R.number(0, 5))
 	return "[base_state][light_shift]"
 
 /obj/structure/flora/tree/sif/draw(datum/look/look)
 	..()
+	if(is_stump)
+		return // a stump has no glowing bulbs
 	var/bulbs = (5 - light_shift)
 	if(bulbs > 0)
 		look.glow(bulbs, 1, "#33ccff")	// 5 variants, missing bulbs. 5th has no bulbs, so no glow.

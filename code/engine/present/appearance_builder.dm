@@ -40,6 +40,8 @@
 	var/list/effects
 	/// look.watch(): own keys of the other entities this draw read (a hat's sprite, a container's contents): a change on any of them redraws the holder.
 	var/list/watched
+	/// look.watch_worn(): the subset of `watched` this draw shows worn or held.
+	var/list/watched_worn
 	/// look.neighbours(): the types of the neighbours this draw looked for (the watched turfs tell the holder only of those).
 	var/list/neighbour_types
 	/// look.watch_look(): own key -> look serial (cap_engine_state.look_serial) of the atoms whose whole look this draw composes: only a change of THEIR LOOK
@@ -75,6 +77,7 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 	identity_desc = null
 	effects = null
 	watched = null
+	watched_worn = null
 	watched_looks = null
 	neighbour_types = null
 	touched = FALSE
@@ -215,12 +218,24 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 /**
  * This draw read `thing` (a hat's item_state, a container's contents, a part's look): a change published on `thing` redraws the holder, as a
  * change of the holder's own state does. The subscription follows the draw, so a draw that stops reading `thing` stops hearing it. The thing
- * publishes through its tracked vars or changed(); a plain var it writes is not heard. Null reads nothing.
+ * publishes through its tracked vars or PUBLISH_CHANGE(); a plain var it writes is not heard. Null reads nothing.
  */
 /datum/look/proc/watch(datum/thing)
 	if(!isdatum(thing) || QDELETED(thing))
 		return
 	LAZYOR(watched, OWN_KEY(thing))
+
+/**
+ * watch() for a thing this draw shows worn or held (a human's clothes, what is in its hands): the draw reads whatever the thing shows (its sprite
+ * vars, its colour, its accessories), so every write of the thing reaches the holder, tracked by a reader of that var or not. A thing that is only
+ * read for a fact or two (an organ's damage, a belly) is watch() and publishes what something reads.
+ */
+/datum/look/proc/watch_worn(datum/thing)
+	if(!isdatum(thing) || QDELETED(thing))
+		return
+	var/key = OWN_KEY(thing)
+	LAZYOR(watched, key)
+	LAZYOR(watched_worn, key)
 
 /**
  * This draw composes `thing`'s whole look (a voodoo doll that wears the look of its necklace's wearer, a remote scene tool): the holder redraws when THAT
@@ -234,6 +249,13 @@ GLOBAL_DATUM_INIT(look_builder, /datum/look, new)
 	if(!isatom(thing) || QDELETED(thing))
 		return
 	LAZYSET(watched_looks, OWN_KEY(thing), cap_engine_state_of(thing)?.look_serial || 0)
+
+/// watch_look() for a draw that shows `thing` on `wearer` (an item in a hand, on the body): `thing` is not followed through its look when its own draw
+/// composes the wearer's look (look_composes()), or each would redraw the other for good.
+/datum/look/proc/watch_look_unless_composing(atom/thing, atom/wearer)
+	if(!isatom(thing) || look_composes(thing, wearer))
+		return
+	watch_look(thing)
 
 /**
  * What stands on the turfs `dirs` away from `holder`: the movables of `type` there (a list, empty when none), and the draw hears about them. It watches
@@ -326,6 +348,36 @@ READS_AS(/datum/look/proc/things_in, SLOT_OCCUPANCY_KEY)
 	if(!isnull(layer))
 		copy.layer = layer
 	LAZYADD(overlays, copy)
+
+/**
+ * An image its owner keeps editing after it is made (a HUD icon: the owner changes its state, and the viewers whose HUD shows its plane see it), shown
+ * as the copy it is now. The look keeps the frozen copy (an overlay cut later is cut by what was added), and the owner publishes the edit (a tracked
+ * write, or tracked_changed() of the var that holds the image) so the draw runs again and the copy is replaced. Who sees it is the image's plane: a
+ * viewer's plane masters show or hide it, so the look needs no viewer list. Only `when` is true; a null image shows nothing.
+ *	for(var/image/hud as anything in hud_list)
+ *		look.live_image(hud)
+ */
+/datum/look/proc/live_image(image/source, when = TRUE)
+	touched = TRUE
+	if(!when || !source)
+		return
+	LAZYADD(overlays, new /mutable_appearance(source))
+
+/**
+ * Wears another atom's appearance: its icon, its icon_state and a frozen copy of each overlay it shows now (a morph in its prey's shape, a spore
+ * wearing the body it infests). The draw hears of the atom's look (watch_look()), so the copy follows when the original is redrawn. Layers this look
+ * adds after it sit above the copy, and a later look.set_icon() or look.state() wins. Null or a deleted atom copies nothing.
+ *	look.mimic(form)
+ */
+/datum/look/proc/mimic(atom/thing)
+	touched = TRUE
+	if(!istype(thing) || QDELETED(thing))
+		return
+	watch_look(thing)
+	icon = thing.icon
+	icon_state = thing.icon_state
+	for(var/entry in thing.overlays)
+		LAZYADD(overlays, new /mutable_appearance(entry))
 
 /// Another icon file for the base state.
 /datum/look/proc/set_icon(file)
@@ -522,7 +574,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 
 /// The change key: equal keys draw equally (the flick is part of it, so a new flick re-applies).
 /datum/look/proc/change_key()
-	var/list/parts = list(icon_state, "[icon]", color, alpha, invisibility, transform ? jointext(list(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f), ",") : null, dir, plane, layer, isnull(offset_x) ? null : "[offset_x],[offset_y]", flick_state, light_spec ? jointext(light_spec, ",") : null, held_state, identity_name, identity_desc)
+	var/list/parts = list(icon_state, look_icon_key(icon), color, alpha, invisibility, transform ? jointext(list(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f), ",") : null, dir, plane, layer, isnull(offset_x) ? null : "[offset_x],[offset_y]", flick_state, light_spec ? jointext(light_spec, ",") : null, held_state, identity_name, identity_desc)
 	var/list/overlay_keys = list()
 	for(var/entry in overlays)
 		overlay_keys += look_part_key(entry)
@@ -557,17 +609,48 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 /proc/look_part_key(entry)
 	if(istext(entry))
 		return entry
+	if(istype(entry, /icon))
+		return look_icon_key(entry)
 	if(isimage(entry) || istype(entry, /mutable_appearance))
 		var/image/I = entry
-		. = "{[I.icon]:[I.icon_state]:[I.color]:[I.alpha]:[I.layer]:[I.plane]:[I.dir]:[I.pixel_x],[I.pixel_y],[I.pixel_w],[I.pixel_z]:[I.blend_mode]"
+		. = "{[look_icon_key(I.icon)]:[I.icon_state]:[I.color]:[I.alpha]:[I.layer]:[I.plane]:[I.dir]:[I.pixel_x],[I.pixel_y],[I.pixel_w],[I.pixel_z]:[I.blend_mode]"
 		// A transform and a maptext are part of the key only when the image has one, so the keys of the images that set neither stay as they were.
 		var/matrix/M = I.transform
 		if(M && !(M.a == 1 && M.b == 0 && M.c == 0 && M.d == 0 && M.e == 1 && M.f == 0))
 			. += ":t[M.a],[M.b],[M.c],[M.d],[M.e],[M.f]"
 		if(length(I.maptext))
 			. += ":m[I.maptext],[I.maptext_x],[I.maptext_y],[I.maptext_width],[I.maptext_height]"
+		// What an image carries inside it is part of what it shows: a worn item's blood and accessories, a clip mask's filter.
+		if(length(I.overlays))
+			var/list/inner = list()
+			for(var/sub in I.overlays)
+				inner += look_part_key(new /mutable_appearance(sub))
+			. += ":o([jointext(inner, ",")])"
+		if(length(I.underlays))
+			var/list/under = list()
+			for(var/sub in I.underlays)
+				under += look_part_key(new /mutable_appearance(sub))
+			. += ":u([jointext(under, ",")])"
+		if(length(I.filters))
+			var/list/filter_keys = list()
+			// Only these filters take an icon: reading the icon of another (an outline) is an error.
+			var/static/list/icon_filters = list("alpha", "displace", "layer")
+			for(var/dm_filter/F as anything in I.filters)
+				filter_keys += (F.type in icon_filters) ? "[F.type]=[look_icon_key(F.icon)]" : "[F.type]"
+			. += ":f([jointext(filter_keys, ",")])"
 		return . + "}"
 	return "[entry]"
+
+/// The key of an icon: a file by its name; an icon made at runtime (a body, a tinted tail) by an id that is never reused, so two different
+/// runtime icons never share a key (their text is "/icon" for every one) and the same cached icon always has the same key.
+/proc/look_icon_key(icon)
+	READS_FROM()
+	if(isnull(icon) || isfile(icon) || istext(icon))
+		return "[icon]"
+	if(istype(icon, /icon))
+		var/icon/runtime_icon = icon
+		return SHARED_CACHE_UID(runtime_icon)
+	return "[icon]"
 
 #define LOOK_SET_ICON (1<<0)
 #define LOOK_SET_ICON_STATE (1<<1)
@@ -591,10 +674,10 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 	var/old_icon = A.icon
 	var/old_state = A.icon_state
 	if(!isnull(icon))
-		A.icon = icon
+		A.look_set_icon(icon)
 		now |= LOOK_SET_ICON
 	else if(was & LOOK_SET_ICON)
-		A.icon = initial(A.icon)
+		A.look_set_icon(initial(A.icon))
 	// The base state, then variants ("<base>-lit") the icon has: only what the look asked is touched.
 	var/base = icon_state
 	if(isnull(base))
@@ -605,27 +688,27 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 		if(look_icon_has_state(A.icon, candidate))
 			resolved = candidate
 	if(!isnull(icon_state) || resolved != base)
-		A.icon_state = resolved
+		A.look_set_icon_state(resolved)
 		now |= LOOK_SET_ICON_STATE
 	else if(was & LOOK_SET_ICON_STATE)
-		A.icon_state = initial(A.icon_state)
+		A.look_set_icon_state(initial(A.icon_state))
 	if(ismovable(A) && (A.icon != old_icon || A.icon_state != old_state))
 		A.look_changed_sprite(old_icon, old_state)
 	if(!isnull(color))
-		A.color = color
+		A.look_set_color(color)
 		now |= LOOK_SET_COLOR
 	else if(was & LOOK_SET_COLOR)
-		A.color = initial(A.color)
+		A.look_set_color(initial(A.color))
 	if(!isnull(alpha))
-		A.alpha = alpha
+		A.look_set_alpha(alpha)
 		now |= LOOK_SET_ALPHA
 	else if(was & LOOK_SET_ALPHA)
-		A.alpha = initial(A.alpha)
+		A.look_set_alpha(initial(A.alpha))
 	if(!isnull(invisibility))
-		A.invisibility = invisibility
+		A.look_set_invisibility(invisibility)
 		now |= LOOK_SET_INVISIBILITY
 	else if(was & LOOK_SET_INVISIBILITY)
-		A.invisibility = initial(A.invisibility)
+		A.look_set_invisibility(initial(A.invisibility))
 	if(transform)
 		A.transform = transform
 		now |= LOOK_SET_TRANSFORM
@@ -637,22 +720,20 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 	else if(was & LOOK_SET_DIR)
 		A.look_set_dir(initial(A.dir))
 	if(!isnull(plane))
-		A.plane = plane
+		A.look_set_plane(plane)
 		now |= LOOK_SET_PLANE
 	else if(was & LOOK_SET_PLANE)
-		A.plane = initial(A.plane)
+		A.look_set_plane(initial(A.plane))
 	if(!isnull(layer))
-		A.layer = layer
+		A.look_set_layer(layer)
 		now |= LOOK_SET_LAYER
 	else if(was & LOOK_SET_LAYER)
-		A.layer = initial(A.layer)
+		A.look_set_layer(initial(A.layer))
 	if(!isnull(offset_x))
-		A.pixel_x = offset_x
-		A.pixel_y = offset_y
+		A.look_set_pixel_offset(offset_x, offset_y)
 		now |= LOOK_SET_OFFSET
 	else if(was & LOOK_SET_OFFSET)
-		A.pixel_x = initial(A.pixel_x)
-		A.pixel_y = initial(A.pixel_y)
+		A.look_set_pixel_offset(initial(A.pixel_x), initial(A.pixel_y))
 	if(light_spec)
 		if(!light_spec[1])
 			A.look_apply_light(0) // GLOW_OFF: the range only, so the power and colour stay for the next light
@@ -721,6 +802,7 @@ GLOBAL_LIST_EMPTY(look_missing_parts)
 		for(var/atom/movable/thing as anything in vis)
 			T.vis_contents |= thing
 			LAZYADD(cache.look_vis, thing)
+	vis = null // the atoms this draw showed are on the target's cache now: the look keeps none of them
 	if(flick_state)
 		flick(flick_state, A)
 
@@ -774,6 +856,14 @@ GLOBAL_VAR_INIT(look_flash_seq, 0)
 		LAZYREMOVE(engine.look_flashes, state)
 	state_changed(A)
 
+/// A layer image that carries parts of its own (an emissive blocker, the damage on a body), built once and cached: `base` with each of `parts` (a list) as an
+/// overlay of its own. The result is shared and never written after; it is handed to look.overlay() like any layer.
+/proc/look_composed_image(image/base, list/parts)
+	READS_FROM()
+	for(var/part in parts)
+		base.overlays += part
+	return base
+
 /// A layer built in one call: a draw writes nothing, not even the members of an image it made, so a tinted, faded or re-planed
 /// layer is made here and handed to look.overlay(). (mutable_appearance() takes the layer, plane, alpha and flags; this adds the colour.)
 /proc/look_appearance(icon, icon_state = "", color = null, alpha = 255, layer = FLOAT_LAYER, plane = FLOAT_PLANE, appearance_flags = NONE)
@@ -819,7 +909,11 @@ DECLARE_SHARED_CACHE_EX(look_cached_images, GLOBAL_PROC_REF(build_look_cached_im
 	READS_FROM()
 	if(!isfile(icon))
 		return build_look_cached_image(icon, state, color, plane, layer) // a runtime /icon has no stable identity: built uncached
-	return CACHED_KEY(look_cached_images, key, icon, state, color, plane, layer)
+	. = CACHED_KEY(look_cached_images, key, icon, state, color, plane, layer)
+	if(GLOB.staleness_on && staleness_gate())
+		GLOB.staleness_depth++
+		staleness_check_image(key, ., build_look_cached_image(icon, state, color, plane, layer))
+		GLOB.staleness_depth--
 
 /proc/build_look_cached_image(icon, state, color, plane, layer)
 	var/image/I = image(icon = icon, icon_state = state)

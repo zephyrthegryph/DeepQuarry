@@ -17,7 +17,6 @@
 	var/recharging = FALSE
 	var/opened = FALSE
 
-TRACKED(/obj/item/inducer, opened)
 
 /obj/item/inducer/unloaded
 	cell_type = null
@@ -95,6 +94,7 @@ CAPABILITIES(/obj/item/inducer)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	// Charging a cell in two-second pulses until it is full, the inducer runs dry or the user stops.
 	op("induce", ai(), takes("charged", "charging", "coefficient", "beam", "filter", "progress"), wait(2 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY, repeats = PROC_REF(recharge_more), after_step = PROC_REF(recharge_pulse)), on_interrupt(PROC_REF(recharge_end)), then(PROC_REF(recharge_end)))
+	owns_one(nameof(cell), starts = nameof(cell_type), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/item/inducer/proc/screwdriver_used(datum/act/op/A)
 	var/mob/user = A.actor
@@ -267,15 +267,15 @@ CAPABILITIES(/obj/item/inducer)
 	lifecycle_lifetime = 20 SECONDS
 
 CAPABILITIES(/obj/item/cell/standin)
+	keeps_if(PROC_REF(has_human_source))
 	configure(item_worn(flags = ABSTRACT))
 	param(nameof(hume), pos = 1)
 	setup(PROC_REF(charge_from_hume))
+	ref_one(nameof(hume), /mob/living/carbon/human)
 
-// ALLOW(init/INSTANCE_STATE): a stand-in cell charges from its human's nutrition, over its parents' charge, and lasts twenty seconds
-/obj/item/cell/standin/Initialize(mapload)
-	. = ..()
-	if(!istype(hume))
-		return INITIALIZE_HINT_QDEL
+/// The stand-in can only exist for its actual human constructor source.
+/obj/item/cell/standin/proc/has_human_source()
+	return istype(hume, /mob/living/carbon/human)
 
 
 /// Setup: the stand-in holds what its human has eaten, up to what a new body starts with.
@@ -297,9 +297,6 @@ CAPABILITIES(/obj/item/cell/standin)
 /obj/vehicle/get_cell()
 	return cell
 
-/obj/item/inducer/ownership()
-	. = ..()
-	. += owns(nameof(cell), policy = OWN_CONTAINED, starts = nameof(cell_type))
 
 /// Relation view: hume (reads null once it is gone).
 /obj/item/cell/standin/proc/hume() as /mob/living/carbon/human

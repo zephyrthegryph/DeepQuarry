@@ -193,7 +193,6 @@ TYPE_TABLE_DECLARE(/obj/item/implant/reagent_generator, reagent_implant_self_emo
 
 /// Makes its reagents every 2 s from implantation on.
 /obj/item/implant/reagent_generator/var/generating = FALSE
-TRACKED(/obj/item/implant/reagent_generator, generating)
 CAPABILITIES(/obj/item/implant/reagent_generator)
 	reagents(nameof(usable_volume))
 	every(2 SECONDS, then(PROC_REF(reagent_step)), when = nameof(generating))
@@ -201,9 +200,8 @@ CAPABILITIES(/obj/item/implant/reagent_generator)
 /obj/item/implanter/reagent_generator
 	var/implant_type = /obj/item/implant/reagent_generator
 
-/obj/item/implanter/reagent_generator/ownership()
-	. = ..()
-	. += owns(nameof(imp), policy = OWN_CONTAINED, starts = nameof(implant_type))
+CAPABILITIES(/obj/item/implanter/reagent_generator)
+	owns_one(nameof(imp), starts = nameof(implant_type), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/item/implanter/reagent_generator
 	icon_state = "implanter1_1" // loaded: what update() would show

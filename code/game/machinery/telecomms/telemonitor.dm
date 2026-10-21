@@ -12,7 +12,6 @@ MSG_DEF_SELF(tcomms_console/buffer_full, "The buffer is full: release it before 
 	var/network = "NULL"	// the network to probe
 	var/temp = null			// the status line: list("color", "text") (the traffic console keeps its own text)
 
-TRACKED(/obj/machinery/computer/telecomms, temp)
 
 /// The entries of a console that probes its network: the buttons, the network question, the status line and the emag.
 /proc/tcomms_probe_console()
@@ -97,7 +96,7 @@ TRACKED(/obj/machinery/computer/telecomms, temp)
 	var/newnet = P?.value
 	if(!newnet)
 		return OP_OK
-	network = newnet
+	set_network(newnet)
 	probe_clear()
 	show_none()
 	report("NEW NETWORK TAG SET IN ADDRESS \[[network]\]", "good")
@@ -122,6 +121,8 @@ TRACKED(/obj/machinery/computer/telecomms, temp)
 CAPABILITIES(/obj/machinery/computer/telecomms/monitor)
 	interface("TelecommsMachineBrowser")
 	tcomms_probe_console()
+	ref_one(nameof(SelectedMachine), /obj/machinery/telecomms)
+	ref_many(nameof(machinelist))
 
 /obj/machinery/computer/telecomms/monitor/probed()
 	return machinelist

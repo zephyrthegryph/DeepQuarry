@@ -78,6 +78,7 @@
 	var/segment_count = 6
 
 CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
+	setup(PROC_REF(grow_initial_segments))
 	configure(mob_movement(hovering = TRUE))
 
 /mob/living/simple_mob/animal/space/space_worm/head/severed
@@ -112,8 +113,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 /mob/living/simple_mob/animal/space/space_worm/head/refresh_links()
 	set_segment_dir(previous ? get_dir(previous, src) : 0)
 
-/mob/living/simple_mob/animal/space/space_worm/head/Initialize(mapload)
-	. = ..()
+/// Declared setup: grow initial segments, after the complete parent chain.
+/mob/living/simple_mob/animal/space/space_worm/head/proc/grow_initial_segments()
 
 	var/mob/living/simple_mob/animal/space/space_worm/current = src
 
@@ -139,8 +140,6 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 	else
 		set_maw(!open_maw)
 
-TRACKED(/mob/living/simple_mob/animal/space/space_worm, open_maw)
-TRACKED(/mob/living/simple_mob/animal/space/space_worm, segment_dir)
 
 /mob/living/simple_mob/animal/space/space_worm/proc/set_maw(state = FALSE)
 	set_open_maw(state)
@@ -467,6 +466,9 @@ TRACKED(/mob/living/simple_mob/animal/space/space_worm, segment_dir)
 
 /// Immune to incapacitation by nature (stun, weakness, paralysis).
 CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm)
+	ref_one(nameof(previous), /mob/living/simple_mob/animal/space/space_worm)
+	ref_one(nameof(next), /mob/living/simple_mob/animal/space/space_worm)
+	ref_one(nameof(currentlyEating), /atom)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("can_be_drop_prey" = FALSE))
 	configure(mob_kind(mob_class = MOB_CLASS_ABERRATION))
 	immune_to_incapacitation()

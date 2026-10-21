@@ -45,10 +45,11 @@
 	var/struggle_anim = FALSE
 	var/bellies_icon_path = 'icons/mob/vore/Taur_Bellies.dmi'
 
+
 /datum/sprite_accessory/tail/New()
 	. = ..()
 	if(clip_mask_state)
-		clip_mask = icon(icon = (clip_mask_icon ? clip_mask_icon : icon), icon_state = clip_mask_state)
+		set_clip_mask(icon(icon = (clip_mask_icon ? clip_mask_icon : icon), icon_state = clip_mask_state))
 
 // Everyone tails
 
@@ -1188,7 +1189,7 @@
 	icon_state = "shadekin-short"
 	do_colouration = 1
 	color_blend_mode = ICON_MULTIPLY
-	//species_allowed = list(SPECIES_SHADEKIN, SPECIES_SHADEKIN_CREW)
+	//species_allowed = ACCESSORY_SHADEKIN
 
 /datum/sprite_accessory/tail/wartacosushi_tail //brightened +20RGB from matching roboparts
 	name = "Ward-Takahashi Tail"

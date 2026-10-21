@@ -68,7 +68,7 @@
 		assailant.stop_pulling()
 
 	hud.icon_state = "reinforce"
-	icon_state = "grabbed"
+	set_icon_state("grabbed")
 	hud.name = "reinforce grab"
 	rel_set(hud, nameof(hud.master_ref), src)
 
@@ -110,8 +110,8 @@
 		return PROCESS_KILL
 
 	if(assailant.client)
-		assailant.client.screen -= hud
-		assailant.client.screen += hud
+		client_screen_remove(assailant.client, hud)
+		client_screen_add(assailant.client, hud)
 
 	if(state <= GRAB_AGGRESSIVE)
 		allow_upgrade = 1
@@ -157,7 +157,7 @@
 		if(isliving(affecting))
 			var/mob/living/L = affecting
 			// A chokehold squeezes the airway for as long as it's held.
-			L.body?.add_restriction(src, BF_AIRWAY, (state >= GRAB_KILL ? 0 : 0.3), 3 SECONDS)
+			L.body?.add_restriction(src, STAT_AIRWAY, (state >= GRAB_KILL ? 0 : 0.3), 3 SECONDS)
 
 	if(state >= GRAB_KILL)
 		//affecting.apply_effect(STUTTER, 5) //would do this, but affecting isn't declared as mob/living for some stupid reason.
@@ -192,6 +192,7 @@
 
 
 CAPABILITIES(/obj/item/grab)
+	ref_one(nameof(victim_at_make), /mob)
 	configure(item_worn(flags = DROPDEL | NOSTRIP))
 	op("tighten", in_hand(), label("Tighten grip"), then(PROC_REF(interaction_tighten)))
 	// The hands-on inspection of a grabbed limb (mob_grab_specials.dm): each step starts the next, an interrupted one goes on to the next as well.
@@ -227,7 +228,7 @@ CAPABILITIES(/obj/item/grab)
 		return
 	var/shift = 0
 	var/adir = get_dir(assailant, affecting)
-	affecting.layer = MOB_LAYER
+	affecting.set_layer(MOB_LAYER)
 	switch(state)
 		if(GRAB_PASSIVE)
 			shift = 8
@@ -250,7 +251,7 @@ CAPABILITIES(/obj/item/grab)
 	switch(adir)
 		if(NORTH)
 			animate(affecting, pixel_x = initial(affecting.pixel_x), pixel_y =-shift, 5, 1, LINEAR_EASING)
-			affecting.layer = BELOW_MOB_LAYER
+			affecting.set_layer(BELOW_MOB_LAYER)
 		if(SOUTH)
 			animate(affecting, pixel_x = initial(affecting.pixel_x), pixel_y = shift, 5, 1, LINEAR_EASING)
 		if(WEST)
@@ -284,8 +285,8 @@ CAPABILITIES(/obj/item/grab)
 			act_message(assailant, affecting, others = span_warning("%U% pins %T% down to the ground (now hands)!"))
 			apply_pinning(affecting, assailant)
 
-		state = GRAB_AGGRESSIVE
-		icon_state = "grabbed1"
+		set_state(GRAB_AGGRESSIVE)
+		set_icon_state("grabbed1")
 		hud.icon_state = "reinforce1"
 		add_attack_logs(assailant, affecting, "Aggressively grabbed", FALSE) // Not important enough to notify admins, but still helpful.
 	else if(state < GRAB_NECK)
@@ -294,8 +295,8 @@ CAPABILITIES(/obj/item/grab)
 			return
 
 		act_message(assailant, affecting, others = span_warning("%U% has reinforced %THEIR% grip on %T% (now neck)!"))
-		state = GRAB_NECK
-		icon_state = "grabbed+1"
+		set_state(GRAB_NECK)
+		set_icon_state("grabbed+1")
 		assailant.set_dir(get_dir(assailant, affecting))
 		add_attack_logs(assailant,affecting,"Neck grabbed")
 		hud.icon_state = "kill"
@@ -305,7 +306,7 @@ CAPABILITIES(/obj/item/grab)
 		act_message(assailant, affecting, others = span_danger("%U% starts to tighten %THEIR% grip on %T%'s neck!"))
 		hud.icon_state = "kill1"
 
-		state = GRAB_KILL
+		set_state(GRAB_KILL)
 		act_message(assailant, affecting, others = span_danger("%U% has tightened %THEIR% grip on %T%'s neck!"))
 		add_attack_logs(assailant,affecting,"Strangled")
 		affecting.setClickCooldown(10)
@@ -379,7 +380,7 @@ CAPABILITIES(/obj/item/grab)
 	if(state == GRAB_KILL)
 		act_message(assailant, affecting, others = span_warning("%U% lost %THEIR% tight grip on %T%'s neck!"))
 		hud.icon_state = "kill"
-		state = GRAB_NECK
+		set_state(GRAB_NECK)
 
 /obj/item/grab/proc/handle_resist()
 	var/mob/living/carbon/human/assailant = src?.grab_assailant()

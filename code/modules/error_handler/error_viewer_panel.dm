@@ -1,4 +1,5 @@
 CAPABILITIES(/datum/error_viewer)
+	ref_one(nameof(dq_back_to), /datum/error_viewer)
 	op("refresh", ui_act(), then(PROC_REF(ui_act_refresh)))
 	op("back", ui_act(), then(PROC_REF(ui_act_back)))
 	interface("ErrorViewer", title = "Error Viewer", rights = R_ADMIN|R_DEBUG)
@@ -142,7 +143,7 @@ CAPABILITIES(/datum/error_viewer)
 	return OP_OK
 
 /datum/error_viewer/proc/ui_act_set_mode(datum/act/op/A, mode)
-	dq_linear = "[mode]" == "linear"
+	set_dq_linear("[mode]" == "linear")
 	SStgui.update_uis(src)
 	return TRUE
 
@@ -152,7 +153,7 @@ CAPABILITIES(/datum/error_viewer)
 	var/datum/error_viewer/EV = locate(ref)
 	if(istype(EV))
 		rel_set(EV, nameof(/datum/error_viewer::dq_back_to), src)
-		EV.dq_linear = dq_linear
+		EV.set_dq_linear(dq_linear)
 		EV.tgui_interact(user)
 	return TRUE
 

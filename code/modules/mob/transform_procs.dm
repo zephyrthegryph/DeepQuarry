@@ -7,15 +7,15 @@
 		drop_from_inventory(W)
 	regenerate_icons()
 	set_transforming(1)
-	canmove = 0
+	set_canmove(0)
 	status_set(STAT_STUNNED, 1)
-	icon = null
-	invisibility = INVISIBILITY_ABSTRACT
+	set_icon(null)
+	set_invisibility(INVISIBILITY_ABSTRACT)
 	for(var/t in organs)
 		ended_with(t, src)
 	var/atom/movable/overlay/animation = new /atom/movable/overlay( loc )
-	animation.icon_state = "blank"
-	animation.icon = 'icons/mob/mob.dmi'
+	animation.set_icon_state("blank")
+	animation.set_icon('icons/mob/mob.dmi')
 	rel_set(animation, nameof(animation.master), src)
 	flick("h2monkey", animation)
 	after(src, 4.8 SECONDS, PROC_REF(monkeyize_1), with = list(animation))
@@ -26,7 +26,7 @@
 	set_transforming(0)
 	status_set(STAT_STUNNED, 0)
 	update_canmove()
-	invisibility = initial(invisibility)
+	set_invisibility(initial(invisibility))
 
 	if(!species.primitive_form) //If the creature in question has no primitive set, this is going to be messy.
 		gib()
@@ -42,7 +42,7 @@
 	return src
 
 /mob/new_player/AIize(move = TRUE)
-	spawning = 1
+	set_spawning(1)
 	return ..()
 
 /mob/living/carbon/human/AIize(move = TRUE) // 'move' argument needs defining here too because BYOND is dumb
@@ -66,9 +66,9 @@
 	for(var/obj/item/W in contents_of(src))
 		drop_from_inventory(W)
 	set_transforming(1)
-	canmove = 0
-	icon = null
-	invisibility = INVISIBILITY_ABSTRACT
+	set_canmove(0)
+	set_icon(null)
+	set_invisibility(INVISIBILITY_ABSTRACT)
 	return ..()
 
 /mob/proc/AIize(move = TRUE)
@@ -99,14 +99,14 @@
 		newloc = loc_landmark.loc
 
 	var/mob/living/silicon/ai/O = new (newloc, FALSE, using_map.default_law_type, null, 1)//No MMI but safety is in effect.
-	O.invisibility = INVISIBILITY_NONE
+	O.set_invisibility(INVISIBILITY_NONE)
 	O.set_aiRestorePowerRoutine(0)
 
 	if(isliving(src))
 		if(move_player(src, O, "AIized"))
 			rel_set(O.mind, nameof(/datum/mind::original_character), O)
 	else
-		O.key = key // admin-made AI from an observer: first assignment
+		bind_player(O, key) // admin-made AI from an observer: first assignment
 
 	//Languages
 	add_language(LANGUAGE_ROBOT_TALK, 1)
@@ -152,16 +152,16 @@
 		drop_from_inventory(W)
 	regenerate_icons()
 	set_transforming(1)
-	canmove = 0
-	icon = null
-	invisibility = INVISIBILITY_ABSTRACT
+	set_canmove(0)
+	set_icon(null)
+	set_invisibility(INVISIBILITY_ABSTRACT)
 	for(var/t in organs)
 		ended_with(t, src)
 
 	var/mob/living/silicon/robot/O = new /mob/living/silicon/robot(loc)
 
-	O.gender = gender
-	O.invisibility = INVISIBILITY_NONE
+	O.set_gender(gender)
+	O.set_invisibility(INVISIBILITY_NONE)
 
 	if(move_player(src, O, "robotized"))
 		if(O.mind.assigned_role == JOB_CYBORG)
@@ -170,7 +170,7 @@
 			O.mind.store_memory("In case you look at this after being borged, the objectives are only here until I find a way to make them not show up for you, as I can't simply delete them without screwing up round-end reporting. --NeoFite")
 
 	O.forceMove(loc)
-	O.job = JOB_CYBORG
+	O.set_job(JOB_CYBORG)
 	if(O.mind && O.mind.assigned_role == JOB_CYBORG)
 		if(O.mind.role_alt_title == JOB_ALT_ROBOT)
 			rel_set(O, nameof(O.mmi), new /obj/item/mmi/digital/posibrain(O))
@@ -187,7 +187,7 @@
 		for(var/language in B.read_preference(/datum/preference/alternate_languages))
 			O.add_language(language)
 		O.resize(B.read_preference(/datum/preference/numeric/human/size_multiplier), animate = TRUE, ignore_prefs = TRUE)
-		O.fuzzy = B.read_preference(/datum/preference/toggle/human/fuzzy)
+		O.set_fuzzy(B.read_preference(/datum/preference/toggle/human/fuzzy))
 		O.custom_speech_bubble = B.read_preference(/datum/preference/text/human/custom_speech_bubble)
 
 
@@ -202,9 +202,9 @@
 		drop_from_inventory(W)
 	regenerate_icons()
 	set_transforming(1)
-	canmove = 0
-	icon = null
-	invisibility = INVISIBILITY_ABSTRACT
+	set_canmove(0)
+	set_icon(null)
+	set_invisibility(INVISIBILITY_ABSTRACT)
 	for(var/t in organs)
 		ended_with(t, src)
 
@@ -226,9 +226,9 @@
 		drop_from_inventory(W)
 	regenerate_icons()
 	set_transforming(1)
-	canmove = 0
-	icon = null
-	invisibility = INVISIBILITY_ABSTRACT
+	set_canmove(0)
+	set_icon(null)
+	set_invisibility(INVISIBILITY_ABSTRACT)
 	for(var/t in organs)	//this really should not be necessary
 		ended_with(t, src)
 
@@ -261,9 +261,9 @@
 
 	regenerate_icons()
 	set_transforming(1)
-	canmove = 0
-	icon = null
-	invisibility = INVISIBILITY_ABSTRACT
+	set_canmove(0)
+	set_icon(null)
+	set_invisibility(INVISIBILITY_ABSTRACT)
 
 	for(var/t in organs)
 		ended_with(t, src)
@@ -297,7 +297,7 @@
 	if(isliving(src))
 		move_player(src, new_mob, "animalized by [key_name(user)]")
 	else
-		new_mob.key = key // admin tool on an observer: first assignment
+		bind_player(new_mob, key) // admin tool on an observer: first assignment
 	new_mob.set_use_stance(I_HURT)
 	to_chat(new_mob, "You feel more... animalistic")
 

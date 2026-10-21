@@ -58,7 +58,7 @@
 
 	if(!mapper_set())
 		for(var/datum/omni_port/P in inputs)
-			P.concentration = 1 / max(1, length(inputs))
+			P.set_concentration(1 / max(1, length(inputs)))
 
 	if(output)
 		output.air.set_volume(ATMOS_DEFAULT_VOLUME_MIXER * 0.75 * length(inputs))
@@ -100,8 +100,8 @@
 /obj/machinery/atmospherics/omni/mixer/push_to_rust()
 	if(QDELETED(src))
 		return
-	last_power_draw = 0
-	last_flow_rate = 0
+	set_last_power_draw(0)
+	set_last_flow_rate(0)
 	rust_unregister_all_devices_n()
 	if(!operable() || !use_power || !output || length(inputs) < 2) // ALLOW(derived_reads): set_use_power() and power_change() bump rust_device_rev, as do port binds and disconnect() (nodes, ports, modes)
 		return
@@ -115,12 +115,11 @@
 
 /// A step's result: the moles the group moved and the power it drew, billed.
 /obj/machinery/atmospherics/omni/mixer/rust_device_stepped(moles, power_w, target_reached)
-	last_power_draw = power_w
+	set_last_power_draw(power_w)
 	if(power_w > 0)
 		use_power(power_w)
-	last_flow_rate = moles
+	set_last_flow_rate(moles)
 
-TRACKED(/obj/machinery/atmospherics/omni/mixer, set_flow_rate)
 
 /// The Rust group is pushed (once per frame) when the rate or (through wake_for_state_change()) a port or share changes.
 /obj/machinery/atmospherics/omni/mixer/derived()
@@ -208,7 +207,7 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 /obj/machinery/atmospherics/omni/mixer/proc/share_free(datum/act/op/A)
 	var/port = dir_flag(A.args["dir"])
 	for(var/datum/omni_port/P in inputs)
-		if(P.dir != port && !P.con_lock) // ALLOW(reads): the ports are asked when the button is pressed, never from a cached menu or look
+		if(P.dir != port && !P.con_lock)
 			return null
 	return /datum/msg/req_silent
 
@@ -249,16 +248,16 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 				if(ATM_INPUT)
 					if(P.mode == ATM_OUTPUT)
 						return
-					P.mode = mode
+					P.set_mode(mode)
 				if(ATM_OUTPUT)
-					P.mode = mode
+					P.set_mode(mode)
 				if(ATM_NONE)
 					if(P.mode == ATM_OUTPUT)
 						return
 					if(P.mode == ATM_INPUT && length(inputs) > 2)
-						P.mode = mode
+						P.set_mode(mode)
 		else if(P.mode == ATM_OUTPUT && mode == ATM_OUTPUT)
-			P.mode = ATM_INPUT
+			P.set_mode(ATM_INPUT)
 		if(P.mode != old_mode)
 			switch(P.mode)
 				if(ATM_NONE)
@@ -288,14 +287,14 @@ CAPABILITIES(/obj/machinery/atmospherics/omni/mixer)
 	remain_con = max(0, remain_con - new_con) / max(1, non_locked)
 	for(var/datum/omni_port/P in inputs)
 		if(P.dir == port)
-			P.concentration = new_con
+			P.set_concentration(new_con)
 		else if(!P.con_lock)
-			P.concentration = remain_con
+			P.set_concentration(remain_con)
 
 /obj/machinery/atmospherics/omni/mixer/proc/con_lock(port = NORTH)
 	for(var/datum/omni_port/P in inputs)
 		if(P.dir == port)
-			P.con_lock = !P.con_lock
+			P.set_con_lock(!P.con_lock)
 
 /// The Southern Cross atmospherics mixer: draws 7500 W while mixing (the map edit `active_power_usage = 7500` it carried before the draw
 /// became the uses_power() trait; a compiled map cannot name a var that left the type).

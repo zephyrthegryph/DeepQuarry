@@ -44,7 +44,7 @@ CAPABILITIES(/obj/effect/directional_shield)
 
 /obj/effect/directional_shield/proc/update_color(new_color)
 	if(!projector)
-		color = "#0099FF"
+		set_color("#0099FF")
 	else
 		animate(src, color = new_color, 5)
 
@@ -111,7 +111,6 @@ CAPABILITIES(/obj/item/shield_projector)
 
 /// TRUE while the projector regenerates (damage starts it); whole, it parks.
 /obj/item/shield_projector/var/tmp/regenerating = FALSE
-TRACKED(/obj/item/shield_projector, regenerating)
 
 // its shields come down.
 /obj/item/shield_projector/on_destroy(force)
@@ -124,7 +123,7 @@ TRACKED(/obj/item/shield_projector, regenerating)
 
 /obj/item/shield_projector/proc/create_shield(newloc, new_dir)
 	var/obj/effect/directional_shield/S = new(newloc, src)
-	S.dir = new_dir
+	S.set_dir(new_dir)
 	rel_add(src, nameof(active_shields), S)
 
 /// An always-on projector raises its shields once init is done (after_init()).
@@ -413,6 +412,8 @@ TRACKED(/obj/item/shield_projector, regenerating)
 
 CAPABILITIES(/obj/item/shield_projector/line/exosuit)
 	op("exosuit_interaction_self", in_hand(), label("Toggle"), then(PROC_REF(exosuit_interaction_self)))
+	ref_one(nameof(my_mecha))
+	ref_one(nameof(my_tool))
 
 /// Old attack_self (the parent's self-use does nothing here: special handling).
 /obj/item/shield_projector/line/exosuit/proc/exosuit_interaction_self(datum/act/op/A)

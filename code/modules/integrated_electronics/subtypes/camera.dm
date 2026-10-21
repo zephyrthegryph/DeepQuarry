@@ -28,13 +28,9 @@
 	var/see_dark = FALSE
 
 CAPABILITIES(/obj/item/integrated_circuit/output/video_camera)
+	setup(PROC_REF(update_camera_name))
 	owns_one(nameof(camera), /obj/machinery/camera/intcircuit, starts = PROC_REF(make_camera))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
-
-// ALLOW(init/INSTANCE_STATE): gets its own camera network id and the camera that uses it
-/obj/item/integrated_circuit/output/video_camera/Initialize(mapload)
-	. = ..()
-	update_camera_name()
 
 /// The starting camera (owns_one(starts =)) on its own network.
 /obj/item/integrated_circuit/output/video_camera/proc/make_camera(current)
@@ -62,16 +58,16 @@ CAPABILITIES(/obj/item/integrated_circuit/output/video_camera)
 	if(should_be_active && assembly()?.battery?.charge)
 		if(!camera.status)
 			camera.set_status(TRUE)
-		power_draw_idle = initial(power_draw_idle)
+		set_power_draw_idle(initial(power_draw_idle))
 	else
 		if(camera.status)
 			camera.set_status(FALSE)
-		power_draw_idle = 0
+		set_power_draw_idle(0)
 
 /obj/item/integrated_circuit/output/video_camera/power_fail()
 	if(camera?.status)
 		camera.set_status(FALSE)
-	power_draw_idle = 0
+	set_power_draw_idle(0)
 
 /// Old attackby.
 /obj/item/integrated_circuit/output/video_camera/proc/interaction_item(datum/act/op/A)
@@ -175,6 +171,7 @@ CAPABILITIES(/obj/machinery/camera/intcircuit)
 	var/datum/tgui_module/camera/intcircuit/camera_module
 
 CAPABILITIES(/obj/item/integrated_circuit/input/video_camera_input)
+	ref_many(nameof(paired_cameras), /obj/item/integrated_circuit/output/video_camera)
 	owns_one(nameof(camera_module), /datum/tgui_module/camera/intcircuit, starts = /datum/tgui_module/camera/intcircuit)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
@@ -224,6 +221,9 @@ CAPABILITIES(/obj/item/integrated_circuit/input/video_camera_input)
 	access_based = FALSE
 
 	var/tmp/obj/item/integrated_circuit/input/video_camera_input/owner_circuit
+
+CAPABILITIES(/datum/tgui_module/camera/intcircuit)
+	ref_one(nameof(owner_circuit), /obj/item/integrated_circuit/input/video_camera_input)
 
 /datum/tgui_module/camera/intcircuit/New(host)
 	rel_set(src, nameof(owner_circuit), host)

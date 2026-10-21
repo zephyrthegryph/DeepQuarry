@@ -15,14 +15,19 @@
 /// (or, for a plain /datum with no override, the base no-op) returned.
 /// Test/debug tracing: while GLOB.dq_lifecycle_trace_depth > 0, every phase of
 /// every destroy transaction is logged, so a transaction that never returns
-/// (a sleep or a runaway loop in a phase) shows the last phase it finished.
+/// (a sleep or a runaway loop in a phase) shows the last phase it finished. Each line
+/// also carries the datum's reference count, so a step that leaves a reference behind
+/// (one that something outside the DM walk holds) shows as the step where the count rises.
+/// Log entries are not traced: logging a line creates an entry, evicting an old one destroys it, and tracing that destroy logs again without end.
 GLOBAL_VAR_INIT(dq_lifecycle_trace_depth, 0)
-#define DQ_LIFECYCLE_TRACE(D, what) if(GLOB.dq_lifecycle_trace_depth) { log_world("LIFECYCLE_TRACE: [D.type] [ref(D)] [what]") }
+#define DQ_LIFECYCLE_TRACE(D, what) if(GLOB.dq_lifecycle_trace_depth && !istype(D, /datum/log_entry)) { log_world("LIFECYCLE_TRACE: [D.type] [ref(D)] [what] refs=[refcount(D)]") }
 
 /proc/destroy_transaction(datum/D, force, datum/qdel_item/trash)
 	var/hint = QDEL_HINT_QUEUE
 	var/aborted = FALSE
 	GLOB.destroy_transaction_depth++
+	if(force)
+		GLOB.destroy_transaction_forced_depth++
 	try
 		hint = destroy_transaction_phases(D, force, trash)
 	catch(var/exception/e)
@@ -36,8 +41,12 @@ GLOBAL_VAR_INIT(dq_lifecycle_trace_depth, 0)
 		if(D)
 			dq_lifecycle_finish_aborted(D)
 	GLOB.destroy_transaction_depth--
+	if(force)
+		GLOB.destroy_transaction_forced_depth--
 	if(D && hint != QDEL_HINT_LETMELIVE)
 		capability_runtime_forget(D)
+		staleness_forget(D)
+		derived_forget(D)
 	if(D && ismovable(D) && hint != QDEL_HINT_LETMELIVE)
 		dq_lifecycle_release_loc(D, aborted)
 	return hint
@@ -124,6 +133,11 @@ GLOBAL_LIST_INIT(destroy_step_sequence, list(
 /// (code/datums/ownership/guard.dm).
 GLOBAL_VAR_INIT(destroy_transaction_depth, 0)
 
+/// How many of the running destroy transactions are forced (qdel(force = TRUE)). While it is positive, every nested destroy resolves its
+/// contents as forced too: a forced delete of a body deletes the backpack it wears and the box in that backpack, instead of the backpack
+/// spilling the box onto the floor (admission.md D10: a forced delete leaves no litter, at any depth).
+GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
+
 /// Runs GLOB.destroy_step_sequence on D. Each step sets D.destroy_phase to its phase (never
 /// lowering it) before it runs and is timed onto that phase.
 /proc/destroy_transaction_phases(datum/D, force, datum/qdel_item/trash)
@@ -176,7 +190,7 @@ GLOBAL_VAR_INIT(destroy_transaction_depth, 0)
 				if(!ismovable(D))
 					continue
 				var/atom/movable/resolving = D
-				resolving.dq_lifecycle_resolve_contents()
+				resolving.dq_lifecycle_resolve_contents(force || GLOB.destroy_transaction_forced_depth > 0)
 			if(DESTROY_STEP_CONTENTS_SPILL)
 				if(!ismovable(D))
 					continue

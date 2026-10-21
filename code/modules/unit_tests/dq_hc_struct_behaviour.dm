@@ -171,23 +171,23 @@
 /datum/unit_test/dq_hc_struct/safe_dial_turns_and_opens/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/obj/structure/safe/S = allocate(/obj/structure/safe, tile(3, 2))
-	S.dial = 10
-	S.tumbler_1_pos = 8
-	S.tumbler_1_open = 40
-	S.tumbler_2_pos = 20
-	S.tumbler_2_open = 50
+	S.set_dial(10)
+	S.set_tumbler_1_pos(8)
+	S.set_tumbler_1_open(40)
+	S.set_tumbler_2_pos(20)
+	S.set_tumbler_2_open(50)
 	press(H, S, "decrement")
 	TEST_ASSERT_EQUAL(S.dial, 9, "decrement turns the dial down")
 	TEST_ASSERT_EQUAL(S.tumbler_1_pos, 7, "and drags the first tumbler with it")
-	S.dial = 9
-	S.tumbler_1_pos = 11
+	S.set_dial(9)
+	S.set_tumbler_1_pos(11)
 	press(H, S, "increment")
 	TEST_ASSERT_EQUAL(S.dial, 10, "increment turns the dial up")
 	TEST_ASSERT_EQUAL(S.tumbler_1_pos, 12, "and drags the first tumbler with it")
 	press(H, S, "open")
 	TEST_ASSERT(!S.open, "a locked safe stays shut")
-	S.tumbler_1_pos = S.tumbler_1_open
-	S.tumbler_2_pos = S.tumbler_2_open
+	S.set_tumbler_1_pos(S.tumbler_1_open)
+	S.set_tumbler_2_pos(S.tumbler_2_open)
 	press(H, S, "open")
 	TEST_ASSERT(S.open, "an unlocked one opens")
 	var/list/data = hc_data(S, H)
@@ -207,7 +207,7 @@
 	TEST_ASSERT_EQUAL(length(data["contents"]), 1, "the window lists what is inside")
 	press(H, S, "retrieve", list("ref" = "\ref[P]"))
 	TEST_ASSERT_EQUAL(P.loc, S, "a closed safe keeps it")
-	S.open = TRUE
+	S.set_open(TRUE)
 	press(H, S, "retrieve", list("ref" = "\ref[P]"))
 	TEST_ASSERT_EQUAL(P.loc, H, "an open one hands it over")
 	TEST_ASSERT_EQUAL(S.space, 0, "and has the room back")
@@ -233,7 +233,7 @@
 	var/obj/structure/undies_wardrobe/W = allocate(/obj/structure/undies_wardrobe, tile(3, 2))
 	var/datum/category_group/underwear/UWC = GLOB.global_underwear.categories[1]
 	var/datum/category_item/underwear/UWI = UWC.items[1]
-	LAZYSET(H.all_underwear, UWC.name, UWI)
+	H.set_all_underwear_at(UWC.name, UWI)
 	var/list/data = hc_data(W, H)
 	TEST_ASSERT(length(data["categories"]) > 0, "the window lists the underwear categories")
 	press(H, W, "remove_underwear", list("category" = UWC.name))
@@ -290,7 +290,7 @@
 	var/mob/living/carbon/human/H = person()
 	var/obj/structure/bonfire/B = allocate(/obj/structure/bonfire, tile(3, 2))
 	var/obj/item/stack/rods/R = allocate(/obj/item/stack/rods, tile(2, 2))
-	R.amount = 3
+	R.set_amount(3)
 	hci_click(H, B, R)
 	hci_answer(H, "Grill")
 	settle()
@@ -305,7 +305,7 @@
 	var/mob/living/carbon/human/H = person()
 	var/obj/structure/bonfire/B = allocate(/obj/structure/bonfire, tile(3, 2))
 	var/obj/item/stack/rods/R = allocate(/obj/item/stack/rods, tile(2, 2))
-	R.amount = 3
+	R.set_amount(3)
 	hci_click(H, B, R)
 	H.drop_item()
 	hci_answer(H, "Grill")
@@ -361,9 +361,9 @@
 /datum/unit_test/dq_hc_struct/locked_reflector_asks_nothing/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/obj/structure/reflector/R = allocate(/obj/structure/reflector, tile(3, 2))
-	R.finished = TRUE
+	R.set_finished(TRUE)
 	var/angle = R.rotation_angle
-	R.can_rotate = FALSE
+	R.set_can_rotate(FALSE)
 	R.rotate(H)
 	TEST_ASSERT(!asked(H), "a locked reflector asks nothing")
 	TEST_ASSERT_EQUAL(R.rotation_angle, angle, "and keeps its angle")
@@ -422,7 +422,7 @@
 	var/mob/living/carbon/human/H = person()
 	var/obj/machinery/button/windowtint/B = allocate(/obj/machinery/button/windowtint, tile(3, 2))
 	var/obj/item/multitool/M = allocate(/obj/item/multitool, tile(2, 2))
-	B.id = null
+	B.set_id(null)
 	hci_click(H, B, M)
 	hci_answer(H, "tintA")
 	settle()
@@ -444,7 +444,7 @@
 	hci_answer(H, FALSE)
 	TEST_ASSERT(!asked(H), "a no asks for no bearing")
 	TEST_ASSERT_EQUAL(P.degrees_from_north, 90, "and leaves it")
-	P.rotation_lock = 1
+	P.set_rotation_lock(1)
 	hci_click(H, P, null)
 	TEST_ASSERT(!asked(H), "a locked prism asks nothing")
 
@@ -482,7 +482,7 @@
 	var/mob/living/carbon/human/H = person()
 	var/obj/structure/toilet/teleplumbed/T = allocate(/obj/structure/toilet/teleplumbed, tile(3, 2))
 	T.set_cistern(TRUE)
-	T.open = FALSE
+	T.set_open(FALSE)
 	var/obj/item/bluespace_crystal/crystal = T.teleplumb_crystal
 	TEST_ASSERT_NOTNULL(crystal, "it has a crystal")
 	hci_click(H, T, null)
@@ -522,14 +522,14 @@
 /datum/unit_test/dq_hc_struct/reflector_angle_is_asked_and_set/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/obj/structure/reflector/R = allocate(/obj/structure/reflector, tile(3, 2))
-	R.finished = TRUE
+	R.set_finished(TRUE)
 	R.rotate(H)
 	TEST_ASSERT(asked(H), "an unlocked reflector asks for an angle")
 	hci_answer(H, 90)
 	settle()
 	TEST_ASSERT_EQUAL(R.rotation_angle, 90, "the answered angle is set")
 	R.rotate(H)
-	R.can_rotate = FALSE
+	R.set_can_rotate(FALSE)
 	hci_answer(H, 180)
 	settle()
 	TEST_ASSERT_EQUAL(R.rotation_angle, 90, "an answer that arrives after the rotation was locked is dropped")
@@ -553,15 +553,15 @@
 	var/mob/living/carbon/human/H = person()
 	var/obj/item/canvas/C = allocate(/obj/item/canvas, tile(2, 2))
 	var/obj/item/paint_brush/B = allocate(/obj/item/paint_brush, tile(2, 2))
-	B.selected_color = "#123456"
+	B.set_selected_color("#123456")
 	H.put_in_active_hand(B)
 	press(H, C, "paint", list("x" = 2, "y" = 3))
 	TEST_ASSERT_EQUAL(C.grid[2][3], "#123456", "a stroke paints the cell under the held brush")
 	TEST_ASSERT(C.used, "and marks the canvas as used")
 	var/list/data = hc_data(C, H)
 	TEST_ASSERT_EQUAL(data["grid"], C.grid, "the window shows the grid")
-	C.finalized = TRUE
-	B.selected_color = "#654321"
+	C.set_finalized(TRUE)
+	B.set_selected_color("#654321")
 	press(H, C, "paint", list("x" = 4, "y" = 4))
 	TEST_ASSERT_NOTEQUAL(C.grid[4][4], "#654321", "a finished painting takes no more strokes")
 

@@ -1,9 +1,8 @@
-GLOBAL_DATUM(cult, /datum/antagonist/cultist)
 
 /proc/iscultist(mob/player)
-	if(!GLOB.cult || !player.mind)
+	if(!antag_cult() || !player.mind)
 		return 0
-	if(player.mind in GLOB.cult.current_antagonists)
+	if(player.mind in antag_cult().current_antagonists)
 		return 1
 
 /datum/antagonist/cultist
@@ -38,9 +37,12 @@ GLOBAL_DATUM(cult, /datum/antagonist/cultist)
 	var/list/sacrificed
 	var/list/harvested
 
+CAPABILITIES(/datum/antagonist/cultist)
+	ref_many(nameof(harvested), /datum/mind)
+	ref_one(nameof(sacrifice_target))
+
 /datum/antagonist/cultist/New()
 	..()
-	GLOB.cult = src
 
 /datum/antagonist/cultist/create_global_objectives()
 
@@ -106,7 +108,7 @@ GLOBAL_DATUM(cult, /datum/antagonist/cultist)
 	if(!.)
 		return 0
 	to_chat(player.current, span_danger("An unfamiliar white light flashes through your mind, cleansing the taint of the dark-one and the memories of your time as his servant with it."))
-	player.memory = ""
+	player.set_memory("")
 	if(show_message)
 		player.current.visible_message(span_large("[player.current] looks like they just reverted to their old faith!"))
 	if(player.current && !istype(player.current, /mob/living/simple_mob/construct))
@@ -130,3 +132,7 @@ GLOBAL_DATUM(cult, /datum/antagonist/cultist)
 /// Sacrifice target (a relation view).
 /datum/antagonist/cultist/proc/sacrifice_target() as /datum/mind
 	return sacrifice_target
+
+/// The /datum/antagonist/cultist template, from the antag system (relations proposal wave 4: a lookup, not a stored global).
+/proc/antag_cult() as /datum/antagonist/cultist
+	return SSantag?.all_antag_types[MODE_CULTIST]

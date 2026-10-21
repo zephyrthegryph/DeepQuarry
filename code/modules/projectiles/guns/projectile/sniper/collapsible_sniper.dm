@@ -65,12 +65,14 @@ MSG_DEF_SELF(sniper/removing_barrel, span_warning("You begin removing %T%'s barr
 	. = ..()
 	rel_set(src, nameof(trigger_group), src)
 
-TRACKED(/obj/item/sniper_rifle_part, part_count)
 MSG_DEF_SELF(sniper_part/last_part, "you can't disassemble this further")
 
 CAPABILITIES(/obj/item/sniper_rifle_part)
 	op("use", in_hand(), needs(req(PROC_REF(can_disassemble_holds))), begins(MSG(sniper_part/disassembling)), wait(4 SECONDS), then(PROC_REF(disassembled)))
 	op("add_part", item(/obj/item/sniper_rifle_part), begins(PROC_REF(adding_text)), wait(3 SECONDS), then(PROC_REF(part_added)))
+	ref_one(nameof(barrel))
+	ref_one(nameof(stock))
+	ref_one(nameof(trigger_group))
 
 MSG_DEF_SELF(sniper_part/disassembling, span_notice("You start disassembling %T%."))
 
@@ -151,17 +153,17 @@ MSG_DEF_SELF(sniper_part/disassembling, span_notice("You start disassembling %T%
 		if(1)
 			name = initial(name)
 			set_w_class(ITEMSIZE_NORMAL)
-			icon_state = initial(icon_state)
+			set_icon_state(initial(icon_state))
 		if(2)
 			if(barrel() && trigger_group())
 				name = "AM rifle barrel-trigger assembly"
-				icon_state = "heavysniper-trigbar"
+				set_icon_state("heavysniper-trigbar")
 			else if(stock() && trigger_group())
 				name = "AM rifle stock-trigger assembly"
-				icon_state = "heavysniper-trigstock"
+				set_icon_state("heavysniper-trigstock")
 			else if(stock() && barrel())
 				name = "AM rifle stock-barrel assembly"
-				icon_state = "heavysniper-barstock"
+				set_icon_state("heavysniper-barstock")
 			set_w_class(ITEMSIZE_LARGE)
 
 		if(3)

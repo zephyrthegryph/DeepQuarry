@@ -1,4 +1,5 @@
 CAPABILITIES(/obj/machinery/anomaly_harvester)
+	ref_one(nameof(harvested), /obj/effect/anomaly)
 	configure(uses_power(active = 40000, idle = 1000))
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
 	op("release_all", ui_act(), then(PROC_REF(ui_act_release_all)))
@@ -33,7 +34,7 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 	var/rating = get_part_rating(/obj/item/stock_parts/micro_laser) - 2 * get_part_count(/obj/item/stock_parts/micro_laser)
 
 	efficiency = max(1, (efficient/10+1))
-	points_to_create = min(100, (100 - (rating * 5)))
+	set_points_to_create(min(100, (100 - (rating * 5))))
 
 /obj/machinery/anomaly_harvester/proc/work_step(datum/act/timer/A)
 	if(!operable() || !anchored)
@@ -42,12 +43,12 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 		set_use_power(USE_POWER_IDLE)
 		harvest_anomaly()
 		if(points && points >= points_to_create)
-			points -= points_to_create
+			set_points(points - points_to_create)
 			generate_sample()
 
 /obj/machinery/anomaly_harvester/proc/add_points(add_points)
 	add_points *= efficiency
-	points += add_points
+	set_points(points + add_points)
 	return
 
 /obj/machinery/anomaly_harvester/proc/harvest_anomaly()

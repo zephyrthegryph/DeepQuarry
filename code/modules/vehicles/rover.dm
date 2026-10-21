@@ -59,8 +59,7 @@
 // Standard procs
 //-------------------------------------------
 
-/obj/vehicle/train/rover/engine/Initialize(mapload)
-	. = ..()
+/obj/vehicle/train/rover/engine/proc/stop_initial_rover()
 	turn_off()	//so engine verbs are correctly set
 
 /obj/vehicle/train/rover/engine/Move(atom/newloc, direct = 0, movetime)
@@ -83,11 +82,14 @@ CAPABILITIES(/obj/vehicle/train/rover/trolley)
 	op("train_limiter_cable", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle load limiter"), then(PROC_REF(interaction_train_limiter_cable)))
 
 CAPABILITIES(/obj/vehicle/train/rover/engine)
+	setup(PROC_REF(stop_initial_rover))
 	configure(light_glow(power = 2, range = 6))
 	op("rover_engine_key", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Insert key"), then(PROC_REF(interaction_rover_engine_key)))
 	op("rover_engine_start_engine", menu(), label("Start engine"), needs(req_on_holder_turf(), req_capable(), req_is(nameof(on), FALSE, because = MSG(vehicle/already_running))), then(PROC_REF(rover_engine_start_engine)))
 	op("rover_engine_stop_engine", menu(), label("Stop engine"), needs(req_on_holder_turf(), req_capable(), req_is(nameof(on), TRUE, because = MSG(vehicle/already_stopped))), then(PROC_REF(rover_engine_stop_engine)))
 	op("rover_engine_remove_key", menu(), label("Remove key"), needs(req_on_holder_turf(), req_capable(), req(PROC_REF(pred_rover_engine_has_key_holds))), then(PROC_REF(rover_engine_remove_key)))
+	owns_one(nameof(key), starts = /obj/item/key/rover, on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(cell), starts = /obj/item/cell/high, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Requirement (was REQ pred_rover_engine_has_key): the legacy check answers TRUE to pass.
 /obj/vehicle/train/rover/engine/proc/pred_rover_engine_has_key_holds(datum/act/op/A)
@@ -278,7 +280,7 @@ CAPABILITIES(/obj/vehicle/train/rover/engine)
 
 	if(ismob(C))
 		buckle_mob(C)
-		C.alpha = 0
+		C.set_alpha(0)
 
 /obj/vehicle/train/rover/engine/unload(mob/user, direction)
 	var/mob/living/carbon/human/C = load
@@ -286,10 +288,15 @@ CAPABILITIES(/obj/vehicle/train/rover/engine)
 
 	if(ismob(load))
 		unbuckle_mob(load)
-		C.alpha = 255
+		C.set_alpha(255)
 
 	rel_clear(src, nameof(load))
 
+
+/// The load, as it sat on the trolley when it was put on.
+/obj/vehicle/train/rover/trolley/draw(datum/look/look)
+	..()
+	look.overlay(load_image, when = !!load_image)
 
 //Load the object "inside" the trolley and add an overlay of it.
 //This prevents the object from being interacted with until it has
@@ -310,16 +317,7 @@ CAPABILITIES(/obj/vehicle/train/rover/engine)
 	C.forceMove(src)
 
 	if(load_item_visible)
-		C.pixel_x += load_offset_x
-		C.pixel_y += load_offset_y
-		C.layer = layer
-
-		add_overlay(C)
-
-		//we can set these back now since we have already cloned the icon into the overlay
-		C.pixel_x = initial(C.pixel_x)
-		C.pixel_y = initial(C.pixel_y)
-		C.layer = initial(C.layer)
+		set_load_image(look_overlay_image(of = C, layer = layer, pixel_x = C.pixel_x + load_offset_x, pixel_y = C.pixel_y + load_offset_y))
 
 /obj/vehicle/train/rover/trolley/unload(mob/user, direction)
 	if(istype(load, /datum/vehicle_dummy_load))
@@ -327,7 +325,7 @@ CAPABILITIES(/obj/vehicle/train/rover/engine)
 		rel_set(src, nameof(load), dummy_load.actual_load)
 		dummy_load.actual_load = null
 		spent(dummy_load, src)
-		cut_overlays()
+		set_load_image(null)
 	..()
 
 //-------------------------------------------
@@ -383,10 +381,6 @@ CAPABILITIES(/obj/vehicle/train/rover/engine)
 	else
 		set_anchored(TRUE)
 
-/obj/vehicle/train/rover/engine/ownership()
-	. = ..()
-	. += owns(nameof(key), policy = OWN_CONTAINED, starts = /obj/item/key/rover)
-	. += owns(nameof(cell), policy = OWN_CONTAINED, starts = /obj/item/cell/high)
 
 /// Engine Menu requirements (old start/stop/remove_key verb toggling in turn_on/turn_off/key insert).
 /obj/vehicle/train/rover/engine/proc/pred_rover_engine_has_key(mob/actor, atom/target, obj/item/held)

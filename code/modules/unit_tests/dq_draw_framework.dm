@@ -11,8 +11,6 @@
 	var/effects_seen = 0
 	var/last_effect_value
 
-TRACKED(/obj/dq_draw_effect, mode)
-TRACKED(/obj/dq_draw_effect, mirror)
 
 /obj/dq_draw_effect/draw(datum/look/look)
 	..()
@@ -33,7 +31,7 @@ TRACKED(/obj/dq_draw_effect, mirror)
 	TEST_ASSERT_EQUAL(A.effects_seen, 1, "the first look applied runs its effect once")
 	TEST_ASSERT_EQUAL(A.last_effect_value, 0, "with the arguments the draw gave it")
 	TEST_ASSERT_EQUAL(A.mirror, 0, "an effect writes through a setter")
-	changed(A)
+	state_changed(A)
 	refresh_flush()
 	TEST_ASSERT_EQUAL(A.effects_seen, 1, "a redraw whose look did not change runs no effect")
 	A.set_mode(2)
@@ -51,7 +49,6 @@ TRACKED(/obj/dq_draw_effect, mirror)
 	icon_state = "fix"
 	var/shown = 0
 
-TRACKED(/obj/dq_draw_watched, shown)
 
 /obj/dq_draw_watcher
 	name = "draw watcher"
@@ -72,19 +69,19 @@ TRACKED(/obj/dq_draw_watched, shown)
 	var/obj/dq_draw_watched/B = allocate(/obj/dq_draw_watched, T)
 	var/obj/dq_draw_watcher/A = allocate(/obj/dq_draw_watcher, T)
 	refresh_flush()
-	A.other = B
-	changed(A)
+	A.set_other(B)
+	state_changed(A)
 	refresh_flush()
 	TEST_ASSERT(("other-0" in A.rx?.look_overlays), "the draw read the other end: [json_encode(A.rx?.look_overlays)]")
 	B.set_shown(3)
 	refresh_flush()
 	TEST_ASSERT(("other-3" in A.rx?.look_overlays), "a change on the other end redraws this one: [json_encode(A.rx?.look_overlays)]")
-	A.other = null
-	changed(A)
+	A.set_other(null)
+	state_changed(A)
 	refresh_flush()
 	TEST_ASSERT(!length(B.rel_watchers), "a draw that stops reading the other end stops hearing it")
 	TEST_ASSERT(!length(cap_engine_state_of(A)?.look_watching), "and keeps no subscription of its own")
-	A.other = null
+	A.set_other(null)
 
 // ---- the look owns one emissive blocker ----
 
@@ -145,12 +142,11 @@ TRACKED(/obj/dq_draw_watched, shown)
 	var/mob/living/simple_mob/animal/hyena/H = allocate(/mob/living/simple_mob/animal/hyena, T)
 	var/datum/look/look = new
 	TEST_ASSERT_EQUAL(look.life_state(H, "live", "rest", "dead"), "live", "a conscious mob shows the living state")
-	H.stat = UNCONSCIOUS
+	H.set_stat(UNCONSCIOUS)
 	TEST_ASSERT_EQUAL(look.life_state(H, "live", "rest", "dead"), "rest", "an unconscious one shows the resting state")
 	TEST_ASSERT_EQUAL(look.life_state(H, "live", null, "dead"), initial(H.icon_state), "with no resting sprite it keeps its own")
-	H.stat = DEAD
+	H.set_stat(DEAD)
 	TEST_ASSERT_EQUAL(look.life_state(H, "live", "rest", "dead"), "dead", "a dead one shows the dead state")
-	H.stat = CONSCIOUS
 
 // ---- dir: a draw that reads dir redraws when set_dir() changes it; look.offset() ----
 
@@ -285,7 +281,7 @@ TRACKED(/obj/dq_draw_watched, shown)
 	var/obj/machinery/reagent_refinery/furnace/F = allocate(/obj/machinery/reagent_refinery/furnace, T)
 	refresh_flush()
 	var/before = F.rx?.look_key
-	F.dir = EAST // BYOND turns a mover on Move() without calling set_dir(); this is what that leaves behind
+	set_var(F, nameof(F.dir), EAST) // BYOND turns a mover on Move() without calling set_dir(); this is what that leaves behind
 	F.Moved(T, EAST)
 	refresh_flush()
 	TEST_ASSERT(F.rx?.look_key != before || !F.reagents.total_volume, "Moved() publishes a dir that changed")
@@ -347,7 +343,7 @@ TRACKED(/obj/dq_draw_watched, shown)
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	refresh_flush()
 	var/before = C.rx?.look_key
-	C.buckle_mob(H, TRUE, FALSE)
+	C.buckle_mob(H, GLOB.authority_forced, FALSE)
 	refresh_flush()
 	TEST_ASSERT(C.has_buckled_mobs(), "the mob is buckled")
 	TEST_ASSERT(C.rx?.look_key != before, "buckling a mob redraws the chair (its armrests) without an update_icon() call")

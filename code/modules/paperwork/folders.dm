@@ -16,14 +16,14 @@
 	holder = /obj/item/folder
 	slot_id = CONTAINER_SLOT_PAGES
 	name = "pages"
-	accepts = /datum/predicate/slot_folder_pages
-	drop_policy = SLOT_DROP_DELETE
+	drop_policy = SLOT_DROP_SPILL // admission.md D10: a destroyed folder drops its pages; a forced delete deletes them
 	exposure = SLOT_EXPOSURE_INTERNAL
 	damage_transmission = list(0, 0.5, 1, 0, 0, 0, 0.5, 0, 0, 0, 0, 0)
 
-/datum/predicate/slot_folder_pages
-	name = "folder pages"
-	spec = list(REQ_BECAUSE(REQ_TAG(PRED_TARGET, TAG_PAPERWORK), "only paper, photos and bundles fit"))
+/datum/relation_definition/slot/folder_pages/accepts_requirements()
+	return req_tag(TAG_PAPERWORK, because = MSG(folder/only_paper))
+
+MSG_DEF_SELF(folder/only_paper, "only paper, photos and bundles fit")
 
 /// A folder shows its papers once it holds any (the slot publishes its occupancy, so the look redraws by itself).
 /obj/item/folder/draw(datum/look/look)
@@ -62,8 +62,10 @@
 	desc = "A white folder with RD markings."
 	icon_state = "folder_rd"
 
-/obj/item/folder/white_rd/Initialize(mapload)
-	. = ..()
+CAPABILITIES(/obj/item/folder/white_rd)
+	setup(PROC_REF(prepare_analysis_memo))
+
+/obj/item/folder/white_rd/proc/prepare_analysis_memo()
 	//add some memos
 	var/obj/item/paper/P = new()
 	P.name = "Memo RE: proper analysis procedure"

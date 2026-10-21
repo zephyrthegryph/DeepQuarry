@@ -91,7 +91,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship/landable)
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The landmark is tagged for its ship's shuttle.
 /obj/effect/shuttle_landmark/ship/proc/tag_for_shuttle(for_shuttle)
 	landmark_tag += "_[for_shuttle]"
-	base_turf = world.turf
+	set_base_turf(world.turf)
 
 /obj/effect/shuttle_landmark/ship/is_valid(datum/shuttle/shuttle)
 	return (isnull(loc) || ..()) // If it doesn't exist yet, its clear
@@ -117,6 +117,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark/visiting_shuttle)
 	param(nameof(core_landmark), pos = 1)
 	param(nameof(name), pos = 2, apply = PROC_REF(tag_for_master))
 	lives_while(nameof(core_landmark))
+	ref_one(nameof(core_landmark))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The landmark is tagged for its master's shuttle.
 /obj/effect/shuttle_landmark/visiting_shuttle/proc/tag_for_master(_name)
@@ -241,3 +242,4 @@ CAPABILITIES(/obj/effect/shuttle_landmark/visiting_shuttle)
 CAPABILITIES(/obj/effect/shuttle_landmark/ship)
 	ref_many(nameof(visitors))
 	param(nameof(shuttle_name), pos = 1, apply = PROC_REF(tag_for_shuttle))
+	ref_one(nameof(ship))

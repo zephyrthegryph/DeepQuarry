@@ -30,8 +30,8 @@ avoid code duplication. This includes items that may sometimes act as a standard
 	SHOULD_CALL_PARENT(TRUE)
 	if(!user)
 		CRASH("attack_self was called without a user!")
-	var/datum/act/attack_self/use = ACT_TRY(src, attack_self, user)
-	if(!use)
+	var/datum/act/attack_self/use = ACT_ATTEMPT(src, attack_self, user)
+	if(ACT_REFUSED_BY(use))
 		return TRUE
 	act_done(use)
 	// The item's in_hand() ops: the Z key and an item's action button reach them here (a click on the held item resolves them in the inbox first).
@@ -51,8 +51,8 @@ avoid code duplication. This includes items that may sometimes act as a standard
  */
 
 /obj/item/proc/pre_attack(atom/A, mob/user, params) //do stuff before attackby!
-	var/datum/act/pre_attack/swing = ACT_TRY(src, pre_attack, A, user, params)
-	if(!swing)
+	var/datum/act/pre_attack/swing = ACT_ATTEMPT(src, pre_attack, A, user, params)
+	if(ACT_REFUSED_BY(swing))
 		return TRUE
 	act_done(swing)
 	return FALSE //return TRUE to avoid calling attackby after this proc does stuff
@@ -69,9 +69,10 @@ avoid code duplication. This includes items that may sometimes act as a standard
 	// The click's parameters and the swing's modifier (a cleave, an off-hand swing) are what the ops this swing reaches read
 	// (dq_interaction_click_params(), GLOB.interaction_entry_attack_modifier).
 	var/saved_params = dq_interaction_set_click_params(user, click_parameters)
-	var/saved_modifier = GLOB.interaction_entry_attack_modifier[user]
-	if(user)
-		GLOB.interaction_entry_attack_modifier[user] = attack_modifier
+	var/modifier_key = ref_token(user)
+	var/saved_modifier = modifier_key ? GLOB.interaction_entry_attack_modifier[modifier_key] : null
+	if(modifier_key)
+		GLOB.interaction_entry_attack_modifier[modifier_key] = attack_modifier
 	var/interaction_result
 	try
 		if(secondary)
@@ -136,9 +137,9 @@ avoid code duplication. This includes items that may sometimes act as a standard
 /// Emits the tool-act event, then invokes the corresponding focused hook.
 /atom/proc/tool_act(mob/user, obj/item/tool, tool_quality, secondary = FALSE)
 	// A hook on the atom (a dormant core repaired on its body) takes the tool use over and answers the ITEM_INTERACT_* result.
-	var/datum/act/tool_act/use = ACT_TRY(src, tool_act, tool_quality, secondary, user, tool)
-	if(!use)
-		return ACT_TAKEN_OVER ? ACT_REPLY : ITEM_INTERACT_BLOCKING
+	var/datum/act/tool_act/use = ACT_ATTEMPT(src, tool_act, tool_quality, secondary, user, tool)
+	if(ACT_REFUSED_BY(use))
+		return ACT_TAKEN_OVER(use) ? ACT_REPLY(use) : ITEM_INTERACT_BLOCKING
 	act_cancel(use)
 	var/result = NONE
 	// Dormant material assemblies intentionally own no signal handlers. A
@@ -168,22 +169,23 @@ avoid code duplication. This includes items that may sometimes act as a standard
 /// The gate every item use on `target` passes: a hook on the target (observe(target, /datum/act/attackby, ...), a capability's extend()) may stop it.
 /// TRUE when something did. The use is announced (/datum/notice/attacked_by) when nothing stopped it.
 /proc/attackby_stopped(atom/target, obj/item/W, mob/user, click_parameters)
-	var/datum/act/attackby/use = ACT_TRY(target, attackby, W, user, click_parameters)
-	if(!use)
+	var/datum/act/attackby/use = ACT_ATTEMPT(target, attackby, W, user, click_parameters)
+	if(ACT_REFUSED_BY(use))
 		return TRUE
 	act_done(use)
 	return FALSE
 
-/// The attack_modifier of the item entry each actor is inside (a charged or off-hand swing).
+/// The attack_modifier of the item entry each actor is inside (a charged or off-hand swing), keyed by the actor's ref_token.
 GLOBAL_LIST_EMPTY(interaction_entry_attack_modifier)
 
 /proc/dq_interaction_restore_attack_modifier(mob/actor, saved)
-	if(!actor)
+	var/actor_key = entity_handle_of(actor) // still names an actor that died inside the swing
+	if(!actor_key)
 		return
 	if(isnull(saved))
-		GLOB.interaction_entry_attack_modifier -= actor
+		GLOB.interaction_entry_attack_modifier -= actor_key
 	else
-		GLOB.interaction_entry_attack_modifier[actor] = saved
+		GLOB.interaction_entry_attack_modifier[actor_key] = saved
 
 /**
  * Every living mob's defaults, after everything else it offers (declared in CAPABILITIES(/mob/living), combat_ai/integration/mob_living.dm). Each is
@@ -224,7 +226,7 @@ GLOBAL_LIST_EMPTY(interaction_entry_attack_modifier)
 	var/obj/item/I = A.held
 	if(attackby_stopped(src, I, user, dq_interaction_click_params(user)))
 		return OP_PASS
-	var/modifier = GLOB.interaction_entry_attack_modifier[user]
+	var/modifier = GLOB.interaction_entry_attack_modifier[ref_token(user)]
 	var/hit = hit_with_item(I, user, isnull(modifier) ? 1 : modifier, stance)
 	// An item that does no harm (attack() answers ITEM_INTERACT_FAILURE: force 0, no bludgeon, a stance that does not hit) did nothing to this mob: its own
 	// afterattack follows, as it did before attack() answered with the ITEM_INTERACT_* flags (a spray, a syringe, a dropper, a splash all live there).
@@ -271,7 +273,7 @@ GLOBAL_LIST_EMPTY(interaction_entry_attack_modifier)
 	var/speed = kind_of(src).attack_cooldown
 	if(W && istype(W))
 		speed = combat_of(W).attack_speed
-	return speed * factor(BF_ATTACK_SPEED)
+	return speed * src.attack_speed
 
 // Proximity_flag is 1 if this afterattack was called on something adjacent, in your square, or on your person.
 // Click parameters is the params string from byond Click() code, see that documentation.
@@ -319,7 +321,7 @@ GLOBAL_LIST_EMPTY(interaction_entry_attack_modifier)
 	if(sounds_of(src).hit)
 		playsound(src, sounds_of(src).hit, 50, 1, -1)
 
-	var/power = combat_of(src).force * user.factor(BF_MELEE_DAMAGE)
+	var/power = combat_of(src).force * user.melee_damage
 
 	if(user.has_mutation(HULK))
 		power *= 2

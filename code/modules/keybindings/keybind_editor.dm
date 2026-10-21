@@ -20,7 +20,7 @@
 	if(!prefs)
 		return
 	if(!keybind_editor)
-		keybind_editor = new /datum/keybind_editor(src) // ALLOW(ownership): /client is not a datum and is the one owner of this by design
+		rel_set(src, nameof(keybind_editor), new /datum/keybind_editor(src))
 	keybind_editor.tgui_interact(mob)
 
 CAPABILITIES(/datum/keybind_editor)
@@ -85,7 +85,7 @@ CAPABILITIES(/datum/keybind_editor)
 	if(!ui_gate(A))
 		return FALSE
 	if(profile_arg in KEYBIND_PROFILES)
-		profile = profile_arg
+		set_profile(profile_arg)
 	return TRUE
 
 /datum/keybind_editor/proc/ui_act_set_right_click(datum/act/op/A, binding_arg)

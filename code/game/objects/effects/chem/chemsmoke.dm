@@ -42,6 +42,8 @@ CAPABILITIES(/obj/effect/effect/smoke/chem)
 
 CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
 	owns_one(nameof(chemholder), /obj)
+	ref_many(nameof(targetTurfs))
+	ref_many(nameof(wallList))
 
 /datum/effect/effect/system/smoke_spread/chem/spores
 	show_log = 0
@@ -183,11 +185,11 @@ CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
 
 	if(chemholder.reagents.reagent_list.len)
 		chemholder.reagents.trans_to_obj(smoke, chemholder.reagents.total_volume / dist, copy = 1) //copy reagents to the smoke so mob/breathe() can handle inhaling the reagents
-	smoke.icon = I
-	smoke.plane = ABOVE_PLANE
+	smoke.set_icon(I)
+	smoke.set_plane(ABOVE_PLANE)
 	smoke.set_dir(pick(GLOB.cardinal))
-	smoke.pixel_x = -32 + rand(-8, 8)
-	smoke.pixel_y = -32 + rand(-8, 8)
+	smoke.set_pixel_x(-32 + rand(-8, 8))
+	smoke.set_pixel_y(-32 + rand(-8, 8))
 	walk_to(smoke, T)
 	if(initial(smoke.opacity))
 		smoke.set_opacity(1)		//switching opacity on after the smoke has spawned, and then

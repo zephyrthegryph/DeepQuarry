@@ -48,7 +48,7 @@
 /// Somebody is buckled to the seat as a person sitting down would be (no wait, no grab).
 /proc/p2_seat_buckle(obj/structure/S, mob/living/M)
 	M.forceMove(S.loc)
-	return S.buckle_mob(M, TRUE)
+	return S.buckle_mob(M, GLOB.authority_forced)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The base
@@ -110,7 +110,7 @@
 	dq_attack_variant_op(grabber, victim, ATTACK_VARIANT_GRAB)
 	var/obj/item/grab/G = grabber.get_active_hand()
 	if(istype(G))
-		G.state = state
+		G.set_state(state)
 	return G
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -213,7 +213,7 @@
 	var/mob/living/carbon/human/H = actor(floor_at(1, 0))
 	for(var/path in list(/obj/structure/bed/chair/office, /obj/structure/bed/chair/wood, /obj/structure/bed/roller))
 		var/obj/structure/bed/B = allocate(path, floor_at(1, 1))
-		B.padding_material = get_material_by_name(MAT_CLOTH)
+		B.set_padding_material(get_material_by_name(MAT_CLOTH))
 		touch(H, B, tool(/obj/item/tool/wirecutters))
 		TEST_ASSERT_NOTNULL(p2_seat_padding(B), "[path] kept its padding")
 		qdel(B)
@@ -280,7 +280,7 @@
 	var/obj/item/assembly/shock_kit/kit = allocate(/obj/item/assembly/shock_kit, H.loc)
 	touch(H, C, kit)
 	TEST_ASSERT(!QDELETED(C), "an unsecured kit is refused: the chair stays")
-	kit.status = 1
+	kit.set_status(1)
 	touch(H, C, kit)
 	TEST_ASSERT_NOTNULL(locate(/obj/structure/bed/chair/e_chair) in at, "a secured one makes an electric chair")
 	TEST_ASSERT(QDELETED(C), "the chair is gone")

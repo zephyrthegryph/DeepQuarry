@@ -5,7 +5,7 @@
 	name = "Slowdown"
 	desc = "Allows you to move slower on average than baseline."
 	cost = -3
-	factors = alist(BF_SLOWDOWN = 0.5)
+	factors = alist(STAT_SLOWDOWN = 0.5)
 	banned_species = list(SPECIES_ALRAUNE, SPECIES_SHADEKIN_CREW, SPECIES_DIONA, SPECIES_UNATHI) //These are already this slow.
 	custom_only = FALSE
 
@@ -13,7 +13,7 @@
 	name = "Slowdown, Major"
 	desc = "Allows you to move MUCH slower on average than baseline."
 	cost = -5
-	factors = alist(BF_SLOWDOWN = 1.0)
+	factors = alist(STAT_SLOWDOWN = 1.0)
 	custom_only = FALSE
 	banned_species = list(SPECIES_DIONA) //Diona are even slower than this
 
@@ -49,7 +49,7 @@
 
 /datum/trait/negative/endurance_low/apply(datum/species/S,mob/living/carbon/human/H)
 	..()
-	H.endurance = S.total_health
+	H.set_endurance(S.total_health)
 
 /datum/trait/negative/endurance_very_low
 	name = "Low Endurance, Major"
@@ -61,14 +61,14 @@
 
 /datum/trait/negative/endurance_very_low/apply(datum/species/S,mob/living/carbon/human/H)
 	..()
-	H.endurance = S.total_health
+	H.set_endurance(S.total_health)
 
 /datum/trait/negative/minor_brute_weak
 	name = "Brute Weakness, Minor"
 	desc = "Increases damage from brute damage sources by 15%"
 	cost = -1
 	custom_only = FALSE
-	factors = alist(BF_INCOMING_PHYSICAL = 1.15)
+	factors = alist(STAT_INCOMING_PHYSICAL = 1.15)
 	banned_species = list(SPECIES_TESHARI, SPECIES_TAJARAN, SPECIES_ZADDAT, SPECIES_SHADEKIN_CREW) //These are already this weak.
 
 /datum/trait/negative/brute_weak
@@ -76,7 +76,7 @@
 	desc = "Increases damage from brute damage sources by 20%"
 	cost = -2
 	custom_only = FALSE
-	factors = alist(BF_INCOMING_PHYSICAL = 1.2) // 25% --> 20%
+	factors = alist(STAT_INCOMING_PHYSICAL = 1.2) // 25% --> 20%
 	banned_species = list(SPECIES_TESHARI, SPECIES_SHADEKIN_CREW) //These are already this weak.
 
 /datum/trait/negative/brute_weak_plus
@@ -84,25 +84,25 @@
 	desc = "Increases damage from brute damage sources by 50%"
 	cost = -3
 	custom_only = FALSE
-	factors = alist(BF_INCOMING_PHYSICAL = 1.5)
+	factors = alist(STAT_INCOMING_PHYSICAL = 1.5)
 
 /datum/trait/negative/minor_burn_weak
 	name = "Burn Weakness, Minor"
 	desc = "Increases damage from burn damage sources by 15%"
 	cost = -1
-	factors = alist(BF_INCOMING_THERMAL = 1.15)
+	factors = alist(STAT_INCOMING_THERMAL = 1.15)
 
 /datum/trait/negative/burn_weak
 	name = "Burn Weakness"
 	desc = "Increases damage from burn damage sources by 20%"
 	cost = -2
-	factors = alist(BF_INCOMING_THERMAL = 1.2)
+	factors = alist(STAT_INCOMING_THERMAL = 1.2)
 
 /datum/trait/negative/burn_weak_plus
 	name = "Burn Weakness, Major"
 	desc = "Increases damage from burn damage sources by 50%"
 	cost = -3
-	factors = alist(BF_INCOMING_THERMAL = 1.5)
+	factors = alist(STAT_INCOMING_THERMAL = 1.5)
 
 /datum/trait/negative/conductive
 	name = "Conductive"
@@ -143,7 +143,7 @@
 /datum/trait/negative/hollow/apply(datum/species/S,mob/living/carbon/human/H)
 	..()
 	for(var/obj/item/organ/external/O in H.organs)
-		O.min_broken_damage *= 0.5
+		O.set_min_broken_damage(O.min_broken_damage * 0.5)
 		O.min_bruised_damage *= 0.5
 
 /datum/trait/negative/lightweight
@@ -270,7 +270,7 @@
 	name = "Slowdown, Extreme"
 	desc = "You move EXTREMELY slower than baseline"
 	cost = -8
-	factors = alist(BF_SLOWDOWN = 4.0)
+	factors = alist(STAT_SLOWDOWN = 4.0)
 
 	//Traitgenes
 	is_genetrait = TRUE
@@ -353,7 +353,7 @@
 
 /datum/trait/negative/endurance_glass/apply(datum/species/S,mob/living/carbon/human/H)
 	..()
-	H.endurance = S.total_health
+	H.set_endurance(S.total_health)
 
 /datum/trait/negative/reduced_biocompat_minor
 	name = "Reduced Biocompatibility, Minor"
@@ -417,13 +417,13 @@
 	name = "Pain Intolerance"
 	desc = "You are frail and sensitive to pain. You experience 25% more pain from all sources."
 	cost = -2
-	factors = alist(BF_INCOMING_PAIN = 1.2)
+	factors = alist(STAT_INCOMING_PAIN = 1.2)
 
 /datum/trait/negative/pain_intolerance_advanced
 	name = "Pain Intolerance, Major"
 	desc = "You are highly sensitive to all sources of pain, and experience 50% more pain."
 	cost = -3
-	factors = alist(BF_INCOMING_PAIN = 1.5) //this makes you extremely vulnerable to most sources of pain, a stunbaton bop or shotgun beanbag will do around 90 agony, almost enough to drop you in one hit.
+	factors = alist(STAT_INCOMING_PAIN = 1.5) //this makes you extremely vulnerable to most sources of pain, a stunbaton bop or shotgun beanbag will do around 90 agony, almost enough to drop you in one hit.
 
 	//Traitgenes
 	is_genetrait = TRUE
@@ -661,7 +661,7 @@
 	..()
 	for(var/obj/item/organ/external/ex_organ in H.organs)
 		ex_organ.cannot_break = TRUE
-		ex_organ.dislocated = -1
+		ex_organ.set_dislocated(-1)
 		ex_organ.nonsolid = TRUE //ESSENTIAL for boneless. Otherwise it acts like a normal limb.
 		ex_organ.spread_dam = TRUE
 		ex_organ.set_max_damage(floor(ex_organ.max_damage * limb_health))
@@ -772,7 +772,7 @@
 	excludes = list(/datum/trait/neutral/synth_cosmetic_pain)
 
 /datum/trait/negative/synth_pain/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
-	H.synth_cosmetic_pain = TRUE
+	H.set_synth_cosmetic_pain(TRUE)
 	. = ..()
 
 /datum/trait/negative/rad_weakness

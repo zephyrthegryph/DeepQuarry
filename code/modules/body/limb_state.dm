@@ -24,15 +24,21 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 	if(domains & BODY_DIRTY_ORGANS)
 		H.limb_refresh()
 	// Deferred: asking the organs (factors, loads) here would consume the dirt this call just set.
-	if(domains & (BODY_DIRTY_ORGANS | BODY_DIRTY_FACTORS | BODY_DIRTY_CHEMS))
+	if(domains & (BODY_DIRTY_ORGANS | BODY_DIRTY_CHEMS))
 		after(H, 0, TYPE_PROC_REF(/mob/living/carbon/human, organs_refresh), key = "organs_refresh")
 	after(H, 0, TYPE_PROC_REF(/mob/living/carbon/human, pain_refresh), key = "pain_refresh")
+
+/// A source's own factors() entry moved a stat: the organs' idleness reads the factors (organs_have_work()), so their work flag is looked at again, as it is
+/// when its organs or chemicals change (above).
+/mob/living/carbon/human/factors_held(list/moved)
+	..()
+	after(src, 0, TYPE_PROC_REF(/mob/living/carbon/human, organs_refresh), key = "organs_refresh")
 
 /// Recomputes the stance and raises or drops the limb checks.
 /mob/living/carbon/human/proc/limb_refresh()
 	if(QDELETED(src))
 		return
-	stance_damage = stance_from_limbs()
+	set_stance_damage(stance_from_limbs())
 	body_hold_flag(STAT_LIMB_TROUBLE, is_alive() && limb_trouble_now())
 
 /mob/living/carbon/human/proc/limb_trouble_now()
@@ -64,7 +70,7 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 		. -= 2
 	// Jetpacks in zero gravity hold you up.
 	var/obj/item/tank/jetpack/thrust = get_jetpack()
-	if(lastarea?.get_gravity() == FALSE && thrust?.stabilization_on)
+	if(read_once(lastarea?.get_gravity() == FALSE) && thrust?.stabilization_on)
 		. -= 4
 
 /mob/living/carbon/human/proc/limb_step(datum/act/timer/A)
@@ -90,7 +96,7 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 				fx_sparks(src, 5, FALSE)
 		if(E && (!E.is_usable() || E.is_broken() || E.is_dislocated()))
 			limb_pain = E.organ_can_feel_pain()
-	stance_damage = stance
+	set_stance_damage(stance)
 	if(stance_damage >= 4 || (stance_damage >= 2 && prob(5)))
 		if(!(lying || resting) && !isbelly(loc))
 			if(limb_pain)
@@ -101,7 +107,7 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 
 /// Moving around on a broken bone that holds organs (ribs, pelvis, skull) hurts enough to stagger you.
 /mob/living/carbon/human/proc/broken_bone_jolt()
-	if(lying || buckled_to() || stat || !can_feel_pain() || factor(BF_ANALGESIA) >= 50)
+	if(lying || buckled_to() || stat || !can_feel_pain() || src.analgesia >= 50)
 		return
 	if(ELAPSED_SINCE(src, l_move_time, CLOCK_WORLD) >= BODY_MOVING_WINDOW)
 		return

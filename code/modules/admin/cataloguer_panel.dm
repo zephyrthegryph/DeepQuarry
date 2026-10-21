@@ -50,6 +50,7 @@
 	return data
 
 CAPABILITIES(/obj/item/cataloguer)
+	ref_one(nameof(partial_scanned), /atom)
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_combat(force = 0))
 	// A scan of something within scan_range: the user may walk about, the cataloguer stays in hand, and the scan is judged against the range where it ends.
@@ -72,12 +73,12 @@ CAPABILITIES(/obj/item/cataloguer)
 /obj/item/cataloguer/proc/ui_act_show_data(datum/act/op/A, ref)
 	var/datum/category_item/catalogue/new_data = ref
 	if(istype(new_data))
-		displayed_data = new_data
+		set_displayed_data(new_data)
 		SStgui.update_uis(src)
 	return TRUE
 
 /obj/item/cataloguer/proc/ui_act_back_to_list(datum/act/op/A)
-	displayed_data = null
+	set_displayed_data(null)
 	SStgui.update_uis(src)
 	return OP_OK
 

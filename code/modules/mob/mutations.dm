@@ -1,11 +1,12 @@
 /**
  * Accessors for /mob/var/list/mutations.
  *
- * `mutations` is a lazy list (null when empty) of mutation defines
+ * `mutations` is a lazy list (null until the first add, then kept, empty or not: a TRACKED list) of mutation defines
  * (HULK, HUSK, XRAY, ...). Everything that reads or writes it goes through
  * these procs so a future storage change (e.g. folding mutations into
  * capabilities) only has to touch this file.
  */
+
 
 /// Returns TRUE if this mob currently has the given mutation.
 /mob/proc/has_mutation(mut)
@@ -16,7 +17,8 @@
 /mob/proc/add_mutation(mut)
 	if(!mut)
 		return
-	LAZYADD(mutations, mut)
+	add_mutations(mut)
+	tracked_changed(src, nameof(mutations)) // a list edited in place: the look and other readers follow it
 	update_mutation_immunities(mut)
 	PUBLISH_CHANGE(src, MOB_KEY_CONDITIONS)
 	if(mut == TK)
@@ -26,7 +28,8 @@
 /mob/proc/remove_mutation(mut)
 	if(!mut)
 		return
-	LAZYREMOVE(mutations, mut)
+	remove_mutations(mut)
+	tracked_changed(src, nameof(mutations))
 	update_mutation_immunities(mut)
 	PUBLISH_CHANGE(src, MOB_KEY_CONDITIONS)
 	if(mut == TK)

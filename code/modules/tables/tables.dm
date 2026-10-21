@@ -42,8 +42,6 @@ DECLARE_SHARED_CACHE_EX(table_icon, GLOBAL_PROC_REF(build_table_icon), SC_NEVER,
 	var/carpeted = 0
 	var/carpeted_type = /obj/item/stack/tile/carpet
 
-TRACKED(/obj/structure/table, flipped)
-TRACKED(/obj/structure/table, carpeted)
 
 STAGE_DEF(table, frame)
 STAGE_DEF(table, plated)
@@ -197,12 +195,12 @@ CAPABILITIES(/obj/structure/table)
 /obj/structure/table/proc/update_material()
 	var/old_max = max_integrity
 	if(!material())
-		max_integrity = 10
+		set_max_integrity(10)
 	else
-		max_integrity = material().integrity / 2
+		set_max_integrity(material().integrity / 2)
 
 		if(reinforced())
-			max_integrity += reinforced().integrity / 2
+			set_max_integrity(max_integrity + (reinforced().integrity / 2))
 
 	// Preserve absolute damage accrued so far when the max changes (mirrors the old
 	// `health += maxhealth - old_maxhealth` behaviour).
@@ -237,7 +235,7 @@ CAPABILITIES(/obj/structure/table)
 	return OP_OK
 
 /obj/structure/table/proc/is_damaged(datum/act/A)
-	return get_integrity() < max_integrity // ALLOW(reads): a table's strength is read when a repair is tried; the click asks again before anything runs
+	return get_integrity() < max_integrity
 
 /obj/structure/table/proc/repaired(datum/act/op/A)
 	repair_damage(max_integrity / 5)

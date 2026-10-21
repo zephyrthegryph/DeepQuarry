@@ -5,6 +5,7 @@
 // A 16x16 grid of the map with a list of turfs that can be seen, are visible and are dimmed.
 // Allows the Eye to stream these chunks and know what it can and cannot see.
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 /datum/obfuscation
 	var/icon = 'icons/effects/cameravis.dmi'
 	var/icon_state = "black"
@@ -42,7 +43,7 @@
 	if(remove_images)
 		var/client/client = eye.GetViewerClient()
 		if(client)
-			client.images -= obscured
+			client_images_remove(client, obscured)
 	rel_remove(eye, nameof(eye.visibleChunks), src)
 	rel_remove(src, nameof(seenby), eye)
 	if(visible > 0)
@@ -92,7 +93,7 @@
 					continue
 				var/client/client = m.GetViewerClient()
 				if(client)
-					client.images -= t.obfuscations[obfuscation.type]
+					client_images_remove(client, t.obfuscations[obfuscation.type])
 
 	for(var/turf/t as anything in visRemoved)
 		if(obscuredTurfs[t])
@@ -109,7 +110,7 @@
 					continue
 				var/client/client = m.GetViewerClient()
 				if(client)
-					client.images += t.obfuscations[obfuscation.type]
+					client_images_add(client, t.obfuscations[obfuscation.type])
 	updating = 0
 
 /datum/chunk/proc/acquireVisibleTurfs(list/visible)
@@ -148,3 +149,6 @@
 #undef UPDATE_BUFFER
 
 // Turfs are never deleted (a changed turf keeps its object), so the chunk's turf index holds them strongly.
+
+CAPABILITIES(/datum/chunk)
+	ref_many(nameof(seenby))

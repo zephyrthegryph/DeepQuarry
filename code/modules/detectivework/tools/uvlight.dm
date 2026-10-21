@@ -8,7 +8,9 @@
 	actions_types = list(/datum/action/item_action/toggle_uv_light)
 	MATERIAL_BULK(MAT_STEEL, 150)
 
+	/// Scanned atom handle (ref_token) -> the invisibility it had before the scan.
 	var/list/scanned
+	/// Scanned atom handle (ref_token) -> the alpha it had before the scan.
 	var/list/stored_alpha
 	var/list/reset_objects
 
@@ -16,40 +18,45 @@
 	var/step_alpha = 50
 
 /obj/item/uv_light/var/on = FALSE
-TRACKED(/obj/item/uv_light, on)
 
 CAPABILITIES(/obj/item/uv_light)
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 	every(2 SECONDS, then(PROC_REF(uv_light_step)), when = nameof(on))
+	ref_many(nameof(reset_objects))
 
 /// Old attack_self.
 /obj/item/uv_light/proc/interaction_self(datum/act/op/A)
 	set_on(!on)
 	if(on)
 		set_glow(src, GLOW(range, 2, "#007fff"))
-		icon_state = "uv_on"
+		set_icon_state("uv_on")
 	else
 		set_glow(src, GLOW(0, null, null))
 		clear_last_scan()
-		icon_state = "uv_off"
+		set_icon_state("uv_off")
 	return TRUE
 
 /obj/item/uv_light/proc/clear_last_scan()
 	if(length(scanned))
-		for(var/atom/O in scanned)
-			O.invisibility = LAZYACCESS(scanned, O)
+		for(var/object_handle in scanned)
+			var/atom/O = resolve_token(object_handle) // a deleted atom stops resolving
+			if(!O)
+				continue
+			O.set_invisibility(LAZYACCESS(scanned, object_handle))
 			if(dq_get_fluorescent(O) == 2) dq_set_fluorescent(O, 1)
-		LAZYCLEARLIST(scanned)
+		clear_scanned()
 	if(length(stored_alpha))
-		for(var/atom/O in stored_alpha)
-			O.alpha = LAZYACCESS(stored_alpha, O)
+		for(var/object_handle in stored_alpha)
+			var/atom/O = resolve_token(object_handle)
+			if(!O)
+				continue
+			O.set_alpha(LAZYACCESS(stored_alpha, object_handle))
 			if(dq_get_fluorescent(O) == 2) dq_set_fluorescent(O, 1)
 		LAZYCLEARLIST(stored_alpha)
 	if(length(reset_objects))
 		for(var/obj/item/I in reset_objects)
-			I.cut_overlay(I.blood_overlay)
 			if(dq_get_fluorescent(I) == 2) dq_set_fluorescent(I, 1)
 		rel_clear(src, nameof(reset_objects))
 
@@ -66,12 +73,11 @@ CAPABILITIES(/obj/item/uv_light)
 				if(dq_get_fluorescent(A) == 1)
 					dq_set_fluorescent(A, 2) //To prevent light crosstalk.
 					if(A.invisibility)
-						LAZYSET(scanned, A, A.invisibility)
-						A.invisibility = INVISIBILITY_NONE
-						LAZYSET(stored_alpha, A, A.alpha)
-						A.alpha = use_alpha
+						set_scanned_at(ref_token(A), A.invisibility)
+						A.set_invisibility(INVISIBILITY_NONE)
+						LAZYSET(stored_alpha, ref_token(A), A.alpha)
+						A.set_alpha(use_alpha)
 					if(istype(A, /obj/item))
 						var/obj/item/O = A
-						if(dq_get_was_bloodied(O) && !(O.blood_overlay in O.overlays))
-							O.add_overlay(O.blood_overlay)
-							rel_add(src, nameof(reset_objects), O)
+						if(dq_get_was_bloodied(O))
+							rel_add(src, nameof(reset_objects), O) // its look draws the glow while the light scans it (fluorescent 2): /obj/item/draw()

@@ -300,8 +300,8 @@
 	var/datum/tgui_module/agentcard/M = hct_track(new /datum/tgui_module/agentcard(S))
 	var/mob/living/carbon/human/H = hct_actor()
 	S.register_user(H)
-	S.age = 99
-	S.assignment = "Captain"
+	S.set_age(99)
+	S.set_assignment("Captain")
 	press(H, M, "factoryreset")
 	TEST_ASSERT(p2cl_has_question(H), "the reset is confirmed first")
 	p2cl_answer(H, FALSE)
@@ -363,7 +363,7 @@
 /datum/unit_test/dq_hc_tgui/camera_switch/run_gate()
 	var/obj/machinery/camera/C = allocate(/obj/machinery/camera, hct_spot())
 	C.network = list("hct_net")
-	C.c_tag = "hct cam"
+	C.set_c_tag("hct cam")
 	var/datum/tgui_module/camera/M = hct_track(new /datum/tgui_module/camera(hct_host(), list("hct_net")))
 	var/mob/living/carbon/human/H = hct_actor()
 	TEST_ASSERT_NULL(M.active_camera(), "no camera is active at first")
@@ -510,7 +510,7 @@
 	var/mob/living/carbon/human/H = hct_actor()
 	TEST_ASSERT(!M.routing_scrambled(), "(the routing starts whole)")
 	var/obj/item/card/emag/E = allocate(/obj/item/card/emag, hct_spot())
-	E.uses = 3
+	E.set_uses(3)
 	H.put_in_active_hand(E)
 	hci_click(H, C, E)
 	test_time(1 SECOND)
@@ -531,7 +531,7 @@
 	var/mob/living/carbon/human/H = hct_actor()
 	var/mob/living/carbon/human/T = allocate(/mob/living/carbon/human, hct_spot())
 	var/datum/eventkit/player_effects/E = hct_track(new /datum/eventkit/player_effects)
-	rel_set(E, nameof(/datum/accessory_stat_modifier::target), T)
+	rel_set(E, nameof(/datum/eventkit/player_effects::target), T)
 	var/datum/edit_player_panel/EP = hct_track(new /datum/edit_player_panel(null, T))
 	var/datum/newscaster_panel/NP = hct_track(new /datum/newscaster_panel(null))
 	for(var/datum/D in list(E, EP, NP))
@@ -544,7 +544,7 @@
 	var/mob/living/carbon/human/H = hct_actor()
 	var/mob/living/carbon/human/T = allocate(/mob/living/carbon/human, hct_spot())
 	var/datum/eventkit/player_effects/E = hct_track(new /datum/eventkit/player_effects)
-	rel_set(E, nameof(/datum/accessory_stat_modifier::target), T)
+	rel_set(E, nameof(/datum/eventkit/player_effects::target), T)
 	for(var/action in list("break_legs", "paralyse", "drop_all", "dust", "gib", "spin", "stasis"))
 		press(H, E, action)
 	var/obj/item/organ/external/leg = T.get_organ(BP_L_LEG)
@@ -560,7 +560,7 @@
 	var/mob/living/carbon/human/H = hct_actor()
 	var/mob/living/silicon/robot/R = allocate(/mob/living/silicon/robot, hct_spot())
 	var/datum/eventkit/modify_robot/M = hct_track(new /datum/eventkit/modify_robot)
-	rel_set(M, nameof(/datum/accessory_stat_modifier::target), R)
+	rel_set(M, nameof(/datum/eventkit/modify_robot::target), R)
 	var/crisis = R.crisis_override
 	press(H, M, "toggle_crisis")
 	TEST_ASSERT_NOTEQUAL(R.crisis_override, crisis, "the crisis override is toggled")
@@ -688,9 +688,9 @@
 /// A text file stored on the program's computer.
 /datum/unit_test/dq_hc_tgui/proc/hct_file(datum/computer_file/program/P, name, data = "")
 	var/datum/computer_file/data/F = new /datum/computer_file/data()
-	F.filename = name
-	F.filetype = "TXT"
-	F.stored_data = data
+	F.set_filename(name)
+	F.set_filetype("TXT")
+	F.set_stored_data(data)
 	F.calculate_size()
 	TEST_ASSERT(P.computer().hard_drive.store_file(F), "the drive stores the file")
 	return F
@@ -703,7 +703,7 @@
 	press(H, P, "PRG_openfile", list("PRG_openfile" = "doc"))
 	TEST_ASSERT_EQUAL(P.open_file, "doc", "the file is opened")
 	TEST_ASSERT_EQUAL(P.loaded_data, "hello", "and its text loaded")
-	P.loaded_data = "changed"
+	P.set_loaded_data("changed")
 	press(H, P, "PRG_savefile")
 	TEST_ASSERT_EQUAL(P.get_file("doc").stored_data, "changed", "saving writes the text back")
 	press(H, P, "PRG_newfile", list("PRG_saveasfile" = "x"))
@@ -716,8 +716,8 @@
 	TEST_ASSERT(P.error, "opening a file that is not there is an error")
 	press(H, P, "PRG_backtomenu")
 	TEST_ASSERT_NULL(P.error, "the error is cleared")
-	P.loaded_data = "unsaved"
-	P.is_edited = TRUE
+	P.set_loaded_data("unsaved")
+	P.set_is_edited(TRUE)
 	press(H, P, "PRG_openfile", list("PRG_openfile" = "doc"))
 	TEST_ASSERT(p2cl_has_question(H), "unsaved changes are asked about first")
 	p2cl_answer(H, FALSE)
@@ -754,18 +754,18 @@
 /// An appearance changer working on a human, with everything it may change allowed.
 /datum/unit_test/dq_hc_tgui/proc/hct_changer(mob/living/carbon/human/owner)
 	var/datum/tgui_module/appearance_changer/M = hct_track(new /datum/tgui_module/appearance_changer(hct_host(), owner))
-	M.flags = APPEARANCE_ALL
+	M.set_flags(APPEARANCE_ALL)
 	M.generate_data(owner, owner)
 	return M
 
 /// A press on the changer after its half-second cooldown (it reads world.time, which the test clock does not advance).
 /datum/unit_test/dq_hc_tgui/proc/cpress(datum/tgui_module/appearance_changer/M, mob/actor, action, list/args)
-	M.cooldown = 0
+	M.set_cooldown(0)
 	press(actor, M, action, args)
 
 /// Answers the question the person was asked, after the cooldown.
 /datum/unit_test/dq_hc_tgui/proc/canswer(datum/tgui_module/appearance_changer/M, mob/actor, value, cancel = FALSE)
-	M.cooldown = 0
+	M.set_cooldown(0)
 	p2cl_answer(actor, value, cancel)
 	test_time(10 SECONDS)
 
@@ -793,7 +793,7 @@
 	hct_ui(src, H, M, "hair", list("name" = first))
 	hct_ui(src, H, M, "hair", list("name" = second))
 	TEST_ASSERT_EQUAL(H.looks.hair_style, first, "a second button inside half a second is refused")
-	M.cooldown = 0
+	M.set_cooldown(0)
 	hct_ui(src, H, M, "hair", list("name" = second))
 	TEST_ASSERT_EQUAL(H.looks.hair_style, second, "and works once the half second has passed")
 

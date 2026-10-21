@@ -10,6 +10,12 @@
 	use_power = USE_POWER_IDLE
 	var/inserting = FALSE
 
+/// The look: metal going in, a part being built.
+/obj/machinery/robotic_fabricator/draw(datum/look/look)
+	..()
+	look.overlay("fab-load-metal", when = inserting)
+	look.overlay("fab-active", when = operating)
+
 /// No side effects: whether this stack is steel and we're not already mid-insertion.
 /obj/machinery/robotic_fabricator/proc/wants_steel(datum/act/op/A)
 	if(inserting)
@@ -25,7 +31,6 @@
 	if(metal_amount < 150000)
 		if(!supplied_stack.get_amount())
 			return TRUE
-		add_overlay("fab-load-metal")
 		set_inserting(TRUE)
 		after(src, 0.9 SECONDS, PROC_REF(complete_insertion), with = list(user, supplied_stack), keeps_dead = TRUE)
 		return TRUE
@@ -45,12 +50,8 @@
 		count++
 
 	to_chat(user, "You insert [count] metal sheet\s into the fabricator.")
-	cut_overlay("fab-load-metal")
 	set_inserting(FALSE)
 
-TRACKED(/obj/machinery/robotic_fabricator, metal_amount)
-TRACKED(/obj/machinery/robotic_fabricator, operating)
-TRACKED(/obj/machinery/robotic_fabricator, inserting)
 
 MSG_DEF_SELF(robot_fabricator/busy, "The fabricator is already building a part.")
 MSG_DEF_SELF(robot_fabricator/metal, "The fabricator does not have enough metal.")
@@ -68,6 +69,7 @@ CAPABILITIES(/obj/machinery/robotic_fabricator)
 	op("build_frame", ui_act(), needs(req_is(nameof(operating), FALSE, because = MSG(robot_fabricator/busy)), req_at_least(nameof(metal_amount), 75000, because = MSG(robot_fabricator/metal))), then(PROC_REF(build_frame)))
 	op("insert_steel", item(/obj/item/stack/material), priority(OP_PRIORITY_DEFAULT + 1), label("Insert metal"), when(req(PROC_REF(wants_steel))), then(PROC_REF(interaction_insert_steel)))
 	op("reject", item(/obj/item), priority(OP_PRIORITY_DEFAULT), label("Use"), then(PROC_REF(interaction_reject)))
+	owns_one(nameof(being_built), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/robotic_fabricator/ui_data(datum/act/eval/A)
 	return list("operating" = operating, "metal_amount" = metal_amount)
@@ -111,7 +113,6 @@ CAPABILITIES(/obj/machinery/robotic_fabricator)
 	set_operating(TRUE)
 	set_use_power(USE_POWER_ACTIVE)
 	set_metal_amount(max(0, metal_amount - build_cost))
-	add_overlay("fab-active")
 
 	after(src, build_time, PROC_REF(complete_building), with = list(building))
 	return TRUE
@@ -122,8 +123,4 @@ CAPABILITIES(/obj/machinery/robotic_fabricator)
 	rel_take(src, nameof(being_built))
 	set_use_power(USE_POWER_IDLE)
 	set_operating(FALSE)
-	cut_overlay("fab-active")
 
-/obj/machinery/robotic_fabricator/ownership()
-	. = ..()
-	. += owns(nameof(being_built), policy = OWN_CONTAINED)

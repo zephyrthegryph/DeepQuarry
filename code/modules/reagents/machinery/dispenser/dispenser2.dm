@@ -30,6 +30,7 @@
 	var/import_job = JOB_CHEMIST
 
 CAPABILITIES(/obj/machinery/chemical_dispenser)
+	setup(PROC_REF(load_starting_cartridges))
 	configure(uses_power(idle = 100))
 	rotatable()
 	owns_one(nameof(container), /obj/item/reagent_containers)
@@ -67,8 +68,7 @@ CAPABILITIES(/obj/machinery/chemical_dispenser)
 	C.refill_dispenser(src, A.actor)
 	return OP_OK
 
-/obj/machinery/chemical_dispenser/Initialize(mapload)
-	. = ..()
+/obj/machinery/chemical_dispenser/proc/load_starting_cartridges()
 	if(spawn_cartridges)
 		for(var/type in spawn_cartridges)
 			add_cartridge(new type(src))
@@ -193,7 +193,7 @@ MSG_DEF_SELF(chemical_dispenser/no_fit, "You don't see how %I% could fit into it
 
 /// The save question's second step: a recipe of that name exists already.
 /obj/machinery/chemical_dispenser/proc/recipe_name_taken(datum/act/op/A)
-	return !!LAZYACCESS(saved_recipes, A.step_value("a2")) // ALLOW(reads): the saved recipes are read when the name is answered, never cached
+	return !!LAZYACCESS(saved_recipes, A.step_value("a2"))
 
 /obj/machinery/chemical_dispenser/proc/recipe_overwrite_question(datum/act/op/A)
 	return "\"[A.step_value("a2")]\" already exists, do you want to overwrite it?"
@@ -201,7 +201,7 @@ MSG_DEF_SELF(chemical_dispenser/no_fit, "You don't see how %I% could fit into it
 /obj/machinery/chemical_dispenser/proc/ui_act_amount(datum/act/op/A, amount_set)
 	var/mob/user = A.actor
 	add_fingerprint(user)
-	amount = clamp(round(amount_set, 1), 0, 120) // round to nearest 1 and clamp 0 - 120
+	set_amount(clamp(round(amount_set, 1), 0, 120)) // round to nearest 1 and clamp 0 - 120
 	. = TRUE
 
 /obj/machinery/chemical_dispenser/proc/ui_act_dispense(datum/act/op/A, reagent)
@@ -209,7 +209,7 @@ MSG_DEF_SELF(chemical_dispenser/no_fit, "You don't see how %I% could fit into it
 	add_fingerprint(user)
 	var/label = reagent
 	if(recording_recipe)
-		recording_recipe += list(list("id" = label, "amount" = amount))
+		add_recording_recipe(list(list("id" = label, "amount" = amount)))
 	else if(LAZYACCESS(cartridges, label) && container && container.is_open_container())
 		var/obj/item/reagent_containers/chem_disp_cartridge/C = LAZYACCESS(cartridges, label)
 		play_sfx(src, SFX_MACHINES_REAGENT_DISPENSE)
@@ -253,26 +253,26 @@ MSG_DEF_SELF(chemical_dispenser/no_fit, "You don't see how %I% could fit into it
 				if(istext(steps["id"]) && isnum(steps["amount"]))
 					new_recipes[key] += list(list("id" = steps["id"], "amount" = steps["amount"]))
 	if(length(new_recipes))
-		saved_recipes = new_recipes
+		set_saved_recipes(new_recipes)
 	. = TRUE
 
 /obj/machinery/chemical_dispenser/proc/ui_act_record_recipe(datum/act/op/A)
 	var/mob/user = A.actor
 	add_fingerprint(user)
-	recording_recipe = list()
+	set_recording_recipe(list())
 	. = TRUE
 
 /obj/machinery/chemical_dispenser/proc/ui_act_cancel_recording(datum/act/op/A)
 	var/mob/user = A.actor
 	add_fingerprint(user)
-	recording_recipe = null
+	set_recording_recipe(null)
 	. = TRUE
 
 /obj/machinery/chemical_dispenser/proc/ui_act_clear_recipes(datum/act/op/A)
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(A.step_value("a1") == "Yes")
-		saved_recipes = list()
+		set_saved_recipes(list())
 	. = TRUE
 
 /obj/machinery/chemical_dispenser/proc/ui_act_save_recording(datum/act/op/A)
@@ -290,8 +290,8 @@ MSG_DEF_SELF(chemical_dispenser/no_fit, "You don't see how %I% could fit into it
 				to_chat(user, span_warning("[src] cannot find <b>[label]</b>!"))
 				play_sfx(src, SFX_MACHINES_BUZZ_TWO, vary = TRUE)
 				return
-		LAZYSET(saved_recipes, name, recording_recipe)
-		recording_recipe = null
+		set_saved_recipes_at(name, recording_recipe)
+		set_recording_recipe(null)
 		. = TRUE
 
 /obj/machinery/chemical_dispenser/proc/ui_act_dispense_recipe(datum/act/op/A, recipe)
@@ -327,13 +327,13 @@ MSG_DEF_SELF(chemical_dispenser/no_fit, "You don't see how %I% could fit into it
 				play_sfx(src, SFX_MACHINES_BUZZ_TWO, vary = TRUE)
 				break
 	else
-		recording_recipe += chemicals_to_dispense
+		add_recording_recipe(chemicals_to_dispense)
 	. = TRUE
 
 /obj/machinery/chemical_dispenser/proc/ui_act_remove_recipe(datum/act/op/A, recipe)
 	var/mob/user = A.actor
 	add_fingerprint(user)
-	LAZYREMOVE(saved_recipes, recipe)
+	remove_saved_recipes(recipe)
 	. = TRUE
 
 // Label -> installed cartridge (in contents); they go with the machine.

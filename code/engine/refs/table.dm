@@ -1,37 +1,7 @@
-// Ownership tables (doc/rewrite/ownership.md): one per type, built from the type's ownership() and
-// relations() lists the first time an instance asks, cached in the `own_table` shared cache.
+// Ownership tables (doc/rewrite/ownership.md): one per type, built from the owned() entries of its capabilities and the relation entries of its
+// CAPABILITIES block (owns_one, owns_many, ref_one, ref_many, links, slot) the first time an instance asks, cached in the `own_table` shared cache.
 
 // ---------------------------------------------------------------- declaring
-
-/**
- * The type's ownership declarations: what it owns (owns()), holds shared (shares()) or as a
- * prototype (proto()). Declare only the exceptions to kind inference (ownership.md §7).
- *
- *	/obj/machinery/sleeper/ownership()
- *		. = ..()
- *		. += owns(nameof(beaker), policy = OWN_SPILL)
- *
- * Built once per type (type_list()): the body must not read instance vars.
- */
-/datum/proc/ownership()
-	SHOULD_NOT_SLEEP(TRUE)
-	RETURN_TYPE(/list)
-	return list()
-
-/**
- * The type's relation declarations: non-owning links the framework keeps consistent and clears
- * when either end dies (rel_one(), rel_many(), rel_key()).
- *
- *	/obj/machinery/sleeper/relations()
- *		. = ..()
- *		. += rel_one(nameof(console), back = nameof(/obj/machinery/sleep_console::sleeper))
- *
- * Built once per type (type_list()): the body must not read instance vars.
- */
-/datum/proc/relations()
-	SHOULD_NOT_SLEEP(TRUE)
-	RETURN_TYPE(/list)
-	return list()
 
 /// The (successor var, successor's var) of an OWN_HAND_OVER entry, or null: only an entry that declares one carries the tenth slot.
 /proc/own_entry_successor(list/entry)
@@ -53,10 +23,8 @@
 	/// The starting occupant (owns()/rel_one()/rel_many(starts =)): a type path, a list of paths (or
 	/// list(path = count)) for a list var, or the name of a var holding either. Null: none.
 	var/starts
-	/// owns(on_lost = PROC_REF(x)): the holder's x(thing) when an occupant leaves the var. An entry with one is never interned.
-	var/on_lost
 
-/// Interned: an identical declaration made anywhere in the tree (an ancestor's relations() that every
+/// Interned: an identical declaration made anywhere in the tree (an ancestor's declaration that every
 /// subtype's per-type list repeats, such as /atom's light_sources and heat_watches) is ONE datum and one
 /// entry list, not one per type. Entries are read-only after they are returned, so sharing them is safe.
 /proc/_own_entry(var_name, list/entry, keep_after_destroy, pool_reset, forward, starts)
@@ -79,11 +47,6 @@
 	if(key)
 		interned[key] = E
 	return E
-
-/// no_starts(nameof(v)): an annotation-only entry that cancels the starting occupant an ancestor declared for `v`; the ancestor's policy for the var is
-/// unchanged. `owns(v, starts = STARTS_NONE)` does the same while restating a policy.
-/proc/no_starts(var_name)
-	return _own_entry(var_name, null, FALSE, FALSE, FALSE, STARTS_NONE)
 
 /**
  * Owns: the holder owns var_name's value(s) (one, a list, or assoc values) and tears them down.
@@ -109,7 +72,7 @@
  *   is made instead, an instance in it makes nothing. A PROC_REF decides everything: it is called with the var's current value and
  *   returns what the var starts with (a type, a list of types, instances it made, or key = instance for an associative owns_many).
  */
-/proc/owns(var_name, policy = OWN_DELETE, policy_proc = null, if_var = null, else_policy = OWN_DELETE, keep_after_destroy = FALSE, pool_reset = FALSE, forward = FALSE, type = null, starts = null, is_list = FALSE, successor = null, successor_var = null, on_lost = null)
+/proc/owns(var_name, policy = OWN_DELETE, policy_proc = null, if_var = null, else_policy = OWN_DELETE, keep_after_destroy = FALSE, pool_reset = FALSE, forward = FALSE, type = null, starts = null, is_list = FALSE, successor = null, successor_var = null)
 	if(policy == OWN_PRIVATE_COPY)
 		if(!isnull(starts))
 			CRASH("owns([var_name]): OWN_PRIVATE_COPY holds a prototype or a private copy of one; it has no starting occupant")
@@ -132,18 +95,7 @@
 		entry[OWNE_TO] = list(successor, successor_var)
 	if(entry && is_list) // owns_many: own_move()/own_transfer() add to a list that is still null instead of storing the value as a scalar
 		entry[OWNE_LIST] = TRUE
-	var/datum/own_entry/made = _own_entry(var_name, entry, keep_after_destroy, pool_reset, forward, starts)
-	if(!on_lost)
-		return made
-	var/datum/own_entry/with_lost = new // not interned: the handler is the declaring type's own
-	with_lost.var_name = made.var_name
-	with_lost.entry = made.entry
-	with_lost.keep_after_destroy = made.keep_after_destroy
-	with_lost.pool_reset = made.pool_reset
-	with_lost.forward = made.forward
-	with_lost.starts = made.starts
-	with_lost.on_lost = on_lost
-	return with_lost
+	return _own_entry(var_name, entry, keep_after_destroy, pool_reset, forward, starts)
 
 // There is no shares(): a var holding a registered singleton, a DEF or another flyweight is declared by its type
 // (`var/datum/sys_periodic_def/while_def`). A registry type (REGISTRY_TYPE) or a flyweight type (flyweight_types(),
@@ -229,7 +181,7 @@
 	var/list/entry = list(OWNK_REL, shape, back, extra, !!is_list, length(watch) ? watch.Copy() : null, other_deleted || CLEAR, on_unlink, type)
 	return _own_entry(var_name, entry, keep_after_destroy, pool_reset, forward)
 
-/// The declarations collected from one type's ownership() and relations() lists.
+/// The declarations collected from one type's capabilities and its CAPABILITIES relation entries.
 /datum/own_decls
 	/// var name -> entry list(kind, arg, partner, extra, is_list, watch, other_deleted, on_unlink)
 	var/list/entries = list() // ALLOW(instance_list): one per declaring type, always filled by the collector and handed to the table
@@ -280,6 +232,8 @@
 			return "PROTO"
 		if(OWNK_REL)
 			return "REL"
+		if(OWNK_WEAK)
+			return "WEAK"
 	return "?[kind]"
 
 /// One type's ownership table. Read-only after build.
@@ -337,13 +291,6 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 		for(var/datum/capability/C as anything in caps_of(D))
 			for(var/datum/own_entry/E as anything in C.owned())
 				decl.add(E)
-	var/list/legacy_lost = null
-	for(var/datum/own_entry/E as anything in type_list(D, TYPE_PROC_REF(/datum, ownership)))
-		decl.add(E)
-		if(E.on_lost)
-			LAZYSET(legacy_lost, E.var_name, E.on_lost)
-	for(var/datum/own_entry/E as anything in type_list(D, TYPE_PROC_REF(/datum, relations)))
-		decl.add(E)
 	// The engine's declarations: the relation entries of the type's CAPABILITIES lists (code/engine/declare/relations.dm).
 	for(var/datum/own_entry/E as anything in table_own_entries(table_of(D)))
 		decl.add(E)
@@ -372,30 +319,29 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 			if(OWNK_SHARED)
 				LAZYADD(T.shared_vars, var_name)
 	link_entries_for(decl, D, T)
-	T.engine_hooks = table_hook_flags(table_of(D))
+	T.engine_hooks = table_hook_flags_cached(table_of(D))
 	T.keep_vars = decl.keep
 	T.pool_reset_vars = decl.pool_reset
 	T.forward_vars = decl.forward
 	T.keyed_key = decl.keyed_key
+	var/list/reference_starts
+	for(var/datum/entry/E as anything in table_start_entries(table_of(D)))
+		if(E.kind == ENTRY_REF_ONE && !isnull(E.args["starts"]))
+			LAZYOR(reference_starts, E.args["var"])
 	for(var/var_name in decl.starts)
 		if(!(var_name in D.vars))
 			OWN_REPORT("[D.type] declares a starting occupant for var '[var_name]', which it doesn't have")
 			continue
 		var/list/start_entry = T.entries[var_name]
-		if(start_entry && start_entry[OWNE_KIND] != OWNK_OWN)
-			OWN_REPORT("[D.type].[var_name]: a starting occupant is owned, but the var is declared [own_kind_name(start_entry[OWNE_KIND])]")
+		if(start_entry && start_entry[OWNE_KIND] != OWNK_OWN && !(start_entry[OWNE_KIND] == OWNK_REL && (var_name in reference_starts)))
+			OWN_REPORT("[D.type].[var_name]: a starting occupant needs ownership or a reference, but the var is declared [own_kind_name(start_entry[OWNE_KIND])]")
 			continue
 		if(decl.starts[var_name] == STARTS_NONE)
 			continue // a subtype cancelled the occupant an ancestor declared
 		LAZYSET(T.start_vars, var_name, decl.starts[var_name])
-	for(var/var_name in legacy_lost)
-		LAZYSET(T.lost_handlers, var_name, legacy_lost[var_name])
 	// owns_*(starts_set =, on_lost =, starts_after =) of the type's CAPABILITIES lists.
 	var/list/start_after = null
-	for(var/datum/centry/C as anything in table_of(D).items)
-		var/datum/entry/E = C.item
-		if(!istype(E) || (E.kind != ENTRY_OWNS_ONE && E.kind != ENTRY_OWNS_MANY))
-			continue
+	for(var/datum/entry/E as anything in table_start_entries(table_of(D)))
 		if(E.args["early"])
 			LAZYSET(T.early_vars, E.args["var"], TRUE)
 		if(E.args["starts_set"])
@@ -442,7 +388,7 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 				if(isdatum(held) && is_registered(held))
 					OWN_REPORT("[D.type].[var_name]: OWN of registry type [held.type] (a registered instance is SHARED; a per-holder copy is PROTO)")
 			if(OWNK_REL)
-				if(entry[OWNE_ARG] == RELS_SYMMETRIC && !islist(value) && !isnull(value))
+				if(entry[OWNE_ARG] == RELS_SYMMETRIC && !REL_LISTLIKE(value) && !isnull(value))
 					OWN_REPORT("[D.type].[var_name]: rel(symmetric = TRUE) needs a list var")
 
 /// A framework write changed holder.var_name. When the var is also a declared (tracked)
@@ -466,6 +412,9 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 		// that something reads re-derives everything. Its draw()'s reads are generated (generated_reads()), so READERS knows them.
 		if(!QDELING(holder) && !derived_is_exact(holder))
 			state_changed(holder)
+	// A draw one container, turf or area hop away reads it: it redraws (refs/hops.dm).
+	if(holder && draw_hop_reads_var(var_name))
+		draw_hop_published(holder, var_name)
 	var/datum/definition_registry/R = GLOB?.om_reg
 	if(!R || !holder)
 		return
@@ -484,9 +433,9 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 /proc/own_entry(datum/holder, var_name)
 	return own_table_of(holder).entries[var_name]
 
-/// The entry for holder.var_name, which must be of `kind`. An undeclared owned var is reported and null returned: an owned var is
-/// declared (owns_one / owns_many, with `starts =` for a starting occupant). An undeclared relation is learned: the first
-/// rel_set()/rel_add() records an implicit rel() in the type's table (ownership.md §7: declarations are only for exceptions).
+/// The entry for holder.var_name, which must be of `kind`. An undeclared var is reported and null returned: every written var is declared
+/// (owns_one / owns_many with `starts =` for a starting occupant, ref_one / ref_many, a links() end) in the type's CAPABILITIES block, and
+/// the `rel_write_undeclared` lint holds the line statically (doc/rewrite/proposals/relations.md D1). Nothing is learned from a write.
 /// A var of another kind is reported and null is returned.
 /proc/own_entry_of_kind(datum/holder, var_name, kind, is_list = FALSE)
 	var/datum/own_table/T = own_table_of(holder)
@@ -497,17 +446,14 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 			return null
 		switch(kind)
 			if(OWNK_REL)
-				entry = list(OWNK_REL, RELS_PLAIN, null, null, is_list, null, CLEAR, null, null)
-				LAZYADD(T.ref_vars, var_name)
+				OWN_REPORT("[holder.type].[var_name] is written as a relation but not declared: add ref_one / ref_many (or links) to the type's CAPABILITIES list")
+				return null
 			if(OWNK_OWN)
 				OWN_REPORT("[holder.type].[var_name] is written as an owned var but not declared: add owns_one / owns_many to the type's CAPABILITIES list")
 				return null
 			else
 				OWN_REPORT("[holder.type].[var_name] is not declared [own_kind_name(kind)]")
 				return null
-		T.entries[var_name] = entry
-		T.empty = FALSE
-		return entry
 	if(entry[OWNE_KIND] != kind)
 		OWN_REPORT("[holder.type].[var_name] is [own_kind_name(entry[OWNE_KIND])], not [own_kind_name(kind)]")
 		return null

@@ -31,7 +31,6 @@ CAPABILITIES(/obj/item/lipstick/random)
 /obj/item/lipstick/random/proc/name_for_colour(datum/roller/R)
 	return "[colour] lipstick"
 
-TRACKED(/obj/item/lipstick, open)
 
 MSG_DEF_SELF(lipstick/closed, "Twist it open first.")
 
@@ -46,7 +45,7 @@ CAPABILITIES(/obj/item/lipstick)
 /obj/item/lipstick/proc/twisted(datum/act/op/A)
 	to_chat(A.actor, span_notice("You twist \the [src] [open ? "closed" : "open"]."))
 	set_open(!open)
-	icon_state = open ? "[initial(icon_state)]_[colour]" : initial(icon_state)
+	set_icon_state(open ? "[initial(icon_state)]_[colour]" : initial(icon_state))
 	return OP_OK
 
 /obj/item/lipstick/proc/clean_lips(datum/act/op/A)
@@ -73,7 +72,6 @@ CAPABILITIES(/obj/item/lipstick)
 		act_message(A.actor, src, MSG_SELF(span_notice("You apply %T%.")), \
 			MSG_OTHERS(span_notice("%U% does [H]'s lips with %T%.")))
 	H.looks.set_lip_style(colour)
-	H.update_icons_body()
 	return OP_OK
 
 //you can wipe off lipstick with paper! see code/modules/paperwork/paper.dm, paper/attack()

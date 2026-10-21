@@ -60,7 +60,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army)
 	verb_entry(/mob/living/proc/hide)
 	rolls(nameof(name), PROC_REF(roll_numbered_name))
 	rolls(nameof(real_name), PROC_REF(roll_real_name), from = list(nameof(name)))
-	rolls(nameof(rank), pick_one(list("operative", "pyro", "ammo", "stealth")), when = cond_not(nameof(rank)))
+	rolls(nameof(rank), pick_one(list("operative", "pyro", "ammo", "stealth")), when = not(nameof(rank)))
 	look_from(nameof(rank), state = "mouse_*", item = "mouse_*", living = "mouse_*", dead = "mouse_*_dead", rest = "mouse_*_sleep")
 
 /mob/living/simple_mob/animal/space/mouse_army/Crossed(AM as mob|obj)
@@ -75,7 +75,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army)
 	..()
 
 /mob/living/simple_mob/animal/space/mouse_army/on_death(gibbed)
-	layer = MOB_LAYER
+	set_layer(MOB_LAYER)
 	play_sfx(src, SFX_EFFECTS_MOUSE_SQUEAK_LOUD)
 	if(client)
 		EXPIRY_STAMP(client, time_died_as_mouse, CLOCK_WORLD)
@@ -87,8 +87,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army)
 /mob/living/simple_mob/animal/space/mouse_army/proc/splat()
 	src.set_stat(DEAD)
 	src.set_icon_dead("mouse_[rank]_splat")
-	src.icon_state = "mouse_[rank]_splat"
-	layer = MOB_LAYER
+	set_icon_state("mouse_[rank]_splat")
+	set_layer(MOB_LAYER)
 	if(client)
 		EXPIRY_STAMP(client, time_died_as_mouse, CLOCK_WORLD)
 
@@ -421,11 +421,11 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/mouse_tank/eraticator)
 		cloak_finish()
 
 /mob/living/simple_mob/animal/space/mouse_army/stealth/proc/cloak_done(datum/act/op/A)
-	alpha = initial(alpha)
+	set_alpha(initial(alpha))
 	cloak_finish()
 
 /mob/living/simple_mob/animal/space/mouse_army/stealth/proc/cloak_interrupted(datum/act/op/A)
-	alpha = initial(alpha)
+	set_alpha(initial(alpha))
 	uncloak()
 
 /mob/living/simple_mob/animal/space/mouse_army/pyro/proc/rupture()

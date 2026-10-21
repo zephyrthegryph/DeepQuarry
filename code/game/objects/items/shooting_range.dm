@@ -8,6 +8,8 @@
 	max_integrity = 1800
 	var/icon/virtualIcon
 	var/list/bulletholes
+	/// The scorch and dent marks the target shows over its face.
+	var/list/marks
 
 /obj/item/target/atom_destruction(damage_flag)
 	for(var/mob/O in oviewers(src))
@@ -32,13 +34,14 @@
 	var/obj/item/W = A.held
 	var/obj/item/weldingtool/WT = W.get_welder()
 	if(WT.remove_fuel(0, user))
-		cut_overlays()
+		set_marks(null)
 		to_chat(user, "You slice off [src]'s uneven chunks of aluminum and scorch marks.")
 	return OP_OK
 
 CAPABILITIES(/obj/item/target)
 	op("unpin", hand(), when(req(PROC_REF(is_pinned))), then(PROC_REF(unpinned)))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
+	ref_many(nameof(bulletholes))
 
 /// The stake this target is pinned to, if one is near.
 /obj/item/target/proc/pinning_stake()
@@ -59,7 +62,7 @@ CAPABILITIES(/obj/item/target)
 		return OP_REFUSED
 	stake.set_density(TRUE)
 	set_density(FALSE)
-	layer = OBJ_LAYER
+	set_layer(OBJ_LAYER)
 
 	forceMove(user.loc)
 	if(ishuman(user))
@@ -82,6 +85,11 @@ CAPABILITIES(/obj/item/target)
 	desc = "A shooting target with a threatening silhouette."
 	max_integrity = 2350 // alium onest too kinda
 
+/obj/item/target/draw(datum/look/look)
+	..()
+	for(var/mark in marks)
+		look.overlay(mark)
+
 /obj/item/target/bullet_act(obj/item/projectile/Proj)
 	var/p_x = Proj.p_x + pick(0,0,0,0,0,-1,1) // really ugly way of coding "sometimes offset Proj.p_x!"
 	var/p_y = Proj.p_y + pick(0,0,0,0,0,-1,1)
@@ -100,22 +108,20 @@ CAPABILITIES(/obj/item/target)
 			return
 
 		// Create a temporary object to represent the damage
-		var/obj/bmark = new
+		var/image/bmark = image('icons/effects/effects.dmi', icon_state = "scorch")
 		bmark.pixel_x = p_x
 		bmark.pixel_y = p_y
-		bmark.icon = 'icons/effects/effects.dmi'
-		bmark.icon_state = "scorch"
 
 		if(decaltype == 1)
 			// Energy weapons are hot. they scorch!
 
 			// offset correction
-			bmark.pixel_x--
-			bmark.pixel_y--
+			bmark.pixel_x -= 1
+			bmark.pixel_y -= 1
 
 			if(Proj.damage >= 20 || istype(Proj, /obj/item/projectile/beam/practice))
 				bmark.icon_state = "scorch"
-				bmark.set_dir(pick(NORTH,SOUTH,EAST,WEST)) // random scorch design
+				bmark.dir = pick(NORTH,SOUTH,EAST,WEST) // random scorch design
 
 			else
 				bmark.icon_state = "light_scorch"
@@ -138,9 +144,9 @@ CAPABILITIES(/obj/item/target)
 			virtualIcon.DrawBox(null, B.b1x1, B.b1y,  B.b1x2, B.b1y) // horizontal line, left to right
 			virtualIcon.DrawBox(null, B.b2x, B.b2y1,  B.b2x, B.b2y2) // vertical line, top to bottom
 
-		add_overlay(bmark) // add the decal
+		add_marks(bmark) // the decal, drawn over the face
 
-		icon = virtualIcon // apply bulletholes over decals
+		set_icon(virtualIcon) // apply bulletholes over decals
 
 		return
 

@@ -48,11 +48,6 @@ BLIND     // can't see anything
 	///Var for attack_self chain
 	var/specialty_goggles = FALSE
 
-/obj/item/clothing/glasses/update_clothing_icon()
-	if (ismob(src.loc))
-		var/mob/M = src.loc
-		M.update_inv_glasses()
-
 /obj/item/clothing/glasses/proc/can_toggle(mob/living/user)
 	if(!toggleable)
 		return FALSE
@@ -68,8 +63,7 @@ BLIND     // can't see anything
 /obj/item/clothing/glasses/proc/toggle_active(mob/living/user)
 	if(active)
 		active = FALSE
-		icon_state = off_state
-		user.update_inv_glasses()
+		set_icon_state(off_state)
 		flash_protection = FLASH_PROTECTION_NONE
 		tint = TINT_NONE
 		away_planes = enables_planes
@@ -77,8 +71,7 @@ BLIND     // can't see anything
 
 	else
 		active = TRUE
-		icon_state = initial(icon_state)
-		user.update_inv_glasses()
+		set_icon_state(initial(icon_state))
 		flash_protection = initial(flash_protection)
 		tint = initial(tint)
 		enables_planes = away_planes
@@ -89,6 +82,7 @@ BLIND     // can't see anything
 	PUBLISH_CHANGE(user, MOB_KEY_VIEW)
 
 CAPABILITIES(/obj/item/clothing/glasses)
+	ref_one(nameof(overlay), /atom/movable/screen)
 	configure(item_worn(slots = SLOT_EYES))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_ACCESSORY, pickup = SFX_ITEMS_PICKUP_ACCESSORY))
 	op("glasses_toggle_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 2), label("Glasses toggle self"), then(PROC_REF(glasses_toggle_self)))
@@ -212,10 +206,9 @@ CAPABILITIES(/obj/item/clothing/glasses/eyepatch)
 
 	eye = !eye
 	if(eye)
-		icon_state = "[icon_state]_1"
+		set_icon_state("[icon_state]_1")
 	else
-		icon_state = initial(icon_state)
-	update_clothing_icon()
+		set_icon_state(initial(icon_state))
 
 /obj/item/clothing/glasses/eyepatchwhite
 	name = "eyepatch"
@@ -237,10 +230,9 @@ CAPABILITIES(/obj/item/clothing/glasses/eyepatchwhite)
 
 	eye = !eye
 	if(eye)
-		icon_state = "[icon_state]_1"
+		set_icon_state("[icon_state]_1")
 	else
-		icon_state = initial(icon_state)
-	update_clothing_icon()
+		set_icon_state(initial(icon_state))
 
 /obj/item/clothing/glasses/monocle
 	name = "monocle"
@@ -381,13 +373,12 @@ CAPABILITIES(/obj/item/clothing/glasses/sunglasses/bigshot)
 	if(user.canmove && !user.stat && !user.restrained())
 		if(src.ar)
 			src.ar = !src.ar
-			icon_state = initial(icon_state)
+			set_icon_state(initial(icon_state))
 			to_chat(user, "You press a small button on \the [src] and deactivate the AR mode.")
 		else
 			src.ar = !src.ar
-			icon_state = "[initial(icon_state)]_fzz"
+			set_icon_state("[initial(icon_state)]_fzz")
 			to_chat(user, "You press a small button on \the [src] and activate the AR mode.")
-		update_clothing_icon()
 	return TRUE
 
 MATERIAL_MIX(/obj/item/clothing/glasses/welding, list(MAT_STEEL = 1500, MAT_GLASS = 1000))
@@ -424,7 +415,7 @@ CAPABILITIES(/obj/item/clothing/glasses/welding)
 			src.up = !src.up
 			set_flags_inv(worn_of(src).hides | (HIDEEYES))
 			set_body_parts_covered(worn_of(src).covers | (EYES))
-			icon_state = initial(icon_state)
+			set_icon_state(initial(icon_state))
 			flash_protection = initial(flash_protection)
 			tint = initial(tint)
 			to_chat(user, "You flip \the [src] down to protect your eyes.")
@@ -432,11 +423,10 @@ CAPABILITIES(/obj/item/clothing/glasses/welding)
 			src.up = !src.up
 			set_flags_inv(worn_of(src).hides & (~HIDEEYES))
 			set_body_parts_covered(worn_of(src).covers & (~EYES))
-			icon_state = "[initial(icon_state)]up"
+			set_icon_state("[initial(icon_state)]up")
 			flash_protection = FLASH_PROTECTION_NONE
 			tint = TINT_NONE
 			to_chat(user, "You push \the [src] up out of your face.")
-		update_clothing_icon()
 		user.update_mob_action_buttons()
 
 /obj/item/clothing/glasses/welding/superior
@@ -530,7 +520,6 @@ CAPABILITIES(/obj/item/clothing/glasses/sunglasses/sechud/tactical)
 CAPABILITIES(/obj/item/clothing/glasses/sunglasses/sechud/aviator)
 	op("aviator_mode_self", in_hand(), label("Switch mode"), then(PROC_REF(aviator_mode_self)))
 
-TRACKED(/obj/item/clothing/glasses/sunglasses/sechud/aviator, on)
 
 /// Old attack_self.
 /obj/item/clothing/glasses/sunglasses/sechud/aviator/proc/aviator_mode_self(datum/act/op/A)
@@ -549,7 +538,6 @@ TRACKED(/obj/item/clothing/glasses/sunglasses/sechud/aviator, on)
 			to_chat(user, "You switch \the [src] to flash protection mode.")
 		user << sound(get_sfx(activation_sound))
 		user.recalculate_vis()
-		user.update_inv_glasses()
 		user.update_mob_action_buttons()
 
 /obj/item/clothing/glasses/sunglasses/sechud/aviator/draw(datum/look/look)
@@ -648,7 +636,7 @@ CAPABILITIES(/obj/item/clothing/glasses/thermal/plain/eyepatch)
 
 
 CAPABILITIES(/obj/item/clothing/glasses/aerogelgoggles)
-	acceptance("fit", fits(list(SPECIES_TESHARI)), mode = ACCEPTANCE_REPLACE)
+	fits_as(FIT_TESHARI)
 	configure(item_worn(flags = AIRTIGHT, covers = EYES))
 	op("aerogel_goggles_flip_self", in_hand(), label("Flip"), then(PROC_REF(aerogel_goggles_flip_self)))
 	op("aerogelgoggles_toggle_verb", menu(), label("Adjust Orange Goggles"), needs(carried()), then(PROC_REF(aerogelgoggles_toggle_verb_op)))
@@ -670,15 +658,14 @@ CAPABILITIES(/obj/item/clothing/glasses/aerogelgoggles)
 			src.up = !src.up
 			set_flags_inv(worn_of(src).hides | (HIDEEYES))
 			set_body_parts_covered(worn_of(src).covers | (EYES))
-			icon_state = initial(icon_state)
+			set_icon_state(initial(icon_state))
 			to_chat(user, "You flip \the [src] down to protect your eyes.")
 		else
 			src.up = !src.up
 			set_flags_inv(worn_of(src).hides & (~HIDEEYES))
 			set_body_parts_covered(worn_of(src).covers & (~EYES))
-			icon_state = "[initial(icon_state)]up"
+			set_icon_state("[initial(icon_state)]up")
 			to_chat(user, "You push \the [src] up from in front of your eyes.")
-		update_clothing_icon()
 		user.update_mob_action_buttons()
 
 /obj/item/clothing/glasses/proc/prescribe(mob/user)
@@ -702,7 +689,6 @@ CAPABILITIES(/obj/item/clothing/glasses/aerogelgoggles)
 	icon_state = "modkit"
 	var/scrip_loaded = 0
 
-TRACKED(/obj/item/glasses_kit, scrip_loaded)
 
 // Five seconds with the kit on someone's eyes (it builds a prescription) or on a pair of glasses (it applies it). Used on yourself it does nothing.
 CAPABILITIES(/obj/item/glasses_kit)
@@ -787,8 +773,7 @@ CAPABILITIES(/obj/item/clothing/glasses/sunglasses/sechud/tactical_sec_vis)
 	var/choice = A.step_value("pattern")
 	var/static/list/options = list("Scanning pattern 1" = "tacsecvis1", "Scanning pattern 2" = "tacsecvis2", "Scanning pattern 3" = "tacsecvis3","Scanning pattern 4" ="tacsecvis4")
 	if(choice && options[choice] && !user.incapacitated() && in_range(user, src))
-		icon_state = options[choice]
-		user.update_inv_glasses()
+		set_icon_state(options[choice])
 		user.update_mob_action_buttons()
 		to_chat(user, span_notice("Your [src] now displays [choice] ."))
 
@@ -881,4 +866,4 @@ CAPABILITIES(/obj/item/clothing/glasses/material/prescription/tajblind)
 	return hud_overlay ? GLOB.global_hud.vars[hud_overlay] : null
 
 CAPABILITIES(/obj/item/clothing/glasses/night/vox)
-	acceptance("fit", fits(list("Vox")), mode = ACCEPTANCE_REPLACE)
+	fits_as(FIT_VOX)

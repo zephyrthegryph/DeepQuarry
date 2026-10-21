@@ -58,11 +58,11 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 	op("mouse_hand_help", hand(), ungated(), stance(I_HELP), label("Scoop up"), then(PROC_REF(mouse_interaction_hand)))
 	trait(TRAIT_AMBIENT_PEST_MOB)
 	// numbered and coloured at random; a named mouse (keep_parent_data) keeps its name and description
-	rolls(nameof(name), PROC_REF(roll_numbered_name), when = cond_not(nameof(keep_parent_data)))
+	rolls(nameof(name), PROC_REF(roll_numbered_name), when = not(nameof(keep_parent_data)))
 	rolls(nameof(real_name), PROC_REF(roll_real_name), from = list(nameof(name)))
-	rolls(nameof(body_color), pick_one(list("brown", "gray", "white", "black")), when = cond_not(nameof(body_color)))
+	rolls(nameof(body_color), pick_one(list("brown", "gray", "white", "black")), when = not(nameof(body_color)))
 	look_from(nameof(body_color), state = "mouse_*", item = "mouse_*", living = "mouse_*", dead = "mouse_*_dead", rest = "mouse_*_sleep")
-	rolls(nameof(desc), PROC_REF(roll_desc), from = list(nameof(body_color)), when = cond_not(nameof(keep_parent_data)))
+	rolls(nameof(desc), PROC_REF(roll_desc), from = list(nameof(body_color)), when = not(nameof(keep_parent_data)))
 	rolls(nameof(holder_type), PROC_REF(roll_holder), from = list(nameof(body_color)))
 	rolls(nameof(carries_disease), chance(40))
 	owns_many(nameof(rat_diseases), /datum/affliction/contagion, starts = PROC_REF(start_diseases))
@@ -106,7 +106,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 	..()
 
 /mob/living/simple_mob/animal/passive/mouse/on_death(gibbed)
-	layer = MOB_LAYER
+	set_layer(MOB_LAYER)
 	play_sfx(src, SFX_EFFECTS_MOUSE_SQUEAK_LOUD)
 	if(client)
 		EXPIRY_STAMP(client, time_died_as_mouse, CLOCK_WORLD)
@@ -118,8 +118,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 /mob/living/simple_mob/animal/passive/mouse/proc/splat()
 	src.set_stat(DEAD)
 	src.set_icon_dead("mouse_[body_color]_splat")
-	src.icon_state = "mouse_[body_color]_splat"
-	layer = MOB_LAYER
+	set_icon_state("mouse_[body_color]_splat")
+	set_layer(MOB_LAYER)
 	if(client)
 		EXPIRY_STAMP(client, time_died_as_mouse, CLOCK_WORLD)
 
@@ -213,13 +213,13 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 	if(!A.answer)
 		return
 	var/new_mouse_colour = A.answer.value
-	icon_state = resting ? "mouse_[new_mouse_colour]_sleep" : "mouse_[new_mouse_colour]"
-	item_state = "mouse_[new_mouse_colour]"
+	set_icon_state(resting ? "mouse_[new_mouse_colour]_sleep" : "mouse_[new_mouse_colour]")
+	set_item_state("mouse_[new_mouse_colour]")
 	set_icon_living("mouse_[new_mouse_colour]")
 	set_icon_dead("mouse_[new_mouse_colour]_dead")
 	set_icon_rest("mouse_[new_mouse_colour]_sleep")
 	desc = "A small [new_mouse_colour] rodent, often seen hiding in maintenance areas and making a nuisance of itself."
-	holder_type = text2path("/obj/item/holder/mouse/[new_mouse_colour]")
+	set_holder_type(text2path("/obj/item/holder/mouse/[new_mouse_colour]"))
 	to_chat(src, span_notice("You are now a [new_mouse_colour] mouse!"))
 	grant(src, granted_verb(/mob/living/simple_mob/animal/passive/mouse/verb/set_mouse_colour, hidden = TRUE), src) // one colour change only
 
@@ -327,8 +327,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse/mining)
 /mob/living/simple_mob/animal/passive/mouse/mining/splat()
 	src.set_stat(DEAD)
 	src.set_icon_dead("mouse_miner_splat")
-	src.icon_state = "mouse_miner_splat"
-	layer = MOB_LAYER
+	set_icon_state("mouse_miner_splat")
+	set_layer(MOB_LAYER)
 	if(client)
 		EXPIRY_STAMP(client, time_died_as_mouse, CLOCK_WORLD)
 

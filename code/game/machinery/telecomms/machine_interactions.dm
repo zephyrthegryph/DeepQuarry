@@ -19,7 +19,6 @@ MSG_DEF_SELF(tcomms/cannot_lock, "It can only change its signal lock on the tele
 	maintenance_flags = MACHINE_MAINT_STANDARD
 	var/list/temp = null // the status line: list("color", "text")
 
-TRACKED(/obj/machinery/telecomms, temp)
 
 /// req_tcomms_multitool(): the actor has a multitool for the machine (in hand; an AI's own; a cyborg's at the machine).
 /proc/req_tcomms_multitool()
@@ -81,18 +80,9 @@ TRACKED(/obj/machinery/telecomms, temp)
 
 	return data
 
-// Returns a multitool from a user depending on their mobtype.
+// The actor supplies the actual carried or built-in tool available at this machine.
 /obj/machinery/proc/get_multitool(mob/user as mob)	//No need to have this being a telecomms specific proc.
-	var/obj/item/multitool/P = null
-	var/obj/item/held = user.get_active_hand()
-	if(!issilicon(user))
-		P = held?.get_multitool()
-	else if(isAI(user))
-		var/mob/living/silicon/ai/U = user
-		P = U.aiMulti
-	else if(isrobot(user) && get_dist(user, src) <= 1)
-		P = held?.get_multitool()
-	return P
+	return user.multitool_for_machine(src)
 
 /// The type's own settings in the window (each machine type adds its own; a ranged machine shows its range).
 /obj/machinery/telecomms/proc/Options_Menu()
@@ -121,7 +111,7 @@ TRACKED(/obj/machinery/telecomms, temp)
 	var/datum/prompt/P = A.answer
 	var/newid = copytext(reject_bad_text(P?.value), 1, MAX_MESSAGE_LEN)
 	if(newid)
-		id = newid
+		set_id(newid)
 		report("-% New ID assigned: \"[id]\" %-")
 	return OP_OK
 
@@ -132,7 +122,7 @@ TRACKED(/obj/machinery/telecomms, temp)
 	if(!newnet)
 		return OP_OK
 	rel_clear(src, nameof(links))
-	network = newnet
+	set_network(newnet)
 	report("-% New network tag assigned: \"[network]\" %-")
 	return OP_OK
 
@@ -149,12 +139,12 @@ TRACKED(/obj/machinery/telecomms, temp)
 		return OP_OK
 	newfreq = tcomms_tenths(newfreq)
 	if(!(newfreq in freq_listening) && newfreq < TCOMMS_FREQ_LIMIT)
-		LAZYADD(freq_listening, newfreq)
+		add_freq_listening(newfreq)
 		report("-% New frequency filter assigned: \"[newfreq / 10] GHz\" %-")
 	return OP_OK
 
 /obj/machinery/telecomms/proc/ui_act_delete(datum/act/op/A, delete)
-	LAZYREMOVE(freq_listening, delete)
+	remove_freq_listening(delete)
 	report("-% Removed frequency filter [delete] %-")
 	return OP_OK
 
@@ -199,13 +189,13 @@ TRACKED(/obj/machinery/telecomms, temp)
 
 /// A ranged machine's range, within what it can do; a longer range draws more power.
 /obj/machinery/telecomms/proc/ui_act_range(datum/act/op/A, range)
-	overmap_range = clamp(range, overmap_range_min, overmap_range_max)
+	set_overmap_range(clamp(range, overmap_range_min, overmap_range_max))
 	update_idle_power_usage(power_of_type(type).idle ** (overmap_range + 1))
 	return OP_OK
 
 /// needs: the machine is damaged.
 /obj/machinery/telecomms/proc/damaged(datum/act/op/A)
-	return (get_integrity() < max_integrity) ? null : MSG(tcomms/whole) // ALLOW(reads): the machine's integrity is asked when the paste is applied, never cached
+	return (get_integrity() < max_integrity) ? null : MSG(tcomms/whole)
 
 /// Nanopaste repairs 10 to 20 integrity.
 /obj/machinery/telecomms/proc/nanopaste_repair(datum/act/op/A)
@@ -240,11 +230,11 @@ CAPABILITIES(/obj/machinery/telecomms/relay)
 
 /// needs: the relay listens to the station now (it can go back to its own level), or stands on the satellite (it can lock onto the station).
 /obj/machinery/telecomms/relay/proc/can_change_level(datum/act/op/A)
-	return (listening_level == TCOMMS_STATION_Z || z == TCOMMS_SATELLITE_Z) ? null : MSG(tcomms/cannot_lock) // ALLOW(reads): the relay's level is asked when the button is pressed
+	return (listening_level == TCOMMS_STATION_Z || read_once(z) == TCOMMS_SATELLITE_Z) ? null : MSG(tcomms/cannot_lock)
 
 /// Locks the relay's signal onto the station, or back onto its own level.
 /obj/machinery/telecomms/relay/proc/ui_act_change_listening(datum/act/op/A)
-	listening_level = (listening_level == TCOMMS_STATION_Z) ? z : TCOMMS_STATION_Z
+	set_listening_level((listening_level == TCOMMS_STATION_Z) ? z : TCOMMS_STATION_Z)
 	report("-% [src]'s signal has been successfully changed.")
 	return OP_OK
 
@@ -273,11 +263,13 @@ CAPABILITIES(/obj/machinery/telecomms/bus)
 /obj/machinery/telecomms/bus/proc/set_change_frequency(newfreq)
 	if(!newfreq)
 		change_frequency = ZERO_FREQ
+		tracked_changed(src, nameof(change_frequency))
 		report("-% Frequency changing deactivated %-")
 		return
 	newfreq = tcomms_tenths(newfreq)
 	if(newfreq < TCOMMS_FREQ_LIMIT)
 		change_frequency = newfreq
+		tracked_changed(src, nameof(change_frequency))
 		report("-% New frequency to change to assigned: \"[newfreq] GHz\" %-")
 
 // ---- ranged machines: the receiver and the broadcaster ----

@@ -116,12 +116,12 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 /proc/get_ultimate_mob(atom/source)
 	READS_FROM(source)
 	var/mob/ultimate_mob
-	var/atom/to_check = source.loc // ALLOW(reads): a helper a use condition asks about where the thing is held; the click asks again
+	var/atom/to_check = source.loc
 	var/n = 0
 	while (to_check && !isturf(to_check) && n++ < 16)
 		if (ismob(to_check))
 			ultimate_mob = to_check
-			to_check = to_check.loc // ALLOW(reads): a helper a use condition asks about where the thing is held; the click asks again
+			to_check = to_check.loc
 	return ultimate_mob
 
 // Show a message to all mobs and objects in earshot of this one
@@ -155,6 +155,13 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 		M.show_message(msg, AUDIBLE_MESSAGE, deaf_message, VISIBLE_MESSAGE)
 		if(runemessage != -1)
 			M.create_chat_message(src, "[runemessage || message]", FALSE, list("emote"), audible = FALSE)
+
+/// `who` was the last to push, drag or grab this mob: remembered when it is a carbon, else the old assailant is forgotten (LAssailant is a carbon relation).
+/mob/proc/note_assailant(mob/living/who)
+	if(iscarbon(who))
+		rel_set(src, nameof(LAssailant), who)
+	else
+		rel_clear(src, nameof(LAssailant))
 
 /mob/proc/findname(msg)
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
@@ -322,9 +329,9 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 		msg = sanitize(msg)
 
 	if (length(memory) == 0)
-		memory += msg
+		set_memory(memory + msg)
 	else
-		memory += "<BR>[msg]"
+		set_memory(memory + ("<BR>[msg]"))
 
 	if (popup)
 		memory()
@@ -485,7 +492,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 		log_game("[key] AM failed due to disconnect.")
 		return
 	client.screen.Cut()
-	client.screen += client.void
+	client_screen_add(client, client.void)
 	if(!client)
 		log_game("[key] AM failed due to disconnect.")
 		return
@@ -496,11 +503,11 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	if(!client)
 		log_game("[key] AM failed due to disconnect.")
 		spent(M)
-		M.key = null
+		bind_player(M, null)
 		return
 
 	M.has_respawned = TRUE //When we returned to main menu, send respawn message
-	M.key = key
+	bind_player(M, key)
 
 	if(M.mind)
 		M.mind.reset()
@@ -537,7 +544,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	targets += observe_list_format(REGISTRY_MEMBERS(REGISTRY_SINGULARITIES))
 	targets += getmobs()
 	targets += observe_list_format(sort_names(REGISTRY_MEMBERS(REGISTRY_MECHAS)))
-	targets += observe_list_format(shuttles_ships())
+	targets += observe_list_format(shuttles_ships().Copy())
 
 	client.perspective = EYE_PERSPECTIVE
 
@@ -658,10 +665,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 				to_chat(src, span_warning("Somebody has a grip on them!"))
 				return
 
-		if(!iscarbon(src))
-			rel_clear(M, nameof(M.LAssailant))
-		else
-			rel_set(M, nameof(M.LAssailant), src)
+		M.note_assailant(src)
 
 		if(movement_of(M).no_pull_when_living && !(M.stat == DEAD)) //If it's now allowed to be pulled when living, and it's not dead yet, deny.
 			to_chat(src, span_warning("\The [M] won't let you just pull them!"))
@@ -1047,32 +1051,32 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	if(!canface())
 		return FALSE
 	if(pixel_y <= (default_pixel_y + 16))
-		pixel_y++
-		is_shifted = TRUE
+		set_pixel_y(pixel_y + 1)
+		set_is_shifted(TRUE)
 
 /mob/verb/shiftsouth()
 	set hidden = TRUE
 	if(!canface())
 		return FALSE
 	if(pixel_y >= (default_pixel_y - 16))
-		pixel_y--
-		is_shifted = TRUE
+		set_pixel_y(pixel_y - 1)
+		set_is_shifted(TRUE)
 
 /mob/verb/shiftwest()
 	set hidden = TRUE
 	if(!canface())
 		return FALSE
 	if(pixel_x >= (default_pixel_x - 16))
-		pixel_x--
-		is_shifted = TRUE
+		set_pixel_x(pixel_x - 1)
+		set_is_shifted(TRUE)
 
 /mob/verb/shifteast()
 	set hidden = TRUE
 	if(!canface())
 		return FALSE
 	if(pixel_x <= (default_pixel_x + 16))
-		pixel_x++
-		is_shifted = TRUE
+		set_pixel_x(pixel_x + 1)
+		set_is_shifted(TRUE)
 
 /mob/verb/planeup()
 	set hidden = TRUE
@@ -1081,11 +1085,11 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	if(plane >= MOB_PLANE + 3)	//Don't bother going too high!
 		return
 	if(layer == MOB_LAYER)	//Become higher
-		layer = ABOVE_MOB_LAYER
-	plane += 1		//Increase the plane
+		set_layer(ABOVE_MOB_LAYER)
+	set_plane(plane + 1)		//Increase the plane
 	if(plane == MOB_PLANE)	//Return to normal
-		layer = MOB_LAYER
-	is_shifted = TRUE
+		set_layer(MOB_LAYER)
+	set_is_shifted(TRUE)
 
 /mob/verb/planedown()
 	set hidden = TRUE
@@ -1094,11 +1098,11 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	if(plane <= MOB_PLANE - 3)	//Don't bother going too low!
 		return
 	if(layer == MOB_LAYER)	//Become lower
-		layer = BELOW_MOB_LAYER
-	plane -= 1		//Decrease the plane
+		set_layer(BELOW_MOB_LAYER)
+	set_plane(plane - 1)		//Decrease the plane
 	if(plane == MOB_PLANE)	//Return to normal
-		layer = MOB_LAYER
-	is_shifted = TRUE
+		set_layer(MOB_LAYER)
+	set_is_shifted(TRUE)
 
 // End VOREstation edit
 
@@ -1214,7 +1218,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	if(!T || !A)
 		return null
 	if(T.is_outdoors()) // check weather
-		var/datum/planet/P = LAZYACCESS(SSplanets.z_to_planet, T.z)
+		var/datum/planet/P = SSplanets.planet_at_z(T.z)
 		var/weather_tint = P?.weather_holder.current_weather.get_color_tint()
 		if(weather_tint) // But not if the weather has no blending!
 			return weather_tint
@@ -1238,6 +1242,8 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 /mob/proc/hover_input(datum/act/input/A)
 	if(A.entered)
 		show_mob_hover_tip(A.actor, A.params)
+	else
+		closeToolTip(A.actor, src)
 	return INPUT_FALLTHROUGH
 
 /mob/proc/show_mob_hover_tip(mob/user, params)
@@ -1246,10 +1252,6 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 			openToolTip(user, src, params, title = get_nametag_name(user), content = get_nametag_desc(user))
 
 /mob/MouseDown()
-	closeToolTip(usr, src) //No reason not to, really
-	. = ..()
-
-/mob/MouseExited()
 	closeToolTip(usr, src) //No reason not to, really
 	. = ..()
 
@@ -1284,11 +1286,11 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 /mob/cloak()
 	. = ..()
 	if(client && dq_get_cloaked_selfimage(src))
-		client.images += dq_get_cloaked_selfimage(src)
+		client_images_add(client, dq_get_cloaked_selfimage(src))
 
 /mob/uncloak()
 	if(client && dq_get_cloaked_selfimage(src))
-		client.images -= dq_get_cloaked_selfimage(src)
+		client_images_remove(client, dq_get_cloaked_selfimage(src))
 	return ..()
 
 /mob/get_cloaked_selfimage()
@@ -1315,7 +1317,7 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 		return mind.grab_ghost(force = force)
 
 /mob/is_incorporeal()
-	if(incorporeal_move) // ALLOW(reads): a requirement asks whether the actor is a ghost-like mover when a button is pressed, never from a cached menu
+	if(incorporeal_move)
 		return 1
 	return ..()
 
@@ -1440,7 +1442,6 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 	return TRUE
 
 /mob/proc/vv_topic_regen_icons_full(datum/act/op/A)
-	cut_overlays()
 	regenerate_icons()
 	return TRUE
 
@@ -1558,11 +1559,11 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 /**
  * extra var handling for the logging var
  */
-/mob/vv_get_var(var_name)
+/mob/vv_get_var(var_name, mob/viewer)
 	//switch(var_name)
 	//	if(NAMEOF(src, logging))
 	//		return debug_variable(var_name, logging, 0, src, FALSE)
-	. = ..()
+	. = ..(var_name, viewer)
 
 /obj/item
 	var/tmp/user_vars_to_edit //fun times :3 - pretty much just grabbed from tg immabehonest - list(variable_name = variable_value) eg list("name" = "Wizardly Wizard", "real_name" = "Wizardly Wizard")

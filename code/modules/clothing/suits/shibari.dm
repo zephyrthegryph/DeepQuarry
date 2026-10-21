@@ -42,9 +42,9 @@ GLOBAL_LIST_INIT(shibari_modes, list(SHIBARI_NONE, SHIBARI_ARMS, SHIBARI_LEGS, S
 	if(!rope_mode)
 		rope_mode = SHIBARI_NONE
 	if(rope_mode == SHIBARI_BOTH)
-		icon_state = "shibari_Both"
+		set_icon_state("shibari_Both")
 	else
-		icon_state = "shibari_[rope_mode]"
+		set_icon_state("shibari_[rope_mode]")
 
 /obj/item/clothing/suit/shibari/equipped(mob/living/user,slot)
 	. = ..()
@@ -65,7 +65,7 @@ GLOBAL_LIST_INIT(shibari_modes, list(SHIBARI_NONE, SHIBARI_ARMS, SHIBARI_LEGS, S
 				// slot (an item is in one slot): it only forces walking.
 				H.drop_from_inventory(H.get_equipped_item(SLOT_ID_LEGCUFFED))
 				if(user.m_intent != I_WALK)
-					user.m_intent = I_WALK
+					user.set_m_intent(I_WALK)
 					if(user.hud_used && user.hud_used.move_intent)
 						user.hud_used.move_intent.icon_state = "walking"
 

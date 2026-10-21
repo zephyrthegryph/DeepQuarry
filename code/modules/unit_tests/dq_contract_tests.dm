@@ -102,7 +102,7 @@
 			held_station_offer = existing
 			break
 		TEST_ASSERT(held_station_offer, "a full station board had no fixture offer to hold aside")
-		SScontracts.offered_contracts -= held_station_offer
+		rel_remove(SScontracts, nameof(SScontracts.offered_contracts), held_station_offer)
 		preexisting_station_offers--
 		expected_published = min(4, max(0, CONTRACT_BOARD_DEPARTMENT_LIMIT - preexisting_station_offers))
 	TEST_ASSERT(expected_published > 0, "the lifecycle test could not obtain a station-board fixture slot")
@@ -156,7 +156,7 @@
 		if(candidate.definition_id == "dq_offer_lifecycle_test")
 			SScontracts.withdraw_candidate(candidate, "Lifecycle test cleanup")
 	if(held_station_offer)
-		SScontracts.offered_contracts |= held_station_offer
+		rel_add(SScontracts, nameof(SScontracts.offered_contracts), held_station_offer)
 	for(var/offer_key in test_keys)
 		SScontracts.offer_cooldowns -= offer_key
 
@@ -258,8 +258,8 @@
 	var/currency_created_before = SSsupply.currency_created
 	var/currency_destroyed_before = SSsupply.currency_destroyed
 	var/datum/money_account/funder = new
-	funder.owner_name = "Test issuer"
-	funder.money = 500
+	funder.set_owner_name("Test issuer")
+	funder.set_money(500)
 	var/datum/contract/contract = new
 	contract.title = "Escrow test"
 	contract.funding_mode = CONTRACT_FUNDING_INTERNAL
@@ -293,8 +293,8 @@
 	GLOB.station_account.money = station_money_before
 	qdel(completed_contract)
 	var/datum/money_account/contributor = new
-	contributor.owner_name = "Suspended contributor"
-	contributor.account_number = 880041
+	contributor.set_owner_name("Suspended contributor")
+	contributor.set_account_number(880041)
 	registry_join(REGISTRY_MONEY_ACCOUNTS, contributor)
 	var/datum/contract/deferred_contract = new
 	deferred_contract.title = "Deferred escrow payout test"
@@ -379,9 +379,9 @@
 /datum/unit_test/dq_contract_economy_result/Run()
 	var/turf/test_turf = run_loc_floor_bottom_left ? run_loc_floor_bottom_left : locate(1, 1, 1)
 	var/datum/money_account/contributor_account = new
-	contributor_account.account_number = 876543
-	contributor_account.owner_name = "Contract Contributor"
-	contributor_account.money = 50
+	contributor_account.set_account_number(876543)
+	contributor_account.set_owner_name("Contract Contributor")
+	contributor_account.set_money(50)
 	registry_join(REGISTRY_MONEY_ACCOUNTS, contributor_account)
 	var/mob/living/carbon/human/contributor = new(test_turf)
 	var/datum/mind/contributor_mind = new("contract_economy_test")
@@ -422,8 +422,8 @@
 	TEST_ASSERT_EQUAL(get_department_faction_reputation(DEPARTMENT_MEDICAL, REPUTATION_FACTION_VEYMED) - department_rep_before, 3, "negotiated department reputation reward was incorrect")
 	TEST_ASSERT_EQUAL(contributor.get_faction_reputation(REPUTATION_FACTION_VEYMED) - personal_rep_before, 8, "negotiated personal reputation reward was incorrect")
 	GLOB.station_account.money = station_before
-	medical_account.money = medical_before
-	contributor_account.money = personal_before
+	medical_account.set_money(medical_before)
+	contributor_account.set_money(personal_before)
 	GLOB.station_faction_relations.set_reputation(REPUTATION_FACTION_VEYMED, station_rep_before)
 	var/datum/faction_reputation_ledger/medical_reputation = GLOB.station_faction_relations.get_department_ledger(DEPARTMENT_MEDICAL)
 	medical_reputation.set_reputation(REPUTATION_FACTION_VEYMED, department_rep_before)
@@ -771,7 +771,7 @@
 	for(var/index in 1 to 3)
 		var/mob/living/carbon/human/subject = new(test_turf)
 		var/datum/mind/mind = new("contract_availability_[index]")
-		mind.assigned_role = JOB_MEDICAL_DOCTOR
+		mind.set_assigned_role(JOB_MEDICAL_DOCTOR)
 		mind.transfer_to(subject)
 		var/obj/item/organ/lungs = subject.organ_in(O_LUNGS)
 		subject.body.afflict(/datum/affliction/pulmonary_contusion, lungs, 30)
@@ -810,7 +810,7 @@
 /datum/unit_test/dq_medical_trial_side_contracts/Run()
 	var/turf/test_turf = run_loc_floor_bottom_left ? run_loc_floor_bottom_left : locate(1, 1, 1)
 	var/datum/money_account/owner = new
-	owner.account_number = 987654
+	owner.set_account_number(987654)
 	registry_join(REGISTRY_MONEY_ACCOUNTS, owner)
 	var/datum/contract/medical_trial/trial = new
 	trial.department = DEPARTMENT_MEDICAL
@@ -919,15 +919,15 @@
 	// A missing/offline original clinician must fall through to another live
 	// Medical account instead of permanently consuming the one-shot offer.
 	var/datum/money_account/fallback_account = new
-	fallback_account.account_number = 987655
-	fallback_account.owner_name = "Fallback Clinician"
+	fallback_account.set_account_number(987655)
+	fallback_account.set_owner_name("Fallback Clinician")
 	registry_join(REGISTRY_MONEY_ACCOUNTS, fallback_account)
 	var/mob/living/carbon/human/fallback_clinician = new(test_turf)
 	fallback_clinician.set_real_name(fallback_account.owner_name)
-	fallback_clinician.job = JOB_MEDICAL_DOCTOR
+	fallback_clinician.set_job(JOB_MEDICAL_DOCTOR)
 	var/datum/mind/fallback_mind = new("fallback_clinician")
 	rel_set(fallback_mind, nameof(fallback_mind.initial_account), fallback_account)
-	fallback_mind.assigned_role = JOB_MEDICAL_DOCTOR
+	fallback_mind.set_assigned_role(JOB_MEDICAL_DOCTOR)
 	fallback_mind.transfer_to(fallback_clinician)
 	registry_join(REGISTRY_PLAYERS, fallback_clinician)
 	var/datum/medical_trial_participant/fallback_participant = new(SScontracts.subject_identity(corpse).id, list(), FALSE, 123456789)
@@ -1031,11 +1031,11 @@
 	TEST_ASSERT(found_initial_bottle, "console acceptance did not materialize coded trial supplies")
 	var/datum/money_account/medical_account = GLOB.department_accounts[DEPARTMENT_MEDICAL]
 	var/original_balance = medical_account.money
-	medical_account.money = MEDICAL_TRIAL_RESUPPLY_COST + 100
+	medical_account.set_money(MEDICAL_TRIAL_RESUPPLY_COST + 100)
 	TEST_ASSERT(trial.request_resupply(get_turf(management)), "funded replacement-dose request failed")
 	TEST_ASSERT_EQUAL(trial.resupplies_used, 1, "replacement-dose use was not recorded")
 	TEST_ASSERT_EQUAL(medical_account.money, 100, "replacement dose did not debit Medical's budget")
-	medical_account.money = original_balance
+	medical_account.set_money(original_balance)
 	qdel(trial)
 	qdel(management)
 	qdel(doctor)
@@ -1049,7 +1049,7 @@
 	var/mob/living/carbon/human/subject = new(test_turf)
 	subject.set_real_name("Rare Case Patient")
 	var/datum/mind/test_mind = own(new /datum/mind) // the test deletes it: a dropped mind leaves its owned identity stamped with a dead owner
-	test_mind.assigned_role = JOB_MEDICAL_DOCTOR
+	test_mind.set_assigned_role(JOB_MEDICAL_DOCTOR)
 	test_mind.transfer_to(subject)
 	var/obj/item/organ/lungs = subject.organ_in(O_LUNGS)
 	var/datum/affliction/pneumothorax/condition = subject.body.afflict(/datum/affliction/pneumothorax, lungs, 40)
@@ -1082,7 +1082,7 @@
 	TEST_ASSERT(report.consent_time, "patient signature did not register rare-case consent")
 	TEST_ASSERT(report.print_case_forms(test_turf), "registered rare-case paperwork had no replacement path")
 	report.consent_time = world.time - MEDICAL_TRIAL_OBSERVATION_TIME
-	narrative.info += " Treatment relieved pleural pressure. Follow-up showed stable respiration without complication."
+	narrative.set_info(narrative.info + (" Treatment relieved pleural pressure. Follow-up showed stable respiration without complication."))
 	narrative.on_field_written(doctor, 1, null)
 	narrative.on_field_written(doctor, 2, null)
 	var/obj/item/paper/baseline = new(test_turf)
@@ -1121,7 +1121,7 @@
 	var/mob/living/carbon/human/subject = new(test_turf)
 	subject.set_real_name("Registry Withdrawal Patient")
 	var/datum/mind/subject_mind = new("rare_case_withdrawal_patient")
-	subject_mind.assigned_role = JOB_MEDICAL_DOCTOR
+	subject_mind.set_assigned_role(JOB_MEDICAL_DOCTOR)
 	subject_mind.transfer_to(subject)
 	var/obj/item/organ/lungs = subject.organ_in(O_LUNGS)
 	var/datum/affliction/pneumothorax/condition = subject.body.afflict(/datum/affliction/pneumothorax, lungs, 40)
@@ -1285,9 +1285,9 @@
 /datum/unit_test/dq_linked_personal_outcome/Run()
 	var/turf/test_turf = run_loc_floor_bottom_left ? run_loc_floor_bottom_left : locate(1, 1, 1)
 	var/datum/money_account/owner_account = new
-	owner_account.account_number = 830001
-	owner_account.owner_name = "Internal Sales Tester"
-	owner_account.money = 0
+	owner_account.set_account_number(830001)
+	owner_account.set_owner_name("Internal Sales Tester")
+	owner_account.set_money(0)
 	registry_join(REGISTRY_MONEY_ACCOUNTS, owner_account)
 	var/mob/living/carbon/human/owner = new(test_turf)
 	var/datum/mind/owner_mind = new("linked_personal_contract_test")
@@ -1334,8 +1334,8 @@
 /datum/unit_test/dq_contract_authoritative_producers/Run()
 	var/turf/test_turf = run_loc_floor_bottom_left ? run_loc_floor_bottom_left : locate(1, 1, 1)
 	var/datum/money_account/actor_account = new
-	actor_account.account_number = 850001
-	actor_account.owner_name = "Contract Producer Tester"
+	actor_account.set_account_number(850001)
+	actor_account.set_owner_name("Contract Producer Tester")
 	registry_join(REGISTRY_MONEY_ACCOUNTS, actor_account)
 	var/mob/living/carbon/human/actor = new(test_turf)
 	var/datum/mind/actor_mind = new("contract_producer_test")
@@ -1349,9 +1349,9 @@
 	TEST_ASSERT(command.accept(), "producer-backed Command contract could not be accepted")
 	var/obj/machinery/computer/skills/management = new(test_turf)
 	var/obj/item/card/id/command_id = new(management)
-	command_id.access |= ACCESS_CAPTAIN
+	command_id.include_access(ACCESS_CAPTAIN)
 	rel_set(management, nameof(management.scan), command_id)
-	management.authenticated = actor.real_name
+	management.set_authenticated(actor.real_name)
 	var/list/old_allocations = list()
 	var/list/old_percents = list()
 	var/list/old_configured = list()
@@ -1379,11 +1379,11 @@
 	TEST_ASSERT(security.accept(), "producer-backed Security contract could not be accepted")
 	var/obj/machinery/computer/secure_data/security_console = new(test_turf)
 	var/datum/data/record/general_record = new
-	general_record.fields["id"] = "producer-case"
-	general_record.fields["name"] = actor.real_name
+	general_record.set_fields_at("id", "producer-case")
+	general_record.set_fields_at("name", actor.real_name)
 	rel_add(GLOB.data_core, nameof(/datum/datacore::general), general_record)
 	var/datum/data/record/security_record = new
-	security_record.fields["criminal"] = "Released"
+	security_record.set_fields_at("criminal", "Released")
 	rel_set(security_console, nameof(security_console.active1), general_record)
 	rel_set(security_console, nameof(security_console.active2), security_record)
 	var/area/original_area = get_area(test_turf)
@@ -1449,7 +1449,7 @@
 
 /datum/unit_test/dq_contract_refunds_do_not_settle/Run()
 	var/mob/living/carbon/human/refund_operator = new
-	refund_operator.job = JOB_BARTENDER
+	refund_operator.set_job(JOB_BARTENDER)
 	var/datum/contract_definition/service_definition = SScontracts.definitions["service_hospitality_census"]
 	var/datum/contract/outcome/service = service_definition.create_contract(list("revenue_target" = 300, "customer_target" = 2))
 	dq_contract_test_zero_rewards(service)
@@ -1460,26 +1460,26 @@
 	var/refunds_before = SSsupply.currency_refunded
 	var/internal_refunds_before = SSsupply.currency_internal_refunded
 	var/datum/money_account/customer = new
-	customer.account_number = 860001
-	customer.owner_name = "Refund Customer"
+	customer.set_account_number(860001)
+	customer.set_owner_name("Refund Customer")
 	registry_join(REGISTRY_MONEY_ACCOUNTS, customer)
 	var/old_provider_money = provider.money
-	provider.money = max(provider.money, 500)
+	provider.set_money(max(provider.money, 500))
 	var/period = SSsupply.service_accounting_period
 	var/datum/service_invoice/invoice = SSsupply.create_service_invoice(customer, provider, "Unit test checkout", list("Meal" = 1), list("Meal" = 200), list("total" = 200, "subsidy" = 0, "personal" = 200, "tip" = 0, "staff_tip" = 0, "service_tip" = 0), 0, null)
 	TEST_ASSERT(invoice, "refund settlement test invoice was not created")
 	TEST_ASSERT(SSsupply.refund_service_invoice(invoice, provider, "Unit test checkout", refund_operator), "test invoice refund failed")
 	SSsupply.create_service_invoice(customer, provider, "Unit test checkout", list("Imaginary banquet" = 1), list("Imaginary banquet" = 1000000), list("total" = 1000000, "subsidy" = 0, "personal" = 1000000, "tip" = 0, "staff_tip" = 0, "service_tip" = 0), 0, null)
 	var/datum/money_account/subsidized_customer = new
-	subsidized_customer.account_number = 860002
-	subsidized_customer.owner_name = "Subsidized Customer"
+	subsidized_customer.set_account_number(860002)
+	subsidized_customer.set_owner_name("Subsidized Customer")
 	registry_join(REGISTRY_MONEY_ACCOUNTS, subsidized_customer)
 	var/datum/service_invoice/subsidized_invoice = SSsupply.create_service_invoice(subsidized_customer, provider, "Unit test checkout", list("Subsidized meal" = 1), list("Subsidized meal" = 200), list("total" = 200, "subsidy" = 200, "personal" = 0, "tip" = 0, "staff_tip" = 0, "service_tip" = 0), 0, null)
 	SSsupply.settle_service_contract_period(period)
 	TEST_ASSERT_EQUAL(service.state, CONTRACT_ACTIVE, "a refunded invoice or one fabricated high-price customer completed the settled Service contract")
 	TEST_ASSERT(subsidized_invoice.settled, "closed-period invoice was not finalized")
 	TEST_ASSERT(!SSsupply.refund_service_invoice(subsidized_invoice, provider, "Unit test checkout", refund_operator), "a finalized accounting-period invoice was refunded after contract settlement")
-	provider.money = old_provider_money
+	provider.set_money(old_provider_money)
 	provider.monthly_expenses = provider_expenses_before
 	provider.total_expenses = provider_total_expenses_before
 	SSsupply.currency_refunded = refunds_before
@@ -1501,10 +1501,10 @@
 	TEST_ASSERT(security.accept(), "fake-record Security test contract could not be accepted")
 	var/obj/machinery/computer/secure_data/security_console = new(test_turf)
 	var/datum/data/record/general_record = new
-	general_record.fields["id"] = "nonexistent-subject"
-	general_record.fields["name"] = "Nobody Aboard"
+	general_record.set_fields_at("id", "nonexistent-subject")
+	general_record.set_fields_at("name", "Nobody Aboard")
 	var/datum/data/record/security_record = new
-	security_record.fields["criminal"] = "Released"
+	security_record.set_fields_at("criminal", "Released")
 	rel_set(security_console, nameof(security_console.active1), general_record)
 	rel_set(security_console, nameof(security_console.active2), security_record)
 	TEST_ASSERT(security_console.record_security_disposition("Incarcerated", "Released", null), "fake disposition did not publish its auditable rejected fact")
@@ -1636,13 +1636,13 @@
 	var/list/accounts = list()
 	for(var/index in 1 to 2)
 		var/datum/money_account/account = new
-		account.account_number = 870000 + index
-		account.owner_name = "Reassignment Tester [index]"
+		account.set_account_number(870000 + index)
+		account.set_owner_name("Reassignment Tester [index]")
 		registry_join(REGISTRY_MONEY_ACCOUNTS, account)
 		accounts += account
 		var/mob/living/carbon/human/player = new(run_loc_floor_bottom_left)
 		player.set_real_name(account.owner_name)
-		player.job = "Scientist"
+		player.set_job("Scientist")
 		var/datum/mind/player_mind = own(new /datum/mind("reassignment_test_[index]")) // the test deletes it: a dropped mind leaves its owned identity stamped with a dead owner
 		rel_set(player_mind, nameof(player_mind.initial_account), account)
 		player_mind.transfer_to(player)
@@ -1986,7 +1986,7 @@
 	var/datum/faction_agent_record/record = new
 	record.account_number = account_number
 	record.faction_id = REPUTATION_FACTION_SYNDICATE
-	record.tier = FACTION_AGENT_TIER_ACCREDITED
+	record.set_tier(FACTION_AGENT_TIER_ACCREDITED)
 	rel_add(GLOB.station_faction_relations, nameof(/datum/station_faction_relations::agent_records), record, "[account_number]")
 
 	TEST_ASSERT(GLOB.station_faction_relations.add_agent_exposure(account_number, REPUTATION_FACTION_SYNDICATE, 15, "Focused trace A", "broker-trace-a"), "first covert trace was rejected")
@@ -2060,9 +2060,9 @@
 	var/list/accounts = list()
 	for(var/index in 1 to 4)
 		var/datum/money_account/account = new
-		account.account_number = 920000 + index
-		account.owner_name = "Social Tester [index]"
-		account.department_id = index == 1 ? DEPARTMENT_CARGO : (index <= 3 ? DEPARTMENT_RESEARCH : DEPARTMENT_MEDICAL)
+		account.set_account_number(920000 + index)
+		account.set_owner_name("Social Tester [index]")
+		account.set_department_id(index == 1 ? DEPARTMENT_CARGO : (index <= 3 ? DEPARTMENT_RESEARCH : DEPARTMENT_MEDICAL))
 		registry_join(REGISTRY_MONEY_ACCOUNTS, account)
 		accounts += account
 	contract.lock_stakeholder_requirements(accounts)
@@ -2136,9 +2136,9 @@
 	var/list/accounts = list()
 	for(var/index in 1 to 3)
 		var/datum/money_account/account = new
-		account.account_number = 930000 + index
-		account.owner_name = "Scaling Tester [index]"
-		account.department_id = index == 1 ? DEPARTMENT_ENGINEERING : DEPARTMENT_CIVILIAN
+		account.set_account_number(930000 + index)
+		account.set_owner_name("Scaling Tester [index]")
+		account.set_department_id(index == 1 ? DEPARTMENT_ENGINEERING : DEPARTMENT_CIVILIAN)
 		accounts += account
 	contract.lock_stakeholder_requirements(accounts)
 	var/datum/contract_stakeholder_role/specialist = contract.stakeholder_roles["specialist"]

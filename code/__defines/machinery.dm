@@ -197,8 +197,12 @@ if (!(DATUM.datum_flags & DF_ISPROCESSING)) {\
 // LINDA owns pipenets via SSair; SSair.process_pipenets is the live
 // dispatcher. Without this redirect, /datum/pipe_network/reconcile() never runs
 // and reconcile_air is silent — multi-pipeline networks don't equalize.
-#define START_PROCESSING_PIPENET(Datum) START_PROCESSING_IN_LIST(Datum, SSair.networks)
-#define STOP_PROCESSING_PIPENET(Datum) STOP_PROCESSING_IN_LIST(Datum, SSair.networks);SSair.currentrun.Remove(Datum)
+#define START_PROCESSING_PIPENET(Datum) \
+if (!(Datum.datum_flags & DF_ISPROCESSING)) {\
+	rel_add(SSair, nameof(SSair.networks), Datum);\
+	Datum.datum_flags |= DF_ISPROCESSING\
+}
+#define STOP_PROCESSING_PIPENET(Datum) rel_remove(SSair, nameof(SSair.networks), Datum);Datum.datum_flags &= ~DF_ISPROCESSING;SSair.currentrun.Remove(Datum)
 
 
 /// The machine world service's cadence (code/game/machinery/machine_service.dm): gas wakes, the
@@ -247,6 +251,9 @@ if (!(DATUM.datum_flags & DF_ISPROCESSING)) {\
 /// The entry kind of light_glow() (code/modules/lighting/glow.dm) and the key its run-time writes publish.
 #define ENTRY_LIGHT_GLOW "light_glow"
 #define LIGHT_GLOW_KEY "light_glow"
+/// The entry kind of passable() (code/game/atom/_atom.dm, by CanPass) and the key its run-time writes publish.
+#define ENTRY_PASSABLE "passable"
+#define PASSABLE_KEY "passable"
 /// The entry kind of item_combat() (code/game/objects/items/item_combat.dm) and the key its run-time writes publish.
 #define ENTRY_ITEM_COMBAT "item_combat"
 #define ITEM_COMBAT_KEY "item_combat"

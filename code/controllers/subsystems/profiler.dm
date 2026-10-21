@@ -24,6 +24,11 @@ SYSTEM_DEF(profiler)
 	#else
 	var/bench_profile = FALSE
 	#endif
+	#ifdef UNIT_TESTS
+	// `-params boot_profile=1`: profile the rest of boot; the unit-test suite dumps it to <log dir>/boot_profile.json when it starts.
+	if(text2num(world.params?["boot_profile"] || "0"))
+		bench_profile = TRUE
+	#endif
 	if(CONFIG_GET(flag/auto_profile) || bench_profile)
 		StartProfiling()
 	else
@@ -31,7 +36,7 @@ SYSTEM_DEF(profiler)
 	apply_interval()
 	// AUTO_PROFILE controls full world.Profile collection only. Compact subsystem
 	// diagnostics are cheap, bounded, and must continue even when it is disabled.
-	can_fire = TRUE
+	set_can_fire(TRUE)
 	return
 
 /datum/system/profiler/OnConfigLoad()
@@ -39,7 +44,7 @@ SYSTEM_DEF(profiler)
 		StartProfiling()
 	else
 		StopProfiling()
-	can_fire = TRUE
+	set_can_fire(TRUE)
 	apply_interval()
 
 /// The compact diagnostics record (phase K, one run per `wait`: the item is declared at the default and takes the configured
@@ -96,7 +101,7 @@ SYSTEM_DEF(profiler)
 			"pressure_pushes" = air_profile_gas_pressure_last(),
 		),
 		"queues" = list(
-			"hotspots" = length(SSair.hotspots),
+			"hotspots" = REGISTRY_COUNT(REGISTRY_HOTSPOTS),
 			"pressure_deltas" = length(SSair.high_pressure_delta),
 			"pipenets" = length(SSair.networks),
 			"pipe_devices" = air_profile_rust_pipe_device_count(),

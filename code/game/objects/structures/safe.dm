@@ -101,7 +101,7 @@ MSG_DEF_SELF(safe/not_human, "You can't work the dial.")
 	var/mob/living/carbon/human/human_user = A.actor
 	if(check_unlocked())
 		to_chat(human_user, span_notice("You [open ? "close" : "open"] [src]."))
-		open = !open
+		set_open(!open)
 	else
 		to_chat(human_user, span_notice("You can't [open ? "close" : "open"] [src], the lock is engaged!"))
 	return TRUE
@@ -111,13 +111,13 @@ MSG_DEF_SELF(safe/not_human, "You can't work the dial.")
 	var/canhear = 0
 	if(human_user.get_type_in_hands(/obj/item/clothing/accessory/stethoscope))
 		canhear = 1
-	dial = decrement(dial)
+	set_dial(decrement(dial))
 	if(dial == tumbler_1_pos + 1 || dial == tumbler_1_pos - 71)
-		tumbler_1_pos = decrement(tumbler_1_pos)
+		set_tumbler_1_pos(decrement(tumbler_1_pos))
 		if(canhear)
 			to_chat(human_user, span_notice("You hear a [pick("clack", "scrape", "clank")] from \the [src]."))
 		if(tumbler_1_pos == tumbler_2_pos + 37 || tumbler_1_pos == tumbler_2_pos - 35)
-			tumbler_2_pos = decrement(tumbler_2_pos)
+			set_tumbler_2_pos(decrement(tumbler_2_pos))
 			if(canhear)
 				to_chat(human_user, span_notice("You hear a [pick("click", "chink", "clink")] from \the [src]."))
 				play_sfx(src, SFX_MACHINES_CLICK, 0.4)
@@ -129,13 +129,13 @@ MSG_DEF_SELF(safe/not_human, "You can't work the dial.")
 	var/canhear = 0
 	if(human_user.get_type_in_hands(/obj/item/clothing/accessory/stethoscope))
 		canhear = 1
-	dial = increment(dial)
+	set_dial(increment(dial))
 	if(dial == tumbler_1_pos - 1 || dial == tumbler_1_pos + 71)
-		tumbler_1_pos = increment(tumbler_1_pos)
+		set_tumbler_1_pos(increment(tumbler_1_pos))
 		if(canhear)
 			to_chat(human_user, span_notice("You hear a [pick("clack", "scrape", "clank")] from \the [src]."))
 		if(tumbler_1_pos == tumbler_2_pos - 37 || tumbler_1_pos == tumbler_2_pos + 35)
-			tumbler_2_pos = increment(tumbler_2_pos)
+			set_tumbler_2_pos(increment(tumbler_2_pos))
 			if(canhear)
 				to_chat(human_user, span_notice("You hear a [pick("click", "chink", "clink")] from \the [src]."))
 				play_sfx(src, SFX_MACHINES_CLICK, 0.4)
@@ -163,7 +163,7 @@ MSG_DEF_SELF(safe/not_human, "You can't work the dial.")
 				return OP_OK
 			space += I.w_class
 			to_chat(user, span_notice("You put [I] in \the [src]."))
-			updateUsrDialog(user)
+			refresh_ui(src)
 		else
 			to_chat(user, span_notice("[I] won't fit in \the [src]."))
 	else
@@ -181,14 +181,16 @@ MSG_DEF_SELF(safe/not_human, "You can't work the dial.")
 	plane = PLATING_PLANE
 	layer = ABOVE_UTILITY
 
-/obj/structure/safe/floor/Initialize(mapload)
-	. = ..()
+/obj/structure/safe/floor/proc/hide_under_mapped_floor()
 	var/turf/T = loc
 	if(istype(T) && !T.is_plating())
 		hide(1)
 
 /obj/structure/safe/floor/hide(intact)
-	invisibility = intact ? INVISIBILITY_ABSTRACT : INVISIBILITY_NONE
+	hide_under_floor(src, intact)
 
 /obj/structure/safe/floor/hides_under_flooring()
 	return 1
+
+CAPABILITIES(/obj/structure/safe/floor)
+	setup(PROC_REF(hide_under_mapped_floor))

@@ -45,6 +45,8 @@ CAPABILITIES(/turf/simulated/wall)
 	adjacency(ADJ_KIND_SMOOTH, dirs = ADJ_ALL_AROUND, connects = PROC_REF(smooth_joins), changed = PROC_REF(smooth_changed))
 	on_change(nameof(material), ANY, then(PROC_REF(smooth_inputs_changed)))
 	on_change(nameof(density), ANY, then(PROC_REF(edge_inputs_changed)))
+	ref_one(nameof(material), /datum/material)
+	setup(PROC_REF(wall_take_materials))
 	param(nameof(wall_material_key), pos = 1)
 	param(nameof(reinf_material_key), pos = 2)
 	param(nameof(girder_material_key), pos = 3)
@@ -59,17 +61,16 @@ CAPABILITIES(/turf/simulated/wall)
 /turf/simulated/wall/var/reinf_material_key
 /turf/simulated/wall/var/girder_material_key
 
-// ALLOW(init/INSTANCE_STATE): a wall takes its materials (the type's forced ones first), girder and radioactivity
-/turf/simulated/wall/Initialize(mapload)
+/// A wall takes its materials (the type's forced ones first), girder and radioactivity once its Initialize() chain has returned.
+/turf/simulated/wall/proc/wall_take_materials()
 	var/list/forced_materials = TYPE_TABLE_GET(src, wall_forced_materials)
 	if(forced_materials)
-		wall_material_key = forced_materials[1]
-		reinf_material_key = length(forced_materials) >= 2 ? forced_materials[2] : null
-		girder_material_key = length(forced_materials) >= 3 ? forced_materials[3] : null
-	. = ..()
+		set_wall_material_key(forced_materials[1])
+		set_reinf_material_key(length(forced_materials) >= 2 ? forced_materials[2] : null)
+		set_girder_material_key(length(forced_materials) >= 3 ? forced_materials[3] : null)
 	if(!damage_overlays[1]) //list hasn't been populated
 		generate_overlays()
-	set_material(get_material_by_name(wall_material_key || DEFAULT_WALL_MATERIAL))
+	rel_set(src, nameof(material), get_material_by_name(wall_material_key || DEFAULT_WALL_MATERIAL))
 	girder_material = get_material_by_name(girder_material_key || DEFAULT_WALL_MATERIAL)
 	if(!isnull(reinf_material_key))
 		set_reinf_material(get_material_by_name(reinf_material_key))
@@ -78,10 +79,8 @@ CAPABILITIES(/turf/simulated/wall)
 
 /// TRUE while one of its materials is radioactive.
 /turf/simulated/wall/var/radioactive = FALSE
-TRACKED(/turf/simulated/wall, radioactive)
 /// TRUE while the wall carries a thermite coating (draws it; lighting it melts the wall).
 /turf/simulated/wall/var/thermite = FALSE
-TRACKED(/turf/simulated/wall, thermite)
 
 /// Call after its materials change.
 /turf/simulated/wall/proc/check_radioactive()
@@ -159,8 +158,8 @@ TRACKED(/turf/simulated/wall, thermite)
 	for(var/obj/effect/plant/plant in range(src, 1))
 		if(!plant.floor) //shrooms drop to the floor
 			plant.set_floor(1)
-			plant.pixel_x = 0
-			plant.pixel_y = 0
+			plant.set_pixel_x(0)
+			plant.set_pixel_y(0)
 		plant.update_neighbors()
 
 /turf/simulated/wall/ChangeTurf(turf/N, tell_universe, force_lighting_update, preserve_outdoors)
@@ -246,7 +245,7 @@ TRACKED(/turf/simulated/wall, thermite)
 			O.forceMove(src)
 
 	clear_plants()
-	set_material(get_material_by_name("placeholder"))
+	rel_set(src, nameof(material), get_material_by_name("placeholder"))
 	set_reinf_material(null)
 	girder_material = null
 	update_connections(1)
@@ -310,11 +309,11 @@ TRACKED(/turf/simulated/wall, thermite)
 	var/obj/effect/overlay/O = new/obj/effect/overlay( src )
 	O.name = "Thermite"
 	O.desc = "Looks hot."
-	O.icon = 'icons/effects/fire.dmi'
-	O.icon_state = "2"
+	O.set_icon('icons/effects/fire.dmi')
+	O.set_icon_state("2")
 	O.set_anchored(TRUE)
 	O.set_density(TRUE)
-	O.plane = ABOVE_PLANE
+	O.set_plane(ABOVE_PLANE)
 
 	if(girder_material.integrity >= 150 && !girder_material.is_brittle()) //Strong girders will remain in place when a wall is melted.
 		dismantle_wall(1,1)
@@ -323,7 +322,7 @@ TRACKED(/turf/simulated/wall, thermite)
 
 	var/turf/simulated/floor/F = src
 	F.burn_tile()
-	F.icon_state = "dmg[rand(1,4)]"
+	F.set_icon_state("dmg[rand(1,4)]")
 	to_chat(user, span_warning("The thermite starts melting through the wall."))
 
 	after(null, 10 SECONDS, GLOBAL_PROC_REF(thermite_cleanup), with = list(O)) // not on the wall: the turf is the plating by then
@@ -661,9 +660,9 @@ TRACKED(/turf/simulated/wall, thermite)
 /obj/item/rcd/proc/get_airlock_image(airlock_type)
 	var/obj/machinery/door/airlock/proto = airlock_type
 	var/ic = initial(proto.icon)
-	var/mutable_appearance/MA = mutable_appearance(ic, "door_closed")
+	var/image/MA = image(ic, icon_state = "door_closed")
 	if(!initial(proto.glass))
-		MA.overlays += "fill_closed"
+		MA = look_composed_image(MA, list("fill_closed"))
 	//Not scaling these down to button size because they look horrible then, instead just bumping up radius.
 	return MA
 
@@ -953,10 +952,10 @@ TRACKED(/turf/simulated/wall, thermite)
 				if(the_rcd.use_one_access)
 					A.electronics.one_access = the_rcd.use_one_access
 					A.electronics.req_one_access = the_rcd.conf_access.Copy()
-					A.req_one_access = the_rcd.conf_access.Copy()
+					A.set_req_one_access(the_rcd.conf_access.Copy())
 				else
 					A.electronics.set_conf_access(the_rcd.conf_access.Copy())
-					A.req_access = the_rcd.conf_access.Copy()
+					A.set_req_access(the_rcd.conf_access.Copy())
 			A.set_autoclose(TRUE)
 			return TRUE
 		if(RCD_WINDOOR)
@@ -1112,19 +1111,19 @@ CAPABILITIES(/datum/prompt/choice/rcd_build_review)
 	var/obj/machinery/door/window/A = new(src)
 	if(selected_windoor_type == "default")
 		selected_windoor_type = ""
-	A.icon_state = selected_windoor_open_dir+selected_windoor_type
-	A.base_state = selected_windoor_open_dir+selected_windoor_type
+	A.set_icon_state(selected_windoor_open_dir+selected_windoor_type)
+	A.set_base_state(selected_windoor_open_dir+selected_windoor_type)
 	switch(selected_windoor_dir)
 		if("NORTH")
-			A.dir = NORTH
+			A.set_dir(NORTH)
 		if("SOUTH")
-			A.dir = SOUTH
+			A.set_dir(SOUTH)
 		if("EAST")
-			A.dir = EAST
+			A.set_dir(EAST)
 		if("WEST")
-			A.dir = WEST
+			A.set_dir(WEST)
 	if(selected_windoor_type == "secure")
-		A.max_integrity = 300
+		A.set_max_integrity(300)
 		A.update_integrity(A.max_integrity)
 	rel_set(A, nameof(A.electronics), new/obj/item/airlock_electronics(A))
 	A.electronics.req_access = null
@@ -1134,10 +1133,10 @@ CAPABILITIES(/datum/prompt/choice/rcd_build_review)
 		if(rcd.use_one_access)
 			A.electronics.one_access = rcd.use_one_access
 			A.electronics.req_one_access = rcd.conf_access.Copy()
-			A.req_one_access = rcd.conf_access.Copy()
+			A.set_req_one_access(rcd.conf_access.Copy())
 		else
 			A.electronics.set_conf_access(rcd.conf_access.Copy())
-			A.req_access = rcd.conf_access.Copy()
+			A.set_req_access(rcd.conf_access.Copy())
 	A.set_autoclose(TRUE)
 	rcd.finish_deferred_build(src, ask.answerer, RCD_WINDOOR)
 
@@ -1244,9 +1243,9 @@ CAPABILITIES(/datum/prompt/choice/rcd_build_review)
 				to_chat(user, span_warning("There is already a wall item there!"))
 				return FALSE
 			var/obj/O = new the_rcd.wall_frame_type(get_step(src,direction))
-			O.dir = direction
+			O.set_dir(direction)
 			if(istype(O,/obj/machinery/light))
-				O.dir = GLOB.reverse_dir[O.dir]
+				O.set_dir(GLOB.reverse_dir[O.dir])
 				return TRUE
 			var/static/list/adjusts = list(
 			/obj/machinery/computer/security/telescreen/entertainment,
@@ -1262,17 +1261,17 @@ CAPABILITIES(/datum/prompt/choice/rcd_build_review)
 					break
 			switch(direction)
 				if(NORTH)
-					O.pixel_x = 0
-					O.pixel_y = -26 - adjust_val
+					O.set_pixel_x(0)
+					O.set_pixel_y(-26 - adjust_val)
 				if(SOUTH)
-					O.pixel_x = 0
-					O.pixel_y = 26 + adjust_val
+					O.set_pixel_x(0)
+					O.set_pixel_y(26 + adjust_val)
 				if(EAST)
-					O.pixel_x = -26 - adjust_val
-					O.pixel_y = 0
+					O.set_pixel_x(-26 - adjust_val)
+					O.set_pixel_y(0)
 				if(WEST)
-					O.pixel_x = 26 + adjust_val
-					O.pixel_y = 0
+					O.set_pixel_x(26 + adjust_val)
+					O.set_pixel_y(0)
 			return TRUE
 	return FALSE
 

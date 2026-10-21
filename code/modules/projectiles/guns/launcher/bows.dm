@@ -47,7 +47,6 @@ CAPABILITIES(/obj/item/arrow/energy)
 
 	///Var for attack_self chain
 	var/hardlight = FALSE
-TRACKED(/obj/item/gun/launcher/crossbow/bow, drawn)
 
 /obj/item/gun/launcher/crossbow/bow/update_release_force(obj/item/projectile)
 	return 0
@@ -150,9 +149,8 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow/bow)
 	desc = "An energy bow, capable of producing arrows from an internal power supply."
 	hardlight = TRUE
 
-/obj/item/gun/launcher/crossbow/bow/hardlight/ownership()
-	. = ..()
-	. += owns(nameof(bolt), policy = OWN_DELETE)
+CAPABILITIES(/obj/item/gun/launcher/crossbow/bow/hardlight)
+	owns_one(nameof(bolt))
 
 /obj/item/gun/launcher/crossbow/bow/hardlight/unload(mob/user)
 	rel_clear(src, nameof(bolt))

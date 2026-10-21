@@ -1,7 +1,7 @@
 // Migration track 1c (doc/rewrite/lifecycle.md LC-refs): /datum/weakref is
 // gone. Live links are relations (code/datums/om/library.dm, read through
 // the accessor macros in code/__defines/om.dm); "remember who it was" refs
-// are OM handles (entity_handle()/resolve_handle()). One test per relation added, plus
+// are OM handles (ref_token()/resolve_token()). One test per relation added, plus
 // the handle behaviour weakrefs used to provide.
 
 // ---------------------------------------------------------------- handles
@@ -18,21 +18,21 @@
 	// capture the report and check it fired instead of failing the run.
 	var/list/capture = list()
 	set_global("dq_lifecycle_report_capture", capture)
-	var/resolved = resolve_handle(h)
+	var/resolved = resolve_token(h)
 	set_global("dq_lifecycle_report_capture", null)
 	TEST_ASSERT_NULL(resolved, "a collected datum's handle resolves to null")
 	TEST_ASSERT(length(capture) == 1 && findtext(capture[1], "HANDLE TARGET COLLECTED WITHOUT QDEL"), "the collected target was reported: [json_encode(capture)]")
 	var/datum/E = new
-	TEST_ASSERT_NULL(resolve_handle(h), "a new datum never answers an old handle")
-	TEST_ASSERT(entity_handle(E) != h, "and gets a handle of its own")
+	TEST_ASSERT_NULL(resolve_token(h), "a new datum never answers an old handle")
+	TEST_ASSERT(ref_token(E) != h, "and gets a handle of its own")
 
 /// A handle to a datum nothing else references: it resolves while the datum
 /// is live, then BYOND collects the datum when this proc returns. (A helper,
 /// because TEST_ASSERT_* keeps its operands in locals.)
 /proc/dq_refs_dropped_handle()
 	var/datum/D = new
-	. = entity_handle(D)
-	if(resolve_handle(.) != D)
+	. = ref_token(D)
+	if(resolve_token(.) != D)
 		return null
 
 /// QDEL_IN past the GC filter queue defers through a handle: it still deletes
@@ -41,9 +41,9 @@
 
 /datum/unit_test/dq_refs_qdel_handle/Run()
 	var/obj/item/I = allocate(/obj/item/tape_roll)
-	qdel_handle(entity_handle(I))
+	qdel_handle(ref_token(I))
 	TEST_ASSERT(QDELETED(I), "qdel_handle() deletes what the handle names")
-	qdel_handle(entity_handle(I)) // a deleted datum has no handle: a no-op
+	qdel_handle(ref_token(I)) // a deleted datum has no handle: a no-op
 	qdel_handle("junk")
 
 /// IC refs: a reference on a circuit pin round-trips, and no sanitized string
@@ -57,7 +57,7 @@
 	TEST_ASSERT_EQUAL(ic_ref_resolve(r), I, "an IC ref resolves to its datum")
 	var/forged = sanitizeSafe(r, MAX_MESSAGE_LEN, 0, 0)
 	TEST_ASSERT(!ic_is_ref(forged), "sanitized pin text is never an IC ref")
-	TEST_ASSERT(!ic_is_ref(entity_handle(I)), "a bare handle is not an IC ref")
+	TEST_ASSERT(!ic_is_ref(ref_token(I)), "a bare handle is not an IC ref")
 	qdel(I)
 	TEST_ASSERT_NULL(ic_ref_resolve(r), "an IC ref to a deleted datum resolves to null")
 
@@ -165,7 +165,7 @@
 	qdel(source)
 	TEST_ASSERT_EQUAL(H.stasis_type_from(null), /datum/body_effect/stasis/light, "deleting the source leaves sourceless stasis")
 	H.set_stasis(null, null)
-	TEST_ASSERT_EQUAL(H.factor(BF_STASIS), 0, "the leftover stasis is released as sourceless")
+	TEST_ASSERT_EQUAL(H.stasis, 0, "the leftover stasis is released as sourceless")
 
 // ---------------------------------------------------------------- registries
 
@@ -230,3 +230,66 @@
 	TEST_ASSERT(registry_has(REGISTRY_MONEY_ACCOUNTS, A), "registry_join() lists it")
 	qdel(A)
 	TEST_ASSERT(!registry_has(REGISTRY_MONEY_ACCOUNTS, A), "deleting it drops it")
+
+// ---------------------------------------------------------------- shared particle holders
+
+/// A shared particle holder is qdel'd when its last user leaves: an item that shows one and is qdel'd
+/// frees it (removing its particles), the pool forgets the key, and no handle to it is left to resolve a collected target.
+/datum/unit_test/dq_shared_particles_user_qdel_frees_holder
+
+/datum/unit_test/dq_shared_particles_user_qdel_frees_holder/Run()
+	var/key = "dq_test_particles_single"
+	var/obj/item/user = allocate(/obj/item, run_loc_floor_bottom_left)
+	var/list/capture = list()
+	set_global("dq_lifecycle_report_capture", capture)
+	var/obj/effect/abstract/shared_particle_holder/holder = user.add_shared_particles(/particles/smoke, key)
+	TEST_ASSERT(holder in user.vis_contents, "the user shows the holder")
+	user.remove_shared_particles(key)
+	TEST_ASSERT(QDELETED(holder), "the holder was qdel'd when its only user left")
+	TEST_ASSERT(!GLOB.shared_particles[key], "the pool forgot the key")
+	TEST_ASSERT(!(holder in user.vis_contents), "the user no longer shows the holder")
+	set_global("dq_lifecycle_report_capture", null)
+	TEST_ASSERT(!length(capture), "no lifecycle report fired: [json_encode(capture)]")
+
+/// Two users sharing one holder (pool_size 1): the first removal keeps it, the second frees it.
+/datum/unit_test/dq_shared_particles_two_users_share_holder
+
+/datum/unit_test/dq_shared_particles_two_users_share_holder/Run()
+	var/key = "dq_test_particles_shared"
+	var/obj/item/first = allocate(/obj/item, run_loc_floor_bottom_left)
+	var/obj/item/second = allocate(/obj/item, run_loc_floor_bottom_left)
+	var/list/capture = list()
+	set_global("dq_lifecycle_report_capture", capture)
+	var/obj/effect/abstract/shared_particle_holder/holder = first.add_shared_particles(/particles/smoke, key, NONE, 1)
+	var/obj/effect/abstract/shared_particle_holder/other = second.add_shared_particles(/particles/smoke, key, NONE, 1)
+	TEST_ASSERT(holder == other, "the second user got the same holder")
+	first.remove_shared_particles(key)
+	TEST_ASSERT(!QDELETED(holder), "the holder survives while one user remains")
+	TEST_ASSERT(holder in second.vis_contents, "the remaining user still shows it")
+	TEST_ASSERT(GLOB.shared_particles[key], "the pool keeps the key")
+	second.remove_shared_particles(key)
+	TEST_ASSERT(QDELETED(holder), "the second removal frees the holder")
+	TEST_ASSERT(!GLOB.shared_particles[key], "the pool forgot the key")
+	set_global("dq_lifecycle_report_capture", null)
+	TEST_ASSERT(!length(capture), "no lifecycle report fired: [json_encode(capture)]")
+
+/// Users of one pool on separate holders (pool_size above 1): removing one user frees only its own holder.
+/datum/unit_test/dq_shared_particles_pooled_holders_free_individually
+
+/datum/unit_test/dq_shared_particles_pooled_holders_free_individually/Run()
+	var/key = "dq_test_particles_pooled"
+	var/obj/item/first = allocate(/obj/item, run_loc_floor_bottom_left)
+	var/obj/item/second = allocate(/obj/item, run_loc_floor_bottom_left)
+	var/list/capture = list()
+	set_global("dq_lifecycle_report_capture", capture)
+	var/obj/effect/abstract/shared_particle_holder/a = first.add_shared_particles(/particles/smoke, key)
+	var/obj/effect/abstract/shared_particle_holder/b = second.add_shared_particles(/particles/smoke, key)
+	TEST_ASSERT(a != b, "each user below the pool size got its own holder")
+	first.remove_shared_particles(key)
+	TEST_ASSERT(QDELETED(a), "the leaving user's holder was freed, not dropped")
+	TEST_ASSERT(!QDELETED(b), "the other holder is untouched")
+	second.remove_shared_particles(key)
+	TEST_ASSERT(QDELETED(b), "the last user frees the last holder")
+	TEST_ASSERT(!GLOB.shared_particles[key], "the pool forgot the key")
+	set_global("dq_lifecycle_report_capture", null)
+	TEST_ASSERT(!length(capture), "no lifecycle report fired: [json_encode(capture)]")

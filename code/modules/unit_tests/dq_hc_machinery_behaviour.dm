@@ -32,7 +32,7 @@
 	var/mob/living/carbon/human/H = person()
 	var/obj/machinery/navbeacon/N = mach(/obj/machinery/navbeacon, tile(3, 2))
 	N.set_open(TRUE)
-	N.location = "Home"
+	N.set_location("Home")
 	press(H, N, "loc_edit", list("new_loc" = "Away"))
 	TEST_ASSERT_EQUAL(N.location, "Home", "a locked beacon keeps its location")
 	N.set_locked(FALSE)
@@ -146,7 +146,7 @@
 	TEST_ASSERT_NOTNULL(locate(/obj/item/pipe) in T, "a pipe is dispensed")
 	for(var/obj/item/pipe/P in T)
 		qdel(P)
-	D.unwrenched = 1
+	D.set_unwrenched(1)
 	press(H, D, "dispense_pipe", list("ref" = "\ref[recipe]"))
 	TEST_ASSERT_NULL(locate(/obj/item/pipe) in T, "an unwrenched dispenser gives nothing")
 
@@ -360,7 +360,7 @@
 /datum/unit_test/dq_hc_struct/exonet_node_ports_are_toggled/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/obj/machinery/exonet_node/E = mach(/obj/machinery/exonet_node, tile(3, 2))
-	E.toggle = 0
+	E.set_toggle(0)
 	press(H, E, "toggle_power")
 	TEST_ASSERT(E.toggle, "the power button switches the node on")
 	TEST_ASSERT(E.allow_external_PDAs, "its PDA port starts open")
@@ -416,7 +416,7 @@
 /datum/unit_test/dq_hc_struct/robotic_fabricator_builds_when_idle/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/obj/machinery/robotic_fabricator/F = mach(/obj/machinery/robotic_fabricator, tile(3, 2))
-	F.metal_amount = 100000
+	F.set_metal_amount(100000)
 	F.set_operating(TRUE)
 	press(H, F, "build_l_arm")
 	TEST_ASSERT_EQUAL(F.metal_amount, 100000, "a busy fabricator takes no order")
@@ -510,7 +510,7 @@
 	var/mob/living/carbon/human/H = person()
 	var/obj/machinery/deployable/barrier/B = mach(/obj/machinery/deployable/barrier, tile(3, 2))
 	var/obj/item/card/emag/E = allocate(/obj/item/card/emag, tile(2, 2))
-	E.uses = 10
+	E.set_uses(10)
 	hci_click(H, B, E)
 	settle()
 	TEST_ASSERT_EQUAL(B.emagged, 1, "the first sequencer breaks the access lock")
@@ -524,7 +524,7 @@
 	var/obj/machinery/gear_dispenser/G = mach(/obj/machinery/gear_dispenser, tile(3, 2))
 	var/obj/machinery/gear_dispenser/custom/C = mach(/obj/machinery/gear_dispenser/custom, tile(3, 3))
 	var/obj/item/card/emag/E = allocate(/obj/item/card/emag, tile(2, 2))
-	E.uses = 10
+	E.set_uses(10)
 	hci_click(H, G, E)
 	settle()
 	TEST_ASSERT(G.emagged(), "an emag subverts the dispenser")
@@ -551,7 +551,7 @@
 	TEST_ASSERT_EQUAL(B.sim_mode, 2, "the mode button sets the mode")
 	press(H, B, "set_can_pressure", list("pressure" = 1e9))
 	TEST_ASSERT(B.sim_canister_output <= ONE_ATMOSPHERE * 10, "the canister pressure is clamped")
-	B.simulating = 1
+	B.set_simulating(1)
 	press(H, B, "set_mode", list("mode" = 1))
 	TEST_ASSERT_EQUAL(B.sim_mode, 2, "a running simulation takes no new mode")
 
@@ -597,7 +597,7 @@
 	press(H, U, "door")
 	TEST_ASSERT(U.isopen != open_before, "the door button works the door")
 	var/open_now = U.isopen
-	U.isbroken = TRUE
+	U.set_isbroken(TRUE)
 	press(H, U, "door")
 	TEST_ASSERT_EQUAL(U.isopen, open_now, "a broken unit answers no button")
 
@@ -757,7 +757,7 @@
 	var/mob/living/carbon/human/H = person(tile(3, 3))
 	var/turf/T = tile(3, 2)
 	var/obj/item/camera_assembly/C = allocate(/obj/item/camera_assembly, T)
-	C.state = 3
+	C.set_state(3)
 	var/obj/item/tool/screwdriver/S = allocate(/obj/item/tool/screwdriver, H)
 	H.put_in_active_hand(S)
 	C.interaction_tool_act(H, S, TOOL_SCREWDRIVER)
@@ -790,14 +790,14 @@
 /datum/unit_test/dq_hc_struct/ai_slipper_repeat_parks
 /datum/unit_test/dq_hc_struct/ai_slipper_repeat_parks/run_gate()
 	var/obj/machinery/ai_slipper/S = mach(/obj/machinery/ai_slipper, tile(3, 2))
-	S.uses = 0
+	S.set_uses(0)
 	S.cooldown_time = world.timeofday
 	S.set_cooldown_on(TRUE)
 	test_phase(KERNEL_PHASE_R) // drain the gate wake before measuring its interval
 	test_time(0.5 SECONDS)
 	TEST_ASSERT(S.cooldown_on, "exhaustion retains the original gameplay cooldown flag")
 	TEST_ASSERT(S.cooldown_stopped, "the exhausted repeat is stopped")
-	S.uses = 1
+	S.set_uses(1)
 	test_time(1 SECOND)
 	TEST_ASSERT(S.cooldown_on, "adding uses alone does not restart a stopped repeat")
 	S.set_cooldown_on(FALSE)
@@ -817,7 +817,7 @@
 /datum/unit_test/dq_hc_struct/magnet_repeat_stops_until_gate_changes/run_gate()
 	var/obj/machinery/magnetic_controller/C = mach(/obj/machinery/magnetic_controller, tile(3, 2))
 	C.rpath = list("invalid")
-	C.speed = 10
+	C.set_speed(10)
 	C.set_path_moving(TRUE)
 	test_phase(KERNEL_PHASE_R) // drain the gate wake before measuring its interval
 	test_time(0.1 SECONDS)
@@ -851,7 +851,6 @@
 
 /datum/unit_test/dq_hc_struct/power_hit_declarations
 /datum/unit_test/dq_hc_struct/power_hit_declarations/run_gate()
-	set_global("act_last_reply", GLOB.act_last_reply) // scoped restoration of hit dispatch scratch state
 	var/obj/item/cell/C = allocate(/obj/item/cell, tile(3, 2))
 	C.material_emp_resistance = 0
 	C.set_charge(1000)
@@ -865,13 +864,13 @@
 /datum/unit_test/dq_hc_struct/repeat_restarts_on_shared_settings
 /datum/unit_test/dq_hc_struct/repeat_restarts_on_shared_settings/run_gate()
 	var/obj/machinery/ai_slipper/S = mach(/obj/machinery/ai_slipper, tile(3, 2))
-	S.uses = 0
+	S.set_uses(0)
 	S.cooldown_time = world.timeofday
 	S.set_cooldown_on(TRUE)
 	test_phase(KERNEL_PHASE_R) // drain the gate wake before measuring its interval
 	test_time(0.5 SECONDS)
 	TEST_ASSERT(S.cooldown_stopped, "the exhausted repeat first stops")
-	S.uses = 1
+	S.set_uses(1)
 	S.set_density(!S.density)
 	test_phase(KERNEL_PHASE_R) // the shared setting resets the stopped gate at this clock
 	test_time(0.5 SECONDS)
@@ -1132,7 +1131,6 @@ CAPABILITIES(/obj/machinery/dq_native_emag_storage)
 	test_answer(H, null, REQ_CANCELLED)
 	TEST_ASSERT_EQUAL(B.RCon_tag, old_tag, "cancel keeps the tag")
 	TEST_ASSERT_EQUAL(B.on, old_on, "the multitool never toggles power")
-	TEST_ASSERT(!task_claiming(B), "it starts no hand reprogramming task")
 
 /datum/unit_test/dq_hc_struct/single_item_menus_preserve_disabled_rows
 /datum/unit_test/dq_hc_struct/single_item_menus_preserve_disabled_rows/run_gate()
@@ -1161,7 +1159,7 @@ CAPABILITIES(/obj/machinery/dq_native_emag_storage)
 /datum/unit_test/dq_hc_struct/emag_menus_follow_integrator_policy/run_gate()
 	var/mob/living/carbon/human/H = person()
 	var/obj/item/card/emag/card = allocate(/obj/item/card/emag, H.loc)
-	card.uses = 0
+	card.set_uses(0)
 	TEST_ASSERT(!card.can_emag(H), "the actual card is exhausted")
 	var/list/types = list(/obj/machinery/computer/arcade/battle, /obj/machinery/computer/arcade/clawmachine, /obj/machinery/computer/arcade/orion_trail, /obj/machinery/computer/message_monitor, /obj/machinery/computer/prison_shuttle, /obj/machinery/computer/specops_shuttle, /obj/machinery/computer/supplycomp)
 	for(var/path in types)

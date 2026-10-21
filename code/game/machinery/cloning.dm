@@ -59,14 +59,9 @@
 
 	var/speed_coeff
 	var/efficiency
-TRACKED(/obj/machinery/clonepod, mess)
 
 // its containers drop out and the growing clone is ejected.
 
-/obj/machinery/clonepod/relations()
-	. = ..()
-	// Linked console: the pod is one of its pods (two-sided; clears when either dies).
-	. += rel_one(nameof(connected), back = nameof(/obj/machinery/computer/cloning::pods))
 
 // The occupant slot already spilled the clone in phase 3; go_out() is kept for its mess
 // branch (a failed clone leaves gibs).
@@ -95,12 +90,7 @@ TRACKED(/obj/machinery/clonepod, mess)
 	if(target.get_occupant() == source)
 		target.set_occupant(null)
 
-/// The occupant slot view is a field: rel_set/rel_clear (and the framework clearing it) raise CHANGE_MACHINE_OCCUPANT.
-/datum/scheduler_field_definition/obj/machinery/clonepod/occupant_mob
-	of = /obj/machinery/clonepod
-	field = "occupant_mob"
-	channel = CHANGE_MACHINE_OCCUPANT
-/// Derived field: the pod holds a clone (writing occupant_mob raises CHANGE_MACHINE_OCCUPANT).
+/// The pod holds a clone (occupant_mob is a relation view: rel_set/rel_clear publish it).
 /obj/machinery/clonepod/proc/clonepod_occupied()
 	return occupant_mob ? TRUE : FALSE
 
@@ -117,6 +107,8 @@ TRACKED(/obj/machinery/clonepod, mess)
 	return occupant_mob
 
 CAPABILITIES(/obj/machinery/clonepod)
+	// Linked console: the pod is one of its pods (two-sided; clears when either dies).
+	links(/obj/machinery/clonepod::connected, /obj/machinery/computer/cloning::pods, b_many = TRUE)
 	started_work(step = PROC_REF(work_step), starts = TRUE, gate = PROC_REF(clonepod_occupied), wakes_on = list(nameof(occupant_mob)))
 	blast_contents()
 	owns_many(nameof(containers), on_destroy = ON_DESTROY_SPILL)
@@ -133,6 +125,7 @@ CAPABILITIES(/obj/machinery/clonepod)
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(wrench_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 	default_parts()
+	ref_one(nameof(occupant_mob), /mob/living)
 
 /// Old attack_hand (it never reached the machinery gate).
 /obj/machinery/clonepod/proc/clonepod_interaction_hand(datum/act/op/A)
@@ -348,7 +341,6 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 	var/obj/item/multitool/multitool = tool
 	rel_set(multitool, nameof(multitool.connecting), src)
 	to_chat(user, span_notice("You load connection data from [src] to [multitool]."))
-	changed(multitool)
 	return OP_OK
 
 /// A sequencer forces an emergency ejection.
@@ -373,12 +365,12 @@ MSG_DEF_SELF(clonepod/container_full, "the pod has too many containers loaded")
 /obj/machinery/clonepod/RefreshParts()
 	..()
 	speed_coeff = 0
-	efficiency = 0
+	set_efficiency(0)
 	for(var/obj/item/stock_parts/scanning_module/S in component_parts)
-		efficiency += S.rating
+		set_efficiency(efficiency + S.rating)
 	for(var/obj/item/stock_parts/manipulator/P in component_parts)
 		speed_coeff += P.rating
-	heal_level = max(min((efficiency * 15) + 10, 100), MINIMUM_HEAL_LEVEL)
+	set_heal_level(max(min((efficiency * 15) + 10, 100), MINIMUM_HEAL_LEVEL))
 
 /// Genetic damage still to grow out of the clone (0..100).
 /obj/machinery/clonepod/proc/clone_growth_load(mob/living/occupant)

@@ -81,7 +81,7 @@
 	rel_set(src, nameof(held_mob), held)
 	original_vis_flags = held.vis_flags
 	held.vis_flags = VIS_INHERIT_ID|VIS_INHERIT_LAYER|VIS_INHERIT_PLANE
-	vis_contents += held
+	vis_add(src, held)
 	name = held.name
 	original_transform = held.transform
 	held.transform = null
@@ -93,7 +93,7 @@
 		held_mob.update_transform()
 		held_mob.vis_flags = original_vis_flags
 		rel_clear(src, nameof(held_mob))
-		invisibility = INVISIBILITY_ABSTRACT
+		set_invisibility(INVISIBILITY_ABSTRACT)
 		schedule_cleanup_check() // once the move is over
 	..()
 
@@ -190,7 +190,7 @@ CAPABILITIES(/obj/item/holder/diona)
 /obj/item/holder/pai/take_held(mob/held)
 	..()
 	if(held)
-		item_state = held.icon_state
+		set_item_state(held.icon_state)
 
 /obj/item/holder/mouse
 	name = "mouse"
@@ -308,9 +308,8 @@ CAPABILITIES(/obj/item/holder/diona)
 	item_icons = null
 	w_class = ITEMSIZE_SMALL
 
-// ALLOW(init/INSTANCE_STATE): lays down the bird it holds
-/obj/item/holder/bird/Initialize(mapload)
-	. = ..()
+/// Declared setup: settle held bird, after the complete parent chain.
+/obj/item/holder/bird/proc/settle_held_bird()
 	held_mob?.lay_down()
 
 /obj/item/holder/fish
@@ -355,13 +354,13 @@ CAPABILITIES(/obj/item/holder/fish)
 //Mob procs and vars for scooping up
 /mob/living/var/holder_type
 
-/mob/living/MouseDrop(atom/over_object)
-	var/mob/living/carbon/human/H = over_object
+/mob/living/proc/scoop_drop(datum/act/input/A)
+	var/mob/living/carbon/human/H = A.over
 	if(holder_type && issmall(src) && istype(H) && !H.lying && Adjacent(H) && (!combat_mode && !H.combat_mode))
 		if(!issmall(H) || !ishuman(src))
-			get_scooped(H, (usr == src))
+			get_scooped(H, A.actor == src)
 		return
-	return ..()
+	return INPUT_FALLTHROUGH
 
 /mob/living/proc/get_scooped(mob/living/carbon/grabber, self_grab)
 
@@ -405,11 +404,11 @@ CAPABILITIES(/obj/item/holder/fish)
 	return H
 
 /obj/item/holder/proc/sync(mob/living/M)
-	dir = 2
+	set_dir(2)
 	overlays.Cut()
 	if(M.item_state)
-		item_state = M.item_state
-	color = M.color
+		set_item_state(M.item_state)
+	set_color(M.color)
 	name = M.name
 	desc = M.desc
 	overlays |= M.overlays
@@ -430,4 +429,7 @@ CAPABILITIES(/obj/item/holder/fish)
 
 CAPABILITIES(/obj/item/holder/protoblob)
 	configure(item_worn(slots = SLOT_HEAD | SLOT_OCLOTHING | SLOT_HOLSTER | SLOT_ICLOTHING | SLOT_ID | SLOT_EARS))
-	acceptance("suit_storage", req_acceptance_type(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_ALL_TANKS, POCKET_SUIT_REGULATORS, POCKET_EXPLO, /obj/item/storage/backpack), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_ALL_TANKS, POCKET_SUIT_REGULATORS, POCKET_EXPLO, /obj/item/storage/backpack))
+
+CAPABILITIES(/obj/item/holder/bird)
+	setup(PROC_REF(settle_held_bird))

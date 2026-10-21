@@ -13,8 +13,6 @@
 
 
 
-TRACKED(/obj/machinery/wish_granter, chargesa)
-TRACKED(/obj/machinery/wish_granter, insistinga)
 
 CAPABILITIES(/obj/machinery/wish_granter)
 	op("wish_touch", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Touch"), asks(/datum/prompt/choice/wish_granter, fields = list("title" = "Wish", "question" = "You want...", "choices" = list("Power", "Wealth", "Immortality", "To Kill", "Peace"), "timeout" = 0), when = PROC_REF(wish_ready)), then(PROC_REF(interaction_touch)))
@@ -73,7 +71,7 @@ CAPABILITIES(/obj/machinery/wish_granter)
 			to_chat(user, span_infoplain("You feel as if you just narrowly avoided a terrible fate..."))
 			for(var/mob/living/simple_mob/faithless/F in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
 				F.set_stat(DEAD)
-				F.icon_state = "faithless_dead"
+				F.set_icon_state("faithless_dead")
 
 /obj/machinery/wish_granter/proc/gib_wisher(mob/living/carbon/human/user)
 	if(user)

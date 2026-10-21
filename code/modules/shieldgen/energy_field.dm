@@ -61,6 +61,7 @@ CAPABILITIES(/obj/effect/energy_field)
 	op("touch_energy_field", hand(), then(PROC_REF(interaction_touch_energy_field)))
 	param(nameof(my_gen), pos = 1, apply = PROC_REF(raise_field))
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(field_blast_drain))))
+	ref_one(nameof(my_gen), on_other_deleted = OTHER_DELETE_ME) // meaningless without it (D2)
 
 /// Old attackby: a forceful hit weakens the field; the item's normal handling carries on.
 /obj/effect/energy_field/proc/interaction_hit_energy_field(datum/act/op/A)
@@ -105,7 +106,7 @@ CAPABILITIES(/obj/effect/energy_field)
 	update_integrity(clamp(renwicks * FIELD_INTEGRITY_PER_RENWICK, 0, max_integrity))
 
 /obj/effect/energy_field/proc/set_max_strength(renwicks)
-	max_integrity = renwicks * FIELD_INTEGRITY_PER_RENWICK
+	set_max_integrity(renwicks * FIELD_INTEGRITY_PER_RENWICK)
 	if(get_integrity() > max_integrity)
 		update_integrity(max_integrity)
 
@@ -158,7 +159,7 @@ CAPABILITIES(/obj/effect/energy_field)
 // Small visual effect, makes the shield tiles brighten up by becoming more opaque for a moment, and spreads to nearby shields.
 /obj/effect/energy_field/proc/impact_effect(i, list/affected_shields = list())
 	i = between(1, i, 10)
-	alpha = 200
+	set_alpha(200)
 	animate(src, alpha = initial(alpha), time = 1 SECOND)
 	affected_shields |= src
 	i--

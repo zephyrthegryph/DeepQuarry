@@ -204,6 +204,8 @@ GLOBAL_LIST_INIT(reputation_affiliation_choices, list(AFFILIATION_HOSTILE, AFFIL
 	var/value = get_reputation(faction_id)
 	return isnull(value) ? null : reputation_rank(value)
 
+/// The one instance is a global made at world setup and never deleted in a round (relations proposal wave 2).
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/station_faction_relations)
 /datum/station_faction_relations
 	parent_type = /datum/faction_reputation_ledger
 	var/list/department_ledgers
@@ -301,6 +303,9 @@ TYPE_TABLE_DECLARE(/datum/station_faction_relations, get_reputation_departments,
 	/// discovery use evidence already collected in the world.
 	var/list/investigation_facts
 
+CAPABILITIES(/datum/faction_agent_record)
+	ref_one(nameof(agent_mind), /datum/mind)
+
 /datum/faction_agent_record/New()
 	. = ..()
 	investigation_facts = list()
@@ -380,7 +385,7 @@ TYPE_TABLE_DECLARE(/datum/station_faction_relations, get_reputation_departments,
 	var/datum/faction_agent_record/record = get_agent_record(account_number)
 	if(!record || record.tier != FACTION_AGENT_TIER_CANDIDATE)
 		return FALSE
-	record.tier = FACTION_AGENT_TIER_ACCREDITED
+	record.set_tier(FACTION_AGENT_TIER_ACCREDITED)
 	EXPIRY_STAMP(record, appointed_at, CLOCK_WORLD)
 	SScontracts?.queue_agent_offers(record.account_number, record.faction_id)
 	return TRUE
@@ -390,7 +395,7 @@ TYPE_TABLE_DECLARE(/datum/station_faction_relations, get_reputation_departments,
 		return FALSE
 	if(record.contracts_completed < FACTION_AGENT_TRUSTED_COMPLETIONS || get_personal_faction_reputation(record.account_number, record.faction_id) < FACTION_AGENT_TRUSTED_REPUTATION)
 		return FALSE
-	record.tier = FACTION_AGENT_TIER_TRUSTED
+	record.set_tier(FACTION_AGENT_TIER_TRUSTED)
 	return TRUE
 
 /datum/station_faction_relations/proc/add_agent_exposure(account_number, faction_id, amount, reason, transaction_id)
@@ -424,7 +429,7 @@ TYPE_TABLE_DECLARE(/datum/station_faction_relations, get_reputation_departments,
 	var/datum/antagonist/operative_role = SSantag.get_antag_data(CONTRACT_OPERATIVE_ANTAG_ID)
 	if(!owner_mind?.current || owner_mind.special_role || !operative_role || !operative_role.add_antagonist(owner_mind, TRUE, TRUE, FALSE, FALSE, TRUE))
 		return FALSE
-	record.tier = FACTION_AGENT_TIER_OPERATIVE
+	record.set_tier(FACTION_AGENT_TIER_OPERATIVE)
 	record.operative_contract_id = contract_id
 	return TRUE
 
@@ -436,7 +441,7 @@ TYPE_TABLE_DECLARE(/datum/station_faction_relations, get_reputation_departments,
 	if(record.agent_mind && operative_role)
 		operative_role.remove_antagonist(record.agent_mind, TRUE)
 	record.operative_contract_id = null
-	record.tier = FACTION_AGENT_TIER_TRUSTED
+	record.set_tier(FACTION_AGENT_TIER_TRUSTED)
 	return TRUE
 
 /proc/is_faction_agent(mob/living/user, faction_id)

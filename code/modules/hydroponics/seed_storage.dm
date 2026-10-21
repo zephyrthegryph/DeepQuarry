@@ -8,11 +8,9 @@
 
 CAPABILITIES(/datum/seed_pile)
 	owns_one(nameof(seed_type_static), on_destroy = ON_DESTROY_PRIVATE_COPY)
+	owns_one(nameof(seeds), on_destroy = ON_DESTROY_SPILL)
 
 // The seed objects sit in the storage machine's contents; the pile only indexes them.
-/datum/seed_pile/ownership()
-	. = ..()
-	. += owns(nameof(seeds), policy = OWN_SPILL)
 
 /datum/seed_pile/New(obj/item/seeds/O, ID)
 	name = O.name
@@ -83,31 +81,31 @@ CAPABILITIES(/obj/machinery/seed_storage)
 
 /// The smart wire cut turns smart mode off (mending does not turn it back on).
 /obj/machinery/seed_storage/proc/smart_wire_cut(datum/act/A)
-	smart = FALSE
+	set_smart(FALSE)
 
 /obj/machinery/seed_storage/proc/smart_wire_pulsed(datum/act/A)
-	smart = !smart
+	set_smart(!smart)
 
 /obj/machinery/seed_storage/proc/contraband_wire_cut(datum/act/A)
 	var/datum/notice/wire_cut/N = A
-	hacked = !N.mended
+	set_hacked(!N.mended)
 
 /obj/machinery/seed_storage/proc/contraband_wire_pulsed(datum/act/A)
-	hacked = !hacked
+	set_hacked(!hacked)
 
 /// The lockdown wire mended locks the keypad down and clears the access; cut, the access is back as built.
 /obj/machinery/seed_storage/proc/lockdown_wire_cut(datum/act/A)
 	var/datum/notice/wire_cut/N = A
 	if(N.mended)
-		lockdown = TRUE
-		req_access = list()
-		req_one_access = list()
+		set_lockdown(TRUE)
+		set_req_access(list())
+		set_req_one_access(list())
 	else
-		req_access = initial(req_access)
-		req_one_access = initial(req_one_access)
+		set_req_access(initial(req_access))
+		set_req_one_access(initial(req_one_access))
 
 /obj/machinery/seed_storage/proc/lockdown_wire_pulsed(datum/act/A)
-	lockdown = !lockdown
+	set_lockdown(!lockdown)
 
 /// The contraband seed batch a hacked storage shows: one of six weighted batches, each with some form of ambrosia.
 /obj/machinery/seed_storage/proc/roll_contraband_seeds(datum/roller/R)
@@ -244,7 +242,7 @@ CAPABILITIES(/obj/machinery/seed_storage)
 
 /// The seed bay refuses while it is locked down.
 /obj/machinery/seed_storage/proc/not_locked_down_holds(datum/act/op/A)
-	return lockdown ? "it's locked down" : null // ALLOW(reads): the legacy check is read when the op is tried, never from a cached menu
+	return lockdown ? "it's locked down" : null
 
 /obj/machinery/seed_storage/proc/interaction_insert_seeds(datum/act/op/A)
 	var/mob/user = A.actor
@@ -308,9 +306,9 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	var/list/data = list()
 
 	if(smart)
-		scanner = list("stats", "produce", "soil", "temperature", "light", "pressure")
+		set_scanner(list("stats", "produce", "soil", "temperature", "light", "pressure"))
 	else
-		scanner = initial(scanner)
+		set_scanner(initial(scanner))
 
 	data["scanner"] = (scanner || list())
 
@@ -469,10 +467,11 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	set_panel_open(!panel_open)
 	to_chat(user, span_filter_notice("You [panel_open ? "open" : "close"] the maintenance panel."))
 	playsound(src, sounds_of(tool).use, 50, TRUE)
-	cut_overlays()
-	if(panel_open)
-		add_overlay("[initial(icon_state)]-panel")
 	return OP_OK
+
+/obj/machinery/seed_storage/draw(datum/look/look)
+	..()
+	look.overlay("[initial(icon_state)]-panel", when = panel_open)
 
 /// The wirecutters or a multitool behind the open panel: the wires.
 /obj/machinery/seed_storage/proc/wire_tool_used(datum/act/op/A)
@@ -484,10 +483,10 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	set_emagged(1)
 	if(lockdown)
 		to_chat(user, span_notice("\The [src]'s control panel thunks, as its cover retracts."))
-		lockdown = 0
+		set_lockdown(0)
 	if(LAZYLEN(req_access) || LAZYLEN(req_one_access))
-		req_access = list()
-		req_one_access = list()
+		set_req_access(list())
+		set_req_one_access(list())
 		to_chat(user, span_warning("\The [src]'s access mechanism shorts out."))
 		fx_sparks(src, 3, FALSE)
 		visible_message(span_warning("\The [src]'s panel sparks!"))

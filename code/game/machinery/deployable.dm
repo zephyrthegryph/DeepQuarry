@@ -36,7 +36,7 @@ Deployable items
 		if(emagged < 2.0)
 			set_locked(!locked)
 			set_anchored(!anchored)
-			icon_state = "barrier[locked]"
+			set_icon_state("barrier[locked]")
 			if((locked == 1.0) && (emagged < 2.0))
 				to_chat(user, "Barrier lock toggled on.")
 				return TRUE
@@ -67,7 +67,7 @@ Deployable items
 		return OP_OK
 	repair_damage(max_integrity)
 	set_emagged(FALSE)
-	req_access = list(ACCESS_SECURITY)
+	set_req_access(list(ACCESS_SECURITY))
 	act_message(user, src, others = span_warning("%U% repairs %T%!"))
 	return OP_OK
 
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 	if(prob(50/packet.severity))
 		set_locked(!locked)
 		set_anchored(!anchored)
-		icon_state = "barrier[locked]"
+		set_icon_state("barrier[locked]")
 	return HOOK_DECLINE
 
 /obj/machinery/deployable/barrier/CanPass(atom/movable/mover, turf/target)//So bullets will fly over and stuff.
@@ -125,8 +125,8 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 	var/mob/user = A.actor
 	if(emagged == 0)
 		set_emagged(1)
-		req_access = null
-		req_one_access = null
+		set_req_access(null)
+		set_req_one_access(null)
 		to_chat(user, "You break the ID authentication lock on \the [src].")
 		fx_sparks(src, 2)
 		visible_message(span_warning("BZZzZZzZZzZT"))
@@ -139,6 +139,7 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 
 
 /obj/structure/barricade/cutout
+	color = null
 	name = "stand-up figure"
 	desc = "Some sort of wooden stand-up figure..."
 	icon = 'icons/obj/cardboard_cutout.dmi'
@@ -157,9 +158,6 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 	var/list/cutout_types
 	resistance_flags = FLAMMABLE
 
-/obj/structure/barricade/cutout/Initialize(mapload)
-	. = ..()
-	color = null
 
 /// A cutout of a person gets a random name.
 /obj/structure/barricade/cutout/proc/roll_fake_name(datum/roller/R)
@@ -183,7 +181,7 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 	if(toppled)
 		return
 	toppled = TRUE
-	icon_state = "cutout_pushed_over"
+	set_icon_state("cutout_pushed_over")
 	set_density(FALSE)
 	name = initial(name)
 	desc = initial(desc)
@@ -193,7 +191,7 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 	if(!toppled)
 		return
 	toppled = FALSE
-	icon_state = initial(icon_state)
+	set_icon_state(initial(icon_state))
 	set_density(TRUE)
 	name = fake_name
 	desc = fake_desc
@@ -334,5 +332,5 @@ CAPABILITIES(/obj/random/cutout)
 	if(emagged == value)
 		return FALSE
 	emagged = value
-	tracked_bridged_changed(src, "emagged")
+	tracked_changed(src, "emagged")
 	return TRUE

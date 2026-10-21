@@ -64,9 +64,9 @@ MSG_DEF_SELF(exofab/processing, "It is currently processing! Please wait until c
 	/// How long the part being made takes in all (its timer is "exofab_part").
 	var/part_time = 0
 
-TRACKED(/obj/machinery/mecha_part_fabricator_tg, process_queue)
 
 CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
+	setup(PROC_REF(configure_initial_fabricator))
 	machine_basics(repair = NONE, frame = board_machine())
 	owns_one(nameof(print_sound), /datum/looping_sound/lathe_print, starts = PROC_REF(make_print_sound))
 	owns_one(nameof(rmat), /datum/remote_materials)
@@ -94,6 +94,8 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	available_designs = list()
 	illegal_local_designs = list()
 	. = ..()
+
+/obj/machinery/mecha_part_fabricator_tg/proc/configure_initial_fabricator()
 	default_apply_parts()
 	RefreshParts()
 	if(!stored_research())
@@ -132,11 +134,11 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 
 	//resources adjustment coefficient (1 -> 0.85 -> 0.7 -> 0.55)
 	T = 1.15 - get_part_rating(/obj/item/stock_parts/micro_laser) * 0.15
-	component_coeff = T
+	set_component_coeff(T)
 
 	//building time adjustment coefficient (1 -> 0.8 -> 0.6)
 	T = get_part_rating(/obj/item/stock_parts/manipulator) - 1
-	time_coeff = round(initial(time_coeff) - (initial(time_coeff)*(T))/5,0.01)
+	set_time_coeff(round(initial(time_coeff) - (initial(time_coeff)*(T))/5,0.01))
 
 	// The part being made finishes as much sooner or later as the new parts make it.
 	if(being_built && part_time > 0)
@@ -324,7 +326,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	atom_say("The fabrication of [built_part] is now complete.")
 	built_part.forceMove(exit)
 
-	top_job_id += 1
+	set_top_job_id(top_job_id + 1)
 
 	return TRUE
 
@@ -342,10 +344,10 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
  */
 /obj/machinery/mecha_part_fabricator_tg/proc/add_to_queue(datum/design_techweb/D, producer_account = 0)
 	if(!istype(queue))
-		queue = list()
+		set_queue(list())
 
 	if(D)
-		queue[++queue.len] = D
+		set_queue_at(++queue.len, D)
 		queue_producer_accounts += producer_account
 		return TRUE
 
@@ -361,7 +363,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	if(!isnum(index) || !ISINTEGER(index) || !istype(queue) || (index<1 || index>length(queue)))
 		return FALSE
 	var/end_index = index + 1
-	queue.Cut(index, end_index)
+	cut_queue(index, end_index)
 	queue_producer_accounts.Cut(index, end_index)
 	return TRUE
 
@@ -478,7 +480,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	return OP_OK
 
 /obj/machinery/mecha_part_fabricator_tg/proc/ui_act_clear_queue(datum/act/op/A)
-	queue.Cut()
+	clear_queue()
 	queue_producer_accounts.Cut()
 	return OP_OK
 
@@ -493,7 +495,6 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 // ---- the look ----
 
 /// Its open panel has its own state; it shows its work while a part is made.
-TRACKED(/obj/machinery/mecha_part_fabricator_tg, being_built)
 
 /obj/machinery/mecha_part_fabricator_tg/draw(datum/look/look)
 	..()

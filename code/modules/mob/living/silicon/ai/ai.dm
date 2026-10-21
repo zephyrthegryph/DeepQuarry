@@ -76,7 +76,6 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 	var/malfunctioning = 0						// Master var that determines if AI is malfunctioning.
 	var/datum/malf_hardware/hardware = null		// Installed piece of hardware.
 	var/datum/malf_research/research = null		// Malfunction research datum.
-	var/obj/machinery/power/apc/hack = null		// APC that is currently being hacked.
 	var/list/hacked_apcs = null					// List of all hacked APCs
 	var/APU_power = 0							// If set to 1 AI runs on APU power
 	var/hacking = 0								// Set to 1 if AI is hacking APC, cyborg, other AI, or running system override.
@@ -104,6 +103,11 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 	canmove = 0
 
 CAPABILITIES(/mob/living/silicon/ai)
+	// Local HUD questions are operations on the AI itself, independent of its wireless link.
+	op("hud_camera_list", menu(), label("Show Camera List"), authority(AUTH_REMOTE_ACCESS), by(0), ungated(), when(req(/atom/movable/screen, of = ON_HELD)), needs(req_self()),
+		asks(/datum/prompt/choice, fields = list("question" = "Pick Camera:", "title" = "Camera Choice", "choices" = computed(PROC_REF(hud_camera_choices)), "timeout" = 0), ends_on_no = TRUE, keeps = 0), then(PROC_REF(hud_camera_chosen)))
+	op("hud_camera_track", menu(), label("Track With Camera"), authority(AUTH_REMOTE_ACCESS), by(0), ungated(), when(req(/atom/movable/screen, of = ON_HELD)), needs(req_self()),
+		asks(/datum/prompt/choice, fields = list("question" = "Pick Mob:", "title" = "Mob Choice", "choices" = computed(PROC_REF(hud_track_choices)), "timeout" = 0), ends_on_no = TRUE, keeps = 0), then(PROC_REF(hud_track_chosen)))
 	configure(mob_kind(can_be_antagged = TRUE))
 	configure(mob_kind(can_be_antagged = TRUE, death_message = "gives one shrill beep before falling lifeless."))
 	// Hardlight nom (vore/eating/silicon.dm): the AI's eye is the actor and has to stay put while the hologram engulfs the prey.
@@ -121,13 +125,19 @@ CAPABILITIES(/mob/living/silicon/ai)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(core_blast))))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(emp_shell_disconnect)))
 	// a dummy (the announcer) carries no PDA or communicator
-	owns_one(nameof(aiCommunicator), /obj/item/communicator, starts = when(cond_not(nameof(is_dummy)), /obj/item/communicator/integrated))
-	owns_one(nameof(aiPDA), /obj/item/pda/ai, starts = when(cond_not(nameof(is_dummy)), /obj/item/pda/ai))
+	owns_one(nameof(aiCommunicator), /obj/item/communicator, starts = when(not(nameof(is_dummy)), /obj/item/communicator/integrated))
+	owns_one(nameof(aiPDA), /obj/item/pda/ai, starts = when(not(nameof(is_dummy)), /obj/item/pda/ai))
 	// its radio and laws exist before its parents' init: the welcome message lists the radio's channels, and a malf round shows the laws
 	owns_one(nameof(aiRadio), /obj/item/radio/headset/heads/ai_integrated, starts = /obj/item/radio/headset/heads/ai_integrated, early = TRUE)
 	owns_one(nameof(laws), /datum/ai_laws, starts = PROC_REF(start_laws), early = TRUE)
 	owns_one(nameof(announcement), /datum/announcement/priority, starts = /datum/announcement/priority, starts_args = NO_LOC, starts_set = list("title" = "A.I. Announcement", "announcement_type" = "A.I. Announcement", "newscast" = 1))
 	owns_one(nameof(psupply), /obj/machinery/ai_powersupply, starts = /obj/machinery/ai_powersupply)
+	ref_one(nameof(camera), /obj/machinery/camera)
+	owns_one(nameof(hardware), /datum/malf_hardware)
+	ref_one(nameof(master_multicam), /atom/movable/screen/movable/pic_in_pic/ai)
+	ref_one(nameof(holo), /obj/machinery/hologram/holopad)
+	ref_one(nameof(deployed_shell), /mob/living/silicon/robot)
+	ref_one(nameof(brain_at_make), /obj/item/mmi)
 	rolls(nameof(name), PROC_REF(roll_ai_name))
 	rolls(nameof(real_name), PROC_REF(roll_real_name), from = list(nameof(name)))
 	derives(nameof(additional_law_channels), PROC_REF(ai_law_channels))
@@ -172,6 +182,7 @@ CAPABILITIES(/mob/living/silicon/ai)
 	op("trackbot", topic("trackbot", arg("trackbot", schema_ref(/mob/living/bot), optional = TRUE, among = TOPIC_IN_MOBS)), needs(req_self()), then(PROC_REF(topic_trackbot)))
 	op("open", topic("open", arg("open", schema_ref(/mob), optional = TRUE, among = TOPIC_IN_MOBS)), needs(req_self()), then(PROC_REF(topic_open_door)))
 	op("use_wrench", tool(TOOL_WRENCH), label("Bolt or unbolt"), needs(req(PROC_REF(shell_refusal))), starts(PROC_REF(bolting_started)), begins(PROC_REF(bolting_begins)), wait(4 SECONDS), then(PROC_REF(wrench_act_tool_done)), on_interrupt(PROC_REF(wrench_act_tool_failed)))
+	ref_many(nameof(connected_robots))
 
 /mob/living/silicon/ai/proc/add_ai_verbs()
 	for(var/granted_path in GLOB.ai_verbs_default)
@@ -263,13 +274,13 @@ CAPABILITIES(/mob/living/silicon/ai)
 		identity().ooc_notes_favs = read_preference(/datum/preference/text/living/ooc_notes_favs)
 		identity().ooc_notes_maybes = read_preference(/datum/preference/text/living/ooc_notes_maybes)
 		identity().ooc_notes_style = read_preference(/datum/preference/toggle/living/ooc_notes_style)
-		private_notes = client.prefs.read_preference(/datum/preference/text/living/private_notes)
+		set_private_notes(client.prefs.read_preference(/datum/preference/text/living/private_notes))
 
-	if (GLOB.malf && !(mind in GLOB.malf.current_antagonists))
+	if (antag_malf() && !(mind in antag_malf().current_antagonists))
 		show_laws()
 		to_chat(src, span_filter_notice(span_bold("These laws may be changed by other players, or by you being the traitor.")))
 
-	job = JOB_AI
+	set_job(JOB_AI)
 	setup_icon()
 
 REGISTRY_MEMBERSHIP(/mob/living/silicon/ai, REGISTRY_AIS)
@@ -322,7 +333,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon/ai, REGISTRY_AIS)
 			continue;
 
 		if(Entry[1] == src.ckey && Entry[2] == src.real_name)
-			icon = CUSTOM_ITEM_SYNTH
+			set_icon(CUSTOM_ITEM_SYNTH)
 			custom_sprite = TRUE
 			proto_set(src, nameof(selected_sprite), new/datum/ai_icon("Custom", "[src.ckey]-ai", "4", "[ckey]-ai-crash", "#FFFFFF", "#FFFFFF", "#FFFFFF")) // the AI's private custom icon
 		else
@@ -380,6 +391,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	keeps_if(PROC_REF(made_in_an_ai))
 	setup(PROC_REF(stand_by_ai))
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
+	ref_one(nameof(powered_ai), /mob/living/silicon/ai)
 
 /obj/machinery/ai_powersupply/proc/work_step(datum/act/timer/A)
 	if(!powered_ai || powered_ai.stat == DEAD)
@@ -650,11 +662,11 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 
 //I am the icon meister. Bow fefore me.	//>fefore
 /mob/living/silicon/ai/proc/hologram_from_dummy(mob/living/carbon/human/dummy/dummy)
-	dummy.regenerate_icons()
+	draw_now(dummy)
 	var/new_holo = getHologramIcon(getCompoundIcon(dummy))
 	spent(holo_icon)
 	spent(dummy)
-	holo_icon = new_holo
+	set_holo_icon(new_holo)
 
 /mob/living/silicon/ai/proc/ai_hologram_change()
 	set name = "Change Hologram"
@@ -742,7 +754,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		return
 	var/new_holo = getHologramIcon(getCompoundIcon(targets[input]))
 	spent(holo_icon)
-	holo_icon = new_holo
+	set_holo_icon(new_holo)
 
 /mob/living/silicon/ai/proc/hologram_premade_chosen(datum/act/request/A)
 	if(!A.answer)
@@ -750,55 +762,55 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	spent(holo_icon)
 	switch(A.answer.value)
 		if("default")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holo1"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holo1")))
 		if("floating face")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holo2"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holo2")))
 		if("singularity")
-			holo_icon = getHologramIcon(icon('icons/obj/singularity.dmi',"singularity_s1"))
+			set_holo_icon(getHologramIcon(icon('icons/obj/singularity.dmi',"singularity_s1")))
 		if("drone")
-			holo_icon = getHologramIcon(icon('icons/mob/animal.dmi',"drone"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/animal.dmi',"drone")))
 		if("carp")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holo4"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holo4")))
 		if("spider")
-			holo_icon = getHologramIcon(icon('icons/mob/animal.dmi',"nurse"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/animal.dmi',"nurse")))
 		if("bear")
-			holo_icon = getHologramIcon(icon('icons/mob/animal.dmi',"brownbear"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/animal.dmi',"brownbear")))
 		if("slime")
-			holo_icon = getHologramIcon(icon('icons/mob/slimes.dmi',"cerulean adult slime"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/slimes.dmi',"cerulean adult slime")))
 		if("ian")
-			holo_icon = getHologramIcon(icon('icons/mob/pets.dmi',"corgi"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/pets.dmi',"corgi")))
 		if("runtime")
-			holo_icon = getHologramIcon(icon('icons/mob/pets.dmi',"cat"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/pets.dmi',"cat")))
 		if("poly")
-			holo_icon = getHologramIcon(icon('icons/mob/birds.dmi',"poly-flap"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/birds.dmi',"poly-flap")))
 		if("pun pun")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"punpun"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"punpun")))
 		if("male human")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holohumm"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holohumm")))
 		if("female human")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holohumf"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holohumf")))
 		if("male unathi")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holounam"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holounam")))
 		if("female unathi")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holounaf"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holounaf")))
 		if("male tajaran")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holotajm"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holotajm")))
 		if("female tajaran")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holotajf"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holotajf")))
 		if("male tesharii")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holotesm"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holotesm")))
 		if("female tesharii")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holotesf"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holotesf")))
 		if("male skrell")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holoskrm"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holoskrm")))
 		if("female skrell")
-			holo_icon = getHologramIcon(icon('icons/mob/AI.dmi',"holoskrf"))
+			set_holo_icon(getHologramIcon(icon('icons/mob/AI.dmi',"holoskrf")))
 		if("fox") // Fox holograms!
-			holo_icon = getHologramIcon(icon('icons/mob/pets.dmi',"fox")) // Fox holograms!
+			set_holo_icon(getHologramIcon(icon('icons/mob/pets.dmi',"fox"))) // Fox holograms!
 		if("syndifox") // Fox holograms!
-			holo_icon = getHologramIcon(icon('icons/mob/pets.dmi',"syndifox")) // Fox holograms!
+			set_holo_icon(getHologramIcon(icon('icons/mob/pets.dmi',"syndifox"))) // Fox holograms!
 		if("fox, alt") // Fox holograms!
-			holo_icon = getHologramIcon(icon('icons/mob/pets.dmi',"fox2")) // Fox holograms!
+			set_holo_icon(getHologramIcon(icon('icons/mob/pets.dmi',"fox2"))) // Fox holograms!
 
 //Toggles the luminosity and applies it by re-entereing the camera.
 /mob/living/silicon/ai/proc/toggle_camera_light()
@@ -986,7 +998,6 @@ CAPABILITIES(/datum/prompt/yes_no/ai_door_request)
 	destroyed(src, null, "explosion")
 	return TRUE
 
-TRACKED(/mob/living/silicon/ai, aiRestorePowerRoutine)
 
 /mob/living/silicon/ai/draw(datum/look/look)
 	..()
@@ -1096,7 +1107,9 @@ TRACKED(/mob/living/silicon/ai, aiRestorePowerRoutine)
 	set category = VERB_CAT_AI_CAMERA_CONTROL
 	drop_new_multicam()
 
-//Special subtype kept around for global announcements
+//Special subtype kept around for global announcements. GLOB.autospeaker is made once at boot (SSradio) and nothing deletes it.
+LIFECYCLE_KEEP_UNLESS_FORCED(/mob/living/silicon/ai/announcer)
+
 /mob/living/silicon/ai/announcer
 	is_dummy = 1
 
@@ -1133,3 +1146,15 @@ TRACKED(/mob/living/silicon/ai, aiRestorePowerRoutine)
 	hacking = 0
 
 // A registered AI icon, or the AI's private custom icon (copy-on-write).
+
+/mob/living/silicon/ai/proc/hud_camera_choices(datum/act/A)
+	return get_camera_list()
+
+/mob/living/silicon/ai/proc/hud_camera_chosen(datum/act/op/A)
+	ai_camera_list(A.answer.value)
+
+/mob/living/silicon/ai/proc/hud_track_choices(datum/act/A)
+	return trackable_mobs()
+
+/mob/living/silicon/ai/proc/hud_track_chosen(datum/act/op/A)
+	ai_camera_track(A.answer.value)

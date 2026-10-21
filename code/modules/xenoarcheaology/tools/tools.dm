@@ -120,6 +120,7 @@ CAPABILITIES(/obj/item/depth_scanner)
 	without("ui_open")
 	op("select", ui_act("select", arg("select", num())), then(PROC_REF(ui_act_select)))
 	op("clear", ui_act("clear", arg("clear", num())), then(PROC_REF(ui_act_clear)))
+	ref_one(nameof(current))
 
 /datum/depth_scan
 	var/time = ""
@@ -232,7 +233,6 @@ MATERIAL_MIX(/obj/item/beacon_locator, list(MAT_STEEL = 1000,MAT_GLASS = 500))
 
 /// Points at its target (or counts a reset) every 2 s while tracking; idle, it sleeps.
 /obj/item/beacon_locator/var/scan_ticks = 0
-TRACKED(/obj/item/beacon_locator, scan_ticks)
 /obj/item/beacon_locator/var/tmp/obj/item/radio/target_radio
 /// Scanning for a beacon or tracking one: derived from scan_ticks and target_radio.
 /obj/item/beacon_locator/proc/locating()
@@ -245,16 +245,16 @@ TRACKED(/obj/item/beacon_locator, scan_ticks)
 		set_dir(get_dir(src,target_radio()))
 		switch(get_dist(src,target_radio()))
 			if(0 to 3)
-				icon_state = "pinondirect"
+				set_icon_state("pinondirect")
 			if(4 to 10)
-				icon_state = "pinonclose"
+				set_icon_state("pinonclose")
 			if(11 to 30)
-				icon_state = "pinonmedium"
+				set_icon_state("pinonmedium")
 			if(31 to INFINITY)
-				icon_state = "pinonfar"
+				set_icon_state("pinonfar")
 	else
 		if(scan_ticks)
-			icon_state = "pinonnull"
+			set_icon_state("pinonnull")
 			set_scan_ticks(scan_ticks + 1)
 			if(prob(scan_ticks * 10))
 				//scan radios in the world to try and find one
@@ -273,7 +273,7 @@ TRACKED(/obj/item/beacon_locator, scan_ticks)
 				else
 					T.visible_message("[icon2html(src,viewers(src))] [src] [pick("chirps","chirrups","cheeps")] sadly.")
 		else
-			icon_state = "pinoff"
+			set_icon_state("pinoff")
 
 
 CAPABILITIES(/obj/item/beacon_locator)
@@ -321,7 +321,7 @@ CAPABILITIES(/obj/item/beacon_locator)
 /obj/item/beacon_locator/proc/ui_act_setfrequency(datum/act/op/A, freq)
 	var/new_frequency = (freq)
 	new_frequency = sanitize_frequency(new_frequency, RADIO_LOW_FREQ, RADIO_HIGH_FREQ)
-	frequency = new_frequency
+	set_frequency(new_frequency)
 	return TRUE
 
 MATERIAL_MIX(/obj/item/xenoarch_multi_tool, list(MAT_STEEL = 10000,MAT_GLASS = 5000))
@@ -346,7 +346,6 @@ CAPABILITIES(/obj/item/xenoarch_multi_tool)
 	op("swap_functionality", menu(), label("Swap Functionality"), needs(carried(), req_adjacent(), req_capable(), req(PROC_REF(operator_living), because = MSG(op/not_available))), then(PROC_REF(functionality_swapped)))
 	op("scan_anomalies", menu(), label("Scan for Anomalies"), needs(carried(), req_adjacent(), req_capable(), req(PROC_REF(operator_living), because = MSG(op/not_available))), then(PROC_REF(anomalies_requested)))
 
-TRACKED(/obj/item/xenoarch_multi_tool, mode)
 
 /obj/item/xenoarch_multi_tool/proc/swap_functionality()
 	set name = "Swap Functionality"

@@ -105,6 +105,8 @@
 	return null
 
 CAPABILITIES(/obj/item/spell)
+	ref_one(nameof(owner))
+	ref_one(nameof(core))
 	configure(item_worn(flags = DROPDEL | NOSTRIP))
 	configure(item_thrown(force = 0))
 	configure(item_combat(force = 0))
@@ -143,7 +145,6 @@ CAPABILITIES(/obj/item/spell)
 /mob/proc/unref_spell(obj/item/spell/the_spell)
 	return
 
-TRACKED(/obj/item/spell, toggled)
 
 // Proc: draw()
 // Parameters: 1
@@ -167,7 +168,7 @@ TRACKED(/obj/item/spell, toggled)
 	if(core.loc != owner_ref() || owner_ref().get_equipped_item(SLOT_ID_BACK) != core) //Make sure the core's being worn.
 		to_chat(owner_ref(), span_danger("You need to be wearing a core on your back!"))
 		return 0
-	if(!GLOB.technomancers.is_antagonist(owner_ref().mind) && !core.universal) // Now make sure the person using this is the actual antag. // Universal cores
+	if(!antag_technomancers().is_antagonist(owner_ref().mind) && !core.universal) // Now make sure the person using this is the actual antag. // Universal cores
 		to_chat(owner_ref(), span_danger("You can't seem to figure out how to make the machine work properly."))
 		return 0
 	return 1

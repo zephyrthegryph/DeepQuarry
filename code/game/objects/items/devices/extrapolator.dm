@@ -46,6 +46,7 @@ CAPABILITIES(/obj/item/extrapolator)
 	// The isolations, started by isolate_symptom() / isolate_disease() once the user chose what to take from the subject.
 	op("isolate_symptom", ai(), takes("subject", "disease"), wait(PROC_REF(extract_wait)), then(PROC_REF(isolate_symptom_timed_done)))
 	op("isolate_disease", ai(), takes("subject", "disease"), wait(PROC_REF(isolate_wait)), then(PROC_REF(isolate_disease_timed_done)))
+	owns_one(nameof(scanner), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/item/extrapolator/proc/interaction_item(datum/act/op/A)
 	var/mob/user = A.actor
@@ -75,11 +76,11 @@ CAPABILITIES(/obj/item/extrapolator)
 	var/mob/user = A.actor
 	play_sfx(src, SFX_MACHINES_CLICK)
 	if(scan)
-		icon_state = "extrapolator_sample"
+		set_icon_state("extrapolator_sample")
 		scan = FALSE
 		to_chat(user, span_notice("You remove the probe from the device and set it to EXTRACT."))
 	else
-		icon_state = "extrapolator_scan"
+		set_icon_state("extrapolator_scan")
 		scan = TRUE
 		to_chat(user, span_notice("You put the probe back into the device and set it to SCAN."))
 	return OP_OK
@@ -324,7 +325,7 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 /obj/item/extrapolator/proc/symptom_chosen(mob/living/user, datum/viral_trait/chosen, atom/target)
 	act_message(user, src, MSG_SELF(span_notice("[icon2html(src, user)] You begin isolating " + span_bold("[chosen.name]") + " from [target]...")), MSG_OTHERS(span_notice("%U% slots [target] into %T%, which begins to whir and beep!")))
 	var/datum/affliction/contagion/engineered/symptom_holder = new
-	symptom_holder.name = chosen.name
+	symptom_holder.set_name(chosen.name)
 	rel_add(symptom_holder, nameof(symptom_holder.symptoms), chosen.Copy()) // the target disease owns `chosen`; the isolate gets its own copy
 	symptom_holder.Finalize()
 	symptom_holder.Refresh()
@@ -383,6 +384,3 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 /obj/item/extrapolator/tier5
 	default_scanning_module = /obj/item/stock_parts/scanning_module
 
-/obj/item/extrapolator/ownership()
-	. = ..()
-	. += owns(nameof(scanner), policy = OWN_CONTAINED)

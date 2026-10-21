@@ -22,10 +22,6 @@ REGISTRY_DECLARE_CONDITIONAL(dq_forms_cond, REGISTRY_DQ_FORMS_COND)
 	var/part_type = /obj/item/dq_forms_part
 	var/list/spares
 
-/obj/item/dq_forms_holder/relations()
-	. = ..()
-	. += rel_one(nameof(part), /obj/item/dq_forms_part, kind = RELK_OWNED, policy = OWN_SPILL, starts = nameof(part_type))
-	. += rel_many(nameof(spares), /obj/item/dq_forms_part, kind = RELK_OWNED, starts = list(/obj/item/dq_forms_part = 2))
 
 /// A subtype (or a map edit) of the type var picks the occupant.
 /obj/item/dq_forms_holder/better
@@ -336,7 +332,7 @@ CAPABILITIES(/obj/item/dq_forms_timer)
 /datum/unit_test/dq_forms_ui_push_coalesced/Run()
 	var/datum/dq_forms_ui_host/host = new
 	var/datum/tgui/dq_forms_probe/probe = new
-	LAZYADD(host.open_tguis, probe)
+	host.add_open_tguis(probe)
 	ui_push_flush()
 	TEST_ASSERT_EQUAL(ui_push_mark(host), 1, "one window queued")
 	ui_push_mark(host)
@@ -349,7 +345,7 @@ CAPABILITIES(/obj/item/dq_forms_timer)
 	refresh_mark(host, DEP_UI)
 	refresh_flush()
 	TEST_ASSERT_EQUAL(probe.pushes, 2, "two refresh marks in one frame: one more push")
-	LAZYREMOVE(host.open_tguis, probe)
+	host.remove_open_tguis(probe)
 
 /// ui_rights: the admin state, and a refused (audited) action for anyone without the rights.
 /datum/unit_test/dq_forms_ui_rights/Run()
@@ -367,6 +363,7 @@ CAPABILITIES(/obj/item/dq_forms_timer)
 	TEST_ASSERT(result?[1] && result[2], "without ui_rights the action runs")
 	TEST_ASSERT_EQUAL(plain.acted, 1, "once")
 	rel_clear(window, nameof(window.user))
+	qdel(window) // a window left to the collector is freed without qdel() while the relation layer still holds a handle to it
 	var/datum/round_status_panel/rsp = new
 	TEST_ASSERT_EQUAL(rsp.ui_interface(null), "RoundStatusPanel", "the converted panel opens by tgui_id")
 	TEST_ASSERT_EQUAL(rsp.tgui_state(null), ADMIN_STATE(R_ADMIN | R_EVENT | R_SERVER), "and gates by ui_rights")
@@ -502,3 +499,7 @@ CAPABILITIES(/obj/item/dq_forms_setup)
 	var/obj/item/dq_forms_setup/S = allocate(/obj/item/dq_forms_setup, dq_containment_floor())
 	TEST_ASSERT_EQUAL(jointext(S.order, ","), "init,first,second", "the hooks run after Initialize(), in order")
 	TEST_ASSERT_EQUAL(S.name, "empty probe", "name_prefix() prefixes the name")
+
+CAPABILITIES(/obj/item/dq_forms_holder)
+	owns_one(nameof(part), /obj/item/dq_forms_part, on_destroy = ON_DESTROY_SPILL, starts = nameof(part_type))
+	owns_many(nameof(spares), /obj/item/dq_forms_part, count = 2)

@@ -55,14 +55,18 @@
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "nt_biocan"
 
+/// The look: the open panel.
+/obj/structure/prop/machine/nt_biocan/draw(datum/look/look)
+	..()
+	look.overlay("nt_biocan_panel", when = panel_shown)
+
 /obj/structure/prop/machine/nt_biocan/change_state(state)
 	. = ..()
 	switch(state)
 		if("panel_open")
-			cut_overlay("nt_biocan_panel")
-			add_overlay("nt_biocan_panel")
+			set_panel_shown(TRUE)
 		if("panel_closed")
-			cut_overlay("nt_biocan_panel")
+			set_panel_shown(FALSE)
 
 /**
  * Possible 'state' options for change_state(state) are:
@@ -76,30 +80,37 @@
 /obj/structure/prop/dominator
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "dominator"
+	/// The damage overlay is shown.
+	var/dominator_damaged = FALSE
+
+/// The look: the damage overlay.
+/obj/structure/prop/dominator/draw(datum/look/look)
+	..()
+	look.overlay("dom_damage", when = dominator_damaged)
 
 /obj/structure/prop/dominator/change_state(state)
 	. = ..()
 	switch(state)
 		if("blue")
-			icon_state = "dominator-blue"
+			set_icon_state("dominator-blue")
 		if("red")
-			icon_state = "dominator-red"
+			set_icon_state("dominator-red")
 		if("orange")
-			icon_state = "dominator-orange"
+			set_icon_state("dominator-orange")
 		if("yellow")
-			icon_state = "dominator-yellow"
+			set_icon_state("dominator-yellow")
 		if("green")
-			icon_state = "dominator-green"
+			set_icon_state("dominator-green")
 		if("purple")
-			icon_state = "dominator-purple"
+			set_icon_state("dominator-purple")
 		if("damaged")
-			add_overlay("dom_damage")
+			set_dominator_damaged(TRUE)
 		if("undamaged")
-			cut_overlay("dom_damage")
+			set_dominator_damaged(FALSE)
 		if("broken")
-			icon_state = "dominator-broken"
+			set_icon_state("dominator-broken")
 		if("plain")
-			icon_state = "dominator"
+			set_icon_state("dominator")
 
 /obj/structure/prop/dominator/blue
 	icon_state = "dominator-blue"
@@ -127,9 +138,9 @@
 	. = ..()
 	switch(state)
 		if("off")
-			icon_state = "nt_solidifier"
+			set_icon_state("nt_solidifier")
 		if("on")
-			icon_state = "nt_solidifier_on"
+			set_icon_state("nt_solidifier_on")
 
 /obj/structure/prop/machine/solifier/starts_on
 	icon_state = "nt_solidifier_on"
@@ -147,10 +158,10 @@
 	. = ..()
 	switch(state)
 		if("on")
-			icon_state = "conduit_spin"
+			set_icon_state("conduit_spin")
 			flick("conduit_starting", src)
 		if("off")
-			icon_state = "conduit_off"
+			set_icon_state("conduit_off")
 			flick("conduit_stopping", src)
 
 /obj/structure/prop/machine/conduit/starts_on
@@ -171,15 +182,15 @@
 	. = ..()
 	switch(state)
 		if("on")
-			icon_state = "core_active"
+			set_icon_state("core_active")
 			flick("core_warmup", src)
 		if("off")
-			icon_state = "core_inactive"
+			set_icon_state("core_inactive")
 			flick("core_shutdown", src)
 		if("empty")
-			icon_state = "core_empty"
+			set_icon_state("core_empty")
 		if("loaded")
-			icon_state = "core_inactive"
+			set_icon_state("core_inactive")
 
 /obj/structure/prop/machine/core/starts_on
 	icon_state = "core_active"
@@ -207,10 +218,10 @@
 	. = ..()
 	switch(state)
 		if("down")
-			icon_state = "tube_on"
+			set_icon_state("tube_on")
 			flick("tube_down", src)
 		if("up")
-			icon_state = "tube_open"
+			set_icon_state("tube_open")
 			flick("tube_up", src)
 
 /obj/structure/prop/machine/tube/starts_down
@@ -231,9 +242,9 @@
 	. = ..()
 	switch(state)
 		if("on")
-			icon_state = "comm_tower_on"
+			set_icon_state("comm_tower_on")
 		if("off")
-			icon_state = "comm_tower"
+			set_icon_state("comm_tower")
 
 /obj/structure/prop/machine/comm_tower/starts_on
 	icon_state = "comm_tower_on"
@@ -247,22 +258,29 @@
 /obj/structure/prop/machine/stamper
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "stamper"
+	/// Stamping mysterious substances (change_state "on").
+	var/stamper_running = FALSE
+
+/// The look: the running stamper's processing lights.
+/obj/structure/prop/machine/stamper/draw(datum/look/look)
+	..()
+	look.overlay("stamper_proc", when = stamper_running)
+	look.overlay("stamper_but", when = stamper_running)
 
 /obj/structure/prop/machine/stamper/change_state(state)
 	. = ..()
 	switch(state)
 		if("off")
-			cut_overlays()
+			set_stamper_running(FALSE)
 		if("on")
-			add_overlay("stamper_proc")
-			add_overlay("stamper_but")
+			set_stamper_running(TRUE)
 
 /obj/structure/prop/machine/stamper/starts_on
 	icon_state = "stamper_on"
 
 /obj/structure/prop/machine/stamper/starts_on/draw(datum/look/look)
 	..()
-	look.overlay("stamper_proc")
+	look.overlay("stamper_proc", when = isnull(state)) // until a state is set, then the base draw takes over
 	look.overlay("stamper_but")
 
 
@@ -279,9 +297,9 @@
 	. = ..()
 	switch(state)
 		if("whole")
-			icon_state = "tank_larva"
+			set_icon_state("tank_larva")
 		if("broken")
-			icon_state = "tank_broken"
+			set_icon_state("tank_broken")
 
 /obj/structure/prop/machine/alien_tank/starts_broken
 	icon_state = "tank_broken"
@@ -297,18 +315,22 @@
 /obj/structure/prop/machine/nt_optable
 	icon_state = "nt_optable-idle"
 
+/// The look: the open panel.
+/obj/structure/prop/machine/nt_optable/draw(datum/look/look)
+	..()
+	look.overlay("nt_optable_panel", when = panel_shown)
+
 /obj/structure/prop/machine/nt_optable/change_state(state)
 	. = ..()
 	switch(state)
 		if("idle")
-			icon_state = "nt_optable-idle"
+			set_icon_state("nt_optable-idle")
 		if("active")
-			icon_state = "nt_optable-active"
+			set_icon_state("nt_optable-active")
 		if("panel_open")
-			cut_overlay("nt_optable_panel")
-			add_overlay("nt_optable_panel")
+			set_panel_shown(TRUE)
 		if("panel_closed")
-			cut_overlay("nt_optable_panel")
+			set_panel_shown(FALSE)
 
 /obj/structure/prop/machine/nt_optable/starts_active
 	icon_state = "nt_optable-active"
@@ -324,18 +346,22 @@
 /obj/structure/prop/machine/tradebeacon
 	icon_state = "tradebeacon"
 
+/// The look: the open panel.
+/obj/structure/prop/machine/tradebeacon/draw(datum/look/look)
+	..()
+	look.overlay("tradebeacon_panel", when = panel_shown)
+
 /obj/structure/prop/machine/tradebeacon/change_state(state)
 	. = ..()
 	switch(state)
 		if("idle")
-			icon_state = "tradebeacon"
+			set_icon_state("tradebeacon")
 		if("active")
-			icon_state = "tradebeacon_active"
+			set_icon_state("tradebeacon_active")
 		if("panel_open")
-			cut_overlay("tradebeacon_panel")
-			add_overlay("tradebeacon_panel")
+			set_panel_shown(TRUE)
 		if("panel_closed")
-			cut_overlay("tradebeacon_panel")
+			set_panel_shown(FALSE)
 
 /obj/structure/prop/machine/tradebeacon/starts_active
 	icon_state = "tradebeacon_active"
@@ -351,18 +377,22 @@
 /obj/structure/prop/machine/tradebeacon2
 	icon_state = "tradebeacon"
 
+/// The look: the open panel.
+/obj/structure/prop/machine/tradebeacon2/draw(datum/look/look)
+	..()
+	look.overlay("tradebeacon_sending_panel", when = panel_shown)
+
 /obj/structure/prop/machine/tradebeacon2/change_state(state)
 	. = ..()
 	switch(state)
 		if("idle")
-			icon_state = "tradebeacon_sending"
+			set_icon_state("tradebeacon_sending")
 		if("active")
-			icon_state = "tradebeacon_sending_active"
+			set_icon_state("tradebeacon_sending_active")
 		if("panel_open")
-			cut_overlay("tradebeacon_sending_panel")
-			add_overlay("tradebeacon_sending_panel")
+			set_panel_shown(TRUE)
 		if("panel_closed")
-			cut_overlay("tradebeacon_sending_panel")
+			set_panel_shown(FALSE)
 
 /obj/structure/prop/machine/tradebeacon2/starts_active
 	icon_state = "tradebeacon_sending_active"
@@ -381,9 +411,9 @@
 	. = ..()
 	switch(state)
 		if("off")
-			icon_state = "nt_obelisk"
+			set_icon_state("nt_obelisk")
 		if("on")
-			icon_state = "nt_obelisk_on"
+			set_icon_state("nt_obelisk_on")
 
 /obj/structure/prop/machine/nt_obelisk/starts_on
 	icon_state = "nt_obelisk_on"
@@ -402,9 +432,9 @@
 	. = ..()
 	switch(state)
 		if("off")
-			icon_state = "sorter"
+			set_icon_state("sorter")
 		if("on")
-			icon_state = "sorter-process"
+			set_icon_state("sorter-process")
 
 /obj/structure/prop/machine/sorter/starts_on
 	icon_state = "sorter-process"
@@ -423,9 +453,9 @@
 	. = ..()
 	switch(state)
 		if("off")
-			icon_state = "smelter"
+			set_icon_state("smelter")
 		if("on")
-			icon_state = "smelter-process"
+			set_icon_state("smelter-process")
 
 /obj/structure/prop/machine/smelter/starts_on
 	icon_state = "smelter-process"
@@ -445,13 +475,13 @@
 	. = ..()
 	switch(state)
 		if("idle")
-			icon_state = "nt_cruciforge"
+			set_icon_state("nt_cruciforge")
 			flick("nt_cruciforge_finish", src) // 8ds
 		if("work")
-			icon_state = "nt_cruciforge_work"
+			set_icon_state("nt_cruciforge_work")
 			flick("nt_cruciforge_start", src) // 8ds
 		if("pause")
-			icon_state = "nt_cruciforge_pause"
+			set_icon_state("nt_cruciforge_pause")
 
 /obj/structure/prop/machine/nt_cruciforge/starts_working
 	icon_state = "nt_cruciforge_work"
@@ -471,9 +501,9 @@
 	. = ..()
 	switch(state)
 		if("off")
-			icon_state = "tgmc_console1"
+			set_icon_state("tgmc_console1")
 		if("on")
-			icon_state = "tgmc_console1_on"
+			set_icon_state("tgmc_console1_on")
 
 /obj/structure/prop/machine/tgmc_console1/starts_on
 	icon_state = "tgmc_console1_on"
@@ -492,9 +522,9 @@
 	. = ..()
 	switch(state)
 		if("off")
-			icon_state = "tgmc_console2"
+			set_icon_state("tgmc_console2")
 		if("on")
-			icon_state = "tgmc_console2_on"
+			set_icon_state("tgmc_console2_on")
 
 /obj/structure/prop/machine/tgmc_console2/starts_on
 	icon_state = "tgmc_console2_on"
@@ -513,9 +543,9 @@
 	. = ..()
 	switch(state)
 		if("off")
-			icon_state = "tgmc_console3"
+			set_icon_state("tgmc_console3")
 		if("on")
-			icon_state = "tgmc_console3_on"
+			set_icon_state("tgmc_console3_on")
 
 /obj/structure/prop/machine/tgmc_console3/starts_on
 	icon_state = "tgmc_console3_on"
@@ -534,9 +564,9 @@
 	. = ..()
 	switch(state)
 		if("off")
-			icon_state = "tgmc_console4"
+			set_icon_state("tgmc_console4")
 		if("on")
-			icon_state = "tgmc_console4_on"
+			set_icon_state("tgmc_console4_on")
 
 /obj/structure/prop/machine/tgmc_console4/starts_on
 	icon_state = "tgmc_console4_on"
@@ -555,9 +585,9 @@
 	. = ..()
 	switch(state)
 		if("off")
-			icon_state = "tgmc_console5"
+			set_icon_state("tgmc_console5")
 		if("on")
-			icon_state = "tgmc_console5_on"
+			set_icon_state("tgmc_console5_on")
 
 /obj/structure/prop/machine/tgmc_console5/starts_on
 	icon_state = "tgmc_console5_on"
@@ -579,7 +609,7 @@
 /obj/structure/prop/machine/nt_pod
 	icon = 'icons/obj/props/decor.dmi'
 	icon = 'icons/obj/props/decor32x64.dmi'
-	icon_state = "nt_pod_mappreview"
+	icon_state = "nt_pod"
 	bound_height = 64
 
 	var/obj/effect/overlay/vis/outside
@@ -589,20 +619,18 @@
 	var/contents_vis_flags = NONE
 	var/contents_original_pixel_y = 0
 	var/changing_state = FALSE
+	/// The pod is closed on its occupant: the lit top and the liquid shadow show.
+	var/pod_sealed = FALSE
+
+/// The look: the sealed pod's top and underside, and the open panel.
+/obj/structure/prop/machine/nt_pod/draw(datum/look/look)
+	..()
+	look.overlay("nt_pod_top_on", when = pod_sealed)
+	look.overlay("nt_pod_under", when = pod_sealed)
+	look.overlay("nt_pod_panel", when = panel_shown)
 
 /obj/structure/prop/machine/nt_pod/Initialize(mapload)
 	. = ..()
-	// Our non-map-preview state
-	icon_state = "nt_pod"
-
-	// Alpha mask to make sure things don't sneak out
-	var/obj/effect/overlay/vis/mask = new
-	mask.icon = icon
-	mask.icon_state = "nt_pod_mask"
-	mask.render_target = "*nt_podmask[REF(src)]"
-	mask.vis_flags = VIS_INHERIT_ID
-	vis_contents += mask
-
 	rel_set(src, nameof(outside), add_vis_overlay(icon, "nt_pod_over", ABOVE_MOB_LAYER, MOB_PLANE, unique = TRUE))
 	rel_set(src, nameof(door), add_vis_overlay(icon, "nothing", ABOVE_MOB_LAYER, MOB_PLANE, unique = TRUE))
 	rel_set(src, nameof(fluid), add_vis_overlay(icon, "nothing", ABOVE_MOB_LAYER, MOB_PLANE, unique = TRUE))
@@ -622,19 +650,19 @@
 
 	// Arrange
 	AM.add_filter("podmask", 1, alpha_mask_filter(render_source = "nt_podmask[REF(src)]", flags = MASK_INVERSE))
-	AM.pixel_y = 12
+	AM.set_pixel_y(12)
 	AM.vis_flags = VIS_INHERIT_ID|VIS_INHERIT_DIR
-	vis_contents += AM
+	vis_add(src, AM)
 	if(ismob(AM))
 		var/mob/M = AM
-		buckle_mob(M, TRUE, FALSE)
+		buckle_mob(M, GLOB.authority_forced, FALSE)
 
 	// TRAP THEM
 	change_state("closed")
 
 /obj/structure/prop/machine/nt_pod/proc/unduct(atom/movable/AM)
 	// Geddout
-	vis_contents -= AM
+	vis_remove(src, AM)
 	if(ismob(AM))
 		var/mob/M = AM
 		unbuckle_mob(M, TRUE)
@@ -642,9 +670,13 @@
 	AM.remove_filter("podmask")
 	AM.forceMove(drop_location())
 	AM.vis_flags = contents_vis_flags
-	AM.pixel_y = contents_original_pixel_y
+	AM.set_pixel_y(contents_original_pixel_y)
 
 CAPABILITIES(/obj/structure/prop/machine/nt_pod)
+	after_init(0, then(PROC_REF(add_alpha_mask))) // its alpha mask is shown once Initialize() returns (relations proposal D11)
+	ref_one(nameof(outside))
+	ref_one(nameof(door))
+	ref_one(nameof(fluid))
 	op("interaction_drag", item(/atom/movable), gesture(GESTURE_DRAG), then(PROC_REF(interaction_drag)))
 
 /// Old MouseDrop_T.
@@ -670,8 +702,7 @@ CAPABILITIES(/obj/structure/prop/machine/nt_pod)
 	switch(state)
 		if("open")
 			changing_state = TRUE
-			cut_overlay("nt_pod_top_on")
-			cut_overlay("nt_pod_under")
+			set_pod_sealed(FALSE)
 
 			// Fluid drains
 			fluid.icon_state = "nothing"
@@ -683,9 +714,7 @@ CAPABILITIES(/obj/structure/prop/machine/nt_pod)
 		if("closed")
 			changing_state = TRUE
 			outside.layer = ABOVE_MOB_LAYER
-			cut_overlay("nt_pod_top_on")
-			add_overlay("nt_pod_top_on")
-			add_overlay("nt_pod_under")
+			set_pod_sealed(TRUE)
 
 			// Door closes
 			door.icon_state = "nt_pod_glass"
@@ -694,16 +723,15 @@ CAPABILITIES(/obj/structure/prop/machine/nt_pod)
 			after(src, 0.9 SECONDS, PROC_REF(delayed_flick), with = list(fluid, "nt_pod_liquid", "nt_pod_filling")) // 8ds
 
 		if("panel_open")
-			cut_overlay("nt_pod_panel")
-			add_overlay("nt_pod_panel")
+			set_panel_shown(TRUE)
 		if("panel_closed")
-			cut_overlay("nt_pod_panel")
+			set_panel_shown(FALSE)
 
 // Old Virology stuff
 
 /obj/structure/prop/machine/nt_pod/proc/delayed_flick(obj/effect/overlay/ovrl, icon_state, flicked, get_out_time)
 	if(ovrl) // the overlay may be gone; the pod still has to finish changing state
-		ovrl.icon_state = icon_state
+		ovrl.set_icon_state(icon_state)
 		flick(flicked, ovrl)
 	// GET OUT
 	if(get_out_time)
@@ -733,11 +761,11 @@ CAPABILITIES(/obj/structure/prop/machine/centrifuge)
 	if(!on)
 		on = TRUE
 		act_message(user, src, others = "%U% turns on %T%.")
-		icon_state = "centrifuge_moving"
+		set_icon_state("centrifuge_moving")
 	else
 		on = FALSE
 		act_message(user, src, others = "%U% turns off %T%.")
-		icon_state = "centrifuge"
+		set_icon_state("centrifuge")
 
 	return TRUE
 
@@ -756,11 +784,11 @@ CAPABILITIES(/obj/structure/prop/machine/incubator)
 	if(!on)
 		on = TRUE
 		act_message(user, src, others = "%U% turns on %T%.")
-		icon_state = "incubator_on"
+		set_icon_state("incubator_on")
 	else
 		on = FALSE
 		act_message(user, src, others = "%U% turns off %T%.")
-		icon_state = "incubator"
+		set_icon_state("incubator")
 
 	return TRUE
 
@@ -779,11 +807,11 @@ CAPABILITIES(/obj/structure/prop/machine/disease_analyser)
 	if(!on)
 		on = TRUE
 		act_message(user, src, others = "%U% turns on %T%.")
-		icon_state = "analyser_"
+		set_icon_state("analyser_")
 	else
 		on = FALSE
 		act_message(user, src, others = "%U% turns off %T%.")
-		icon_state = "analyser"
+		set_icon_state("analyser")
 
 	return TRUE
 
@@ -802,11 +830,19 @@ CAPABILITIES(/obj/structure/prop/machine/isolator)
 	if(!on)
 		on = TRUE
 		act_message(user, src, others = "%U% turns on %T%.")
-		icon_state = "isolator_"
+		set_icon_state("isolator_")
 	else
 		on = FALSE
 		act_message(user, src, others = "%U% turns off %T%.")
-		icon_state = "isolator_in"
+		set_icon_state("isolator_in")
 
 	return TRUE
 
+/// The alpha mask that keeps things from sneaking out of the pod.
+/obj/structure/prop/machine/nt_pod/proc/add_alpha_mask(datum/act/timer/A)
+	var/obj/effect/overlay/vis/mask = new
+	mask.set_icon(icon)
+	mask.set_icon_state("nt_pod_mask")
+	mask.render_target = "*nt_podmask[REF(src)]"
+	mask.vis_flags = VIS_INHERIT_ID
+	vis_add(src, mask)

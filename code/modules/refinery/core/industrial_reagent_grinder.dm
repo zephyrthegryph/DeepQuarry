@@ -9,9 +9,6 @@
 	var/const/limit = 50
 	VAR_PRIVATE/list/holdingitems = list()
 
-/obj/machinery/reagent_refinery/grinder/ownership()
-	. = ..()
-	. += owns(nameof(holdingitems), policy = OWN_SPILL, is_list = TRUE)
 
 /// Requirement: has_room returns null to allow, or a refusal reason.
 /obj/machinery/reagent_refinery/grinder/proc/has_room_holds(datum/act/op/A)
@@ -60,7 +57,7 @@
 	// Needs to be sheet, ore, or grindable reagent containing things
 	if(LAZYLEN(O.tool_qualities)) // Stops messages about the wrench being unsuitable to grind
 		return OP_OK
-	if(!GLOB.sheet_reagents[O.type] && !GLOB.ore_reagents[O.type] && (!O.reagents || !O.reagents.total_volume))
+	if(!grinding_rule_for(O.type) && (!O.reagents || !O.reagents.total_volume))
 		to_chat(user, "\The [O] is not suitable for blending.")
 		return OP_OK
 
@@ -114,7 +111,7 @@
 		return FALSE
 	if(ismob(AM)) // No mob bumping YET
 		return FALSE
-	if(!GLOB.sheet_reagents[AM.type] && !GLOB.ore_reagents[AM.type] && (!AM.reagents || !AM.reagents.total_volume))
+	if(!grinding_rule_for(AM.type) && (!AM.reagents || !AM.reagents.total_volume))
 		return FALSE
 	move_into(src, nameof(src.holdingitems), AM)
 	return TRUE
@@ -144,3 +141,4 @@ CAPABILITIES(/obj/machinery/reagent_refinery/grinder)
 	after_init(0, then(PROC_REF(apply_default_parts)))
 	without("reagent_refinery_set_transfer_amount")
 	op("grinder_insert", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Insert"), needs(req(PROC_REF(has_room_holds))), then(PROC_REF(interaction_insert)))
+	owns_many(nameof(holdingitems), on_destroy = ON_DESTROY_SPILL)

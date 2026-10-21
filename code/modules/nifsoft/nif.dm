@@ -219,9 +219,6 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 
 //Attackby proc, for maintenance
 
-TRACKED(/obj/item/nif, open)
-TRACKED(/obj/item/nif, stat)
-TRACKED(/obj/item/nif, durability)
 
 MSG_DEF(nif/rewired, span_notice("You replace any burned out wiring in %T%."), "%U% replaces some wiring in %T%.")
 MSG_DEF(nif/pried_open, span_notice("You unscrew and pry open %T%."), "%U% unscrews and pries open %T%.")
@@ -276,7 +273,7 @@ MSG_DEF_SELF(nif/wiring_intact, span_notice("There's no damaged wiring that need
 /obj/item/nif/proc/handle_install()
 	if(human.stat || !human.mind) //No stuff while KO or not sleeved
 		return FALSE
-	persist_storable = FALSE // I am not sure if polaris has nifs, but just in case.
+	set_persist_storable(FALSE) // I am not sure if polaris has nifs, but just in case.
 	//Firsties
 	if(!install_done)
 		if(human.mind.name == owner)
@@ -381,7 +378,7 @@ MSG_DEF_SELF(nif/wiring_intact, span_notice("There's no damaged wiring that need
 /obj/item/nif/proc/notify(message,alert = 0)
 	if(!human || stat == NIF_TEMPFAIL) return
 
-	last_notification = message // TGUI Hook
+	set_last_notification(message) // TGUI Hook
 
 	to_chat(human,span_filter_nif(span_bold("\[[icon2html(src.big_icon, human.client)]NIF\]") + " displays, " + (alert ? span_danger(message) : span_notice(message))))
 	if(prob(1)) act_message(human, null, others = span_notice("%U% [pick(GLOB.nif_look_messages)]."))
@@ -415,56 +412,55 @@ MSG_DEF_SELF(nif/not_for_chassis, "That software is not supported on your chassi
 MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic life.")
 
 /// Why the NIF cannot take the software (a /datum/msg type), or null. Reads only: a shop asks it before it sells.
-/obj/item/nif/proc/install_refusal(datum/nifsoft/path)
-	if(stat == NIF_TEMPFAIL)
+/// req_nif_takes(): the NIF (the holder) can take this software (the candidate: a /datum/nifsoft instance or its type path) now. One rule for the
+/// shop, the install and anything that asks first (admission.md D2g); it reads the NIF's state, its installed set and the wearer's biology.
+/proc/req_nif_takes()
+	return part_make(/datum/entry/part/req/nif_takes)
+
+/datum/entry/part/req/nif_takes
+	part_name = "req_nif_takes"
+	default_reason = /datum/msg/nif/tempfail
+
+/datum/entry/part/req/nif_takes/holds(datum/act/op/A)
+	return isnull(refusal(A))
+
+/datum/entry/part/req/nif_takes/refusal(datum/act/op/A)
+	var/obj/item/nif/N = A.holder
+	var/soft = A.target
+	if(!istype(N))
+		return default_reason
+	var/datum/nifsoft/as_type = ispath(soft) ? soft : null
+	var/datum/nifsoft/as_soft = istype(soft, /datum/nifsoft) ? soft : null
+	if(!as_type && !as_soft)
+		return default_reason
+	if(N.stat == NIF_TEMPFAIL)
 		return /datum/msg/nif/tempfail
-	if(nifsofts[initial(path.list_pos)])
+	var/list_pos = as_soft ? as_soft.list_pos : initial(as_type.list_pos)
+	if(N.nifsofts[list_pos])
 		return /datum/msg/nif/already_installed
-	if(human)
-		var/applies_to = initial(path.applies_to)
-		var/synth = HAS_SYNTHETIC_BIOLOGY(human)
+	if(N.human)
+		var/applies_to = as_soft ? as_soft.applies_to : initial(as_type.applies_to)
+		var/synth = HAS_SYNTHETIC_BIOLOGY(N.human)
 		if(synth && !(applies_to & NIF_SYNTHETIC))
 			return /datum/msg/nif/not_for_chassis
 		if(!synth && !(applies_to & NIF_ORGANIC))
 			return /datum/msg/nif/not_for_organics
 	return null
 
-/obj/item/nif/proc/can_install(datum/nifsoft/path)
-	if(stat == NIF_TEMPFAIL)
-		return FALSE
-
-	if(nifsofts[initial(path.list_pos)])
-		notify("The software \"[initial(path.name)]\" is already installed.", TRUE)
-		return FALSE
-
-	if(human)
-		var/applies_to = initial(path.applies_to)
-		var/synth = HAS_SYNTHETIC_BIOLOGY(human)
-		if(synth && !(applies_to & NIF_SYNTHETIC))
-			notify("The software \"[initial(path.name)]\" is not supported on your chassis type.",TRUE)
-			return FALSE
-		if(!synth && !(applies_to & NIF_ORGANIC))
-			notify("The software \"[initial(path.name)]\" is not supported in organic life.",TRUE)
-			return FALSE
-
-	return TRUE
+/// Why this NIF won't take `soft` (a /datum/nifsoft or its type path) now, or null.
+/obj/item/nif/proc/install_refusal(soft)
+	return requirement_reason(req_nif_takes(), src, soft)
 
 //Install a piece of software
 /obj/item/nif/proc/install(datum/nifsoft/new_soft)
-	if(stat == NIF_TEMPFAIL) return FALSE
-
-	if(nifsofts[new_soft.list_pos])
-		return FALSE
-
-	if(human)
-		var/applies_to = new_soft.applies_to
-		var/synth = HAS_SYNTHETIC_BIOLOGY(human)
-		if(synth && !(applies_to & NIF_SYNTHETIC))
+	var/why = install_refusal(new_soft)
+	if(why)
+		// The wearer hears the biology refusals, as before; a failed NIF or a second copy is refused quietly.
+		if(why == /datum/msg/nif/not_for_chassis)
 			notify("The software \"[new_soft]\" is not supported on your chassis type.",TRUE)
-			return FALSE
-		if(!synth && !(applies_to & NIF_ORGANIC))
+		else if(why == /datum/msg/nif/not_for_organics)
 			notify("The software \"[new_soft]\" is not supported in organic life.",TRUE)
-			return FALSE
+		return FALSE
 
 	wear(new_soft.wear)
 	rel_add(src, nameof(nifsofts), new_soft, new_soft.list_pos)

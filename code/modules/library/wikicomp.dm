@@ -24,7 +24,7 @@
 	if(crash)
 		act_message(user, src, MSG_SELF("You try to smack some sense into %T%."), MSG_OTHERS("%U% performs percussive maintenance on %T%."))
 		if(prob(10))
-			crash = FALSE
+			set_crash(FALSE)
 	if(!crash)
 		tgui_interact(user)
 		play_sfx(src, SFX_KEYBOARD) // into console
@@ -44,16 +44,17 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 	op("search", ui_act("search", arg("data", schema_text(4096))), then(PROC_REF(ui_act_search)))
 	op("donate", ui_act("donate", arg("donate", num())), asks(/datum/prompt/number, fields = list("question" = "Enter pin code", "title" = "Donation", "timeout" = 0), step = "pin", when = PROC_REF(donation_needs_pin)), then(PROC_REF(ui_act_donate)))
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
+	ref_one(nameof(P))
 
 /obj/machinery/librarywikicomp/ui_opening(mob/user, datum/tgui/ui)
-	just_donated = FALSE
+	set_just_donated(FALSE)
 
 
 /obj/machinery/librarywikicomp/tgui_close(mob/user)
 	. = ..()
 	rel_clear(src, nameof(P))
-	sub_category= null
-	searchmode = null
+	set_sub_category(null)
+	set_searchmode(null)
 
 /// /obj/machinery/librarywikicomp's window data.
 /obj/machinery/librarywikicomp/ui_data(datum/act/eval/A)
@@ -157,10 +158,10 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 		return FALSE
 	if(!crash)
 		rel_clear(src, nameof(/obj/machinery/librarywikicomp::P))
-		searchmode = null
-		sub_category = null
+		set_searchmode(null)
+		set_sub_category(null)
 		doc_title = "Click a search entry!"
-		doc_body = ""
+		set_doc_body("")
 	. = TRUE
 
 /obj/machinery/librarywikicomp/proc/ui_act_swapsearch(datum/act/op/A, data)
@@ -172,8 +173,8 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 			return FALSE
 		rel_clear(src, nameof(/obj/machinery/librarywikicomp::P))
 		doc_title = null
-		doc_body = null
-		searchmode = new_mode
+		set_doc_body(null)
+		set_searchmode(new_mode)
 	. = TRUE
 
 /obj/machinery/librarywikicomp/proc/ui_act_crash(datum/act/op/A)
@@ -184,7 +185,7 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 	if((A.authority & AUTH_REMOTE_ACCESS) && user.client) // a silicon's remote press
 		user.client.create_fake_ad_popup_multiple(/atom/movable/screen/popup/default, rand(4,10))
 	if(!crash)
-		crash = TRUE
+		set_crash(TRUE)
 		// crashes till it fixes itself
 		after(src, rand(100 SECONDS, 400 SECONDS), PROC_REF(uncrash))
 	. = TRUE
@@ -209,8 +210,8 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 			return FALSE
 		rel_clear(src, nameof(/obj/machinery/librarywikicomp::P))
 		doc_title = null
-		doc_body = null
-		sub_category = new_subcat
+		set_doc_body(null)
+		set_sub_category(new_subcat)
 	. = TRUE
 // final search
 
@@ -248,10 +249,10 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 
 		if(P)
 			doc_title = P.title
-			doc_body = P.get_print()
+			set_doc_body(P.get_print())
 		else
 			doc_title = "Error"
-			doc_body = "Invalid data."
+			set_doc_body("Invalid data.")
 	. = TRUE
 // Support the wiki
 
@@ -277,14 +278,14 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 
 /// The pin question opens for a human's donation while the terminal works (the handler uses the pin only for a card that needs one).
 /obj/machinery/librarywikicomp/proc/donation_needs_pin(datum/act/op/A)
-	return !crash && ishuman(A.actor) && A.args["donate"] // ALLOW(reads): asked once, when the button is pressed, to decide whether its question opens
+	return !crash && ishuman(A.actor) && A.args["donate"]
 
 /obj/machinery/librarywikicomp/proc/pay_donation(obj/item/card/id/I, mob/user, amount, datum/tgui/ui, pin)
 	act_message(user, src, others = span_info("%U% swipes a card through %T%."))
 	play_sfx(src, SFX_MACHINES_ID_SWIPE)
 	if(SSinternal_wiki.pay_with_card(I, user, src, amount, pin))
 		play_sfx(src, SFX_MACHINES_PING, vary = TRUE)
-		just_donated = TRUE
+		set_just_donated(TRUE)
 		SStgui.update_user_uis(user, ui)
 
 // mapper varient for dorms and residences
@@ -294,4 +295,4 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 
 /// after() target: the prank crash fixes itself.
 /obj/machinery/librarywikicomp/proc/uncrash()
-	crash = FALSE
+	set_crash(FALSE)

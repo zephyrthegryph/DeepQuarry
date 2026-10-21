@@ -11,6 +11,10 @@
 	var/active_underlay_icon_state
 	/// The overlay we have overtop our button
 	var/mutable_appearance/button_overlay
+	/// The background picture under our button
+	var/image/button_underlay
+	/// The linked item's appearance shown on our button
+	var/mutable_appearance/item_overlay_appearance
 
 	/// Where we are currently placed on the hud. SCRN_OBJ_DEFAULT asks the linked action what it thinks
 	var/location = SCRN_OBJ_DEFAULT
@@ -20,13 +24,20 @@
 	/// God I hate how dragging works
 	var/atom/last_hovored
 
+/// The button is its background, the item's picture and the action's own overlay.
+/atom/movable/screen/movable/action_button/draw(datum/look/look)
+	..()
+	look.underlay(button_underlay)
+	look.overlay(item_overlay_appearance)
+	look.overlay(button_overlay)
+
 // a button leaves its hud's layout and its action's viewers.
 /atom/movable/screen/movable/action_button/on_destroy(force)
 	var/datum/hud/hud = our_hud()
 	if(hud)
 		var/mob/viewer = hud.mymob()
 		hud.hide_action(src)
-		viewer?.client?.screen -= src
+		client_screen_remove(viewer.client, src)
 		viewer?.update_action_buttons()
 	..()
 
@@ -90,6 +101,9 @@
 	over_object?.MouseEntered(over_location, over_control, params)
 
 CAPABILITIES(/atom/movable/screen/movable/action_button)
+	ref_one(nameof(linked_action))
+	ref_one(nameof(our_hud))
+	ref_one(nameof(last_hovored))
 	tooltip(PROC_REF(input_tooltip), theme = nameof(actiontooltipstyle))
 	click_on(PROC_REF(click_input))
 	drag_onto(PROC_REF(action_drop_input))
@@ -213,7 +227,7 @@ CAPABILITIES(/atom/movable/screen/movable/action_button)
 		var/atom/movable/screen/movable/action_button/button = action.button_for(hud_used)
 		action.build_all_button_icons()
 		if(reload_screen)
-			client.screen += button
+			client_screen_add(client, button)
 
 	if(reload_screen)
 		hud_used.update_our_owner()
@@ -280,10 +294,6 @@ CAPABILITIES(/atom/movable/screen/movable/action_button)
 
 // the hud owns us as its toggle_palette; one deleted on its own clears that var.
 
-/atom/movable/screen/button_palette/Initialize(mapload)
-	. = ..()
-	update_name()
-
 /atom/movable/screen/button_palette/proc/set_hud(datum/hud/our_hud)
 	rel_set(src, nameof(our_hud), our_hud)
 	refresh_owner()
@@ -331,6 +341,8 @@ GLOBAL_LIST_INIT(palette_removed_matrix, list(1.4,0,0,0, 0.7,0.4,0,0, 0.4,0,0.6,
 	return TRUE
 
 CAPABILITIES(/atom/movable/screen/button_palette)
+	ref_one(nameof(our_hud))
+	setup(PROC_REF(update_name))
 	click_on(PROC_REF(click_input))
 	tooltip(PROC_REF(palette_tooltip))
 
@@ -371,6 +383,7 @@ CAPABILITIES(/atom/movable/screen/button_palette)
 		return
 
 	expanded = new_expanded
+	tracked_changed(src, nameof(expanded))
 	our_group.refresh_actions()
 	update_name()
 
@@ -411,12 +424,14 @@ CAPABILITIES(/atom/movable/screen/button_palette)
 		viewer.client.screen |= src
 
 
-/atom/movable/screen/palette_scroll/Click(location, control, params)
-	if(!can_use(usr))
+/atom/movable/screen/palette_scroll/proc/palette_clicked(datum/act/input/A)
+	if(!can_use(A.actor))
 		return
 	our_hud().palette_actions.scroll(scroll_direction)
 
 CAPABILITIES(/atom/movable/screen/palette_scroll)
+	ref_one(nameof(our_hud))
+	click_on(PROC_REF(palette_clicked))
 	tooltip(PROC_REF(input_tooltip))
 
 /// The tooltip the hovering mob sees (tooltip(), code/engine/lifeforms/input.dm).
@@ -448,6 +463,9 @@ CAPABILITIES(/atom/movable/screen/palette_scroll)
 	// We want our whole 32x32 space to be clickable, so dropping's forgiving
 	mouse_opacity = MOUSE_OPACITY_OPAQUE
 	var/datum/action_group/owner
+
+CAPABILITIES(/atom/movable/screen/action_landing)
+	ref_one(nameof(owner))
 
 // its palette re-lays its actions without the landing spot.
 // the group owns us as its landing; one deleted on its own clears it and re-lays the group.

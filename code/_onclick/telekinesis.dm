@@ -48,6 +48,8 @@
 	return
 
 CAPABILITIES(/obj/item/tk_grab)
+	ref_one(nameof(focus))
+	ref_one(nameof(host))
 	configure(item_worn(flags = DROPDEL | NOSTRIP))
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
@@ -127,10 +129,10 @@ CAPABILITIES(/obj/item/tk_grab)
 	O.name = "sparkles"
 	O.set_anchored(TRUE)
 	O.set_density(FALSE)
-	O.layer = FLY_LAYER
+	O.set_layer(FLY_LAYER)
 	O.set_dir(pick(GLOB.cardinal))
-	O.icon = 'icons/effects/effects.dmi'
-	O.icon_state = "nothing"
+	O.set_icon('icons/effects/effects.dmi')
+	O.set_icon_state("nothing")
 	flick("empdisable",O)
 	O.expire(5)
 	return

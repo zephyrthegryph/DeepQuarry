@@ -4,15 +4,15 @@
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/machinery/atm/machine = allocate(/obj/machinery/atm, T)
 	var/datum/money_account/account = allocate(/datum/money_account)
-	account.money = 200
-	account.owner_name = "Interim cash depositor"
+	account.set_money(200)
+	account.set_owner_name("Interim cash depositor")
 	rel_set(machine, nameof(machine.authenticated_account), account)
 	TEST_ASSERT_EQUAL(machine.authenticated_account(), account, "the actual ATM references the real account fixture")
 	var/currency_before = SSsupply.currency_created
 	set_var(SSsupply, nameof(SSsupply.currency_created), currency_before)
 	set_var(SSsupply, nameof(SSsupply.currency_sources), SSsupply.currency_sources.Copy())
 	var/obj/item/spacecash/cash = allocate(/obj/item/spacecash, T)
-	cash.worth = 75
+	cash.set_worth(75)
 	TEST_ASSERT(user.put_in_active_hand(cash), "the actor holds the original physical cash")
 	add_trait(cash, TRAIT_NODROP, "interim_atm_cash_sticky")
 	TEST_ASSERT(user.release_refusal(cash, user), "actual inventory refuses consumption of the sticky cash")

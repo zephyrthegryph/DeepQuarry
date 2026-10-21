@@ -76,9 +76,13 @@ CAPABILITIES(/obj)
 /datum/capability/burning/on_activate(datum/activation/A)
 	var/obj/O = A.holder
 	O.burning_start_heat()
-	O.resistance_flags |= ON_FIRE
-	if(O.burn_overlay)
-		O.add_overlay(O.burn_overlay)
+	O.set_resistance_flags(O.resistance_flags | ON_FIRE)
+
+/// The flames show over the burning holder.
+/datum/capability/burning/draw(atom/holder, datum/look/look)
+	..()
+	var/obj/O = holder
+	look.overlay(O.burn_overlay)
 
 /datum/capability/burning/on_deactivate(datum/activation/A)
 	var/obj/O = A.holder
@@ -87,9 +91,7 @@ CAPABILITIES(/obj)
 		O.remove_shared_particles("[O.burn_particle_type]_[isitem(O)]")
 		O.burn_particle_type = null
 	if(!QDELETED(O))
-		O.resistance_flags &= ~ON_FIRE
-		if(O.burn_overlay)
-			O.cut_overlay(O.burn_overlay)
+		O.set_resistance_flags(O.resistance_flags & (~ON_FIRE))
 	O.burn_overlay = null
 
 /// The heat source and the cooling watch on the object's heat body.

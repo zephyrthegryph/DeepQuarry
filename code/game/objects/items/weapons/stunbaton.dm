@@ -18,7 +18,6 @@
 	///Var for attack_self chain
 	var/special_handling = FALSE
 
-TRACKED(/obj/item/melee/baton, status)
 
 CAPABILITIES(/obj/item/melee/baton)
 	configure(item_worn(slots = SLOT_BELT))
@@ -26,7 +25,7 @@ CAPABILITIES(/obj/item/melee/baton)
 	configure(item_combat(force = 15, sharp = FALSE, edge = FALSE, attack_verbs = list("beaten")))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_METALWEAPON, pickup = SFX_ITEMS_PICKUP_METALWEAPON))
 	owns_one(nameof(bcell), /obj/item/cell)
-	op("power", in_hand(), when(cond_not(nameof(special_handling))), label("Toggle baton"), then(PROC_REF(baton_power_toggled)))
+	op("power", in_hand(), when(not(nameof(special_handling))), label("Toggle baton"), then(PROC_REF(baton_power_toggled)))
 	drag_onto(PROC_REF(mousedrop_input))
 	op("take_cell", hand(), then(PROC_REF(interaction_hand)))
 	op("baton_item", item(/obj/item), then(PROC_REF(interaction_item)))
@@ -260,15 +259,15 @@ CAPABILITIES(/obj/item/melee/baton/cattleprod)
 			to_chat(user, span_notice("This cell is not fitted for [src]."))
 	return OP_PASS
 
-/obj/item/melee/baton/get_description_interaction()
+/obj/item/melee/baton/get_description_interaction(mob/viewer)
 	var/list/results = list()
 
 	if(bcell)
-		results += "[desc_panel_image("offhand")]to remove the weapon cell."
+		results += "[desc_panel_image("offhand", viewer)]to remove the weapon cell."
 	else
-		results += "[desc_panel_image("weapon cell")]to add a new weapon cell."
+		results += "[desc_panel_image("weapon cell", viewer)]to add a new weapon cell."
 
-	results += ..()
+	results += ..(viewer)
 
 	return results
 

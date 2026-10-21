@@ -73,7 +73,7 @@
 /datum/admins/proc/shuttle_countdown_kind()
 	if(emergency_shuttle_wait_for_launch())
 		return "launch"
-	if(SSemergency_shuttle.shuttle.has_arrive_time())
+	if(read_once(SSemergency_shuttle.shuttle.has_arrive_time()))
 		return "arrive"
 	return null
 
@@ -99,7 +99,7 @@
 		if(isnull(new_time_left))
 			return
 
-		EXPIRY_SET(SSemergency_shuttle, launch_time, (new_time_left SECONDS), CLOCK_WORLD)
+		SSemergency_shuttle.edit_launch_countdown(new_time_left)
 
 		log_admin("[key_name(user)] edited the Emergency Shuttle's launch time to [new_time_left]")
 		message_admins(span_blue("[key_name_admin(user)] edited the Emergency Shuttle's launch time to [new_time_left SECONDS]"), 1)
@@ -107,7 +107,7 @@
 		var/new_time_left = A.step_value("arrive")
 		if(isnull(new_time_left))
 			return
-		EXPIRY_SET(SSemergency_shuttle.shuttle, arrive_time, (new_time_left SECONDS), CLOCK_WORLD)
+		SSemergency_shuttle.edit_arrival_countdown(new_time_left)
 
 		log_admin("[key_name(user)] edited the Emergency Shuttle's arrival time to [new_time_left]")
 		message_admins(span_blue("[key_name_admin(user)] edited the Emergency Shuttle's arrival time to [new_time_left SECONDS]"), 1)
@@ -116,7 +116,7 @@
 
 /datum/admins/proc/topic_delay_round_end(datum/act/op/A)
 	var/mob/user = A.actor
-	SSticker.delay_end = !ticker_delay_end()
+	SSticker.toggle_round_end_delay()
 	log_admin("[key_name(user)] [ticker_delay_end() ? "delayed the round end" : "has made the round end normally"].")
 	message_admins(span_blue("[key_name(user)] [ticker_delay_end() ? "delayed the round end" : "has made the round end normally"]."), 1)
 
@@ -127,7 +127,7 @@ MSG_DEF_SELF(admin_topic/not_secret, "The game mode has to be secret!")
 	return (!(SSticker && ticker_mode())) ? null : MSG(admin_topic/round_started)
 
 /datum/admins/proc/round_is_secret(datum/act/op/A)
-	return (GLOB.master_mode == "secret") ? null : MSG(admin_topic/not_secret)
+	return (read_once(GLOB.master_mode) == "secret") ? null : MSG(admin_topic/not_secret)
 
 /// The game modes an admin can pick before the round starts: label -> mode.
 /datum/admins/proc/c_mode_choices()
@@ -249,7 +249,7 @@ MSG_DEF_SELF(admin_topic/not_secret, "The game mode has to be secret!")
 	switch(href_notes)
 		if("show")
 			var/datum/tgui_module/player_notes_info/A = new(src)
-			A.key = ckey
+			A.set_key(ckey)
 			A.tgui_interact(user)
 		if("list")
 			PlayerNotesPage(user, href_index)

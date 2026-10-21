@@ -10,13 +10,10 @@
 	var/mixer_angle = 0
 	var/mixer_rotation_rate = 45
 	var/got_input = FALSE
-TRACKED(/obj/machinery/reagent_refinery/mixer, got_input)
-TRACKED(/obj/machinery/reagent_refinery/mixer, mixer_angle)
 
 /obj/machinery/reagent_refinery/mixer/Initialize(mapload)
 	set_mixer_angle(dir2angle(dir))
 	. = ..()
-	default_apply_parts()
 
 /obj/machinery/reagent_refinery/mixer/refinery_step()
 	if(!anchored)
@@ -113,6 +110,7 @@ TRACKED(/obj/machinery/reagent_refinery/mixer, mixer_angle)
 	return got_input
 
 CAPABILITIES(/obj/machinery/reagent_refinery/mixer)
+	setup(TYPE_PROC_REF(/obj/machinery, default_apply_parts))
 	configure(uses_power(idle = 0, active = 50))
 	without("reagent_refinery_set_transfer_amount")
 	op("set_rotation", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_set_rotation)))

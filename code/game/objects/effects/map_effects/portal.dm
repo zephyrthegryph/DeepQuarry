@@ -191,13 +191,13 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 	var/list/observed_turfs = list()
 	for(var/obj/effect/map_effect/portal/P as anything in (portal_lines || list()) + src)
 		P.name = null
-		P.icon_state = null
+		P.set_icon_state(null)
 
 		if(!P.counterpart)
 			return
 
 		var/turf/T = P.counterpart.get_focused_turf()
-		P.vis_contents += T
+		vis_add(P, T)
 
 		var/list/things = dview(world.view, T)
 		for(var/turf/turf in things)
@@ -205,7 +205,7 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 				if(turf in observed_turfs) // Avoid showing the same turf twice or more for improved performance.
 					continue
 
-				P.vis_contents += turf
+				vis_add(P, turf)
 				observed_turfs += turf
 
 		P.calculate_dimensions()
@@ -215,8 +215,8 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 /obj/effect/map_effect/portal/master/proc/apply_offset()
 	for(var/obj/effect/map_effect/portal/P as anything in (portal_lines || list()) + src)
 
-		P.pixel_x = WORLD_ICON_SIZE * P.portal_distance_x
-		P.pixel_y = WORLD_ICON_SIZE * P.portal_distance_y
+		P.set_pixel_x(WORLD_ICON_SIZE * P.portal_distance_x)
+		P.set_pixel_y(WORLD_ICON_SIZE * P.portal_distance_y)
 
 // Allows portals to transfer emotes.
 // Only portal masters do this to avoid flooding the other side with duplicate messages.

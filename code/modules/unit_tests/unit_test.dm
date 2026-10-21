@@ -17,6 +17,10 @@ GLOBAL_VAR_INIT(failed_any_test, FALSE)
 GLOBAL_VAR_INIT(e0_proofs_passed, 0)
 GLOBAL_VAR_INIT(e0_proofs_pending, 0)
 GLOBAL_VAR_INIT(e0_proofs_failed, 0)
+/// Structured exceptions for the current test, including construction and cleanup.
+GLOBAL_LIST_EMPTY(unit_test_runtime_events)
+GLOBAL_VAR_INIT(unit_test_runtime_capture, FALSE)
+GLOBAL_VAR_INIT(unit_test_runtime_events_truncated, FALSE)
 /// When unit testing, all logs sent to log_mapping are stored here and retrieved in log_mapping unit test.
 GLOBAL_LIST_EMPTY(unit_test_mapping_logs)
 /// Global assoc list of required mapping items, [item typepath] to [required item datum].
@@ -326,11 +330,33 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 
 	return focused_tests.len > 0 ? focused_tests : null
 
+/// TRUE when boot work `need` (a BOOT_NEED_* define) may be skipped in this world: a focused run whose every selected test declared
+/// boot_needs without it. Null boot_needs means "needs everything", so one undeclared test keeps the work. The full suite never skips.
+/// Skips are logged by the caller with unit_test_boot_skipped().
+/proc/unit_test_boot_skips(need)
+	if(!unit_test_is_focused_run())
+		return FALSE
+	for(var/datum/unit_test/test_type as anything in GLOB.focused_tests)
+		var/list/declared = initial(test_type.boot_needs)
+		if(isnull(declared) || (need in declared))
+			return FALSE
+	return TRUE
+
+/// Logs, loudly, that focused-run boot work `need` was skipped and why.
+/proc/unit_test_boot_skipped(need, what)
+	var/line = "BOOT DEFERRED: [what] skipped in this focused run: every selected test declares boot_needs without \"[need]\" (full suite and gates keep it)"
+	log_world(line)
+	log_test(line)
+
 /// TRUE when this unit-test world runs only TEST_FOCUS tests
 /// (tools/dq_focused_test.sh). Focused runs skip boot and shutdown waits that
 /// only matter for the full suite; see "Focused runs" in doc/testing.md.
 /proc/unit_test_is_focused_run()
 	return !!length(GLOB.focused_tests)
+
+/// TRUE when the only focused test is the boot gate (`dq_focused_test.sh --boot`).
+/proc/unit_test_is_boot_only_run()
+	return length(GLOB.focused_tests) == 1 && (/datum/unit_test/dq_boot_gate in GLOB.focused_tests)
 
 // ---- Sharded sweeps (doc/testing.md "Sharded sweeps") ----
 
@@ -461,6 +487,9 @@ GLOBAL_VAR(dq_test_select_names)
 	/// Set by an E0 proof's gate when it failed because an engine piece (E1-E6) does not exist yet: the run reports it as pending,
 	/// separately from a proof that failed for any other reason (doc/testing.md "The E0 proofs").
 	var/pending_engine = FALSE
+	/// The BOOT_NEED_* boot work this test relies on (code/__defines/_boot_needs.dm). Null = all of it (the safe default); a focused
+	/// world skips a piece of boot work only when every selected test lists boot_needs without it. list() = needs none.
+	var/list/boot_needs = null
 	/// Curated entries sweep_types() actually found (see curated_types()).
 	var/list/curated_matched
 	//internal shit
@@ -529,6 +558,9 @@ GLOBAL_VAR(dq_test_select_names)
 		for(var/entry in curated)
 			if(!LAZYACCESS(curated_matched, "[entry]"))
 				Fail("curated entry [entry] was not in the sweep (renamed or removed? update curated_types())", __FILE__, __LINE__)
+	// The old fold of body factors must still give what every mob the test left reads (dq_factor_oracle.dm).
+	if(succeeded)
+		factor_oracle_audit(src)
 	// End the test's world in the tick Run() returns. RunUnitTest() only notices run_finished
 	// on its next poll and then restores atmos before deleting the test, and OM work still
 	// pending on the test's entities (a mob's telegraphed strike is an after() on its clock)
@@ -571,9 +603,6 @@ GLOBAL_VAR(dq_test_select_names)
 /// Everything allocate() made is the test's to delete when it ends. `allocated` is a relation
 /// list, never ownership: production code adopts allocated things freely, and whatever is still
 /// alive here when the test is torn down is deleted (deleted entries have left the view).
-/datum/unit_test/relations()
-	. = ..()
-	. += rel_many(nameof(allocated))
 
 /datum/unit_test/on_destroy(force)
 	end_test_world() // already done unless Run() timed out
@@ -586,7 +615,7 @@ GLOBAL_VAR(dq_test_select_names)
 	run_deferred_cleanups()
 	for(var/datum/thing as anything in allocated?.Copy())
 		if(!QDELETED(thing))
-			qdel(thing)
+			qdel(thing, TRUE) // a cleanup: forced, so a container's contents go with it instead of spilling onto the block (admission.md D10)
 	// A test that took the kernel clock (test_driver_begin) hands it back whatever way it ended: an early return from a failed
 	// assertion or a runtime would otherwise leave every later test running on an injected clock.
 	test_driver_end()
@@ -885,19 +914,30 @@ GLOBAL_VAR(dq_test_select_names)
 	text2file(profile, file_name)
 	log_test("Profile for [test_path] written to [file_name]")
 
-/proc/RunUnitTest(datum/unit_test/test_path, list/test_results, current_index, total_tests)
+/// One eligibility predicate for execution and runtime-issued inventories.
+/proc/dq_test_ineligibility(datum/unit_test/test_path)
 	if(ispath(test_path, /datum/unit_test/focus_only))
-		return
-
+		return "focus_only"
 	if(initial(test_path.abstract_type) == test_path)
+		return "abstract"
+	return null
+
+/proc/dq_test_automatic_rows()
+	return list("ownership_framework_checks")
+
+/proc/RunUnitTest(datum/unit_test/test_path, list/test_results, current_index, total_tests)
+	if(dq_test_ineligibility(test_path))
 		return
 
+	var/runtimes_before = GLOB.total_runtimes
+	GLOB.unit_test_runtime_events = null
+	GLOB.unit_test_runtime_events_truncated = FALSE
+	GLOB.unit_test_runtime_capture = TRUE
 	var/datum/unit_test/test = new test_path
 
 	GLOB.current_test = test
 	var/duration = 0
 	var/tick_start_index = 0
-	var/runtimes_before = GLOB.total_runtimes
 	var/list/sites_before = SSexpedition?.sites?.Copy()
 	var/list/globals_before = unit_test_globals_snapshot()
 	var/list/gravity_before = unit_test_gravity_snapshot()
@@ -916,6 +956,7 @@ GLOBAL_VAR(dq_test_select_names)
 	var/test_output_desc = "[test_path]"
 	var/message = ""
 
+	staleness_test_begin()
 	log_world("::group::([current_index]/[total_tests]) [test_path]")
 	log_test("Running [current_index]/[total_tests]: [test_path]")
 
@@ -940,6 +981,7 @@ GLOBAL_VAR(dq_test_select_names)
 		if(!test.run_finished)
 			log_world("UNIT TEST TIMEOUT: [test_path] did not return from Run() within [test.timeout]s; failing it and moving on. Its fiber may still be running in the background.")
 			test.Fail("timed out after [test.timeout]s -- Run() never returned (stuck sleep, unmet wait_for_condition, or a hung external call)", "TIMEOUT", 0)
+		staleness_test_end(test)
 		test.restore_atmos()
 
 		duration = REALTIMEOFDAY - duration
@@ -1005,14 +1047,15 @@ GLOBAL_VAR(dq_test_select_names)
 		message = message ? "[message]\n\t[leak]" : "\t[leak]"
 		log_test("\t[leak]")
 
-	test_results[test_path] = list("status" = final_status, "message" = message, "name" = test_path, "duration_ds" = duration, "runtimes" = GLOB.total_runtimes - runtimes_before, "ticks" = tick_stats)
+	GLOB.unit_test_runtime_capture = FALSE
+	test_results[test_path] = list("status" = final_status, "message" = message, "name" = test_path, "duration_ds" = duration, "runtimes" = GLOB.total_runtimes - runtimes_before, "runtime_errors" = GLOB.unit_test_runtime_events || list(), "runtime_errors_truncated" = GLOB.unit_test_runtime_events_truncated, "ticks" = tick_stats)
 
 /// GLOB vars the state guard ignores: run bookkeeping and counters that move on their own.
 /proc/unit_test_globals_ignored()
 	var/static/list/ignored = list(
 		"vars" = TRUE, "type" = TRUE, "parent_type" = TRUE, "tag" = TRUE, "current_test" = TRUE, "failed_any_test" = TRUE,
 		"total_runtimes" = TRUE, "total_runtimes_skipped" = TRUE, "boot_noise_count" = TRUE, "boot_unclean" = TRUE,
-		"act_last_reason" = TRUE, "act_last_outcome" = TRUE, "e0_proofs_passed" = TRUE, "e0_proofs_pending" = TRUE, "e0_proofs_failed" = TRUE,
+		"e0_proofs_passed" = TRUE, "e0_proofs_pending" = TRUE, "e0_proofs_failed" = TRUE,
 	)
 	return ignored
 
@@ -1277,6 +1320,9 @@ GLOBAL_VAR(boot_unclean)
 		qdel(map_bot)
 
 	var/list/tests_to_run = subtypesof(/datum/unit_test)
+	// Capture the complete compiled type roster before focus/shard/domain/tier
+	// selection. A filtered inventory cannot satisfy the consumer's full count.
+	var/list/pre_tier_tests = world.params[TEST_INVENTORY_FILE_PARAMETER] ? tests_to_run.Copy() : null
 	var/list/focused_tests = GLOB.focused_tests
 	if(length(focused_tests))
 		tests_to_run = focused_tests.Copy()
@@ -1315,8 +1361,8 @@ GLOBAL_VAR(boot_unclean)
 
 	// Tier: a plain run is the normal tier; "all" adds the exhaustive sweeps,
 	// "exhaustive" runs only those. A focused run runs exactly what it named.
+	var/tier_param = world.params?[TEST_TIER_PARAMETER] || "normal"
 	if(!length(focused_tests))
-		var/tier_param = world.params?[TEST_TIER_PARAMETER] || "normal"
 		var/want_normal = tier_param != "exhaustive" && tier_param != "e0"
 		var/want_exhaustive = tier_param == "all" || tier_param == "exhaustive"
 		// The E0 proofs (TEST_TIER_E0) run only on `--tier=e0`: not in a plain run, not in `all`, so the normal suite stays green.
@@ -1332,10 +1378,45 @@ GLOBAL_VAR(boot_unclean)
 
 	sortTim(tests_to_run, GLOBAL_PROC_REF(cmp_unit_test_priority))
 
+	// Compile-once batch orchestration receives the exact runtime roster.
+	// Normal source selection above remains authoritative; no source scanner.
+	if(world.params[TEST_INVENTORY_FILE_PARAMETER])
+		var/list/eligible = list()
+		var/list/excluded = list()
+		var/list/tier_excluded = list()
+		// This roster holds type paths, not instantiated unit-test datums.
+		for(var/test_path in pre_tier_tests)
+			var/datum/unit_test/test_type = test_path
+			var/test_tier = initial(test_type.tier) == TEST_TIER_EXHAUSTIVE ? "exhaustive" : "normal"
+			if(tier_param != "all" && test_tier != tier_param)
+				tier_excluded += list(list("name" = "[test_path]", "tier" = test_tier))
+		for(var/test_path in tests_to_run)
+			var/reason = dq_test_ineligibility(test_path)
+			if(reason)
+				excluded += list(list("name" = "[test_path]", "reason" = reason))
+			else
+				eligible += "[test_path]"
+		var/inventory_file = world.params[TEST_INVENTORY_FILE_PARAMETER]
+		fdel(inventory_file)
+		file(inventory_file) << json_encode(list("schema" = 1, "tier" = tier_param, "eligible" = eligible, "excluded" = excluded, "automaticRows" = dq_test_automatic_rows(), "preTierCount" = length(pre_tier_tests), "tierExcluded" = tier_excluded))
+		var/result_file = world.params[TEST_RESULTS_FILE_PARAMETER] || "data/unit_tests.json"
+		fdel(result_file)
+		file(result_file) << "{}"
+		SSticker.force_ending = ADMIN_FORCE_END_ROUND
+		SSticker.declare_completion()
+		return
+
+
 	var/list/test_results = list()
 	var/total_tests = length(tests_to_run)
 	var/current_test_index = 0
 	log_test("Unit-test suite starting: [total_tests] test types[LAZYLEN(focused_tests) ? " (focused run)" : ""].")
+	if(text2num(world.params?["boot_profile"] || "0"))
+		var/boot_profile_json = world.Profile(PROFILE_REFRESH, format = "json")
+		WRITE_FILE(file("[GLOB.log_directory]/boot_profile.json"), boot_profile_json)
+		world.Profile(PROFILE_STOP)
+		log_test("Boot profile written to [GLOB.log_directory]/boot_profile.json")
+	staleness_suite_begin()
 	unit_test_boot_gate()
 
 	// Ownership framework checks (doc/rewrite/ownership.md): snapshot every frozen shared
@@ -1364,9 +1445,14 @@ GLOBAL_VAR(boot_unclean)
 		catch(var/exception/e)
 			GLOB.failed_any_test = TRUE
 			GLOB.current_test = null
+			GLOB.unit_test_runtime_capture = FALSE
+			if(LAZYLEN(GLOB.unit_test_runtime_events) < 256)
+				LAZYADD(GLOB.unit_test_runtime_events, list(list("name" = e.name, "file" = e.file, "line" = e.line, "description" = e.desc)))
+			else
+				GLOB.unit_test_runtime_events_truncated = TRUE
 			log_world("::error::[TEST_OUTPUT_RED("FAIL")] [unit_path]: harness runtime: [e.name] at [e.file]:[e.line]")
 			log_test("HARNESS RUNTIME in [unit_path]: [e.name] at [e.file]:[e.line] -- [e.desc]")
-			test_results[unit_path] = list("status" = UNIT_TEST_FAILED, "message" = "harness runtime: [e.name] at [e.file]:[e.line]", "name" = unit_path, "duration_ds" = 0, "runtimes" = 1, "ticks" = null)
+			test_results[unit_path] = list("status" = UNIT_TEST_FAILED, "message" = "harness runtime: [e.name] at [e.file]:[e.line]", "name" = unit_path, "duration_ds" = 0, "runtimes" = 1, "runtime_errors" = GLOB.unit_test_runtime_events, "runtime_errors_truncated" = GLOB.unit_test_runtime_events_truncated, "ticks" = null)
 	SSticker.delay_end = FALSE
 	// Ownership framework checks after the last test: a mutated shared definition or an
 	// orphaned/stale owner stamp fails the run like a failed test, one line per finding.
@@ -1380,8 +1466,10 @@ GLOBAL_VAR(boot_unclean)
 		GLOB.failed_any_test = TRUE
 		log_world("::error::[TEST_OUTPUT_RED("FAIL")] [line]")
 		log_test(line)
-	if(length(framework_failures))
-		test_results["ownership_framework_checks"] = list("status" = UNIT_TEST_FAILED, "message" = jointext(framework_failures, "\n"), "name" = "ownership_framework_checks", "duration_ds" = 0, "runtimes" = 0, "ticks" = null)
+	if(length(framework_failures) || world.params[TEST_EXACT_AUTOMATIC_ROWS_PARAMETER])
+		var/list/automatic_rows = dq_test_automatic_rows()
+		var/framework_row = automatic_rows[1]
+		test_results[framework_row] = list("status" = length(framework_failures) ? UNIT_TEST_FAILED : UNIT_TEST_PASSED, "message" = jointext(framework_failures, "\n"), "name" = framework_row, "duration_ds" = 0, "runtimes" = 0, "runtime_errors" = list(), "runtime_errors_truncated" = FALSE, "ticks" = null)
 #ifdef REFERENCE_TRACKING
 	if(length(GLOB.dq_refsearch_type_counts))
 		var/list/searched = list()
@@ -1403,7 +1491,17 @@ GLOBAL_VAR(boot_unclean)
 
 	SSticker.force_ending = ADMIN_FORCE_END_ROUND
 	//We have to call this manually because del_text can preceed us, and SSticker doesn't fire in the post game
-	SSticker.declare_completion()
+	log_test("Unit-test suite: declaring the round complete.")
+	try
+		SSticker.declare_completion()
+	catch(var/exception/fault)
+		log_test("Unit-test suite: declare_completion() failed ([fault] at [fault.file]:[fault.line]); rebooting anyway.")
+	// A focused run has no players to read the round-end report: reboot now instead of on the ticker's after() timer. A sharded sweep
+	// world (dq_fresh_look_default) logged its suite finished and then never rebooted: no "Reboot:" line in 3 minutes, so the watchdog
+	// had to kill it and the run counted as unclean with every test passed. Reboot() writes the result markers (FinishTestRun()).
+	if(unit_test_is_focused_run())
+		log_test("Unit-test suite: rebooting the world (focused run).")
+		world.Reboot()
 
 /datum/map_template/unit_tests
 	name = "Unit Tests Zone"
@@ -1417,3 +1515,13 @@ GLOBAL_VAR(boot_unclean)
 	if(!world.params?["test-focus"])
 		return // the full suite: nothing to check
 	TEST_FAIL("the test-focus file named no known /datum/unit_test type")
+
+CAPABILITIES(/datum/unit_test)
+	ref_many(nameof(allocated))
+	ref_one(nameof(run_loc_floor_bottom_left))
+	ref_one(nameof(run_loc_floor_top_right))
+	ref_one(nameof(test_block))
+
+CAPABILITIES(/datum/unit_test_block)
+	ref_one(nameof(bottom_left))
+	ref_one(nameof(top_right))

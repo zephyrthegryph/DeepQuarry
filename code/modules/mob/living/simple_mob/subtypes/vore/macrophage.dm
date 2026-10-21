@@ -106,7 +106,6 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/macrophage)
 /// Burst from a host: it dies within 3 minutes unless it is holding a human. A field: the check
 /// repeats while it is set.
 /mob/living/simple_mob/vore/aggressive/macrophage/var/deathwatch = FALSE
-TRACKED(/mob/living/simple_mob/vore/aggressive/macrophage, deathwatch)
 
 /// Every 3 minutes while deathwatch is set (its every() in the type's CAPABILITIES).
 /mob/living/simple_mob/vore/aggressive/macrophage/proc/deathcheck(datum/act/A)
@@ -164,8 +163,8 @@ TRACKED(/mob/living/simple_mob/vore/aggressive/macrophage, deathwatch)
 		var/obj/effect/decal/cleanable/blood/sick = new(loc)
 		sick.name = "plasma"
 		sick.set_basecolor("#47cbcf")
-		sick.pixel_x = rand(-24, 24)
-		sick.pixel_y = rand(-24, 24)
+		sick.set_pixel_x(rand(-24, 24))
+		sick.set_pixel_y(rand(-24, 24))
 		rel_add(sick, nameof(sick.viruses), base_disease.Copy())
 
 /obj/belly/macrophage

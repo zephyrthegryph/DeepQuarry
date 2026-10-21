@@ -60,26 +60,26 @@ CAPABILITIES(/mob/living/simple_mob/vore/fossiltank)
 	var/obj/belly/B = vore_selected_of(src)
 	B.name = "furnace"
 	B.desc = "Turns out the skull head opens, and you have been consumed into the beast's furnace! Sweltering heat rages around you as your metal confines rumble with the rurr of strange machinery. The chamber jostling you about as you may attempt to escape, or perhaps accept your fate."
-	B.digest_brute = 0
-	B.digest_burn = 3
-	B.digestchance = 0
-	B.absorbchance = 0
-	B.escapechance = 15
+	B.set_digest_brute(0)
+	B.set_digest_burn(3)
+	B.set_digestchance(0)
+	B.set_absorbchance(0)
+	B.set_escapechance(15)
 
 /mob/living/simple_mob/vore/fossiltank/update_health_display()
 	. = ..()
 	var/wellness = vitality()
 	if(wellness < 0.25)
-		icon_state = "rex_25"
+		set_icon_state("rex_25")
 		set_icon_living("rex_25")
 	else if(wellness < 0.5)
-		icon_state = "rex_50"
+		set_icon_state("rex_50")
 		set_icon_living("rex_50")
 	else if (wellness < 0.75)
-		icon_state = "rex_75"
+		set_icon_state("rex_75")
 		set_icon_living("rex_75")
 	else if (wellness > 0.75)
-		icon_state = "rex"
+		set_icon_state("rex")
 		set_icon_living("rex")
 
 /mob/living/simple_mob/vore/fossiltank/do_special_attack(atom/A, stance)
@@ -137,11 +137,11 @@ CAPABILITIES(/mob/living/simple_mob/vore/fossiltank)
 
 /// Attacks still to chain after a warp. A field: one chained attack every 4 s while it is non-zero.
 /mob/living/simple_mob/vore/boss_jellyfish/var/chain_number = 0
-TRACKED(/mob/living/simple_mob/vore/boss_jellyfish, chain_number)
 /// Who the chained attacks go at (a relation view).
 /mob/living/simple_mob/vore/boss_jellyfish/var/atom/chain_target
 
 CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
+	ref_one(nameof(chain_target), /atom)
 	configure(light_glow(color = "#14ff20"))
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("devourable" = FALSE))
 	every(4 SECONDS, then(PROC_REF(chain_attack)), when = nameof(chain_number))
@@ -151,16 +151,16 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 	var/atom/A = chain_target
 	if(!A)
 		set_chain_number(0)
-		icon_state = "jellyfish"
+		set_icon_state("jellyfish")
 		set_icon_living("jellyfish")
 		return
 	set_chain_number(chain_number - 1)
 	if(prob(50))
-		icon_state = "jellyfish_yellow"
+		set_icon_state("jellyfish_yellow")
 		set_icon_living("jellyfish_yellow")
 		dash_attack(A)
 	else
-		icon_state = "jellyfish_red"
+		set_icon_state("jellyfish_red")
 		set_icon_living("jellyfish_red")
 		summon_puddles(A)
 
@@ -172,11 +172,11 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 	var/obj/belly/B = vore_selected_of(src)
 	B.name = "internal chamber"
 	B.desc = "It's smooth and translucent. You can see the world around you distort and wobble with the movement of the space jellyfish. It floats casually, while the delicate flesh seems to form to you. It's surprisingly cool, and flickers with its own light. You're on display for all to see, trapped within the confines of this strange space alien!"
-	B.digest_brute = 1
-	B.digest_burn = 1
-	B.digestchance = 0
-	B.absorbchance = 0
-	B.escapechance = 15
+	B.set_digest_brute(1)
+	B.set_digest_burn(1)
+	B.set_digestchance(0)
+	B.set_absorbchance(0)
+	B.set_escapechance(15)
 
 
 /mob/living/simple_mob/vore/boss_jellyfish/apply_melee_effects(atom/A) //Not a real threat unless multiple hits. It acts a timer for special traits.
@@ -194,27 +194,27 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 		rel_set(src, nameof(chain_target), A)
 		set_chain_number(3)
 		after(src, 3 SECONDS, PROC_REF(astral_sea_warp), with = list(A), keeps_dead = TRUE)
-		icon_state = "jellyfish_blue"
+		set_icon_state("jellyfish_blue")
 		set_icon_living("jellyfish_blue")
 	else if(vitality() < 0.5) //teleports then chains 2 attacks
 		rel_set(src, nameof(chain_target), A)
 		set_chain_number(2)
 		after(src, 3 SECONDS, PROC_REF(astral_sea_warp), with = list(A), keeps_dead = TRUE)
-		icon_state = "jellyfish_blue"
+		set_icon_state("jellyfish_blue")
 		set_icon_living("jellyfish_blue")
 	else if(vitality() < 0.75) //teleports then attacks
 		rel_set(src, nameof(chain_target), A)
 		set_chain_number(1)
-		icon_state = "jellyfish_blue"
+		set_icon_state("jellyfish_blue")
 		set_icon_living("jellyfish_blue")
 		after(src, 3 SECONDS, PROC_REF(astral_sea_warp), with = list(A), keeps_dead = TRUE)
 	else //attacks once
 		if(prob(50))
-			icon_state = "jellyfish_yellow"
+			set_icon_state("jellyfish_yellow")
 			set_icon_living("jellyfish_yellow")
 			after(src, 4 SECONDS, PROC_REF(dash_attack), with = list(A), keeps_dead = TRUE)
 		else
-			icon_state = "jellyfish_red"
+			set_icon_state("jellyfish_red")
 			set_icon_living("jellyfish_red")
 			after(src, 4 SECONDS, PROC_REF(summon_puddles), with = list(A))
 
@@ -261,7 +261,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 
 	ai_busy_end()
 	if(!chain_number)
-		icon_state = "jellyfish"
+		set_icon_state("jellyfish")
 		set_icon_living("jellyfish")
 
 /mob/living/simple_mob/vore/boss_jellyfish/proc/sniper_shot(atom/target)
@@ -273,7 +273,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 		if(L.stat != DEAD || !IIsAlly(L))
 			L.apply_body_effect(/datum/body_effect/mmo_drop/jelly_fish, 3, src)
 	if(!chain_number)
-		icon_state = "jellyfish"
+		set_icon_state("jellyfish")
 		set_icon_living("jellyfish")
 
 /obj/item/projectile/beam/nutrition_gigabeam

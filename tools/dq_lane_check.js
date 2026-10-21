@@ -5,7 +5,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 
 const NOTES = 'refs/notes/lane-ready';
-const NON_CODE = [/^html\/changelogs\//, /^doc\//, /^data\//, /^[A-Za-z_.-]+\.md$/];
+const NON_CODE = [/^html\/changelogs\//, /^doc\//, /^data\/bench\//, /^[A-Za-z_.-]+\.md$/];
 
 function git(args, opts = {}) {
   const r = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...opts });
@@ -21,10 +21,10 @@ function globToRegex(glob) {
   return new RegExp(`^${esc}`);
 }
 
-function globalPrefixes() {
+function globalPrefixes(file = 'tools/ci/lane_ready_global.txt') {
   try {
     return fs
-      .readFileSync('tools/ci/lane_ready_global.txt', 'utf8')
+      .readFileSync(file, 'utf8')
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#'));
@@ -65,8 +65,8 @@ function testFiles(tests) {
   return files;
 }
 
-/** Files derived from the tree, regenerated after every merge (look keys, the factored pin bases): an overlap there is no overlap. */
-const REGENERATED = [/^code\/modules\/unit_tests\/snapshots\/look_keys\.txt$/, /^code\/modules\/unit_tests\/snapshots\/op_bases\//];
+/** Files derived from the tree, regenerated after every merge (the factored pin bases): an overlap there is no overlap. */
+const REGENERATED = [/^code\/modules\/unit_tests\/snapshots\/op_bases\//];
 
 /** The snapshot directories the files defining the tests read (`code/modules/unit_tests/snapshots/<dir>/`). */
 function snapshotDirs(tfiles) {
@@ -95,7 +95,7 @@ function check(ref, master) {
   if (!s.ok || lost > 0) return { verdict: 'INVALID', why: `the stamp records a failed run (${lost} failed)`, tests };
   const masterTip = git(['rev-parse', master]);
   if (!masterTip.ok) return { verdict: 'INVALID', why: `no ${master}`, tests };
-  if (s.master_commit === masterTip.out) return { verdict: 'VALID', why: `base is current (master ${masterTip.out.slice(0, 10)})`, tests };
+  if (s.master_commit === masterTip.out) return { current: true, verdict: 'VALID', why: `base is current (master ${masterTip.out.slice(0, 10)})`, tests };
   if (!git(['merge-base', '--is-ancestor', s.master_commit, master]).ok) {
     return { verdict: 'INVALID', why: `the stamp's master ${String(s.master_commit).slice(0, 10)} is not in ${master}'s history (rebased or force-pushed)`, tests };
   }
@@ -106,10 +106,19 @@ function check(ref, master) {
   const covers = (s.covers || []).map(globToRegex);
   const globals = globalPrefixes();
   const hits = [];
+  const ignored = [];
   const snaps = snapshotDirs(tfiles);
+  const docReads = globalPrefixes('tools/ci/lane_ready_doc_reads.txt');
   for (const f of delta) {
     if (REGENERATED.some((re) => re.test(f))) continue;
     let why = '';
+    // Changelogs, docs, data and root markdown are not compiled, generated, linted or tested: master changing them never moves a
+    // result, unless a tool reads that very file (tools/ci/lane_ready_doc_reads.txt). This also beats the "directory the branch changed" rule.
+    if (NON_CODE.some((re) => re.test(f))) {
+      if (docReads.some((g) => f.startsWith(g))) hits.push(`${f} (a doc a tool reads, tools/ci/lane_ready_doc_reads.txt)`);
+      else ignored.push(f);
+      continue;
+    }
     if (own.includes(f)) why = 'a file the branch changed';
     else if ([...snaps].some((d) => f.startsWith(d))) why = 'a snapshot its tests read';
     else if (tfiles.has(f)) why = 'a file that defines its tests';
@@ -122,18 +131,21 @@ function check(ref, master) {
     if (why) hits.push(`${f} (${why})`);
   }
   if (hits.length) {
-    return { verdict: 'INVALID', why: `master changed ${hits.length} file(s) the stamp depends on since ${String(s.master_commit).slice(0, 10)}: ${hits.slice(0, 4).join('; ')}${hits.length > 4 ? '; ...' : ''}`, tests };
+    return { verdict: 'INVALID', why: `master changed ${hits.length} file(s) the stamp depends on since ${String(s.master_commit).slice(0, 10)}: ${hits.slice(0, 8).join('; ')}${hits.length > 8 ? '; ...' : ''}${ignored.length ? ` (${ignored.length} changelog/doc/data file(s) ignored)` : ''}`, tests };
   }
-  return { verdict: 'VALID', why: `master moved ${delta.length} file(s) since ${String(s.master_commit).slice(0, 10)}, none the branch's files, directories or tests depend on`, tests };
+  const others = delta.length - ignored.length;
+  return { stamp: s, verdict: 'VALID', why: `kept: master moved ${delta.length} file(s) since ${String(s.master_commit).slice(0, 10)}; ${ignored.length} changelog/doc/data file(s) ignored${ignored.length ? ` (${ignored.slice(0, 3).join(', ')}${ignored.length > 3 ? ', ...' : ''})` : ''}; ${others} other file(s), none the branch's files, directories, covers or tests depend on`, tests };
 }
 
 const args = process.argv.slice(2);
 let master = 'origin/master';
 const refs = [];
 let fetch = false;
+let lite = false;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--fetch') fetch = true;
   else if (args[i] === '--master') master = args[++i];
+  else if (args[i] === '--lite') lite = true;
   else if (args[i] === '-h' || args[i] === '--help') {
     console.log(fs.readFileSync(__dirname + '/dq_lane_check.sh', 'utf8').split('\n').slice(1, 22).join('\n'));
     process.exit(0);
@@ -156,6 +168,10 @@ function resolveRef(ref) {
   return null;
 }
 
+function resolveRefLite(ref) {
+  return resolveRef(ref);
+}
+
 /** The branch names recorded in the stamps of this clone, for the hint when a name matches nothing. */
 function stampedBranches() {
   const names = new Set();
@@ -169,6 +185,48 @@ function stampedBranches() {
     }
   }
   return [...names];
+}
+
+/**
+ * The tests a re-proof of a stamped lane needs when master moved but touched none of what the stamp depends on (verdict VALID, base not
+ * current): the boot gate, the lane's own stamped tests, and the tests of every lane that landed on master since the stamp's base (their
+ * lane-ready notes), which are the tests that exercise what master changed. The rest of the smoke set is already proved on master.
+ */
+function liteTests(stamp, masterRef) {
+  const tests = new Set(['dq_boot_gate']);
+  const add = (list) => (list || []).forEach((t) => tests.add(String(t).replace(/^\/datum\/unit_test\//, '')));
+  add(stamp.tests);
+  for (const c of lines(git(['rev-list', `${stamp.master_commit}..${masterRef}`]).out)) {
+    const note = git(['notes', `--ref=${NOTES}`, 'show', c]);
+    if (!note.ok || !note.out) continue;
+    try {
+      const n = JSON.parse(note.out);
+      if (n.ok) add(n.tests);
+    } catch {
+      /* not a stamp */
+    }
+  }
+  return [...tests];
+}
+
+if (lite) {
+  const given = refs[0];
+  const ref = given && resolveRefLite(given);
+  if (!ref) {
+    console.log(`NOLITE ${given} no such ref`);
+    process.exit(1);
+  }
+  const r = check(ref, master);
+  if (r.verdict !== 'VALID') {
+    console.log(`NOLITE ${ref} ${r.verdict}: ${r.why}`);
+    process.exit(1);
+  }
+  if (r.current || !r.stamp) {
+    console.log(`NOLITE ${ref} the stamp's base is current: nothing to re-prove`);
+    process.exit(1);
+  }
+  console.log(`LITE ${ref} ${r.why} tests=${liteTests(r.stamp, master).join(',')}`);
+  process.exit(0);
 }
 
 for (const given of refs) {

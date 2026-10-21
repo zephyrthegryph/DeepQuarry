@@ -31,29 +31,31 @@ GLOBAL_VAR(bomb_set)
 	var/wire_view = FALSE
 	use_power = USE_POWER_OFF
 
-// ALLOW(init/INSTANCE_STATE): rolls its code and its wire layout for each bomb
-/obj/machinery/nuclearbomb/Initialize(mapload)
-	. = ..()
-	r_code = "[rand(10000, 99999.0)]"//Creates a random code upon object spawn.
-	LAZYSET(wires_list, "Red", 0)
-	LAZYSET(wires_list, "Blue", 0)
-	LAZYSET(wires_list, "Green", 0)
-	LAZYSET(wires_list, "Marigold", 0)
-	LAZYSET(wires_list, "Fuschia", 0)
-	LAZYSET(wires_list, "Black", 0)
-	LAZYSET(wires_list, "Pearl", 0)
-	var/list/w = list("Red","Blue","Green","Marigold","Black","Fuschia","Pearl")
-	light_wire = pick(w)
-	w -= light_wire
-	timing_wire = pick(w)
-	w -= timing_wire
-	safety_wire = pick(w)
-	w -= safety_wire
+/obj/machinery/nuclearbomb/proc/seed_wire_states()
+	set_wires_list_at("Red", 0)
+	set_wires_list_at("Blue", 0)
+	set_wires_list_at("Green", 0)
+	set_wires_list_at("Marigold", 0)
+	set_wires_list_at("Fuschia", 0)
+	set_wires_list_at("Black", 0)
+	set_wires_list_at("Pearl", 0)
+
+/obj/machinery/nuclearbomb/proc/roll_initial_code(datum/roller/R)
+	return "[R.number(10000, 99999)]"
+
+/obj/machinery/nuclearbomb/proc/roll_initial_light_wire(datum/roller/R)
+	return R.choose(list("Red", "Blue", "Green", "Marigold", "Black", "Fuschia", "Pearl"))
+
+/obj/machinery/nuclearbomb/proc/roll_initial_timing_wire(datum/roller/R)
+	return R.choose(list("Red", "Blue", "Green", "Marigold", "Black", "Fuschia", "Pearl") - light_wire)
+
+/obj/machinery/nuclearbomb/proc/roll_initial_safety_wire(datum/roller/R)
+	return R.choose(list("Red", "Blue", "Green", "Marigold", "Black", "Fuschia", "Pearl") - light_wire - timing_wire)
 
 /obj/machinery/nuclearbomb/proc/work_step(datum/act/timer/A)
 	if(timing)
 		GLOB.bomb_set = 1 //So long as there is one nuke timing, it means one nuke is armed.
-		timeleft--
+		set_timeleft(timeleft - 1)
 		play_sfx(src, SFX_ITEMS_TIMER)
 		if(timeleft <= 0)
 			explode()
@@ -62,7 +64,6 @@ GLOBAL_VAR(bomb_set)
 				attack_hand(M)
 	return PROCESS_KILL
 
-TRACKED(/obj/machinery/nuclearbomb, extended)
 
 /obj/machinery/nuclearbomb/proc/is_extended(datum/act/op/A)
 	if(extended)
@@ -90,17 +91,20 @@ TRACKED(/obj/machinery/nuclearbomb, extended)
 		return null
 	return "\the [src] emits a buzzing noise, the panel staying locked in"
 
+/// The look: the control panel is unscrewed while the panel stage is open.
+/obj/machinery/nuclearbomb/draw(datum/look/look)
+	..()
+	look.overlay("npanel_open", when = (opened == 1))
+
 /obj/machinery/nuclearbomb/proc/panel_opened(datum/act/op/A)
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	add_fingerprint(A.actor)
-	add_overlay("npanel_open")
 	to_chat(A.actor, "You unscrew the control panel of [src].")
 	return OP_OK
 
 /obj/machinery/nuclearbomb/proc/panel_closed(datum/act/op/A)
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	add_fingerprint(A.actor)
-	cut_overlay("npanel_open")
 	to_chat(A.actor, "You screw the control panel of [src] back on.")
 	if(!auth())
 		flick("nuclearbombc", src)
@@ -152,7 +156,7 @@ TRACKED(/obj/machinery/nuclearbomb, extended)
 			to_chat(user, span_warning("You don't have the dexterity to do this!"))
 			return TRUE
 		user.set_machine(src)
-		wire_view = FALSE
+		set_wire_view(FALSE)
 		tgui_interact(user)
 	else if(deployable)
 		if(removal_stage < 5)
@@ -162,14 +166,17 @@ TRACKED(/obj/machinery/nuclearbomb, extended)
 			visible_message(span_warning("\The [src] makes a highly unpleasant crunching noise. It looks like the anchoring bolts have been cut."))
 		if(!lighthack)
 			flick("nuclearbombc", src)
-			icon_state = "nuclearbomb1"
+			set_icon_state("nuclearbomb1")
 		set_extended(1)
 	return TRUE
 
-TRACKED(/obj/machinery/nuclearbomb, removal_stage)
-TRACKED(/obj/machinery/nuclearbomb, opened)
 
 CAPABILITIES(/obj/machinery/nuclearbomb)
+	rolls(nameof(r_code), PROC_REF(roll_initial_code))
+	rolls(nameof(light_wire), PROC_REF(roll_initial_light_wire))
+	rolls(nameof(timing_wire), PROC_REF(roll_initial_timing_wire), from = nameof(light_wire))
+	rolls(nameof(safety_wire), PROC_REF(roll_initial_safety_wire), from = list(nameof(light_wire), nameof(timing_wire)))
+	setup(PROC_REF(seed_wire_states))
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
 	interface("NuclearBomb", title = "Nuclear Fission Explosive")
 	op("auth", ui_act("auth"), then(PROC_REF(ui_act_auth)))
@@ -197,6 +204,7 @@ CAPABILITIES(/obj/machinery/nuclearbomb)
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
 	op("make_deployable", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Make Deployable"), needs(req_adjacent(), req_capable(), req(PROC_REF(dq_actor_can_act)), req(PROC_REF(can_make_deployable))), then(PROC_REF(interaction_make_deployable)))
 	op("use_wire_tools", any_of_tools(TOOL_WIRECUTTER, TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), label("Wires"), then(PROC_REF(wire_tool_used)))
+	ref_one(nameof(auth), /obj/item/disk/nuclear)
 
 MSG_DEF_SELF(nuclearbomb/unreachable, "You can't work the bomb's panel.")
 MSG_DEF(nuclearbomb/covers_cut, "You cut through the bolt cover.", "%U% cuts through the bolt covers on %T%.")
@@ -208,7 +216,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 /// The panel answers someone who can move and act and stands next to the bomb (a remote link, an AI's, works it from anywhere).
 /obj/machinery/nuclearbomb/proc/bomb_reachable(datum/act/op/A)
 	var/mob/user = A.actor
-	if(!user.canmove || user.stat || user.restrained()) // ALLOW(reads): the person is read when a button is pressed, never from a cached menu
+	if(!user.canmove || user.stat || user.restrained())
 		return MSG(nuclearbomb/unreachable)
 	return (get_dist(src, user) <= 1 || (A.authority & AUTH_REMOTE_ACCESS)) ? null : MSG(nuclearbomb/unreachable)
 
@@ -261,7 +269,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 	var/mob/user = A.actor
 	if(auth())
 		auth().forceMove(src.loc)
-		yes_code = 0
+		set_yes_code(0)
 		rel_clear(src, nameof(/obj/machinery/nuclearbomb::auth))
 	else
 		var/obj/item/I = user.get_active_hand()
@@ -275,25 +283,25 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 	var/key = raw_key
 	if(key == "E")
 		if(code == r_code)
-			yes_code = 1
-			code = null
+			set_yes_code(1)
+			set_code(null)
 		else
-			code = "ERROR"
+			set_code("ERROR")
 	else if(key == "R")
-		yes_code = 0
-		code = null
+		set_yes_code(0)
+		set_code(null)
 	else
-		code = "[code][key]"
+		set_code("[code][key]")
 		if(length(code) > 5)
-			code = "ERROR"
+			set_code("ERROR")
 	return TRUE
 
 /obj/machinery/nuclearbomb/proc/ui_act_time(datum/act/op/A, raw_delta)
 	if(!auth() || !yes_code)
 		return TRUE
 	var/delta = raw_delta
-	timeleft += delta
-	timeleft = min(max(round(timeleft), 60), 600)
+	set_timeleft(timeleft + delta)
+	set_timeleft(min(max(round(timeleft), 60), 600))
 	return TRUE
 
 /obj/machinery/nuclearbomb/proc/ui_act_timer(datum/act/op/A)
@@ -303,10 +311,10 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 	if(safety)
 		to_chat(user, span_warning("The safety is still on."))
 		return TRUE
-	timing = !timing
+	set_timing(!timing)
 	if(timing)
 		if(!lighthack)
-			icon_state = "nuclearbomb2"
+			set_icon_state("nuclearbomb2")
 		if(!safety)
 			GLOB.bomb_set = 1
 			set_security_level("delta")
@@ -317,15 +325,15 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 		GLOB.bomb_set = 0
 		set_security_level("red")
 		if(!lighthack)
-			icon_state = "nuclearbomb1"
+			set_icon_state("nuclearbomb1")
 	return TRUE
 
 /obj/machinery/nuclearbomb/proc/ui_act_safety(datum/act/op/A)
 	if(!auth() || !yes_code)
 		return TRUE
-	safety = !safety
+	set_safety(!safety)
 	if(safety)
-		timing = 0
+		set_timing(0)
 		GLOB.bomb_set = 0
 		set_security_level("red")
 	return TRUE
@@ -353,17 +361,17 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 	if(!I?.has_tool_quality(TOOL_WIRECUTTER))
 		to_chat(user, "You need wirecutters!")
 		return TRUE
-	LAZYSET(wires_list, wire, !LAZYACCESS(wires_list, wire))
+	set_wires_list_at(wire, !LAZYACCESS(wires_list, wire))
 	if(safety_wire == wire && timing)
 		explode()
 	if(timing_wire == wire)
 		if(!lighthack && icon_state == "nuclearbomb2")
-			icon_state = "nuclearbomb1"
-		timing = 0
+			set_icon_state("nuclearbomb1")
+		set_timing(0)
 		GLOB.bomb_set = 0
 		set_security_level("red")
 	if(light_wire == wire)
-		lighthack = !lighthack
+		set_lighthack(!lighthack)
 	return TRUE
 
 /obj/machinery/nuclearbomb/proc/ui_act_pulse(datum/act/op/A, raw_wire)
@@ -389,7 +397,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 		if(safety == 1)
 			visible_message(span_notice("The [src] quiets down."))
 			if(!lighthack && icon_state == "nuclearbomb2")
-				icon_state = "nuclearbomb1"
+				set_icon_state("nuclearbomb1")
 		else
 			visible_message(span_notice("The [src] emits a quiet whirling noise!"))
 	return TRUE
@@ -397,7 +405,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 /obj/machinery/nuclearbomb/proc/nukehack_win(mob/user as mob)
 	// wire-defusion view of the same TGUI window. Setting wire_view
 	// before re-opening swaps the React-side view.
-	wire_view = TRUE
+	set_wire_view(TRUE)
 	tgui_interact(user)
 
 /// Requirement: only something with hands can adjust the panels.
@@ -424,13 +432,13 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 #define NUKERANGE 80
 /obj/machinery/nuclearbomb/proc/explode()
 	if(safety)
-		timing = 0
+		set_timing(0)
 		return
-	timing = -1.0
-	yes_code = 0
-	safety = 1
+	set_timing(-1.0)
+	set_yes_code(0)
+	set_safety(1)
 	if(!lighthack)
-		icon_state = "nuclearbomb3"
+		set_icon_state("nuclearbomb3")
 	world << sound('sound/machines/Alarm.ogg') // The nuclear alarm is audible world-wide.
 	if(SSticker && ticker_mode())
 		ticker_mode().explosion_in_progress = 1
@@ -520,10 +528,10 @@ REGISTRY_MEMBERSHIP(/obj/item/disk/nuclear, REGISTRY_NUKE_DISKS)
 	return timing
 
 /obj/machinery/nuclearbomb/proc/toggle_lighthack()
-	lighthack = !lighthack
+	set_lighthack(!lighthack)
 
 /obj/machinery/nuclearbomb/proc/toggle_safety()
-	safety = !safety
+	set_safety(!safety)
 
 /// auth (a relation view: it reads null once the target is deleted).
 /obj/machinery/nuclearbomb/proc/auth() as /obj/item/disk/nuclear

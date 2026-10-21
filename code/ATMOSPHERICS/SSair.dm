@@ -56,8 +56,7 @@ SYSTEM_DEF(air)
 
 	// hotspots stays as a registry (counts, admin panel); they burn as kernel work items (LINDA_fire.dm). networks stays
 	// (pipe network wrappers). The rebuild/expansion queues below are unchanged.
-	var/list/hotspots = list()
-	var/list/networks = list()
+	var/list/datum/pipe_network/networks = list()
 	var/list/rebuild_queue = list()
 	//Subservient to rebuild queue
 	var/list/expansion_queue = list()
@@ -68,7 +67,10 @@ SYSTEM_DEF(air)
 
 	var/list/pipe_init_dirs_cache = list()
 	//atmos singletons
+	/// The reaction registry the Rust arena reads at hook_init (it looks this var up by name). Left empty: the reactions run in DM from gas_rules.
 	var/list/gas_reactions = list()
+	/// The compiled gas reactions (xform_rules_in(MEDIUM_GAS, REGIME_GAS)), in the order they run; filled at init.
+	var/list/gas_rules = list()
 	var/list/atmos_gen
 	var/list/planetary = list() //Lets cache static planetary mixes
 	/// List of gas string -> canonical gas mixture
@@ -104,7 +106,7 @@ SYSTEM_DEF(air)
 	msg += "HP:[round(cost_highpressure,1)]|"
 	msg += "PN:[round(cost_pipenets,1)]|"
 	msg += "} "
-	msg += "\n  Count:{HS:[hotspots.len]|HPD:[high_pressure_delta.len]|PN:[networks.len]"
+	msg += "\n  Count:{HS:[REGISTRY_COUNT(REGISTRY_HOTSPOTS)]|HPD:[high_pressure_delta.len]|PN:[networks.len]"
 	msg += "|EV:[gas_events_last]|RX:[gas_reactions_last]|VIS:[gas_visuals_last]|PUSH:[gas_pressure_last]}"
 	if(length(stats) >= 17)
 		msg += "\n  Field:{FRAMES:[stats[1]]|CMD:[stats[2]]|FRAMEus:[round(stats[9], 1)]|BACKLOG:[stats[10]]|OVERLAY:[stats[11]]|AGE:[stats[12]]|SKIP:[stats[13]]|SHORT:[round(stats[14], 0.001)]|MODE:[stats[17] ? "fallback" : "overlay"]}"
@@ -150,7 +152,7 @@ SYSTEM_DEF(air)
 	build_gas_data_overlays()
 	init_phase_mark("gas_overlays")
 
-	gas_reactions = init_gas_reactions()
+	gas_rules = xform_rules_in(MEDIUM_GAS, REGIME_GAS)
 	hotspot_reactions = init_hotspot_reactions()
 	init_phase_mark("reactions")
 
@@ -325,10 +327,8 @@ SYSTEM_DEF(air)
 	while(currentrun.len)
 		var/datum/pipe_network/thing = currentrun[currentrun.len]
 		currentrun.len--
-		if(thing)
+		if(thing) // a deleted network leaves SSair.networks on its own (ref_many)
 			thing.reconcile()
-		else
-			networks.Remove(thing)
 		if(KERNEL_OVER_BUDGET)
 			return TRUE
 	return FALSE
@@ -463,7 +463,7 @@ SYSTEM_DEF(air)
 	vg_set_z_links(links)
 
 /datum/system/air/proc/setup_allturfs()
-	times_fired++
+	set_times_fired(times_fired + 1)
 
 	// Round-start turf init: register every eligible turf's air in the Rust arena
 	// together with its air-block mask. Rust builds the whole adjacency graph
@@ -598,6 +598,7 @@ GLOBAL_LIST_EMPTY(colored_images)
 // and the panel was dead. Renamed to the fork convention + opened by an admin verb
 // (code/modules/admin/verbs/debug.dm: "Debug Atmospherics").
 CAPABILITIES(/datum/system/air)
+	ref_many(nameof(networks), /datum/pipe_network)
 	interface("AtmosControlPanel", title = "Atmospherics Debug", rights = R_DEBUG)
 	op("move-to-target", ui_act("move-to-target", arg("spot")), then(PROC_REF(ui_move_to_target)))
 	op("toggle-freeze", ui_act("toggle-freeze"), then(PROC_REF(ui_toggle_freeze)))
@@ -613,7 +614,7 @@ CAPABILITIES(/datum/system/air)
 	data["fire_count"] = times_fired
 	data["excited_groups"] = list()
 	data["active_size"] = num_group_turfs_processed + num_equalize_processed
-	data["hotspots_size"] = hotspots.len
+	data["hotspots_size"] = REGISTRY_COUNT(REGISTRY_HOTSPOTS)
 	data["excited_size"] = num_group_turfs_processed
 	data["conducting_size"] = 0
 	data["show_all"] = display_all_groups
@@ -634,18 +635,18 @@ CAPABILITIES(/datum/system/air)
 	return OP_OK
 
 /datum/system/air/proc/ui_toggle_freeze(datum/act/op/A)
-	can_fire = !can_fire
+	set_can_fire(!can_fire)
 	return OP_OK
 
 /datum/system/air/proc/ui_toggle_show_all(datum/act/op/A)
-	display_all_groups = !display_all_groups
+	set_display_all_groups(!display_all_groups)
 	return OP_OK
 
 /datum/system/air/proc/ui_toggle_user_display(datum/act/op/A)
 	var/mob/user = A.actor
 	user.hud_used.atmos_debug_overlays = !user.hud_used.atmos_debug_overlays
 	if(user.hud_used.atmos_debug_overlays)
-		user.client.images += GLOB.colored_images
+		client_images_add(user.client, GLOB.colored_images)
 	else
-		user.client.images -= GLOB.colored_images
+		client_images_remove(user.client, GLOB.colored_images)
 	return OP_OK

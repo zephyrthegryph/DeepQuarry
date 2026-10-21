@@ -25,7 +25,7 @@ TYPE_TABLE_DECLARE(/obj/item/bedsheet, bedsheet_dream_messages, list("white"))
 	var/mob/user = A.actor
 	user.drop_item()
 	if(layer == initial(layer))
-		layer = ABOVE_MOB_LAYER
+		set_layer(ABOVE_MOB_LAYER)
 	else
 		reset_plane_and_layer()
 	add_fingerprint(user)
@@ -252,9 +252,11 @@ TYPE_TABLE(/obj/item/bedsheet/ian, bedsheet_dream_messages, list("a dog", "a cor
 
 
 CAPABILITIES(/obj/structure/bedsheetbin)
+	ref_one(nameof(hidden))
 	op("bedsheetbin_item", item(/obj/item), then(PROC_REF(interaction_item)))
 	op("bedsheetbin_hand", hand(), then(PROC_REF(interaction_hand)))
 	op("take_sheet", tk(), label("Take sheet"), then(PROC_REF(interaction_tk)))
+	ref_many(nameof(sheets))
 
 /// Old attackby: put a bedsheet in, or hide a small item among the sheets.
 /obj/structure/bedsheetbin/proc/interaction_item(datum/act/op/A)
@@ -264,7 +266,7 @@ CAPABILITIES(/obj/structure/bedsheetbin)
 		if(!own_bring_in(src, nameof(sheets), I, null, user, TRUE, null, FALSE))
 			return TRUE
 		rel_add(src, nameof(sheets), I)
-		amount++
+		set_amount(amount + 1)
 		to_chat(user, span_notice("You put [I] in [src]."))
 	else if(amount && !hidden() && I.w_class < ITEMSIZE_LARGE)	//make sure there's sheets to hide it among, make sure nothing else is hidden in there.
 		if(!own_bring_in(src, nameof(hidden), I, null, user, TRUE, null, FALSE))
@@ -277,7 +279,7 @@ CAPABILITIES(/obj/structure/bedsheetbin)
 /obj/structure/bedsheetbin/proc/interaction_hand(datum/act/op/A)
 	var/mob/user = A.actor
 	if(amount >= 1)
-		amount--
+		set_amount(amount - 1)
 
 		var/obj/item/bedsheet/B
 		if(sheets.len > 0)
@@ -304,7 +306,7 @@ CAPABILITIES(/obj/structure/bedsheetbin)
 /obj/structure/bedsheetbin/proc/interaction_tk(datum/act/op/A)
 	var/mob/user = A.actor
 	if(amount >= 1)
-		amount--
+		set_amount(amount - 1)
 
 		var/obj/item/bedsheet/B
 		if(sheets.len > 0)

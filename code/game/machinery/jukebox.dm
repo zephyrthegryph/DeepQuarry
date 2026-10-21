@@ -26,6 +26,7 @@
 	var/datum/track/current_track
 
 CAPABILITIES(/obj/machinery/media/jukebox)
+	setup(PROC_REF(validate_track_library))
 	configure(uses_power(channel = EQUIP, idle = 10, active = 100))
 	default_parts()
 	contributes(STAT_HAS_POWER, nameof(anchored)) // a jukebox that is not bolted down has no power, whatever its area gives
@@ -59,10 +60,9 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(wrench_used)))
 	op("fingerprint", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(TYPE_PROC_REF(/atom, op_fingerprint)))
 	op("interact", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(TYPE_PROC_REF(/atom, op_interact)))
+	ref_one(nameof(current_track), /datum/track)
 
-// ALLOW(init/INSTANCE_STATE): takes its built parts, and breaks when it has no tracks to play
-/obj/machinery/media/jukebox/Initialize(mapload)
-	. = ..()
+/obj/machinery/media/jukebox/proc/validate_track_library()
 	if(!LAZYLEN(getTracksList()))
 		atom_break()
 
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 		audible_message(span_notice("\The [src] begins to play [current_track().display()]."), runemessage = "[current_track().display()]")
 	else
 		media_url = ""
-		media_start_time = 0
+		set_media_start_time(0)
 	update_music()
 	for(var/obj/item/juke_remote/remote as anything in remotes)
 		remote.update_music()
@@ -113,6 +113,7 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 	if(hacked == newhacked)
 		return
 	hacked = newhacked
+	tracked_changed(src, nameof(hacked))
 
 /obj/machinery/media/jukebox/proc/wirecutter_used(datum/act/op/A)
 	var/mob/user = A.actor
@@ -218,12 +219,12 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 
 /obj/machinery/media/jukebox/proc/ui_act_loopmode(datum/act/op/A, loopmode)
 	var/newval = loopmode
-	loop_mode = sanitize_inlist(newval, list(JUKEMODE_NEXT, JUKEMODE_RANDOM, JUKEMODE_REPEAT_SONG, JUKEMODE_PLAY_ONCE), loop_mode)
+	set_loop_mode(sanitize_inlist(newval, list(JUKEMODE_NEXT, JUKEMODE_RANDOM, JUKEMODE_REPEAT_SONG, JUKEMODE_PLAY_ONCE), loop_mode))
 	return TRUE
 
 /obj/machinery/media/jukebox/proc/ui_act_volume(datum/act/op/A, val)
 	var/newval = val
-	volume = clamp(newval, 0, 1)
+	set_volume(clamp(newval, 0, 1))
 	update_music() // To broadcast volume change without restarting song
 	return TRUE
 

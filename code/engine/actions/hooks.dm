@@ -15,6 +15,7 @@
 //
 // Parts inside a hook are the Do parts of section 9. E4 owns when(), chance() and then(); every other part kind is E2's and reaches act_run_part().
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/hook)
 /// One compiled hook.
 /datum/hook
 	/// HOOK_NEEDS, HOOK_INSTEAD, HOOK_ADJUSTS or HOOK_NOTICE.
@@ -339,7 +340,7 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 			LAZYADD(P.notices, H) // ALLOW(ownership): an engine record the one teardown path drops
 			P.wanted |= H.outcomes
 
-/// TRUE when anything hooks `act_type` on holder, or listens for its notice for any outcome (so ACT_TRY must build a real act).
+/// TRUE when anything hooks `act_type` on holder, or listens for its notice for any outcome (so ACT_ATTEMPT must build a real act).
 /proc/act_wanted(datum/holder, act_type)
 	if(!islist(GLOB?.act_plans) || QDELETED(holder))
 		return FALSE
@@ -402,6 +403,7 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 // ---- running parts ----
 
 /// Calls handler (a PROC_REF text on the holder, CAP_PROC text on the capability, or a /proc path) with the context.
+PROC_SUMMARY(/proc/hook_call) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/hook_call(datum/hook/H, handler, datum/act/A)
 	var/depth = GLOB.act_depth
 	var/chain_len = length(GLOB.act_chain)
@@ -422,6 +424,7 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 
 /// A gate (a when() part or adjusts when =) of hook H for the act: a var name, a proc of the holder x(datum/act/A) that answers TRUE, a
 /// condition id or a condition tree. The context is the action's own typed act, so the gate reads its fields.
+PROC_SUMMARY(/proc/hook_gate) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/hook_gate(datum/hook/H, datum/act/A, cond)
 	if(istext(cond) && !(cond in A.holder.vars))
 		var/datum/run_on = A.holder
@@ -492,13 +495,13 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 	declare_report("hook on [A.holder?.type]: part [part.kind] cannot run in a hook (an effect, says() or plays() can)")
 
 /// A needs hook's verdict: null to let the action go on, else the refusal reason. The hook's children are requirements (the part engine's
-/// req_* constructors, or a legacy requirement with a form in the new engine), asked in the action's own context.
+/// req_* constructors), asked in the action's own context.
 /proc/act_needs_refusal(datum/act/A, datum/hook/H)
 	if(istype(A, /datum/act/insert) || istype(A, /datum/act/remove))
 		var/datum/act/action/F = A
 		return op_transfer_action_requirement(F, H)
 	for(var/child in H.entry.children)
-		if(istype(child, /datum/entry/part/req) || istype(child, /datum/requirement))
+		if(istype(child, /datum/entry/part/req))
 			if(!op_req_holds(A, child))
 				return op_req_refusal(A, child)
 	return null
@@ -548,7 +551,13 @@ GLOBAL_VAR_INIT(hook_serial, 0)
 	if(!length(holder.rx.hooks))
 		holder.rx.hooks = null
 
-TRACKED(/datum/rx_state, hooks_generation)
+/datum/rx_state/proc/set_hooks_generation(value)
+	if(TRACKED_UNCHANGED(hooks_generation, value))
+		return FALSE
+	hooks_generation = value
+	tracked_changed(src, nameof(hooks_generation))
+	return TRUE
+SETTER(/datum/rx_state, hooks_generation)
 
 /datum/rx_state
 	var/hooks_generation = 0

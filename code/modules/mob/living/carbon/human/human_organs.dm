@@ -1,10 +1,3 @@
-/mob/living/carbon/human/proc/update_eyes()
-	var/obj/item/organ/internal/eyes/eyes = organ_in(O_EYES)
-	if(eyes)
-		eyes.update_colour()
-		update_icons_body() //Body handles eyes
-		update_eyes() //For floating eyes only
-
 /mob/living/carbon/human/proc/handle_grasp()
 	if(!get_equipped_item(SLOT_ID_HAND_L) && !get_equipped_item(SLOT_ID_HAND_R))
 		return
@@ -104,11 +97,11 @@
 	for(var/obj/item/organ/O in all_bits)
 		O.set_dna(dna)
 
-/mob/living/carbon/human/proc/set_gender(g)
-	if(g != gender)
-		gender = g
+/// A human's biological gender and the DNA that records it (set_gender() on its own changes only the var).
+/mob/living/carbon/human/proc/set_biological_gender(g)
+	set_gender(g)
 
-	if(dna.GetUIState(DNA_UI_GENDER) ^ gender == FEMALE) // XOR will catch both cases where they do not match
+	if(dna.GetUIState(DNA_UI_GENDER) != (gender == FEMALE)) // the DNA gender bit disagrees with the gender var
 		dna.SetUIState(DNA_UI_GENDER, gender == FEMALE)
 		sync_organ_dna(dna)
 

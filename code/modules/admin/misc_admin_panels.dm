@@ -22,6 +22,8 @@
 	rel_set(src, nameof(recipient), recipient_mob)
 
 CAPABILITIES(/datum/mind_memory_panel)
+	ref_one(nameof(source))
+	ref_one(nameof(recipient))
 	interface("MindMemory", title = "Memory", state = nameof(GLOB.tgui_always_state))
 	ui_shape(name = any, memory = bool(), ambitions = bool(), objectives = list_of())
 
@@ -63,6 +65,7 @@ CAPABILITIES(/datum/mind_memory_panel)
 	rel_set(src, nameof(holder), owner_holder)
 
 CAPABILITIES(/datum/tag_menu_panel)
+	ref_one(nameof(holder))
 	interface("TagMenu", title = "Tag Menu", rights = R_ADMIN)
 	op("refresh", ui_act("refresh"), then(PROC_REF(ui_act_refresh)))
 	op("untag", ui_act("untag", arg("ref", schema_text(4096))), then(PROC_REF(ui_act_untag)))
@@ -206,13 +209,13 @@ CAPABILITIES(/datum/dq_investigate_panel)
 	var/tmp/datum/admins/holder
 	var/list/shown_rows
 
-TRACKED(/datum/unban_panel, shown_rows)
 
 /datum/unban_panel/New(datum/admins/owner_holder)
 	..()
 	rel_set(src, nameof(holder), owner_holder)
 
 CAPABILITIES(/datum/unban_panel)
+	ref_one(nameof(holder))
 	interface("UnbanPanel", title = "Unban", rights = R_ADMIN)
 	op("refresh", ui_act("refresh"), then(PROC_REF(ui_act_refresh)))
 	op("unban", ui_act("unban", arg("key_id", schema_text(4096))), then(PROC_REF(ui_act_unban)))
@@ -303,16 +306,17 @@ CAPABILITIES(/datum/unban_panel)
 
 // ---- Job-Ban Panel (admin) ----------------------------------------------
 
+/// Open panels: "holder-target" key -> the panel's ref_token (a panel deleted elsewhere stops resolving).
 GLOBAL_LIST_EMPTY(dq_jobban_panels)
 
 /datum/admins/proc/dq_open_jobban_panel(mob/target)
 	if(!owner()?.mob || !target)
 		return
 	var/key = "[REF(src)]-[REF(target)]"
-	var/datum/jobban_panel/panel = LAZYACCESS(GLOB.dq_jobban_panels, key)
+	var/datum/jobban_panel/panel = resolve_token(LAZYACCESS(GLOB.dq_jobban_panels, key))
 	if(!panel)
 		panel = new(src, target)
-		GLOB.dq_jobban_panels[key] = panel
+		GLOB.dq_jobban_panels[key] = ref_token(panel)
 	panel.tgui_interact(owner().mob)
 
 /datum/jobban_panel
@@ -331,6 +335,8 @@ GLOBAL_LIST_EMPTY(dq_jobban_panels)
 		GLOB.dq_jobban_panels -= "[REF(holder())]-[REF(target())]"
 
 CAPABILITIES(/datum/jobban_panel)
+	ref_one(nameof(holder))
+	ref_one(nameof(target))
 	interface("JobBanPanel", rights = R_ADMIN|R_MOD)
 	op("toggle_job", ui_act("toggle_job", arg("title", schema_text(4096))), then(PROC_REF(ui_act_toggle_job)))
 	op("toggle_dept", ui_act("toggle_dept", arg("bantype", schema_text(4096))), then(PROC_REF(ui_act_toggle_dept)))
@@ -543,8 +549,6 @@ CAPABILITIES(/datum/dq_vending_log_panel)
 	var/list/books
 	var/error_msg = ""
 
-TRACKED(/datum/dq_delete_book_panel, books)
-TRACKED(/datum/dq_delete_book_panel, error_msg)
 
 /datum/dq_delete_book_panel/New(obj/machinery/librarycomp/comp, list/book_rows, error)
 	..()
@@ -553,6 +557,7 @@ TRACKED(/datum/dq_delete_book_panel, error_msg)
 	set_error_msg(error || "")
 
 CAPABILITIES(/datum/dq_delete_book_panel)
+	ref_one(nameof(our_comp))
 	interface("DeleteBookPanel", title = "Delete Book", rights = R_ADMIN)
 	op("sort", ui_act("sort", arg("by", schema_text(4096))), then(PROC_REF(ui_act_sort)))
 	op("order_by_id", ui_act("order_by_id"), then(PROC_REF(ui_act_order_by_id)))
@@ -619,7 +624,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon/virgo)
 	var/list/data = list()
 	data["temp"] = temptext || ""
 	data["selfdestructing"] = !!selfdestructing
-	if(ishuman(user) || isAI(user))
+	if(ui_viewer_fact(user, "person_console"))
 		data["recognized"] = !!is_special_character(user)
 		data["connection_severed"] = (charges < 1) && !is_special_character(user)
 		data["user_ref"] = "\ref[user]"

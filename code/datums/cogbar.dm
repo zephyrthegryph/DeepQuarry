@@ -21,6 +21,11 @@
 	/// The icon state
 	var/cogiconstate
 
+CAPABILITIES(/datum/cogbar)
+	ref_one(nameof(user))
+	ref_one(nameof(cog))
+	ref_one(nameof(user_client))
+
 /datum/cogbar/New(mob/user, cogicon, cogiconstate)
 	rel_set(src, nameof(user), user)
 	rel_set(src, nameof(user_client), user.client)
@@ -60,7 +65,7 @@
 		alpha = 0,
 	)
 	rel_set(src, nameof(cog), cog)
-	cog.pixel_y = ICON_SIZE_Y + offset_y
+	cog.set_pixel_y(ICON_SIZE_Y + offset_y)
 	animate(cog, alpha = user().alpha, time = COGBAR_ANIMATION_TIME)
 
 	if(isnull(user_client()))

@@ -50,13 +50,14 @@
 
 CAPABILITIES(/obj/effect/shuttle_landmark)
 	after_init(0, then(PROC_REF(find_docking_controller)))
+	ref_one(nameof(docking_controller))
 
 /// Finds the docking controller its tag names, once the map has made it.
 /obj/effect/shuttle_landmark/proc/find_docking_controller(datum/act/timer/A)
 	if(!docking_controller_tag)
 		return
 	var/docking_tag = docking_controller_tag
-	rel_set(src, nameof(docking_controller), shuttles_docking_registry()[docking_tag])
+	rel_set(src, nameof(docking_controller), SSshuttles.docking_program(docking_tag))
 	if(!istype(docking_controller(), /datum/embedded_program/docking))
 		log_mapping("Could not find docking controller for shuttle waypoint '[name]', docking tag was '[docking_tag]'.")
 	// No QDELETING registration: docking_controller is a relation view, cleared when the controller dies.
@@ -162,7 +163,6 @@ CAPABILITIES(/obj/effect/shuttle_landmark)
 	icon = 'icons/obj/device.dmi'
 	icon_state = "bluflare"
 	var/active
-TRACKED(/obj/item/spaceflare, active)
 
 CAPABILITIES(/obj/item/spaceflare)
 	configure(light_glow(color = "#3728ff"))

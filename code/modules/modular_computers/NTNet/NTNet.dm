@@ -2,6 +2,9 @@
 
 
 // This is the NTNet datum. There can be only one NTNet datum in game at once. Modular computers read data from this.
+// Built after the refresh queue (code/engine/change/refresh.dm): its constructor writes tracked vars, which queue a refresh.
+GLOBAL_DATUM_INIT(ntnet_global, /datum/ntnet, new)
+
 /datum/ntnet
 	var/list/relays
 	var/list/logs
@@ -40,6 +43,9 @@ CAPABILITIES(/datum/ntnet)
 	owns_many(nameof(available_news))
 	owns_many(nameof(available_station_software))
 	owns_many(nameof(email_accounts))
+	ref_many(nameof(chat_channels), /datum/ntnet_conversation) // a channel deleted by its operator leaves the list
+	ref_many(nameof(relays))
+	ref_many(nameof(fileservers))
 
 
 // If new NTNet datum is spawned, it replaces the old one.

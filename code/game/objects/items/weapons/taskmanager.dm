@@ -299,9 +299,6 @@
 	var/static/image/radial_image_service = image(icon = 'icons/mob/radial_ch.dmi', icon_state = "bar")
 	var/static/image/radial_image_security = image(icon = 'icons/mob/radial_ch.dmi', icon_state = "armory")
 
-TRACKED(/obj/item/taskmanager, mode)
-TRACKED(/obj/item/taskmanager, scancount)
-TRACKED(/obj/item/taskmanager, scanreq)
 
 CAPABILITIES(/obj/item/taskmanager)
 	configure(item_thrown(force = 7))
@@ -337,7 +334,7 @@ CAPABILITIES(/obj/item/taskmanager)
 	var/datum/prompt/choice/chosen = A.answer
 	set_mode(chosen.value)
 	set_scancount(0)
-	LAZYCLEARLIST(scanned)
+	clear_scanned()
 	set_scanreq(rand(3,9))
 	to_chat(A.actor, span_notice("Changed mode to '[chosen.value]'."))
 	play_sfx(loc, SFX_EFFECTS_POP)
@@ -354,7 +351,7 @@ CAPABILITIES(/obj/item/taskmanager)
 		return
 	if((target.type in scannables[mode]) && scancount < scanreq && !(target.type in scanned))
 		set_scancount(scancount + 1)
-		LAZYADD(scanned, target.type)
+		add_scanned(target.type)
 		var/scansleft = scanreq - scancount
 		play_sfx(src, SFX_MACHINES_BEEP)
 		to_chat(user, span_notice("You must scan [scansleft] more department objects!"))
@@ -379,7 +376,7 @@ CAPABILITIES(/obj/item/taskmanager)
 	if(findtext(P.info,format))
 		deploy_voucher(get_turf(src))
 		set_scancount(0)
-		scanned = list()
+		set_scanned(list())
 		consume(P)
 		to_chat(user, span_notice("Format accepted, printing voucher!"))
 		ready = 0

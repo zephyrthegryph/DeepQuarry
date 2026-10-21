@@ -56,6 +56,10 @@ GLOBAL_LIST_EMPTY(runechat_image_cache) // ALLOW(cache): fixed startup-filled re
 	/// The row finish_image_generation() has on the runechat queue (SSrunechat.enqueue()), or null.
 	var/list/finish_queued
 
+CAPABILITIES(/datum/chatmessage)
+	ref_one(nameof(message_loc))
+	ref_one(nameof(owned_by))
+
 /**
  * Constructs a chat message overlay
  *
@@ -444,7 +448,7 @@ GLOBAL_LIST_EMPTY(runechat_image_cache) // ALLOW(cache): fixed startup-filled re
 	return (width - world.icon_size) * -0.5
 
 /atom/proc/runechat_y_offset()
-	return maptext_height
+	return initial(maptext_height)
 
 /atom/movable/runechat_x_offset(width, height)
 	return (width - bound_width) * -0.5 + get_oversized_icon_offsets()["x"]

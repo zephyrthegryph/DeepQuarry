@@ -65,21 +65,7 @@
 	)
 	var/open_sound = SFX_MACHINES_FIRELOCKOPEN // firedoor sound variable.
 	var/close_sound = SFX_MACHINES_FIRELOCKCLOSE // firedoor sound variable.
-TRACKED(/obj/machinery/door/firedoor, air_hot_0)
-TRACKED(/obj/machinery/door/firedoor, air_cold_0)
-TRACKED(/obj/machinery/door/firedoor, air_hot_1)
-TRACKED(/obj/machinery/door/firedoor, air_cold_1)
-TRACKED(/obj/machinery/door/firedoor, air_hot_2)
-TRACKED(/obj/machinery/door/firedoor, air_cold_2)
-TRACKED(/obj/machinery/door/firedoor, air_hot_3)
-TRACKED(/obj/machinery/door/firedoor, air_cold_3)
-TRACKED(/obj/machinery/door/firedoor, air_hot_4)
-TRACKED(/obj/machinery/door/firedoor, air_cold_4)
-TRACKED(/obj/machinery/door/firedoor, dir_alerts)
-TRACKED(/obj/machinery/door/firedoor, pdiff_alert)
 
-TRACKED(/obj/machinery/door/firedoor, blocked)
-TRACKED(/obj/machinery/door/firedoor, hatch_open)
 
 /obj/machinery/door/firedoor/Initialize(mapload)
 	. = ..()
@@ -93,13 +79,22 @@ TRACKED(/obj/machinery/door/firedoor, hatch_open)
 	ASSERT(istype(A))
 
 	LAZYADD(A.all_doors, src)
-	areas_added = list(A)
 
 	for(var/direction in GLOB.cardinal)
 		A = get_area(get_step(src,direction))
-		if(istype(A) && !(A in areas_added))
+		if(istype(A) && !(src in A.all_doors))
 			LAZYADD(A.all_doors, src)
-			areas_added += A
+
+/// The areas it guards, as the relation its alarm question reads through (made after init, once the neighbours are all there).
+/obj/machinery/door/firedoor/proc/guard_areas(datum/act/timer/A)
+	var/area/here = get_area(src)
+	if(!istype(here))
+		return
+	rel_add(src, nameof(areas_added), here)
+	for(var/direction in GLOB.cardinal)
+		var/area/neighbour = get_area(get_step(src, direction))
+		if(istype(neighbour) && !(neighbour in areas_added))
+			rel_add(src, nameof(areas_added), neighbour)
 
 /// Phase 2: leaves the door lists of every area it guards.
 /obj/machinery/door/firedoor/lifecycle_dematerialize()
@@ -173,6 +168,8 @@ MSG_DEF_SELF(firedoor/need_wield, "You need to be wielding that to do that.")
 MSG_DEF_SELF(firedoor/busy_prying, "Someone's busy prying at it!")
 
 CAPABILITIES(/obj/machinery/door/firedoor)
+	ref_many(nameof(areas_added), /area)
+	after_init(0, then(PROC_REF(guard_areas)))
 	configure(uses_power(channel = ENVIRON, idle = 5))
 	owns_many(nameof(air_watches), /datum/native_watch/gas)
 	ref_one(nameof(dependency_air_0), /datum/gas_mixture)
@@ -218,12 +215,12 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 		needs(req_is(nameof(blocked), FALSE, because = MSG(firedoor/welded_shut))), then(PROC_REF(nothing_done)))
 	op("pry", item(/obj/item), label("Force"), when(PROC_REF(prying_item)), priority(OP_PRIORITY_CLAW + 3), wait(3 SECONDS), claims(),
 		needs(req(PROC_REF(wielded_if_axe), because = MSG(firedoor/need_wield))), then(PROC_REF(item_forced)))
-	op("weld", tool(TOOL_WELDER), label("Weld"), when(cond_not(PROC_REF(repairable))), priority(OP_PRIORITY_CLAW + 6), wait(0), costs(RES_FUEL, 0),
+	op("weld", tool(TOOL_WELDER), label("Weld"), when(not(PROC_REF(repairable))), priority(OP_PRIORITY_CLAW + 6), wait(0), costs(RES_FUEL, 0),
 		needs(req_unclaimed(because = MSG(firedoor/busy_prying))), then(PROC_REF(weld_toggled)))
 	op("hatch", tool(TOOL_SCREWDRIVER), label("Maintenance hatch"), when(nameof(density)), priority(OP_PRIORITY_CLAW + 6), wait(0), then(PROC_REF(hatch_toggled)))
 	op("remove_electronics", tool(TOOL_CROWBAR), label("Remove electronics"), when(nameof(blocked)), priority(OP_PRIORITY_CLAW + 6), wait(3 SECONDS),
 		needs(req(PROC_REF(hatch_reachable))), then(PROC_REF(electronics_out)))
-	op("pry_tool", tool(TOOL_CROWBAR), label("Force"), when(cond_not(nameof(blocked))), priority(OP_PRIORITY_CLAW + 6), wait(3 SECONDS), claims(),
+	op("pry_tool", tool(TOOL_CROWBAR), label("Force"), when(not(nameof(blocked))), priority(OP_PRIORITY_CLAW + 6), wait(3 SECONDS), claims(),
 		needs(req(PROC_REF(pry_free), because = MSG(firedoor/motors_resist))), then(PROC_REF(tool_forced)))
 
 /// An op that only swallows the touch (a busy door, tape, a welded door's refusal): nothing happens.
@@ -237,7 +234,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	if(lockdown)
 		return TRUE
 	for(var/area/A in areas_added)
-		if(A.firedoors_closed) // ALLOW(reads): an area's alarm flag is read when the door is used and again when the question is answered
+		if(A.firedoors_closed)
 			return TRUE
 	return FALSE
 
@@ -247,7 +244,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 
 /// An alarm, a lockdown and no access keep a shut door shut (for whoever has no access).
 /obj/machinery/door/firedoor/proc/not_locked_out(datum/act/op/A)
-	return (!(density && lockdown && alarmed() && !allowed(A.actor))) ? null : MSG(firedoor/locked_out) // ALLOW(reads): the alarm and the lockdown are read when the question is asked and again when it is answered
+	return (!(density && lockdown && alarmed() && !allowed(A.actor))) ? null : MSG(firedoor/locked_out)
 
 /// What is asked: to open or close it, with the warning that opening it in an alarm is on whoever does.
 /// The yes button names what it does.
@@ -553,7 +550,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 
 /// Reads the air around a shut door: a pressure difference past the limit or a band of temperature on any side is an alert, and any alert is a lockdown.
 /obj/machinery/door/firedoor/proc/air_check(datum/act/A)
-	lockdown = FALSE
+	set_lockdown(FALSE)
 	pdiff = getOPressureDifferential(src.loc)
 	var/new_pdiff_alert = pdiff >= FIREDOOR_MAX_PRESSURE_DIFF
 	lockdown ||= new_pdiff_alert
@@ -731,11 +728,11 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 
 /obj/machinery/door/firedoor/glass/hidden/open()
 	. = ..()
-	plane = TURF_PLANE
+	set_plane(TURF_PLANE)
 
 /obj/machinery/door/firedoor/glass/hidden/close()
 	. = ..()
-	plane = OBJ_PLANE
+	set_plane(OBJ_PLANE)
 
 /obj/machinery/door/firedoor/glass/hidden/steel
 	name = "\improper Emergency Shutter System"

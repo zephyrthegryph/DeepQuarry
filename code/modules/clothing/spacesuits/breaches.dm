@@ -8,6 +8,9 @@
 	var/breach_type = BURN                      // Punctured or melted
 	var/tmp/obj/item/clothing/suit/space/holder	// Suit containing the list of breaches holding this instance.
 
+CAPABILITIES(/datum/breach)
+	ref_one(nameof(holder), /obj/item/clothing/suit/space)
+
 /obj/item/clothing/suit/space
 	armor_spec = "cold=60"
 
@@ -22,6 +25,8 @@
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 
 CAPABILITIES(/obj/item/clothing/suit/space)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SUIT_REGULATORS))
+	fits_as(FIT_NO_DIONA)
 	configure(item_worn(flags = THICKMATERIAL, covers = CHEST|LEGS|FEET|ARMS|HANDS, hides = HIDEGLOVES|HIDESHOES|HIDEJUMPSUIT|HIDETAIL|HIDETIE|HIDEHOLSTER))
 	configure(item_protection(gas_transfer = 0.01, permeability = 0, cold_parts = CHEST|LEGS|FEET|ARMS|HANDS, heat_parts = CHEST|LEGS|FEET|ARMS|HANDS, min_cold = SPACE_SUIT_MIN_COLD_PROTECTION_TEMPERATURE, min_pressure = 0 * ONE_ATMOSPHERE, max_pressure = 2 * ONE_ATMOSPHERE, siemens = 0.9))
 	ref_many(nameof(supporting_limbs))
@@ -133,7 +138,7 @@ CAPABILITIES(/obj/item/clothing/suit/space)
 //Calculates the current extent of the damage to the suit.
 /obj/item/clothing/suit/space/proc/calc_breach_damage()
 
-	damage = 0
+	set_damage(0)
 	brute_damage = 0
 	burn_damage = 0
 
@@ -145,7 +150,7 @@ CAPABILITIES(/obj/item/clothing/suit/space)
 		if(!B.class)
 			rel_remove(src, nameof(breaches), B)
 		else
-			damage += B.class
+			set_damage(damage + B.class)
 			if(B.breach_type == BRUTE)
 				brute_damage += B.class
 			else if(B.breach_type == BURN)

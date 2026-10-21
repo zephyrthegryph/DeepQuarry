@@ -8,10 +8,10 @@
 
 /// TRUE while it assists a brain and watches for it being ripped out; a meltdown ends it.
 /obj/item/implant/neural/var/monitoring_brain = FALSE
-TRACKED(/obj/item/implant/neural, monitoring_brain)
 CAPABILITIES(/obj/item/implant/neural)
 	every(2 SECONDS, then(PROC_REF(neural_step)), when = nameof(monitoring_brain))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(neural_implant_emp))))
+	ref_one(nameof(my_brain), /obj/item/organ/internal/brain)
 
 /obj/item/implant/neural/post_implant(mob/source)
 	if(ishuman(source))
@@ -60,7 +60,7 @@ Implant Specifics:<BR>"}
 	var/datum/damage_packet/packet = A.packet
 	if(!my_brain() || malfunction)
 		return HOOK_DECLINE
-	malfunction = MALFUNCTION_TEMPORARY
+	set_malfunction(MALFUNCTION_TEMPORARY)
 
 	var/delay = 10 //Don't let it just get emped twice in a second to kill someone.
 	var/brain_location = my_brain().owner.organs_by_name[my_brain().parent_organ]

@@ -82,9 +82,9 @@
 
 /mob/living/bot/secbot/update_icons()
 	if(on && bot_busy())
-		icon_state = "[default_icon_state]-c"
+		set_icon_state("[default_icon_state]-c")
 	else
-		icon_state = "[default_icon_state][on]"
+		set_icon_state("[default_icon_state][on]")
 
 	if(on)
 		set_glow(src, GLOW(2, 1, baton_glow))
@@ -95,12 +95,12 @@ CAPABILITIES(/mob/living/bot/secbot)
 	on_notice(/datum/notice/living_injured, then(PROC_REF(on_injured)))
 	interface("Secbot")
 	op("power", ui_act("power"), then(PROC_REF(ui_act_power)))
-	op("idcheck", ui_act("idcheck"), when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_idcheck)))
-	op("ignorerec", ui_act("ignorerec"), when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_ignorerec)))
-	op("ignorearr", ui_act("ignorearr"), when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_ignorearr)))
-	op("switchmode", ui_act("switchmode"), when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_switchmode)))
-	op("patrol", ui_act("patrol"), when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_patrol)))
-	op("declarearrests", ui_act("declarearrests"), when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_declarearrests)))
+	op("idcheck", ui_act("idcheck"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_idcheck)))
+	op("ignorerec", ui_act("ignorerec"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_ignorerec)))
+	op("ignorearr", ui_act("ignorearr"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_ignorearr)))
+	op("switchmode", ui_act("switchmode"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_switchmode)))
+	op("patrol", ui_act("patrol"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_patrol)))
+	op("declarearrests", ui_act("declarearrests"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_declarearrests)))
 
 /// The window's data: the bot's state, and the settings for whoever may see them (a silicon, or anyone while the panel is unlocked).
 /mob/living/bot/secbot/ui_data(datum/act/eval/A)
@@ -139,27 +139,27 @@ CAPABILITIES(/mob/living/bot/secbot)
 	. = TRUE
 
 /mob/living/bot/secbot/proc/ui_act_idcheck(datum/act/op/A)
-	idcheck = !idcheck
+	set_idcheck(!idcheck)
 	. = TRUE
 
 /mob/living/bot/secbot/proc/ui_act_ignorerec(datum/act/op/A)
-	check_records = !check_records
+	set_check_records(!check_records)
 	. = TRUE
 
 /mob/living/bot/secbot/proc/ui_act_ignorearr(datum/act/op/A)
-	check_arrest = !check_arrest
+	set_check_arrest(!check_arrest)
 	. = TRUE
 
 /mob/living/bot/secbot/proc/ui_act_switchmode(datum/act/op/A)
-	arrest_type = !arrest_type
+	set_arrest_type(!arrest_type)
 	. = TRUE
 
 /mob/living/bot/secbot/proc/ui_act_patrol(datum/act/op/A)
-	will_patrol = !will_patrol
+	set_will_patrol(!will_patrol)
 	. = TRUE
 
 /mob/living/bot/secbot/proc/ui_act_declarearrests(datum/act/op/A)
-	declare_arrests = !declare_arrests
+	set_declare_arrests(!declare_arrests)
 	. = TRUE
 
 /mob/living/bot/secbot/on_emag(remaining_charges, mob/user, obj/item/emag_source)
@@ -373,8 +373,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 
 	var/obj/item/secbot_assembly/Sa = new /obj/item/secbot_assembly(Tsec)
 	graph_place(Sa, STAGE_SECBOT_HOLED)
-	Sa.add_overlay("hs_hole")
-	Sa.created_name = name
+	Sa.set_created_name(name)
 	new /obj/item/assembly/prox_sensor(Tsec)
 	new used_weapon(Tsec)
 	if(prob(50))
@@ -538,13 +537,13 @@ MSG_DEF_SELF(bot_frame/start_wire, "You start to wire %T%.")
 
 /obj/item/secbot_assembly/proc/leg_one_added(datum/act/op/A)
 	name = "legs/frame assembly"
-	icon_state = "ed209_leg"
+	set_icon_state("ed209_leg")
 	to_chat(A.actor, span_notice("You add the robot leg to [src]."))
 	return OP_OK
 
 /obj/item/secbot_assembly/proc/leg_two_added(datum/act/op/A)
 	name = "legs/frame assembly"
-	icon_state = "ed209_legs"
+	set_icon_state("ed209_legs")
 	to_chat(A.actor, span_notice("You add the robot leg to [src]."))
 	return OP_OK
 

@@ -122,17 +122,10 @@ STAT(/obj/machinery/alarm, aidisabled, ANY)
 /// The power wire shorts the alarm: cut, until mended; pulsed, for twenty minutes (power_wires()).
 STAT(/obj/machinery/alarm, shorted, ANY)
 
-TRACKED(/obj/machinery/alarm, danger_level)
-TRACKED(/obj/machinery/alarm, regulating_temperature)
-TRACKED(/obj/machinery/alarm, is_main)
-TRACKED(/obj/machinery/alarm, main_down)
-TRACKED(/obj/machinery/alarm, area_alert)
-TRACKED(/obj/machinery/alarm, scanning)
-TRACKED(/obj/machinery/alarm, target_temperature)
-TRACKED(/obj/machinery/alarm, rcon_setting)
-TRACKED(/obj/machinery/alarm, thermostat_mode)
 
 CAPABILITIES(/obj/machinery/alarm)
+	rolls(nameof(name), PROC_REF(roll_alarm_name))
+	setup(PROC_REF(register_initial_alarm))
 	configure(light_glow(power = 0.25))
 	rolls(ROLL_PIXEL, PROC_REF(roll_wall_offset))
 	configure(uses_power(idle = 80, active = 1000, channel = ENVIRON))
@@ -158,6 +151,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	on_change(STAT_OPERABLE, ANY, then(PROC_REF(power_changed)))
 	on_change(nameof(regulating_temperature), ANY, then(PROC_REF(thermostat_changed)))
 	on_change(nameof(is_main), ENTER, then(PROC_REF(became_main)))
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
 	/// The alarm's window and the buttons in it. The lock gates every button but the remote setting and the thermostat; a shorted alarm, or one
 	/// whose AI control is cut (to a silicon), or a remote console that does not let the actor in, answers none.
@@ -215,8 +209,8 @@ CAPABILITIES(/obj/machinery/alarm)
 	alarms_hidden = TRUE
 
 /obj/machinery/alarm/angled/offset_airalarm()
-	pixel_x = (dir & 3) ? 0 : (dir == 4 ? -21 : 21)
-	pixel_y = (dir & 3) ? (dir == 1 ? -18 : 20) : 0
+	set_pixel_x((dir & 3) ? 0 : (dir == 4 ? -21 : 21))
+	set_pixel_y((dir & 3) ? (dir == 1 ? -18 : 20) : 0)
 
 /obj/machinery/alarm/server
 	req_access = list(ACCESS_RD, ACCESS_ATMOSPHERICS, ACCESS_ENGINE_EQUIP)
@@ -249,14 +243,11 @@ CAPABILITIES(/obj/machinery/alarm)
 	.["pressure"] =		list(0,ONE_ATMOSPHERE*0.10,ONE_ATMOSPHERE*1.50,ONE_ATMOSPHERE*1.60)
 	.["temperature"] =	list(T0C - 40, T0C - 31, T0C + 40, T0C + 120)
 
-/obj/machinery/alarm/Initialize(mapload)
-	. = ..()
+/obj/machinery/alarm/proc/register_initial_alarm()
 	rel_set(src, nameof(alarm_area), get_area(src)) // paired: the area's air_alarms lists it
 	area_uid = alarm_area?.air_uid()
-	if(name == "alarm")
-		name = "[alarm_area?.name] Air Alarm \[[rand(9999)]\]" // random number id to help with players locating alarms, cosmetic
 	set_frequency(frequency)
-	TLV = default_TLV()
+	set_TLV(default_TLV())
 	if(!alarm_area?.main_air_alarm_is_operating()) // select main alarm
 		alarm_area?.elect_main_air_alarm()
 	else
@@ -272,8 +263,8 @@ CAPABILITIES(/obj/machinery/alarm)
 	..()
 
 /obj/machinery/alarm/proc/offset_airalarm()
-	pixel_x = (dir & 3) ? 0 : (dir == 4 ? -26 : 26)
-	pixel_y = (dir & 3) ? (dir == 1 ? -26 : 26) : 0
+	set_pixel_x((dir & 3) ? 0 : (dir == 4 ? -26 : 26))
+	set_pixel_y((dir & 3) ? (dir == 1 ? -26 : 26) : 0)
 
 /// The thresholds a new alarm of this type starts with (a fresh table: each alarm keeps its own). Subtypes edit their parent's.
 /obj/machinery/alarm/proc/default_TLV()
@@ -335,10 +326,10 @@ CAPABILITIES(/obj/machinery/alarm)
 	for(var/gas in list(GAS_O2, GAS_CO2, GAS_PHORON, GAS_CH4) + trace_gas)
 		.[gas] = S.partial_pressure(gas)
 
-/// The room's air changed (its gas watch): a main alarm wakes its scan when the change crossed one of its bands. Read from the change's own
+/// The room's air changed (its gas watch): an alarm wakes its scan when the change crossed one of its bands. Read from the change's own
 /// record, so a harmless drift costs no read of the air.
 /obj/machinery/alarm/proc/room_changed(list/observation, index)
-	if(!is_main || scanning)
+	if(scanning)
 		return
 	if(observed_signature(observation, index) != last_signature)
 		set_scanning(TRUE)
@@ -367,11 +358,26 @@ CAPABILITIES(/obj/machinery/alarm)
 /obj/machinery/alarm/proc/controls_room()
 	return is_main && operable() && !shorted && !main_down && isturf(loc)
 
+/// A working alarm that is not the area's main one: it only shows its own room's danger (no thermostat, no area alarm, no devices).
+/obj/machinery/alarm/proc/observes_room()
+	return !is_main && operable() && !shorted && isturf(loc)
+
+/// The scan of an alarm that is not the main one: its tracked danger level follows its own turf's air, and its look follows that.
+/obj/machinery/alarm/proc/observe_room()
+	var/datum/gas_sample/S = gas_sample(loc.return_air())
+	var/list/partials = sample_partials(S)
+	set_danger_level(room_danger(S.pressure, S.temperature, partials))
+	last_signature = room_signature(S.pressure, S.temperature, partials)
+	set_scanning(FALSE)
+
 /// One scan of the room (every MACHINE_SERVICE_INTERVAL while `scanning`): the thermostat, the danger level and the area's alarm, breach detection,
 /// the cycle's fill and the looping alarm. It stops once there is nothing left to do.
 /obj/machinery/alarm/proc/scan_room(datum/act/A)
 	if(!controls_room())
-		set_scanning(FALSE)
+		if(observes_room())
+			observe_room()
+		else
+			set_scanning(FALSE)
 		return
 	var/datum/gas_mixture/environment = loc.return_air()
 	var/datum/gas_sample/S = gas_sample(environment)
@@ -784,7 +790,7 @@ CAPABILITIES(/obj/machinery/alarm)
 
 /// The threshold button names a band the alarm has.
 /obj/machinery/alarm/proc/threshold_known(datum/act/op/A)
-	return (islist(TLV[A.args?["env"]])) ? null : MSG(alarm/no_such_threshold) // ALLOW(reads): asked when the threshold button is pressed, never from a cached menu
+	return (islist(TLV[A.args?["env"]])) ? null : MSG(alarm/no_such_threshold)
 
 /obj/machinery/alarm/proc/threshold_title(datum/act/op/A)
 	return "[A.args?["var"]]"
@@ -805,7 +811,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	band[index] = R.value < 0 ? -1 : round(R.value, 0.01)
 	clamp_tlv_values(env, index)
 	for(var/obj/machinery/alarm/AA as anything in alarm_area.air_alarms)
-		AA.TLV[env] = band.Copy()
+		AA.set_TLV_at(env, band.Copy())
 		AA.rescan()
 	return OP_OK
 
@@ -919,3 +925,9 @@ CAPABILITIES(/datum/air_alarm_remote)
 	if(!pixel_x && !pixel_y)
 		offset_airalarm()
 	return list(pixel_x, pixel_y)
+
+/obj/machinery/alarm/proc/roll_alarm_name(datum/roller/R)
+	if(name != "alarm")
+		return name
+	var/area/A = get_area(src)
+	return "[A?.name] Air Alarm \[[R.number(1, 9999)]\]"

@@ -179,7 +179,6 @@ CAPABILITIES(/obj/item/melee/robotic/jaws/big)
 	desc = "The jaws of a small dog."
 	defend_chance = 5
 	var/emagged = 0
-TRACKED(/obj/item/melee/robotic/jaws/small, emagged)
 
 CAPABILITIES(/obj/item/melee/robotic/jaws/small)
 	configure(item_combat(force = 15, attack_verbs = list("nibbled", "bit", "gnawed", "chomped", "nommed")))
@@ -194,7 +193,7 @@ CAPABILITIES(/obj/item/melee/robotic/jaws/small)
 		if(R.sprite_datum?.dogborg_sprites)
 			if(emagged)
 				name = "combat jaws"
-				icon_state = "jaws"
+				set_icon_state("jaws")
 				desc = "The jaws of the law."
 				set_force(30)
 				set_armor_penetration(25)
@@ -202,7 +201,7 @@ CAPABILITIES(/obj/item/melee/robotic/jaws/small)
 				set_attack_verb(list("chomped", "bit", "ripped", "mauled", "enforced"))
 			else
 				name = "puppy jaws"
-				icon_state = "smalljaws"
+				set_icon_state("smalljaws")
 				desc = "The jaws of a small dog."
 				set_force(15)
 				set_armor_penetration(0)
@@ -212,8 +211,8 @@ CAPABILITIES(/obj/item/melee/robotic/jaws/small)
 			if(emagged)
 				name = "claymore"
 				desc = "Now this is a knife!"
-				icon = 'icons/obj/tools_robot.dmi'
-				icon_state = "claymore_cyborg"
+				set_icon('icons/obj/tools_robot.dmi')
+				set_icon_state("claymore_cyborg")
 				set_hitsound(SFX_WEAPONS_SLICE)
 				set_attack_verb(list("sliced", "slashed", "jabbed", "stabbed"))
 				set_force(30)
@@ -221,8 +220,8 @@ CAPABILITIES(/obj/item/melee/robotic/jaws/small)
 				defend_chance = 15
 			else
 				name = "self defense knife"
-				icon = 'icons/obj/tools_robot.dmi'
-				icon_state = "knife_cyborg"
+				set_icon('icons/obj/tools_robot.dmi')
+				set_icon_state("knife_cyborg")
 				set_hitsound(SFX_WEAPONS_SLASH)
 				desc = "A sharp knife used for defending crew against hostile threats. Not effective for non-defense use."
 				set_attack_verb(list("sliced", "slashed", "jabbed", "stabbed"))
@@ -332,8 +331,6 @@ CAPABILITIES(/obj/item/melee/robotic/blade)
 	to_chat(user, span_notice("[src] is now [active ? "on" : "off"]."))
 	return OP_OK
 
-TRACKED(/obj/item/melee/robotic/blade, active)
-TRACKED(/obj/item/melee/robotic/blade, lcolor)
 
 /// The look: the blade in its colour, and its glow.
 /obj/item/melee/robotic/blade/draw(datum/look/look)
@@ -461,7 +458,6 @@ CAPABILITIES(/obj/item/melee/robotic/blade/ionic/lance)
 	else
 		set_glow(src, GLOW(0, null, null))
 
-TRACKED(/obj/item/melee/robotic/baton, status)
 
 CAPABILITIES(/obj/item/melee/robotic/baton)
 	configure(item_worn(slots = SLOT_BELT))

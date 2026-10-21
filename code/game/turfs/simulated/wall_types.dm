@@ -129,6 +129,12 @@ CAPABILITIES(/turf/simulated/shuttle/wall/alien)
 	update_light()
 
 
+CAPABILITIES(/turf/simulated/shuttle/wall)
+	derives(nameof(icon_state), PROC_REF(initial_shuttle_wall_state))
+
+/turf/simulated/shuttle/wall/proc/initial_shuttle_wall_state(target)
+	return join_group ? icon_state : base_state
+
 /turf/simulated/shuttle/wall/Initialize(mapload)
 	. = ..()
 
@@ -137,8 +143,6 @@ CAPABILITIES(/turf/simulated/shuttle/wall/alien)
 
 	if(join_group)
 		auto_join()
-	else
-		icon_state = base_state
 
 	if(takes_underlays)
 		underlay_update()
@@ -149,10 +153,10 @@ CAPABILITIES(/turf/simulated/shuttle/wall/alien)
 	match_turf(SOUTH, SOUTH)
 	match_turf(WEST, WEST)
 
-	icon_state = "[base_state][join_flags]"
+	set_icon_state("[base_state][join_flags]")
 	if(isDiagonal(join_flags))
 		if(hard_corner) //You are using 'hard' (aka full-tile) corners.
-			icon_state += "h" //Hard corners have 'h' at the end of the state
+			set_icon_state(icon_state + ("h")) //Hard corners have 'h' at the end of the state
 		else //Diagonals need an underlay to not look ugly.
 			takes_underlays = 1
 	else //Everything else doesn't deserve our time!
@@ -164,7 +168,7 @@ CAPABILITIES(/turf/simulated/shuttle/wall/alien)
 	if((join_flags & mask) == mask)
 		var/turf/simulated/shuttle/wall/adj = get_step(src, direction)
 		if(istype(adj, /turf/simulated/shuttle/wall) && adj.join_group == src.join_group)
-			join_flags |= flag      // turn on the bit flag
+			set_join_flags(join_flags | flag)      // turn on the bit flag
 			return
 
 		else if(istype(adj, /turf/simulated/shuttle))
@@ -175,7 +179,7 @@ CAPABILITIES(/turf/simulated/shuttle/wall/alien)
 					found = locate_on(adj, E)
 					if(found) break
 				if(found)
-					join_flags |= flag      // turn on the bit flag
+					set_join_flags(join_flags | flag)      // turn on the bit flag
 					return
 
 		var/always_found
@@ -183,9 +187,9 @@ CAPABILITIES(/turf/simulated/shuttle/wall/alien)
 			always_found = locate_on(adj, E)
 			if(always_found) break
 		if(always_found)
-			join_flags |= flag      // turn on the bit flag
+			set_join_flags(join_flags | flag)      // turn on the bit flag
 		else
-			join_flags &= ~flag     // turn off the bit flag
+			set_join_flags(join_flags & (~flag))     // turn off the bit flag
 
 /turf/simulated/shuttle/wall/voidcraft
 	name = "voidcraft wall"
@@ -252,8 +256,15 @@ CAPABILITIES(/obj/structure/hull_corner)
 /obj/structure/hull_corner/proc/get_dirs_to_test()
 	return list(dir, turn(dir,90))
 
+/// The colour of the reinforcing layer of the hull this corner joins (null: none).
+/obj/structure/hull_corner/var/reinf_color
+
+/obj/structure/hull_corner/draw(datum/look/look)
+	..()
+	look.overlay(look_overlay_image(icon, "[icon_state]_reinf", dir = dir, color = reinf_color), when = !isnull(reinf_color))
+
 /obj/structure/hull_corner/proc/update_look()
-	cut_overlays()
+	set_reinf_color(null)
 	var/turf/simulated/wall/T
 	for(var/direction in get_dirs_to_test())
 		T = get_step(src, direction)
@@ -267,11 +278,9 @@ CAPABILITIES(/obj/structure/hull_corner)
 		var/datum/material/R = T.reinf_material
 
 		if(B?.icon_colour)
-			color = B.icon_colour
+			set_color(B.icon_colour)
 		if(R?.icon_colour)
-			var/image/I = image(icon, icon_state+"_reinf", dir=dir)
-			I.color = R.icon_colour
-			add_overlay(I)
+			set_reinf_color(R.icon_colour)
 		break
 
 	if(!T)
@@ -302,7 +311,7 @@ CAPABILITIES(/obj/structure/hull_corner)
 /turf/simulated/wall/eris/can_join_with_low_wall(obj/structure/low_wall/WF)
 	return istype(WF, /obj/structure/low_wall/eris)
 
-/turf/simulated/wall/eris/special_wall_connections(list/dirs, list/inrange)
+/turf/simulated/wall/eris/special_wall_connections(list/dirs)
 	..()
 	for(var/direction in GLOB.cardinal)
 		var/turf/T = get_step(src, direction)
@@ -343,7 +352,7 @@ CAPABILITIES(/obj/structure/hull_corner)
 		for(var/i = 1 to 4)
 			look.overlay(look_overlay_image(wall_masks, "stripe[connections[i]]", dir = 1<<(i-1), color = stripe_color))
 
-/turf/simulated/wall/bay/special_wall_connections(list/dirs, list/inrange)
+/turf/simulated/wall/bay/special_wall_connections(list/dirs)
 	..()
 	for(var/direction in GLOB.cardinal)
 		var/turf/T = get_step(src, direction)
@@ -386,7 +395,7 @@ CAPABILITIES(/obj/structure/hull_corner)
 	else
 		look.state("[wall_base_state][wall_connections]")
 	if(damage_step)
-		look.overlay(damage_overlays[damage_step])
+		look.overlay(damage_overlay_of(damage_step))
 
 /turf/simulated/wall/tgmc/update_connections(propagate)
 	if(!material)
@@ -484,7 +493,6 @@ DECLARE_SHARED_CACHE(flesh_side_overlays, GLOBAL_PROC_REF(build_flesh_side_overl
 
 /// The cardinal sides of this wall that are open (a neighbour that is not dense), written by the adjacency index (code/game/turfs/turf_edges.dm).
 /turf/simulated/flesh/var/open_mask = 0
-TRACKED(/turf/simulated/flesh, open_mask)
 
 /turf/simulated/flesh/edges_changed(mask)
 	..()

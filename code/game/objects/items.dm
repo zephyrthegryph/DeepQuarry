@@ -1,4 +1,3 @@
-TRACKED(/obj/item, canremove)
 
 
 /obj/item
@@ -7,7 +6,6 @@ TRACKED(/obj/item, canremove)
 	w_class = ITEMSIZE_NORMAL
 	blocks_emissive = EMISSIVE_BLOCK_GENERIC
 
-	var/tmp/image/blood_overlay = null //this saves our blood splatter overlay, which will be processed not to go over the edges of the sprite
 	var/randpixel = 6
 	var/abstract = 0
 	// r_speed removed (dead, 0 refs)
@@ -96,16 +94,12 @@ TRACKED(/obj/item, canremove)
 	var/digest_stage = null
 	var/d_mult_old = 1 //digest stage descriptions
 	var/d_mult = 1 //digest stage descriptions
-	var/tmp/image/d_stage_overlay //digest stage effects
-	var/tmp/d_stage_overlay_key //cache key (icon|icon_state|color) for d_stage_overlay; rebuild only when this changes
 	var/gurgled = FALSE
 	var/oldname
 	var/cleanname
 	var/cleandesc
 	var/gurgled_color
 
-TRACKED(/obj/item, gurgled)
-TRACKED(/obj/item, gurgled_color)
 
 /obj/item/Initialize(mapload)
 	. = ..()
@@ -130,8 +124,6 @@ TRACKED(/obj/item, gurgled_color)
 	if(ismob(loc))
 		var/mob/m = loc
 		m.drop_from_inventory(src)
-		m.update_inv_r_hand()
-		m.update_inv_l_hand()
 		// Through doMove(), so the mob's containment ledger sees the exit and its slot
 		// hooks run (a raw loc write left body parts stuck in their slots).
 		moveToNullspace()
@@ -229,14 +221,10 @@ TRACKED(/obj/item, gurgled_color)
 
 	return FALSE
 
-//Checks if the item is being held by a mob, and if so, updates the held icons
+/// The item's hands changed (wielded, swapped, picked up): a type that derives state from how it is held (wielded, force, hand sprite) overrides this
+/// and writes it through its tracked setters; the holder watches the item and draws the result. Nothing to do here.
 /obj/item/proc/update_held_icon()
-	if(isliving(src.loc))
-		var/mob/living/M = src.loc
-		if(M.get_equipped_item(SLOT_ID_HAND_L) == src)
-			M.update_inv_l_hand()
-		else if(M.get_equipped_item(SLOT_ID_HAND_R) == src)
-			M.update_inv_r_hand()
+	return
 
 /obj/item/proc/move_to_top_effect(datum/act/op/A)
 	var/mob/user = A.actor
@@ -400,7 +388,7 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 	// also safe -- it just keeps the item real a while longer, same as
 	// before C10 existed.
 	latent_unpin("equipped")
-	appearance_flags &= ~NO_CLIENT_COLOR
+	set_appearance_flags(appearance_flags & (~NO_CLIENT_COLOR))
 	// Remove any item actions we temporary gave out.
 	for(var/datum/action/action_item_has as anything in actions)
 		action_item_has.Remove(user)
@@ -418,8 +406,8 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 	PUBLISH_LEGACY(src, /datum/notice/item_pickup, user)
 	PUBLISH_LEGACY(user, /datum/notice/item_pickup, src)
 	PUBLISH_LEGACY(user, /datum/notice/picked_up_item, src)
-	pixel_x = 0
-	pixel_y = 0
+	set_pixel_x(0)
+	set_pixel_y(0)
 	return
 
 // called when this item is removed from a storage item, which is passed on as S. The loc variable is already set to the new destination before this is called.
@@ -490,20 +478,9 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 /obj/item/proc/equipped_robot(mob/user)
 	return
 
-/obj/item/proc/mob_can_unequip(mob/M, slot, disable_warning = 0)
-	if(!M) return 0
-
-	if(!canremove)
-		return 0
-
-	if(!slot)
-		if(issilicon(M))
-			return 1 // for stuff in grippers
-		return 0
-
-	if(!M.slot_is_accessible(slot, src, disable_warning? null : M))
-		return 0
-	return 1
+/// Can M take this item off `slot`? A pure check: it tells nobody and changes nothing (admission.md wave 4).
+/obj/item/proc/mob_can_unequip(mob/M, slot)
+	return M ? M.can_unequip_item(src, slot) : 0
 
 //This proc is executed when someone clicks the on-screen UI button.
 //The default action is attack_self().
@@ -598,13 +575,21 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 	if(dq_get_was_bloodied(src) && !dq_get_fluorescent(src))
 		dq_set_fluorescent(src, 1)
 		dq_set_blood_color(src, COLOR_LUMINOL)
-		if(blood_overlay)
-			blood_overlay.color = COLOR_LUMINOL
 
-/// TRUE for an item whose look draws its own stains (blood from the tracked blood colour and the forensics record, a vore gurgle from the tracked
-/// gurgled colour), so add_blood() and the gurgle code add no overlay of their own.
-/obj/item/proc/stains_in_look()
-	return FALSE
+/// An item shows its own blood and gurgle residue as layers of its look, drawn from the tracked blood colour, the forensics record and the gurgled state.
+/obj/item/draw(datum/look/look)
+	..()
+	look.watch(forensic_data)
+	if(forensic_data?.has_blooddna() && !istype(src, /obj/item/melee/energy))
+		look.overlay(item_stain_image(type, icon, icon_state, dq_get_blood_color(src) || SYNTH_BLOOD_COLOUR))
+	// Blood washed away still glows under a UV light: the light holds the item at fluorescent 2 while it scans it. An unlit item draws nothing here.
+	if(dq_get_fluorescent(src) == 2 && dq_get_was_bloodied(src) && !forensic_data?.has_blooddna() && !istype(src, /obj/item/melee/energy))
+		look.overlay(item_stain_image(type, icon, icon_state, dq_get_blood_color(src) || SYNTH_BLOOD_COLOUR))
+	if(gurgled)
+		look.overlay(GLOB.gurgled_overlays[gurgled_color || "green"])
+	// Digestion eats the item one quarter at a time: a layer of residue per stage.
+	for(var/stage in d_mult to 1 step 0.25)
+		look.overlay(item_digest_image(icon, icon_state, gurgled_color || "green"), when = d_mult < 1)
 
 /obj/item/add_blood(mob/living/carbon/human/M as mob)
 	if (!..())
@@ -613,39 +598,10 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 	if(istype(src, /obj/item/melee/energy))
 		return
 
-	if(!stains_in_look())
-		//if we haven't made our blood_overlay already
-		if(!blood_overlay)
-			generate_blood_overlay()
-		else
-			overlays.Remove(blood_overlay)
-
-		//Make the blood_overlay have the proper color then apply it.
-		blood_overlay.color = dq_get_blood_color(src)
-		add_overlay(blood_overlay)
 	if(istype(M))
 		add_blooddna(M.dna,M)
 
 	return 1 //we applied blood to the item
-
-GLOBAL_LIST_EMPTY(blood_overlays_by_type)
-/obj/item/proc/generate_blood_overlay()
-	// Already got one
-	if(blood_overlay)
-		return
-
-	// Already cached
-	if(GLOB.blood_overlays_by_type[type])
-		blood_overlay = GLOB.blood_overlays_by_type[type]
-		return
-
-	// Firsties!
-	var/image/blood = image(icon = 'icons/effects/blood.dmi', icon_state = "itemblood") // Needs to be a new one each time since we're slicing it up with filters.
-	blood.filters += filter(type = "alpha", icon = icon(icon, icon_state)) // Same, this filter is unique for each blood overlay per type
-	GLOB.blood_overlays_by_type[type] = blood
-
-	// And finally
-	blood_overlay = blood
 
 /obj/item/proc/showoff(mob/user)
 	for (var/mob/M in view(user))
@@ -720,16 +676,18 @@ GLOBAL_LIST_EMPTY(blood_overlays_by_type)
 //Used for selecting a random pixel placement, usually on initialize. Checks for pixel_x/y to not interfere with mapped in items.
 /obj/item/proc/randpixel_xy()
 	if(!pixel_x && !pixel_y)
-		pixel_x = rand(-randpixel, randpixel)
-		pixel_y = rand(-randpixel, randpixel)
+		set_pixel_x(rand(-randpixel, randpixel))
+		set_pixel_y(rand(-randpixel, randpixel))
 		return TRUE
 	else
 		return FALSE
 
 //Worn icon generation for on-mob sprites
-/obj/item/proc/make_worn_icon(body_type,slot_name,inhands,default_icon,default_layer,icon/clip_mask = null)
+/obj/item/proc/make_worn_icon(body_type,slot_name,inhands,default_icon,default_layer,icon/clip_mask = null, mob/living/carbon/human/wearer = null)
 	//Get the required information about the base icon
 	var/icon/icon2use = get_worn_icon_file(body_type = body_type, slot_name = slot_name, default_icon = default_icon, inhands = inhands)
+	if(istext(icon2use)) // a sheet named by its path: an image takes a file, not the text of one
+		icon2use = file(icon2use)
 	var/state2use = get_worn_icon_state(slot_name = slot_name)
 	var/layer2use = get_worn_layer(default_layer = default_layer)
 
@@ -749,14 +707,12 @@ GLOBAL_LIST_EMPTY(blood_overlays_by_type)
 		PUBLISH_LEGACY(H, /datum/notice/unittest_data, list("set_slot",slot_name,icon2use,state2use,inhands,type,H.species?.name))
 	#endif
 
-	//Generate the base onmob icon
-	var/icon/standing_icon = icon(icon = icon2use, icon_state = state2use)
-
-	if(!inhands)
-		apply_custom(standing_icon)		//Pre-image overridable proc to customize the thing
-		apply_addblends(icon2use,standing_icon)		//Some items have ICON_ADD blend shaders
-
-	var/image/standing = image(standing_icon)
+	//Generate the base onmob icon: the sheet's own state, or a copy when an ICON_ADD shader blends into it (one copy per sheet, state and shader)
+	var/image/standing
+	if(!inhands && addblends && icon2use)
+		standing = image(worn_addblend_icon(icon2use, state2use, addblends))
+	else
+		standing = image(icon = icon2use, icon_state = state2use)
 	standing.alpha = alpha
 	standing.color = color
 	standing.layer = layer2use
@@ -766,13 +722,38 @@ GLOBAL_LIST_EMPTY(blood_overlays_by_type)
 
 	//Apply any special features
 	if(!inhands)
-		apply_blood(standing)			//Some items show blood when bloodied
-		apply_accessories(standing)		//Some items sport accessories like webbing
+		standing = apply_blood(standing, wearer)			//Some items show blood when bloodied
+		standing = apply_accessories(standing)		//Some items sport accessories like webbing
 
 	//Apply overlays to our...overlay
 	apply_overlays(standing)
 
 	//Return our icon
+	return standing
+
+/// The sprite the item shows in a simple mob's hand: its in-hand sheet and state, tinted like the item.
+/obj/item/proc/held_look_image(right_hand)
+	RETURN_TYPE(/image)
+	var/slot_str = right_hand ? slot_r_hand_str : slot_l_hand_str
+	//determine icon state to use
+	var/t_state
+	if(LAZYACCESS(item_state_slots, slot_str))
+		t_state = item_state_slots[slot_str]
+	else if(item_state)
+		t_state = item_state
+	else
+		t_state = icon_state
+	//determine icon to use
+	var/t_icon
+	if(LAZYACCESS(item_icons, slot_str))
+		t_icon = item_icons[slot_str]
+	else if(icon_override)
+		t_state += right_hand ? "_r" : "_l"
+		t_icon = icon_override
+	else
+		t_icon = right_hand ? INV_R_HAND_DEF_ICON : INV_L_HAND_DEF_ICON
+	var/image/standing = image(icon = t_icon, icon_state = t_state)
+	standing.color = color
 	return standing
 
 //Returns the icon object that should be used for the worn icon
@@ -848,20 +829,25 @@ GLOBAL_LIST_EMPTY(blood_overlays_by_type)
 	//2: your default
 	return BODY_LAYER+default_layer
 
-//Apply the addblend blends onto the icon
-/obj/item/proc/apply_addblends(source_icon, icon/standing_icon)
+/// A worn sprite with an ICON_ADD shader blended in, built once per sheet, state and shader.
+DECLARE_SHARED_CACHE(worn_addblend_icons, GLOBAL_PROC_REF(build_worn_addblend_icon), SC_NEVER)
 
-	//If we have addblends, blend them onto the provided icon
-	if(addblends && standing_icon && source_icon)
-		var/addblend_icon = icon("icon" = source_icon, "icon_state" = addblends)
-		standing_icon.Blend(addblend_icon, ICON_ADD)
+/proc/worn_addblend_icon(source_icon, state, addblends)
+	READS_FROM()
+	// A sheet is a file; an icon made at runtime has no key of its own and is blended each time.
+	if(!isfile(source_icon) && !istext(source_icon))
+		return build_worn_addblend_icon(source_icon, state, addblends)
+	return CACHED_KEY(worn_addblend_icons, "[source_icon]|[state]|[addblends]", source_icon, state, addblends)
 
-//STUB
-/obj/item/proc/apply_custom(icon/standing_icon)
+/proc/build_worn_addblend_icon(source_icon, state, addblends)
+	READS_FROM()
+	var/icon/standing_icon = icon(icon = source_icon, icon_state = state)
+	standing_icon.Blend(icon("icon" = source_icon, "icon_state" = addblends), ICON_ADD)
 	return standing_icon
 
 //STUB
-/obj/item/proc/apply_blood(image/standing)
+/// A garment shows the blood it carries in the mask of the one who wears it (the wearer, when the caller draws one; a hat on a robot has none).
+/obj/item/proc/apply_blood(image/standing, mob/living/carbon/human/wearer)
 	return standing
 
 //STUB
@@ -874,21 +860,19 @@ GLOBAL_LIST_EMPTY(blood_overlays_by_type)
 
 	var/mutable_appearance/blocker_overlay = mutable_appearance(standing.icon, standing.icon_state, plane = PLANE_EMISSIVE, appearance_flags = KEEP_APART)
 	blocker_overlay.color = GLOB.em_block_color
-	standing.add_overlay(blocker_overlay)
-	return standing
+	return look_composed_image(standing, list(blocker_overlay))
 
-/obj/item/MouseEntered(location,control,params)
-	. = ..()
-	if(QDELETED(src))
-		return
-	if(usr?.read_preference(/datum/preference/toggle/inv_tooltips) && ((src in usr) || isstorage(loc))) // If in inventory or in storage we're looking at
-		var/user = usr
-		after(src, 0.5 SECONDS, PROC_REF(openTip), key = "tip_timer", with = list(location, control, params, user))
-
-/obj/item/MouseExited()
-	. = ..()
-	cancel_after(src, "tip_timer")
-	closeToolTip(usr, src)
+/obj/item/proc/item_hovered(datum/act/input/A)
+	var/mob/user = A.actor
+	if(A.entered)
+		user?.client?.note_hover(src)
+		if(QDELETED(src))
+			return
+		if(user?.read_preference(/datum/preference/toggle/inv_tooltips) && ((src in user) || isstorage(loc)))
+			after(src, 0.5 SECONDS, PROC_REF(openTip), key = "tip_timer", with = list(A.native?["location"], A.native?["control"], A.params, user))
+	else
+		cancel_after(src, "tip_timer")
+		closeToolTip(user, src)
 
 /obj/item/proc/openTip(location, control, params, user)
 	openToolTip(user, src, params, title = name, content = desc)
@@ -949,8 +933,8 @@ Note: This proc can be overwritten to allow for different types of auto-alignmen
 			var/dist = sqrt((dist_x*dist_x)+(dist_y*dist_y))
 			animate(W, pixel_x=target_x, pixel_y=target_y,time=dist*0.5)
 		else
-			W.pixel_x = target_x
-			W.pixel_y = target_y
+			W.set_pixel_x(target_x)
+			W.set_pixel_y(target_y)
 
 #undef CELLS
 #undef CELLSIZE
@@ -1018,9 +1002,9 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_ITEM_TF_SPAWNPOINTS)
 	animation_matrix.Turn(pick(-30, 30))
 	animation_matrix.Scale(0.7)
 
-	pixel_x = from_x
-	pixel_y = from_y
-	alpha = 0
+	set_pixel_x(from_x)
+	set_pixel_y(from_y)
+	set_alpha(0)
 	transform = animation_matrix
 
 	animate(src, alpha = old_alpha, pixel_x = old_x, pixel_y = old_y, transform = old_transform, time = 3, easing = CUBIC_EASING)
@@ -1044,9 +1028,9 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_LISTENING_OBJECTS)
 	var/mob/living/voice/new_voice = new /mob/living/voice(src) 	//Make the voice mob the person is going to be.
 	new_voice.transfer_identity(candidate) 			//Now make the voice mob load from the ghost's active character in preferences.
 	rel_set(new_voice, nameof(new_voice.mind), candidate.mind) //Transfer the mind, if any.
-	new_voice.ckey = candidate.ckey					//Finally, bring the client over.
+	bind_player(new_voice, candidate.ckey, as_ckey = TRUE)					//Finally, bring the client over.
 	rel_clear(candidate, nameof(/mob::mind)) // Remove the mind from the mob to avoid issues with multi TF interactions
-	new_voice.set_tf_mob_holder(candidate_original_form) //Save what mob they are! We'll need this for OOC escape and transformation back to their normal form.
+	rel_set(new_voice, nameof(new_voice.tf_mob_holder), candidate_original_form) //Save what mob they are! We'll need this for OOC escape and transformation back to their normal form.
 	if(candidate_name) 								//Were we given a candidate_name? Great! Name them that.
 		new_voice.name = "[candidate_name]"
 	else

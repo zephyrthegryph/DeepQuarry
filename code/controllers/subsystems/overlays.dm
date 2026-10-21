@@ -6,6 +6,14 @@ SYSTEM_DEF(overlays)
 /datum/system/overlays/preinit()
 	stats = list()
 
+/// Adds one timed call of an overlay proc to the per-type table the shutdown log renders.
+/datum/system/overlays/proc/log_stat(entryname, ms)
+	var/list/entry = stats[entryname] || (stats[entryname] = new /list(STAT_ENTRY_LENGTH))
+	entry[STAT_ENTRY_TIME] += ms
+	var/incr_amount = min(1, 2**round((entry[STAT_ENTRY_COUNT] || 0)/SHORT_REAL_LIMIT))
+	if(incr_amount == 1 || prob(100/incr_amount))
+		entry[STAT_ENTRY_COUNT] += incr_amount
+
 /datum/system/overlays/on_shutdown()
 	WRITE_LOG("[GLOB.log_directory]-overlay.log", render_stats(stats))
 
@@ -14,6 +22,7 @@ SYSTEM_DEF(overlays)
 /// Of note: overlays aren't actually mutable appearances, they're just appearances
 /// Don't have access to that type tho, so this is the best you're gonna get
 /proc/overlays2text(list/overlays)
+	READS_FROM() // debug text of the appearances it is handed, sampled when printed
 	var/list/unique_overlays = list()
 	// As anything because we're basically doing type coerrsion, rather then actually filtering for mutable apperances
 	for(var/mutable_appearance/overlay as anything in overlays)
@@ -66,13 +75,13 @@ SYSTEM_DEF(overlays)
 /atom/proc/cut_overlays(priority)
 	STAT_START_STOPWATCH
 	if(priority)
-		priority_overlays = null
+		set_priority_overlays(null)
 	overlays = null
 	if(!priority && priority_overlays) // a wipe keeps the generic blocker: it is drawn once, here, and adds no longer bring it back
 		var/list/kept = islist(priority_overlays) ? priority_overlays : list(priority_overlays)
 		overlays += build_appearance_list(kept.Copy(), FALSE)
 	STAT_STOP_STOPWATCH
-	STAT_LOG_ENTRY(SSoverlays.stats, type)
+	SSoverlays.log_stat(type, STAT_TIME)
 
 /atom/proc/cut_overlay(list/remove_overlays, priority)
 	if(!overlays)
@@ -80,14 +89,14 @@ SYSTEM_DEF(overlays)
 	STAT_START_STOPWATCH
 	if(priority)
 		if(islist(priority_overlays))
-			priority_overlays -= remove_overlays
+			set_priority_overlays(priority_overlays - remove_overlays)
 		else if(priority_overlays && (islist(remove_overlays) ? (priority_overlays in remove_overlays) : priority_overlays == remove_overlays))
-			priority_overlays = null
+			set_priority_overlays(null)
 	if(islist(remove_overlays))
 		remove_overlays = remove_overlays.Copy() //May not be ideal to copy, but as build_appearance_list modifies lists in place which breaks certain things
 	overlays -= build_appearance_list(remove_overlays, FALSE) // cutting a layer never takes the generic blocker with it
 	STAT_STOP_STOPWATCH
-	STAT_LOG_ENTRY(SSoverlays.stats, type)
+	SSoverlays.log_stat(type, STAT_TIME)
 
 /atom/proc/add_overlay(list/add_overlays, priority)
 	if(!overlays)
@@ -99,16 +108,16 @@ SYSTEM_DEF(overlays)
 			// rather than in a one-entry list; build_appearance_list() accepts either.
 			if(!priority_overlays)
 				// Copied: callers pass shared lists (cached overlay sets), and this one is appended to later.
-				priority_overlays = length(add_overlays) == 1 ? add_overlays[1] : add_overlays.Copy()
+				set_priority_overlays(length(add_overlays) == 1 ? add_overlays[1] : add_overlays.Copy())
 			else if(islist(priority_overlays))
-				priority_overlays += add_overlays
+				set_priority_overlays(priority_overlays + add_overlays)
 			else
-				priority_overlays = list(priority_overlays) + add_overlays
+				set_priority_overlays(list(priority_overlays) + add_overlays)
 		add_overlays = add_overlays.Copy() //May not be ideal to copy, but as build_appearance_list modifies lists in place which breaks certain things
 	overlays += build_appearance_list(add_overlays, !length(overlays)) //May not be ideal to copy, but as build_appearance_list modifies lists in place which breaks certain things
 	VALIDATE_OVERLAY_LIMIT(src)
 	STAT_STOP_STOPWATCH
-	STAT_LOG_ENTRY(SSoverlays.stats, type)
+	SSoverlays.log_stat(type, STAT_TIME)
 
 /atom/proc/copy_overlays(atom/other, cut_old) //copys our_overlays from another atom
 	if(!other)
@@ -125,12 +134,12 @@ SYSTEM_DEF(overlays)
 			overlays = null
 		VALIDATE_OVERLAY_LIMIT(src)
 		STAT_STOP_STOPWATCH
-		STAT_LOG_ENTRY(SSoverlays.stats, type)
+		SSoverlays.log_stat(type, STAT_TIME)
 	else if(cached_other)
 		overlays += cached_other
 		VALIDATE_OVERLAY_LIMIT(src)
 		STAT_STOP_STOPWATCH
-		STAT_LOG_ENTRY(SSoverlays.stats, type)
+		SSoverlays.log_stat(type, STAT_TIME)
 
 //TODO: Better solution for these?
 /image/proc/add_overlay(x)

@@ -8,14 +8,14 @@
 	var/atom/movable/overlay/animation = new /atom/movable/overlay(location)
 	if(direction)
 		animation.set_dir(direction)
-	animation.icon = a_icon
+	animation.set_icon(a_icon)
 	if(isatom(target))
 		var/atom/A = target
-		animation.layer = A.layer + 1
+		animation.set_layer(A.layer + 1)
 	if(a_icon_state)
-		animation.icon_state = a_icon_state
+		animation.set_icon_state(a_icon_state)
 	else
-		animation.icon_state = "blank"
+		animation.set_icon_state("blank")
 		rel_set(animation, nameof(animation.master), target)
 		flick(flick_anim, animation)
 	animation.expire(max(sleeptime, 1.5 SECONDS))

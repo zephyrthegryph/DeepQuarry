@@ -25,11 +25,12 @@ CAPABILITIES(/obj/item/mmi)
 	ref_one(nameof(mecha)) // the mech we are installed in
 	owns_one(nameof(body_backup), /mob/living)
 	owns_one(nameof(radio), starts = /obj/item/radio/headset/mmi_radio)
-	owns_one(nameof(mind_host), /datum/mind_host, starts = when(cond_not(nameof(hosts_no_mind)), /datum/mind_host)) // it holds a mind
+	owns_one(nameof(mind_host), /datum/mind_host, starts = when(not(nameof(hosts_no_mind)), /datum/mind_host)) // it holds a mind
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(emp_interference)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("mmi_self", in_hand(), label("Upend"), then(PROC_REF(mmi_self)))
 	op("mmi_verb_toggle_radio", menu(), label("Toggle Brain Radio"), needs(carried()), then(PROC_REF(mmi_verb_toggle_radio)))
+	owns_one(nameof(brainobj), on_destroy = ON_DESTROY_CONTAINED)
 
 /// An inert MMI hosts no mind (no mind host is made for it).
 /obj/item/mmi/var/hosts_no_mind = FALSE
@@ -61,10 +62,10 @@ CAPABILITIES(/obj/item/mmi)
 	var/mob/living/carbon/brain/view = get_occupant()
 	if(!view)
 		name = initial(name)
-		icon_state = "mmi_empty"
+		set_icon_state("mmi_empty")
 		return
 	name = "[initial(name)] ([view.real_name])"
-	icon_state = "mmi_full"
+	set_icon_state("mmi_full")
 	locked = 1
 
 /// Old Toggle Brain Radio verb: Enables or disables the integrated brain radio, which is only usable outside of a body.
@@ -217,12 +218,13 @@ CAPABILITIES(/obj/item/mmi)
 	var/is_digital_robot = FALSE
 
 CAPABILITIES(/obj/item/mmi/digital)
+	setup(PROC_REF(boot_synthetic_view))
 	owns_one(nameof(Q), /datum/ghost_query)
 	op("pass", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Interaction pass"), passes())
 	op("digital_mmi_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Boot"), then(PROC_REF(digital_mmi_self)))
 
-/obj/item/mmi/digital/Initialize(mapload)
-	. = ..()
+/// Declared setup: boot synthetic view, after the complete parent chain.
+/obj/item/mmi/digital/proc/boot_synthetic_view()
 	// A synthetic mind host: an empty view waits for a mind, with no tissue.
 	var/datum/mind_host/host = get_mind_host(src)
 	var/mob/living/carbon/brain/view = host.receive_mind(null, "[src] booted")
@@ -306,7 +308,7 @@ CAPABILITIES(/obj/item/mmi/digital)
 	src.searching = 0
 	var/mob/living/carbon/brain/view = get_occupant()
 	log_game("MIND: [key_name(candidate)] joined [src] as a new synthetic intelligence")
-	view.ckey = candidate.ckey
+	bind_player(view, candidate.ckey, as_ckey = TRUE)
 	src.name = "[name] ([view.name])"
 	to_chat(view, span_infoplain(span_bold("You are [src.name], brought into existence on [station_name()].")))
 	to_chat(view, span_infoplain(span_bold("As a synthetic intelligence, you are designed with organic values in mind.")))
@@ -328,9 +330,8 @@ CAPABILITIES(/obj/item/mmi/digital)
 	ghost_query_type = /datum/ghost_query/drone_brain
 	is_digital_robot = TRUE
 
-// ALLOW(init/INSTANCE_STATE): rolls the designation of the mind it boots
-/obj/item/mmi/digital/robot/Initialize(mapload)
-	. = ..()
+/// Declared setup: name robot view, after the complete parent chain.
+/obj/item/mmi/digital/robot/proc/name_robot_view()
 	var/mob/living/carbon/brain/view = get_occupant()
 	view.set_real_name("[pick(list("ADA","DOS","GNU","MAC","WIN","NJS","SKS","DRD","IOS","CRM","IBM","TEX","LVM","BSD",))]-[rand(1000, 9999)]")
 	view.name = view.real_name
@@ -354,7 +355,7 @@ CAPABILITIES(/obj/item/mmi/digital)
 	ghost_query_type = /datum/ghost_query/posi_brain
 
 /obj/item/mmi/digital/posibrain/request_player()
-	icon_state = "posibrain-searching"
+	set_icon_state("posibrain-searching")
 	..()
 
 /obj/item/mmi/digital/posibrain/take_identity(mob/living/L, move_mind = TRUE)
@@ -363,19 +364,18 @@ CAPABILITIES(/obj/item/mmi/digital)
 	if(view.mind)
 		view.mind.assigned_role = JOB_POSITRONIC_BRAIN
 	to_chat(view, span_notify("You feel slightly disoriented. That's normal when you're just a metal cube."))
-	icon_state = "posibrain-occupied"
+	set_icon_state("posibrain-occupied")
 
 /obj/item/mmi/digital/posibrain/transfer_personality(mob/candidate)
 	..()
-	icon_state = "posibrain-occupied"
+	set_icon_state("posibrain-occupied")
 
 /obj/item/mmi/digital/posibrain/reset_search() //We give the players sixty seconds to decide, then reset the timer.
 	..()
-	icon_state = "posibrain"
+	set_icon_state("posibrain")
 
-// ALLOW(init/INSTANCE_STATE): rolls the designation of the mind it boots
-/obj/item/mmi/digital/posibrain/Initialize(mapload)
-	. = ..()
+/// Declared setup: name posibrain view, after the complete parent chain.
+/obj/item/mmi/digital/posibrain/proc/name_posibrain_view()
 	var/mob/living/carbon/brain/view = get_occupant()
 	view.set_real_name("[pick(list("PBU","HIU","SINA","ARMA","OSI"))]-[rand(100, 999)]")
 	view.name = view.real_name
@@ -397,6 +397,8 @@ CAPABILITIES(/obj/item/mmi/digital)
 	w_class = ITEMSIZE_NORMAL
 
 // The brain stays until Destroy(): the occupant's view is discarded before its tissue goes.
-/obj/item/mmi/ownership()
-	. = ..()
-	. += owns(nameof(brainobj), policy = OWN_CONTAINED)
+CAPABILITIES(/obj/item/mmi/digital/robot)
+	setup(PROC_REF(name_robot_view))
+
+CAPABILITIES(/obj/item/mmi/digital/posibrain)
+	setup(PROC_REF(name_posibrain_view))

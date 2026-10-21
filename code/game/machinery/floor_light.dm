@@ -140,8 +140,6 @@ MSG_DEF_SELF(floor_light/unanchored, "it must be screwed down first")
 /obj/machinery/floor_light/proc/lit()
 	return on && use_power == USE_POWER_ACTIVE
 
-TRACKED(/obj/machinery/floor_light, damaged)
-TRACKED(/obj/machinery/floor_light, default_light_colour)
 
 /// What the panel shows while it draws power and works: its light, flickering once damaged, and the light it casts while lit.
 /obj/machinery/floor_light/draw(datum/look/look)
@@ -149,9 +147,9 @@ TRACKED(/obj/machinery/floor_light, default_light_colour)
 	if(!use_power || broken())
 		return
 	if(isnull(damaged))
-		look.overlay(CACHED_KEY(floor_light_overlays, "floorlight-[default_light_colour]", "on", default_light_colour, layer+0.001))
+		look.overlay(CACHED_KEY(floor_light_overlays, "floorlight-[default_light_colour]", "on", default_light_colour, initial(layer)+0.001))
 	else
-		look.overlay(CACHED_KEY(floor_light_overlays, "floorlight-broken[damaged]-[default_light_colour]", "flicker[damaged]", default_light_colour, layer+0.001))
+		look.overlay(CACHED_KEY(floor_light_overlays, "floorlight-broken[damaged]-[default_light_colour]", "flicker[damaged]", default_light_colour, initial(layer)+0.001))
 	if(lit())
 		look.glow(GLOW(default_light_range, default_light_power, default_light_colour))
 

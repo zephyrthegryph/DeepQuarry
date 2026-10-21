@@ -34,7 +34,6 @@
 	/// Is the leash on a pet? The every() below runs while it is.
 	var/leashed = FALSE
 
-TRACKED(/obj/item/leash, leashed)
 
 /// Was LEASH_PET().
 /obj/item/leash/proc/leash_pet() as /mob/living
@@ -294,7 +293,7 @@ CAPABILITIES(/obj/item/leash)
 		act_message(leash_pet, null, MSG_SELF(span_warning("Your leash pops from your collar!")), \
 			MSG_OTHERS(span_warning("The leash snaps free from %U%'s collar!")))
 		leash_pet.apply_effect(5, STUN, 0)
-		leash_pet.body?.add_restriction(src, BF_AIRWAY, 0.2, 5 SECONDS) // the collar yanks the throat shut
+		leash_pet.body?.add_restriction(src, STAT_AIRWAY, 0.2, 5 SECONDS) // the collar yanks the throat shut
 		clear_leash()
 
 /obj/item/leash/proc/on_pet_move(datum/act/notice/A)
@@ -383,7 +382,7 @@ CAPABILITIES(/obj/item/leash)
 /datum/body_effect/leash
 	stacks = MODIFIER_STACK_FORBID
 	name = "Leash"
-	factors = alist(BF_SLOWDOWN = 5)
+	factors = alist(STAT_SLOWDOWN = 5)
 
 // Utility functions
 /obj/item/proc/apply_tug_mob_to_mob(mob/living/tug_pet, mob/living/tug_master, distance = 2)
@@ -428,11 +427,10 @@ CAPABILITIES(/obj/item/leash)
 	icon = 'icons/obj/leash.dmi'
 	icon_state = "cable"
 
-/datum/crafting_recipe/leash
-	name = "cable leash"
-	result = /obj/item/leash/cable
-	reqs = list(
-		list(/obj/item/stack/cable_coil = 3)
-	)
-	time = 60
-	category = CAT_MISC
+/transformation/crafting/leash
+CAPABILITIES(/transformation/crafting/leash)
+	configure(transformation(name = "cable leash", makes = list(item_term(/obj/item/leash/cable, 1)),
+		crafted = crafted(reqs = list(list(/obj/item/stack/cable_coil = 3)),
+			build_time = 6 SECONDS,
+			category = CAT_MISC)))
+

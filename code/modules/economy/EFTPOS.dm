@@ -15,13 +15,12 @@
 	var/access_code = 0
 	var/tmp/datum/money_account/linked_account
 
-/obj/item/eftpos/Initialize(mapload)
-	. = ..()
+/obj/item/eftpos/proc/prepare_financial_terminal()
 	//by default, connect to the station account
 	//the user of the EFTPOS device can change the target account though, and no-one will be the wiser (except whoever's being charged)
 	rel_set(src, nameof(linked_account), GLOB.station_account)
 
-	machine_id = "[station_name()] EFTPOS #[GLOB.num_financial_terminals++]"
+	set_machine_id("[station_name()] EFTPOS #[GLOB.num_financial_terminals++]")
 	print_reference()
 
 	//create a short manual as well
@@ -42,7 +41,7 @@
 		R.stamped = new
 	R.add_stamp_mark("paper_stamp-cent", 0, 0)
 	R.stamped += /obj/item/stamp
-	R.stamps += "<HR><i>This paper has been stamped by the EFTPOS device.</i>"
+	R.set_stamps(R.stamps + ("<HR><i>This paper has been stamped by the EFTPOS device.</i>"))
 
 /obj/item/eftpos/proc/print_reference()
 	var/obj/item/paper/R = new(src.loc)
@@ -52,13 +51,11 @@
 	R.set_info(R.info + (span_bold("Do not lose or misplace this code.") + "<br>"))
 
 	//stamp the paper
-	var/image/stampoverlay = image('icons/obj/bureaucracy.dmi')
-	stampoverlay.icon_state = "paper_stamp-cent"
 	if(!R.stamped)
 		R.stamped = new
 	R.stamped += /obj/item/stamp
-	R.add_overlay(stampoverlay)
-	R.stamps += "<HR><i>This paper has been stamped by the EFTPOS device.</i>"
+	R.add_stamp_mark("paper_stamp-cent", 0, 0)
+	R.set_stamps(R.stamps + ("<HR><i>This paper has been stamped by the EFTPOS device.</i>"))
 	var/obj/item/smallDelivery/D = new(R.loc)
 	move_into(D, nameof(D.wrapped), R)
 	D.name = "small parcel - 'EFTPOS access code'"
@@ -76,6 +73,8 @@
 	return TRUE
 
 CAPABILITIES(/obj/item/eftpos)
+	setup(PROC_REF(prepare_financial_terminal))
+	ref_one(nameof(linked_account), /datum/money_account)
 	rolls(nameof(access_code), range_of(1111, 111111))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	interface("Eftpos", title = "EFTPOS scanner")
@@ -133,7 +132,7 @@ CAPABILITIES(/obj/item/eftpos)
 					else if(transaction_amount <= E.worth)
 						play_sfx(src, SFX_MACHINES_CHIME)
 						src.visible_message("[icon2html(src,viewers(src))] \The [src] chimes.")
-						transaction_paid = 1
+						set_transaction_paid(1)
 
 						E.set_worth(E.worth - transaction_amount)
 						linked_account().credit(transaction_amount, E.owner_name, transaction_purpose || "None supplied.", machine_id)
@@ -169,7 +168,7 @@ CAPABILITIES(/obj/item/eftpos)
 		if(isnull(trycode))
 			return
 		if(trycode >= 1000 && trycode <= 999999)
-			access_code = trycode
+			set_access_code(trycode)
 		else
 			tgui_alert_async(user, "That is not a valid code!")
 		print_reference()
@@ -196,7 +195,7 @@ CAPABILITIES(/obj/item/eftpos)
 		var/_answer_k161 = eftpos_answers["k161"]
 		if(isnull(_answer_k161))
 			return
-		eftpos_name = _answer_k161 + " EFTPOS scanner"
+		set_eftpos_name(_answer_k161 + " EFTPOS scanner")
 		print_reference()
 	else
 		to_chat(user, "[icon2html(src, user.client)]" + span_warning("Incorrect code entered."))
@@ -242,7 +241,7 @@ CAPABILITIES(/obj/item/eftpos)
 	if(isnull(choice))
 		return
 	if(choice)
-		transaction_purpose = choice
+		set_transaction_purpose(choice)
 	return TRUE
 
 /obj/item/eftpos/proc/ui_act_trans_value(datum/act/op/A)
@@ -260,7 +259,7 @@ CAPABILITIES(/obj/item/eftpos)
 	if(!isnum(try_num) || try_num <= 0 || try_num > EFTPOS_MAX_TRANSACTION)
 		tgui_alert_async(user, "That is not a valid amount!")
 	else
-		transaction_amount = round(try_num)
+		set_transaction_amount(round(try_num))
 	return TRUE
 
 /obj/item/eftpos/proc/ui_act_toggle_lock(datum/act/op/A)
@@ -271,8 +270,8 @@ CAPABILITIES(/obj/item/eftpos)
 /obj/item/eftpos/proc/eftpos_toggle_lock_stage(mob/user, datum/tgui/ui, list/eftpos_answers)
 	if(transaction_locked)
 		if(transaction_paid)
-			transaction_locked = 0
-			transaction_paid = 0
+			set_transaction_locked(0)
+			set_transaction_paid(0)
 		else
 			if(!("k195" in eftpos_answers))
 				open_request(src, /datum/prompt/number/eftpos_settings, PROC_REF(eftpos_settings_number_answered), answerer = user, eftpos_ui = ui, eftpos_answers = eftpos_answers, eftpos_action = "toggle_lock", eftpos_key = "k195", eftpos_stage = PROC_REF(eftpos_toggle_lock_stage), question = "Enter EFTPOS access code", title = "Reset Transaction")
@@ -281,10 +280,10 @@ CAPABILITIES(/obj/item/eftpos)
 			if(isnull(attempt_code))
 				return
 			if(attempt_code == access_code)
-				transaction_locked = 0
-				transaction_paid = 0
+				set_transaction_locked(0)
+				set_transaction_paid(0)
 	else if(linked_account())
-		transaction_locked = 1
+		set_transaction_locked(1)
 	else
 		to_chat(user, "[icon2html(src, user.client)]" + span_warning("No account connected to send transactions to."))
 	return TRUE
@@ -305,10 +304,10 @@ CAPABILITIES(/obj/item/eftpos)
 	if(istype(I, /obj/item/card))
 		var/obj/item/card/id/C = I
 		if((ACCESS_CENT_CAPTAIN in C.access) || (ACCESS_HOP in C.access) || (ACCESS_CAPTAIN in C.access))
-			access_code = 0
+			set_access_code(0)
 			to_chat(user, "[icon2html(src, user.client)]" + span_info("Access code reset to 0."))
 	else if(istype(I, /obj/item/card/emag))
-		access_code = 0
+		set_access_code(0)
 		to_chat(user, "[icon2html(src, user.client)]" + span_info("Access code reset to 0."))
 	return TRUE
 
@@ -354,10 +353,10 @@ CAPABILITIES(/obj/item/eftpos)
 							if(charge_amount <= D.money)
 								play_sfx(src, SFX_MACHINES_CHIME)
 								src.visible_message("[icon2html(src,viewers(src))] \The [src] chimes.")
-								transaction_paid = 1
+								set_transaction_paid(1)
 
 								if(!transfer_account_funds(D, linked_account(), charge_amount, transaction_purpose, machine_id))
-									transaction_paid = 0
+									set_transaction_paid(0)
 									return
 							else
 								to_chat(user, "[icon2html(src, user.client)]" + span_warning("You don't have that much money!"))
@@ -373,13 +372,13 @@ CAPABILITIES(/obj/item/eftpos)
 		if(transaction_locked)
 			if(transaction_paid)
 				to_chat(user, "[icon2html(src, user.client)]" + span_info("You stealthily swipe \the [I] through \the [src]."))
-				transaction_locked = 0
-				transaction_paid = 0
+				set_transaction_locked(0)
+				set_transaction_paid(0)
 			else
 				act_message(user, src, others = span_info("%U% swipes a card through %T%."))
 				play_sfx(src, SFX_MACHINES_CHIME)
 				src.visible_message("[icon2html(src,viewers(src))] \The [src] chimes.")
-				transaction_paid = 1
+				set_transaction_paid(1)
 
 	//emag?
 

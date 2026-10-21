@@ -75,7 +75,6 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/ward/monitor/crew)
 
 /mob/living/simple_mob/mechanical/ward/monitor
 	var/spotted = FALSE // TRUE while it has seen someone (update_spotted())
-TRACKED(/mob/living/simple_mob/mechanical/ward/monitor, spotted)
 
 /// The ward's look is the base life state: icon_living follows whether it has spotted anyone (update_spotted()).
 /// Whether anyone is in sight: swaps the living sprite and the glow, and redraws.
@@ -133,3 +132,6 @@ TRACKED(/mob/living/simple_mob/mechanical/ward/monitor, spotted)
 
 // Can't attack but calls for help. Used by the monitor and spotter wards.
 // Special attacks are not blocked since they might be used for things besides attacking, and can be conditional.
+
+CAPABILITIES(/mob/living/simple_mob/mechanical/ward/monitor)
+	ref_many(nameof(seen_mobs))

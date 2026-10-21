@@ -6,12 +6,12 @@
 	var/find_type = 0
 
 /// Find spawning debug tool. Can be called on any /mob to spawn it at their location.
-/proc/artifact_spawn_debug_tool(mob/target)
+/proc/artifact_spawn_debug_tool(mob/target, mob/user)
 	if(!target?.loc)
-		to_chat(usr, "You need to select a mob with a proper LOC to spawn a minor artifact!")
+		to_chat(user, "You need to select a mob with a proper LOC to spawn a minor artifact!")
 		return
 
-	open_request(usr.client, /datum/prompt/number, TYPE_PROC_REF(/client, artifact_spawn_debug_chosen), answerer = usr, subject = target, title = "Spawn Artifact", question = "Desired type to spawn. Consult xenoarcheaology.dm for the spawn list", timeout = 0)
+	open_request(user.client, /datum/prompt/number, TYPE_PROC_REF(/client, artifact_spawn_debug_chosen), answerer = user, subject = target, title = "Spawn Artifact", question = "Desired type to spawn. Consult xenoarcheaology.dm for the spawn list", timeout = 0)
 
 /client/proc/artifact_spawn_debug_chosen(datum/act/request/A)
 	var/mob/target = A.request.subject
@@ -23,13 +23,15 @@ CAPABILITIES(/obj/item/archaeological_find)
 	configure(item_worn(flags = ABSTRACT))
 	param(nameof(find_type), pos = 1)
 	rolls(nameof(find_type), range_of(1, MAX_ARCHAEO))
+	setup(PROC_REF(excavate_find))
 
-// ALLOW(init/INSTANCE_STATE): a find makes the item it is, decorates and describes it, and gives way to it
-/obj/item/archaeological_find/Initialize(mapload)
-	. = ..()
+/// Materialize and decorate the excavated find after the proxy is initialized.
+/// Draws remain interleaved with child construction in their original order;
+/// a replacement spends the proxy just as INITIALIZE_HINT_QDEL did in InitAtom.
+/obj/item/archaeological_find/proc/excavate_find()
 	var/item_type = "object"
 	var/secondary_item_type = "object"
-	icon_state = "unknown[rand(1,4)]"
+	set_icon_state("unknown[rand(1,4)]")
 	var/additional_desc = "" //Description for the item we find!
 	var/secondary_item_desc = "" //Description for the secondary item that can be found
 	var/obj/item/new_item //The item we're finding!
@@ -81,23 +83,23 @@ CAPABILITIES(/obj/item/archaeological_find)
 		if(ARCHAEO_BOWL)
 			item_type = "bowl"
 			new_item = new /obj/item/reagent_containers/glass/replenishing(src.loc)
-			new_item.icon = 'icons/obj/xenoarchaeology.dmi'
-			new_item.icon_state = "bowl"
+			new_item.set_icon('icons/obj/xenoarchaeology.dmi')
+			new_item.set_icon_state("bowl")
 			apply_image_decorations = TRUE
-			new_item.color = rgb(rand(0,255),rand(0,255),rand(0,255))
+			new_item.set_color(rgb(rand(0,255),rand(0,255),rand(0,255)))
 			additional_desc = "There appear to be [pick("dark","faintly glowing","pungent","bright")] [pick("red","purple","green","blue")] stains inside."
 		if(ARCHAEO_URN)
 			item_type = "urn"
 			new_item = new /obj/item/reagent_containers/glass/replenishing(src.loc)
-			new_item.icon = 'icons/obj/xenoarchaeology.dmi'
-			new_item.icon_state = "urn[rand(1,2)]"
+			new_item.set_icon('icons/obj/xenoarchaeology.dmi')
+			new_item.set_icon_state("urn[rand(1,2)]")
 			apply_image_decorations = TRUE
 			additional_desc = "It [pick("whispers faintly","makes a quiet roaring sound","whistles softly","thrums quietly","throbs")] if you put it to your ear."
 		if(ARCHAEO_STATUETTE)
 			name = "statuette"
-			icon = 'icons/obj/xenoarchaeology.dmi'
+			set_icon('icons/obj/xenoarchaeology.dmi')
 			item_type = "statuette"
-			icon_state = "statuette[rand(1,3)]"
+			set_icon_state("statuette[rand(1,3)]")
 			additional_desc = "It depicts a [pick("small","ferocious","wild","pleasing","hulking")] \
 			[pick("alien figure","rodent-like creature","reptilian alien","primate","unidentifiable object")] \
 			[pick("performing unspeakable acts","posing heroically","in a fetal position","cheering","sobbing","making a plaintive gesture","making a rude gesture")]. \
@@ -105,9 +107,9 @@ CAPABILITIES(/obj/item/archaeological_find)
 			new_item = new /obj/item/vampiric(src.loc) //Possibly make multiple subtypes of this?
 		if(ARCHAEO_INSTRUMENT)
 			name = "instrument"
-			icon = 'icons/obj/xenoarchaeology.dmi'
+			set_icon('icons/obj/xenoarchaeology.dmi')
 			item_type = "instrument"
-			icon_state = "instrument"
+			set_icon_state("instrument")
 			var/possible_object_paths = list()
 			possible_object_paths += subtypesof(/obj/item/instrument)
 			var/new_instrument = pick(possible_object_paths)
@@ -158,7 +160,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 
 			var/new_trap = pick(possible_trap)
 			new_item = new new_trap(src.loc)
-			new_item.color = rgb(rand(0,255),rand(0,255),rand(0,255))
+			new_item.set_color(rgb(rand(0,255),rand(0,255),rand(0,255)))
 			additional_desc = "[pick("It looks like it could take a limb off",\
 			"Could be some kind of animal trap",\
 			"There appear to be [pick("dark red","dark purple","dark green","dark blue")] stains along part of it")]."
@@ -175,13 +177,13 @@ CAPABILITIES(/obj/item/archaeological_find)
 		if(ARCHAEO_BOX)
 			item_type = "box"
 			new_item = new /obj/item/storage/box(src.loc)
-			new_item.icon = 'icons/obj/xenoarchaeology.dmi'
-			new_item.icon_state = "box"
+			new_item.set_icon('icons/obj/xenoarchaeology.dmi')
+			new_item.set_icon_state("box")
 			var/obj/item/storage/box/new_box = new_item
 			var/max_size = pick(1,2,2,3,3,3,4,4)
 			new_box.restrict_hold(null, max_size)
 			var/storage_amount = 2**(max_size-1)
-			new_box.max_storage_space = rand(storage_amount, storage_amount * 10)
+			new_box.set_max_storage_space(rand(storage_amount, storage_amount * 10))
 			if(prob(30))
 				apply_image_decorations = TRUE
 
@@ -191,7 +193,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 			possible_object_paths += subtypesof(/obj/item/tank)
 			var/new_tank = pick(possible_object_paths)
 			new_item = new new_tank(src.loc)
-			icon_state = pick("oxygen","oxygen_fr","oxygen_f","phoron","anesthetic")
+			set_icon_state(pick("oxygen","oxygen_fr","oxygen_f","phoron","anesthetic"))
 			additional_desc = "It [pick("gloops","sloshes")] slightly when you shake it."
 
 		if(ARCHAEO_TOOL)
@@ -201,7 +203,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 			possible_object_paths -= list(/obj/item/tool/screwdriver/test_driver, /obj/item/tool/screwdriver/cyborg, /obj/item/tool/wrench/cyborg, /obj/item/tool/crowbar/cyborg, /obj/item/tool/crowbar/cyborg/jaws, /obj/item/tool/wirecutters/cyborg)
 			var/new_tool = pick(possible_object_paths)
 			new_item = new new_tool(src.loc)
-			new_item.color = rgb(rand(0,255),rand(0,255),rand(0,255))
+			new_item.set_color(rgb(rand(0,255),rand(0,255),rand(0,255)))
 			apply_image_decorations = TRUE
 			additional_desc = "[pick("It doesn't look safe.",\
 			"You wonder what it was used for",\
@@ -236,8 +238,8 @@ CAPABILITIES(/obj/item/archaeological_find)
 			if(istype(new_item, /obj/item/pen/reagent/sleepy))
 				additional_desc = "It sloshes when you move it around."
 			if(prob(30))
-				icon = 'icons/obj/xenoarchaeology.dmi'
-				icon_state = "pen1"
+				set_icon('icons/obj/xenoarchaeology.dmi')
+				set_icon_state("pen1")
 				apply_image_decorations = TRUE
 
 		if(ARCHAEO_CRYSTAL)
@@ -245,25 +247,25 @@ CAPABILITIES(/obj/item/archaeological_find)
 				become_anomalous = TRUE
 			apply_prefix = FALSE
 			if(prob(25))
-				icon = 'icons/obj/xenoarchaeology.dmi'
+				set_icon('icons/obj/xenoarchaeology.dmi')
 				item_type = "smooth green crystal"
-				icon_state = "Green lump"
+				set_icon_state("Green lump")
 			else if(prob(33))
-				icon = 'icons/obj/xenoarchaeology.dmi'
+				set_icon('icons/obj/xenoarchaeology.dmi')
 				item_type = "irregular purple crystal"
-				icon_state = "Phazon"
+				set_icon_state("Phazon")
 			else
-				icon = 'icons/obj/xenoarchaeology.dmi'
+				set_icon('icons/obj/xenoarchaeology.dmi')
 				item_type = "rough red crystal"
-				icon_state = "changerock"
+				set_icon_state("changerock")
 			additional_desc = pick("It shines faintly as it catches the light.","It appears to have a faint inner glow.","It seems to draw you inward as you look it at.","Something twinkles faintly as you look at it.","It's mesmerizing to behold.")
 			apply_material_decorations = FALSE
 			if(prob(10))
 				apply_image_decorations = TRUE
 			if(prob(25))
 				new_item = new /obj/item/soulstone(src.loc)
-				new_item.icon = 'icons/obj/xenoarchaeology.dmi'
-				new_item.icon_state = icon_state
+				new_item.set_icon('icons/obj/xenoarchaeology.dmi')
+				new_item.set_icon_state(icon_state)
 				new_item.name = "Redspace Gem"
 				new_item.desc = "A glowing stone made of what appears to be a pure chunk of redspace. It seems to have the power to transfer the consciousness of dead or nearly-dead humanoids into it."
 
@@ -284,8 +286,8 @@ CAPABILITIES(/obj/item/archaeological_find)
 		if(ARCHAEO_TELEBEACON)
 			new_item = new /obj/item/radio/beacon(src.loc)
 			talkative = FALSE
-			new_item.icon = 'icons/obj/xenoarchaeology.dmi'
-			new_item.icon_state = "unknown[rand(1,4)]"
+			new_item.set_icon('icons/obj/xenoarchaeology.dmi')
+			new_item.set_icon_state("unknown[rand(1,4)]")
 			new_item.desc = ""
 
 		if(ARCHAEO_CLAYMORE)
@@ -295,8 +297,8 @@ CAPABILITIES(/obj/item/archaeological_find)
 			new_item.name = pick("great-sword","claymore","longsword","broadsword","shortsword","gladius")
 			item_type = new_item.name
 			if(prob(30))
-				new_item.icon = 'icons/obj/xenoarchaeology.dmi'
-				new_item.icon_state = "blade1"
+				new_item.set_icon('icons/obj/xenoarchaeology.dmi')
+				new_item.set_icon_state("blade1")
 
 		if(ARCHAEO_CULTROBES)
 			//arcane clothing
@@ -358,7 +360,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 			var/new_laser = pick(possible_laser_paths)
 			new_gun.projectile_type = new_laser
 			new_item = new_gun
-			new_item.icon_state = "egun[rand(1,18)]"
+			new_item.set_icon_state("egun[rand(1,18)]")
 			new_gun.desc = "This is an antique energy weapon."
 
 			//10% chance to have an unchargeable cell
@@ -375,7 +377,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 		if(ARCHAEO_GUN)
 			var/obj/item/gun/projectile/artifact/new_gun = new /obj/item/gun/projectile/artifact(src.loc)
 			new_item = new_gun
-			new_item.icon_state = "gun[rand(1,7)]"
+			new_item.set_icon_state("gun[rand(1,7)]")
 			item_type = "Relic Gun"
 			//There is no 'global list of all the gun caliber types' so...Whatever. This will have to do. (Side note: After further review, making it a global list would result in the gun requiring unobtainable calibers, so this is ideal.)
 			//When someone does make a global list of all the calibers, replace the below with it.
@@ -439,8 +441,8 @@ CAPABILITIES(/obj/item/archaeological_find)
 			//humanoid remains
 			apply_prefix = FALSE
 			item_type = "humanoid organ"
-			icon = 'icons/effects/blood.dmi'
-			icon_state = "remains"
+			set_icon('icons/effects/blood.dmi')
+			set_icon_state("remains")
 			apply_image_decorations = FALSE
 			apply_material_decorations = FALSE
 
@@ -470,8 +472,8 @@ CAPABILITIES(/obj/item/archaeological_find)
 			//robot remains
 			apply_prefix = FALSE
 			item_type = "Alien cybernetic pod"
-			icon = 'icons/mob/robots.dmi'
-			icon_state = "remainsrobot"
+			set_icon('icons/mob/robots.dmi')
+			set_icon_state("remainsrobot")
 			apply_image_decorations = FALSE
 			apply_material_decorations = FALSE
 			new_item = new /obj/structure/ghost_pod/manual/lost_drone/dogborg(src.loc) //We find a lost drone pod!
@@ -512,7 +514,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 			else
 				new_item = new /obj/item/clothing/mask/gas/voice(src.loc)
 			if(prob(40))
-				new_item.color = rgb(rand(0,255),rand(0,255),rand(0,255))
+				new_item.set_color(rgb(rand(0,255),rand(0,255),rand(0,255)))
 		if(ARCHAEO_ALIEN_ITEM)
 			// Alien stuff.
 			apply_prefix = FALSE
@@ -623,7 +625,6 @@ CAPABILITIES(/obj/item/archaeological_find)
 			new_item = new /obj/item/reagent_containers/syringe(src.loc)
 			var/obj/item/reagent_containers/syringe/S = new_item
 
-			S.volume = 15
 			//If S hasn't initialized yet, S.reagents will be null.
 			//However, in that case Initialize will set the maximum volume to the volume for us, so we don't need to do anything.
 			S.reagents?.maximum_volume = 15
@@ -662,11 +663,13 @@ CAPABILITIES(/obj/item/archaeological_find)
 	//Safety. This catches items that either qdel upon init or return QDEL_HINT upon init. This prevents them from getting further down and crashing the server.
 	if(new_item && (QDELETED(new_item) || QDELING(new_item)))
 		stack_trace("[new_item] / [new_item.type] was excavated and immediately deleted upon init. This is a MAJOR PROBLEM. Please write a bug report or contact a maintainer so it can be blacklisted .")
-		return INITIALIZE_HINT_QDEL
+		spent(src)
+		return
 
 	if(secondary_item && (QDELETED(secondary_item) || QDELING(secondary_item)))
 		stack_trace("[secondary_item] / [secondary_item.type] was excavated and immediately deleted upon init. This is a MAJOR PROBLEM. Please write a bug report or contact a maintainer so it can be blacklisted.")
-		return INITIALIZE_HINT_QDEL
+		spent(src)
+		return
 
 	if(istype(new_item, /obj/item/material))
 		var/possible_object_paths = list()
@@ -866,7 +869,8 @@ CAPABILITIES(/obj/item/archaeological_find)
 			if(become_anomalous)
 				secondary_item.become_anomalous()
 
-		return INITIALIZE_HINT_QDEL
+		spent(src)
+		return
 
 	else if(talkative)
 		rel_set(src, nameof(talking_atom), new /datum/talking_atom(src))

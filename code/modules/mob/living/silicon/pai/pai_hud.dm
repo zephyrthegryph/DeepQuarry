@@ -35,10 +35,10 @@
 			p.refresh_software_status()
 			if(p.hud_used.inventory_shown)
 				p.hud_used.inventory_shown = 0
-				p.client.screen -= p.hud_used.other
+				client_screen_remove(p.client, p.hud_used.other)
 			else
 				p.hud_used.inventory_shown = 1
-				p.client.screen += p.hud_used.other
+				client_screen_add(p.client, p.hud_used.other)
 
 		if("directives")
 			p.directives()
@@ -93,30 +93,30 @@
 
 	// The combat mode button (it replaced the intent selector).
 	var/atom/movable/screen/combat_mode/combat_button = HUD.make_combat_mode_button(src, "intent_help-s", "intent_harm-s")
-	combat_button.icon = ui_style
-	combat_button.alpha = ui_alpha
-	combat_button.layer = LAYER_HUD_ITEM
+	combat_button.set_icon(ui_style)
+	combat_button.set_alpha(ui_alpha)
+	combat_button.set_layer(LAYER_HUD_ITEM)
 	rel_add(HUD, nameof(HUD.adding), combat_button)
 
 	//Move intent (walk/run)
 	using = new /atom/movable/screen()
 	using.name = "mov_intent"
-	using.icon = ui_style
-	using.icon_state = (m_intent == I_RUN ? "running" : "walking")
+	using.set_icon(ui_style)
+	using.set_icon_state((m_intent == I_RUN ? "running" : "walking"))
 	using.screen_loc = ui_movi
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.adding), using)
 	rel_set(HUD, nameof(HUD.move_intent), using)
 
 	//Resist button
 	using = new /atom/movable/screen()
 	using.name = "resist"
-	using.icon = ui_style
-	using.icon_state = "act_resist"
+	using.set_icon(ui_style)
+	using.set_icon_state("act_resist")
 	using.screen_loc = ui_movi
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.hotkeybuttons), using)
 
 	//Pull button
@@ -145,156 +145,156 @@
 
 	rel_set(src, nameof(pai_fold_display), new /atom/movable/screen/pai/pai_fold_display())
 	pai_fold_display.screen_loc = ui_health
-	pai_fold_display.icon_state = "folded"
+	pai_fold_display.set_icon_state("folded")
 	rel_add(HUD, nameof(HUD.hud_elements), pai_fold_display)
 
 	//Choose chassis button
 	using = new /atom/movable/screen/pai()
 	using.name = "choose chassis"
-	using.icon_state = "choose_chassis"
+	using.set_icon_state("choose_chassis")
 	using.screen_loc = ui_movi
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.extra_screens), using)
 	rel_add(HUD, nameof(HUD.hud_elements), using)
 
 	//Software interface button
 	using = new /atom/movable/screen/pai()
 	using.name = "software interface"
-	using.icon_state = "software_interface"
+	using.set_icon_state("software_interface")
 	using.screen_loc = ui_acti
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.extra_screens), using)
 	rel_add(HUD, nameof(HUD.hud_elements), using)
 
 	//Radio configuration button
 	using = new /atom/movable/screen/pai()
 	using.name = "radio configuration"
-	using.icon_state = "radio_configuration"
+	using.set_icon_state("radio_configuration")
 	using.screen_loc = ui_acti
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.extra_screens), using)
 	rel_add(HUD, nameof(HUD.hud_elements), using)
 
 	//PDA button
 	using = new /atom/movable/screen/pai()
 	using.name = "pda"
-	using.icon_state = "pda"
+	using.set_icon_state("pda")
 	using.screen_loc = ui_pai_comms
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.extra_screens), using)
 	rel_add(HUD, nameof(HUD.hud_elements), using)
 
 	//Communicator button
 	using = new /atom/movable/screen/pai()
 	using.name = "communicator"
-	using.icon_state = "communicator"
+	using.set_icon_state("communicator")
 	using.screen_loc = ui_pai_comms
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.extra_screens), using)
 	rel_add(HUD, nameof(HUD.hud_elements), using)
 
 	//Language button
 	using = new /atom/movable/screen/pai()
 	using.name = "known languages"
-	using.icon_state = "language"
+	using.set_icon_state("language")
 	using.screen_loc = ui_acti
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.extra_screens), using)
 	rel_add(HUD, nameof(HUD.hud_elements), using)
 
 	using = new /atom/movable/screen/pai()
 	using.name = "software toggle"
-	using.icon_state = "software"
+	using.set_icon_state("software")
 	using.screen_loc = ui_inventory
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.extra_screens), using)
 	rel_add(HUD, nameof(HUD.hud_elements), using)
 
 	using = new /atom/movable/screen/pai()
 	using.name = "directives"
-	using.icon_state = "directives"
+	using.set_icon_state("directives")
 	using.screen_loc = "WEST:6,SOUTH:18"
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.other), using)
 
 	using = new /atom/movable/screen/pai()
 	using.name = "crew manifest"
-	using.icon_state = "manifest"
+	using.set_icon_state("manifest")
 	using.screen_loc = "WEST:6,SOUTH+1:2"
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.other), using)
 
 	using = new /atom/movable/screen/pai()
 	using.name = "medical records"
 	using.base_state = "med_records"
 	using.screen_loc = "WEST:6,SOUTH+1:18"
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.other), using)
 
 	using = new /atom/movable/screen/pai()
 	using.name = "security records"
 	using.base_state = "sec_records"
 	using.screen_loc = "WEST:6,SOUTH+2:2"
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.other), using)
 
 	using = new /atom/movable/screen/pai()
 	using.name = "atmosphere sensor"
 	using.base_state = "atmos_sensor"
 	using.screen_loc = "WEST:6,SOUTH+2:18"
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.other), using)
 
 	using = new /atom/movable/screen/pai()
 	using.name = "remote signaler"
 	using.base_state = "signaller"
 	using.screen_loc = "WEST:6,SOUTH+3:2"
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.other), using)
 
 	using = new /atom/movable/screen/pai()
 	using.name = "universal translator"
 	using.base_state = "translator"
 	using.screen_loc = "WEST:6,SOUTH+3:18"
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.other), using)
 
 	using = new /atom/movable/screen/pai()
 	using.name = "door jack"
 	using.base_state = "door_jack"
 	using.screen_loc = "WEST:6,SOUTH+4:2"
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.other), using)
 
 	using = new /atom/movable/screen/pai()
 	using.name = "ar hud"
 	using.base_state = "ar_hud"
 	using.screen_loc = "WEST:6,SOUTH+4:18"
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.other), using)
 
 	using = new /atom/movable/screen/pai()
 	using.name = "death alarm"
 	using.base_state = "death_alarm"
 	using.screen_loc = "WEST:6,SOUTH+5:2"
-	using.color = ui_color
-	using.alpha = ui_alpha
+	using.set_color(ui_color)
+	using.set_alpha(ui_alpha)
 	rel_add(HUD, nameof(HUD.other), using)
 
 	rel_set(hud_used, nameof(/datum/hud::autowhisper_display), rel_add(HUD, nameof(HUD.extra_screens), new /atom/movable/screen()))
@@ -305,40 +305,40 @@
 	rel_add(HUD, nameof(HUD.hud_elements), hud_used?.autowhisper_display)
 
 	var/atom/movable/screen/aw = new /atom/movable/screen()
-	aw.icon = 'icons/mob/screen/minimalist.dmi'
-	aw.icon_state = "aw-select"
+	aw.set_icon('icons/mob/screen/minimalist.dmi')
+	aw.set_icon_state("aw-select")
 	aw.name = "autowhisper mode"
 	aw.screen_loc = "EAST-1:28,CENTER-2:13"
 	rel_add(HUD, nameof(HUD.extra_screens), aw)
 	rel_add(HUD, nameof(HUD.hud_elements), aw)
 
 	aw = new /atom/movable/screen()
-	aw.icon = 'icons/mob/screen/minimalist.dmi'
-	aw.icon_state = "lang"
+	aw.set_icon('icons/mob/screen/minimalist.dmi')
+	aw.set_icon_state("lang")
 	aw.name = "check known languages"
 	aw.screen_loc = ui_under_health
 	rel_add(HUD, nameof(HUD.extra_screens), aw)
 	rel_add(HUD, nameof(HUD.hud_elements), aw)
 
 	aw = new /atom/movable/screen()
-	aw.icon = 'icons/mob/screen/minimalist.dmi'
-	aw.icon_state = "pose"
+	aw.set_icon('icons/mob/screen/minimalist.dmi')
+	aw.set_icon_state("pose")
 	aw.name = "set pose"
 	aw.screen_loc = ui_under_health
 	rel_add(HUD, nameof(HUD.extra_screens), aw)
 	rel_add(HUD, nameof(HUD.hud_elements), aw)
 
 	aw = new /atom/movable/screen()
-	aw.icon = 'icons/mob/screen/minimalist.dmi'
-	aw.icon_state = "up"
+	aw.set_icon('icons/mob/screen/minimalist.dmi')
+	aw.set_icon_state("up")
 	aw.name = "move upwards"
 	aw.screen_loc = ui_under_health
 	rel_add(HUD, nameof(HUD.extra_screens), aw)
 	rel_add(HUD, nameof(HUD.hud_elements), aw)
 
 	aw = new /atom/movable/screen()
-	aw.icon = 'icons/mob/screen/minimalist.dmi'
-	aw.icon_state = "down"
+	aw.set_icon('icons/mob/screen/minimalist.dmi')
+	aw.set_icon_state("down")
 	aw.name = "move downwards"
 	aw.screen_loc = ui_under_health
 	rel_add(HUD, nameof(HUD.extra_screens), aw)
@@ -346,10 +346,10 @@
 
 	if(client)
 		client.screen = list()
-		client.screen += HUD.hud_elements
-		client.screen += HUD.adding
-		client.screen += HUD.hotkeybuttons
-		client.screen += client.void
+		client_screen_add(client, HUD.hud_elements)
+		client_screen_add(client, HUD.adding)
+		client_screen_add(client, HUD.hotkeybuttons)
+		client_screen_add(client, client.void)
 
 	HUD.inventory_shown = 0
 
@@ -384,26 +384,26 @@
 	if(hud_used.hud_shown)
 		hud_used.hud_shown = 0
 		if(hud_used.adding)
-			client.screen -= hud_used.adding
+			client_screen_remove(client, hud_used.adding)
 		if(hud_used.other)
-			client.screen -= hud_used.other
+			client_screen_remove(client, hud_used.other)
 		if(hud_used.hotkeybuttons)
-			client.screen -= hud_used.hotkeybuttons
+			client_screen_remove(client, hud_used.hotkeybuttons)
 		if(hud_used.other_important)
-			client.screen -= hud_used.other_important
+			client_screen_remove(client, hud_used.other_important)
 		if(hud_used.hud_elements)
-			client.screen -= hud_used.hud_elements
+			client_screen_remove(client, hud_used.hud_elements)
 
 	else
 		hud_used.hud_shown = 1
 		if(hud_used.adding)
-			client.screen += hud_used.adding
+			client_screen_add(client, hud_used.adding)
 		if(hud_used.other && hud_used.inventory_shown)
-			client.screen += hud_used.other
+			client_screen_add(client, hud_used.other)
 		if(hud_used.other_important)
-			client.screen += hud_used.other_important
+			client_screen_add(client, hud_used.other_important)
 		if(hud_used.hotkeybuttons && !hud_used.hotkey_ui_hidden)
-			client.screen += hud_used.hotkeybuttons
+			client_screen_add(client, hud_used.hotkeybuttons)
 		if(hud_used?.healths)
 			client.screen |= hud_used?.healths
 		if(hud_used?.internals)
@@ -413,7 +413,7 @@
 		if(hud_used.hud_elements)
 			if(length(hud_used.hud_elements)) client.screen |= hud_used.hud_elements
 
-		client.screen += hud_used?.zone_sel				//This one is a special snowflake
+		client_screen_add(client, hud_used?.zone_sel)				//This one is a special snowflake
 
 	hud_used.hidden_inventory_update()
 	hud_used.persistant_inventory_update()

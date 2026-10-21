@@ -91,7 +91,7 @@
 
 	//If the NIF was fine with it, or we're forcing it
 	if(nif_result || force)
-		active = TRUE
+		set_active(TRUE)
 
 		//If we enable vision planes
 		if(planes_enabled)
@@ -124,7 +124,7 @@
 
 	//If the NIF was fine with it or we're forcing it
 	if(nif_result || force)
-		active = FALSE
+		set_active(FALSE)
 
 		//If we enable vision planes, disable them
 		if(planes_enabled)
@@ -188,8 +188,8 @@
 		slot_r_hand_str = 'icons/mob/items/righthand_vr.dmi',
 		)
 	w_class = ITEMSIZE_SMALL
-	var/datum/nifsoft/stored_organic = null
-	var/datum/nifsoft/stored_synthetic = null
+	var/stored_organic = null
+	var/stored_synthetic = null
 
 MSG_DEF(nifsoft/uploading_other, span_notice("You begin uploading %I% into %T%."), span_warning("%U% begins uploading %I% into %T%!"))
 MSG_DEF_SELF(nifsoft/uploading_self, span_notice("You upload %I% into your NIF."))
@@ -213,10 +213,10 @@ CAPABILITIES(/obj/item/disk/nifsoft)
 
 /// Plays the item animation upon using on a valid target.
 /obj/item/disk/nifsoft/proc/upload_started(datum/act/op/A)
-	icon_state = "[initial(icon_state)]-animate"
+	set_icon_state("[initial(icon_state)]-animate")
 
 /obj/item/disk/nifsoft/proc/upload_failed(datum/act/op/A)
-	icon_state = "[initial(icon_state)]"	//If it fails to apply to a valid target and doesn't get deleted, reset its icon state
+	set_icon_state("[initial(icon_state)]")	//If it fails to apply to a valid target and doesn't get deleted, reset its icon state
 
 /obj/item/disk/nifsoft/proc/upload_done(datum/act/op/A)
 	var/mob/living/carbon/human/Ht = A.target
@@ -246,7 +246,6 @@ CAPABILITIES(/obj/item/disk/nifsoft)
 	stored_synthetic = /datum/nifsoft/compliance
 	var/laws
 
-TRACKED(/obj/item/disk/nifsoft/compliance, laws)
 
 /// A compliance disk with no laws set uploads nothing.
 /obj/item/disk/nifsoft/compliance/upload_ready(datum/act/op/A)
@@ -432,3 +431,6 @@ CAPABILITIES(/obj/item/disk/nifsoft/compliance)
 /// LC-refs: The NIF that the software is stored in -- a relation view: null once it is deleted.
 /datum/nifsoft/proc/nif() as /obj/item/nif
 	return nif
+
+CAPABILITIES(/datum/nifsoft)
+	ref_one(nameof(nif))

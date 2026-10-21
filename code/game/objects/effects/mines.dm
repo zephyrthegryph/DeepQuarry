@@ -14,15 +14,12 @@
 	// The trap item will be triggered in some manner when detonating. Default only checks for grenades.
 	var/obj/item/trap = null
 
-/obj/effect/mine/Initialize(mapload)
-	. = ..()
-	register_dangerous_to_step()
-
 /// A mine under a camouflage net is faint (derives(), at init).
 /obj/effect/mine/proc/camo_alpha()
 	return camo_net ? 50 : alpha
 
 CAPABILITIES(/obj/effect/mine)
+	setup(PROC_REF(register_dangerous_to_step))
 	owns_one(nameof(trap), starts = nameof(trap))
 	space(SPACE_PANEL, door = nameof(panel_open))
 	wires(name = "Explosive Wires", count = 7, randomize = TRUE, tools = FALSE, status_lines = PROC_REF(wire_lights))
@@ -163,11 +160,11 @@ CAPABILITIES(/obj/effect/mine)
 /obj/effect/mine/proc/screwdriver_used(datum/act/op/A)
 	var/mob/living/user = A.actor
 	var/obj/item/tool = A.held
-	panel_open = !panel_open
+	set_panel_open(!panel_open)
 	act_message(user, null, MSG_SELF(span_notice("You very carefully screw the mine's panel [panel_open ? "open" : "closed"].")), \
 		MSG_OTHERS(span_warning("%U% very carefully screws the mine's panel [panel_open ? "open" : "closed"].")))
 	playsound(src, sounds_of(tool).use, 50, 1)
-	alpha = camo_net ? (panel_open ? 255 : 50) : 255
+	set_alpha(camo_net ? (panel_open ? 255 : 50) : 255)
 	return OP_OK
 
 /obj/effect/mine/proc/wirecutter_used(datum/act/op/A)
@@ -185,9 +182,9 @@ CAPABILITIES(/obj/effect/mine)
 	return OP_OK
 
 /obj/effect/mine/interact(mob/living/user as mob)
-	if(!panel_open || isAI(user))
+	if(!panel_open)
 		return
-	wires_open(src, user)
+	user.open_exposed_wiring(src)
 
 /obj/effect/mine/camo
 	camo_net = TRUE
@@ -494,6 +491,7 @@ CAPABILITIES(/obj/item/mine)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(10 SECONDS), needs(req(PROC_REF(has_trap), silent = TRUE)), begins(MSG(mine/removing_trap)), then(PROC_REF(screwdriver_act_done)))
 	op("self", in_hand(), label("Use"), begins(PROC_REF(priming_begins)), wait(10 SECONDS), on_interrupt(PROC_REF(priming_failed)), then(PROC_REF(primed)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
+	owns_one(nameof(trap), on_destroy = ON_DESTROY_CONTAINED)
 
 MSG_DEF_SELF(mine/removing_trap, span_notice("You begin removing the trap from %T%."))
 
@@ -568,6 +566,3 @@ MSG_DEF_SELF(mine/removing_trap, span_notice("You begin removing the trap from %
 	desc = "A small grey mine with 'BOOM' written on top, and an optical hazard warning on the side."
 	minetype = /obj/effect/mine/lasertag/all
 
-/obj/item/mine/ownership()
-	. = ..()
-	. += owns(nameof(trap), policy = OWN_CONTAINED)

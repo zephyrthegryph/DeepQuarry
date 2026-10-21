@@ -129,17 +129,12 @@ CAPABILITY_TYPE(dq_property_test, CAP_DQ_PROPERTY_TEST, /datum/capability/dq_pro
 /datum/unit_test/dq_property_aggregators
 
 /datum/unit_test/dq_property_aggregators/Run()
-	// The shared rules are the body factor rules (code/modules/body/factors.dm).
-	TEST_ASSERT_EQUAL(PROP_AGG_PRODUCT, BF_RULE_MULT, "PRODUCT should be BF_RULE_MULT")
-	TEST_ASSERT_EQUAL(PROP_AGG_SUM, BF_RULE_ADD, "SUM should be BF_RULE_ADD")
-	TEST_ASSERT_EQUAL(PROP_AGG_MAX, BF_RULE_MAX, "MAX should be BF_RULE_MAX")
-	TEST_ASSERT_EQUAL(PROP_AGG_MIN, BF_RULE_MIN, "MIN should be BF_RULE_MIN")
-	TEST_ASSERT_EQUAL(PROP_AGG_OR, BF_RULE_FLAGS, "OR should be BF_RULE_FLAGS")
+	// The shared rules are the stat rules of the body factors (code/engine/stats/rules.dm); the fold below proves it.
 	// At full scale the factor fold and the property combine agree.
-	var/list/acc = body_factor_accumulate(null, alist(BF_AIRWAY = 0.5, BF_PAIN = 3, BF_HASTE = 1), 1)
-	TEST_ASSERT(abs(acc[BF_AIRWAY] - dq_property_combine(PROP_AGG_PRODUCT, 1, 0.5)) < 0.0001, "product should match BF_RULE_MULT at scale 1")
-	TEST_ASSERT_EQUAL(acc[BF_PAIN], dq_property_combine(PROP_AGG_SUM, 0, 3), "sum should match BF_RULE_ADD")
-	TEST_ASSERT_EQUAL(acc[BF_HASTE], dq_property_combine(PROP_AGG_MAX, 0, 1), "max should match BF_RULE_MAX")
+	var/list/tables = list(alist(STAT_AIRWAY = 0.5, STAT_PAIN = 3, STAT_HASTE = 1))
+	TEST_ASSERT(abs(stat_fold_tables(STAT_AIRWAY, tables) - dq_property_combine(PROP_AGG_PRODUCT, 1, 0.5)) < 0.0001, "product should match the PRODUCT stat rule at scale 1")
+	TEST_ASSERT_EQUAL(stat_fold_tables(STAT_PAIN, tables), dq_property_combine(PROP_AGG_SUM, 0, 3), "sum should match the SUM stat rule")
+	TEST_ASSERT_EQUAL(stat_fold_tables(STAT_HASTE, tables), dq_property_combine(PROP_AGG_MAX, 0, 1), "max should match the MAX stat rule")
 
 	TEST_ASSERT_EQUAL(dq_property_combine(PROP_AGG_SUM, 2, 3), 5, "sum")
 	TEST_ASSERT_EQUAL(dq_property_combine(PROP_AGG_PRODUCT, 2, 3), 6, "product")
@@ -343,7 +338,7 @@ CAPABILITY_TYPE(dq_property_test, CAP_DQ_PROPERTY_TEST, /datum/capability/dq_pro
 	TEST_ASSERT_EQUAL(dq_type_property(path, PROP_SIZE_CLASS, "big"), ITEMSIZE_HUGE, "the big variant overrides w_class")
 	TEST_ASSERT_EQUAL(dq_type_property(path, PROP_SIZE_CLASS, "missing"), ITEMSIZE_SMALL, "an unknown variant keeps the type value")
 	var/obj/item/dq_property_test/variant_item = allocate(path)
-	variant_item.variant = "big"
+	variant_item.set_variant("big")
 	variant_item.set_w_class(ITEMSIZE_HUGE)
 	TEST_ASSERT_EQUAL(PROPERTY(variant_item, PROP_SIZE_CLASS), ITEMSIZE_HUGE, "an instance of the variant reads its state")
 	GLOB.dq_variant_tables -= path

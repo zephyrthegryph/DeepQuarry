@@ -11,7 +11,6 @@
 	var/self_bind = FALSE
 	flags = NOBLUDGEON
 
-TRACKED(/obj/item/mindbinder, self_bind)
 
 CAPABILITIES(/obj/item/mindbinder)
 	configure(item_worn(slots = SLOT_BELT))
@@ -177,9 +176,9 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 	if(!target.ckey)
 		usr_mob.mind.transfer_to(target)
 	if(!target.tf_mob_holder)
-		target.set_tf_mob_holder(usr_mob)
+		rel_set(target, nameof(target.tf_mob_holder), usr_mob)
 	if(target.tf_mob_holder == target)
-		target.set_tf_mob_holder(null)
+		rel_set(target, nameof(target.tf_mob_holder), null)
 	set_self_bind(!self_bind)
 	to_chat(usr_mob,span_notice("Your mind as been bound to [target]."))
 	return OP_OK
@@ -193,9 +192,9 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 		var/mob/living/voice/V = possessed_voice[1]
 		V.mind.transfer_to(target)
 		if(!target.tf_mob_holder)
-			target.set_tf_mob_holder(V.tf_mob_holder)
+			rel_set(target, nameof(target.tf_mob_holder), V.tf_mob_holder)
 		if(target.tf_mob_holder == target)
-			target.set_tf_mob_holder(null)
+			rel_set(target, nameof(target.tf_mob_holder), null)
 		rel_remove(src, nameof(possessed_voice), V)
 		to_chat(usr_mob,span_notice("Mind bound to [target]."))
 		return OP_OK

@@ -100,22 +100,33 @@
 	// Timer still going
 	return respawn_at - world.time
 
-/mob/new_player/proc/IsJobAvailable(rank)
+MSG_DEF_SELF(join/no_such_job, "There is no such job.")
+MSG_DEF_SELF(join/job_full, "That job has no open positions.")
+MSG_DEF_SELF(join/jobbanned, "You are banned from that job.")
+MSG_DEF_SELF(join/too_new, "Your account is too new for that job.")
+MSG_DEF_SELF(join/not_enough_playtime, "You haven't played enough for that job.")
+MSG_DEF_SELF(join/not_enough_pto, "You don't have enough PTO for that job.")
+MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
+
+/// Why this player can't join as `rank` now, or null (admission.md D7: the join's gates in order, each with its own reason, where the
+/// old isnull(job_join_refusal()) answered 0 and the caller showed "not available").
+/mob/new_player/proc/job_join_refusal(rank)
 	var/datum/job/job = SSjob.get_job(rank)
 	if(!job)
-		return 0
+		return /datum/msg/join/no_such_job
 	if(!job.is_position_available())
-		return 0
+		return /datum/msg/join/job_full
 	if(jobban_isbanned(src,rank))
-		return 0
+		return /datum/msg/join/jobbanned
 	if(!job.player_old_enough(src.client))
-		return 0
+		return /datum/msg/join/too_new
 	if(!job.player_has_enough_playtime(src.client))
-		return 0
-	if(!is_job_whitelisted(src,rank))
-		return 0
+		return /datum/msg/join/not_enough_playtime
+	. = job_whitelist_refusal(src, rank)
+	if(.)
+		return .
 	if(!job.player_has_enough_pto(src.client))
-		return 0
+		return /datum/msg/join/not_enough_pto
 	// play_mode gating: cyborgs are the only option when chargen has
 	// play_mode == "robot", and not an option for any other mode. Without this
 	// a player who picked "Robot" in the species picker could still late-join
@@ -124,21 +135,21 @@
 		var/play_mode = client.prefs.read_preference(/datum/preference/text/human/play_mode) || "human"
 		var/is_cyborg_job = (rank == JOB_CYBORG || rank == JOB_ALT_ROBOT || rank == JOB_ALT_DRONE)
 		if(play_mode == "robot" && !is_cyborg_job)
-			return 0
+			return /datum/msg/join/wrong_play_mode
 		if(play_mode == "human" && is_cyborg_job)
-			return 0
+			return /datum/msg/join/wrong_play_mode
 		if(play_mode == "pai")
-			return 0
-	return 1
+			return /datum/msg/join/wrong_play_mode
+	return null
 
-/mob/new_player/proc/AttemptLateSpawn(rank, mob/user)
+/mob/new_player/proc/AttemptLateSpawn(rank, mob/user, list/answers = null)
 	if (src != user)
 		return 0
-	return do_late_spawn(rank)
+	return do_late_spawn(rank, answers)
 
-/// Joins as `rank`. Vore and item spawnpoints ask questions first, and each answer runs this again,
-/// so every check below is re-made before the joiner spawns.
-/mob/new_player/proc/do_late_spawn(rank)
+/// Joins as `rank`. Vore and item spawnpoints ask the joiner first (the join op's `answers`), then the pred, prey or carrier:
+/// that answer (`consent`) runs this again, so every check below is re-made before the joiner spawns.
+/mob/new_player/proc/do_late_spawn(rank, list/answers = null, consent = null)
 	if(client?.login_hold_refuses())
 		return 0
 	if(spawning || QDELETED(src))
@@ -149,15 +160,16 @@
 	if(!CONFIG_GET(flag/enter_allowed))
 		to_chat(src, span_notice("There is an administrative lock on entering the game!"))
 		return 0
-	if(!IsJobAvailable(rank))
-		tgui_alert_async(src,"[rank] is not available. Please try another.")
+	var/refused = job_join_refusal(rank)
+	if(refused)
+		tgui_alert_async(src,"[rank] is not available: [reason_text(refused)]")
 		return 0
 	if(!spawn_checks_vr(rank)) return 0
 	if(!client)
 		return 0
 
 	//Find our spawning point.
-	var/list/join_props = SSjob.late_spawn(client, rank, src)
+	var/list/join_props = SSjob.late_spawn(client, rank, src, answers, consent)
 
 	if(!join_props)
 		return
@@ -169,7 +181,7 @@
 	if(!T || !join_message)
 		return 0
 
-	spawning = 1
+	set_spawning(1)
 	close_spawn_windows()
 
 	var/obj/item/itemtf = join_props["itemtf"]
@@ -181,7 +193,7 @@
 			var/vorgans = join_props["vorgans"]
 			rel_set(cryst, nameof(cryst.bound_mob), new cryst.spawn_mob_type(cryst))
 			cryst.set_spawn_mob_type(null)
-			cryst.bound_mob.key = src.key
+			bind_player(cryst.bound_mob, src.key)
 			log_and_message_admins("[key_name_admin(src)] joined [cryst.bound_mob] inside a capture crystal [ADMIN_FLW(cryst.bound_mob)]")
 			if(vorgans)
 				cryst.bound_mob.copy_from_prefs_vr()
@@ -190,7 +202,7 @@
 			else
 				//Something went wrong, but lets try to do as much as we can.
 				cryst.bound_mob.capture_caught = TRUE
-				cryst.persist_storable = FALSE
+				cryst.set_persist_storable(FALSE)
 			spent(src)
 			return
 
@@ -205,7 +217,7 @@
 	// AIs don't need a spawnpoint, they must spawn at an empty core
 	if(J.mob_type & JOB_SILICON_AI)
 
-		// IsJobAvailable for AI checks that there is an empty core available in this list
+		// job_join_refusal for AI checks that there is an empty core available in this list
 		var/obj/structure/AIcore/deactivated/C = REGISTRY_MEMBERS(REGISTRY_EMPTY_AI_CORES)[1]
 		registry_leave(REGISTRY_EMPTY_AI_CORES, C)
 
@@ -236,17 +248,17 @@
 	if(rank == JOB_OUTSIDER)
 		log_and_message_admins("has joined the round as non-crew. (<A href='byond://?_src_=holder;[HrefToken()];adminplayerobservecoodjump=1;X=[T.x];Y=[T.y];Z=[T.z]'>JMP</a>)",character)
 		if(!(J.mob_type & JOB_SILICON))
-			SSticker.minds += character.mind // ALLOW(ownership): the ticker's roster of minds, appended where the mind is created; no registry for minds yet
+			SSticker.remember_mind(character.mind)
 	else if(rank == JOB_ANOMALY)
 		log_and_message_admins("has joined the round as anomaly. (<A href='byond://?_src_=holder;[HrefToken()];adminplayerobservecoodjump=1;X=[T.x];Y=[T.y];Z=[T.z]'>JMP</a>)",character)
 		if(!(J.mob_type & JOB_SILICON))
-			SSticker.minds += character.mind // ALLOW(ownership): the ticker's roster of minds, appended where the mind is created; no registry for minds yet
+			SSticker.remember_mind(character.mind)
 	else if(J.mob_type & JOB_SILICON)
 		AnnounceCyborg(character, rank, join_message, announce_channel, character.z)
 	else
 		AnnounceArrival(character, rank, join_message, announce_channel, character.z)
 		GLOB.data_core.manifest_inject(character)
-		SSticker.minds += character.mind//Cyborgs and AIs handle this in the transform proc.	//TODO!!!!! ~Carn // ALLOW(ownership): the ticker's roster of minds, appended where the mind is created; no registry for minds yet
+		SSticker.remember_mind(character.mind) //Cyborgs and AIs handle this in the transform proc.	//TODO!!!!! ~Carn
 	if(ishuman(character))
 		if(character.client.prefs.read_preference(/datum/preference/toggle/human/auto_backup_implant)) // migrated pref
 			var/obj/item/implant/backup/imp = new(src)
@@ -287,6 +299,16 @@
 	character.client.init_verbs()
 	spent(src) // Delete new_player mob
 
+/// The pred, prey or carrier answered (or, with its no-warning pref, let the question lapse): the join goes on with that answer.
+/mob/new_player/proc/late_spawn_consented(datum/act/request/A)
+	var/datum/prompt/choice/late_spawn_consent/asked = A.request
+	if(!asked || QDELETED(asked.answerer))
+		return
+	var/consent = A.answer ? A.answer.value : asked.cancel_answer
+	if(isnull(consent))
+		return
+	do_late_spawn(asked.rank, asked.answers, consent)
+
 /mob/new_player/proc/AnnounceCyborg(mob/living/character, rank, join_message, channel, zlevel)
 	if (ticker_current_state() == GAME_STATE_PLAYING)
 		var/list/zlevels = zlevel ? using_map.get_map_levels(zlevel, TRUE, om_range = DEFAULT_OVERMAP_RANGE) : null
@@ -302,7 +324,7 @@
 
 /mob/new_player/proc/create_character(turf/T)
 	SHOULD_NOT_SLEEP(TRUE)
-	spawning = 1
+	set_spawning(1)
 	close_spawn_windows()
 
 	var/mob/living/carbon/human/new_character
@@ -316,14 +338,14 @@
 
 	if(chosen_species && use_species_name)
 		// Have to recheck admin due to no usr at roundstart. Latejoins are fine though.
-		if(is_alien_whitelisted(src.client, chosen_species))
+		if(isnull(alien_whitelist_refusal(src.client, chosen_species)))
 			new_character = new(T, use_species_name)
 
 	if(!new_character)
 		new_character = new(T)
 
 	if(CONFIG_GET(flag/force_random_names))
-		new_character.gender = pick(MALE, FEMALE)
+		new_character.set_gender(pick(MALE, FEMALE))
 		client.prefs.update_preference_by_type(/datum/preference/name/real_name, random_name(new_character.gender))
 	else
 		client.prefs.copy_to(new_character, icon_updates = TRUE)
@@ -359,7 +381,7 @@
 		if(_lang_custom[key])
 			var/datum/language/keylang = GLOB.all_languages[_lang_custom[key]]
 			if(keylang)
-				new_character.language_keys[key] = keylang
+				new_character.set_language_keys_at(key, keylang)
 	if(client.prefs.read_preference(/datum/preference/text/human/preferred_language)) // Do we have a preferred language?
 		var/datum/language/def_lang = GLOB.all_languages[client.prefs.read_preference(/datum/preference/text/human/preferred_language)]
 		if(def_lang)
@@ -371,10 +393,9 @@
 
 	// Do the initial caching of the player's body icons.
 	new_character.force_update_limbs()
-	new_character.update_icons_body()
 	new_character.update_transform()
 
-	new_character.key = key		//Manually transfer the key to log them in
+	bind_player(new_character, key)		//Manually transfer the key to log them in
 
 	return new_character
 
@@ -401,7 +422,7 @@
 	if(!chosen_species)
 		return SPECIES_HUMAN
 
-	if(is_alien_whitelisted(src.client, chosen_species))
+	if(isnull(alien_whitelist_refusal(src.client, chosen_species)))
 		return chosen_species.name
 
 	return SPECIES_HUMAN
@@ -430,7 +451,8 @@
 /mob/new_player/MayRespawn()
 	return TRUE
 
-/mob/new_player/proc/spawn_checks_vr(rank)
+/// Whether the joiner may spawn as `rank`; `quiet` checks without telling them why (the join op asks no question of someone who will be refused).
+/mob/new_player/proc/spawn_checks_vr(rank, quiet = FALSE)
 	var/pass = TRUE
 	var/datum/job/J = SSjob.get_job(rank)
 
@@ -440,33 +462,39 @@
 
 	//No Flavor Text
 	if (CONFIG_GET(flag/require_flavor) && !(J.mob_type & JOB_SILICON) && (!LAZYACCESS(client?.prefs?.read_preference(/datum/preference/flavor_texts), "general") || length(LAZYACCESS(client.prefs.read_preference(/datum/preference/flavor_texts), "general")) < 30)) // migrated
-		to_chat(src,span_warning("Please set your general flavor text to give a basic description of your character. Set it using the 'Set Flavor text' button on the 'General' tab in character setup, and choosing 'General' category."))
+		if(!quiet)
+			to_chat(src,span_warning("Please set your general flavor text to give a basic description of your character. Set it using the 'Set Flavor text' button on the 'General' tab in character setup, and choosing 'General' category."))
 		pass = FALSE
 
 	//No OOC notes
 	if (CONFIG_GET(flag/allow_metadata) && (!client?.prefs?.read_preference(/datum/preference/text/living/ooc_notes) || length(client.prefs.read_preference(/datum/preference/text/living/ooc_notes)) < 15))
-		to_chat(src,span_warning("Please set informative OOC notes related to RP/ERP preferences. Set them using the 'OOC Notes' button on the 'General' tab in character setup."))
+		if(!quiet)
+			to_chat(src,span_warning("Please set informative OOC notes related to RP/ERP preferences. Set them using the 'OOC Notes' button on the 'General' tab in character setup."))
 		pass = FALSE
 
 	//Are they on the VERBOTEN LIST?
 	if (GLOB.prevent_respawns.Find(client?.prefs?.read_preference(/datum/preference/name/real_name)))
-		to_chat(src,span_warning("You've already quit the round as this character. You can't go back now that you've free'd your job slot. Play another character, or wait for the next round."))
+		if(!quiet)
+			to_chat(src,span_warning("You've already quit the round as this character. You can't go back now that you've free'd your job slot. Play another character, or wait for the next round."))
 		pass = FALSE
 
 	//Do they have their scale properly setup?
 	if(!client?.prefs?.read_preference(/datum/preference/numeric/human/size_multiplier)) // migrated
 		pass = FALSE
-		to_chat(src,span_warning("You have not set your scale yet. Do this on the VORE tab in character setup."))
+		if(!quiet)
+			to_chat(src,span_warning("You have not set your scale yet. Do this on the VORE tab in character setup."))
 
 	//Can they play?
-	if(!is_alien_whitelisted(src.client,GLOB.all_species[client?.prefs?.read_preference(/datum/preference/choiced/species)]) && !admin_require(client, R_ADMIN, "spawn_checks_vr", 0))
+	if(alien_whitelist_refusal(src.client,GLOB.all_species[client?.prefs?.read_preference(/datum/preference/choiced/species)]) && !admin_require(client, R_ADMIN, "spawn_checks_vr", 0))
 		pass = FALSE
-		to_chat(src,span_warning("You are not allowed to spawn in as this species."))
+		if(!quiet)
+			to_chat(src,span_warning("You are not allowed to spawn in as this species."))
 
 	// Check species job bans... (Only used for shadekin)
 	if(J.is_species_banned(client?.prefs?.read_preference(/datum/preference/choiced/species), client?.prefs?.read_preference(/datum/preference/organ_data)?[O_BRAIN]))
 		pass = FALSE
-		to_chat(src,span_warning("Your species is not permitted to take this role or job."))
+		if(!quiet)
+			to_chat(src,span_warning("Your species is not permitted to take this role or job."))
 
 	//Custom species checks
 	if (client?.prefs?.read_preference(/datum/preference/choiced/species) == SPECIES_CUSTOM)
@@ -474,7 +502,8 @@
 		//Didn't name it
 		if(!client?.prefs?.read_preference(/datum/preference/text/human/custom_species)) // migrated
 			pass = FALSE
-			to_chat(src,span_warning("You have to name your custom species. Do this on the VORE tab in character setup."))
+			if(!quiet)
+				to_chat(src,span_warning("You have to name your custom species. Do this on the VORE tab in character setup."))
 
 	//Check traits/costs
 	// migrated traits prefs (typed_list base)
@@ -495,7 +524,8 @@
 		//A trait was removed from the game
 		if(isnull(cost))
 			pass = FALSE
-			to_chat(src,span_warning("Your species is not playable. One or more traits appear to have been removed from the game or renamed. Enter character setup to correct this."))
+			if(!quiet)
+				to_chat(src,span_warning("Your species is not playable. One or more traits appear to have been removed from the game or renamed. Enter character setup to correct this."))
 			break
 		else
 			points_left -= GLOB.traits_costs[T]
@@ -503,13 +533,14 @@
 		var/take_flags = initial(T.can_take)
 		if((pref_synth && !(take_flags & SYNTHETICS)) || (pref_meat && !(take_flags & ORGANICS)))
 			pass = FALSE
-			to_chat(src, span_warning("Some of your traits are not usable by your character type (synthetic traits on organic, or vice versa)."))
+			if(!quiet)
+				to_chat(src,span_warning("Some of your traits are not usable by your character type (synthetic traits on organic, or vice versa)."))
 	// start
 	if(J.camp_protection && round_duration_in_ds < CONFIG_GET(number/job_camp_time_limit))
-		if(length(job_restricted_keys()))
-			var/list/check = LAZYACCESS(SSjob.restricted_keys, J.title)
-			if(client.ckey in check)
-				to_chat(src, span_danger("[J.title] is not presently selectable because you played as it last round. It will become available to you in [round((CONFIG_GET(number/job_camp_time_limit) - round_duration_in_ds) / 600)] minutes, if slots remain open."))
+		if(SSjob.has_restricted_keys())
+			if(SSjob.is_restricted_key(J.title, client.ckey))
+				if(!quiet)
+					to_chat(src,span_danger("[J.title] is not presently selectable because you played as it last round. It will become available to you in [round((CONFIG_GET(number/job_camp_time_limit) - round_duration_in_ds) / 600)] minutes, if slots remain open."))
 				pass = FALSE
 	// end
 
@@ -520,19 +551,22 @@
 			var/datum/trait/instance = GLOB.all_traits[T]
 			if(client.prefs.read_preference(/datum/preference/choiced/species) in instance.banned_species)
 				pass = FALSE
-				to_chat(src,span_warning("One of your traits, [instance.name], is not available for your species! Please fix this conflict and then try again."))
+				if(!quiet)
+					to_chat(src,span_warning("One of your traits, [instance.name], is not available for your species! Please fix this conflict and then try again."))
 			else if(LAZYLEN(instance.allowed_species) && !(client.prefs.read_preference(/datum/preference/choiced/species) in instance.allowed_species)) //We use else if here, so as to prevent getting two errors for one trait.
 				pass = FALSE
-				to_chat(src,span_warning("One of your traits, [instance.name], is not available for your species! Please fix this conflict and then try again."))
+				if(!quiet)
+					to_chat(src,span_warning("One of your traits, [instance.name], is not available for your species! Please fix this conflict and then try again."))
 	//ition End
 
 	//Went into negatives
 	if(points_left < 0 || traits_left < 0)
 		pass = FALSE
-		to_chat(src,span_warning("Your species is not playable. Reconfigure your traits on the VORE tab. Trait points: [points_left]. Traits left: [traits_left]."))
+		if(!quiet)
+			to_chat(src,span_warning("Your species is not playable. Reconfigure your traits on the VORE tab. Trait points: [points_left]. Traits left: [traits_left]."))
 
 	//Final popup notice
-	if (!pass)
+	if (!pass && !quiet)
 		tgui_alert_async(src,"There were problems with spawning your character. Check your message log for details.","Error")
 	return pass
 

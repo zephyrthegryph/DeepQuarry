@@ -82,7 +82,7 @@
 	var/turf/T = test_floor()
 	var/mob/living/silicon/ai/AI = allocate(/mob/living/silicon/ai, T, null, null, null, TRUE)
 	var/obj/item/aicard/card = allocate(/obj/item/aicard, T)
-	card.flush = TRUE
+	card.set_flush(TRUE)
 	after(card, 1 SECONDS, TYPE_PROC_REF(/obj/item/aicard, wipe_ai_tick), with = list(AI, 0), keeps_dead = TRUE)
 	qdel(AI)
 	scheduler_advance(2)
@@ -110,7 +110,7 @@
 	var/obj/item/toy/mecha/toy = allocate(/obj/item/toy/mecha, T)
 	var/obj/item/toy/mecha/foe = allocate(/obj/item/toy/mecha, T)
 	toy.in_combat = TRUE
-	toy.combat_health = 1
+	toy.set_combat_health(1)
 	after(toy, 1 SECONDS, TYPE_PROC_REF(/obj/item/toy/mecha, brawl_round), with = list(foe, null, null, 0), keeps_dead = TRUE)
 	qdel(foe)
 	scheduler_advance(2)
@@ -124,7 +124,7 @@
 	var/obj/item/toy/mecha/toy = allocate(/obj/item/toy/mecha, T)
 	var/obj/item/toy/mecha/foe = allocate(/obj/item/toy/mecha, T)
 	toy.in_combat = TRUE
-	toy.combat_health = 1
+	toy.set_combat_health(1)
 	after(toy, 1 SECONDS, TYPE_PROC_REF(/obj/item/toy/mecha, brawl_exchange), with = list(foe, null, null, 0), keeps_dead = TRUE)
 	qdel(foe)
 	scheduler_advance(2)
@@ -138,7 +138,7 @@
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/structure/bed/chair/chair = allocate(/obj/structure/bed/chair, T)
 	var/obj/item/extinguisher/ext = allocate(/obj/item/extinguisher, T)
-	chair.anchored = FALSE
+	chair.set_anchored(FALSE)
 	chair.propelled = 5
 	ext.propel_object(chair, user, NORTH)
 	qdel(user)

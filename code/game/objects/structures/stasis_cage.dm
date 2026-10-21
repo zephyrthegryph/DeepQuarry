@@ -8,14 +8,14 @@
 
 	var/mob/living/simple_mob/contained
 
-/obj/structure/stasis_cage/Initialize(mapload)
-	. = ..()
-
+/obj/structure/stasis_cage/proc/contain_mapped_creature()
 	var/mob/living/simple_mob/A = locate_within(loc, /mob/living/simple_mob)
 	if(A)
 		contain(A)
 
 CAPABILITIES(/obj/structure/stasis_cage)
+	setup(PROC_REF(contain_mapped_creature))
+	ref_one(nameof(contained))
 	op("stuff_in", item(/mob/living/simple_mob), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Put inside"), needs(req_adjacent()),
 		starts(PROC_REF(stuffing_started)), begins(PROC_REF(stuffing_begins)), wait(2 SECONDS, keeps = STAY | ALIVE | TARGET_PRESENT), then(PROC_REF(stuffed)))
 	op("release", hand(), label("Release"), then(PROC_REF(interaction_release)))
@@ -62,7 +62,7 @@ MSG_DEF_SELF(stasis_cage/needs_net, "It's going to be difficult to convince the 
 	if(animal?.buckled_to() && istype(animal?.buckled_to(), /obj/effect/energy_net))
 		var/atom/movable/_tmp_buck_11 = animal?.buckled_to()
 		_tmp_buck_11.forceMove(animal.loc)
-	icon_state = "critter"
+	set_icon_state("critter")
 	desc = initial(desc) + " \The [contained()] is kept inside."
 
 /obj/structure/stasis_cage/proc/release()
@@ -75,7 +75,7 @@ MSG_DEF_SELF(stasis_cage/needs_net, "It's going to be difficult to convince the 
 		_tmp_buck_12.dropInto(src)
 	contained().set_stasis(null, src)
 	rel_clear(src, nameof(contained))
-	icon_state = "critteropen"
+	set_icon_state("critteropen")
 	underlays.Cut()
 	desc = initial(desc)
 

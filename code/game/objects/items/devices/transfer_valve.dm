@@ -87,6 +87,10 @@ CAPABILITIES(/obj/item/transfer_valve)
 	op("remove_device", ui_act("remove_device"), then(PROC_REF(ui_act_remove_device)))
 	op("attach", inputs(item(/obj/item/tank), item(/obj/item/assembly)), label("Attach"), then(PROC_REF(interaction_item)))
 	op("view", in_hand(), then(PROC_REF(interaction_self)))
+	ref_one(nameof(attacher), /mob)
+	owns_one(nameof(tank_one), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(tank_two), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(attached_device), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/item/transfer_valve/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -139,7 +143,7 @@ CAPABILITIES(/obj/item/transfer_valve)
 	. = TRUE
 	if(attached_device)
 		attached_device.forceMove(get_turf(src))
-		rel_clear(attached_device, nameof(/client::holder))
+		rel_clear(attached_device, nameof(/obj/item/assembly::holder))
 		rel_take(src, nameof(/obj/item/transfer_valve::attached_device))
 	if(.)
 		add_fingerprint(user)
@@ -189,13 +193,13 @@ CAPABILITIES(/obj/item/transfer_valve)
 	var/datum/gas_mixture/temp
 	temp = tank_one.air_contents.remove_ratio(1)
 	tank_two.air_contents.merge(temp)
-	valve_open = 1
+	set_valve_open(1)
 
 /obj/item/transfer_valve/proc/split_gases()
 	if(!valve_open)
 		return
 
-	valve_open = 0
+	set_valve_open(0)
 
 	if(QDELETED(tank_one) || QDELETED(tank_two))
 		return
@@ -249,11 +253,6 @@ CAPABILITIES(/obj/item/transfer_valve)
 /obj/item/transfer_valve/proc/c_state()
 	return
 
-/obj/item/transfer_valve/ownership()
-	. = ..()
-	. += owns(nameof(tank_one), policy = OWN_CONTAINED)
-	. += owns(nameof(tank_two), policy = OWN_CONTAINED)
-	. += owns(nameof(attached_device), policy = OWN_CONTAINED)
 
 /// Relation view: attacher (reads null once it is gone).
 /obj/item/transfer_valve/proc/attacher() as /mob

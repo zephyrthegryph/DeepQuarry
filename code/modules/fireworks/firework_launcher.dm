@@ -20,9 +20,9 @@
 	EXPIRY_STAMP(src, last_launch, CLOCK_WORLD)	// Prevents cheesing cooldown by deconstructing and reconstructing
 
 /obj/machinery/firework_launcher/RefreshParts()
-	launch_cooldown = 5 MINUTES
+	set_launch_cooldown(5 MINUTES)
 	var/rating = get_part_rating(/obj/item/stock_parts/micro_laser) - get_part_count(/obj/item/stock_parts/micro_laser)
-	launch_cooldown = max(0, (launch_cooldown - ((rating*30) SECONDS)))			// For every part tier above 1 on the two lasers, reduce cooldown by 30 seconds. 1 minute cooldown on the tier 5 parts, 3 minutes on tier 3.
+	set_launch_cooldown(max(0, (launch_cooldown - ((rating*30) SECONDS))))			// For every part tier above 1 on the two lasers, reduce cooldown by 30 seconds. 1 minute cooldown on the tier 5 parts, 3 minutes on tier 3.
 
 	. = ..()
 
@@ -32,6 +32,7 @@
 	look.state("launcher[loaded_star ? "1" : "0"][anchored ? "1" : "0"][panel_open ? "_open" : ""]")
 
 CAPABILITIES(/obj/machinery/firework_launcher)
+	ref_one(nameof(loaded_star), /obj/item/firework_star)
 	default_parts()
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
 	op("load_star", item(/obj/item/firework_star), priority(OP_PRIORITY_DEFAULT - 1), label("Insert firework star"), needs(req(PROC_REF(can_load_star_holds))), then(PROC_REF(interaction_load_star)))
@@ -88,7 +89,7 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 		return "close the panel first"
 	if(!loaded_star())
 		return "there is no firework star loaded in \the [src]"
-	if(ELAPSED_SINCE(src, last_launch, CLOCK_WORLD) <= launch_cooldown) // ALLOW(reads): the legacy check is read when the op is tried, never from a cached menu
+	if(ELAPSED_SINCE(src, last_launch, CLOCK_WORLD) <= launch_cooldown)
 		return "\The [src] is still re-priming for launch"
 	if(!anchored)
 		return "\The [src] must be firmly secured to the ground before firework can be launched"
@@ -138,4 +139,4 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 
 /// the loaded_star this refers to (a relation view: null once it is deleted).
 /obj/machinery/firework_launcher/proc/loaded_star() as /obj/item/firework_star
-	return loaded_star // ALLOW(reads): the legacy check is read when the op is tried, never from a cached menu
+	return loaded_star

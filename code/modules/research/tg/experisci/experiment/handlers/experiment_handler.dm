@@ -15,6 +15,8 @@ CAPABILITIES(/datum/experiment_handler)
 	op("select_server", ui_act("select_server", arg("ref", schema_ref(/datum/techweb))), then(PROC_REF(ui_act_select_server)))
 	op("select_experiment", ui_act("select_experiment", arg("ref", schema_ref(/datum/experiment))), then(PROC_REF(ui_act_select_experiment)))
 	op("start_experiment_callback", ui_act("start_experiment_callback"), then(PROC_REF(ui_act_start_experiment_callback)))
+	ref_one(nameof(selected_experiment))
+	ref_one(nameof(owner))
 
 /datum/experiment_handler
 	/// The movable this handler belongs to.
@@ -66,7 +68,7 @@ CAPABILITIES(/datum/experiment_handler)
 		spent(src)
 		return
 	// The owner adopts us; its previous handler is deleted by rel_set().
-	rel_set(src, nameof(/datum/action_group::owner), new_owner)
+	rel_set(src, nameof(/datum/experiment_handler::owner), new_owner)
 	rel_set(new_owner, nameof(/atom/movable::experiment_handler), src)
 
 	src.allowed_experiments = allowed_experiments
@@ -307,7 +309,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 		return
 	selected_experiment()?.on_unselected(src)
 	rel_clear(src, nameof(selected_experiment))
-	linked_web_static = new_web
+	set_linked_web_static(new_web)
 
 /**
  * Unlinks this handler from the selected techweb
@@ -315,7 +317,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 /datum/experiment_handler/proc/unlink_techweb()
 	selected_experiment()?.on_unselected(src)
 	rel_clear(src, nameof(selected_experiment))
-	linked_web_static = null
+	set_linked_web_static(null)
 
 /**
  * Attempts to link this experiment_handler to a provided experiment

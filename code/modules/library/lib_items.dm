@@ -21,6 +21,7 @@
 	opacity = 1
 
 CAPABILITIES(/obj/structure/bookcase)
+	setup(PROC_REF(collect_initial_books))
 	blast_contents()
 	climb()
 	op("take_book", hand(), ungated(),
@@ -33,9 +34,7 @@ CAPABILITIES(/obj/structure/bookcase)
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), starts(PROC_REF(screwdriver_started)), begins(PROC_REF(screwdriver_begins)), wait(2.5 SECONDS), then(PROC_REF(screwdriver_act_tool_done)))
 
-// ALLOW(init/INSTANCE_STATE): gathers the books the map placed on its tile
-/obj/structure/bookcase/Initialize(mapload)
-	. = ..()
+/obj/structure/bookcase/proc/collect_initial_books()
 	for(var/obj/item/I in contents_of(loc))
 		if(istype(I, /obj/item/book))
 			I.forceMove(src)
@@ -79,7 +78,7 @@ CAPABILITIES(/obj/structure/bookcase)
 
 /// The question is asked only while there are books on the shelf.
 /obj/structure/bookcase/proc/has_books(datum/act/op/A)
-	return length(contents) > 0 // ALLOW(reads, spatial): the shelf's books are read when it is reached into, never cached; a plain count of its own contents
+	return contents_count(src) > 0
 
 /obj/structure/bookcase/proc/shelved_books(datum/act/op/A)
 	return contents_of(src)
@@ -234,6 +233,7 @@ CAPABILITIES(/obj/structure/bookcase/manuals/research_and_development)
 	tgui_interact(user)
 
 CAPABILITIES(/obj/item/book)
+	ref_one(nameof(store), /obj/item)
 	configure(item_combat(attack_verbs = list("bashed", "whacked", "educated")))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_BOOK, pickup = SFX_ITEMS_PICKUP_BOOK))
 	interface("Book")
@@ -247,8 +247,6 @@ CAPABILITIES(/obj/item/book)
 	op("carve_cutters", tool(TOOL_WIRECUTTER), when(req_is(nameof(carved), FALSE)), begins(PROC_REF(carve_text)), wait(3 SECONDS), then(PROC_REF(carve_done)))
 	op("carve_cutters_blocked", tool(TOOL_WIRECUTTER), when(req_is(nameof(carved))), priority(OP_PRIORITY_PART + 1), needs(req(PROC_REF(never), silent = TRUE)))
 
-TRACKED(/obj/item/book, carved)
-TRACKED(/obj/item/book, unique)
 
 /obj/item/book/proc/editing_title(datum/act/op/A)
 	return A.step_value("k248") == "Title"
@@ -312,7 +310,7 @@ TRACKED(/obj/item/book, unique)
 				return OP_PASS
 			else
 				src.name = newtitle
-				src.title = newtitle
+				set_title(newtitle)
 		if("Contents")
 			var/content = A.step_value("k259")
 			if(isnull(content))
@@ -321,7 +319,7 @@ TRACKED(/obj/item/book, unique)
 				to_chat(user, "The content is invalid.")
 				return OP_PASS
 			else
-				src.dat += content
+				set_dat(src.dat + content)
 		if("Author")
 			var/newauthor = A.step_value("k266")
 			if(isnull(newauthor))
@@ -330,7 +328,7 @@ TRACKED(/obj/item/book, unique)
 				to_chat(user, "The name is invalid.")
 				return OP_PASS
 			else
-				src.author = newauthor
+				set_author(newauthor)
 		else
 			return OP_PASS
 	return OP_PASS
@@ -444,7 +442,7 @@ CAPABILITIES(/obj/item/book/bundle)
 			var/obj/item/paper/P = W
 			data["page_name"] = P.name
 			data["page_kind"] = "paper"
-			var/info = (ishuman(user) || isobserver(user) || issilicon(user)) ? P.info : stars(P.info)
+			var/info = user ? user.written_text_view(P.info) : stars(P.info)
 			data["page_info"] = "[info][P.stamps]"
 		else if(istype(W, /obj/item/photo))
 			var/obj/item/photo/P = W
@@ -456,7 +454,7 @@ CAPABILITIES(/obj/item/book/bundle)
 			data["page_name"] = "Page [page]"
 			data["page_kind"] = "text"
 			var/text = pages[page]
-			data["page_info"] = (ishuman(user) || isobserver(user) || issilicon(user)) ? "[text]" : stars("[text]")
+			data["page_info"] = user ? user.written_text_view("[text]") : stars("[text]")
 		else
 			data["page_name"] = "Page [page]"
 			data["page_kind"] = "text"
@@ -481,7 +479,7 @@ CAPABILITIES(/obj/item/book/bundle)
 	if(!ui_gate(A))
 		return FALSE
 	if(page != pages.len)
-		page++
+		set_page(page + 1)
 		play_sfx(src, SFX_PAGETURN)
 	return TRUE
 
@@ -489,7 +487,7 @@ CAPABILITIES(/obj/item/book/bundle)
 	if(!ui_gate(A))
 		return FALSE
 	if(page > 1)
-		page--
+		set_page(page - 1)
 		play_sfx(src, SFX_PAGETURN)
 	return TRUE
 
@@ -508,6 +506,8 @@ CAPABILITIES(/obj/item/book/bundle)
 	var/mode = 0 					// 0 - Scan only, 1 - Scan and Set Buffer, 2 - Scan and Attempt to Check In, 3 - Scan and Attempt to Add to Inventory
 
 CAPABILITIES(/obj/item/barcodescanner)
+	ref_one(nameof(computer), /obj/machinery/librarycomp)
+	ref_one(nameof(book), /obj/item/book)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.

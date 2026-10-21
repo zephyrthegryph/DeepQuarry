@@ -11,14 +11,14 @@
 
 /// Armed: watching the holder for injury.
 /obj/item/deadringer/var/activated = FALSE
-TRACKED(/obj/item/deadringer, activated)
 /// Cooldown steps left after triggering.
 /obj/item/deadringer/var/timer = 0
-TRACKED(/obj/item/deadringer, timer)
 /// Armed or cooling down: periodic_step() runs (its every()).
 CAPABILITIES(/obj/item/deadringer)
+	ref_one(nameof(corpse), /mob/living/carbon/human)
+	ref_one(nameof(watchowner), /mob/living/carbon/human)
 	configure(item_worn(slots = SLOT_ID | SLOT_BELT | SLOT_TIE))
-	every(2 SECONDS, then(PROC_REF(deadringer_step)), when = cond_any(nameof(activated), nameof(timer)))
+	every(2 SECONDS, then(PROC_REF(deadringer_step)), when = any_of(nameof(activated), nameof(timer)))
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 
 /obj/item/deadringer/proc/ringer_busy()
@@ -158,11 +158,9 @@ CAPABILITIES(/obj/item/deadringer)
 	corpse().set_species(corpse().dna.species)
 	record_copy(corpse().looks, H.looks) // the fake body looks like its wearer
 	corpse().force_update_limbs()
-	corpse().update_hair()
 	corpse().injure(INJURY_BURN, H.injury_load(INJURY_CATEGORY_THERMAL), null, null, 0, null, INJURE_SILENT)
 	corpse().injure(INJURY_BLUNT, H.injury_load(INJURY_CATEGORY_PHYSICAL), null, null, 0, null, INJURE_SILENT)
 	corpse().UpdateAppearance()
-	corpse().regenerate_icons()
 	var/list/corpse_organs = corpse().internal_organ_list()
 	QDEL_LIST(corpse_organs)
 
@@ -182,7 +180,7 @@ CAPABILITIES(/obj/item/deadringer)
 					to_chat(watchowner(), span_blue("You fade into nothingness! [src]'s screen blinks, being unable to copy your synthetic body!"))
 				else
 					to_chat(watchowner(), span_blue("You fade into nothingness, leaving behind a fake body!"))
-				icon_state = "deadringer_cd"
+				set_icon_state("deadringer_cd")
 				set_timer(5)
 				return
 	if(timer > 0)
@@ -192,7 +190,7 @@ CAPABILITIES(/obj/item/deadringer)
 		if(corpse())
 			replace_with(corpse(), /obj/effect/effect/smoke/chem)
 	if(timer == 0)
-		icon_state = "deadringer"
+		set_icon_state("deadringer")
 	return
 
 /// the watchowner this refers to (a relation view: null once it is deleted).

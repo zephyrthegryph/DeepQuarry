@@ -78,6 +78,9 @@
 	var/cone_hint_y
 
 CAPABILITIES(/datum/overlay_lighting)
+	ref_one(nameof(owner), /atom/movable)
+	ref_one(nameof(current_holder), /atom/movable)
+	ref_one(nameof(parent_attached_to), /atom/movable)
 	owns_one(nameof(cone), /obj/effect/overlay/light_cone)
 	owns_one(nameof(directional_atom), /obj/effect/abstract/directional_lighting)
 	owns_one(nameof(visible_mask), /obj/effect/overlay/light_visible)
@@ -211,19 +214,19 @@ CAPABILITIES(/datum/overlay_lighting)
 /datum/overlay_lighting/proc/add_dynamic_lumi()
 	var/atom/movable/light_source = GET_LIGHT_SOURCE
 	dq_affected_dynamic_lights_set(light_source, src, lumcount_range + 1)
-	light_source.vis_contents += visible_mask
+	vis_add(light_source, visible_mask)
 	light_source.update_dynamic_luminosity()
 	if(directional)
-		current_holder().vis_contents += cone
+		vis_add(current_holder(), cone)
 
 ///Removes the luminosity and source for the afected movable atoms to keep track of their visibility.
 /datum/overlay_lighting/proc/remove_dynamic_lumi()
 	var/atom/movable/light_source = GET_LIGHT_SOURCE
 	dq_affected_dynamic_lights_remove(light_source, src)
-	light_source.vis_contents -= visible_mask
+	vis_remove(light_source, visible_mask)
 	light_source.update_dynamic_luminosity()
 	if(directional)
-		current_holder().vis_contents -= cone
+		vis_remove(current_holder(), cone)
 		directional_atom.moveToNullspace()
 
 ///Called to change the value of parent_attached_to.
@@ -360,6 +363,7 @@ CAPABILITIES(/datum/overlay_lighting)
 	if(range == 0)
 		turn_off()
 	range = clamp(CEILING(new_range, 0.5), 1, 6)
+	tracked_changed(src, nameof(range))
 	var/pixel_bounds = ((range - 1) * 64) + 32
 	lumcount_range = CEILING(range, 1)
 	visible_mask.icon = light_overlays["[pixel_bounds]"]
@@ -458,6 +462,7 @@ CAPABILITIES(/datum/overlay_lighting)
 		return
 	. = lum_power
 	lum_power = new_lum_power
+	tracked_changed(src, nameof(lum_power))
 	var/difference = . - lum_power
 	for(var/turf/lit_turf as anything in affected_turfs)
 		lit_turf.dynamic_lumcount -= difference

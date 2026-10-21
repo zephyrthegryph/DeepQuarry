@@ -27,7 +27,6 @@
 
 	var/datum/gas_mixture/faketank
 	var/faketank_integrity
-TRACKED(/obj/machinery/bomb_tester, simulating)
 
 CAPABILITIES(/obj/machinery/bomb_tester)
 	configure(uses_power(idle = 50, active = 1.5 KILOWATTS))
@@ -45,6 +44,9 @@ CAPABILITIES(/obj/machinery/bomb_tester)
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
 	op("load_tank", item(/obj/item/tank), priority(OP_PRIORITY_DEFAULT - 1), label("Connect tank"), when(req(PROC_REF(tank_slot_available))), then(PROC_REF(interaction_load_tank)))
 	op("open", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_open)))
+	ref_one(nameof(test_canister), /obj/machinery/portable_atmospherics/canister)
+	owns_one(nameof(tank1), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(tank2), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Selection follows the two real occupied tank variables, including one empty slot.
 /obj/machinery/bomb_tester/proc/tank_slot_available(datum/act/op/A)
@@ -135,7 +137,7 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 
 /obj/machinery/bomb_tester/proc/ui_act_set_mode(datum/act/op/A, mode)
 	var/mob/user = A.actor
-	sim_mode = mode
+	set_sim_mode(mode)
 	var/text_mode
 	switch(sim_mode)
 		if(BOMB_TESTER_MODE_SINGLE)
@@ -188,7 +190,7 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 	return TRUE
 
 /obj/machinery/bomb_tester/proc/ui_act_set_can_pressure(datum/act/op/A, pressure)
-	sim_canister_output = CLAMP(pressure, ONE_ATMOSPHERE/10, ONE_ATMOSPHERE*10)
+	set_sim_canister_output(CLAMP(pressure, ONE_ATMOSPHERE/10, ONE_ATMOSPHERE*10))
 	return TRUE
 
 /obj/machinery/bomb_tester/proc/ui_act_start_sim(datum/act/op/A)
@@ -374,10 +376,6 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 /obj/machinery/bomb_tester/step_start_condition()
 	return simulating
 
-/obj/machinery/bomb_tester/ownership()
-	. = ..()
-	. += owns(nameof(tank1), policy = OWN_CONTAINED)
-	. += owns(nameof(tank2), policy = OWN_CONTAINED)
 
 /// test canister (a relation view: it reads null once the target is deleted).
 /obj/machinery/bomb_tester/proc/test_canister() as /obj/machinery/portable_atmospherics/canister

@@ -41,7 +41,7 @@
 			rel_set(new_mimic, nameof(new_mimic.real_crate), src)
 			new_mimic.name = name
 			new_mimic.desc = desc
-			new_mimic.icon_state = "open"
+			new_mimic.set_icon_state("open")
 			new_mimic.set_icon_living("open")
 		else
 			return ..()
@@ -121,6 +121,7 @@ CAPABILITIES(/obj/structure/closet/crate/mimic)
 	var/knockdown_chance = 10 //Stubbing your toe on furniture hurts.
 
 CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
+	ref_one(nameof(real_crate), /obj/structure/closet/crate)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("can_be_drop_prey" = FALSE))
 
 
@@ -179,7 +180,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 			rel_set(new_mimic, nameof(new_mimic.real_crate), src)
 			new_mimic.name = name
 			new_mimic.desc = desc
-			new_mimic.icon_state = "amimicopen"
+			new_mimic.set_icon_state("amimicopen")
 			new_mimic.set_icon_living("amimicopen")
 		else
 			spent(src.loc)
@@ -264,7 +265,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 			rel_set(new_mimic, nameof(new_mimic.real_crate), src)
 			new_mimic.name = name
 			new_mimic.desc = desc
-			new_mimic.icon_state = "cmimicopen"
+			new_mimic.set_icon_state("cmimicopen")
 			new_mimic.set_icon_living("cmimicopen")
 		else
 			return ..()

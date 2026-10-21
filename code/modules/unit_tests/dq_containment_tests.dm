@@ -36,7 +36,6 @@ CAPABILITIES(/obj/item/dq_containment_test/wood)
 	slot_id = "main"
 	capacity_model = SLOT_CAPACITY_COUNT
 	capacity = 3
-	accepts = /datum/predicate/dq_test_sharp_only
 	drop_policy = SLOT_DROP_SPILL
 
 /datum/relation_definition/slot/dq_test_pocket
@@ -45,10 +44,8 @@ CAPABILITIES(/obj/item/dq_containment_test/wood)
 	drop_policy = SLOT_DROP_TRANSFER
 	is_default = TRUE
 
-/datum/predicate/dq_test_sharp_only
-	name = "sharp only"
-	test_only = TRUE
-	spec = list(REQ_TAG(PRED_TARGET, TAG_SHARP))
+/datum/relation_definition/slot/dq_test_main/accepts_requirements()
+	return req_tag(TAG_SHARP, because = "must be sharp")
 
 /// Blocks moves through the pre signals and records what the ledger reported.
 /datum/dq_containment_listener
@@ -105,6 +102,36 @@ CAPABILITIES(/obj/item/dq_containment_test/wood)
 		TEST_FAIL("[label]: [problem]")
 	return !length(problems)
 
+/// Real door transitions must keep the served density and its native stat in agreement.
+/datum/unit_test/dq_closet_density_state/Run()
+	var/turf/T = dq_containment_floor()
+	TEST_ASSERT_NOTNULL(T, "A real clear floor is available")
+	var/obj/structure/closet/C = allocate(/obj/structure/closet, T)
+	TEST_ASSERT(C.density, "A closed closet starts solid")
+	TEST_ASSERT(C.open(), "The real closet opens")
+	TEST_ASSERT(!C.density, "Opening makes the actual closet passable")
+	TEST_ASSERT_EQUAL(stat_value(C, STAT_DENSITY), FALSE, "The composed stat agrees while open")
+	TEST_ASSERT(C.close(), "The real closet closes")
+	TEST_ASSERT(C.density, "Closing restores actual collision")
+	TEST_ASSERT_EQUAL(stat_value(C, STAT_DENSITY), TRUE, "The composed stat agrees while closed")
+
+	hold(C, STAT_DENSITY, TRUE, src, priority = PRIORITY_FORCE + 1)
+	TEST_ASSERT(C.open(), "An independent density source does not prevent opening")
+	TEST_ASSERT(C.density, "The independent stronger source stays in force")
+	TEST_ASSERT(C.close(), "The closet can close while the other source is active")
+	release(C, STAT_DENSITY, src)
+	TEST_ASSERT(C.density, "Releasing the other source retains the closed door's density")
+	TEST_ASSERT_EQUAL(stat_value(C, STAT_DENSITY), TRUE, "Closing records an absolute state, not a toggle of a masked value")
+	TEST_ASSERT(C.open(), "The closet opens again after the independent source is released")
+	TEST_ASSERT(!C.density, "Opening is still passable after composition")
+
+	var/obj/structure/closet/walllocker/W = allocate(/obj/structure/closet/walllocker, get_step(T, EAST))
+	TEST_ASSERT(!W.density, "A wall locker starts passable")
+	TEST_ASSERT(W.open(), "The real wall locker opens")
+	TEST_ASSERT(!W.density, "Opening does not make a non-dense subtype solid")
+	TEST_ASSERT(W.close(), "The real wall locker closes")
+	TEST_ASSERT(!W.density, "Closing preserves the non-dense subtype")
+
 // ---- Conservation fuzz ----
 
 /datum/unit_test/dq_containment_conservation_fuzz
@@ -120,6 +147,9 @@ CAPABILITIES(/obj/item/dq_containment_test/wood)
 
 CAPABILITIES(/datum/unit_test/dq_containment_conservation_fuzz)
 	owns_many(nameof(made))
+	ref_one(nameof(floor))
+	ref_many(nameof(holders))
+	ref_many(nameof(things))
 
 /datum/unit_test/dq_containment_conservation_fuzz/Run()
 	rel_set(src, nameof(floor), dq_containment_floor())
@@ -343,12 +373,17 @@ CAPABILITIES(/datum/unit_test/dq_containment_conservation_fuzz)
 	TEST_ASSERT(!QDELETED(a) && a.loc == T, "spill: the first item is on the floor")
 	TEST_ASSERT(!QDELETED(b) && b.loc == T, "spill: the second item is on the floor")
 
-	// Delete: a folder takes its pages with it.
+	// A destroyed folder drops its pages; a forced delete takes them with it (admission.md D10).
 	var/obj/item/folder/folder = allocate(/obj/item/folder, T)
 	var/obj/item/paper/page = allocate(/obj/item/paper, T)
 	TEST_ASSERT(move_into(folder, null, page), "paper goes in a folder")
 	qdel(folder)
-	TEST_ASSERT(QDELETED(page), "delete: the page went with the folder")
+	TEST_ASSERT(!QDELETED(page) && page.loc == T, "spill: the destroyed folder dropped its page")
+	var/obj/item/folder/forced_folder = allocate(/obj/item/folder, T)
+	var/obj/item/paper/forced_page = allocate(/obj/item/paper, T)
+	TEST_ASSERT(move_into(forced_folder, null, forced_page), "paper goes in the second folder")
+	qdel(forced_folder, TRUE)
+	TEST_ASSERT(QDELETED(forced_page), "forced delete: the page went with the folder")
 
 	// Spill into a holder: a box inside a closet spills its main slot into the
 	// closet (the closet allows drops), and transfers its pocket there too.
@@ -386,7 +421,7 @@ CAPABILITIES(/datum/unit_test/dq_containment_conservation_fuzz)
 	var/obj/item/dq_containment_test/item = allocate(/obj/item/dq_containment_test, T)
 
 	// The predicate decides, with its reason.
-	TEST_ASSERT_EQUAL(dq_ledger_refusal(item, folder), "only paper, photos and bundles fit", "folder refuses a non-paper item")
+	TEST_ASSERT_EQUAL(reason_text(dq_ledger_refusal(item, folder)), "only paper, photos and bundles fit", "folder refuses a non-paper item")
 	TEST_ASSERT(!move_into(folder, null, item), "the refused move fails")
 	TEST_ASSERT_EQUAL(item.loc, T, "a refused move changes nothing")
 	TEST_ASSERT_NULL(dq_ledger_refusal(page, folder), "paper fits")
@@ -395,7 +430,7 @@ CAPABILITIES(/datum/unit_test/dq_containment_conservation_fuzz)
 
 	// Closets refuse what is fastened down.
 	var/obj/item/dq_containment_test/anchored/bolted = allocate(/obj/item/dq_containment_test/anchored, T)
-	TEST_ASSERT_EQUAL(dq_ledger_refusal(bolted, closet), "it is fastened down", "anchored things stay out")
+	TEST_ASSERT_EQUAL(reason_text(dq_ledger_refusal(bolted, closet)), "it is fastened down", "anchored things stay out")
 
 	// Capacity: a crate holds storage_capacity objects.
 	crate.set_storage_capacity(2)
@@ -676,5 +711,3 @@ CAPABILITIES(/obj/item/dq_containment_test/hooked)
 	tier = TEST_TIER_NORMAL
 	steps = 120
 
-TRACKED(/datum/dq_containment_listener, block_insert)
-TRACKED(/datum/dq_containment_listener, block_remove)

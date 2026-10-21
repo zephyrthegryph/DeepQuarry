@@ -37,17 +37,15 @@
 	var/list/currently_held_objects //List of objects currently in the toilet, used for flushing.
 	COOLDOWN_DECLARE(panic_flush)
 
-TRACKED(/obj/structure/toilet, open)
 
-TRACKED(/obj/structure/toilet, cistern)
 
-TRACKED(/obj/structure/toilet, refilling)
 
 /// The bluespace model describes itself (derives(), at init).
 /obj/structure/toilet/proc/model_desc()
 	return teleplumb_crystal ? "The BS-500, a bluespace rift-rotation-based waste disposal unit for small matter. This one seems remarkably clean." : desc
 
 CAPABILITIES(/obj/structure/toilet)
+	setup(PROC_REF(connect_initial_plumbing))
 	hose_sockets(list(/datum/hose_connector/endless_drain))
 	owns_one(nameof(bin), /obj/item/stock_parts/matter_bin, starts = nameof(bin))
 	owns_one(nameof(teleplumb_crystal), /obj/item, starts = PROC_REF(make_teleplumb_crystal))
@@ -61,7 +59,7 @@ CAPABILITIES(/obj/structure/toilet)
 		asks(/datum/prompt/yes_no, fields = list("title" = "Toilet Crystal", "question" = "You see a glimmering crystal attached to parts of the toilet's components... Do you want to take it?", "yes_text" = "Take it!", "no_text" = "Leave it.", "timeout" = 0), step = "crystal", when = PROC_REF(offers_crystal)),
 		then(PROC_REF(interaction_hand)))
 	// the old attack_ai: the hand's Use for a silicon, except a cyborg that is remote viewing or has no player
-	op("silicon_use", remote(), label("Use"), needs(req(PROC_REF(silicon_at_hand), silent = TRUE)), then(PROC_REF(interaction_hand)))
+	op("silicon_use", remote(), label("Use"), needs(any_of(req_actor_kind(/mob/living/silicon/robot, not = TRUE, because = /datum/msg/req_silent), req(PROC_REF(silicon_at_hand), silent = TRUE))), then(PROC_REF(interaction_hand)))
 	op("swirlie", item(/obj/item/grab), label("Give a swirlie"), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(swirlie_possible)), starts(PROC_REF(swirlie_started)), begins(PROC_REF(swirlie_begins)), wait(3 SECONDS), then(PROC_REF(swirlie_done)))
 	op("insert_crystal", item(/obj/item/bluespace_crystal), label("Insert"), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(crystal_slot_free)), begins(MSG(toilet/inserting_crystal)), wait(2 SECONDS), then(PROC_REF(crystal_inserted)))
 	op("replace_bin", item(/obj/item/stock_parts/matter_bin), label("Replace the bin"), priority(OP_PRIORITY_DEFAULT), when(nameof(cistern)), begins(PROC_REF(bin_begins)), wait(2 SECONDS), then(PROC_REF(bin_replaced)))
@@ -74,10 +72,9 @@ CAPABILITIES(/obj/structure/toilet)
 		needs(req_conscious(), req_is(nameof(open), TRUE, because = MSG(toilet/lid_closed))), then(PROC_REF(interaction_alt)))
 	on_notice(/datum/notice/disposal_receive, then(PROC_REF(toilet_reflux)))
 	derives(nameof(desc), PROC_REF(model_desc))
+	ref_many(nameof(currently_held_objects))
 
-/obj/structure/toilet/Initialize(mapload)
-	. = ..()
-
+/obj/structure/toilet/proc/connect_initial_plumbing()
 	if(teleplumb_crystal)
 		rel_set(src, nameof(teleplumb_dest), locate(/obj/effect/landmark/teleplumb_exit))
 
@@ -139,11 +136,7 @@ READS_AS(/obj/structure/toilet/proc/cistern_loot_count, TOILET_CISTERN_KEY)
 
 /// A silicon's hand is its own: a cyborg uses the toilet only from its body, with a player in it.
 /obj/structure/toilet/proc/silicon_at_hand(datum/act/op/A)
-	return (read_once(silicon_in_body(A.actor))) ? null : /datum/msg/req_silent // a player's presence is asked when the click is made
-
-/// Is `user` a silicon acting from its own body (not a cyborg remote viewing, or one with no player)?
-/obj/structure/toilet/proc/silicon_in_body(mob/user)
-	return !(isrobot(user) && (!user.client || user.is_remote_viewing()))
+	return (read_once(A.actor?.client) && !read_once(A.actor.is_remote_viewing())) ? null : /datum/msg/req_silent // a player's presence is asked when the click is made
 
 MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 
@@ -260,7 +253,7 @@ MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 			MSG_OTHERS(span_danger("%U% gives %T% a swirlie!")), \
 			MSG_BLIND("You hear a toilet flushing."))
 		if(!GM.internal)
-			GM.body?.add_restriction(src, BF_AIRWAY, 0, 5 SECONDS) // a faceful of water
+			GM.body?.add_restriction(src, STAT_AIRWAY, 0, 5 SECONDS) // a faceful of water
 		if(GM.size_multiplier <= 0.75)
 			act_message(GM, src, MSG_SELF(span_userdanger("You get sucked into %T%!")), \
 				MSG_OTHERS(span_danger("%U% gets sucked into %T% due to their small size!")))
@@ -421,8 +414,8 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 				flushed.forceMove(teleplumb_dest)
 
 	var/datum/gas_mixture/air_contents = new(1) //1 liter of nothing, ig.
-	var/datum/act/flush_disposal/flush = ACT_TRY(src, flush_disposal, to_send, air_contents)
-	if(!flush)
+	var/datum/act/flush_disposal/flush = ACT_ATTEMPT(src, flush_disposal, to_send, air_contents)
+	if(ACT_REFUSED_BY(flush))
 		for(var/atom/movable/flushed in to_send)
 			if(isliving(flushed))
 				var/mob/living/m = flushed
@@ -470,7 +463,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 		var/obj/effect/effect/water/W = new(get_turf(T))
 		W.create_reagents(15)
 		W.reagents.add_reagent(REAGENT_ID_WATER, 15)
-		W.set_color()
+		W.tint_from_reagents()
 		W.set_up(target_turf)
 
 /obj/structure/toilet/atom_deconstruct(disassembled)
@@ -1103,7 +1096,6 @@ MSG_DEF_SELF(sink/washing_hands, span_notice("You start washing your hands."))
 		var/mob/living/carbon/human/H = user
 		if(H.get_equipped_item(SLOT_ID_GLOVES))
 			H.get_equipped_item(SLOT_ID_GLOVES).wash(CLEAN_SCRUB)
-			H.update_inv_gloves()
 			H.get_equipped_item(SLOT_ID_GLOVES).germ_level = 0
 		else
 			if(H.get_equipped_item(SLOT_ID_HAND_R))
@@ -1112,9 +1104,8 @@ MSG_DEF_SELF(sink/washing_hands, span_notice("You start washing your hands."))
 				H.get_equipped_item(SLOT_ID_HAND_L).wash(CLEAN_SCRUB)
 			H.bloody_hands = 0
 			H.germ_level = 0
-			H.hand_blood_color = null
+			H.set_hand_blood_color(null)
 			H.forensic_data?.wash(CLEAN_SCRUB)
-		H.update_bloodied()
 	else
 		user.wash(CLEAN_SCRUB)
 	for(var/mob/V in viewers(src, null))
@@ -1216,15 +1207,15 @@ MSG_DEF_SELF(sink/washing_hands, span_notice("You start washing your hands."))
 
 /// Overrides sink's interaction_wash(): splash animation around the wash.
 /obj/structure/sink/puddle/interaction_wash(datum/act/op/A)
-	icon_state = "puddle-splash"
+	set_icon_state("puddle-splash")
 	. = ..()
-	icon_state = "puddle"
+	set_icon_state("puddle")
 
 /// Overrides sink's interaction_item(): splash animation around the item use.
 /obj/structure/sink/puddle/interaction_item(datum/act/op/A)
-	icon_state = "puddle-splash"
+	set_icon_state("puddle-splash")
 	. = ..()
-	icon_state = "puddle"
+	set_icon_state("puddle")
 
 #undef SHOWER_FREEZING
 #undef SHOWER_TEMP_FREEZING
@@ -1334,6 +1325,7 @@ READS_AS(/obj/structure/biowaste_tank/proc/caught_count, BIOWASTE_CAUGHT_KEY)
 	return OP_OK
 
 CAPABILITIES(/obj/structure/biowaste_tank)
+	ref_one(nameof(crusher))
 	owns_one(nameof(muffinmonster), /mob/living/simple_mob/vore/aggressive/corrupthound/muffinmonster, starts = /mob/living/simple_mob/vore/aggressive/corrupthound/muffinmonster)
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE)
 	op("eject", hand(), label("Use"),
@@ -1365,9 +1357,9 @@ CAPABILITIES(/obj/structure/biowaste_tank)
 	var/obj/belly/B = vore_selected_of(src)
 	B.name = "waste hopper"
 	B.desc = "With a resounding CRUNCH, your form has gotten snagged by the Muffin Monster's rotational interlocking cutters indiscriminately crunching away at anything unlucky enough to end up in its hopper, only for the insatiable machine to grind it all down into a slurry mulch fine enough to pass through the narrow sewage lines trouble-free..."
-	B.digest_brute = 20
+	B.set_digest_brute(20)
 	B.special_entrance_sound = 'sound/machines/blender.ogg'
-	B.recycling = TRUE
+	B.set_recycling(TRUE)
 
 /// Relation view: muffinmonster (reads null once it is gone).
 /obj/structure/biowaste_tank/proc/muffinmonster() as /mob/living/simple_mob/vore/aggressive/corrupthound

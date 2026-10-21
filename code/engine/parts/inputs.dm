@@ -48,9 +48,14 @@
 		if(result)
 			return result
 	// The ops had their say: the mob's click handling below must not resolve them a second time (the router's route_click() only classifies and performs).
-	GLOB.op_click_resolved[actor] = TRUE
-	E.actor.op_compatibility_click(E.target, E.params)
-	GLOB.op_click_resolved -= actor
+	var/actor_key = ref_token(actor)
+	GLOB.op_click_resolved[actor_key] = TRUE
+	try
+		E.actor.op_compatibility_click(E.target, E.params)
+	catch(var/exception/click_error)
+		GLOB.op_click_resolved -= actor_key // the flag never outlives the click, whatever the handling threw
+		throw click_error
+	GLOB.op_click_resolved -= actor_key
 	return null
 
 /// Actors whose click the inbox already resolved among the ops (it is in the mob's own click handling now). A click that reaches the router any other
@@ -241,7 +246,7 @@ GLOBAL_LIST_EMPTY(op_click_resolved)
 	var/why = op_validate_args(P.ui_args, holder, payload, values)
 	if(why)
 		var/datum/op_result/refused = new
-		refused.key = P.key
+		refused.set_key(P.key)
 		refused.origin = ORIGIN_UI
 		refused.outcome = ACT_REFUSED
 		refused.reason = why
@@ -352,7 +357,7 @@ GLOBAL_LIST_EMPTY(op_click_resolved)
 	var/why = op_validate_args(P.topic_args, holder, params, values)
 	if(why)
 		var/datum/op_result/refused = new
-		refused.key = P.key
+		refused.set_key(P.key)
 		refused.origin = ORIGIN_UI
 		refused.outcome = ACT_REFUSED
 		refused.reason = why

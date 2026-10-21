@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/flashlight)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	after_init(0, then(PROC_REF(flashlight_after_init)))
 	// Battery drain runs while a powered light is on.
-	every(2 SECONDS, then(PROC_REF(flashlight_step)), when = cond_all(nameof(on), nameof(power_use)))
+	every(2 SECONDS, then(PROC_REF(flashlight_step)), when = all_of(nameof(on), nameof(power_use)))
 	owns_one(nameof(cell), /obj/item/cell, starts = nameof(cell_type))
 	drag_onto(PROC_REF(mousedrop_input))
 	op("switch", in_hand(), needs(req(PROC_REF(can_switch))), then(PROC_REF(interaction_self)))
@@ -53,8 +53,6 @@ CAPABILITIES(/obj/item/flashlight)
 
 /obj/item/flashlight/var/on = 0
 /obj/item/flashlight/var/power_use = 1
-TRACKED(/obj/item/flashlight, on)
-TRACKED(/obj/item/flashlight, power_use)
 
 /obj/item/flashlight/get_cell()
 	return cell
@@ -268,7 +266,7 @@ TRACKED(/obj/item/flashlight, power_use)
 		flicker_color = glow_of(src).color //If we don't have a flicker color, use our current light color.
 	if((!power_use && !forced) || (!power_usage && !forced))
 		return //We don't use power / have no power, so we're probably a flare or dead.
-	flickering = TRUE
+	set_flickering(TRUE)
 	var/original_color = glow_of(src).color
 	var/original_on = on
 	var/datum/overlay_lighting/OL = overlay_light //BEWARE, ESOTERIC BULLSHIT HERE.
@@ -298,7 +296,7 @@ TRACKED(/obj/item/flashlight, power_use)
 	set_light_color(original_color)
 	OL.directional_atom?.color = original_color
 	set_on(original_on)
-	flickering = FALSE
+	set_flickering(FALSE)
 	update_brightness()
 
 /obj/item/flashlight/pen
@@ -437,7 +435,6 @@ CAPABILITIES(/obj/item/flashlight/flare)
 	rolls(nameof(fuel), PROC_REF(roll_fuel))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-TRACKED(/obj/item/flashlight/flare, fuel)
 
 /obj/item/flashlight/flare/draw(datum/look/look)
 	..()
@@ -504,7 +501,6 @@ CAPABILITIES(/obj/item/flashlight/glowstick)
 	rolls(nameof(fuel), PROC_REF(roll_fuel))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-TRACKED(/obj/item/flashlight/glowstick, fuel)
 
 /obj/item/flashlight/glowstick/draw(datum/look/look)
 	..()

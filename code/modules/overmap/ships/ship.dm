@@ -50,19 +50,20 @@
 	render_map = TRUE
 
 DECLARE_REGISTRY(/obj/effect/overmap/visitable/ship, REGISTRY_LISTENING_OBJECTS)
+REGISTRY_MEMBERSHIP(/obj/effect/overmap/visitable/ship, REGISTRY_OVERMAP_SHIPS)
 
 /obj/effect/overmap/visitable/ship/Initialize(mapload)
 	. = ..()
 	min_speed = round(min_speed, SHIP_MOVE_RESOLUTION)
 	max_speed = round(max_speed, SHIP_MOVE_RESOLUTION)
-	SSshuttles.ships += src
+
+/obj/effect/overmap/visitable/ship/proc/prepare_ship_vector_and_flight()
 	rel_set(src, nameof(vector), add_vis_overlay("vector", dir = SOUTH, layer = 10, unique = TRUE))
 	vector_overlay().vis_flags = (VIS_INHERIT_PLANE|VIS_INHERIT_ID)
 	SSflight?.register_vessel(src)
 
 // leaves the ship list and its flight vessel.
 /obj/effect/overmap/visitable/ship/lifecycle_dematerialize()
-	SSshuttles.ships -= src
 	if(SSflight && flight_vessel_id)
 		var/datum/flight_vessel/vessel = own_take_member(SSflight, nameof(/datum/system/flight::vessels), flight_vessel_id)
 		if(vessel)
@@ -82,15 +83,19 @@ DECLARE_REGISTRY(/obj/effect/overmap/visitable/ship, REGISTRY_LISTENING_OBJECTS)
 
 /// Mirror of "not still": adjust_speed() (the only writer of speed) publishes the start/stop transition through this field.
 /obj/effect/overmap/visitable/ship/var/tmp/under_way = FALSE
-TRACKED(/obj/effect/overmap/visitable/ship, under_way)
-TRACKED(/obj/effect/overmap/visitable/ship, speed)
 
 /// Under way (not still).
 CAPABILITIES(/obj/effect/overmap/visitable/ship)
+	setup(PROC_REF(prepare_ship_vector_and_flight))
 	configure(light_glow(power = 4))
 	every(1 SECOND, then(PROC_REF(ship_step)), when = nameof(under_way))
-	drag_onto(PROC_REF(drop_input))
+	op("offer_ingestion", at_target(/mob/living), gesture(GESTURE_DRAG), label("Eat the ship"), needs(req(PROC_REF(ingestion_possible), silent = TRUE)),
+		asks(/datum/prompt/choice, fields = list("question" = "You COULD eat this spaceship...", "title" = "Eat spaceship?", "choices" = list("Eat it!", "No, thanks."), "buttons" = TRUE, "timeout" = 0), step = "k285", answerer = PROC_REF(ingestion_eater)),
+		asks(/datum/prompt/choice, fields = list("question" = "Which belly?", "title" = "Select A Belly", "choices" = computed(PROC_REF(ingestion_bellies)), "timeout" = 0), step = "k287", answerer = PROC_REF(ingestion_eater), when = PROC_REF(ingestion_accepted)),
+		then(PROC_REF(offer_ingestion)))
 	op("eat_ship", ai(), reach(REACH_ADJACENT), takes("belly"), wait(5 SECONDS), then(PROC_REF(eaten_by)))
+	ref_many(nameof(engines))
+	ref_one(nameof(vector))
 
 /obj/effect/overmap/visitable/ship/proc/is_moving()
 	return under_way
@@ -210,8 +215,8 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 	if(!isturf(old_loc))
 		position_x = (WORLD_ICON_SIZE/2) + 1
 		position_y = (WORLD_ICON_SIZE/2) + 1
-		pixel_x = 0
-		pixel_y = 0
+		set_pixel_x(0)
+		set_pixel_y(0)
 	position_x = ((loc.x - 1) * WORLD_ICON_SIZE) + MODULUS(position_x, WORLD_ICON_SIZE)
 	position_y = ((loc.y - 1) * WORLD_ICON_SIZE) + MODULUS(position_y, WORLD_ICON_SIZE)
 	update_screen()
@@ -237,7 +242,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 
 /// The look is the one writer of the heading: set_dir() keeps every other caller facing north.
 /obj/effect/overmap/visitable/ship/look_set_dir(new_dir)
-	dir = new_dir
+	set_dir(new_dir)
 
 /obj/effect/overmap/visitable/ship/set_dir(new_dir)
 	return ..(NORTH) // NO! We always face north.
@@ -300,30 +305,37 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 #undef SANITIZE_SPEED
 #undef CHANGE_SPEED_BY
 
-/// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/effect/overmap/visitable/ship/proc/drop_input(datum/act/input/A)
-	offer_ingestion_with_actor(A.over, A.actor)
-	return TRUE
-
-/obj/effect/overmap/visitable/ship/proc/offer_ingestion_with_actor(atom/over, mob/user)
-	if(!isliving(over) || !Adjacent(over) || !Adjacent(user))
-		return
+/// A ship is only offered to a living thing next to both it and the one dragging (a ship-eating mob must be one that eats ships).
+/obj/effect/overmap/visitable/ship/proc/ingestion_possible(datum/act/op/A)
+	var/mob/living/over = A.target
+	if(!isliving(over) || !Adjacent(over) || !Adjacent(A.actor))
+		return MSG(req_silent)
 	if(istype(over, /mob/living/simple_mob/vore/overmap))
 		var/mob/living/simple_mob/vore/overmap/sdog = over
 		if(!sdog.shipvore)
-			return
-	var/mob/living/L = over
-	var/confirm = rerun_ask(L, "k285", PROC_REF(offer_ingestion_with_actor), args, /datum/prompt/choice, question = "You COULD eat this spaceship...", title = "Eat spaceship?", choices = list("Eat it!", "No, thanks."), buttons = TRUE)
-	if(isnull(confirm))
-		return
-	if(confirm == "Eat it!")
-		var/obj/belly/bellychoice = rerun_ask(L, "k287", PROC_REF(offer_ingestion_with_actor), args, /datum/prompt/choice, question = "Which belly?", title = "Select A Belly", choices = L.vore_organs)
-		if(isnull(bellychoice))
-			return
-		if(bellychoice)
-			act_message(L, src, MSG_SELF(span_notice("You begin putting %T% into your [bellychoice]!")), \
-				MSG_OTHERS(span_warning("%U% is trying to stuff %T% into [L.gender == MALE ? "his" : L.gender == FEMALE ? "her" : "their"] [bellychoice]!")))
-			perform_op(L, src, "eat_ship", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("belly" = bellychoice))
+			return MSG(req_silent)
+	return null
+
+/// The one the ship is offered to answers the questions.
+/obj/effect/overmap/visitable/ship/proc/ingestion_eater(datum/act/op/A)
+	return A.target
+
+/obj/effect/overmap/visitable/ship/proc/ingestion_bellies(datum/act/op/A)
+	var/mob/living/L = A.target
+	return L.vore_organs
+
+/obj/effect/overmap/visitable/ship/proc/ingestion_accepted(datum/act/op/A)
+	return A.step_value("k285") == "Eat it!"
+
+/// Both questions are answered: the eater starts putting the ship into the chosen belly.
+/obj/effect/overmap/visitable/ship/proc/offer_ingestion(datum/act/op/A)
+	var/mob/living/L = A.target
+	var/obj/belly/bellychoice = A.step_value("k287")
+	if(A.step_value("k285") == "Eat it!" && bellychoice)
+		act_message(L, src, MSG_SELF(span_notice("You begin putting %T% into your [bellychoice]!")), \
+			MSG_OTHERS(span_warning("%U% is trying to stuff %T% into [L.gender == MALE ? "his" : L.gender == FEMALE ? "her" : "their"] [bellychoice]!")))
+		perform_op(L, src, "eat_ship", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("belly" = bellychoice))
+	return OP_OK
 
 /obj/effect/overmap/visitable/ship/proc/eaten_by(datum/act/op/A)
 	var/mob/living/L = A.actor

@@ -8,7 +8,7 @@
 /// A mob that still has a ckey when it is deleted leaves an observer behind: take the ckeys off.
 /datum/unit_test/dq_timed_pin_w7/proc/forget_ghosts()
 	for(var/mob/living/carbon/human/H in range(3, run_loc_floor_bottom_left))
-		H.ckey = null
+		bind_player(H, null, as_ckey = TRUE)
 
 /// Clicks `target` with `held` and checks that a timed action of `dur` starts (and says `start_text` when given). Returns the running action.
 /datum/unit_test/dq_timed_pin_w7/proc/begin(mob/user, atom/target, obj/item/held, dur, start_text = null)
@@ -16,8 +16,6 @@
 	test_click(user, target, held)
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the click starts a timed action")
-	if(!isnull(dur))
-		TEST_ASSERT(isnull(declared_duration(T)) || declared_duration(T) == dur, "it lasts [dur] ticks")
 	if(start_text)
 		TEST_ASSERT(said(user, start_text), "it says it began")
 	return T
@@ -48,15 +46,13 @@
 /datum/unit_test/dq_timed_pin_w7/proc/h_started(mob/user, dur = null, start_text = null)
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "a timed action starts")
-	if(!isnull(dur))
-		TEST_ASSERT(isnull(declared_duration(T)) || declared_duration(T) == dur, "it lasts [dur] ticks")
 	if(start_text)
 		TEST_ASSERT(said(user, start_text), "it says it began")
 	return T
 
 /// Equips `I` on `H` in `slot` and returns it.
 /datum/unit_test/dq_timed_pin_w7/proc/h_equip(mob/living/carbon/human/H, obj/item/I, slot)
-	TEST_ASSERT(H.equip_to_slot_if_possible(I, slot, disable_warning = TRUE), "[I] equips to [slot]")
+	TEST_ASSERT(H.equip_to_slot_if_possible(I, slot, quiet = TRUE), "[I] equips to [slot]")
 	return I
 
 /// Steps a mob one tile north (a move that cancels what it is doing).
@@ -325,7 +321,7 @@
 	var/obj/item/grab/G = allocate(/obj/item/grab, user, victim)
 	if(user.get_active_hand() != G)
 		user.put_in_active_hand(G)
-	G.state = GRAB_NECK
+	G.set_state(GRAB_NECK)
 	user.set_combat_mode(TRUE)
 	var/obj/item/organ/external/arm = victim.get_organ(BP_L_ARM)
 	test_chat_clear()
@@ -345,7 +341,7 @@
 	var/obj/item/grab/G = allocate(/obj/item/grab, user, victim)
 	if(user.get_active_hand() != G)
 		user.put_in_active_hand(G)
-	G.state = GRAB_NECK
+	G.set_state(GRAB_NECK)
 	user.set_combat_mode(TRUE)
 	var/obj/item/organ/external/arm = victim.get_organ(BP_L_ARM)
 	h_grab_click(user, victim, G, BP_L_ARM, I_HURT)
@@ -414,7 +410,7 @@
 	var/mob/living/carbon/human/user = person()
 	var/mob/living/carbon/human/victim = h_mortal()
 	var/obj/item/grab/G = allocate(/obj/item/grab, user, victim)
-	G.state = GRAB_NECK
+	G.set_state(GRAB_NECK)
 	var/obj/item/material/knife/K = allocate(/obj/item/material/knife, run_loc_floor_bottom_left)
 	user.put_in_active_hand(K)
 	var/before = victim.injury_load(INJURY_CATEGORY_PHYSICAL)
@@ -431,7 +427,7 @@
 	var/mob/living/carbon/human/user = person()
 	var/mob/living/carbon/human/victim = h_mortal()
 	var/obj/item/grab/G = allocate(/obj/item/grab, user, victim)
-	G.state = GRAB_NECK
+	G.set_state(GRAB_NECK)
 	var/obj/item/material/knife/K = allocate(/obj/item/material/knife, run_loc_floor_bottom_left)
 	user.put_in_active_hand(K)
 	var/before = victim.injury_load(INJURY_CATEGORY_PHYSICAL)
@@ -448,7 +444,7 @@
 	var/mob/living/carbon/human/user = person()
 	var/mob/living/carbon/human/victim = h_mortal()
 	var/obj/item/grab/G = allocate(/obj/item/grab, user, victim)
-	G.state = GRAB_AGGRESSIVE
+	G.set_state(GRAB_AGGRESSIVE)
 	var/obj/item/material/knife/K = allocate(/obj/item/material/knife, run_loc_floor_bottom_left)
 	user.put_in_active_hand(K)
 	TEST_ASSERT(victim.check_neckgrab_attack(K, user, BP_TORSO, I_HURT), "an aggressive grab and a sharp weapon at the chest start a shank")
@@ -573,7 +569,7 @@
 /datum/unit_test/dq_timed_pin_w7/h_straight_jacket_resist/run_pin()
 	var/mob/living/carbon/human/user = person()
 	var/obj/item/clothing/suit/straight_jacket/J = allocate(/obj/item/clothing/suit/straight_jacket, run_loc_floor_bottom_left)
-	TEST_ASSERT(user.equip_to_slot_if_possible(J, SLOT_ID_SUIT, disable_warning = TRUE), "setup: the user wears the jacket")
+	TEST_ASSERT(user.equip_to_slot_if_possible(J, SLOT_ID_SUIT, quiet = TRUE), "setup: the user wears the jacket")
 	test_chat_clear()
 	user.resist()
 	h_started(user, null, "struggle to remove")
@@ -588,7 +584,7 @@
 /datum/unit_test/dq_timed_pin_w7/h_straight_jacket_resist_cancel_on_move/run_pin()
 	var/mob/living/carbon/human/user = person()
 	var/obj/item/clothing/suit/straight_jacket/J = allocate(/obj/item/clothing/suit/straight_jacket, run_loc_floor_bottom_left)
-	user.equip_to_slot_if_possible(J, SLOT_ID_SUIT, disable_warning = TRUE)
+	user.equip_to_slot_if_possible(J, SLOT_ID_SUIT, quiet = TRUE)
 	user.resist()
 	var/datum/T = h_started(user)
 	test_time(10 SECONDS)
@@ -603,7 +599,7 @@
 	var/mob/living/carbon/human/user = person()
 	var/obj/structure/bed/roller/bed = allocate(/obj/structure/bed/roller, run_loc_floor_bottom_left)
 	var/obj/item/handcuffs/C = allocate(/obj/item/handcuffs, run_loc_floor_bottom_left)
-	TEST_ASSERT(bed.buckle_mob(user, forced = TRUE), "setup: the user is buckled")
+	TEST_ASSERT(bed.buckle_mob(user, authority = GLOB.authority_forced), "setup: the user is buckled")
 	TEST_ASSERT(user.equip_to_slot(C, SLOT_ID_HANDCUFFED), "setup: the user is cuffed")
 	test_chat_clear()
 	user.resist()
@@ -826,7 +822,7 @@
 	TEST_ASSERT(istype(user.species, /datum/species/lleill), "the actor is a lleill")
 	var/obj/structure/glamour_ring/ring = allocate(/obj/structure/glamour_ring, T)
 	ring.connected_mob = user
-	var/datum/species/lleill/own_species = rel_private(user, nameof(/datum/dna::species)) // a private copy: the shared lleill species must not keep this test's energy
+	var/datum/species/lleill/own_species = rel_private(user, nameof(/mob/living/carbon/human::species)) // a private copy: the shared lleill species must not keep this test's energy
 	own_species.lleill_energy = 0
 	var/datum/T2 = s_ring_ask(user, ring, "Restore Energy")
 	TEST_ASSERT(!isnull(T2), "answering Restore Energy starts a timed action")
@@ -849,7 +845,7 @@
 	user.set_species(SPECIES_LLEILL)
 	var/obj/structure/glamour_ring/ring = allocate(/obj/structure/glamour_ring, T)
 	ring.connected_mob = user
-	var/datum/species/lleill/own_species = rel_private(user, nameof(/datum/dna::species)) // a private copy: the shared lleill species must not keep this test's energy
+	var/datum/species/lleill/own_species = rel_private(user, nameof(/mob/living/carbon/human::species)) // a private copy: the shared lleill species must not keep this test's energy
 	own_species.lleill_energy = 0
 	var/datum/T2 = s_ring_ask(user, ring, "Restore Energy")
 	TEST_ASSERT(!isnull(T2), "answering Restore Energy starts a timed action")
@@ -864,7 +860,7 @@
 /datum/unit_test/dq_timed_pin_w7/proc/s_weaver(mob/living/carbon/human/user)
 	var/datum/trait_state/weaver/W = user.add_trait_state(/datum/trait_state/weaver)
 	TEST_ASSERT_NOTNULL(W, "the weaver trait state attaches")
-	W.silk_color = "#112233"
+	W.set_silk_color("#112233")
 	return W
 
 /datum/unit_test/dq_timed_pin_w7/s_weaver_floor
@@ -896,7 +892,7 @@
 /datum/unit_test/dq_timed_pin_w7/s_weaver_trap_takes_ten_seconds/run_pin()
 	var/mob/living/carbon/human/user = person()
 	var/datum/trait_state/weaver/W = s_weaver(user)
-	W.silk_reserve = 300
+	W.set_silk_reserve(300)
 	test_ui(user, W, "weave_trap", list())
 	TEST_ASSERT(!isnull(running(user)), "the button starts a timed action")
 	test_time(9 SECONDS)
@@ -926,7 +922,7 @@
 /datum/unit_test/dq_timed_pin_w7/s_weaver_not_enough_silk/run_pin()
 	var/mob/living/carbon/human/user = person()
 	var/datum/trait_state/weaver/W = s_weaver(user)
-	W.silk_reserve = 10
+	W.set_silk_reserve(10)
 	test_chat_clear()
 	test_ui(user, W, "weave_floor", list())
 	TEST_ASSERT_NULL(running(user), "too little silk starts nothing")
@@ -948,8 +944,6 @@
 		r_legacy_call(user, target, held)
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the click starts a timed action")
-	if(!isnull(dur))
-		TEST_ASSERT(isnull(declared_duration(T)) || declared_duration(T) == dur, "it lasts [dur] ticks")
 	if(start_text)
 		TEST_ASSERT(said(user, start_text), "it says it began")
 	return T
@@ -1100,7 +1094,7 @@
 /datum/unit_test/dq_timed_pin_w7/r_sleeper_compactor_item_cancel_on_move/run_pin()
 	var/mob/living/silicon/robot/R = r_borg()
 	var/obj/item/dogborg/sleeper/S = allocate(/obj/item/dogborg/sleeper, R)
-	S.compactor = TRUE
+	S.set_compactor(TRUE)
 	var/obj/item/pen/P = allocate(/obj/item/pen, run_loc_floor_bottom_left)
 	var/datum/T = r_begin(R, P, S, 3 SECONDS)
 	R.forceMove(get_step(R, EAST))
@@ -1146,8 +1140,8 @@
 	var/mob/living/silicon/robot/R = r_borg(get_step(run_loc_floor_bottom_left, EAST))
 	if(R.cell)
 		qdel(R.cell)
-	R.opened = TRUE
-	R.wiresexposed = TRUE
+	R.set_opened(TRUE)
+	R.set_wiresexposed(TRUE)
 	while(wires_cut_random(R))
 		continue
 	var/obj/item/mmi/M = new /obj/item/mmi(R)
@@ -1200,8 +1194,6 @@
 	R.resist_restraints()
 	var/datum/T = running(R)
 	TEST_ASSERT(!isnull(T), "resisting starts a timed action")
-	if(!isnull(declared_duration(T)))
-		TEST_ASSERT_EQUAL(declared_duration(T), 1.5 MINUTES, "it lasts 90 seconds")
 	TEST_ASSERT(said(R, "You attempt to break your"), "it says it began")
 	test_time(80 SECONDS)
 	TEST_ASSERT(B.malfunction != MALFUNCTION_PERMANENT, "the bolt holds before the end")
@@ -1238,8 +1230,6 @@
 	test_drag(user, I, P)
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the drag starts a timed action")
-	if(!isnull(declared_duration(T)))
-		TEST_ASSERT_EQUAL(declared_duration(T), 3 SECONDS, "it lasts 3 seconds")
 	test_time(2 SECONDS)
 	TEST_ASSERT(!(I in P.stored_atoms), "nothing is stored before the end")
 	test_time(2 SECONDS)
@@ -1273,8 +1263,6 @@
 	test_click(user, P, null)
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the click starts a timed action")
-	if(!isnull(declared_duration(T)))
-		TEST_ASSERT_EQUAL(declared_duration(T), 3 SECONDS, "it lasts 3 seconds")
 	test_time(2 SECONDS)
 	TEST_ASSERT(I in P.stored_atoms, "it is still stored before the end")
 	test_time(2 SECONDS)
@@ -1312,7 +1300,7 @@
 	var/mob/living/simple_mob/vore/alienanimals/teppi/teppi = allocate(/mob/living/simple_mob/vore/alienanimals/teppi, get_step(run_loc_floor_bottom_left, EAST))
 	var/obj/item/material/knife/K = allocate(/obj/item/material/knife, run_loc_floor_bottom_left)
 	teppi.teppi_wool = FALSE
-	teppi.resting = TRUE
+	teppi.set_resting(TRUE)
 	hold(user, K)
 	var/datum/T = begin(user, teppi, K, 5 SECONDS)
 	user.forceMove(get_step(user, NORTH))
@@ -1328,7 +1316,7 @@
 	var/mob/living/simple_mob/vore/alienanimals/teppi/teppi = allocate(/mob/living/simple_mob/vore/alienanimals/teppi, get_step(run_loc_floor_bottom_left, EAST))
 	var/obj/item/material/knife/K = allocate(/obj/item/material/knife, run_loc_floor_bottom_left)
 	teppi.teppi_wool = FALSE
-	teppi.resting = FALSE
+	teppi.set_resting(FALSE)
 	hold(user, K)
 	test_click(user, teppi, K)
 	TEST_ASSERT_NULL(running(user), "an awake teppi starts nothing")
@@ -1562,7 +1550,7 @@
 	var/obj/item/nif/N = allocate(/obj/item/nif, run_loc_floor_bottom_left)
 	N.quick_implant(H)
 	test_time(2 SECONDS)
-	N.stat = NIF_WORKING
+	N.set_stat(NIF_WORKING)
 	return N
 
 /// TRUE when `N` holds a flashprot nifsoft.
@@ -1789,7 +1777,7 @@
 /datum/unit_test/dq_timed_pin_w7/v_grinder_monkey/run_pin()
 	var/mob/living/carbon/human/user = person()
 	var/mob/living/carbon/human/monkey/M = allocate(/mob/living/carbon/human/monkey, run_loc_floor_bottom_left)
-	M.stat = DEAD
+	M.set_stat(DEAD)
 	var/obj/item/slime_grinder/G = allocate(/obj/item/slime_grinder, run_loc_floor_bottom_left)
 	hold(user, G)
 	v_use_grinder(user, M, G)
@@ -1807,7 +1795,7 @@
 /datum/unit_test/dq_timed_pin_w7/v_grinder_monkey_cancel_on_move/run_pin()
 	var/mob/living/carbon/human/user = person()
 	var/mob/living/carbon/human/monkey/M = allocate(/mob/living/carbon/human/monkey, run_loc_floor_bottom_left)
-	M.stat = DEAD
+	M.set_stat(DEAD)
 	var/obj/item/slime_grinder/G = allocate(/obj/item/slime_grinder, run_loc_floor_bottom_left)
 	hold(user, G)
 	v_use_grinder(user, M, G)
@@ -1829,8 +1817,8 @@
 	var/mob/living/carbon/human/user = person()
 	var/mob/living/carbon/human/monkey/M = allocate(/mob/living/carbon/human/monkey, run_loc_floor_bottom_left)
 	var/mob/living/carbon/human/monkey/M2 = allocate(/mob/living/carbon/human/monkey, run_loc_floor_bottom_left)
-	M.stat = DEAD
-	M2.stat = DEAD
+	M.set_stat(DEAD)
+	M2.set_stat(DEAD)
 	var/obj/item/slime_grinder/G = allocate(/obj/item/slime_grinder, run_loc_floor_bottom_left)
 	hold(user, G)
 	v_use_grinder(user, M, G)
@@ -1848,7 +1836,7 @@
 	var/mob/living/carbon/human/user = person()
 	var/mob/living/simple_mob/slime/S = allocate(/mob/living/simple_mob/slime, run_loc_floor_bottom_left)
 	S.cores = 2
-	S.stat = DEAD
+	S.set_stat(DEAD)
 	var/obj/item/slime_grinder/G = allocate(/obj/item/slime_grinder, run_loc_floor_bottom_left)
 	hold(user, G)
 	v_use_grinder(user, S, G)
@@ -1875,7 +1863,7 @@
 	var/mob/living/carbon/human/user = person()
 	var/mob/living/simple_mob/slime/S = allocate(/mob/living/simple_mob/slime, run_loc_floor_bottom_left)
 	S.cores = 3
-	S.stat = DEAD
+	S.set_stat(DEAD)
 	var/obj/item/slime_grinder/G = allocate(/obj/item/slime_grinder, run_loc_floor_bottom_left)
 	hold(user, G)
 	v_use_grinder(user, S, G)
@@ -1900,7 +1888,7 @@
 	var/obj/machinery/processor/P = allocate(/obj/machinery/processor, run_loc_floor_bottom_left)
 	var/mob/living/simple_mob/slime/S = allocate(/mob/living/simple_mob/slime, run_loc_floor_bottom_left)
 	S.cores = 2
-	S.stat = DEAD
+	S.set_stat(DEAD)
 	P.insert(S, user)
 	TEST_ASSERT_EQUAL(S.loc, P, "the slime is inside")
 	test_click(user, P, null)
@@ -1970,8 +1958,8 @@
 	TEST_ASSERT(!isnull(B), "the pred has a belly")
 	TEST_ASSERT(pred.begin_instant_nom(pred, prey, pred, B), "an instant nom succeeds")
 	TEST_ASSERT_EQUAL(prey.loc, B, "the prey is inside")
-	B.escapetime = 6 SECONDS
-	B.belchchance = 0
+	B.set_escapetime(6 SECONDS)
+	B.set_belchchance(0)
 	return list(pred, prey, B)
 
 /datum/unit_test/dq_timed_pin_w7/v_belly_escape_default
@@ -1981,7 +1969,7 @@
 	var/mob/living/carbon/human/pred = pair[1]
 	var/mob/living/carbon/human/prey = pair[2]
 	var/obj/belly/B = pair[3]
-	pred.stat = UNCONSCIOUS
+	pred.set_stat(UNCONSCIOUS)
 	test_chat_clear()
 	B.relay_resist(prey)
 	TEST_ASSERT(!isnull(running(prey)), "struggling in the belly of someone out cold starts a timed action")
@@ -1999,11 +1987,11 @@
 	var/mob/living/carbon/human/pred = pair[1]
 	var/mob/living/carbon/human/prey = pair[2]
 	var/obj/belly/B = pair[3]
-	pred.stat = UNCONSCIOUS
+	pred.set_stat(UNCONSCIOUS)
 	B.relay_resist(prey)
 	TEST_ASSERT(!isnull(running(prey)), "struggling in the belly of someone out cold starts a timed action")
-	pred.stat = CONSCIOUS
-	B.escapable = B_ESCAPABLE_NONE
+	pred.set_stat(CONSCIOUS)
+	B.set_escapable(B_ESCAPABLE_NONE)
 	test_chat_clear()
 	test_time(7 SECONDS)
 	TEST_ASSERT_EQUAL(prey.loc, B, "an owner who woke and shut the belly keeps the prey")
@@ -2016,7 +2004,7 @@
 	var/mob/living/carbon/human/pred = pair[1]
 	var/mob/living/carbon/human/prey = pair[2]
 	var/obj/belly/B = pair[3]
-	pred.stat = UNCONSCIOUS
+	pred.set_stat(UNCONSCIOUS)
 	B.relay_resist(prey)
 	var/datum/T = running(prey)
 	TEST_ASSERT(!isnull(T), "struggling in the belly of someone out cold starts a timed action")
@@ -2031,8 +2019,8 @@
 	var/list/pair = v_belly_pair()
 	var/obj/belly/B = pair[3]
 	var/mob/living/carbon/human/prey = pair[2]
-	B.escapable = B_ESCAPABLE_DEFAULT
-	B.escapechance = 100
+	B.set_escapable(B_ESCAPABLE_DEFAULT)
+	B.set_escapechance(100)
 	B.relay_resist(prey)
 	TEST_ASSERT(!isnull(running(prey)), "a struggle that rolls an escape starts a timed action")
 	test_time(5 SECONDS)
@@ -2046,11 +2034,11 @@
 	var/list/pair = v_belly_pair()
 	var/obj/belly/B = pair[3]
 	var/mob/living/carbon/human/prey = pair[2]
-	B.escapable = B_ESCAPABLE_DEFAULT
-	B.escapechance = 100
+	B.set_escapable(B_ESCAPABLE_DEFAULT)
+	B.set_escapechance(100)
 	B.relay_resist(prey)
 	TEST_ASSERT(!isnull(running(prey)), "a struggle that rolls an escape starts a timed action")
-	B.escapable = B_ESCAPABLE_NONE
+	B.set_escapable(B_ESCAPABLE_NONE)
 	test_time(7 SECONDS)
 	TEST_ASSERT_EQUAL(prey.loc, B, "a belly closed during the wait keeps the prey")
 
@@ -2061,8 +2049,8 @@
 	var/obj/belly/B = pair[3]
 	var/mob/living/carbon/human/prey = pair[2]
 	prey.set_absorbed(TRUE)
-	B.escapable = B_ESCAPABLE_DEFAULT
-	B.escapechance_absorbed = 100
+	B.set_escapable(B_ESCAPABLE_DEFAULT)
+	B.set_escapechance_absorbed(100)
 	B.relay_absorbed_resist(prey)
 	TEST_ASSERT(!isnull(running(prey)), "an absorbed prey's struggle starts a timed action")
 	test_time(5 SECONDS)

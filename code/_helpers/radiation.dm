@@ -35,7 +35,7 @@
 		return
 
 	var/datum/radiation_pulse_information/pulse_information = new
-	rel_set(pulse_information, nameof(/datum/contract_damage_report::source_ref), source)
+	rel_set(pulse_information, nameof(/datum/radiation_pulse_information::source_ref), source)
 	pulse_information.max_range = max_range
 	pulse_information.threshold = threshold
 	pulse_information.chance = chance
@@ -74,6 +74,7 @@ SETTER(/atom, rad_insulation)
 	if(rad_insulation == new_insulation)
 		return
 	rad_insulation = new_insulation
+	tracked_changed(src, nameof(rad_insulation))
 	RAD_SHIELDING_CHANGED(isturf(src) ? src : loc)
 
 /// Radiation transmission of `material_id` (a MAT_* name) at `thickness_mm`,
@@ -120,3 +121,6 @@ SETTER(/atom, rad_insulation)
 
 #undef MEDIUM_RADIATION_THRESHOLD_RANGE
 #undef EXTREME_RADIATION_CHANCE
+
+CAPABILITIES(/datum/radiation_pulse_information)
+	ref_one(nameof(source_ref))

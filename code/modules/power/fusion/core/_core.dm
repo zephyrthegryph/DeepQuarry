@@ -39,7 +39,6 @@ MSG_DEF(fusion_core/sample_loaded, "You secure %I% in %T%'s shielded treatment c
 // machine service interval (core_step(): the field's strength, the material cradle, then the field's own reaction a decisecond later,
 // core_tick()). The field, the material sample in its cradle and its ident are its own; with the field down the cradle opens, a part
 // replacer works and a multitool sets its ident.
-TRACKED(/obj/machinery/power/fusion_core, id_tag)
 
 CAPABILITIES(/obj/machinery/power/fusion_core)
 	configure(uses_power(idle = 50, active = 500))
@@ -86,13 +85,13 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 		return
 	rel_set(src, nameof(owned_field), new /obj/effect/fusion_em_field(loc, src))
 	owned_field.ChangeFieldStrength(field_strength)
-	icon_state = "core1"
+	set_icon_state("core1")
 	set_use_power(USE_POWER_ACTIVE)
 	. = 1
 
 /obj/machinery/power/fusion_core/proc/Shutdown(force_rupture)
 	if(owned_field)
-		icon_state = "core0"
+		set_icon_state("core0")
 		if(force_rupture || owned_field.plasma_temperature > 1000)
 			owned_field.MRC()
 		else

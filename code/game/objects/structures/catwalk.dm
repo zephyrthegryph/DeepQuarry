@@ -40,8 +40,6 @@
 /obj/structure/catwalk/proc/update_falling()
 	if(istype(loc, /turf/simulated/open)) after(loc, 0.1 SECONDS, TYPE_PROC_REF(/turf/simulated/open, update)) //We get called in Destroy() and things: the open turf, not us, owns the update.
 
-TRACKED(/obj/structure/catwalk, hatch_open)
-TRACKED(/obj/structure/catwalk, plating_color)
 
 /obj/structure/catwalk/draw(datum/look/look)
 	..()
@@ -89,7 +87,6 @@ TRACKED(/obj/structure/catwalk, plating_color)
 		if(istype(ST, tiletype))
 			set_plating_color(plating_colors[tiletype])
 
-TRACKED(/obj/structure/catwalk, plated_tile)
 
 MSG_DEF_SELF(catwalk/plate_begins, span_notice("Placing tile..."))
 
@@ -98,7 +95,7 @@ CAPABILITIES(/obj/structure/catwalk)
 	smoothing()
 	op("slice_keep", tool(TOOL_WELDER), stance(I_HELP), label("Slice apart, keeping the lattice"), wait(0), needs(req_welder_lit()), costs(RES_FUEL, 0), then(PROC_REF(interaction_slice_keep)))
 	op("slice", tool(TOOL_WELDER), stance(I_DISARM, I_GRAB, I_HURT), label("Slice apart"), wait(0), needs(req_welder_lit()), costs(RES_FUEL, 0), then(PROC_REF(interaction_slice)))
-	op("plate", item(/obj/item/stack/tile/floor), label("Plate"), when(cond_not(nameof(plated_tile))), begins(MSG(catwalk/plate_begins)), wait(1 SECOND), then(PROC_REF(plate_done)))
+	op("plate", item(/obj/item/stack/tile/floor), label("Plate"), when(not(nameof(plated_tile))), begins(MSG(catwalk/plate_begins)), wait(1 SECOND), then(PROC_REF(plate_done)))
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 
 /obj/structure/catwalk/proc/crowbar_used(datum/act/op/A)

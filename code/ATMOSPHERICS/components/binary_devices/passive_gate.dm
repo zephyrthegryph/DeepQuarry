@@ -60,7 +60,7 @@
 			rust_set_device_flow(0, RUST_FLOW_VOLUME, set_flow_rate, RUST_DIR_DOWNHILL, RUST_SIDE_A, RUST_STOP_NONE, 0)
 
 /obj/machinery/atmospherics/binary/passive_gate/rust_device_stepped(moles, power_w, target_reached)
-	last_flow_rate = abs(moles)
+	set_last_flow_rate(abs(moles))
 	var/new_flowing = (moles != 0)
 	if(new_flowing != flowing)
 		set_flowing(new_flowing)
@@ -151,6 +151,7 @@
 // ---- the controls ----
 
 CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
 	radio_listen(freq = nameof(frequency), via = PROC_REF(set_frequency)) // its radio follows its frequency from init
 	pipe_device_window("PressureRegulator")
 	pipe_device_unwrench()
@@ -241,11 +242,6 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 	icon_state = "on"
 
 
-TRACKED(/obj/machinery/atmospherics/binary/passive_gate, unlocked)
-TRACKED(/obj/machinery/atmospherics/binary/passive_gate, flowing)
-TRACKED(/obj/machinery/atmospherics/binary/passive_gate, target_pressure)
-TRACKED(/obj/machinery/atmospherics/binary/passive_gate, set_flow_rate)
-TRACKED(/obj/machinery/atmospherics/binary/passive_gate, regulate_mode)
 
 /// The Rust device law is pushed (once per frame) when any of these change.
 /obj/machinery/atmospherics/binary/passive_gate/derived()

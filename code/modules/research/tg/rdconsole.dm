@@ -38,14 +38,14 @@ Nothing else in the console has ID requirements.
 	/// Cooldown that prevents hanging the MC when tech disks are copied
 	STATIC_COOLDOWN_DECLARE(cooldowncopy)
 
-/obj/machinery/computer/rdconsole_tg/Initialize(mapload)
-	. = ..()
+/obj/machinery/computer/rdconsole_tg/proc/connect_initial_console()
 	if(!stored_research)
 		CONNECT_TO_RND_SERVER_ROUNDSTART(stored_research, src)
 	if(stored_research)
 		rel_add(stored_research, nameof(stored_research.consoles_accessing), src)
 
 CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
+	setup(PROC_REF(connect_initial_console))
 	owns_one(nameof(t_disk), on_destroy = ON_DESTROY_SPILL)
 	owns_one(nameof(d_disk), on_destroy = ON_DESTROY_SPILL)
 	interface("Techweb")
@@ -118,11 +118,7 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 					"design_count" = length(TN.design_ids),
 					"detail" = "Unlocked the [TN.display_name] research node.",
 				), "research-node:[REF(stored_research)]:[TN.id]", src, researcher)
-			var/logname = "Unknown"
-			if(isAI(user))
-				logname = "AI [user.name]"
-			if(isrobot(user))
-				logname = "CYBORG [user.name]"
+			var/logname = user?.research_audit_identity() || "Unknown"
 			if(iscarbon(user))
 				var/obj/item/card/id/idcard = user.get_active_hand()
 				if(istype(idcard))
@@ -170,7 +166,7 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 		return data
 	data += list(
 		"nodes" = list(),
-		"queue_nodes" = (stored_research.research_queue_nodes || list()),
+		"queue_nodes" = stored_research.queue_node_names(),
 		"experiments" = list(),
 		"researched_designs" = (stored_research.researched_designs || list()),
 		"points" = (stored_research.research_points || list()),
@@ -195,7 +191,7 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 		var/datum/techweb_node/n = SSresearch.techweb_node_by_id(v)
 		var/enqueued_by_user = FALSE
 
-		if((v in stored_research.research_queue_nodes) && LAZYACCESS(stored_research.research_queue_nodes, v) == user)
+		if((v in stored_research.research_queue_nodes) && LAZYACCESS(stored_research.research_queue_nodes, v) == ref_token(user))
 			enqueued_by_user = TRUE
 
 		// Ensure node is supposed to be visible

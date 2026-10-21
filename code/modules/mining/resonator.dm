@@ -78,11 +78,6 @@
 		set_fieldsactive(fieldsactive + 1)
 		after(src, burst_time, PROC_REF(field_burst))
 
-TRACKED(/obj/item/resonator, burst_time)
-TRACKED(/obj/item/resonator, spreadmode)
-TRACKED(/obj/item/resonator, fieldsactive)
-TRACKED(/obj/item/resonator, cascading)
-TRACKED(/obj/item/resonator, fieldlimit)
 
 CAPABILITIES(/obj/item/resonator)
 	configure(item_thrown(force = 10))
@@ -113,7 +108,7 @@ CAPABILITIES(/obj/item/resonator)
 	var/atom/target = A.target
 	if(!target || (src in target))
 		return MSG(op/not_available)
-	if(!isturf(target) && !isturf(target.loc)) // ALLOW(reads): native location is queried immediately before instant field creation with no wait or prompt
+	if(!isturf(target) && !isturf(target.loc))
 		return MSG(op/not_available)
 	var/turf/T = get_turf(target)
 	if(length(turf_contents_of_type(T, /obj/effect/resonance)))
@@ -141,6 +136,7 @@ CAPABILITIES(/obj/item/resonator)
 CAPABILITIES(/obj/effect/resonance)
 	param(nameof(creator), pos = 1)
 	param(nameof(timetoburst), pos = 2, apply = PROC_REF(charge))
+	ref_one(nameof(creator))
 
 /// How long the field takes to burst (its constructor param).
 /obj/effect/resonance/var/timetoburst = 0
@@ -186,8 +182,7 @@ CAPABILITIES(/obj/effect/resonance)
 	layer = ABOVE_MOB_LAYER
 	duration = 0.4 SECONDS
 
-/obj/effect/temp_visual/resonance_crush/Initialize(mapload)
-	. = ..()
+/obj/effect/temp_visual/resonance_crush/proc/start_crush_animation()
 	transform = matrix()*1.5
 	animate(src, transform = matrix()*0.1, alpha = 50, time = 0.4 SECONDS)
 
@@ -196,3 +191,6 @@ CAPABILITIES(/obj/effect/resonance)
 
 /obj/item/resonator/proc/field_burst()
 	set_fieldsactive(fieldsactive - 1)
+
+CAPABILITIES(/obj/effect/temp_visual/resonance_crush)
+	setup(PROC_REF(start_crush_animation))

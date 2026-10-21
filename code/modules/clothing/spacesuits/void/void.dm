@@ -15,7 +15,6 @@
 	var/no_cycle = FALSE	//stop this item from being put in a cycler
 
 
-TYPE_TABLE(/obj/item/clothing/head/helmet/space/void, fit_spec, list(REQ_FITS_BODYTYPES(list(SPECIES_HUMAN, SPECIES_RAPALA, SPECIES_VASILISSAN, SPECIES_ALRAUNE, SPECIES_PROMETHEAN, SPECIES_XENOCHIMERA, SPECIES_XENOMORPH_HYBRID))))
 
 /obj/item/clothing/suit/space/void
 	name = "voidsuit"
@@ -49,9 +48,7 @@ TYPE_TABLE(/obj/item/clothing/head/helmet/space/void, fit_spec, list(REQ_FITS_BO
 //Does it spawn with any Inbuilt devices?
 
 
-TYPE_TABLE(/obj/item/clothing/suit/space/void, fit_spec, list(REQ_FITS_BODYTYPES(list(SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_RAPALA, SPECIES_VASILISSAN, SPECIES_ALRAUNE, SPECIES_PROMETHEAN, SPECIES_XENOCHIMERA, SPECIES_XENOMORPH_HYBRID))))
 
-TYPE_TABLE(/obj/item/clothing/suit/space/void, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_ALL_TANKS, POCKET_SUIT_REGULATORS))))
 
 // A path in boots/hood/tank is created in the suit; null deploys nothing.
 MSG_DEF_SELF(void/worn, "You cannot modify that while it is being worn.")
@@ -59,6 +56,8 @@ MSG_DEF_SELF(void/nothing_to_eject, "There is no tank or cooling unit inserted."
 MSG_DEF_SELF(void/no_helmet, "There is no helmet installed.")
 
 CAPABILITIES(/obj/item/clothing/suit/space/void)
+	suit_storage(list(POCKET_GENERIC, POCKET_ALL_TANKS, POCKET_SUIT_REGULATORS))
+	fits_as(FIT_HUMANOID_HYBRID_SKRELL)
 	configure(item_protection(max_heat = SPACE_SUIT_MAX_HEAT_PROTECTION_TEMPERATURE, min_pressure = 0 * ONE_ATMOSPHERE, max_pressure = 10 * ONE_ATMOSPHERE))
 	owns_one(nameof(hood), /obj/item/clothing/head, starts = nameof(hood))
 	op("voidsuit_eject_tank_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject tank"), needs(any_of(req_is(nameof(tank), TRUE, because = MSG(void/nothing_to_eject)), req_is(nameof(cooler), TRUE, because = MSG(void/nothing_to_eject)))), then(PROC_REF(voidsuit_eject_tank_alt)))
@@ -66,6 +65,9 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	op("void_toggle_helmet_verb", menu(), label("Toggle Helmet"), needs(carried(), req_is(nameof(hood), TRUE, because = MSG(void/no_helmet))), then(PROC_REF(void_toggle_helmet_verb)))
 	op("voidsuit_remove_component", tool(TOOL_SCREWDRIVER), label("Remove component"), needs(req_actor_kind(/mob/living), req_not_worn(SLOT_ID_SUIT, because = MSG(void/worn)), req(PROC_REF(has_removable_component), because = MSG(void/nothing_installed))), asks(/datum/prompt/choice, fields = list("question" = "What component would you like to remove?", "title" = "Remove Component", "choices" = computed(PROC_REF(removable_components)), "timeout" = 0), step = "component"), then(PROC_REF(remove_component)))
 	op("void_eject_tank_verb", menu(), label("Eject Voidsuit Tank/Cooler"), needs(carried(), any_of(req_is(nameof(tank), TRUE, because = MSG(void/nothing_to_eject)), req_is(nameof(cooler), TRUE, because = MSG(void/nothing_to_eject)))), then(PROC_REF(void_eject_tank_verb)))
+	owns_one(nameof(boots), starts = nameof(boots), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(tank), starts = nameof(tank), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(cooler), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/item/clothing/suit/space/void/examine(mob/user)
 	. = ..()
@@ -309,15 +311,12 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	item_state = "hostile_env"
 	armor_spec = "melee=60;bullet=35;laser=35;energy=15;bomb=55;bio=100;rad=20;cold=60"
 
-/obj/item/clothing/head/helmet/space/void/heck/Initialize(mapload)
-	. = ..()
 
 /obj/item/clothing/head/helmet/space/void/heck/apply_accessories(image/standing)
 	. = ..()
 	var/mutable_appearance/glass_overlay = mutable_appearance(icon_override, "hostile_env_glass")
 	glass_overlay.appearance_flags = KEEP_APART|RESET_COLOR
-	standing.add_overlay(glass_overlay)
-	return standing
+	return look_composed_image(., list(glass_overlay))
 
 /obj/item/clothing/suit/space/void/heck
 	name = "\improper H.E.C.K. suit"
@@ -375,7 +374,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/syndicate_contract)
 	hood = /obj/item/clothing/head/helmet/space/void/autolok // autoinstall the helmet
 
 CAPABILITIES(/obj/item/clothing/suit/space/void/autolok)
-	acceptance("fit", fits(list(SPECIES_DIONA, SPECIES_VOX), exclude = TRUE), mode = ACCEPTANCE_REPLACE)
+	fits_as(FIT_NO_DIONA_VOX)
 	configure(item_worn(worn_icon = 'icons/inventory/suit/mob.dmi'))
 	configure(item_protection(siemens = 1))
 
@@ -443,7 +442,7 @@ MSG_DEF_SELF(void/nothing_installed, "It does not have anything installed.")
 	sprite_sheets_obj = null
 
 CAPABILITIES(/obj/item/clothing/head/helmet/space/void/autolok)
-	acceptance("fit", fits(list(SPECIES_DIONA, SPECIES_VOX), exclude = TRUE), mode = ACCEPTANCE_REPLACE)
+	fits_as(FIT_NO_DIONA_VOX)
 	configure(item_worn(hides = HIDEEARS|BLOCKHAIR))
 
 
@@ -464,11 +463,6 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space/void/autolok)
 /obj/item/clothing/suit/space/void
 	can_breach = 0
 
-/obj/item/clothing/suit/space/void/ownership()
-	. = ..()
-	. += owns(nameof(boots), policy = OWN_CONTAINED, starts = nameof(boots))
-	. += owns(nameof(tank), policy = OWN_CONTAINED, starts = nameof(tank))
-	. += owns(nameof(cooler), policy = OWN_CONTAINED)
 
 /obj/item/clothing/head/helmet/space/void/heck/draw(datum/look/look)
 	..()

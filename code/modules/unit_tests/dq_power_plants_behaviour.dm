@@ -393,18 +393,18 @@
 	var/list/expected = list("1" = STAGE_ONE, "199" = STAGE_ONE, "200" = STAGE_TWO, "499" = STAGE_TWO, "500" = STAGE_THREE, "999" = STAGE_THREE,
 		"1000" = STAGE_FOUR, "1999" = STAGE_FOUR, "2000" = STAGE_FIVE, "49999" = STAGE_FIVE, "50000" = STAGE_SUPER)
 	for(var/e in expected)
-		S.energy = text2num(e)
-		S.current_size = STAGE_SUPER // never expand during the sweep
+		S.set_energy(text2num(e))
+		S.set_current_size(STAGE_SUPER) // never expand during the sweep
 		S.check_energy()
 		TEST_ASSERT_EQUAL(S.allowed_size, expected[e], "energy [e] allows size [expected[e]]")
-	S.current_size = STAGE_ONE
-	S.energy = 300
+	S.set_current_size(STAGE_ONE)
+	S.set_energy(300)
 	S.check_energy()
 	TEST_ASSERT_EQUAL(S.current_size, STAGE_TWO, "energy 300 grows a stage-one singularity to stage two")
 	TEST_ASSERT_EQUAL(S.grav_pull, 6, "a stage-two singularity pulls 6 tiles")
 	TEST_ASSERT_EQUAL(S.consume_range, 1, "and eats 1 tile out")
 	TEST_ASSERT_EQUAL(S.dissipate_strength, 5, "and loses 5 energy a dissipation")
-	S.energy = 100
+	S.set_energy(100)
 	S.check_energy()
 	TEST_ASSERT_EQUAL(S.current_size, STAGE_ONE, "energy 100 shrinks it back to stage one")
 
@@ -438,7 +438,7 @@
 	TEST_ASSERT_EQUAL(S.dissipate_track, 0, "the eleventh step dissipated")
 	TEST_ASSERT_EQUAL(energies[1], 102, "the first step ate the floor under it (+2)")
 	TEST_ASSERT_EQUAL(energies[11], 101, "the eleventh lost 1 to dissipation")
-	S.energy = 0
+	S.set_energy(0)
 	S.check_energy()
 	TEST_ASSERT(QDELETED(S), "a singularity at 0 energy collapses")
 
@@ -477,7 +477,7 @@
 	qdel(S)
 	var/obj/singularity/big = pp_singularity(run[3], 100)
 	big.move_self = 1
-	big.current_size = STAGE_FIVE
+	big.set_current_size(STAGE_FIVE)
 	TEST_ASSERT(big.move(turn(dir, 180)), "a stage-five singularity ignores containment: it never checks the turfs it steps to")
 	qdel(big)
 
@@ -522,11 +522,11 @@
 /datum/unit_test/dq_pp/sing_generator_threshold/run_pp()
 	var/list/run = pp_run(1)
 	var/obj/machinery/the_singularitygen/G = allocate(/obj/machinery/the_singularitygen, run[1])
-	G.energy = 199
+	G.set_energy(199)
 	pp_step(G, PP_GEN_STEP)
 	TEST_ASSERT(!QDELETED(G), "199 energy is not enough")
 	TEST_ASSERT(!locate_on(run[1], /obj/singularity), "and no singularity formed")
-	G.energy = 200
+	G.set_energy(200)
 	pp_step(G, PP_GEN_STEP)
 	TEST_ASSERT(QDELETED(G), "200 energy collapses the generator")
 	var/obj/singularity/S = locate_on(run[1], /obj/singularity)
@@ -572,7 +572,7 @@
 	var/obj/machinery/field_generator/G = allocate(/obj/machinery/field_generator, T)
 	G.set_state(2)
 	G.set_anchored(TRUE)
-	G.power = power
+	G.set_power(power)
 	return G
 
 /// Power draw: a running generator pays half of 5500 W, plus 5500 per linked generator and 2000 per field, every step; its store is capped at
@@ -586,7 +586,7 @@
 	pp_step(G, PP_FG_STEP)
 	TEST_ASSERT_EQUAL(G.power, 100000 - 2750, "a lone generator pays 2750 a step")
 	TEST_ASSERT_EQUAL(G.active, 2, "and stays up")
-	G.power = 300000
+	G.set_power(300000)
 	pp_step(G, PP_FG_STEP)
 	TEST_ASSERT_EQUAL(G.power, 250000 - 2750, "its store is capped at 250000 before it pays")
 	G.set_active(0)
@@ -622,7 +622,7 @@
 		TEST_ASSERT_NOTNULL(locate_on(run[i], /obj/machinery/containment_field), "a field stands on tile [i]")
 	TEST_ASSERT_EQUAL(length(A.fields), 3, "A powers 3 fields")
 	TEST_ASSERT(B in A.connected_gens, "and is linked to B")
-	A.power = 100000
+	A.set_power(100000)
 	pp_step(A, PP_FG_STEP)
 	var/draw = round((5500 * 2 + 2000 * 3) / 2)
 	TEST_ASSERT_EQUAL(A.power, 100000 - draw, "a linked generator with 3 fields pays [draw] a step: [A.power]")
@@ -853,17 +853,17 @@
 /datum/unit_test/dq_pp/fusion_reaction_rates
 
 /datum/unit_test/dq_pp/fusion_reaction_rates/run_pp()
-	var/datum/decl/fusion_reaction/R = get_fusion_reaction(REAGENT_ID_DEUTERIUM, REAGENT_ID_DEUTERIUM)
-	TEST_ASSERT(R && R.energy_consumption == 1 && R.energy_production == 2, "D+D")
+	var/datum/xform/R = get_fusion_reaction(REAGENT_ID_DEUTERIUM, REAGENT_ID_DEUTERIUM)
+	TEST_ASSERT(R && R.energy_in == 1 && R.energy_out == 2, "D+D")
 	R = get_fusion_reaction(REAGENT_ID_HELIUM3, REAGENT_ID_DEUTERIUM)
-	TEST_ASSERT(R && R.energy_consumption == 1 && R.energy_production == 5, "D+He3 either way round")
+	TEST_ASSERT(R && R.energy_in == 1 && R.energy_out == 5, "D+He3 either way round")
 	R = get_fusion_reaction(REAGENT_ID_DEUTERIUM, REAGENT_ID_SLIMEJELLY)
-	TEST_ASSERT(R && R.energy_production == 1 && R.instability == 0.5 && R.products[REAGENT_ID_HELIUM3] == 1, "D+T")
+	TEST_ASSERT(R && R.energy_out == 1 && R.instability == 0.5 && R.field_products[REAGENT_ID_HELIUM3] == 1, "D+T")
 	R = get_fusion_reaction(REAGENT_ID_DEUTERIUM, REAGENT_ID_LITHIUM)
-	TEST_ASSERT(R && R.energy_consumption == 2 && R.radiation == 3 && R.instability == 1, "D+Li")
+	TEST_ASSERT(R && R.energy_in == 2 && R.radiation == 3 && R.instability == 1, "D+Li")
 	R = get_fusion_reaction(REAGENT_ID_OXYGEN, REAGENT_ID_OXYGEN)
-	TEST_ASSERT(R && R.energy_consumption == 10, "O+O")
-	TEST_ASSERT_EQUAL(R.minimum_reaction_temperature, 100, "reactions need 100 K")
+	TEST_ASSERT(R && R.energy_in == 10, "O+O")
+	TEST_ASSERT_EQUAL(R.min_heat, 100, "reactions need 100 K")
 
 /// The fuel injector fires one particle per fuel in its rod a step, and burns fuel_usage (30) of each; it stops when it cannot work.
 /datum/unit_test/dq_pp/fusion_injector_fuel_use
@@ -925,7 +925,7 @@
 	var/obj/machinery/power/port_gen/pacman/P = allocate(type, T)
 	P.set_anchored(TRUE)
 	power_test_join(net, P)
-	P.sheets = sheets
+	P.set_sheets(sheets)
 	return P
 
 /// PACMAN fuel use: a step burns power_output / time_per_sheet sheets (output 4 of a basic PACMAN: 4/96 a step, so a sheet lasts 24 steps),
@@ -936,7 +936,7 @@
 	var/list/run = pp_run(1)
 	var/net = power_test_grid(0)
 	var/obj/machinery/power/port_gen/pacman/P = pp_pacman(run[1], net, 10)
-	P.power_output = 4
+	P.set_power_output(4)
 	P.TogglePower()
 	TEST_ASSERT(P.active, "a fuelled, bolted, wired PACMAN starts")
 	pp_step(P, PP_GEN_STEP_PROC)
@@ -959,8 +959,8 @@
 	var/list/run = pp_run(3)
 	var/net = power_test_grid(0)
 	var/obj/machinery/power/port_gen/pacman/P = pp_pacman(run[1], net, 0)
-	P.sheet_left = 0.01
-	P.power_output = 4
+	P.set_sheet_left(0.01)
+	P.set_power_output(4)
 	P.set_active(TRUE)
 	pp_step(P, PP_GEN_STEP_PROC)
 	TEST_ASSERT(!P.active, "a PACMAN without the fuel for a step stops")
@@ -980,22 +980,22 @@
 	var/list/room = pp_room(T20C, o2 = MOLES_O2STANDARD, n2 = MOLES_N2STANDARD)
 	var/net = power_test_grid(0)
 	var/obj/machinery/power/port_gen/pacman/P = pp_pacman(room[1], net, 50)
-	P.power_output = 4
+	P.set_power_output(4)
 	P.TogglePower()
 	for(var/i in 1 to 60)
 		pp_step(P, PP_GEN_STEP_PROC)
-	log_test("PACMAN at output 4 after 60 steps: [P.temperature] K")
-	TEST_ASSERT(P.temperature >= 200 && P.temperature <= 280, "it settles in its band (256..276 K at 1 atm 20 C): [P.temperature]")
+	log_test("PACMAN at output 4 after 60 steps: [P.core_temperature] K")
+	TEST_ASSERT(P.core_temperature >= 200 && P.core_temperature <= 280, "it settles in its band (256..276 K at 1 atm 20 C): [P.core_temperature]")
 	TEST_ASSERT_EQUAL(P.overheating, 0, "below 300 it does not overheat")
-	P.temperature = P.max_temperature + 10
-	P.power_output = 5
+	P.set_core_temperature(P.max_temperature + 10)
+	P.set_power_output(5)
 	pp_step(P, PP_GEN_STEP_PROC)
 	TEST_ASSERT(P.overheating >= 1, "above 300 it overheats: [P.overheating]")
 	P.TogglePower()
-	P.temperature = 200
-	P.overheating = 0
+	P.set_core_temperature(200)
+	P.set_overheating(0)
 	pp_step(P, PP_GEN_STEP_PROC)
-	TEST_ASSERT(pp_close(P.temperature, 200 - round((200 - 20) / 40, 1), 0.01), "off, it cools by (T - 20) / 40: [P.temperature]")
+	TEST_ASSERT(pp_close(P.core_temperature, 200 - round((200 - 20) / 40, 1), 0.01), "off, it cools by (T - 20) / 40: [P.core_temperature]")
 	power_test_drop_grid(net)
 
 /// An emag lets the output go to 2.5 times the safe maximum.
@@ -1006,7 +1006,7 @@
 	var/net = power_test_grid(0)
 	var/obj/machinery/power/port_gen/pacman/P = pp_pacman(run[1], net, 10)
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, run[1])
-	P.power_output = P.max_power_output
+	P.set_power_output(P.max_power_output)
 	TEST_ASSERT(!pp_pacman_raise(P, H), "the output stops at max_power_output")
 	pp_pacman_emag(P)
 	var/raised = 0
@@ -1083,7 +1083,7 @@
 /datum/unit_test/dq_pp/gravgen_spin_up/run_pp()
 	var/list/run = pp_run(1)
 	var/obj/machinery/gravity_generator/main/G = pp_gravgen(run[1])
-	G.charge_count = 0
+	G.set_charge_count(0)
 	G.set_use_power(USE_POWER_IDLE)
 	G.set_charging_state(GRAVGEN_UP)
 	pp_step(G, PP_GRAV_STEP)
@@ -1103,7 +1103,7 @@
 /datum/unit_test/dq_pp/gravgen_spin_down/run_pp()
 	var/list/run = pp_run(1)
 	var/obj/machinery/gravity_generator/main/G = pp_gravgen(run[1])
-	G.charge_count = 4
+	G.set_charge_count(4)
 	G.set_use_power(USE_POWER_ACTIVE)
 	G.set_charging_state(GRAVGEN_DOWN)
 	pp_step(G, PP_GRAV_STEP)
@@ -1122,10 +1122,10 @@
 	var/obj/machinery/gravity_generator/main/G = pp_gravgen(run[1])
 	G.set_charging_state(GRAVGEN_IDLE)
 	G.set_use_power(USE_POWER_ACTIVE)
-	G.breaker = FALSE
+	G.set_breaker(FALSE)
 	G.set_power()
 	TEST_ASSERT_EQUAL(G.charging_state, GRAVGEN_DOWN, "the breaker off spins it down")
-	G.breaker = TRUE
+	G.set_breaker(TRUE)
 	G.set_power()
 	TEST_ASSERT_EQUAL(G.charging_state, GRAVGEN_UP, "back on, it spins up again")
 	pp_gravgen_done()
@@ -1148,12 +1148,12 @@
 	TEST_ASSERT(P.set_control(C), "the panel links to its controller")
 	C.add_panel(P)
 	var/sun = SSsolars.get_solar_angle(get_turf(P))
-	P.adir = (sun + 60) % 360
+	P.set_adir((sun + 60) % 360)
 	P.obscured = 0
 	P.update_solar_exposure()
 	TEST_ASSERT(pp_close(P.sunfrac, 0.25, 0.001), "60 degrees off the sun is cos^2 60 = 0.25: [P.sunfrac]")
 	TEST_ASSERT(pp_close(P.get_power_supplied(), GLOB.solar_gen_rate * 0.25, 0.001), "and supplies a quarter of [GLOB.solar_gen_rate] W")
-	P.adir = (sun + 120) % 360
+	P.set_adir((sun + 120) % 360)
 	P.update_solar_exposure()
 	TEST_ASSERT_EQUAL(P.sunfrac, 0, "past 90 degrees it gets nothing")
 	P.sunfrac = 1
@@ -1203,7 +1203,7 @@
 	var/obj/machinery/compressor/C = pair[1]
 	var/obj/machinery/power/turbine/T = pair[2]
 	C.set_starter(TRUE)
-	C.rpm = 50000
+	C.set_rpm(50000)
 	pp_step(T, PP_TURB_STEP)
 	var/expected = ((50000 / 100000) ** 0.8) * 100000 * T.productivity
 	TEST_ASSERT(pp_close(T.lastgen, expected, 0.0001), "50000 rpm makes [expected] W: [T.lastgen]")
@@ -1221,7 +1221,7 @@
 	room.power_change() // the machines of the area learn of it, as a holodeck switch does
 	C.power_change()
 	C.set_starter(TRUE)
-	C.rpm = 0
+	C.set_rpm(0)
 	C.rpmtarget = 0
 	pp_step(C, PP_COMP_STEP)
 	TEST_ASSERT_EQUAL(C.rpmtarget, 1000, "started, it aims for 1000 rpm")

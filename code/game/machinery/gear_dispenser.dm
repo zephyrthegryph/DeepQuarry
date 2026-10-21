@@ -157,9 +157,9 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 	var/needs_power = 0
 	//req_one_access = list(whatever) // Note that each gear datum can have access, too.
 
-TRACKED(/obj/machinery/gear_dispenser, dispenser_flags)
 
 CAPABILITIES(/obj/machinery/gear_dispenser)
+	setup(PROC_REF(register_distribution_bucket))
 	op("vv_admin_add", topic_in(VV_TOPIC, "admin_add"), needs(req_rights(R_DEBUG|R_FUN)), asks(/datum/prompt/text, fields = list("title" = "Admin-load Dispenser", "question" = "Paste new gear pack JSON below. See example/code comments.", "default" = computed(PROC_REF(gear_pack_example)), "multiline" = TRUE, "timeout" = 0)), then(PROC_REF(vv_topic_admin_add)))
 	op("gear_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), asks(/datum/prompt/choice/gear_dispenser, fields = list("title" = "Equipment Dispenser", "question" = "Select equipment to dispense.", "timeout" = 0), when = PROC_REF(gear_has_selection)), then(PROC_REF(interaction_use)))
 	owns_one(nameof(one_setting), /datum/gear_disp, starts = nameof(one_setting), starts_args = NO_LOC)
@@ -171,8 +171,6 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 
 /obj/machinery/gear_dispenser/Initialize(mapload)
 	. = ..()
-	if(!GLOB.gear_distributed_to["[type]"] && (dispenser_flags & GD_NOGREED))
-		GLOB.gear_distributed_to["[type]"] = list()
 	var/list/real_gear_list = list()
 	for(var/gear in dispenses)
 		var/datum/gear_disp/S = new gear
@@ -309,9 +307,10 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 	var/obj/effect/overlay/vis/door
 	var/datum/gear_disp/held_gear_disp
 	var/special_frame
+	/// The scanner is working while the gear is being dispensed (drawn as the "working" layer).
+	var/dispense_working = FALSE
 
-/obj/machinery/gear_dispenser/suit_fancy/Initialize(mapload)
-	. = ..()
+/obj/machinery/gear_dispenser/suit_fancy/proc/create_display_door()
 	rel_set(src, nameof(door), add_vis_overlay("closed", layer = 4, unique = TRUE)) // the vis overlay service owns it
 
 
@@ -321,6 +320,8 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 
 	if(special_frame)
 		look.overlay(special_frame)
+
+	look.overlay("working", when = dispense_working)
 
 	if(needs_power && !operable())
 		look.overlay("nopower")
@@ -333,7 +334,10 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 			look.overlay("light2")
 
 CAPABILITIES(/obj/machinery/gear_dispenser/suit_fancy)
+	setup(PROC_REF(create_display_door))
 	op("take", hand(), priority(OP_PRIORITY_DEFAULT), ungated(), label("Take"), then(PROC_REF(interaction_take)))
+	ref_one(nameof(door), /obj/effect/overlay/vis)
+	ref_one(nameof(held_gear_disp), /datum/gear_disp)
 
 /obj/machinery/gear_dispenser/suit_fancy/proc/interaction_take(datum/act/op/A)
 	var/mob/living/carbon/human/user = A.actor
@@ -376,22 +380,18 @@ CAPABILITIES(/obj/machinery/gear_dispenser/suit_fancy)
 /obj/machinery/gear_dispenser/suit_fancy/dispense_anim_time = 60.5
 
 /obj/machinery/gear_dispenser/suit_fancy/animate_dispensing()
-	add_overlay("working")
+	set_dispense_working(TRUE)
 	after(src, 5 SECONDS, PROC_REF(animate_dispensing_flick))
 
 /obj/machinery/gear_dispenser/suit_fancy/animate_dispensing_flick()
-	add_overlay("fullsuit")
 	door.icon_state = "open"
 	flick("anim_open", door)
 	after(src, 1.05 SECONDS, PROC_REF(animate_dispensing_lit))
 
 /obj/machinery/gear_dispenser/suit_fancy/proc/animate_dispensing_lit()
-	add_overlay("light2")
-	cut_overlay("working")
+	set_dispense_working(FALSE)
 
 /obj/machinery/gear_dispenser/suit_fancy/proc/animate_close()
-	cut_overlay("fullsuit")
-	cut_overlay("light2")
 	door.icon_state = "closed"
 	flick("anim_close", door)
 
@@ -958,7 +958,6 @@ CAPABILITIES(/datum/prompt/choice/gear_dispenser)
 
 #undef GD_BUSY
 #undef GD_ONEITEM
-#undef GD_NOGREED
 #undef GD_UNLIMITED
 #undef GD_UNIQUE
 
@@ -979,3 +978,9 @@ CAPABILITIES(/datum/prompt/choice/gear_dispenser)
 		"gearlist": ["/obj/random/trash"]
 	}
 ]"}
+
+/obj/machinery/gear_dispenser/proc/register_distribution_bucket()
+	if(!GLOB.gear_distributed_to["[type]"] && (dispenser_flags & GD_NOGREED))
+		GLOB.gear_distributed_to["[type]"] = list()
+
+#undef GD_NOGREED

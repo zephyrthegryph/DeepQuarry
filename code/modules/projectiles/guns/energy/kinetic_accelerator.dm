@@ -101,8 +101,10 @@
 		M.uninstall(src, FALSE)
 
 CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
+	setup(PROC_REF(empty_initial_charge))
 	configure(item_worn(flags = NONE))
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
+	ref_many(nameof(modkits))
 
 /obj/item/gun/energy/kinetic_accelerator/proc/crowbar_used(datum/act/op/A)
 	var/mob/user = A.actor
@@ -169,8 +171,7 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	holds_charge = TRUE
 	unique_frequency = TRUE
 
-/obj/item/gun/energy/kinetic_accelerator/Initialize(mapload)
-	. = ..()
+/obj/item/gun/energy/kinetic_accelerator/proc/empty_initial_charge()
 	if(!holds_charge)
 		empty()
 
@@ -213,7 +214,6 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	play_sfx(src, SFX_WEAPONS_KENETIC_RELOAD)
 	set_overheat(FALSE)
 
-TRACKED(/obj/item/gun/energy/kinetic_accelerator, overheat)
 
 /// The look: the empty lamp while it cools down or has no charge.
 /obj/item/gun/energy/kinetic_accelerator/draw_charge_state(datum/look/look)
@@ -326,7 +326,7 @@ TRACKED(/obj/item/gun/energy/kinetic_accelerator, overheat)
 		var/turf/simulated/mineral/M = target_turf
 		M.GetDrilled(TRUE)
 	var/obj/effect/temp_visual/kinetic_blast/K = new /obj/effect/temp_visual/kinetic_blast(target_turf)
-	K.color = color
+	K.set_color(color)
 
 //Modkits
 /obj/item/borg/upgrade/modkit
@@ -673,11 +673,11 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit)
 /obj/item/borg/upgrade/modkit/chassis_mod/install(obj/item/gun/energy/kinetic_accelerator/KA, mob/user)
 	. = ..()
 	if(.)
-		KA.icon_state = chassis_icon
+		KA.set_icon_state(chassis_icon)
 		KA.name = chassis_name
 
 /obj/item/borg/upgrade/modkit/chassis_mod/uninstall(obj/item/gun/energy/kinetic_accelerator/KA)
-	KA.icon_state = initial(KA.icon_state)
+	KA.set_icon_state(initial(KA.icon_state))
 	KA.name = initial(KA.name)
 	..()
 
@@ -695,8 +695,8 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit)
 	var/bolt_color = "#FFFFFF"
 
 /obj/item/borg/upgrade/modkit/tracer/modify_projectile(obj/item/projectile/kinetic/K)
-	K.icon_state = "ka_tracer"
-	K.color = bolt_color
+	K.set_icon_state("ka_tracer")
+	K.set_color(bolt_color)
 
 /obj/item/borg/upgrade/modkit/tracer/adjustable
 	name = "adjustable tracer bolts"
@@ -709,7 +709,7 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit/tracer/adjustable)
 /obj/item/borg/upgrade/modkit/tracer/adjustable/proc/interaction_self(datum/act/op/A)
 	var/picked = A.step_value("color")
 	if(picked)
-		bolt_color = picked
+		set_bolt_color(picked)
 	return OP_OK
 
 #undef KA_ENVIRO_TYPE_COLD
@@ -719,3 +719,6 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit/tracer/adjustable)
 /// the kinetic_gun this refers to (a relation view: null once it is deleted).
 /obj/item/projectile/kinetic/proc/kinetic_gun() as /obj/item/gun/energy/kinetic_accelerator
 	return kinetic_gun
+
+CAPABILITIES(/obj/item/projectile/kinetic)
+	ref_one(nameof(kinetic_gun))

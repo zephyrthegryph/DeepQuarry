@@ -76,11 +76,11 @@
 	return 0
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/engine)
+	setup(PROC_REF(bind_ship_engine))
 	configure(uses_power(channel = EQUIP, idle = 1000))
 	owns_one(nameof(controller), starts = /datum/ship_engine/gas_thruster)
 
-/obj/machinery/atmospherics/unary/engine/Initialize(mapload)
-	. = ..()
+/obj/machinery/atmospherics/unary/engine/proc/bind_ship_engine()
 	update_nearby_tiles(need_rebuild=1)
 
 	for(var/obj/effect/overmap/visitable/ship/S as anything in shuttles_ships())
@@ -191,7 +191,7 @@ CAPABILITIES(/obj/effect/engine_exhaust)
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
 /obj/effect/engine_exhaust/proc/ignite(is_flame)
 	if(is_flame)
-		icon_state = "exhaust"
+		set_icon_state("exhaust")
 		if(isturf(loc))
 			var/turf/T = loc
 			T.hotspot_expose(1000,125)
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/effect/engine_exhaust)
 /obj/machinery/atmospherics/unary/engine/bigger/burn()
 	. = ..()
 	if(.)
-		icon_state = "engine_on"
+		set_icon_state("engine_on")
 		after(src, 2 SECONDS, TYPE_PROC_REF(/atom, set_icon_state), with = list(initial(icon_state)))
 
 /obj/machinery/atmospherics/unary/engine/biggest
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/effect/engine_exhaust)
 /obj/machinery/atmospherics/unary/engine/biggest/burn()
 	. = ..()
 	if(.)
-		icon_state = "engine_on"
+		set_icon_state("engine_on")
 		after(src, 2 SECONDS, TYPE_PROC_REF(/atom, set_icon_state), with = list(initial(icon_state)))
 
 /obj/machinery/atmospherics/unary/engine/biggest/atmos_init()
@@ -285,3 +285,6 @@ CAPABILITIES(/obj/effect/engine_exhaust)
 /// Accessor for the nozzle var.
 /datum/ship_engine/gas_thruster/proc/nozzle() as /obj/machinery/atmospherics/unary/engine
 	return nozzle
+
+CAPABILITIES(/datum/ship_engine/gas_thruster)
+	ref_one(nameof(nozzle))

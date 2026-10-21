@@ -1,4 +1,3 @@
-TRACKED(/obj/structure/privacyswitch, use_cooldown)
 
 /obj/structure/privacyswitch
 	name = "privacy switch"
@@ -7,11 +6,12 @@ TRACKED(/obj/structure/privacyswitch, use_cooldown)
 	icon_state = "privacy0"
 	COOLDOWN_DECLARE(use_cooldown)
 
-/obj/structure/privacyswitch/Initialize(mapload)
+/// Privacy follows the area's tracked flags, including edits made outside this switch.
+/obj/structure/privacyswitch/draw(datum/look/look)
+	..()
 	var/area/A = get_area(src)
-	if(A?.flag_check(AREA_BLOCK_GHOST_SIGHT))
-		icon_state = "privacy1"
-	. = ..()
+	look.watch(A)
+	look.state(A?.flag_check(AREA_BLOCK_GHOST_SIGHT) ? "privacy1" : "privacy0")
 
 MSG_DEF_SELF(privacy_switch/cooling_down, "the area can not be altered so soon again")
 
@@ -35,14 +35,12 @@ CAPABILITIES(/obj/structure/privacyswitch)
 		return OP_OK
 
 	if(A.flag_check(AREA_BLOCK_GHOST_SIGHT))
-		A.flags ^= AREA_BLOCK_GHOST_SIGHT
-		icon_state = "privacy0"
+		A.set_flags(A.flags ^ AREA_BLOCK_GHOST_SIGHT)
 		GLOB.ghostnet.removeArea(A)
 		to_chat(user, span_notice("The area is no longer protected from ghost vison."))
 		log_and_message_admins("toggled ghost vision in [A] on.", user)
 	else
-		A.flags ^= AREA_BLOCK_GHOST_SIGHT
-		icon_state = "privacy1"
+		A.set_flags(A.flags ^ AREA_BLOCK_GHOST_SIGHT)
 		GLOB.ghostnet.addArea(A)
 		to_chat(user, span_notice("The area is now protected from ghost vison."))
 		log_and_message_admins("toggled ghost vision in [A] off.", user)

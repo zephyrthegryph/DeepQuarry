@@ -53,10 +53,10 @@ CAPABILITIES(/obj/item/nullrod)
 		//Chaplain null rod removes ALL unholy traits.
 		remove_traits_in(M, UNHOLY_TRAIT)
 
-		if(GLOB.cult && (M.mind in GLOB.cult.current_antagonists) && prob(33))
+		if(antag_cult() && (M.mind in antag_cult().current_antagonists) && prob(33))
 			to_chat(M, span_danger("The power of [src] clears your mind of the cult's influence!"))
 			to_chat(user, span_danger("You wave [src] over [M]'s head and see their eyes become clear, their mind returning to normal."))
-			GLOB.cult.remove_antagonist(M.mind)
+			antag_cult().remove_antagonist(M.mind)
 			act_message(user, M, others = span_danger("%U% waves \the [src] over %T%'s head."))
 		else
 			to_chat(user, span_danger("The rod appears to do nothing."))
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/effect/energy_net)
 /obj/effect/energy_net/post_buckle_mob(mob/living/M)
 	if(M?.buckled_to() == src) //Just src?.buckled_to() someone
 		..()
-		layer = M.layer+1
+		set_layer(M.layer+1)
 		M.set_can_pull_size(0)
 	else //Just unbuckled someone
 		M.set_can_pull_size(movement_of_type(M.type).pull_size)

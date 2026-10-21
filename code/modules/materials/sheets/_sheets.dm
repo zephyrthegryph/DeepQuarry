@@ -68,11 +68,11 @@ CAPABILITIES(/obj/item/stack/material)
 	if(amount>1)
 		name = "[material.use_name] [material.sheet_plural_name]"
 		desc = "A [material.sheet_collective_name] of [material.use_name] [material.sheet_plural_name]."
-		gender = PLURAL
+		set_gender(PLURAL)
 	else
 		name = "[material.use_name] [material.sheet_singular_name]"
 		desc = "A [material.sheet_singular_name] of [material.use_name]."
-		gender = NEUTER
+		set_gender(NEUTER)
 
 /obj/item/stack/material/get_examine_string()
 	if(!uses_charge)
@@ -102,10 +102,10 @@ CAPABILITIES(/obj/item/stack/material)
 	var/obj/item/stack/material/new_stack = ..()
 	if(!new_stack)
 		return null
-	new_stack.default_type = material.name
-	new_stack.material = material
-	new_stack.recipes = material.get_recipes()
-	new_stack.stacktype = material.stack_type
+	new_stack.set_default_type(material.name)
+	new_stack.set_material(material)
+	new_stack.set_recipes(material.get_recipes())
+	new_stack.set_stacktype(material.stack_type)
 	new_stack.feedstock_purity = feedstock_purity
 	new_stack.feedstock_lot_id = feedstock_lot_id
 	new_stack.feedstock_trace = feedstock_trace

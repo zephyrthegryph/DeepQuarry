@@ -13,6 +13,7 @@ CAPABILITIES(/obj/structure/trash_pile)
 	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))
 	climb()
 	owns_one(nameof(mouse_nest), starts = /obj/structure/mob_spawner/mouse_nest)
+	ref_one(nameof(hider))
 	// the old attack_ghost: offer to spawn as a mouse (refused with the old reasons; never fell through to the default)
 	op("become_mouse", observer(), label("Become mouse"), needs(req(PROC_REF(mouse_allowed))),
 		asks(/datum/prompt/yes_no, fields = list("title" = "Are you sure you want to squeek?", "question" = "Are you -sure- you want to become a mouse?", "timeout" = 0), keeps = TARGET_PRESENT),
@@ -110,7 +111,7 @@ MSG_DEF_SELF(trash_pile/may_not_respawn, "You may not respawn now.")
 		if(CONFIG_GET(flag/uneducated_mice))
 			host.universal_understand = 0
 		announce_ghost_joinleave(src, 0, "They are now a mouse.")
-		host.ckey = user.ckey
+		bind_player(host, user.ckey, as_ckey = TRUE)
 		to_chat(host, span_info("You are now a mouse. Try to avoid interaction with players, and do not give hints away that you are more than a simple rodent."))
 
 	var/atom/holder = get_holder_at_turf_level(src)

@@ -19,7 +19,7 @@
 // Set up player on login.
 /client/New()
 	. = ..()
-	media = new /datum/media_manager(src) // ALLOW(ownership): /client is not a datum and is the one owner of this by design
+	rel_set(src, nameof(media), new /datum/media_manager(src))
 	media.open()
 	media.update_music()
 
@@ -149,6 +149,7 @@ CAPABILITIES(/datum/media_manager)
 	owns_one(nameof(media_window), /datum/tgui_window)
 	interface("MediaPlayer", state = nameof(GLOB.tgui_always_state), pinned = TRUE, preinitialized = TRUE)
 	ui_shape(url = schema_text(), start_time = num(), volume = num())
+	ref_one(nameof(owner))
 
 /datum/media_manager/New(client/C)
 	ASSERT(istype(C))
@@ -182,7 +183,7 @@ CAPABILITIES(/datum/media_manager)
 	if(!owner())
 		return
 	if(owner().prefs && isnum(owner().prefs.read_preference(/datum/preference/numeric/living/jukebox_volume)))
-		volume = owner().prefs.read_preference(/datum/preference/numeric/living/jukebox_volume) / 100
+		set_volume(owner().prefs.read_preference(/datum/preference/numeric/living/jukebox_volume) / 100)
 
 	// Enable the hidden skin element so its BROWSER actually loads our
 	// assets — the 1x1 size keeps it invisible regardless of is-visible.
@@ -203,16 +204,16 @@ CAPABILITIES(/datum/media_manager)
 
 /datum/media_manager/proc/push_music(targetURL, targetStartTime, targetVolume)
 	if (url != targetURL || abs(targetStartTime - start_time) > 1 || abs(targetVolume - source_volume) > 0.1 /* 10% */)
-		url = targetURL
-		start_time = targetStartTime
-		source_volume = CLAMP(targetVolume, 0, 1)
+		set_url(targetURL)
+		set_start_time(targetStartTime)
+		set_source_volume(CLAMP(targetVolume, 0, 1))
 		send_update()
 
 /datum/media_manager/proc/stop_music()
 	push_music("", 0, 1)
 
 /datum/media_manager/proc/update_volume(value)
-	volume = value
+	set_volume(value)
 	send_update()
 
 // Scan for media sources and use them.

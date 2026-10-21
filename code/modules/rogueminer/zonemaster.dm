@@ -393,7 +393,6 @@
 	var/list/doomed = list()
 	for(var/atom/I in myarea().contents)
 		if(I.type == /turf/space)
-			I.cut_overlays()
 			continue
 		if(isturf(I))
 			var/turf/T = I
@@ -455,3 +454,6 @@
 CAPABILITIES(/datum/rogue/zonemaster)
 	ref_many(nameof(rockspawns))
 	ref_many(nameof(mobspawns))
+	ref_many(nameof(mineral_rocks))
+	ref_one(nameof(myshuttle_landmark))
+	ref_many(nameof(spawned_mobs))

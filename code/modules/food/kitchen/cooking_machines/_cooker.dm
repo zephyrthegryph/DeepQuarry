@@ -32,6 +32,7 @@
 	tgui_id = "CookingAppliance"
 
 CAPABILITIES(/obj/machinery/appliance/cooker)
+	setup(PROC_REF(prepare_cooker_state))
 	owns_many(nameof(cooking_objs), starts = PROC_REF(make_cooking_objs))
 	owns_one(nameof(thermostat_watch), /datum/native_watch/heat)
 
@@ -85,8 +86,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 	// to_world("Our cooking_power is [cooking_power] and our efficiency is [(cooking_power / optimal_power) * 100].") // Debug lines, uncomment if you need to test.
 	return (cooking_power / optimal_power) * 100
 
-/obj/machinery/appliance/cooker/Initialize(mapload)
-	. = ..()
+/obj/machinery/appliance/cooker/proc/prepare_cooker_state()
 	set_cooking(FALSE)
 
 /// The cooker's status light: idle, preheating, or off.
@@ -169,9 +169,11 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 	if(on == heating && (!on || !isnull(heat_body)))
 		return
 	heating = on
+	tracked_changed(src, nameof(heating))
 	if(on)
 		if(!create_heat_body(TRUE))
 			heating = FALSE
+			tracked_changed(src, nameof(heating))
 			return
 		vg_heat_body_keep(heat_body, TRUE)
 		vg_heat_body_power(heat_body, heating_power)
@@ -254,7 +256,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 		warm_contents()
 	if(istype(CI) && CI.combine_target)
 		to_chat(user, span_filter_notice("\The [I] will be used to make a [selected_option]. Output selection is returned to default for future items."))
-		selected_option = null
+		set_selected_option(null)
 
 /// The starting cooking slots (owns_many(starts =)): one container per slot.
 /obj/machinery/appliance/cooker/proc/make_cooking_objs(current)

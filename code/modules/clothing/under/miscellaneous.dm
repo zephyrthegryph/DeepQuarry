@@ -1272,9 +1272,7 @@ CAPABILITIES(/obj/item/clothing/under/medigown)
 	rolled_down = 0
 	rolled_sleeves = 0
 
-// ALLOW(init/INSTANCE_STATE): its name and sprite follow the uniform colour it was given
-/obj/item/clothing/under/color/ranger/Initialize(mapload)
-	. = ..()
+/obj/item/clothing/under/color/ranger/proc/apply_ranger_uniform_name()
 	if(icon_state == "ranger_uniform") //allows for custom items
 		name = "[unicolor] ranger uniform"
 
@@ -1883,7 +1881,6 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 	if (isnull(H.size_multiplier)) // Why would this ever be the case?
 		to_chat(H,span_warning("The uniform panics and corrects your apparently microscopic size."))
 		H.resize(RESIZE_NORMAL, ignore_prefs = TRUE)
-		H.update_icons() //Just want the matrix transform
 		return
 
 	if (!H.size_range_check(new_size))
@@ -1892,17 +1889,18 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 
 	if(new_size != H.size_multiplier)
 		if(!original_size)
-			original_size = H.size_multiplier
+			set_original_size(H.size_multiplier)
 		H.resize(new_size/100, uncapped = H.has_large_resize_bounds(), ignore_prefs = TRUE) // Ignores prefs because you can only resize yourself
 		act_message(H, null, MSG_SELF(span_notice("The space around you distorts as you change size!")), \
 			MSG_OTHERS(span_warning("The space around %U% distorts as they change size!")))
 
-/obj/item/clothing/under/hyperfiber/bluespace/mob_can_unequip(mob/M, slot, disable_warning = 0)
+/// Taking it off restores the wearer's size: an effect of the removal, not of the check that asks whether it may come off.
+/obj/item/clothing/under/hyperfiber/bluespace/dropped(mob/M, equipping, slot)
 	. = ..()
-	if(. && ishuman(M) && original_size && !disable_warning)
+	if(ishuman(M) && original_size)
 		var/mob/living/carbon/human/H = M
 		H.resize(original_size, ignore_prefs = TRUE)
-		original_size = null
+		set_original_size(null)
 		act_message(H, null, MSG_SELF(span_notice("The space around you distorts as you return to your original size!")), \
 			MSG_OTHERS(span_warning("The space around %U% distorts as they return to their original size!")))
 
@@ -1925,28 +1923,29 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 	var/mob/M = src.loc
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
-		if(!H.vore_prefs.resizable)
+		if(!read_once(H.vore_prefs.resizable))
 			return
 		if(H.size_multiplier != target_size)
 			if(!(ELAPSED_SINCE(src, last_activated, CLOCK_WORLD) > 10 SECONDS))
 				to_chat(M, span_warning("\The [src] flickers. It seems to be recharging."))
 				return
 			EXPIRY_STAMP(src, last_activated, CLOCK_WORLD)
-			original_size = H.size_multiplier
+			set_original_size(H.size_multiplier)
 			H.resize(target_size, ignore_prefs = FALSE) // In case someone else tries to put it on you. // no uncapped
 			act_message(H, null, MSG_SELF(span_notice("The space around you distorts as you change size!")), \
 				MSG_OTHERS(span_warning("The space around %U% distorts as they change size!")))
 			log_admin("Admin [key_name(M)]'s size was altered by a bluespace bracelet.")
 
-/obj/item/clothing/gloves/bluespace/mob_can_unequip(mob/M, gloves, disable_warning = 0)
+/// Taking it off restores the wearer's size: an effect of the removal, not of the check that asks whether it may come off.
+/obj/item/clothing/gloves/bluespace/dropped(mob/M, equipping, slot)
 	. = ..()
-	if(. && ishuman(M) && original_size && !disable_warning)
+	if(ishuman(M) && original_size)
 		var/mob/living/carbon/human/H = M
-		if(!H.vore_prefs.resizable)
+		if(!read_once(H.vore_prefs.resizable))
 			return
 		EXPIRY_STAMP(src, last_activated, CLOCK_WORLD)
 		H.resize(original_size, ignore_prefs = FALSE) // no uncapped
-		original_size = null
+		set_original_size(null)
 		act_message(H, null, MSG_SELF(span_notice("The space around you distorts as you return to your original size!")), \
 			MSG_OTHERS(span_warning("The space around %U% distorts as they return to their original size!")))
 		log_admin("Admin [key_name(M)]'s size was altered by a bluespace bracelet.")
@@ -1969,9 +1968,9 @@ CAPABILITIES(/obj/item/clothing/gloves/bluespace)
 	var/mob/user = A.actor
 	var/obj/item/emag_source = A.held
 	emagged = TRUE
-	target_size = (rand(25,200)) /100 // set to our rule cap
+	set_target_size((rand(25,200)) /100) // set to our rule cap
 	if(target_size < 0.25) // set to our rule cap
-		target_size = 0.25 // set to our rule cap
+		set_target_size(0.25) // set to our rule cap
 	act_message(user, src, MSG_SELF(span_notice("You swipes the [emag_source] over %T%.")), \
 		MSG_OTHERS(span_notice("%U% swipes the [emag_source] over %T%.")))
 	return OP_OK
@@ -2038,16 +2037,15 @@ CAPABILITIES(/obj/item/clothing/gloves/bluespace/deluxe)
 	if (isnull(H.size_multiplier)) // Why would this ever be the case?
 		to_chat(H, span_warning("The gloves panics and corrects your apparently microscopic size."))
 		H.resize(RESIZE_NORMAL, ignore_prefs = TRUE)
-		H.update_icons() //Just want the matrix transform
 		return
 
 	if(new_size != H.size_multiplier)
 		if(!original_size)
-			original_size = H.size_multiplier
+			set_original_size(H.size_multiplier)
 		H.resize(new_size/100, ignore_prefs = TRUE) // Ignores prefs because you can only resize yourself
 		act_message(H, null, MSG_SELF(span_notice("The space around you distorts as you change size!")), \
 			MSG_OTHERS(span_notice("The space around %U% distorts as they change size!")))
-		target_size = new_size/100
+		set_target_size(new_size/100)
 		EXPIRY_STAMP(src, last_activated, CLOCK_WORLD)
 
 
@@ -2614,3 +2612,6 @@ CAPABILITIES(/obj/item/clothing/under/gestalt/sleeveless)
 	..()
 	if(look.state_so_far(src) == "ranger_uniform")
 		look.state("[unicolor]_ranger_uniform")
+
+CAPABILITIES(/obj/item/clothing/under/color/ranger)
+	setup(PROC_REF(apply_ranger_uniform_name))

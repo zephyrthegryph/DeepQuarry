@@ -47,11 +47,13 @@
 	if(combat_mode == new_mode)
 		return
 	combat_mode = new_mode
+	tracked_changed(src, nameof(combat_mode))
 	update_combat_mode_hud()
 
 /// Sets the attack variant (an ATTACK_VARIANT_* or null).
 /mob/proc/set_attack_variant(variant)
 	attack_variant = variant
+	tracked_changed(src, nameof(attack_variant))
 
 /**
  * Sets combat mode and the variant from one of the four outcomes. For AI brains,
@@ -69,32 +71,6 @@
 		else
 			attack_variant = null
 			set_combat_mode(FALSE)
-
-/// Stance clauses (dq_stance_clause()): the actor's input has that stance.
-/proc/dq_pred_stance_help(mob/actor, atom/target, obj/item/held)
-	return istype(actor) && actor.input_stance() == I_HELP
-
-/proc/dq_pred_stance_disarm(mob/actor, atom/target, obj/item/held)
-	return istype(actor) && actor.input_stance() == I_DISARM
-
-/proc/dq_pred_stance_grab(mob/actor, atom/target, obj/item/held)
-	return istype(actor) && actor.input_stance() == I_GRAB
-
-/proc/dq_pred_stance_harm(mob/actor, atom/target, obj/item/held)
-	return istype(actor) && actor.input_stance() == I_HURT
-
-/// The selector clause for an interaction that answers `stance`, with the reason shown when it doesn't match.
-/proc/dq_stance_clause(stance)
-	switch(stance)
-		if(I_HELP)
-			return REQ_PROC(/proc/dq_pred_stance_help, "combat mode is on")
-		if(I_DISARM)
-			return REQ_PROC(/proc/dq_pred_stance_disarm, "hold Disarm")
-		if(I_GRAB)
-			return REQ_PROC(/proc/dq_pred_stance_grab, "hold Grab")
-		if(I_HURT)
-			return REQ_PROC(/proc/dq_pred_stance_harm, "combat mode is off")
-	CRASH("dq_stance_clause: unknown stance [stance]")
 
 /**
  * Runs one Use on `target` as `variant` (the Disarm or Grab interaction), then
@@ -179,7 +155,7 @@ CAPABILITIES(/atom/movable/screen/combat_mode)
 	return TRUE
 
 /atom/movable/screen/combat_mode/proc/update_for(mob/owner)
-	icon_state = owner.combat_mode ? on_state : off_state
+	set_icon_state(owner.combat_mode ? on_state : off_state)
 
 /// Builds the combat mode button for a HUD. Callers set icon, colour, alpha and layer.
 /datum/hud/proc/make_combat_mode_button(mob/owner, off_state = "intent_help", on_state = "intent_harm")

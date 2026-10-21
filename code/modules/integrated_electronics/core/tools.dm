@@ -16,7 +16,6 @@
 	var/datum/integrated_io/selected_io = null
 	var/mode = WIRE
 
-TRACKED(/obj/item/integrated_electronics/wirer, mode)
 
 /// The look (the draw sweep: from its template).
 /obj/item/integrated_electronics/wirer/draw(datum/look/look)
@@ -80,6 +79,7 @@ TRACKED(/obj/item/integrated_electronics/wirer, mode)
 	return
 
 CAPABILITIES(/obj/item/integrated_electronics/wirer)
+	ref_one(nameof(selected_io), /datum/integrated_io)
 	op("mode", in_hand(), label("Switch wiring mode"), then(PROC_REF(wiring_mode_changed)))
 
 /obj/item/integrated_electronics/wirer/proc/wiring_mode_changed(datum/act/op/A)
@@ -262,11 +262,11 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 		copier.print_engineering_reading(src, user)
 		return
 	if(accepting_refs && toolmode == MULTITOOL_MODE_INTCIRCUITS && proximity)
-		ref_wiring = ic_ref(target)
+		set_ref_wiring(ic_ref(target))
 		act_message(user, src, others = span_notice("%U% slides %T% over \the [target]."))
 		to_chat(user, span_notice("You set \the [src]'s memory to a reference to [target.name] \[Ref\]. The ref scanner is \
 		now off."))
-		accepting_refs = 0
+		set_accepting_refs(0)
 
 /obj/item/storage/bag/circuits
 	name = "circuit kit"

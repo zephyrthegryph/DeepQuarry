@@ -5,7 +5,7 @@
 
 /// Takes a test mind back off the round's roster (mind_initialize() adds it there).
 /proc/dq_gameplay_forget_mind(datum/mind/M)
-	SSticker.minds -= M
+	rel_remove(SSticker, nameof(SSticker.minds), M)
 
 /// The late-join spawn: the arrivals turf the job system hands a joiner, the body equipped for the job there, a client's controls.
 /datum/unit_test/dq_gameplay/proc/spawn_arrival(rank = JOB_INTERN)
@@ -46,7 +46,7 @@
 	TEST_ASSERT_NOTNULL(H.get_equipped_item(SLOT_ID_SHOES), "and shoes")
 	var/obj/item/card/id/card = H.GetIdCard()
 	TEST_ASSERT_NOTNULL(card, "and carries an ID")
-	var/image/worn = H.overlays_standing[UNIFORM_LAYER]
+	var/image/worn = H.look_layers()[UNIFORM_LAYER]
 	TEST_ASSERT(worn && draws_icon(H, worn.icon), "the uniform is drawn on the joiner")
 	// The place they arrive at.
 	var/area/A = get_area(H)

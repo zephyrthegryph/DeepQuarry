@@ -41,7 +41,6 @@ CAPABILITIES(/obj/item/picnic_blankets_carried)
 	var/list/attached_blankets
 	anchored = TRUE
 
-TRACKED(/obj/structure/picnic_blanket_deployed, blanket_type)
 
 CAPABILITIES(/obj/structure/picnic_blanket_deployed)
 	owns_many(nameof(attached_blankets))
@@ -72,7 +71,7 @@ MSG_DEF_SELF(picnic_blanket/center, "Fold it up from the center.")
 	for(var/obj/O in get_turf(src)) //Center element determines behaviour
 		if(istype(O, /obj/structure/table))
 			isTableTop = TRUE
-			layer = TABLE_LAYER + 0.01 //We should be just a bit over tables!
+			set_layer(TABLE_LAYER + 0.01) //We should be just a bit over tables!
 
 	populate_blankets:
 		for(var/dir in dirs)
@@ -103,7 +102,7 @@ MSG_DEF_SELF(picnic_blanket/center, "Fold it up from the center.")
 			side.desc = desc
 			side.set_dir(dir)
 			if(isTableTop)
-				side.layer = TABLE_LAYER + 0.01 //We should be just above tables.
+				side.set_layer(TABLE_LAYER + 0.01) //We should be just above tables.
 
 // Keys are blanket_type: "1" is CENTER, "2" is SIDE (8 directional icon).
 /// The look (the draw sweep: from its layers).
@@ -131,11 +130,6 @@ MSG_DEF_SELF(picnic_blanket/center, "Fold it up from the center.")
 	var/unfoldable = FALSE
 
 
-/obj/structure/picnic_blanket_deployed/for_mapping_use/Initialize(mapload)
-	. = ..()
-	unfold()
-
-TRACKED(/obj/structure/picnic_blanket_deployed/for_mapping_use, unfoldable)
 
 /obj/structure/picnic_blanket_deployed/for_mapping_use/pred_can_fold_up(datum/act/op/A)
 	return unfoldable ? MSG(picnic_blanket/center) : ..()
@@ -143,3 +137,6 @@ TRACKED(/obj/structure/picnic_blanket_deployed/for_mapping_use, unfoldable)
 #undef CENTER
 #undef SIDE
 
+
+CAPABILITIES(/obj/structure/picnic_blanket_deployed/for_mapping_use)
+	setup(PROC_REF(unfold))

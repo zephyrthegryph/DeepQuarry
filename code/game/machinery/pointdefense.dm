@@ -20,22 +20,22 @@ REGISTRY_MEMBERSHIP(/obj/machinery/pointdefense, REGISTRY_POINTDEFENSE_TURRETS)
 	var/list/obj/effect/meteor/targets
 	var/id_tag = null
 
-/obj/machinery/pointdefense_control/Initialize(mapload)
-	. = ..()
+/obj/machinery/pointdefense_control/proc/register_controller_identity()
 	if(id_tag)
 		//No more than 1 controller please.
 		for(var/obj/machinery/pointdefense_control/PC as anything in REGISTRY_MEMBERS(REGISTRY_POINTDEFENSE_CONTROLLERS))
 			if(PC != src && PC.id_tag == id_tag)
 				WARNING("Two [src] with the same id_tag of [id_tag]")
-				id_tag = null
+				set_id_tag(null)
 	default_apply_parts()
 
-/obj/machinery/pointdefense_control/get_description_interaction()
-	. = ..()
+/obj/machinery/pointdefense_control/get_description_interaction(mob/viewer)
+	. = ..(viewer)
 	if(!id_tag)
-		. += "[desc_panel_image("multitool")]to set ident tag"
+		. += "[desc_panel_image("multitool", viewer)]to set ident tag"
 
 CAPABILITIES(/obj/machinery/pointdefense_control)
+	setup(PROC_REF(register_controller_identity))
 	configure(uses_power(channel = EQUIP, active = 5 KILOWATTS))
 	interface("PointDefenseControl")
 	op("toggle_active", ui_act("toggle_active", arg("target")), then(PROC_REF(ui_act_toggle_active)))
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 				to_chat(user, span_warning("The [new_ident] network already has a controller."))
 				return OP_OK
 		to_chat(user, span_notice("You register [src] with the [new_ident] network."))
-		id_tag = new_ident
+		set_id_tag(new_ident)
 	return OP_OK
 
 //
@@ -130,10 +130,10 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 
 /// Steps (watches for and shoots meteors) while switched on and working.
 
-/obj/machinery/pointdefense/get_description_interaction()
-	. = ..()
+/obj/machinery/pointdefense/get_description_interaction(mob/viewer)
+	. = ..(viewer)
 	if(!id_tag)
-		. += "[desc_panel_image("multitool")]to set ident tag and connect to a mainframe."
+		. += "[desc_panel_image("multitool", viewer)]to set ident tag and connect to a mainframe."
 
 /obj/machinery/pointdefense/proc/appearance_live()
 	return (active && id_tag && operable()) ? 1 : 0
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 	var/new_ident = A.answer?.value
 	if(new_ident && new_ident != id_tag)
 		to_chat(A.actor, span_notice("You register [src] with the [new_ident] network."))
-		id_tag = new_ident
+		set_id_tag(new_ident)
 	return OP_OK
 
 //Guns cannot shoot through hull or generally dense turfs.
@@ -208,6 +208,7 @@ CAPABILITIES(/obj/machinery/pointdefense)
 		then(PROC_REF(ident_entered)))
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
 	default_parts()
+	ref_one(nameof(engaging), /obj/effect/meteor)
 
 /obj/machinery/pointdefense/proc/work_step(datum/act/timer/A)
 	var/desiredir = ATAN2(transform.b, transform.a) > 0 ? NORTH : SOUTH
@@ -296,3 +297,4 @@ CAPABILITIES(/obj/machinery/pointdefense)
 /// Whether its work starts at initialization (started_work(starts =)).
 /obj/machinery/pointdefense/step_start_condition()
 	return active && LAZYLEN(REGISTRY_MEMBERS(REGISTRY_METEORS))
+

@@ -12,7 +12,7 @@ BLOOD_VOLUME_SURVIVE = 40
 */
 
 /mob/living/carbon/human/var/datum/reagents/vessel // Container for blood and BLOOD ONLY. Do not transfer other chems here.
-/mob/living/carbon/human/var/var/pale = 0          // Should affect how mob sprite is drawn, but currently doesn't.
+/mob/living/carbon/human/var/pale = 0          // Should affect how mob sprite is drawn, but currently doesn't.
 
 
 /***Initializes blood vessels
@@ -52,8 +52,8 @@ BLOOD_VOLUME_SURVIVE = 40
 
 			var/changeling_blood = (!isnull(mind) && is_changeling(mind)) || species?.ambulant_blood || has_trait(src, TRAIT_REDSPACE_CORRUPTED)
 			B.data["changeling"] = changeling_blood
-			B.color = B.data["blood_colour"]
-			B.name = B.data["blood_name"]
+			B.set_color(B.data["blood_colour"])
+			B.set_name(B.data["blood_name"])
 
 //Makes a blood drop, leaking amt units of blood from the mob
 /mob/living/carbon/human/proc/drip(amt)
@@ -95,7 +95,7 @@ BLOOD_VOLUME_SURVIVE = 40
 	if(!B)
 		B = new /datum/reagent/blood
 	rel_set(B, nameof(B.holder), container.reagents)
-	B.volume += amount
+	B.set_volume(B.volume + amount)
 
 	//set reagent data
 	B.data["donor"] = src // ALLOW(ownership): reagent data is a plain payload dict shared with the chemistry code; donor is read back as a nullable mob
@@ -120,7 +120,7 @@ BLOOD_VOLUME_SURVIVE = 40
 		var/mob/living/carbon/human/H = src
 		var/drawn_colour = H.species.get_blood_colour(H)
 		B.data["blood_colour"] = drawn_colour
-		B.color = B.data["blood_colour"]
+		B.set_color(B.data["blood_colour"])
 		// B17: drawn blood carries its species, as the vessel's does (fixblood()), so
 		// blood_incompatible() can refuse a cross-species transfusion.
 		var/datum/reagent/blood/own = H.vessel ? get_blood(H.vessel) : null
@@ -276,8 +276,7 @@ BLOOD_VOLUME_SURVIVE = 40
 
 	var/obj/effect/decal/cleanable/blood/drip/drop = B
 	if(istype(drop) && drips && drips.len && !large)
-		drop.add_overlay(drips)
-		LAZYOR(drop.drips, drips)
+		drop.include_drips(drips)
 
 	// If there's no data to copy, call it quits here.
 	if(!istype(source))
@@ -306,7 +305,7 @@ BLOOD_VOLUME_SURVIVE = 40
 		rel_add(B, nameof(B.viruses), D.Copy())
 
 	dq_set_fluorescent(B, 0)
-	B.invisibility = INVISIBILITY_NONE
+	B.set_invisibility(INVISIBILITY_NONE)
 	return B
 
 #undef BLOOD_MINIMUM_STOP_PROCESS

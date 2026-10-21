@@ -146,8 +146,7 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 	density = TRUE
 
 //Cryopods themselves.
-/// Derived field: the pod holds someone. The occupant slot's link/unlink raises
-/// CHANGE_RELATION_ADDED/REMOVED on the pod (the occupant slot link).
+/// The pod holds someone (the occupant slot's link/unlink publishes the slot key on the pod).
 /obj/machinery/cryopod/proc/cryopod_occupied()
 	return slot_item(OCCUPANT_SLOT_CRYOPOD) ? TRUE : FALSE
 
@@ -262,11 +261,6 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 	name = "cryopod"
 	// The slot IS the occupant: read it with SLOT_ITEM(holder, slot_id).
 
-/obj/machinery/cryopod/Initialize(mapload)
-	. = ..()
-
-	find_control_computer()
-
 /obj/machinery/cryopod/proc/find_control_computer(urgent=0)
 	rel_clear(src, nameof(control_computer))
 
@@ -301,11 +295,14 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 //Lifted from Unity stasis.dm and refactored. ~Zuhayr
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/cryopod)
+	setup(PROC_REF(find_control_computer))
 	started_work(step = PROC_REF(work_step), starts = TRUE, gate = PROC_REF(cryopod_occupied))
 	op("cryopod_insert_grab", inputs(item(/obj/item/grab), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Put grabbed victim in"), needs(req(PROC_REF(can_take_occupant))), needs(req(PROC_REF(loading_passenger_allowed), silent = TRUE)), asks(/datum/prompt/yes_no, list("title" = "Cryopod", "question" = "Would you like to enter long-term storage?"), answerer = PROC_REF(loading_passenger), when = PROC_REF(loading_needs_consent), ends_on_no = TRUE), begins(PROC_REF(loading_message)), wait(2 SECONDS), then(PROC_REF(loading_done)))
 	op("cryopod_eject", menu(), label("Eject Pod"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_eject)))
 	op("cryopod_enter", menu(), label("Enter Pod"), needs(req_adjacent(), req_capable(), req(PROC_REF(self_entry_allowed), silent = TRUE), req(PROC_REF(can_enter))), starts(PROC_REF(self_entry_started)), wait(2 SECONDS), then(PROC_REF(interaction_enter)))
 	op("cryopod_drag_in", item(/mob), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Put in pod"), needs(req_adjacent(), req_capable(), req(PROC_REF(loading_drag_adjacent), silent = TRUE), req(PROC_REF(loading_passenger_allowed), silent = TRUE), req(PROC_REF(can_take_occupant))), asks(/datum/prompt/yes_no, list("title" = "Cryopod", "question" = "Would you like to enter long-term storage?"), answerer = PROC_REF(loading_passenger), when = PROC_REF(loading_needs_consent), ends_on_no = TRUE), begins(PROC_REF(loading_message)), wait(2 SECONDS), then(PROC_REF(loading_done)))
+	ref_one(nameof(control_computer), /obj/machinery/computer/cryopod)
+	owns_one(nameof(announce), starts = /obj/item/radio/intercom, on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/cryopod/proc/work_step(datum/act/timer/A)
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_CRYOPOD)
@@ -343,7 +340,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 
 /obj/machinery/cryopod/robot/door/gateway/despawn_occupant()
 	for(var/obj/machinery/gateway/G in range(1,src))
-		G.icon_state = "off"
+		G.set_icon_state("off")
 	..()
 
 // This function can not be undone; do not call this unless you are sure
@@ -401,12 +398,12 @@ CAPABILITIES(/obj/machinery/cryopod)
 		// ition Start
 		if(istype(W, /obj/item/pda))
 			var/obj/item/pda/found_pda = W
-			found_pda.delete_id = TRUE
+			found_pda.set_delete_id(TRUE)
 		else
 			var/list/pdas_found = W.search_contents_for(/obj/item/pda)
 			if(pdas_found.len)
 				for(var/obj/item/pda/found_pda in pdas_found)
-					found_pda.delete_id = TRUE
+					found_pda.set_delete_id(TRUE)
 		// ition End
 
 		var/preserve = 0
@@ -489,13 +486,13 @@ CAPABILITIES(/obj/machinery/cryopod)
 				if((G.fields["name"] == to_despawn.real_name))
 					spent(G)
 
-		icon_state = base_icon_state
+		set_icon_state(base_icon_state)
 
 		//TODO: Check objectives/mode, update new targets if this mob is the target, spawn new antags?
 
 		//Make an announcement and log the person entering storage.
 		var/obj/machinery/computer/cryopod/log_console = control_computer()
-		LAZYADD(log_console.frozen_crew, "[to_despawn.real_name], [to_despawn.mind.role_alt_title] - [stationtime2text()]") // strings
+		log_console.add_frozen_crew("[to_despawn.real_name], [to_despawn.mind.role_alt_title] - [stationtime2text()]") // strings
 		LAZYADD(log_console._admin_logs, "[key_name(to_despawn)] ([to_despawn.mind.role_alt_title]) at [stationtime2text()]")
 		log_and_message_admins("([to_despawn.mind.role_alt_title]) entered cryostorage.", to_despawn)
 
@@ -519,7 +516,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 	// end: Dont delete mobs-in-mobs
 
 	//This should guarantee that ghosts don't spawn.
-	to_despawn.ckey = null
+	bind_player(to_despawn, null, as_ckey = TRUE)
 
 	// Delete the mob.
 	spent(to_despawn)
@@ -547,7 +544,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 /obj/machinery/cryopod/proc/interaction_eject(datum/act/op/A)
 	var/mob/user = A.actor
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_CRYOPOD)
-	icon_state = base_icon_state
+	set_icon_state(base_icon_state)
 
 	//Eject any items that aren't meant to be in the pod.
 	var/list/items = contents
@@ -596,7 +593,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 		var/atom/movable/_tmp_buck_6 = user?.buckled_to()
 		_tmp_buck_6.forceMove(user.loc)
 
-	icon_state = occupied_icon_state
+	set_icon_state(occupied_icon_state)
 
 	to_chat(user, span_notice("[on_enter_occupant_message]"))
 	to_chat(user, span_boldnotice("If you ghost, log out or close your client now, your character will shortly be permanently removed from the round."))
@@ -608,13 +605,13 @@ CAPABILITIES(/obj/machinery/cryopod)
 /obj/machinery/cryopod/robot/door/gateway/self_entry_started(datum/act/op/A)
 	. = ..()
 	for(var/obj/machinery/gateway/G in range(1,src))
-		G.icon_state = "on"
+		G.set_icon_state("on")
 	return .
 
 /obj/machinery/cryopod/robot/door/gateway/go_out(skip_move = FALSE)
 	..(skip_move)
 	for(var/obj/machinery/gateway/G in range(1,src))
-		G.icon_state = "off"
+		G.set_icon_state("off")
 
 /obj/machinery/cryopod/proc/go_out(skip_move = FALSE)
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_CRYOPOD)
@@ -629,7 +626,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 		L.set_stasis(null, src)
 	set_occupant(null)
 
-	icon_state = base_icon_state
+	set_icon_state(base_icon_state)
 
 	return
 
@@ -664,7 +661,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 		return msg_text(null, "%U% [on_enter_visible_message] %T%.")
 	return msg_text(null, "%U% starts putting [M] into %T%.")
 /obj/machinery/cryopod/proc/go_in_finish(mob/M, mob/user)
-	icon_state = occupied_icon_state
+	set_icon_state(occupied_icon_state)
 
 	to_chat(M, span_notice("[on_enter_occupant_message]"))
 	to_chat(M, span_boldnotice("If you ghost, log out or close your client now, your character will shortly be permanently removed from the round."))
@@ -774,7 +771,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 
 	if(control_computer() && control_computer().allow_items)
 		var/obj/machinery/computer/cryopod/log_console = control_computer()
-		LAZYADD(log_console.frozen_items, "[item_name] ([char_name])") // strings
+		log_console.add_frozen_items("[item_name] ([char_name])") // strings
 
 /obj/machinery/cryopod/robot/door/gateway/quiet
 	name = "departure teleporter"
@@ -786,9 +783,6 @@ CAPABILITIES(/obj/machinery/cryopod)
 	desc = "A secured airlock you might've come in from. You could leave easily using this."
 	quiet = TRUE
 
-/obj/machinery/cryopod/ownership()
-	. = ..()
-	. += owns(nameof(announce), policy = OWN_CONTAINED, starts = /obj/item/radio/intercom)
 
 /// control computer (a relation view: it reads null once the target is deleted).
 /obj/machinery/cryopod/proc/control_computer() as /obj/machinery/computer/cryopod

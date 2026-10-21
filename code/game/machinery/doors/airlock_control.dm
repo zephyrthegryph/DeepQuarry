@@ -9,7 +9,6 @@
 	/// The command the door is currently attempting to complete; command_step() retries it every second while set (airlock.dm declares the every()).
 	var/cur_command
 
-TRACKED_BRIDGED(/obj/machinery/door/airlock, cur_command, CHANGE_MACHINE_SETTINGS)
 
 /obj/machinery/door/airlock/proc/command_step(datum/act/A)
 	if (power_systems_on())
@@ -173,6 +172,7 @@ TRACKED_BRIDGED(/obj/machinery/door/airlock, cur_command, CHANGE_MACHINE_SETTING
 	var/alert = 0
 	var/previousPressure
 
+
 // ---- what an airlock sensor is, declared ----
 //
 // It reads the pressure where it stands and sends it to its airlock controller whenever the reading (to a tenth of a kilopascal) changes: it waits on a gas
@@ -188,6 +188,7 @@ CAPABILITIES(/obj/machinery/airlock_sensor)
 		list("Frequency", "frequency", "frequency"),
 		list("Command", "command", "text", MAX_TGUI_INPUT, "Valid options include: cycle, cycle_interior, cycle_exterior.")))
 	op("cycle", hand(), label("Use"), wait(0), then(PROC_REF(cycle_asked)))
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
 /// A hand on the sensor asks the controller to cycle.
 /obj/machinery/airlock_sensor/proc/cycle_asked(datum/act/op/A)
@@ -252,9 +253,7 @@ CAPABILITIES(/obj/machinery/airlock_sensor)
 
 		previousPressure = pressure
 
-		alert = (pressure < ONE_ATMOSPHERE*0.8)
-
-		changed(src)
+		set_alert(pressure < ONE_ATMOSPHERE*0.8)
 	register_gas_dependencies()
 
 /// The look (the draw sweep: from its template and its layers).
@@ -332,6 +331,7 @@ CAPABILITIES(/obj/machinery/access_button)
 		list("Command", "command", "text", MAX_TGUI_INPUT, "Valid options include: 'open', 'close', 'unlock', 'lock', 'secure_open', 'secure_close', and 'update', without the '. Additionally, some airlocks support 'cycle', 'cycle_interior', and 'cycle_exterior'.")))
 	op("press", inputs(hand(), item(/obj/item/card/id), item(/obj/item/pda)), label("Use"), wait(0), needs(req(PROC_REF(button_allows))), then(PROC_REF(pressed)))
 	on_op("press", then(PROC_REF(flash_cycle)), outcome = ACT_REFUSED)
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
 /// Whoever has access presses it.
 /obj/machinery/access_button/proc/button_allows(datum/act/op/A)
@@ -400,6 +400,3 @@ CAPABILITIES(/obj/machinery/access_button)
 	return radio_connection
 
 // Remote door buttons find airlocks by id_tag (REL_KEYED sources).
-/obj/machinery/door/airlock/relations()
-	. = ..()
-	. += rel_key(nameof(id_tag))

@@ -9,7 +9,6 @@
 	var/obj/item/reagent_containers/held_container
 
 /obj/machinery/bunsen_burner/var/heating = FALSE
-TRACKED_BRIDGED(/obj/machinery/bunsen_burner, heating, CHANGE_MACHINE_SETTINGS)
 /// Boils its container while heating (start_boiling() .. end_boil()).
 // The holder resizes to match the boiling container.
 
@@ -158,7 +157,7 @@ CAPABILITIES(/obj/machinery/bunsen_burner)
 		look.watch(held_container.reagents)
 		look.overlay(image("icon" = held_container))
 	if(heating)
-		look.overlay(image(icon, icon_state = "bunsen1", layer = layer + 0.1))
+		look.overlay(image(icon, icon_state = "bunsen1", layer = initial(layer) + 0.1))
 
 /obj/machinery/bunsen_burner/examine(mob/user, infix, suffix)
 	. = ..()

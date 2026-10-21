@@ -63,12 +63,12 @@ REGISTRY_MEMBERSHIP(/obj/effect/plant, REGISTRY_GROWING_PLANTS)
 	/// Is it in the growing registry? The growth every() below runs while it is.
 	var/growing = FALSE
 
-TRACKED(/obj/effect/plant, growing)
 
 CAPABILITIES(/obj/effect/plant)
 	every(7.5 SECONDS, then(PROC_REF(plant_step)), when = nameof(growing))
 	owns_one(nameof(seed_static), on_destroy = ON_DESTROY_PRIVATE_COPY)
 	owns_one(nameof(plant), /obj/machinery/portable_atmospherics/hydroponics/soil/invisible)
+	ref_one(nameof(parent), /obj/effect/plant)
 	op("hit_plant", item(/obj/item), then(PROC_REF(interaction_hit_plant)))
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), wait(0), then(PROC_REF(wirecutter_used)))
 	op("touch_plant", hand(), then(PROC_REF(interaction_touch_plant)))
@@ -76,6 +76,7 @@ CAPABILITIES(/obj/effect/plant)
 	param(nameof(seed_at_make), pos = 1)
 	param(nameof(parent), pos = 2)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(plant_blast_die_off))))
+	ref_many(nameof(neighbors))
 
 // neighbouring plants resume spreading.
 /obj/effect/plant/on_destroy(force)
@@ -147,12 +148,6 @@ CAPABILITIES(/obj/effect/plant)
 		var/turf/T = get_turf(src)
 		T.ex_act(prob(80) ? 3 : 2)
 
-TRACKED(/obj/effect/plant, health)
-TRACKED(/obj/effect/plant, growth_threshold)
-TRACKED(/obj/effect/plant, growth_type)
-TRACKED(/obj/effect/plant, max_growth)
-TRACKED(/obj/effect/plant, floor)
-TRACKED(/obj/effect/plant, wall_shift)
 
 /// The most stages the plant reaches: its own, held back at the fringe of its spread.
 /obj/effect/plant/proc/plant_growth_cap()
@@ -216,7 +211,7 @@ TRACKED(/obj/effect/plant, wall_shift)
 /// A fully grown plant stands tall (and, of woody seeds, blocks the way); a younger one lies flat and open.
 /obj/effect/plant/proc/plant_settle(full_grown)
 	if(full_grown)
-		plane = ABOVE_PLANE
+		set_plane(ABOVE_PLANE)
 		set_opacity(1)
 		if(!isnull(seed().chems[REAGENT_ID_WOODPULP]))
 			set_density(TRUE)

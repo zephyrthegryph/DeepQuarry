@@ -39,6 +39,9 @@
 	/// The registry key ("[accessory ref]:[clothing ref]") this modifier was registered under.
 	var/registry_key
 
+CAPABILITIES(/datum/accessory_stat_modifier)
+	ref_one(nameof(target), /obj/item/clothing)
+
 /datum/accessory_stat_modifier/New(obj/item/clothing/new_target, label_str)
 	rel_set(src, nameof(target), new_target)
 	if(label_str)
@@ -70,6 +73,8 @@
 	if(LAZYLEN(armor_delta))
 		clothing.set_armor(clothing.get_armor().add(dq_armor(armor_delta).scaled(-1)))
 
+/// The one instance is a global made at world setup and never deleted in a round (relations proposal wave 2).
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/accessory_slot_registry)
 /datum/accessory_slot_registry
 	/// Assoc list of slot_flag (number) → display name (string).
 	var/list/slot_names = list() // ALLOW(instance_list): d: singleton registry, filled at init
@@ -112,7 +117,7 @@ CAPABILITIES(/datum/accessory_slot_registry)
  * proc/has_free_slot(obj/item/clothing/clothing, flags)
  *
  * Returns TRUE if all bits in flags are both valid and not yet consumed by an
- * attached accessory.  Equivalent to clothing.can_attach_accessory() without
+ * attached accessory.  Equivalent to isnull(clothing.accessory_refusal()) without
  * needing a concrete accessory object.
  */
 /datum/accessory_slot_registry/proc/has_free_slot(obj/item/clothing/clothing, flags)

@@ -41,8 +41,8 @@ MSG_DEF_SELF(keycard_auth/unpowered, "this device is not powered")
 	board.forceMove(frame)
 	own_move(board, frame, nameof(frame.circuit)) // the board goes from this machine to the frame
 	frame.need_circuit = FALSE
-	frame.pixel_x = pixel_x
-	frame.pixel_y = pixel_y
+	frame.set_pixel_x(pixel_x)
+	frame.set_pixel_y(pixel_y)
 	frame.set_dir(dir)
 	frame.set_anchored(TRUE)
 	latent_materialize_all() // a walk needs real things (C5)
@@ -76,7 +76,7 @@ MSG_DEF_SELF(keycard_auth/unpowered, "this device is not powered")
 /obj/machinery/keycard_auth/power_change()
 	. = ..()
 	if(power_lost())
-		icon_state = "auth_off"
+		set_icon_state("auth_off")
 
 // TGUI migration. attack_hand opens KeycardAuth.tsx;
 // Topic event/reset actions move to tgui_act.
@@ -117,6 +117,9 @@ CAPABILITIES(/obj/machinery/keycard_auth)
 	op("keycard_auth_silicon_refuse", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(keycard_auth_silicon_refuse)))
 	op("keycard_auth_swipe", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 2), label("Swipe"), needs(req(PROC_REF(swipe_powered))), then(PROC_REF(interaction_swipe)))
 	op("keycard_auth_open_ui", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 3), label("Use"), needs(req(PROC_REF(can_open_panel_holds))), then(PROC_REF(interaction_open_ui_impl)))
+	ref_one(nameof(event_confirmed_by))
+	ref_one(nameof(event_source))
+	ref_one(nameof(event_triggered_by))
 
 /obj/machinery/keycard_auth/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -148,8 +151,8 @@ CAPABILITIES(/obj/machinery/keycard_auth)
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
-	event = event_arg
-	screen = 2
+	set_event(event_arg)
+	set_screen(2)
 	add_fingerprint(user)
 	return TRUE
 
@@ -163,16 +166,16 @@ CAPABILITIES(/obj/machinery/keycard_auth)
 
 /obj/machinery/keycard_auth/proc/reset()
 	set_active(0)
-	event = ""
-	screen = 1
+	set_event("")
+	set_screen(1)
 	confirmed = 0
 	rel_clear(src, nameof(event_source))
-	icon_state = "auth_off"
+	set_icon_state("auth_off")
 	rel_clear(src, nameof(event_triggered_by))
 	rel_clear(src, nameof(event_confirmed_by))
 
 /obj/machinery/keycard_auth/proc/broadcast_request(mob/user)
-	icon_state = "auth_on"
+	set_icon_state("auth_on")
 	for(var/obj/machinery/keycard_auth/KA in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		if(KA == src) continue
 		KA.reset()
@@ -196,12 +199,12 @@ CAPABILITIES(/obj/machinery/keycard_auth)
 	// Busy for the confirmation window: a hold claims the device and closes the window when it ends.
 	release_busy(src, PROC_REF(receive_window_closed))
 	set_active(1)
-	icon_state = "auth_on"
+	set_icon_state("auth_on")
 	hold_busy(src, confirm_delay, PROC_REF(receive_window_closed))
 
 /obj/machinery/keycard_auth/proc/receive_window_closed()
 	rel_clear(src, nameof(event_source))
-	icon_state = "auth_off"
+	set_icon_state("auth_off")
 	set_active(0)
 
 /obj/machinery/keycard_auth/proc/trigger_event(mob/user)

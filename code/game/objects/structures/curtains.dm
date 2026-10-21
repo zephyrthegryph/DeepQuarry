@@ -30,13 +30,13 @@
 /obj/structure/curtain/proc/toggle()
 	set_opacity(!opacity)
 	if(opacity)
-		icon_state = "closed"
-		plane = MOB_PLANE
-		layer = ABOVE_MOB_LAYER
+		set_icon_state("closed")
+		set_plane(MOB_PLANE)
+		set_layer(ABOVE_MOB_LAYER)
 	else
-		icon_state = "open"
-		plane = OBJ_PLANE
-		layer = OBJ_LAYER
+		set_icon_state("open")
+		set_plane(OBJ_PLANE)
+		set_layer(OBJ_LAYER)
 
 MSG_DEF_SELF(curtain/cutting, "You start to cut the shower curtains.")
 MSG_DEF_SELF(curtain/cut, "You cut the shower curtains.")

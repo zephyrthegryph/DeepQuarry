@@ -16,6 +16,8 @@
 	return GLOB.tgui_default_state
 
 CAPABILITIES(/datum/flight_operations_ui)
+	ref_one(nameof(host), /datum)
+	ref_one(nameof(forced_vessel), /datum/flight_vessel)
 	interface("FlightOperations", title = "Flight Operations")
 	op("jump", ui_act("jump", arg("destination_id", schema_text(4096))), then(PROC_REF(ui_act_jump)))
 	op("select_destination", ui_act("select_destination", arg("destination_id")), then(PROC_REF(ui_act_select_destination)))
@@ -246,6 +248,7 @@ CAPABILITIES(/obj/machinery/computer/ship)
 	op("ship_silicon_use", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req_is(nameof(ai_control), TRUE, because = MSG(ship/ai_denied))), then(PROC_REF(ship_silicon_use)))
 	op("ship_ghost_view", observer(), priority(OP_PRIORITY_DEFAULT - 1), label("View"), then(PROC_REF(ship_ghost_view)))
 	op("ship_console_use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(ship_access_holds)), any_of(req_actor_kind(/mob/living/silicon, not = TRUE, because = MSG(ship/access_denied)), req_is(nameof(ai_control), TRUE, because = MSG(ship/access_denied)))), then(PROC_REF(interaction_use)))
+	ref_one(nameof(linked))
 
 /// Helm and navigation consoles show the Flight Operations UI.
 /obj/machinery/computer/ship/proc/flight_operations()
@@ -264,7 +267,10 @@ CAPABILITIES(/obj/machinery/computer/ship)
 
 CAPABILITIES(/obj/machinery/computer/shuttle_control/explore)
 	owns_one(nameof(flight_operations_ui), /datum/flight_operations_ui)
-	op("plot_expedition", ui_act("plot_expedition"), then(PROC_REF(ui_act_plot_expedition)))
+	op("plot_expedition", ui_act("plot_expedition"), needs(req(PROC_REF(plot_refusal)), req(PROC_REF(plot_can_interact), silent = TRUE)),
+		asks(/datum/prompt/choice, fields = list("question" = "Select an expedition contract", "title" = "Flight Operations", "choices" = computed(PROC_REF(plot_contract_choices)), "timeout" = 0), step = "k105"),
+		asks(/datum/prompt/choice, fields = list("question" = "Select a threat band", "title" = "Flight Operations", "choices" = computed(PROC_REF(plot_band_choices)), "timeout" = 0), step = "k109"),
+		then(PROC_REF(ui_act_plot_expedition)))
 	op("pick", ui_act("pick"), then(PROC_REF(ui_act_pick)))
 
 /obj/machinery/computer/shuttle_control/explore/ui_redirect(mob/user)

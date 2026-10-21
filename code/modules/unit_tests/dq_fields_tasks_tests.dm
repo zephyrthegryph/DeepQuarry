@@ -14,7 +14,7 @@
 	test_time(2 SECONDS + 1)
 	TEST_ASSERT(!B.refilling, "a full hypospray kept refilling")
 	var/id = REAGENT_ID_TRICORDRAZINE
-	B.reagent_volumes[id] = 0
+	B.set_reagent_volumes_at(id, 0)
 	B.set_refilling(TRUE)
 	test_time(2 SECONDS + 1)
 	TEST_ASSERT(B.refilling, "a short hypospray with no cyborg to draw from stopped refilling")
@@ -155,7 +155,7 @@
 	test_driver_begin()
 	var/obj/item/glass_jar/jar = allocate(/obj/item/glass_jar)
 	var/obj/effect/spider/spiderling/S = allocate(/obj/effect/spider/spiderling)
-	S.amount_grown = 10
+	S.set_amount_grown(10)
 	S.forceMove(jar)
 	test_time(10 SECONDS)
 	TEST_ASSERT_EQUAL(S.amount_grown, 10, "a spiderling grew inside the jar")

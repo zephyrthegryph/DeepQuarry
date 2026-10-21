@@ -8,16 +8,22 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { execLowPriority } from './lib/low_priority';
+import { pruneStaleRunCopies, runCopyBase } from './lib/run_copies';
 import Juke from './juke/index.js';
+import { assertBuildRoot } from './lib/build_root';
 import { bun, bunRoot } from './lib/bun';
+import { computeCompileHash } from './lib/compile_hash';
+import { pairIsByondOutput } from './lib/compiler_stamp';
 import { acquireDdSlot, countFreeDdSlots } from './lib/dd_slot';
 import { claimFreePort, shouldRetryBoot } from './lib/free_port';
 import { acquireSlot, acquireSlotGroup, type HeldSlot, slotCapacity, withSlot } from './lib/machine_slots';
+import { dmeValidationKey, isGeneratedDm, seedFromMainCheckout } from './lib/seed';
 import { generateVerdigrisBindings } from './lib/verdigris_bindings';
 import {
   BALANCE_RESULTS_FILE,
@@ -59,10 +65,19 @@ import {
   type WorldBenchDocument,
   writeJson,
 } from './lib/bench';
+import { loadNormalResume, loadSuiteResume, verifyResumeAcquiredPair } from './lib/normal_suite_resume';
+import { suiteBatches, exactSuiteUnion, bindSuitePlan, sameSuiteRuntime, suiteRowSucceeded, type RuntimeIdentity, type IssuedSuiteInventory } from './lib/normal_suite_plan';
 import { renderReport } from './lib/bench_report';
 import { checkVerdigrisAbi, DreamDaemon, DreamMaker, NamedVersionFile } from './lib/byond';
 import { prependDefines } from './lib/tgs';
+import { compilerMode, nativeDefaultCompiler } from './lib/compiler_selection';
+import { currentCompiledOutput, NativeAcquisitionError, type CompiledOutput } from './lib/native_pair';
+import { beginCompilerReceipt, CompilerProvenanceError, type CompilerProvenance } from './lib/compiler_provenance';
 import { MAP_BOUNDS_FILE, writeMapBounds } from './lib/map_bounds';
+import { archiveRuntimeLogs, type RuntimeLogArchive } from './lib/runtime_log_archive';
+import { loadFocusedCompiledOutput, type CapturedCompiledRun } from './lib/focused_compiled_run';
+import { copyWritableRuntimePair } from './lib/runtime_pair_copy';
+
 import {
   checkVerdigrisProvenance,
   installVerdigrisLibrary,
@@ -75,6 +90,19 @@ import {
   verdigrisCacheDir,
   verdigrisCacheKey,
 } from './lib/verdigris_cache';
+import { cachedDmbcDir, compilerSourcesDirty, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
+import { planPrewarm, runPrewarmBuild, warmAndPromote, type PrewarmDecision } from './lib/dmbc_prewarm';
+
+// Every build runs below normal priority, and so does everything it starts (DreamMaker, DreamChecker, dmbc and its daemon, cargo and
+// rustc inherit it): the machine is also the user's desktop, and lanes running beside a game lagged it badly (2026-10-19).
+// DQ_PRIORITY=normal keeps the old behaviour.
+if (process.env.DQ_PRIORITY !== 'normal') {
+  try {
+    os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    // best effort
+  }
+}
 
 export const TGS_MODE = process.env.CBT_BUILD_MODE === 'TGS';
 
@@ -84,6 +112,13 @@ const cargoExec = (args: string[], options?: any) =>
   withSlot('cargo', `cargo ${args.slice(0, 2).join(' ')}`, () => Juke.exec('cargo', args, options), (m) => Juke.logger.info(m));
 
 export const DME_NAME = 'deepquarry';
+
+/** DreamChecker inside `dm` runs only where its verdict is required: DQ_DREAMCHECKER=1 (merge gates, push), CI, or by request. */
+function dreamCheckerWanted(): boolean {
+  const explicit = process.env.DQ_DREAMCHECKER;
+  if (explicit !== undefined && explicit !== '') return explicit !== '0';
+  return !!process.env.CI && process.env.CI !== '0' && process.env.CI !== 'false';
+}
 
 function findDreamChecker(): string | null {
   const candidates = [
@@ -106,6 +141,7 @@ function findDreamChecker(): string | null {
   return null;
 }
 
+assertBuildRoot(import.meta.url);
 Juke.chdir('../..', import.meta.url);
 
 // Worktree guard. Many agents build in parallel git worktrees with
@@ -215,6 +251,13 @@ export const MapBoundsTarget = new Juke.Target({
   inputs: ['maps/**/*.dmm'],
   outputs: [MAP_BOUNDS_FILE],
   executes: async () => {
+    // A fresh worktree has no bounds yet: take the main checkout's. DM re-parses any template whose recorded file
+    // size no longer matches, and any map the seed lacks, so a seed from another branch stays correct.
+    const seededFrom = seedFromMainCheckout(process.cwd(), MAP_BOUNDS_FILE);
+    if (seededFrom) {
+      Juke.logger.info(`map-bounds: seeded ${MAP_BOUNDS_FILE} from ${seededFrom} (DM re-parses templates whose size differs)`);
+      return;
+    }
     const count = writeMapBounds(['maps']);
     Juke.logger.info(`Wrote bounds for ${count} maps to ${MAP_BOUNDS_FILE}`);
   },
@@ -223,6 +266,8 @@ export const MapBoundsTarget = new Juke.Target({
 // validate that every .dm file under code/ is included in
 // deepquarry.dme. Runs before the DM compile so missing includes are caught
 // with a helpful error rather than silently-uncompiled code.
+// Key of the last passing validation (deepquarry.dme, the .dm file list and their stats); see lib/seed.ts.
+const VALIDATE_DME_RECORD = 'data/validate-dme.json';
 export const ValidateDmeTarget = new Juke.Target({
   // Generates code/engine/_generated first (GenTarget, defined below: hence the function form).
   dependsOn: () => [GenTarget],
@@ -271,7 +316,29 @@ export const ValidateDmeTarget = new Juke.Target({
       }
     };
 
-    seed(fs.readFileSync(`${DME_NAME}.dme`, 'utf-8'), '.');
+    const dmeText = fs.readFileSync(`${DME_NAME}.dme`, 'utf-8');
+    const dmFiles = Juke.glob('code/**/*.dm');
+    const statOf = (f: string): string => {
+      try {
+        const st = fs.statSync(f);
+        return `${st.size}:${st.mtimeMs}`;
+      } catch {
+        return 'missing';
+      }
+    };
+    const dmeKey = dmeValidationKey(dmeText, dmFiles, statOf);
+    if (!process.env.DQ_FULL_CHECKS && !process.env.CI) {
+      try {
+        if (JSON.parse(fs.readFileSync(VALIDATE_DME_RECORD, 'utf-8')).key === dmeKey) {
+          Juke.logger.info(`validate-dme: up to date (hash ${dmeKey.slice(0, 12)}, ${dmFiles.length} files); skipped`);
+          return;
+        }
+      } catch {
+        // no record yet
+      }
+    }
+
+    seed(dmeText, '.');
     while (queue.length > 0) {
       const file = queue.pop() as string;
       if (reachable.has(file)) continue;
@@ -286,7 +353,6 @@ export const ValidateDmeTarget = new Juke.Target({
       'code/modules/unit_tests/',
     ];
 
-    const dmFiles = Juke.glob('code/**/*.dm');
     const missing: string[] = [];
     for (const file of dmFiles) {
       const normalized = file.replace(/\\/g, '/');
@@ -311,7 +377,9 @@ export const ValidateDmeTarget = new Juke.Target({
       );
       throw new Juke.ExitCode(1);
     }
-    Juke.logger.info(`ValidateDme: all ${dmFiles.length} code/ .dm files are reachable from the DME.`);
+    fs.mkdirSync('data', { recursive: true });
+    fs.writeFileSync(VALIDATE_DME_RECORD, JSON.stringify({ key: dmeKey, checkedAt: new Date().toISOString() }));
+    Juke.logger.info(`ValidateDme: (hash ${dmeKey.slice(0, 12)}) all ${dmFiles.length} code/ .dm files are reachable from the DME.`);
   },
 });
 
@@ -383,7 +451,8 @@ const verdigrisBindingsCheckKey = (): string => {
   }
   const dm: string[] = [];
   walk('code', (n) => n.endsWith('.dm'), dm);
-  hash.update(dm.sort().join('\n'));
+  // `gen` restores its build output into code/ after a fresh tree's first key was computed: leave it out.
+  hash.update(dm.filter((f) => !isGeneratedDm(f)).sort().join('\n'));
   return hash.digest('hex');
 };
 const VERDIGRIS_BINDINGS_CHECK_RECORD = 'data/verdigris-bindings-check.json';
@@ -393,6 +462,9 @@ export const VerdigrisBindingsCheckTarget = new Juke.Target({
     const full = !!process.env.CI || process.env.DQ_FULL_CHECKS === '1';
     const key = full ? null : verdigrisBindingsCheckKey();
     if (key) {
+      // A fresh worktree takes the main checkout's passing record; it only counts when its key equals ours.
+      const seededFrom = seedFromMainCheckout(process.cwd(), VERDIGRIS_BINDINGS_CHECK_RECORD);
+      if (seededFrom) Juke.logger.info(`verdigris bindings: seeded the check record from ${seededFrom} (used only if its key matches)`);
       try {
         if (JSON.parse(fs.readFileSync(VERDIGRIS_BINDINGS_CHECK_RECORD, 'utf-8')).key === key) {
           Juke.logger.info('verdigris bindings: inputs unchanged since the last passing check; skipped');
@@ -609,12 +681,17 @@ const ANALYZE_PROFILE = process.env.DQ_ANALYZE_PROFILE || (process.env.CI ? 'rel
 const analyzeCargoArgs = (): string[] => ['build', '--profile', ANALYZE_PROFILE, '--manifest-path', 'tools/analyze/Cargo.toml'];
 const ANALYZE_BIN = `${ANALYZE_DIR}/${ANALYZE_PROFILE}/${process.platform === 'win32' ? 'analyze.exe' : 'analyze'}`;
 
-// The analyze binary is cached by content outside the worktrees (DQ_ANALYZE_CACHE, default
+// The analyze binary is cached by content outside the worktrees (DQ_ANALYZE_BIN_CACHE, default
 // E:/dq-cache/analyze-bin on Windows, else ~/.cache/dq/analyze-bin; `off` disables it), keyed by a
 // hash of the engine's sources, so a fresh worktree copies the binary instead of a 2 minute cargo
 // build. `<bin>.key` records which sources the binary in the target dir was built from.
 const analyzeCacheDir = (): string | null => {
-  const env = process.env.DQ_ANALYZE_CACHE;
+  // DQ_ANALYZE_CACHE once named this cache too, but the analyzer reads it as its lint-cache directory: set to the binary cache it filled
+  // that directory with lint files. It is the analyzer's alone now.
+  const env = process.env.DQ_ANALYZE_BIN_CACHE;
+  if (process.env.DQ_ANALYZE_CACHE && /analyze-bin/.test(process.env.DQ_ANALYZE_CACHE)) {
+    Juke.logger.warn("DQ_ANALYZE_CACHE points at the binary cache; it moves the analyzer's lint cache. Use DQ_ANALYZE_BIN_CACHE for binaries.");
+  }
   if (env === 'off' || env === '0') return null;
   if (env) return path.resolve(env);
   if (process.platform === 'win32' && fs.existsSync('E:/')) return 'E:/dq-cache/analyze-bin';
@@ -623,7 +700,7 @@ const analyzeCacheDir = (): string | null => {
 // A cargo target dir shared by several worktrees (DQ_ANALYZE_TARGET=<dir>) is OFF by default, and must stay off. Cargo names a path
 // package's artifacts and fingerprints by its path relative to the workspace, not by where the checkout is, so every worktree
 // builds into the same files, and it judges "fresh" by file mtime: a worktree whose sources are older than the artifact another
-// worktree just built (a different branch, a merge) links THAT worktree's library, fails to compile ("cannot find look_keys in
+// worktree just built (a different branch, a merge) links THAT worktree's library, fails to compile ("cannot find a module in
 // dq_analyze") or, worse, builds and caches a binary from someone else's sources under this worktree's source key. Each worktree
 // builds in its own tools/analyze/target; the compiled dependencies are shared through sccache, and finished binaries through
 // the content-addressed cache below.
@@ -656,6 +733,8 @@ const analyzeSourceKey = (): string => {
     // Every file under src/ (not only .rs) and fixtures/ (include_str! embeds them), so no source change can reuse a stale binary.
     ...analyzeWalk('tools/analyze/src'),
     ...analyzeWalk('tools/analyze/fixtures'),
+    // The vendored parser (tools/analyze/vendor) is compiled into the binary too.
+    ...analyzeWalk('tools/analyze/vendor'),
   ]
     .map((f) => f.replace(/\\/g, '/'))
     .sort();
@@ -773,47 +852,6 @@ export const GenTarget = new Juke.Target({
   },
 });
 
-// `tools/build/build.sh dmb-check`: the Codex native compiler's syntax check (tools/dmb, `dm-compile check`) over
-// deepquarry.dme, about 14 s instead of DreamMaker's 70-110 s. It only preprocesses and parses (no type or proc
-// resolution), so it catches a broken macro, bracket or include before the real compile, not a bad path. It is an
-// optional pre-check: `DQ_DMB_PRECHECK=1` runs it before dm-test's compile; DreamMaker stays the real build.
-// Known parser gaps (false positives on code DreamMaker accepts) are listed in tools/dmb/precheck_known.txt and
-// ignored. The binary is built into DQ_DMB_TARGET (default E:/dq-cache/dmb-target, else tools/dmb/target).
-const DMB_TARGET = process.env.DQ_DMB_TARGET || (process.platform === 'win32' && fs.existsSync('E:/') ? 'E:/dq-cache/dmb-target' : 'tools/dmb/target');
-const DMB_BIN = `${DMB_TARGET}/release/${process.platform === 'win32' ? 'dm-compile.exe' : 'dm-compile'}`;
-export const DmbCheckTarget = new Juke.Target({
-  dependsOn: () => [GenTarget],
-  executes: async () => {
-    if (!fs.existsSync(DMB_BIN)) {
-      Juke.logger.info(`dmb-check: building ${DMB_BIN} (once, about 2 minutes)`);
-      await cargoExec(['build', '--release', '-q', '--manifest-path', 'tools/dmb/Cargo.toml', '-p', 'dm-compile'], {
-        env: { ...process.env, CARGO_TARGET_DIR: DMB_TARGET },
-      });
-    }
-    const started = Date.now();
-    const result = spawnSync(DMB_BIN, ['check', `${DME_NAME}.dme`], {
-      encoding: 'utf-8',
-      maxBuffer: 64 * 1024 * 1024,
-      env: { ...process.env, DM_CHECK_MAX_SOURCE_BYTES: process.env.DM_CHECK_MAX_SOURCE_BYTES || '200000000' },
-    });
-    let known: string[] = [];
-    try {
-      known = fs.readFileSync('tools/dmb/precheck_known.txt', 'utf-8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
-    } catch {
-      // no list
-    }
-    const diagnostics = `${result.stdout || ''}${result.stderr || ''}`.split(/\r?\n/).filter((l) => l.startsWith('Diagnostic'));
-    const fresh = diagnostics.filter((d) => !known.some((k) => d.includes(k)));
-    for (const d of diagnostics) console.log(fresh.includes(d) ? d : `${d} (known parser gap)`);
-    Juke.logger.info(`dmb-check: ${diagnostics.length} diagnostic(s), ${fresh.length} new, in ${((Date.now() - started) / 1000).toFixed(1)} s`);
-    if (result.error) throw result.error;
-    if (fresh.length) {
-      Juke.logger.error('dmb-check: the native syntax check found errors (DreamMaker would likely fail too)');
-      throw new Juke.ExitCode(1);
-    }
-  },
-});
-
 // `tools/build/build.sh analyze` runs every engine lint (what tools/ci/check_ratchets.sh and
 // tools/ci/check_grep.sh wrap); extra arguments go to `analyze check` (e.g. --lint scheduler).
 export const AnalyzeTarget = new Juke.Target({
@@ -824,6 +862,155 @@ export const AnalyzeTarget = new Juke.Target({
       return;
     }
     await Juke.exec(ANALYZE_BIN, ['check', ...(args || [])]);
+  },
+});
+
+/** Release build of the native DM compiler (tools/dmb), the default DQ_COMPILER=native executable. */
+// Every checkout runs the one shared binary (E:/dq-cache/dmb-bin, a published copy), never a per-worktree copy: one compiler
+// identity is one resident daemon. DQ_DMBC_BIN runs an explicit executable instead and nothing here rebuilds it.
+const DMBC_EXE = sharedDmbcExe('dmbc');
+const DMBD_EXE = sharedDmbcExe('dmbd');
+// A fresh worktree copies the compiler from the shared content-addressed cache (lib/dmbc_cache.ts) instead of
+// running cargo; a build with inputs that differ from HEAD bypasses it and stores nothing.
+let dmbcPendingStore: { cache: string; key: string; commit: string } | null = null;
+// A candidate compiler staged by a cache hit, to be warmed and promoted by the target's executes.
+let dmbcStaged: { id: string; plan: Extract<PrewarmDecision, { variant: unknown }> } | null = null;
+// Everyone runs `current`, the latest compiler, resolved per compile. A checkout therefore builds the compiler only when its tree is
+// ahead of `current` (the commit that set it is an ancestor of HEAD) and the shared cache has no entry for its sources; a checkout
+// behind or equal to `current` has nothing to do. A checkout whose compiler sources are dirty builds privately (see below).
+const dmbcCacheHit = (): boolean => {
+  dmbcPendingStore = null;
+  dmbcStaged = null;
+  if (compilerSourcesDirty()) return false;
+  const cache = dmbcCacheDir();
+  if (!cache) return false;
+  const k = dmbcCacheKey(process.cwd());
+  if ('bypass' in k) {
+    Juke.logger.info(`dmbc cache: bypassed (${k.bypass})`);
+    return false;
+  }
+  if (currentIsCommit(k.commit) || !mayAdvanceCurrent(process.cwd(), k.commit)) {
+    Juke.logger.info('dmbc: this tree is not ahead of the current compiler; using it');
+    return true;
+  }
+  try {
+    const dir = cachedDmbcDir(cache, k.key);
+    if (dir) {
+      Juke.logger.info(`dmbc cache: hit ${k.key} (${cache})`);
+      const binDir = sharedDmbcBinDir();
+      const forTree = { root: process.cwd(), commit: k.commit };
+      const plan = planPrewarm(binDir);
+      if (!('skipped' in plan)) {
+        // Stage it as a candidate and warm it first (the target's `executes` does that, then promotes it to current).
+        const id = stageDmbcVersion(dir, binDir, forTree);
+        if (id) {
+          dmbcStaged = { id, plan };
+          return false;
+        }
+        plan.release();
+      } else {
+        Juke.logger.info(`dmbc prewarm skipped: ${plan.skipped}`);
+      }
+      publishDmbcVersion(dir, binDir, forTree);
+      pruneDmbcVersions();
+      return true;
+    }
+  } catch (error) {
+    Juke.logger.warn(`dmbc cache: restore failed (${error instanceof Error ? error.message : error}); building`);
+  }
+  Juke.logger.info(`dmbc cache: miss ${k.key}; building and storing`);
+  dmbcPendingStore = { cache, key: k.key, commit: k.commit };
+  return false;
+};
+const storeDmbcBuild = (): void => {
+  const pending = dmbcPendingStore;
+  if (!pending) return;
+  dmbcPendingStore = null;
+  try {
+    const built = `${sharedDmbcBuildTarget()}/release`;
+    storeDmbc(pending.cache, pending.key, pending.commit, `${built}/dmbc${process.platform === 'win32' ? '.exe' : ''}`, `${built}/dmbd${process.platform === 'win32' ? '.exe' : ''}`);
+    Juke.logger.info(`dmbc cache: stored ${pending.key}`);
+  } catch (error) {
+    Juke.logger.warn(`dmbc cache: store failed: ${error instanceof Error ? error.message : error}`);
+  }
+};
+export const DmbcTarget = new Juke.Target({
+  // An explicit compiler is never rebuilt here; a shared-cache hit needs no cargo.
+  onlyWhen: () => !process.env.DQ_NATIVE_COMPILER && !dmbcBinOverride() && !dmbcCacheHit(),
+  // No inputs/outputs: `dmbcCacheHit` already decides by the content key of the sources. The shared `current` pointer is rewritten
+  // by every checkout's publish (same id), so an mtime comparison against it skipped the build of a newer compiler ("up to date")
+  // and master's compiler changes were never published. Cargo is incremental, so a dirty tree's private build is cheap.
+  executes: async () => {
+    if (dmbcStaged) {
+      const staged = dmbcStaged;
+      dmbcStaged = null;
+      const binDir = sharedDmbcBinDir();
+      await warmAndPromote(staged.plan, binDir, staged.id, (variant) => runPrewarmBuild(process.cwd(), binDir, staged.id, variant), (message) => Juke.logger.info(message));
+      pruneDmbcVersions();
+      return;
+    }
+    // Cargo builds in a private target and the result is published as an immutable version (lib/dmbc_cache.ts publishDmbcVersion):
+    // a compile that is running keeps the version it started with. Sweep the aside copies the old in-place publication left.
+    const binDir = sharedDmbcBinDir();
+    for (const entry of fs.existsSync(binDir) ? fs.readdirSync(binDir) : []) {
+      if (!entry.includes('.old-')) continue;
+      try {
+        fs.rmSync(`${binDir}/${entry}`);
+      } catch {
+        // still running under a daemon; try again on the next build
+      }
+    }
+    // One cargo build at a time machine-wide; the slot script queues and reclaims crashed holders.
+    const slots = 'tools/dq_machine_slots.sh';
+    const cargo = ['cargo', 'build', '--release', '-p', 'dmbc', '--manifest-path', 'tools/dmb/Cargo.toml'];
+    // Compiler development builds into a private target and publishes nothing; every other build shares one target.
+    const privateBuild = compilerSourcesDirty();
+    const target = privateBuild ? devCompilerDir() : sharedDmbcBuildTarget();
+    const runCargo = (args: string[], extraEnv: Record<string, string> = {}) =>
+      fs.existsSync(slots)
+        ? Juke.exec('bash', [slots, 'run', 'cargo', '--label', 'dmbc', '--', ...args], { env: { ...process.env, CARGO_TARGET_DIR: target, ...extraEnv }, throw: false })
+        : Juke.exec(args[0], args.slice(1), { env: { ...process.env, CARGO_TARGET_DIR: target, ...extraEnv }, throw: false });
+    let result = await runCargo(cargo);
+    if (result.code !== 0 && staleCargoArtifactSignature(result.combined ?? '')) {
+      // The one shared target is written by builds of different checkouts and revisions. A compile error that says a method or item
+      // that exists in the source is missing ("no method named evict_to_budget") is stale incremental or fingerprint state, not a
+      // code error: drop the workspace crates' artifacts and the incremental cache and build once more, non-incrementally.
+      Juke.logger.warn('dmbc: the cargo build failed with a stale-artifact signature; cleaning the workspace crates and retrying once');
+      const meta = spawnSync('cargo', ['metadata', '--no-deps', '--format-version', '1', '--manifest-path', 'tools/dmb/Cargo.toml'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CARGO_TARGET_DIR: target } });
+      let names: string[] = [];
+      try {
+        names = (JSON.parse(meta.stdout).packages as { name: string }[]).map((pkg) => pkg.name);
+      } catch {
+        // no metadata: the incremental directory removal below still applies
+      }
+      fs.rmSync(`${target}/release/incremental`, { recursive: true, force: true });
+      if (names.length) await runCargo(['cargo', 'clean', '--release', '--manifest-path', 'tools/dmb/Cargo.toml', ...names.flatMap((n) => ['-p', n])]);
+      result = await runCargo(cargo, { CARGO_INCREMENTAL: '0' });
+    }
+    if (result.code !== 0) throw new Error(`dmbc: cargo build failed (exit ${result.code})`);
+    if (privateBuild) {
+      Juke.logger.info(`dmbc: private compiler build at ${target}/release (not published; this checkout runs it)`);
+      return;
+    }
+    const published = dmbcCacheKey(process.cwd());
+    const builtDir = `${sharedDmbcBuildTarget()}/release`;
+    if ('bypass' in published) {
+      publishDmbc(builtDir);
+    } else {
+      const binDir = sharedDmbcBinDir();
+      const forTree = { root: process.cwd(), commit: published.commit };
+      const plan = planPrewarm(binDir);
+      const id = 'skipped' in plan ? null : stageDmbcVersion(builtDir, binDir, forTree);
+      if (!('skipped' in plan) && id) {
+        await warmAndPromote(plan, binDir, id, (variant) => runPrewarmBuild(process.cwd(), binDir, id, variant), (message) => Juke.logger.info(message));
+      } else {
+        if (!('skipped' in plan)) plan.release();
+        else Juke.logger.info(`dmbc prewarm skipped: ${plan.skipped}`);
+        publishDmbc(builtDir, forTree);
+      }
+    }
+    pruneDmbcVersions();
+    storeDmbcBuild();
   },
 });
 
@@ -845,6 +1032,7 @@ export const DmTarget = new Juke.Target({
   ],
   dependsOn: ({ get }) => [
     get(DefineParameter).includes('ALL_MAPS') && DmMapsIncludeTarget,
+    nativeDefaultCompiler() && DmbcTarget,
     IconRepackTarget, // regenerate .dmi from PNG+TOML before DM compile
     ValidateDmeTarget, // fail fast if any code/ .dm is missing from the DME
     VerdigrisBindingsCheckTarget, // _bindings.dm must match the Rust binds
@@ -865,9 +1053,12 @@ export const DmTarget = new Juke.Target({
     NamedVersionFile,
   ],
   outputs: ({ get }) => {
+    if (compilerMode() !== 'byond') return []; // Native worlds require this invocation's exact pair result.
     if (get(DmVersionParameter)) {
       return []; // Always rebuild when dm version is provided
     }
+    // A native build publishes the same file names; only a pair stamped as DreamMaker output counts as up to date.
+    if (!pairIsByondOutput(`${DME_NAME}.dmb`)) return [];
     return [`${DME_NAME}.dmb`, `${DME_NAME}.rsc`];
   },
   executes: async ({ get }) => {
@@ -875,25 +1066,57 @@ export const DmTarget = new Juke.Target({
     // load; doc/rewrite/init_and_turfs.md §0.5). Pass -D DEBUG to get them back.
     // DreamChecker lints the same tree while DreamMaker compiles it. Either failing fails the target, and a
     // DreamChecker failure deletes the fresh .dmb so the next run cannot skip this target as up to date.
-    const checker = findDreamChecker();
-    if (!checker) {
+    // SpacemanDMM's DreamChecker has no incremental mode: it always parses and checks the whole tree (2+ minutes, competing
+    // with the compile for every core). A local dm/server/test build therefore skips it; the merge gates, the push script, CI
+    // and the explicit lint target run it (DQ_DREAMCHECKER=1 does it for one build). doc/testing.md "DreamChecker policy".
+    const checker = dreamCheckerWanted() ? findDreamChecker() : null;
+    if (!dreamCheckerWanted()) {
+      Juke.logger.info('dreamchecker skipped for this local build (it checks the whole tree every time); the merge gates, CI and `build.sh lint` run it, or set DQ_DREAMCHECKER=1');
+    } else if (!checker) {
       Juke.logger.info('dreamchecker not found on PATH, DREAMCHECKER_EXE, or ~/SpacemanDMM — skipping DM lint (install via tools/ci/install_spaceman_dmm.sh)');
     }
-    const results = await Promise.allSettled([
-      checker ? runDreamChecker().then(() => Juke.logger.info('dream-checker: passed')) : Promise.resolve(),
+    const compile = () =>
       DreamMaker(`${DME_NAME}.dme`, {
         defines: ['CBT', ...get(DefineParameter)],
         warningsAsErrors: get(WarningParameter).includes('error'),
         ignoreWarningCodes: get(NoWarningParameter),
         namedDmVersion: get(DmVersionParameter),
-      }),
-    ]);
+      });
+    const check = () => (checker ? runDreamChecker().then(() => Juke.logger.info('dream-checker: passed')) : Promise.resolve());
+    // DQ_DREAMCHECKER_AFTER=1 (the merge gates set it): DreamChecker starts when the compile has finished, not beside it. On a loaded
+    // machine the two peaks together (the compiler daemon's 9-25 GB and DreamChecker's whole-tree parse) ended in "memory allocation
+    // failed" inside DreamChecker; the gate's production compile is not its critical path, so the extra minutes cost nothing there.
+    const sequential = process.env.DQ_DREAMCHECKER_AFTER === '1';
+    let results: PromiseSettledResult<unknown>[];
+    if (sequential) {
+      const made = await Promise.allSettled([compile()]);
+      const checked = await Promise.allSettled([check()]);
+      results = [checked[0], made[0]];
+    } else {
+      results = await Promise.allSettled([check(), compile()]);
+    }
     if (results[0].status === 'rejected') {
       fs.rmSync(`${DME_NAME}.dmb`, { force: true });
       Juke.logger.error('dream-checker failed (see above); the .dmb was removed');
       throw results[0].reason;
     }
     if (results[1].status === 'rejected') throw results[1].reason;
+  },
+});
+
+/** `prewarm --prewarm-variant=production|test`: compile one variant and nothing else (lib/dmbc_prewarm.ts runs it with the candidate compiler). */
+export const PrewarmVariantParameter = new Juke.Parameter({ type: 'string' });
+export const PrewarmTarget = new Juke.Target({
+  parameters: [PrewarmVariantParameter],
+  dependsOn: [IconRepackTarget, ValidateDmeTarget, VerdigrisBindingsCheckTarget, GenTarget, MapBoundsTarget],
+  executes: async ({ get }) => {
+    const variant = get(PrewarmVariantParameter) === 'test' ? 'test' : 'production';
+    Juke.logger.info(`prewarm: compiling the ${variant} variant`);
+    if (variant === 'test') {
+      await compileDerived(`${DME_NAME}.test.dme`, get, TEST_DEFINES);
+    } else {
+      await DreamMaker(`${DME_NAME}.dme`, { defines: ['CBT'], warningsAsErrors: false });
+    }
   },
 });
 
@@ -912,6 +1135,19 @@ export const LabelParameter = new Juke.Parameter({ type: 'string' });
  * pickAutoShardCount()). Omitted, it defaults to defaultShardCount() (cores
  * minus one, capped at 4); `--shards=1` is the single-world mode. See
  * doc/testing.md "Sharded runs". */
+export const NormalPlanSha256Parameter = new Juke.Parameter({ type: 'string', name: 'normal-plan-sha256' });
+export const NormalPlanParameter = new Juke.Parameter({ type: 'string' });
+export const NormalResumeParameter = new Juke.Parameter({ type: 'string' });
+export const NormalResumeSha256Parameter = new Juke.Parameter({ type: 'string', name: 'normal-resume-sha256' });
+export const NormalBatchesParameter = new Juke.Parameter({ type: 'number' });
+export const SuiteBatchesParameter = new Juke.Parameter({ type: 'number' });
+export const SuiteResumeParameter = new Juke.Parameter({ type: 'string' });
+export const SuiteResumeSha256Parameter = new Juke.Parameter({ type: 'string', name: 'suite-resume-sha256' });
+/** Explicit historical generation replay; never current-source compile reuse. */
+export const FocusedCompiledOutputParameter = new Juke.Parameter({ type: 'string', name: 'focused-compiled-output' });
+export const FocusedCompiledOutputSha256Parameter = new Juke.Parameter({ type: 'string', name: 'focused-compiled-output-sha256' });
+export const SuiteCompiledOutputParameter = new Juke.Parameter({ type: 'string', name: 'suite-compiled-output' });
+export const SuiteCompiledOutputSha256Parameter = new Juke.Parameter({ type: 'string', name: 'suite-compiled-output-sha256' });
 export const ShardsParameter = new Juke.Parameter({ type: 'number' });
 /** `dm-test --exhaustive`: shorthand for `--tier=all`. */
 export const ExhaustiveParameter = new Juke.Parameter({ type: 'boolean' });
@@ -972,76 +1208,10 @@ function writeDerivedDme(target: string): void {
   fs.writeFileSync(target, text);
 }
 
-// Where compileDerived() records the content hash it compiled a .dmb/.rsc
-// pair from, so a later call (a rerun on an unchanged tree: flake reruns,
-// focused reruns) can skip DreamMaker() entirely. Lives under data/, so it's
-// per-worktree like everything else there -- never shared between worktrees.
+// Per-worktree test-sweep result fingerprints; these do not admit compiled outputs.
 const DMB_CACHE_DIR = 'data/dmb-cache';
 
-/**
- * The .dm files transitively #include'd from `dmeText` (paths relative to
- * the repo root). A small, self-contained walk of the same #include graph
- * ValidateDmeTarget checks, kept separate (rather than shared) so this cache
- * addition stays a minimal, independent diff.
- */
-function resolveDmeIncludes(dmeText: string): string[] {
-  const resolveInclude = (baseDir: string, raw: string): string => {
-    const combined = baseDir === '.' ? raw : `${baseDir}/${raw}`;
-    const out: string[] = [];
-    for (const seg of combined.replace(/\\/g, '/').split('/')) {
-      if (seg === '' || seg === '.') continue;
-      if (seg === '..') { out.pop(); continue; }
-      out.push(seg);
-    }
-    return out.join('/');
-  };
-  const dirOf = (file: string): string => {
-    const i = file.lastIndexOf('/');
-    return i === -1 ? '.' : file.slice(0, i);
-  };
-  const ACTIVE_INCLUDE = /^[ \t]*#include\s+"([^"]+\.dm)"/gm;
-  const reachable = new Set<string>();
-  const queue: string[] = [];
-  const seed = (content: string, baseDir: string) => {
-    for (const m of content.matchAll(ACTIVE_INCLUDE)) {
-      queue.push(resolveInclude(baseDir, m[1]));
-    }
-  };
-  seed(dmeText, '.');
-  while (queue.length > 0) {
-    const file = queue.pop() as string;
-    if (reachable.has(file)) continue;
-    reachable.add(file);
-    if (!fs.existsSync(file)) continue; // missing include: DreamMaker will report it
-    seed(fs.readFileSync(file, 'utf-8'), dirOf(file));
-  }
-  return [...reachable].sort();
-}
-
-/**
- * Content hash of everything that determines a derived-dme compile's
- * output: the derived .dme text itself, the full content of every .dm file
- * it transitively includes, the define list, and the DM compiler version.
- * Order-independent in the define list; file order is fixed (sorted) so the
- * hash is stable across runs.
- */
-function computeCompileHash(dmeText: string, defines: string[], dmVersion: string | null): string {
-  const hash = createHash('sha256');
-  hash.update(dmeText);
-  for (const file of resolveDmeIncludes(dmeText)) {
-    hash.update(file);
-    try {
-      hash.update(fs.readFileSync(file));
-    } catch {
-      hash.update('<unreadable>');
-    }
-  }
-  hash.update(JSON.stringify([...defines].sort()));
-  hash.update(dmVersion ?? '');
-  return hash.digest('hex');
-}
-
-async function compileDerived(dme: string, get: any, defines: string[]): Promise<void> {
+async function compileDerived(dme: string, get: any, defines: string[]): Promise<CompiledOutput> {
   writeDerivedDme(dme);
   const dmeText = fs.readFileSync(dme, 'utf-8');
   const allDefines = [...defines, ...get(DefineParameter)];
@@ -1049,28 +1219,54 @@ async function compileDerived(dme: string, get: any, defines: string[]): Promise
   const dmbFile = dme.replace(/\.dme$/, '.dmb');
   const rscFile = dme.replace(/\.dme$/, '.rsc');
   const cacheFile = `${DMB_CACHE_DIR}/${path.basename(dme)}.hash.json`;
+  const native = compilerMode() === 'native';
+  // The content-hash reuse below is for DreamMaker only. A DM-source fingerprint cannot prove map/resource bytes, FILE_DIR
+  // search or negative lookup inputs, the effective compiler identity or the current output pair, and it cannot tell a
+  // DreamMaker output from a native one left in the same files. A native build always invokes the compiler, which keeps
+  // its own incremental reuse (a rebuild through the resident daemon).
   const hash = computeCompileHash(dmeText, allDefines, dmVersion);
-  if (fs.existsSync(dmbFile) && fs.existsSync(rscFile)) {
+  if (!native && fs.existsSync(dmbFile) && fs.existsSync(rscFile)) {
     try {
       const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf-8'));
       if (cached.hash === hash) {
         Juke.logger.info(`compileDerived: reusing ${dmbFile} (compile inputs unchanged since ${cached.compiledAt}).`);
-        return;
+        return currentCompiledOutput(dmbFile, false);
       }
     } catch {
       // No cache record yet, or it's unreadable/stale-format: fall through and recompile.
     }
   }
+  // The inputs changed (or no record): DreamMaker keeps an existing .rsc rather than repacking it, so a stale
+  // one would ship old icons/sounds. Remove it so the compile rebuilds the resource file.
+  if (!native) fs.rmSync(rscFile, { force: true });
+  // A native build never writes a hash record; drop one a DreamMaker build left so a later DreamMaker build cannot
+  // reuse a native pair on the strength of it.
+  if (native) fs.rmSync(cacheFile, { force: true });
+  let output: CompiledOutput;
   try {
-    await DreamMaker(dme, {
-      defines: allDefines,
-      warningsAsErrors: get(WarningParameter).includes('error'),
-      ignoreWarningCodes: get(NoWarningParameter),
-      namedDmVersion: dmVersion,
-    });
+    const compile = () =>
+      DreamMaker(dme, {
+        defines: allDefines,
+        warningsAsErrors: get(WarningParameter).includes('error'),
+        ignoreWarningCodes: get(NoWarningParameter),
+        namedDmVersion: dmVersion,
+      });
+    // Concurrent worlds compile one manifest. The daemon lets a newer request for a project
+    // supersede an older one ("build superseded before publication", exit 75), so overlapping native compiles of the
+    // same manifest cancel each other. Serialize them per manifest; the later one is an unchanged-session hit.
+    output = native
+      ? await withSlot(
+          `native_${createHash('sha1').update(path.resolve(dme).toLowerCase()).digest('hex').slice(0, 12)}`,
+          `native compile ${dme}`,
+          compile,
+          (m) => Juke.logger.info(m),
+        )
+      : await compile();
   } catch (error) {
     // Don't leave a half-built derived dme/rsc lying around after a failed compile.
-    await removeDerivedArtifacts(dme.replace(/\.dme$/, '.*'));
+    // A failed native build leaves the previous published generation and its
+    // conventional compatibility files intact. No child launches after failure.
+    await removeDerivedArtifacts(native ? dme : dme.replace(/\.dme$/, '.*'));
     try {
       fs.rmSync(cacheFile, { force: true });
     } catch {
@@ -1078,11 +1274,18 @@ async function compileDerived(dme: string, get: any, defines: string[]): Promise
     }
     throw error;
   }
-  fs.mkdirSync(DMB_CACHE_DIR, { recursive: true });
-  writeJson(cacheFile, { hash, defines: allDefines, dmVersion, compiledAt: new Date().toISOString() });
+  if (!native) {
+    fs.mkdirSync(DMB_CACHE_DIR, { recursive: true });
+    writeJson(cacheFile, { hash, defines: allDefines, dmVersion, compiledAt: new Date().toISOString() });
+  }
+  return output;
 }
 
 type WorldRun = {
+  compilation: CompilerProvenance | null;
+  compilerReceipt: string;
+  capturedCompiledOutput?: CapturedCompiledRun['evidence'];
+  runtimeIdentity?: RuntimeIdentity;
   clean: boolean;
   cleanText: string | null;
   results: Record<string, UnitTestEntry> | null;
@@ -1112,6 +1315,9 @@ async function runTestWorld(
   worldParams: Record<string, string>,
   sample: boolean,
 ): Promise<WorldRun> {
+  const compiled = currentCompiledOutput(dmbFile, compilerMode() === 'native');
+  const compilerReceipt = beginCompilerReceipt('data/compiler-attempts', compiled);
+  Juke.logger.info(`Compiler attempt evidence: ${compilerReceipt.file}`);
   Juke.rm('data/logs/ci', { recursive: true });
   Juke.rm('data/unit_tests.json');
   Juke.rm('data/bench/process.json');
@@ -1121,6 +1327,8 @@ async function runTestWorld(
   const params = new URLSearchParams({ 'log-directory': 'ci', ...worldParams }).toString();
   const started = Date.now();
   let killedByWatchdog = false;
+  let runtimeError: string | null = null;
+  let runtimeIdentity: RuntimeIdentity | undefined;
   let daemonExitCode: number | null = null;
   let daemonSignal: string | null = null;
   let daemonReason: string | null = null;
@@ -1132,6 +1340,8 @@ async function runTestWorld(
         namedDmVersion: dmVersion,
         watchdogFile: 'data/unit_tests.json',
         onSpawn: (pid) => sampler?.start(pid),
+        onPreparedOutput: (dmb) => compilerReceipt.prepared(dmb),
+        onRuntimeIdentity: identity => { runtimeIdentity = identity; },
       },
       '-close',
       ddSecurityFlag(),
@@ -1147,6 +1357,14 @@ async function runTestWorld(
     daemonSignal = result.signal;
     daemonReason = result.watchdogReason ?? null;
   } catch (error) {
+    runtimeError = String(error);
+    if (error instanceof NativeAcquisitionError || error instanceof CompilerProvenanceError) {
+      try { compilerReceipt.finalize({ resultsAvailable: false, killedByWatchdog, error: runtimeError }); }
+      catch (finalizationError) {
+        Juke.logger.error(`Compiler attempt finalization failed; primary failure preserved: ${finalizationError}`);
+      }
+      throw error;
+    }
     // DreamDaemon exits non-zero even on clean runs; the files below decide.
     // The error is kept for the benchmark diagnostics.
     daemonError = String(error);
@@ -1164,7 +1382,11 @@ async function runTestWorld(
   } catch {
     // the world died before finishing
   }
+  compilerReceipt.finalize({ resultsAvailable: results !== null, killedByWatchdog, error: runtimeError });
   return {
+    compilation: compiled.provenance ?? null,
+    compilerReceipt: compilerReceipt.file,
+    runtimeIdentity,
     clean: cleanText !== null,
     cleanText,
     results,
@@ -1287,7 +1509,7 @@ function linkOrCopy(from: string, to: string): void {
 /** Default hard timeout for a focused run; the full suite keeps lib/byond.ts's 120 minutes. */
 const FOCUSED_TIMEOUT_MINUTES = Number(process.env.DQ_FOCUS_TIMEOUT_MINUTES) || 15;
 
-type IsolatedRun = WorldRun & { logDir: string };
+type IsolatedRun = WorldRun & { logDir: string; rawLogs?: RuntimeLogArchive; inventory?: IssuedSuiteInventory };
 
 /**
  * Boots `dmbFile` in its own run slot (see above). `focus` lists test type
@@ -1300,27 +1522,47 @@ async function runIsolatedTestWorld(
   dmVersion: string | null,
   worldParams: Record<string, string>,
   focus: string[] | null,
-  options: { watchdogTimeoutMs?: number; sampler?: ProcessSampler; label?: string; linkFrom?: string; worldSlot?: HeldSlot | null } = {},
+  options: { watchdogTimeoutMs?: number; sampler?: ProcessSampler; label?: string; linkFrom?: string; worldSlot?: HeldSlot | null; compiledOutput?: CompiledOutput; issueInventory?: boolean; exactBatch?: boolean; onPreparedOutput?: (dmb: string) => void; capturedRun?: CapturedCompiledRun } = {},
 ): Promise<IsolatedRun> {
+  const compiled = options.compiledOutput ?? currentCompiledOutput(dmbFile, compilerMode() === 'native');
+  const compilerReceipt = beginCompilerReceipt('data/compiler-attempts', compiled);
+  if (options.capturedRun) {
+    // Early replay evidence survives failed boots/missing test result files.
+    fs.writeFileSync(`${compilerReceipt.file}.captured-output.json`, `${JSON.stringify(options.capturedRun.evidence, null, 2)}\n`, { flag: 'wx' });
+  }
+  Juke.logger.info(`Compiler attempt evidence: ${compilerReceipt.file}`);
   const slot = acquireRunSlot();
   const base = dmbFile.replace(/\.dmb$/, '');
-  const runBase = `${base}.${slot.tag}`;
+  // The copy is named for this process as well as the slot. Slot names are reused, and a previous occupant's file can still be
+  // held (its DreamDaemon closing its handles, a scanner holding it) when removeDerivedArtifacts() gives up after 5 s and leaves
+  // it behind: copying onto that name failed with EBUSY (copyfile deepquarry.test.dmb -> deepquarry.test.run2.dmb). A name no
+  // earlier run used cannot be held by one; leftovers of dead processes are pruned (and any that stay locked are logged).
+  pruneStaleRunCopies(base, pidAlive, (m) => Juke.logger.warn(m));
+  const runBase = runCopyBase(base, slot.tag, process.pid);
   const logDir = `data/logs/${slot.tag}`;
+  const rawLogs: RuntimeLogArchive = {};
+  let logDirectoryCleared = false;
+  let worldSpawned = false;
   const resultsFile = `${slot.dir}/unit_tests.json`;
+  const inventoryFile = `${slot.dir}/normal_inventory.json`;
+  let runtimeIdentity: RuntimeIdentity | undefined;
+  const receiptOutcome = { resultsAvailable: false, killedByWatchdog: false, error: null as string | null };
+  let escapedFailure = false;
   try {
     fs.rmSync(logDir, { recursive: true, force: true });
+    logDirectoryCleared = true;
     // DreamDaemon keeps icons made at runtime in <world>.dyn.rsc beside the
     // .dmb. Run slots are reused, so without this a world inherited the last
     // one's cache, possibly from another build ("failed to write new icon").
     fs.rmSync(`${runBase}.dyn.rsc`, { force: true });
-    if (options.linkFrom) {
-      // A sharded run's private copy (see runSharded()): hard links, so N
-      // shards don't each copy the ~270 MB .dmb/.rsc again.
-      linkOrCopy(`${options.linkFrom}.dmb`, `${runBase}.dmb`);
-      linkOrCopy(`${options.linkFrom}.rsc`, `${runBase}.rsc`);
+    if (compiled.kind === 'native_pair') {
+      // DreamDaemon acquires this exact generation and owns independent writable
+      // copies until the hosted child closes; conventional paths are not read.
+    } else if (options.linkFrom) {
+      // Each world owns a writable archive; DD can mutate it during hosting.
+      copyWritableRuntimePair({ dmb: `${options.linkFrom}.dmb`, rsc: `${options.linkFrom}.rsc` }, runBase);
     } else {
-      fs.copyFileSync(`${base}.dmb`, `${runBase}.dmb`);
-      fs.copyFileSync(`${base}.rsc`, `${runBase}.rsc`);
+      copyWritableRuntimePair(compiled, runBase);
     }
     // Generated spritesheets and the asset caches go to a directory per run
     // slot (SPRITESHEET_DIR): worlds in one worktree -- a sharded run, or two
@@ -1333,10 +1575,14 @@ async function runIsolatedTestWorld(
       'spritesheet-dir': spritesheetDir,
       ...worldParams,
     };
+    if (options.issueInventory) params['test-inventory-file'] = inventoryFile;
+    if (options.exactBatch) params['test-exact-automatic-rows'] = '1';
     if (focus) {
       const focusFile = `${slot.dir}/focus.txt`;
       fs.writeFileSync(focusFile, `${focus.join('\n')}\n`);
-      params['test-focus'] = focusFile;
+      // A normal suite partition must retain normal-mode semantics. In
+      // particular, the unknown-focus sentinel must see no focused request.
+      params[options.exactBatch ? 'test-select' : 'test-focus'] = focusFile;
     }
     let portClaim = await claimFreePort();
     let port = portClaim.port;
@@ -1356,29 +1602,42 @@ async function runIsolatedTestWorld(
       for (let attempt = 1; ; attempt++) {
       const attemptStart = Date.now();
       daemonError = null;
+      // boot_profile=1 (DQ_WORLD_PARAMS): the world logs its own launch-to-world/New time from launch_tod, and DreamDaemon profiles
+      // global variable initialisation and the compiled map load too (they run before any DM code could start the profiler).
+      // BYOND numbers are 32-bit floats, so the stamp is deciseconds since midnight UTC (what world.timeofday counts), not epoch time.
+      if (params.boot_profile) params.launch_tod = String(Math.round((Date.now() % 86_400_000) / 100));
       try {
       const result = await DreamDaemon(
         {
           dmbFile: `${runBase}.dmb`,
+          compiledOutput: compiled.kind === 'native_pair' ? compiled : { ...compiled, dmb: path.resolve(`${runBase}.dmb`), rsc: path.resolve(`${runBase}.rsc`) },
           namedDmVersion: dmVersion,
+          runtimeLibrary: options.capturedRun?.runtimeLibrary,
           watchdogFile: resultsFile,
           watchdogCleanFile: `${logDir}/finished_run.lk`,
           stallFile: `${logDir}/tests.log`,
           watchdogTimeoutMs: options.watchdogTimeoutMs ?? (focus ? FOCUSED_TIMEOUT_MINUTES * 60 * 1000 : undefined),
-          onSpawn: options.sampler ? (pid) => options.sampler?.start(pid) : undefined,
+          onSpawn: (pid) => { worldSpawned = true; options.sampler?.start(pid); },
+          onPreparedOutput: (dmb) => { options.capturedRun?.verifyHosted(dmb); options.onPreparedOutput?.(dmb); compilerReceipt.prepared(dmb); },
+          watchdogMaximumMs: options.issueInventory || options.exactBatch || options.capturedRun ? 300_000 : undefined,
+          onRuntimeIdentity: identity => { runtimeIdentity = identity; },
         },
         String(port),
         '-close',
         ddSecurityFlag(),
         '-verbose',
+        ...(params.boot_profile ? ['-profile'] : []),
         '-params',
         new URLSearchParams(params).toString(),
       );
       killedByWatchdog = !!result.killedByWatchdog;
+      receiptOutcome.killedByWatchdog = killedByWatchdog;
       daemonExitCode = result.code;
       daemonSignal = result.signal;
       daemonReason = result.watchdogReason ?? null;
       } catch (error) {
+        receiptOutcome.error = String(error);
+        if (error instanceof NativeAcquisitionError || error instanceof CompilerProvenanceError) throw error;
         // DreamDaemon exits non-zero even on clean runs; the files below decide.
         daemonError = String(error);
       }
@@ -1394,6 +1653,7 @@ async function runIsolatedTestWorld(
       portClaim.release();
       worldSlot?.release();
     }
+    options.capturedRun?.verifyRetained();
     let cleanText: string | null = null;
     try {
       cleanText = fs.readFileSync(`${logDir}/clean_run.lk`, 'utf-8');
@@ -1406,8 +1666,14 @@ async function runIsolatedTestWorld(
     } catch {
       // the world died before finishing
     }
+    receiptOutcome.resultsAvailable = results !== null;
+    const inventory = options.issueInventory ? JSON.parse(fs.readFileSync(inventoryFile, 'utf8')) as IssuedSuiteInventory : undefined;
     const processSummary = options.sampler ? options.sampler.stop() : null;
     return {
+      compilation: compiled.provenance ?? null,
+      compilerReceipt: compilerReceipt.file,
+      capturedCompiledOutput: options.capturedRun?.evidence,
+      inventory, runtimeIdentity,
       clean: cleanText !== null,
       cleanText,
       results,
@@ -1420,12 +1686,34 @@ async function runIsolatedTestWorld(
       daemonReason,
       daemonError,
       logDir,
+      rawLogs,
     };
+  } catch (error) {
+    escapedFailure = true;
+    receiptOutcome.error = String(error);
+    throw error;
   } finally {
-    await removeDerivedArtifacts(`${runBase}.dmb`);
-    await removeDerivedArtifacts(`${runBase}.rsc`);
-    await removeDerivedArtifacts(`${runBase}.dyn.rsc`);
-    slot.release();
+    try {
+      try {
+        if (!logDirectoryCleared) throw new Error('world log directory was not cleared; refusing stale evidence');
+        Object.assign(rawLogs, archiveRuntimeLogs(logDir, worldSpawned ? `${runBase}.log` : null), { worldSpawned });
+        Juke.logger.info(`Runtime raw logs: ${rawLogs.manifest} SHA256 ${rawLogs.sha256} complete=${rawLogs.complete}`);
+      } catch (error) {
+        Object.assign(rawLogs, { complete: false, error: String(error) });
+        Juke.logger.error(`Runtime raw log archival failed: ${error}`);
+      }
+      try { compilerReceipt.finalize(receiptOutcome); }
+      catch (error) {
+        if (!escapedFailure) throw error;
+        Juke.logger.error(`Compiler attempt finalization failed; primary failure preserved: ${error}`);
+      }
+    } finally {
+      try {
+        await removeDerivedArtifacts(`${runBase}.dmb`);
+        await removeDerivedArtifacts(`${runBase}.rsc`);
+        await removeDerivedArtifacts(`${runBase}.dyn.rsc`);
+      } finally { slot.release(); }
+    }
   }
 }
 
@@ -1532,7 +1820,9 @@ function recordTestRun(run: WorldRun, label: string | null, defines: string[]): 
     return null;
   }
   recordSweepHashes(run.results);
-  const record = testRunRecord(runIdentity(label), label, defines, run.clean, run.durationSeconds, run.results);
+  const record = testRunRecord(runIdentity(label), label, [...(run.compilation?.orderedDefines ?? defines)], run.clean, run.durationSeconds, run.results, run.compilation, run.runtimeIdentity);
+  record.compiler_receipt = run.compilerReceipt;
+  if (run.capturedCompiledOutput) Object.assign(record, { captured_compiled_output: run.capturedCompiledOutput });
   writeJson(`${TEST_RUNS_DIR}/${record.id}.json`, record);
   Juke.logger.info(
     `Unit-test summary: ${record.counts.passed} passed, ${record.counts.failed} failed, ${record.counts.skipped} skipped `
@@ -1849,8 +2139,7 @@ function testWorldParams(get: any): Record<string, string> {
     Juke.logger.warn('DQ_SNAPSHOT_BLESS=1: snapshot tests rewrite their recorded files; review the diff before committing.');
   }
   // tools/dq_focused_test.sh: one slice of a sweep per focused world (DQ_FOCUS_SHARD=index/count, 0-based; the sweep tests ask
-  // sweep_owns()), and extra world params (DQ_WORLD_PARAMS=key=value&key=value; the look sweep's look-plan, look-types, look-order,
-  // look-dump). A sharded dm-test run sets its own shard params after this, so they win there.
+  // sweep_owns()), and extra world params (DQ_WORLD_PARAMS=key=value&key=value). A sharded dm-test run sets its own shard params after this, so they win there.
   const slice = /^(\d+)\/(\d+)$/.exec(process.env.DQ_FOCUS_SHARD ?? '');
   if (slice) {
     params['shard-index'] = slice[1];
@@ -2014,6 +2303,7 @@ async function runShardWorld(
   priority: boolean,
   worldParams: Record<string, string>,
   linkFrom: string,
+  compiledOutput: CompiledOutput,
   wholeTier: boolean,
   worldSlot: HeldSlot | null,
 ): Promise<ShardRun> {
@@ -2033,7 +2323,7 @@ async function runShardWorld(
         ...worldParams,
       },
       null,
-      { watchdogTimeoutMs: shardWatchdogMs, sampler, label: `${tag} of ${shardCount}`, linkFrom, worldSlot },
+      { watchdogTimeoutMs: shardWatchdogMs, sampler, label: `${tag} of ${shardCount}`, linkFrom, compiledOutput, worldSlot },
     );
     return { ...run, index: shardIndex };
   } finally {
@@ -2114,7 +2404,7 @@ function defaultShardCount(): number {
  * their results into one data/test-runs/ record. */
 async function runSharded(shardCount: number, get: any): Promise<void> {
   reportFocus();
-  await compileDerived(`${DME_NAME}.test.dme`, get, TEST_DEFINES);
+  const compiledOutput = await compileDerived(`${DME_NAME}.test.dme`, get, TEST_DEFINES);
   const priority = process.env.DQ_DD_PRIORITY === '1';
   const tier = resolveTier(get);
   const worldParams = testWorldParams(get);
@@ -2139,12 +2429,12 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
   const watchdogMinutes = shardWatchdogMinutes(shardCount, wholeTier);
   const started = Date.now();
   // One private copy of the build for this run (a concurrent recompile in this
-  // worktree must not swap the binary under running worlds), which every
-  // shard's run slot hard-links. Copying it once per shard was over 1 GB of
-  // synchronous writes before any world started: minutes on a busy disk.
+  // worktree must not swap the binary under running worlds). Each shard then
+  // stages independent writable files so runtime archive changes stay private.
   const privateBase = `${DME_NAME}.test.shards-${process.pid}`;
-  await fs.promises.copyFile(`${DME_NAME}.test.dmb`, `${privateBase}.dmb`);
-  await fs.promises.copyFile(`${DME_NAME}.test.rsc`, `${privateBase}.rsc`);
+  if (compiledOutput.kind === 'conventional') {
+    copyWritableRuntimePair(compiledOutput, privateBase);
+  }
   let runs: ShardRun[];
   // All the shards' test_world slots at once (one queue entry): a shard never waits for a slot while its siblings hold theirs, so two
   // sharded runs cannot each hold part of the budget. A slot goes back as its shard's world ends.
@@ -2162,14 +2452,17 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
           priority,
           worldParams,
           privateBase,
+          compiledOutput,
           wholeTier,
           worldSlots[i] ?? null,
         )),
     );
   } finally {
     for (const slot of worldSlots) slot?.release();
-    await removeDerivedArtifacts(`${privateBase}.dmb`);
-    await removeDerivedArtifacts(`${privateBase}.rsc`);
+    if (compiledOutput.kind === 'conventional') {
+      await removeDerivedArtifacts(`${privateBase}.dmb`);
+      await removeDerivedArtifacts(`${privateBase}.rsc`);
+    }
   }
   const wallSeconds = (Date.now() - started) / 1000;
   for (const run of runs) {
@@ -2195,7 +2488,9 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
     clean,
     wallSeconds,
     results,
+    compiledOutput.provenance ?? null,
   );
+  record.compiler_receipts = runs.map((run) => run.compilerReceipt);
   writeJson(`${TEST_RUNS_DIR}/${record.id}.json`, record);
   const shardTimes = runs.map((r) => `${Math.round(r.durationSeconds)}s`).join('/');
   // A shard that wrote no results lost every test assigned to it: say so in
@@ -2231,6 +2526,73 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
   }
 }
 
+/** Sequential normal suite, issued by the compiled runtime, never a source scanner. */
+async function runSuiteBatches(get: any, batchSize: number, generalized = false, capturedRun?: CapturedCompiledRun): Promise<void> {
+  const tier = resolveTier(get);
+  if ((!generalized && tier !== 'normal') || focusedTestNames(get) || get(ShardsParameter) !== undefined && get(ShardsParameter) !== null || get(DomainsParameter)?.length
+      || get(AffectedParameter) || get(IncrementalParameter)) throw new Error('batch suites require an unfiltered tier; normal-batches requires normal');
+  const resumePath = get(generalized ? SuiteResumeParameter : NormalResumeParameter);
+  const resume = resumePath ? (generalized ? loadSuiteResume<IsolatedRun> : loadNormalResume<IsolatedRun>)(resumePath,
+    String(get(generalized ? SuiteResumeSha256Parameter : NormalResumeSha256Parameter) ?? ''), batchSize) : null;
+  if (resume && resume.plan.tier !== tier) throw new Error('resume tier differs from requested suite');
+  if (resume && (JSON.stringify([...TEST_DEFINES, ...get(DefineParameter)]) !== JSON.stringify(resume.checkpoint.compilation.orderedDefines) || compilerMode() !== resume.checkpoint.compilation.requestedBackend || get(DmVersionParameter))) throw new Error('historical resume requires identical ordered defines/backend and no compiler-version override');
+  const output = resume?.output ?? capturedRun?.output ?? await compileDerived(`${DME_NAME}.test.dme`, get, TEST_DEFINES);
+  const id = runIdentity(generalized ? 'suite-batches' : 'normal-batches');
+  const evidenceFile = `data/${generalized ? 'suite' : 'normal-suite'}/${id.id}-${randomUUID()}.json`;
+  const evidence: { schema: number; status: string; compilation: unknown; nativeOutput?: CompiledOutput; batchSize: number; inventory?: IsolatedRun; plan?: { path: string | null; sha256: string | null; eligibleOrder: string[]; observedOrderDiffers: boolean };
+    batches: { requested: string[]; run: IsolatedRun }[]; continuation?: unknown; inputClosureAuthenticated: false; selectionProtocol: string; capturedCompiledOutput?: unknown; compilation_performed: boolean; error?: string } = {
+    schema: 1, status: 'issuing_inventory', batchSize, capturedCompiledOutput: capturedRun?.evidence, compilation_performed: !resume && !capturedRun, compilation: output.provenance ?? null, nativeOutput: output.kind === 'native_pair' ? output : undefined,
+    batches: resume ? [...resume.completed] : [], inputClosureAuthenticated: false,
+    selectionProtocol: generalized ? 'suite-select-v1' : 'normal-select-v1',
+    continuation: resume ? { checkpoint: resume.checkpointPath, sha256: resume.checkpointSha256, scope: 'historical same compiled generation; current source closure is not authenticated' } : undefined };
+  writeJson(evidenceFile, evidence);
+  try {
+    const issued = resume?.inventory ?? await runIsolatedTestWorld(`${DME_NAME}.test.dmb`, get(DmVersionParameter), { 'test-tier': tier }, null,
+      { compiledOutput: output, capturedRun, issueInventory: true, watchdogTimeoutMs: 300_000, label: `${tier} inventory` });
+    evidence.inventory = issued; writeJson(evidenceFile, evidence);
+    if (!issued.clean || issued.killedByWatchdog || !issued.inventory || !issued.runtimeIdentity) throw new Error(`${tier} runtime inventory admission failed`);
+    if (issued.inventory.tier !== tier) throw new Error('runtime issued another suite tier');
+    let plan = resume?.plan ?? issued.inventory;
+    const previousPath = get(NormalPlanParameter);
+    if (previousPath) {
+      const expectedHash = get(NormalPlanSha256Parameter);
+      const bytes = fs.readFileSync(previousPath);
+      const actualHash = createHash('sha256').update(bytes).digest('hex');
+      if (!expectedHash || actualHash !== String(expectedHash).toLowerCase()) throw new Error('captured plan SHA256 missing/differs');
+      const previous = JSON.parse(bytes.toString('utf8')) as { inventory?: IsolatedRun; batchSize?: number };
+      if (!previous.inventory?.inventory || previous.batchSize !== batchSize) throw new Error('captured plan lacks issued inventory or identical batch size');
+      plan = bindSuitePlan(issued.inventory, previous.inventory.inventory);
+    }
+    evidence.plan = { path: previousPath ?? resume?.originalPlan?.path ?? null, sha256: previousPath ? String(get(NormalPlanSha256Parameter)).toLowerCase() : resume?.originalPlan?.sha256 ?? null,
+      eligibleOrder: plan.eligible, observedOrderDiffers: JSON.stringify(plan.eligible) !== JSON.stringify(issued.inventory.eligible) };
+    const batches = suiteBatches(plan, batchSize);
+    evidence.status = 'running'; writeJson(evidenceFile, evidence);
+    for (let index = evidence.batches.length; index < batches.length; index++) {
+      const requested = batches[index];
+      const run = await runIsolatedTestWorld(`${DME_NAME}.test.dmb`, get(DmVersionParameter), { 'test-tier': tier }, requested,
+        { compiledOutput: output, capturedRun, exactBatch: true, onPreparedOutput: resume ? (dmb) => verifyResumeAcquiredPair(resume.checkpoint, dmb) : undefined,
+          watchdogTimeoutMs: 300_000, label: `${tier} batch${index + 1}/${batches.length}` });
+      evidence.batches.push({ requested, run }); writeJson(evidenceFile, evidence);
+      if (!sameSuiteRuntime(run.runtimeIdentity, issued.runtimeIdentity)) throw new Error('DreamDaemon identity/security changed');
+      if (!run.results || run.killedByWatchdog) throw new Error('batch exited without complete results');
+      recordTestRun(run, `${tier}-batch${index + 1}`, get(DefineParameter));
+    }
+    if (resume) loadSuiteResume<IsolatedRun>(resume.checkpointPath, resume.checkpointSha256, batchSize);
+    const union = exactSuiteUnion(plan, evidence.batches.map(({ requested, run }) => ({ requested, results: run.results })));
+    if (evidence.batches.some(({ run }) => !run.clean)
+        || Object.values(union.tests).some(row => !suiteRowSucceeded(row))
+        || union.frameworkFindings.some(row => !suiteRowSucceeded(row))) throw new Error(`${tier} suite contains test/runtime/framework failures`);
+    evidence.status = 'passed';
+  } catch (error) {
+    evidence.status = 'failed'; evidence.error = String(error); throw error;
+  } finally {
+    try { capturedRun?.verifyRetained(); }
+    catch (error) { evidence.status = 'failed'; evidence.error = String(error); throw error; }
+    finally { writeJson(evidenceFile, evidence); }
+    if (!resume && !capturedRun) await removeDerivedArtifacts(`${DME_NAME}.test.dme`);
+  }
+}
+
 export const DmTestTarget = new Juke.Target({
   parameters: [
     DefineParameter,
@@ -2240,6 +2602,18 @@ export const DmTestTarget = new Juke.Target({
     LabelParameter,
     FocusParameter,
     ShardsParameter,
+    NormalBatchesParameter,
+    SuiteBatchesParameter,
+    SuiteResumeParameter,
+    SuiteResumeSha256Parameter,
+    FocusedCompiledOutputParameter,
+    FocusedCompiledOutputSha256Parameter,
+    SuiteCompiledOutputParameter,
+    SuiteCompiledOutputSha256Parameter,
+    NormalResumeParameter,
+    NormalResumeSha256Parameter,
+    NormalPlanParameter,
+    NormalPlanSha256Parameter,
     DomainsParameter,
     TierParameter,
     AffectedParameter,
@@ -2247,15 +2621,56 @@ export const DmTestTarget = new Juke.Target({
     ExhaustiveParameter,
     ProfileTestsParameter,
   ],
-  dependsOn: ({ get }) => [
+  dependsOn: ({ get }) => get(NormalResumeParameter) || get(SuiteResumeParameter) || get(FocusedCompiledOutputParameter) || get(SuiteCompiledOutputParameter) ? [] : [
     get(DefineParameter).includes('ALL_MAPS') && DmMapsIncludeTarget,
+    nativeDefaultCompiler() && DmbcTarget,
     IconRepackTarget, // tests boot the world, which uses the .rsc
     ValidateDmeTarget, // catch missing includes before compiling
     VerdigrisTarget, // tests boot the world, which loads the FFI lib
     MapBoundsTarget, // tests boot the world, which reads template bounds
-    process.env.DQ_DMB_PRECHECK === '1' && DmbCheckTarget, // optional 14 s syntax pre-check (tools/dmb)
   ],
   executes: async ({ get }) => {
+    const normalBatches = get(NormalBatchesParameter);
+    const suiteBatchCount = get(SuiteBatchesParameter);
+    const suiteCapturedPath = get(SuiteCompiledOutputParameter);
+    const suiteCapturedSha = get(SuiteCompiledOutputSha256Parameter);
+    if (suiteCapturedSha && !suiteCapturedPath) throw new Error('suite-compiled-output-sha256 requires suite-compiled-output');
+    if (suiteCapturedPath && (!suiteCapturedSha || normalBatches == null && suiteBatchCount == null
+        || focusedTestNames(get) || get(FocusedCompiledOutputParameter) || get(FocusedCompiledOutputSha256Parameter)
+        || get(NormalResumeParameter) || get(NormalResumeSha256Parameter) || get(SuiteResumeParameter) || get(SuiteResumeSha256Parameter)
+        || get(NormalPlanParameter) || get(NormalPlanSha256Parameter) || get(DmVersionParameter)
+        || get(WarningParameter).length || get(NoWarningParameter).length)) {
+      throw new Error('Captured suite output requires a fresh batch inventory, without focus/resume/plan/compiler-policy overrides.');
+    }
+    const suiteCapturedRun = suiteCapturedPath ? loadFocusedCompiledOutput(suiteCapturedPath, suiteCapturedSha, compilerMode(), [...TEST_DEFINES, ...get(DefineParameter)]) : undefined;
+    const capturedPath = get(FocusedCompiledOutputParameter);
+    const capturedSha = get(FocusedCompiledOutputSha256Parameter);
+    if (capturedSha && !capturedPath) throw new Error('focused-compiled-output-sha256 requires focused-compiled-output');
+    if (capturedPath && (!capturedSha || !focusedTestNames(get)?.length || normalBatches != null || suiteBatchCount != null
+        || get(NormalResumeParameter) || get(SuiteResumeParameter) || get(NormalPlanParameter)
+        || get(DmVersionParameter) || get(WarningParameter).length || get(NoWarningParameter).length
+        || get(ShardsParameter) != null && get(ShardsParameter) !== 1)) {
+      throw new Error('Captured output requires a pinned focused single-world run, without batch/resume/compiler-policy overrides.');
+    }
+    const capturedRun = capturedPath ? loadFocusedCompiledOutput(capturedPath, capturedSha, compilerMode(), [...TEST_DEFINES, ...get(DefineParameter)]) : undefined;
+    if (suiteBatchCount != null && normalBatches != null) throw new Error('suite-batches and normal-batches are exclusive');
+    if (get(SuiteResumeSha256Parameter) && !get(SuiteResumeParameter)) throw new Error('suite-resume-sha256 requires suite-resume');
+    if (get(SuiteResumeParameter) && (suiteBatchCount == null || get(NormalResumeParameter) || get(NormalPlanParameter))) throw new Error('suite-resume requires suite-batches and forbids other resume/plan options');
+    if (suiteBatchCount != null && get(NormalResumeParameter)) throw new Error('suite-batches requires suite-resume, not normal-resume');
+    if (get(NormalResumeSha256Parameter) && !get(NormalResumeParameter)) throw new Error('normal-resume-sha256 requires normal-resume');
+    if (get(NormalResumeParameter) && (normalBatches == null || get(NormalPlanParameter))) throw new Error('normal-resume requires normal-batches and forbids normal-plan');
+    if (get(NormalPlanSha256Parameter) && !get(NormalPlanParameter)) throw new Error('normal-plan-sha256 requires normal-plan');
+    if (get(NormalPlanParameter) && normalBatches == null && suiteBatchCount == null) throw new Error('normal-plan requires a batch runner');
+    if (suiteBatchCount != null) {
+      if (!Number.isInteger(suiteBatchCount) || suiteBatchCount < 1 || suiteBatchCount > 32) throw new Error('suite-batches must be1..32');
+      await runSuiteBatches(get, suiteBatchCount, true, suiteCapturedRun);
+      return;
+    }
+    if (normalBatches !== null && normalBatches !== undefined) {
+      if (!Number.isInteger(normalBatches) || normalBatches < 1 || normalBatches > 32) throw new Error('normal-batches must be1..32');
+      await runSuiteBatches(get, normalBatches, false, suiteCapturedRun);
+      return;
+    }
     const focus = focusedTestNames(get);
     // Sharded by default (defaultShardCount()); --shards=1 is the single-world
     // mode, --shards=0 sizes from free dd-slots. A --focus run is one world:
@@ -2277,12 +2692,12 @@ export const DmTestTarget = new Juke.Target({
       return;
     }
     reportFocus(focus);
-    await compileDerived(`${DME_NAME}.test.dme`, get, TEST_DEFINES);
+    const compiledOutput = capturedRun?.output ?? await compileDerived(`${DME_NAME}.test.dme`, get, TEST_DEFINES);
     const selection = resolveTestSelection(get);
     const worldParams = testWorldParams(get);
     if (selection) worldParams['test-select'] = writeRunList('select.txt', selection);
     if (!focus) Juke.logger.info(`dm-test: single world, tier ${worldParams['test-tier']}.`);
-    const run = await runIsolatedTestWorld(`${DME_NAME}.test.dmb`, get(DmVersionParameter), worldParams, focus);
+    const run = await runIsolatedTestWorld(`${DME_NAME}.test.dmb`, get(DmVersionParameter), worldParams, focus, { compiledOutput, capturedRun });
     fs.rmSync(`${SHARD_DIR}/${process.pid}`, { recursive: true, force: true });
     if (!run.clean) {
       printLogTails(run.logDir, run.killedByWatchdog ? 40 : 80);
@@ -2307,7 +2722,7 @@ export const DmTestTarget = new Juke.Target({
     // already cleans up fully on a failed compile.
     // DQ_KEEP_DERIVED_DME=1 (tools/dq_focused_test.sh --split-slow): a second dm-test shares this .dmb and re-reads the
     // derived .dme for its compile-hash check; deleting it under that run would fail its cache hit.
-    if (process.env.DQ_KEEP_DERIVED_DME !== '1') await removeDerivedArtifacts(`${DME_NAME}.test.dme`);
+    if (!capturedRun && process.env.DQ_KEEP_DERIVED_DME !== '1') await removeDerivedArtifacts(`${DME_NAME}.test.dme`);
     if (!run.clean) {
       Juke.logger.error('Test run was not clean, exiting');
       throw new Juke.ExitCode(1);
@@ -2322,7 +2737,7 @@ export const DmTestTarget = new Juke.Target({
  */
 export const TestRepeatTarget = new Juke.Target({
   parameters: [DefineParameter, DmVersionParameter, WarningParameter, NoWarningParameter, RunsParameter],
-  dependsOn: [IconRepackTarget, ValidateDmeTarget, VerdigrisTarget, MapBoundsTarget],
+  dependsOn: () => [nativeDefaultCompiler() && DmbcTarget, IconRepackTarget, ValidateDmeTarget, VerdigrisTarget, MapBoundsTarget],
   executes: async ({ get }) => {
     const runs = Math.max(get(RunsParameter) ?? 3, 1);
     reportFocus();
@@ -2464,7 +2879,7 @@ export const BenchTarget = new Juke.Target({
     ScenarioParameter, RunsParameter, WarmupParameter, ArgParameter, ProfileParameter, LabelParameter,
     ExclusiveParameter,
   ],
-  dependsOn: [IconRepackTarget, ValidateDmeTarget, VerdigrisTarget, MapBoundsTarget],
+  dependsOn: () => [nativeDefaultCompiler() && DmbcTarget, IconRepackTarget, ValidateDmeTarget, VerdigrisTarget, MapBoundsTarget],
   executes: async ({ get }) => {
     const scenarios = get(ScenarioParameter).flatMap((s) => s.split(','));
     const runs = Math.max(get(RunsParameter) ?? 1, 1);
@@ -2662,7 +3077,7 @@ export const BenchReportTarget = new Juke.Target({
  */
 export const BalanceTarget = new Juke.Target({
   parameters: [DefineParameter, DmVersionParameter, WarningParameter, NoWarningParameter, ArgParameter, LabelParameter, ThresholdParameter],
-  dependsOn: [IconRepackTarget, ValidateDmeTarget, VerdigrisTarget, MapBoundsTarget],
+  dependsOn: () => [nativeDefaultCompiler() && DmbcTarget, IconRepackTarget, ValidateDmeTarget, VerdigrisTarget, MapBoundsTarget],
   executes: async ({ get }) => {
     const worldParams: Record<string, string> = { bench: 'balance' };
     for (const arg of get(ArgParameter)) {
@@ -3101,7 +3516,7 @@ async function runDreamChecker(): Promise<void> {
   // DreamChecker 1.11 auto-selects a root-level DME when several are present, so name the production manifest
   // explicitly. It used to move the other root *.dme files away for the run; that renamed deepquarry.test.dme
   // under a parallel test compile (EBUSY on Windows). Nothing is renamed or written now.
-  await Juke.exec(dreamChecker, ['-e', `${DME_NAME}.dme`]);
+  await execLowPriority(dreamChecker, ['-e', `${DME_NAME}.dme`]);
 }
 
 export const TguiDevTarget = new Juke.Target({

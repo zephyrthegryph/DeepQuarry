@@ -7,8 +7,6 @@
 	var/shown = 0
 	var/other = 0
 
-TRACKED(/datum/dq_ui_out_host, shown)
-TRACKED(/datum/dq_ui_out_host, other)
 
 /datum/dq_ui_out_host/ui_data(datum/act/eval/A)
 	return list("shown" = shown)
@@ -56,7 +54,7 @@ TRACKED(/datum/dq_ui_out_host, other)
 /datum/unit_test/dq_ui_outputs_tracked_write_pushes_once/Run()
 	var/datum/dq_ui_out_host/host = new
 	var/datum/tgui/dq_ui_probe/probe = new
-	LAZYADD(host.open_tguis, probe)
+	host.add_open_tguis(probe)
 	dq_ui_frame()
 	TEST_ASSERT_EQUAL(probe.pushes, 0, "nothing changed: nothing is pushed")
 	host.set_shown(1)
@@ -77,7 +75,7 @@ TRACKED(/datum/dq_ui_out_host, other)
 	TEST_ASSERT_EQUAL(probe.pushes, 2, "the next change is the next push")
 	var/list/data = host.ui_data(null)
 	TEST_ASSERT_EQUAL(data["shown"], 4, "and ui_data() is what it shows")
-	LAZYREMOVE(host.open_tguis, probe)
+	host.remove_open_tguis(probe)
 
 /// A host that declares what its window reads pushes for those and nothing else; a window on another host is not touched.
 /datum/unit_test/dq_ui_outputs_reads_decide_the_push
@@ -87,8 +85,8 @@ TRACKED(/datum/dq_ui_out_host, other)
 	var/datum/dq_ui_out_host/bystander = new
 	var/datum/tgui/dq_ui_probe/probe = new
 	var/datum/tgui/dq_ui_probe/far_probe = new
-	LAZYADD(host.open_tguis, probe)
-	LAZYADD(bystander.open_tguis, far_probe)
+	host.add_open_tguis(probe)
+	bystander.add_open_tguis(far_probe)
 	dq_ui_frame()
 	host.set_other(5)
 	dq_ui_frame()
@@ -97,8 +95,8 @@ TRACKED(/datum/dq_ui_out_host, other)
 	dq_ui_frame()
 	TEST_ASSERT_EQUAL(probe.pushes, 1, "a var it reads does")
 	TEST_ASSERT_EQUAL(far_probe.pushes, 0, "and another host's window hears nothing")
-	LAZYREMOVE(host.open_tguis, probe)
-	LAZYREMOVE(bystander.open_tguis, far_probe)
+	host.remove_open_tguis(probe)
+	bystander.remove_open_tguis(far_probe)
 
 /// update_uis() and request_push() are requests, not pushes: fifty in a frame are one delivery, and a re-run of the interact is owed.
 /datum/unit_test/dq_ui_outputs_requests_coalesce
@@ -208,3 +206,38 @@ TRACKED(/datum/dq_ui_out_host, other)
 	TEST_ASSERT_EQUAL(probe.pushes, base + 1, "the controller moving along its path from its own repeat pushes the open window once")
 	TEST_ASSERT(ctrl.path_moving, "and the state the window shows is the new one")
 	LAZYREMOVE(ctrl.open_tguis, probe)
+
+/// The window hosts the read-driven sweep converted (ui_data() read a plain var nothing published) refresh after a tracked write: the write
+/// through the generated setter pushes the open window once, and ui_data() shows the new value.
+/datum/unit_test/dq_ui_outputs_swept_host_refreshes_after_write
+
+/datum/unit_test/dq_ui_outputs_swept_host_refreshes_after_write/Run()
+	var/datum/tgui_feedback/host = new
+	var/datum/tgui/dq_ui_probe/probe = new
+	host.add_open_tguis(probe)
+	dq_ui_frame()
+	probe.pushes = 0 // opening the window is itself a write of the host's window list
+	host.set_selected_window("map")
+	dq_ui_frame()
+	TEST_ASSERT_EQUAL(probe.pushes, 1, "a write through the generated setter pushes the open window")
+	TEST_ASSERT_EQUAL(probe.last_owed, UI_PUSH_DATA, "a data push")
+	var/list/data = host.ui_data(null)
+	TEST_ASSERT_EQUAL(data["selected_window"], "map", "and ui_data() shows the new value")
+	host.set_selected_window("map")
+	dq_ui_frame()
+	TEST_ASSERT_EQUAL(probe.pushes, 1, "writing the same value pushes nothing")
+	host.remove_open_tguis(probe)
+
+/// An atom host whose ui_data() reads vars the sweep made tracked (the beacon locator's frequency): its window is pushed after the write.
+/datum/unit_test/dq_ui_outputs_swept_atom_host_refreshes_after_write
+
+/datum/unit_test/dq_ui_outputs_swept_atom_host_refreshes_after_write/Run()
+	var/obj/item/beacon_locator/host = allocate(/obj/item/beacon_locator)
+	var/datum/tgui/dq_ui_probe/probe = new
+	host.add_open_tguis(probe)
+	dq_ui_frame()
+	probe.pushes = 0 // opening the window is itself a write of the host's window list
+	host.set_frequency(host.frequency + 2)
+	dq_ui_frame()
+	TEST_ASSERT_EQUAL(probe.pushes, 1, "a frequency write pushes the open window")
+	host.remove_open_tguis(probe)

@@ -1,4 +1,3 @@
-TRACKED(/obj/item/organ, parent_organ)
 
 /obj/item/organ
 	name = "organ"
@@ -18,7 +17,7 @@ TRACKED(/obj/item/organ, parent_organ)
 	var/list/transplant_data			// Transplant match data.
 	var/list/autopsy_data		// Trauma data for forensics.
 	var/list/trace_chemicals	// Traces of chemicals in the organ.
-	var/datum/organ_data/data = new()	// Stores data for appearance and investigation
+	var/datum/organ_data/data	// Stores data for appearance and investigation
 
 	// Damage vars.
 	var/min_bruised_damage = 10			// Damage before considered bruised
@@ -55,10 +54,6 @@ TRACKED(/obj/item/organ, parent_organ)
 	var/robotic = 0
 
 // The organ's state is tracked: written through set_status(), set_damage(), set_max_damage() and set_robotic(), which publish the write.
-TRACKED(/obj/item/organ, status)
-TRACKED(/obj/item/organ, damage)
-TRACKED(/obj/item/organ, max_damage)
-TRACKED(/obj/item/organ, robotic)
 
 
 // afflictions on the organ are cured; organ mods removed.
@@ -110,16 +105,16 @@ TRACKED(/obj/item/organ, robotic)
 		if(!meat_type)
 			// D25: the part's own biology decides what it's made of, not the owner's.
 			if(is_robotic())
-				meat_type = /obj/item/stack/material/steel
+				set_meat_type(/obj/item/stack/material/steel)
 			else if(ishuman(owner))
 				var/mob/living/carbon/human/H = owner
-				meat_type = H?.species?.meat_type
+				set_meat_type(H?.species?.meat_type)
 
 			if(!meat_type)
 				if(owner.meat_type)
-					meat_type = owner.meat_type
+					set_meat_type(owner.meat_type)
 				else
-					meat_type = /obj/item/reagent_containers/food/snacks/meat
+					set_meat_type(/obj/item/reagent_containers/food/snacks/meat)
 
 /obj/item/organ/proc/set_dna(datum/dna/new_dna)
 	if(new_dna)
@@ -277,7 +272,7 @@ TRACKED(/obj/item/organ, robotic)
 		germ_level = 0
 		return 0
 
-	var/antibiotics = owner ? owner.factor(BF_ANTIMICROBIAL) : 0
+	var/antibiotics = owner ? owner.antimicrobial : 0
 
 	// the germ_level toxin-damage path is replaced by the
 	// wound_infection condition (code/modules/medical/...).
@@ -377,7 +372,7 @@ TRACKED(/obj/item/organ, robotic)
 //Germs
 /obj/item/organ/proc/handle_antibiotics(cycles)
 	if(istype(owner))
-		var/antibiotics = owner.factor(BF_ANTIMICROBIAL)
+		var/antibiotics = owner.antimicrobial
 
 		if (!germ_level || antibiotics < ANTIBIO_NORM)
 			return
@@ -447,8 +442,8 @@ TRACKED(/obj/item/organ, robotic)
 	robotize()
 	set_robotic(ORGAN_ASSISTED)
 	min_bruised_damage = 15
-	min_broken_damage = 60 // Flat doubling of all min_broken_damage
-	butcherable = FALSE
+	set_min_broken_damage(60) // Flat doubling of all min_broken_damage
+	set_butcherable(FALSE)
 
 /obj/item/organ/proc/digitize() //Used to make the circuit-brain. On this level in the event more circuit-organs are added/tweaks are wanted.
 	robotize()
@@ -545,7 +540,7 @@ TRACKED(/obj/item/organ, robotic)
 		return FALSE
 	var/reparent = owner && dq_part_destination_owner(holder, slot_id) == owner
 	if(reparent)
-		GLOB.dq_part_reparenting = src
+		GLOB.dq_part_reparenting = ref_token(src)
 	. = dq_ledger_commit(src, holder, slot_id)
 	if(reparent)
 		GLOB.dq_part_reparenting = null
@@ -562,8 +557,8 @@ TRACKED(/obj/item/organ, robotic)
 	user.drop_from_inventory(src)
 	var/obj/item/reagent_containers/food/snacks/organ/O = new(get_turf(src))
 	O.name = name
-	O.icon = icon
-	O.icon_state = icon_state
+	O.set_icon(icon)
+	O.set_icon_state(icon_state)
 
 	// Pass over the blood.
 	reagents.trans_to(O, reagents.total_volume)
@@ -578,6 +573,8 @@ MSG_DEF(organ/butcher_begin, span_danger("You are preparing to butcher %T%!"), s
 // An organ in hand: bitten (outside combat, aiming at the mouth); an organ on the table: butchered with a blade (a screwdriver for a robotic
 // one) or revived with peridaxon.
 CAPABILITIES(/obj/item/organ)
+	ref_one(nameof(owner), /mob/living)
+	owns_one(nameof(data), /datum/organ_data, starts = /datum/organ_data)
 	derives(nameof(w_class), PROC_REF(birth_size))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_FLESH, pickup = SFX_ITEMS_PICKUP_FLESH))
 	reagents(5)
@@ -632,7 +629,7 @@ CAPABILITIES(/obj/item/organ)
 	to_chat(user, "You use the [container] to revive \the [src]")
 
 /obj/item/organ/proc/can_butcher(obj/item/O, mob/living/user)
-	if(butcherable && meat_type) // ALLOW(reads): the organ's meat is read when the butchery is tried, never from a cached menu
+	if(butcherable && meat_type)
 
 		if(istype(O, /obj/machinery/gibber))	// The great equalizer.
 			return TRUE
@@ -716,7 +713,7 @@ CAPABILITIES(/obj/item/organ)
 /// cell calls this; heatsinks dissipate it.
 /obj/item/organ/proc/apply_robobody_heat()
 	if(owner && owner.is_alive())
-		owner.adjust_bodytemperature(round(owner.robobody_count * ROBOBODY_WASTE_HEAT_PER_PART, 0.1))
+		owner.adjust_bodytemperature(round(owner.robobody_count() * ROBOBODY_WASTE_HEAT_PER_PART, 0.1))
 
 #undef ROBOBODY_WASTE_HEAT_PER_PART
 

@@ -4,22 +4,8 @@
 	Uses the same visual objects for all players.
 */
 GLOBAL_DATUM_INIT(global_hud, /datum/global_hud, new)
-GLOBAL_LIST_INIT(global_huds, list(
-		GLOB.global_hud.druggy,
-		GLOB.global_hud.blurry,
-		GLOB.global_hud.whitense,
-		GLOB.global_hud.heavy_whitense,
-		GLOB.global_hud.vimpaired,
-		GLOB.global_hud.darkMask,
-		GLOB.global_hud.centermarker,
-		GLOB.global_hud.nvg,
-		GLOB.global_hud.thermal,
-		GLOB.global_hud.meson,
-		GLOB.global_hud.science,
-		GLOB.global_hud.material,
-		GLOB.global_hud.holomap
-))
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/global_hud)
 /datum/global_hud
 	var/atom/movable/screen/druggy
 	var/atom/movable/screen/blurry
@@ -52,12 +38,12 @@ CAPABILITIES(/datum/global_hud)
 
 /datum/global_hud/proc/setup_overlay(icon_state)
 	var/atom/movable/screen/screen = new /atom/movable/screen()
-	screen.alpha = 30 // Adjut this if you want goggle overlays to be thinner or thicker. //
+	screen.set_alpha(30) // Adjut this if you want goggle overlays to be thinner or thicker. //
 	screen.screen_loc = "SOUTHWEST to NORTHEAST" // Will tile up to the whole screen, scaling beyond 15x15 if needed.
-	screen.icon = 'icons/obj/hud_tiled_vr.dmi'
-	screen.icon_state = icon_state
-	screen.layer = SCREEN_LAYER
-	screen.plane = PLANE_FULLSCREEN
+	screen.set_icon('icons/obj/hud_tiled_vr.dmi')
+	screen.set_icon_state(icon_state)
+	screen.set_layer(SCREEN_LAYER)
+	screen.set_plane(PLANE_FULLSCREEN)
 	screen.mouse_opacity = 0
 
 	return screen
@@ -122,16 +108,16 @@ CAPABILITIES(/datum/global_hud)
 	vimpaired = newlist(/atom/movable/screen,/atom/movable/screen,/atom/movable/screen,/atom/movable/screen)
 	O = vimpaired[1]
 	O.screen_loc = "1,1 to 5,15"
-	O.plane = PLANE_FULLSCREEN
+	O.set_plane(PLANE_FULLSCREEN)
 	O = vimpaired[2]
 	O.screen_loc = "5,1 to 10,5"
-	O.plane = PLANE_FULLSCREEN
+	O.set_plane(PLANE_FULLSCREEN)
 	O = vimpaired[3]
 	O.screen_loc = "6,11 to 10,15"
-	O.plane = PLANE_FULLSCREEN
+	O.set_plane(PLANE_FULLSCREEN)
 	O = vimpaired[4]
 	O.screen_loc = "11,1 to 15,15"
-	O.plane = PLANE_FULLSCREEN
+	O.set_plane(PLANE_FULLSCREEN)
 
 	//welding mask overlay black/dither
 	darkMask = newlist(/atom/movable/screen, /atom/movable/screen, /atom/movable/screen, /atom/movable/screen, /atom/movable/screen, /atom/movable/screen, /atom/movable/screen, /atom/movable/screen)
@@ -154,19 +140,19 @@ CAPABILITIES(/datum/global_hud)
 
 	for(i = 1, i <= 4, i++)
 		O = vimpaired[i]
-		O.icon_state = "dither50"
-		O.plane = PLANE_FULLSCREEN
+		O.set_icon_state("dither50")
+		O.set_plane(PLANE_FULLSCREEN)
 		O.mouse_opacity = 0
 
 		O = darkMask[i]
-		O.icon_state = "dither50"
-		O.plane = PLANE_FULLSCREEN
+		O.set_icon_state("dither50")
+		O.set_plane(PLANE_FULLSCREEN)
 		O.mouse_opacity = 0
 
 	for(i = 5, i <= 8, i++)
 		O = darkMask[i]
-		O.icon_state = "black"
-		O.plane = PLANE_FULLSCREEN
+		O.set_icon_state("black")
+		O.set_plane(PLANE_FULLSCREEN)
 		O.mouse_opacity = 2
 
 /*
@@ -183,7 +169,6 @@ CAPABILITIES(/datum/global_hud)
 	var/show_intent_icons = 0
 	var/hotkey_ui_hidden = 0	//This is to hide the buttons that can be used via hotkeys. (hotkeybuttons list of buttons)
 
-	var/atom/movable/screen/lingchemdisplay
 	var/atom/movable/screen/wizard/instability/wiz_instability_display
 	var/atom/movable/screen/wizard/energy/wiz_energy_display
 	// The mob's own screen elements (moved off /mob, base_vars lane B): built by the mob's create_mob_hud(), gone with the hud.
@@ -212,8 +197,6 @@ CAPABILITIES(/datum/global_hud)
 	var/list/planes_visible
 	/// The darksight overlay (a client image) that eases the mob's eyes into the dark; made by /mob/living/Login().
 	var/image/dsoverlay
-	var/atom/movable/screen/blobpwrdisplay
-	var/atom/movable/screen/blobhealthdisplay
 	var/atom/movable/screen/r_hand_hud_object
 	var/atom/movable/screen/l_hand_hud_object
 	/// The combat mode toggle (code/modules/mob/combat_mode.dm).
@@ -250,6 +233,11 @@ CAPABILITIES(/datum/global_hud)
 	var/list/minihuds
 
 CAPABILITIES(/datum/hud)
+	ref_one(nameof(r_hand_hud_object))
+	ref_one(nameof(l_hand_hud_object))
+	ref_one(nameof(combat_mode_button))
+	ref_one(nameof(move_intent))
+	ref_one(nameof(mymob), /mob)
 	hud_element(nameof(hands), /atom/movable/screen)
 	hud_element(nameof(pullin), /atom/movable/screen, owned = FALSE) // also in a hud screen list, which owns it
 	hud_element(nameof(internals), /atom/movable/screen)
@@ -282,6 +270,9 @@ CAPABILITIES(/datum/hud)
 	owns_many(nameof(hotkeybuttons), /atom/movable/screen)
 	owns_many(nameof(other))
 	owns_many(nameof(other_important))
+	ref_many(nameof(floating_actions))
+	ref_many(nameof(hud_elements))
+	ref_many(nameof(minihuds))
 
 /datum/hud/New(mob/owner)
 	rel_set(src, nameof(mymob), owner)
@@ -403,9 +394,9 @@ CAPABILITIES(/datum/hud)
 	if(!client)
 		return 0
 
-	HUD.ui_style = ui_style2icon(read_preference(/datum/preference/choiced/ui_style))
-	HUD.ui_color = read_preference(/datum/preference/color/ui_style_color)
-	HUD.ui_alpha = read_preference(/datum/preference/numeric/ui_style_alpha)
+	HUD.set_ui_style(ui_style2icon(read_preference(/datum/preference/choiced/ui_style)))
+	HUD.set_ui_color(read_preference(/datum/preference/color/ui_style_color))
+	HUD.set_ui_alpha(read_preference(/datum/preference/numeric/ui_style_alpha))
 	set_hud_used(HUD)
 
 /// The client HUD of a mob, or null: a mob has one only while a client is logged in (built by Login(), dropped by Logout()).
@@ -449,9 +440,9 @@ CAPABILITIES(/datum/hud)
 
 	for(var/atom/movable/screen/I in icons)
 		if(!(I.name in list("check known languages", "autowhisper", "autowhisper mode", "move downwards", "move upwards", "set pose")))
-			I.icon = ic
-		I.color = UI_style_color_new
-		I.alpha = UI_style_alpha_new
+			I.set_icon(ic)
+		I.set_color(UI_style_color_new)
+		I.set_alpha(UI_style_alpha_new)
 
 /datum/hud/proc/apply_minihud(datum/mini_hud/MH)
 	if(MH in minihuds)
@@ -495,23 +486,23 @@ CAPABILITIES(/datum/hud)
 	if(hud_used.hud_shown)
 		hud_used.hud_shown = 0
 		if(hud_used.adding)
-			client.screen -= hud_used.adding
+			client_screen_remove(client, hud_used.adding)
 		if(hud_used.other)
-			client.screen -= hud_used.other
+			client_screen_remove(client, hud_used.other)
 		if(hud_used.hotkeybuttons)
-			client.screen -= hud_used.hotkeybuttons
+			client_screen_remove(client, hud_used.hotkeybuttons)
 		if(hud_used.other_important)
-			client.screen -= hud_used.other_important
+			client_screen_remove(client, hud_used.other_important)
 	else
 		hud_used.hud_shown = 1
 		if(hud_used.adding)
-			client.screen += hud_used.adding
+			client_screen_add(client, hud_used.adding)
 		if(hud_used.other && hud_used.inventory_shown)
-			client.screen += hud_used.other
+			client_screen_add(client, hud_used.other)
 		if(hud_used.other_important)
-			client.screen += hud_used.other_important
+			client_screen_add(client, hud_used.other_important)
 		if(hud_used.hotkeybuttons && !hud_used.hotkey_ui_hidden)
-			client.screen += hud_used.hotkeybuttons
+			client_screen_add(client, hud_used.hotkeybuttons)
 		if(hud_used?.healths)
 			client.screen |= hud_used?.healths
 		if(hud_used?.internals)
@@ -521,8 +512,8 @@ CAPABILITIES(/datum/hud)
 
 		if(hud_used?.combat_mode_button)
 			hud_used.combat_mode_button.screen_loc = ui_acti //Restore the combat mode button to its original position
-		client.screen += hud_used?.zone_sel				//This one is a special snowflake
-		client.screen += hud_used.toggle_palette
+		client_screen_add(client, hud_used?.zone_sel)				//This one is a special snowflake
+		client_screen_add(client, hud_used.toggle_palette)
 
 	hud_used.hidden_inventory_update()
 	hud_used.persistant_inventory_update()
@@ -539,18 +530,18 @@ CAPABILITIES(/datum/hud)
 		//Due to some poor coding some things need special treatment:
 		//These ones are a part of 'adding', 'other' or 'hotkeybuttons' but we want them to stay
 		if(!full)
-			client.screen += hud_used.l_hand_hud_object	//we want the hands to be visible
-			client.screen += hud_used.r_hand_hud_object	//we want the hands to be visible
+			client_screen_add(client, hud_used.l_hand_hud_object)	//we want the hands to be visible
+			client_screen_add(client, hud_used.r_hand_hud_object)	//we want the hands to be visible
 			if(hud_used.combat_mode_button)
-				client.screen += hud_used.combat_mode_button		//we want the combat mode button visible
+				client_screen_add(client, hud_used.combat_mode_button)		//we want the combat mode button visible
 				hud_used.combat_mode_button.screen_loc = ui_acti_alt	//move this to the alternative position, where zone_select usually is.
 		else
-			client.screen -= hud_used?.healths
-			client.screen -= hud_used?.internals
-			client.screen -= hud_used?.gun_setting_icon
+			client_screen_remove(client, hud_used?.healths)
+			client_screen_remove(client, hud_used?.internals)
+			client_screen_remove(client, hud_used?.gun_setting_icon)
 
 		//These ones are not a part of 'adding', 'other' or 'hotkeybuttons' but we want them gone.
-		client.screen -= hud_used?.zone_sel	//zone_sel is a mob variable for some reason.
+		client_screen_remove(client, hud_used?.zone_sel)	//zone_sel is a mob variable for some reason.
 
 //Similar to button_pressed_F12() but keeps zone_sel, gun_setting_icon, and healths.
 /mob/proc/toggle_zoom_hud()
@@ -566,22 +557,22 @@ CAPABILITIES(/datum/hud)
 	if(hud_used.hud_shown)
 		hud_used.hud_shown = 0
 		if(hud_used.adding)
-			client.screen -= hud_used.adding
+			client_screen_remove(client, hud_used.adding)
 		if(hud_used.other)
-			client.screen -= hud_used.other
+			client_screen_remove(client, hud_used.other)
 		if(hud_used.hotkeybuttons)
-			client.screen -= hud_used.hotkeybuttons
-		client.screen -= hud_used?.internals
+			client_screen_remove(client, hud_used.hotkeybuttons)
+		client_screen_remove(client, hud_used?.internals)
 		if(hud_used.combat_mode_button)
-			client.screen += hud_used.combat_mode_button		//we want the combat mode button visible
+			client_screen_add(client, hud_used.combat_mode_button)		//we want the combat mode button visible
 	else
 		hud_used.hud_shown = 1
 		if(hud_used.adding)
-			client.screen += hud_used.adding
+			client_screen_add(client, hud_used.adding)
 		if(hud_used.other && hud_used.inventory_shown)
-			client.screen += hud_used.other
+			client_screen_add(client, hud_used.other)
 		if(hud_used.hotkeybuttons && !hud_used.hotkey_ui_hidden)
-			client.screen += hud_used.hotkeybuttons
+			client_screen_add(client, hud_used.hotkeybuttons)
 		if(hud_used?.internals)
 			client.screen |= hud_used?.internals
 		if(hud_used.combat_mode_button)
@@ -592,7 +583,7 @@ CAPABILITIES(/datum/hud)
 	update_action_buttons(TRUE)
 
 /mob/proc/add_click_catcher()
-	client.screen += client.void
+	client_screen_add(client, client.void)
 
 /mob/new_player/add_click_catcher()
 	return
@@ -619,8 +610,8 @@ CAPABILITIES(/datum/hud)
 	if(client)
 		client.screen = list()
 
-		client.screen += hud_elements
-		client.screen += client.void
+		client_screen_add(client, hud_elements)
+		client_screen_add(client, client.void)
 
 /* TGMC Ammo HUD Port
  * These procs call to screen_objects.dm's respective procs.

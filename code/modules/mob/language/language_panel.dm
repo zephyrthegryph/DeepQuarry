@@ -4,12 +4,13 @@
 	if(!istype(user))
 		return
 	var/key = "[REF(source)]"
-	var/datum/languages_panel/panel = LAZYACCESS(GLOB.dq_languages_panels, key)
+	var/datum/languages_panel/panel = resolve_token(LAZYACCESS(GLOB.dq_languages_panels, key))
 	if(!panel)
 		panel = new(source)
-		GLOB.dq_languages_panels[key] = panel
+		GLOB.dq_languages_panels[key] = ref_token(panel)
 	panel.tgui_interact(user)
 
+/// Open panels: host key -> the panel's ref_token (a deleted panel stops resolving).
 GLOBAL_LIST_EMPTY(dq_languages_panels)
 
 /datum/languages_panel
@@ -25,6 +26,7 @@ GLOBAL_LIST_EMPTY(dq_languages_panels)
 		GLOB.dq_languages_panels -= "[REF(host)]"
 
 CAPABILITIES(/datum/languages_panel)
+	ref_one(nameof(host), /mob)
 	interface("LanguagesPanel", title = "Known Languages", state = nameof(GLOB.tgui_always_state))
 	op("set_default", ui_act("set_default", arg("ref", schema_text(4096))), then(PROC_REF(ui_act_set_default)))
 	op("reset_default", ui_act("reset_default"), then(PROC_REF(ui_act_reset_default)))

@@ -49,8 +49,6 @@ Pipelines + Other Objects -> Pipe network
 	/// Every pipe network whose normal_members roster lists this machine (the two-sided
 	/// partner of /datum/pipe_network.normal_members).
 	var/list/datum/pipe_network/network_memberships
-TRACKED(/obj/machinery/atmospherics, icon_connect_type)
-TRACKED(/obj/machinery/atmospherics, pipe_color)
 
 
 
@@ -161,7 +159,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	return supports_engineered_material()
 
 /obj/machinery/atmospherics/proc/no_shell(datum/act/A)
-	return (!engineered_material_id) ? null : MSG(atmospherics/has_shell) // ALLOW(reads): asked when the sheets are used, never from a cached menu
+	return (!engineered_material_id) ? null : MSG(atmospherics/has_shell)
 
 /obj/machinery/atmospherics/proc/painter_swallowed(datum/act/op/A)
 	return OP_OK
@@ -172,7 +170,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	var/datum/material/material = stock?.material
 	if(!material)
 		return OP_FAILED
-	engineered_material_id = material.name
+	set_engineered_material_id(material.name)
 	apply_material_construction(list(MATERIAL_ROLE_STRUCTURE = material.name, MATERIAL_ROLE_LINER = material.name), /datum/material_template/pressure, SHEET_MATERIAL_AMOUNT)
 	to_chat(A.actor, span_notice("You fit [material.display_name] onto [src]. Its actual geometry and operating conditions will determine performance."))
 	return OP_OK
@@ -267,7 +265,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 		I.setPipingLayer(piping_layer)
 		if(istype(I, /obj/item/pipe/trinary/flippable))
 			var/obj/item/pipe/trinary/flippable/flip = I
-			flip.icon_state = "[flip.icon_state][flip.mirrored ? "m" : ""]"
+			flip.set_icon_state("[flip.icon_state][flip.mirrored ? "m" : ""]")
 		transfer_fingerprints_to(I)
 	destroyed(src)
 
@@ -282,7 +280,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	setPipingLayer(set_layer)
 	// TODO - M.connect_types = src.connect_types - Or otherwise copy from item? Or figure it out from piping layer?
 	var/turf/T = get_turf(src)
-	level = !T.is_plating() ? 2 : 1
+	set_level(!T.is_plating() ? 2 : 1)
 	atmos_init()
 	if(QDELETED(src))
 		return // TODO - Eventually should get rid of the need for this.
@@ -299,24 +297,24 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	// Do it the Polaris way
 	switch(piping_layer)
 		if(PIPING_LAYER_SCRUBBER)
-			icon_state = "[icon_state]-scrubbers"
+			set_icon_state("[icon_state]-scrubbers")
 			connect_types = CONNECT_TYPE_SCRUBBER
-			layer = PIPES_SCRUBBER_LAYER
+			set_layer(PIPES_SCRUBBER_LAYER)
 			set_icon_connect_type("-scrubbers")
 		if(PIPING_LAYER_SUPPLY)
-			icon_state = "[icon_state]-supply"
+			set_icon_state("[icon_state]-supply")
 			connect_types = CONNECT_TYPE_SUPPLY
-			layer = PIPES_SUPPLY_LAYER
+			set_layer(PIPES_SUPPLY_LAYER)
 			set_icon_connect_type("-supply")
 		if(PIPING_LAYER_FUEL)
-			icon_state = "[icon_state]-fuel"
+			set_icon_state("[icon_state]-fuel")
 			connect_types = CONNECT_TYPE_FUEL
-			layer = PIPES_FUEL_LAYER
+			set_layer(PIPES_FUEL_LAYER)
 			set_icon_connect_type("-fuel")
 		if(PIPING_LAYER_AUX)
-			icon_state = "[icon_state]-aux"
+			set_icon_state("[icon_state]-aux")
 			connect_types = CONNECT_TYPE_AUX
-			layer = PIPES_AUX_LAYER
+			set_layer(PIPES_AUX_LAYER)
 			set_icon_connect_type("-aux")
 	if(pipe_flags & PIPING_ALL_LAYER)
 		connect_types = CONNECT_TYPE_REGULAR|CONNECT_TYPE_SUPPLY|CONNECT_TYPE_SCRUBBER|CONNECT_TYPE_FUEL|CONNECT_TYPE_AUX
@@ -360,7 +358,6 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 		play_sfx(our_turf, SFX_MACHINES_HISS)
 
 
-TRACKED_BRIDGED(/obj/machinery/atmospherics, rust_device_rev, CHANGE_MACHINE_SETTINGS)
 
 /// The device's Rust law needs re-publishing (see rust_device_rev): push_to_rust() runs once this frame.
 /obj/machinery/atmospherics/proc/rust_device_dirty()

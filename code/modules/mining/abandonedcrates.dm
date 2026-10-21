@@ -8,12 +8,8 @@
 	var/codelen = 4
 	locked = 1
 
-// ALLOW(init/INSTANCE_STATE): fills itself with its rolled loot
-/obj/structure/closet/crate/secure/loot/Initialize(mapload)
-	. = ..()
-	generate_loot()
-
 /// Its lock code: codelen distinct digits.
+
 /obj/structure/closet/crate/secure/loot/proc/roll_code(datum/roller/R)
 	var/list/digits = list("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
 	. = list()
@@ -156,13 +152,14 @@ MSG_DEF_SELF(loot_crate/locked_with_code, "The crate is locked with a Deca-code 
 
 // An abandoned crate has no ID lock: a hand or any held thing asks for the code, an emag opens it, and a multitool reads how close the last guess was.
 CAPABILITIES(/obj/structure/closet/crate/secure/loot)
+	setup(PROC_REF(generate_loot))
 	rolls(nameof(code), PROC_REF(roll_code))
 	without("lock.toggle")
 	without("lock.toggle_worn")
 	without("lock_with_item")
 	extend("emag.use", needs(req_is(LOCK_LOCKED, because = MSG(emag/already))))
 	extend("emag.subvert", needs(req_is(LOCK_LOCKED, because = MSG(emag/already))))
-	op("enter_code", inputs(hand(), item(/obj/item)), label("Enter code"), when(LOCK_LOCKED), when(cond_not(nameof(opened))), priority(OP_PRIORITY_NORMAL + 1),
+	op("enter_code", inputs(hand(), item(/obj/item)), label("Enter code"), when(LOCK_LOCKED), when(not(nameof(opened))), priority(OP_PRIORITY_NORMAL + 1),
 		begins(MSG(loot_crate/locked_with_code)), asks(/datum/prompt/text, fields = list("question" = computed(PROC_REF(code_question)), "title" = "Deca-Code Lock", "max_len" = "codelen")), then(PROC_REF(code_entered)))
 	op("analyse", tool(TOOL_MULTITOOL), label("Analyse the lock"), when(LOCK_LOCKED), priority(OP_PRIORITY_PART + 5), wait(0), then(PROC_REF(code_analysed)))
 

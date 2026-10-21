@@ -32,15 +32,19 @@ CAPABILITIES(/obj/machinery/flasher/portable)
 /obj/machinery/flasher/portable/proc/arm_proximity(datum/act/timer/A)
 	// Map start flashers enable proximity sensing
 	if(anchored)
-		add_overlay("[base_state]-s")
 		sense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity))
+
+/// The look: a portable flasher shows its armed light while anchored.
+/obj/machinery/flasher/portable/draw(datum/look/look)
+	..()
+	look.overlay("[base_state]-s", when = anchored)
 
 /obj/machinery/flasher/power_change()
 	. = ..()
 	if(!power_lost())
-		icon_state = "[base_state]1"
+		set_icon_state("[base_state]1")
 	else
-		icon_state = "[base_state]1-p"
+		set_icon_state("[base_state]1-p")
 
 //Don't want to render prison breaks impossible
 /obj/machinery/flasher/proc/wirecutter_used(datum/act/op/A)
@@ -135,11 +139,9 @@ CAPABILITIES(/obj/machinery/flasher)
 	set_anchored(!anchored)
 	if(!anchored)
 		user.show_message(span_warning("[src] can now be moved."))
-		cut_overlays()
 		unsense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity))
 	else
 		user.show_message(span_warning("[src] is now secured."))
-		add_overlay("[base_state]-s")
 		sense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity))
 	return OP_OK
 
@@ -148,16 +150,11 @@ CAPABILITIES(/obj/machinery/flasher)
 	desc = "A remote control switch for a mounted flasher."
 
 CAPABILITIES(/obj/machinery/button/flasher)
+	ref_many(nameof(controlled_flashers), /obj/machinery/flasher, by = nameof(id))
 	op("trigger", hand(), priority(OP_PRIORITY_DEFAULT), label("Press"), then(PROC_REF(interaction_trigger)))
 
 /// Flashers sharing our id (keyed: linked when either end materializes).
 /obj/machinery/button/flasher/var/list/obj/machinery/flasher/controlled_flashers
-/obj/machinery/button/flasher/relations()
-	. = ..()
-	. += rel_many(nameof(controlled_flashers), keyed = nameof(id), keyed_target = /obj/machinery/flasher)
-/obj/machinery/flasher/relations()
-	. = ..()
-	. += rel_key(nameof(id))
 
 /obj/machinery/button/flasher/proc/interaction_trigger(datum/act/op/A)
 	use_power(5)
@@ -166,7 +163,7 @@ CAPABILITIES(/obj/machinery/button/flasher)
 		return TRUE
 
 	set_active(TRUE)
-	icon_state = "launcheract"
+	set_icon_state("launcheract")
 
 	for(var/obj/machinery/flasher/M as anything in controlled_flashers)
 		M.flash()
@@ -177,5 +174,5 @@ CAPABILITIES(/obj/machinery/button/flasher)
 
 /obj/machinery/button/flasher/proc/finish_trigger()
 	PRIVATE_PROC(TRUE)
-	icon_state = "launcherbtt"
+	set_icon_state("launcherbtt")
 	set_active(FALSE)

@@ -20,6 +20,8 @@
 
 /// Pumps every machine frame while on (set_pump_on()).
 CAPABILITIES(/obj/machinery/pump)
+	ref_one(nameof(cell), /obj/item/cell)
+	setup(PROC_REF(prepare_pump_cell_and_parts))
 	configure(uses_power(active = 200 * CELLRATE))
 	default_parts()
 	hose_sockets(list(/datum/hose_connector/output))
@@ -36,8 +38,7 @@ CAPABILITIES(/obj/machinery/pump)
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(wrench_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 
-/obj/machinery/pump/Initialize(mapload)
-	. = ..()
+/obj/machinery/pump/proc/prepare_pump_cell_and_parts()
 	rel_set(src, nameof(cell), default_use_hicell()) // component_parts owns the cell; this is a view onto it
 
 	RefreshParts()
@@ -63,7 +64,7 @@ CAPABILITIES(/obj/machinery/pump)
 	look.watch(reagents)
 	var/base = initial(icon_state)
 	look.overlay("[base]-tank")
-	look.overlay("[base]-lowpower", !(cell?.check_charge(power_of(src).active)))
+	look.overlay("[base]-lowpower", !(cell?.charge_reaches(power_of(src).active))) // a pure read of the charge: check_charge() also settles the cell's material discharge credit
 	if(reagents.total_volume >= 1)
 		look.overlay(look_overlay_image(icon, "[base]-volume", color = reagents.get_color()))
 	look.overlay("[base]-glass")
@@ -120,11 +121,11 @@ MSG_DEF_SELF(pump/has_cell, "There is a power cell already installed.")
 
 /// The battery panel is open.
 /obj/machinery/pump/proc/battery_panel_open(datum/act/op/A)
-	return open ? null : (unlocked ? MSG(pump/panel_screwed) : MSG(pump/panel_watertight)) // ALLOW(reads): the panel is read when a cell is offered to it, never from a cached menu
+	return open ? null : (unlocked ? MSG(pump/panel_screwed) : MSG(pump/panel_watertight))
 
 /// No cell is installed.
 /obj/machinery/pump/proc/no_cell(datum/act/op/A)
-	return (isnull(cell)) ? null : MSG(pump/has_cell) // ALLOW(reads): the cell slot is read when a cell is offered to it, never from a cached menu
+	return (isnull(cell)) ? null : MSG(pump/has_cell)
 
 /**
  * The old attackby returned early (skipping the trailing RefreshParts()/update_icon()) when the
@@ -162,7 +163,7 @@ MSG_DEF_SELF(pump/has_cell, "There is a power cell already installed.")
 	if(open)
 		return OP_OK
 	to_chat(user, span_notice("You [unlocked ? "screw" : "unscrew"] the battery panel."))
-	unlocked = !unlocked
+	set_unlocked(!unlocked)
 	return OP_OK
 
 /obj/machinery/pump/proc/crowbar_used(datum/act/op/A)
@@ -170,7 +171,7 @@ MSG_DEF_SELF(pump/has_cell, "There is a power cell already installed.")
 	if(!unlocked)
 		return OP_OK
 	to_chat(user, open ? span_notice("You crowbar the battery panel in place.") : span_notice("You remove the battery panel."))
-	open = !open
+	set_open(!open)
 	return OP_OK
 
 /obj/machinery/pump/proc/wrench_used(datum/act/op/A)

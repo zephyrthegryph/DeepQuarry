@@ -22,16 +22,17 @@
 	. = ..()
 	machine()?.wake_mining()
 
-/obj/machinery/mineral/processing_unit_console/Initialize(mapload)
-	. = ..()
+/obj/machinery/mineral/processing_unit_console/proc/bind_processing_machine()
 	rel_set(src, nameof(machine), locate_in_list(range(5, src), /obj/machinery/mineral/processing_unit))
 	if (machine())
-		rel_set(machine(), nameof(/obj/machinery/bodyscanner::console), src)
+		rel_set(machine(), nameof(/obj/machinery/mineral/processing_unit::console), src)
 	else
 		log_mapping("Ore processing machine console at [src.x], [src.y], [src.z] could not find its machine!")
-		return INITIALIZE_HINT_QDEL
+		spent(src)
+		return
 
 CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
+	setup(PROC_REF(bind_processing_machine))
 	// The console's window: an ore's setting, when the button names none, is asked in the op (asks()). A named setting is
 	// PROCESS_NONE .. PROCESS_ALLOY (0..3: the defines are file-local, the declaration compiles elsewhere).
 	interface("MiningOreProcessingConsole")
@@ -152,7 +153,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 
 /obj/machinery/mineral/processing_unit_console/proc/ui_act_showallores(datum/act/op/A)
 	add_fingerprint(A.actor)
-	show_all_ores = !show_all_ores
+	set_show_all_ores(!show_all_ores)
 	return OP_OK
 
 /obj/machinery/mineral/processing_unit_console/proc/ui_act_logoff(datum/act/op/A)
@@ -230,8 +231,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 		ORE_VERDANTIUM = 60,
 		ORE_RUTILE = 40)
 
-/obj/machinery/mineral/processing_unit/Initialize(mapload)
-	. = ..()
+/obj/machinery/mineral/processing_unit/proc/prepare_processing_ores_and_markers()
 	for(var/ore, value in GLOB.ore_data)
 		var/datum/ore/OD = value
 		LAZYSET(ores_processing, OD.name, 0)
@@ -272,8 +272,12 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit_console)
 /// arrives (on_input_entered()).
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/mineral/processing_unit)
+	links(/obj/machinery/mineral/processing_unit::console, /obj/machinery/mineral/processing_unit_console::machine) // the machine and its console name each other (D3)
+	setup(PROC_REF(prepare_processing_ores_and_markers))
 	configure(light_glow(range = 3))
-	started_work(step = PROC_REF(work_step), starts = TRUE, when = cond_all(nameof(active), cond_not(nameof(panel_open))), wakes_on = list(nameof(active), nameof(panel_open)))
+	started_work(step = PROC_REF(work_step), starts = TRUE, when = all_of(nameof(active), not(nameof(panel_open))), wakes_on = list(nameof(active), nameof(panel_open)))
+	ref_one(nameof(input))
+	ref_one(nameof(output))
 
 /obj/machinery/mineral/processing_unit/proc/work_step(datum/act/timer/timer)
 
@@ -291,7 +295,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit)
 			if(OB.stored_ore[ore] > 0)
 				var/ore_amount = OB.stored_ore[ore]									// How many ores does the box have?
 				ores_stored[ore] += ore_amount 										// Add the ore to the machine.
-				points += (ore_values[ore]*points_mult*ore_amount) // Give Points! or give lots of points! or less points! or no points!
+				set_points(points + ((ore_values[ore]*points_mult*ore_amount))) // Give Points! or give lots of points! or less points! or no points!
 				OB.stored_ore[ore] = 0 												// Set the value of the ore in the box to 0.
 
 	for(var/obj/item/ore_chunk/ore_chunk in input_marker().loc) //Special ore chunk item. For conveyor belt. Completely unneeded but keeps asthetics.
@@ -304,7 +308,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit)
 			if(chunk_ores[ore] > 0)
 				var/ore_amount = chunk_ores[ore]
 				ores_stored[ore] += ore_amount
-				points += (ore_values[ore]*points_mult*ore_amount)
+				set_points(points + ((ore_values[ore]*points_mult*ore_amount)))
 
 	for(var/obj/item/ore/O in input_marker().loc)
 		var/ore_material = O.material
@@ -312,7 +316,7 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit)
 			continue
 		if(!isnull(ores_stored[ore_material]))
 			ores_stored[ore_material]++
-			points += (ore_values[ore_material]*points_mult)
+			set_points(points + ((ore_values[ore_material]*points_mult)))
 
 	//Process our stored ores and spit out sheets.
 	var/sheets = 0
@@ -328,36 +332,37 @@ CAPABILITIES(/obj/machinery/mineral/processing_unit)
 
 			if(LAZYACCESS(ores_processing, metal) == PROCESS_ALLOY && O.alloy) //Alloying.
 
-				for(var/datum/alloy/A in GLOB.alloy_data)
+				for(var/datum/xform/A as anything in xform_rules_in(MEDIUM_ORE_STOCK, REGIME_SMELTING))
 
-					if(A.metaltag in tick_alloys)
+					if(A.id in tick_alloys)
 						continue
 
-					tick_alloys += A.metaltag
+					tick_alloys += A.id
 					var/enough_metal
+					var/list/requires = xform_assoc(A.takes, XCUR_ORE)
 
-					if(!isnull(A.requires[metal]) && ores_stored[metal] >= A.requires[metal]) //We have enough of our first metal, we're off to a good start.
+					if(!isnull(requires[metal]) && ores_stored[metal] >= requires[metal]) //We have enough of our first metal, we're off to a good start.
 
 						enough_metal = 1
 
-						for(var/needs_metal in A.requires)
+						for(var/needs_metal in requires)
 							//Check if we're alloying the needed metal and have it stored.
-							if(LAZYACCESS(ores_processing, needs_metal) != PROCESS_ALLOY || ores_stored[needs_metal] < A.requires[needs_metal])
+							if(LAZYACCESS(ores_processing, needs_metal) != PROCESS_ALLOY || ores_stored[needs_metal] < requires[needs_metal])
 								enough_metal = 0
 								break
 
 					if(!enough_metal)
 						continue
 					else
-						var/total = 0
-						for(var/needs_metal in A.requires)
-							ores_stored[needs_metal] -= A.requires[needs_metal]
-							total += A.requires[needs_metal]
-						total = max(1,round(total*A.product_mod)) //Always get at least one sheet.
+						for(var/needs_metal in requires)
+							ores_stored[needs_metal] -= requires[needs_metal]
+						var/list/product = A.makes[1]
+						var/total = product[3]
 						sheets += total-1
 
 						for(var/i=0,i<total,i++)
-							new A.product(output_marker().loc)
+							var/product_type = product[2]
+							new product_type(output_marker().loc)
 
 			else if(LAZYACCESS(ores_processing, metal) == PROCESS_COMPRESS && O.compresses_to) //Compressing.
 

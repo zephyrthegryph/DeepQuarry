@@ -42,8 +42,7 @@
 // Standard procs
 //-------------------------------------------
 
-/obj/vehicle/train/engine/Initialize(mapload)
-	. = ..()
+/obj/vehicle/train/engine/proc/stop_initial_engine()
 	turn_off()	//so engine verbs are correctly set
 
 /obj/vehicle/train/engine/Move(atom/newloc, direct = 0, movetime)
@@ -74,11 +73,14 @@ CAPABILITIES(/obj/vehicle/train/trolley)
 	return OP_OK
 
 CAPABILITIES(/obj/vehicle/train/engine)
+	setup(PROC_REF(stop_initial_engine))
 	op("engine_key", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 2), label("Insert key"), then(PROC_REF(interaction_engine_key)))
 	op("engine_remove_key_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Remove key"), then(PROC_REF(interaction_engine_remove_key)))
 	op("engine_start_engine", menu(), label("Start engine"), needs(req_on_holder_turf(), req_capable(), req_is(nameof(on), FALSE, because = MSG(vehicle/already_running))), then(PROC_REF(engine_start_engine)))
 	op("engine_stop_engine", menu(), label("Stop engine"), needs(req_on_holder_turf(), req_capable(), req_is(nameof(on), TRUE, because = MSG(vehicle/already_stopped))), then(PROC_REF(engine_stop_engine)))
 	op("engine_remove_key", menu(), label("Remove key"), needs(req_on_holder_turf(), req_capable(), req(PROC_REF(pred_engine_has_key_holds))), then(PROC_REF(engine_remove_key)))
+	owns_one(nameof(key), starts = nameof(key_type), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(cell), starts = /obj/item/cell/high, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Requirement (was REQ pred_engine_has_key): the legacy check answers TRUE to pass.
 /obj/vehicle/train/engine/proc/pred_engine_has_key_holds(datum/act/op/A)
@@ -291,6 +293,11 @@ CAPABILITIES(/obj/vehicle/train/engine)
 
 	return ..()
 
+/// The load, as it sat on the trolley when it was put on.
+/obj/vehicle/train/trolley/draw(datum/look/look)
+	..()
+	look.overlay(load_image, when = !!load_image)
+
 //Load the object "inside" the trolley and add an overlay of it.
 //This prevents the object from being interacted with until it has
 // been unloaded. A dummy object is loaded instead so the loading
@@ -310,16 +317,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 	C.forceMove(src)
 
 	if(load_item_visible)
-		C.pixel_x += load_offset_x
-		C.pixel_y += load_offset_y
-		C.layer = layer
-
-		add_overlay(C)
-
-		//we can set these back now since we have already cloned the icon into the overlay
-		C.pixel_x = initial(C.pixel_x)
-		C.pixel_y = initial(C.pixel_y)
-		C.layer = initial(C.layer)
+		set_load_image(look_overlay_image(of = C, layer = layer, pixel_x = C.pixel_x + load_offset_x, pixel_y = C.pixel_y + load_offset_y))
 
 /obj/vehicle/train/trolley/unload(mob/user, direction)
 	if(istype(load, /datum/vehicle_dummy_load))
@@ -327,7 +325,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 		rel_set(src, nameof(load), dummy_load.actual_load)
 		dummy_load.actual_load = null
 		spent(dummy_load, src)
-		cut_overlays()
+		set_load_image(null)
 	..()
 
 //-------------------------------------------
@@ -402,6 +400,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 	paint_color = "#efdd16"
 
 CAPABILITIES(/obj/vehicle/train/trolley_tank)
+	setup(PROC_REF(register_tank_sale))
 	hose_sockets(list(/datum/hose_connector/input, /datum/hose_connector/output))
 	reagents(CARGOTANKER_VOLUME)
 	climb()
@@ -415,8 +414,7 @@ CAPABILITIES(/obj/vehicle/train/trolley_tank)
 		then(PROC_REF(relabelled)))
 	op("trolley_tank_drag", item(/atom/movable), gesture(GESTURE_DRAG), label("Interaction trolley tank drag"), then(PROC_REF(interaction_trolley_tank_drag)))
 
-/obj/vehicle/train/trolley_tank/Initialize(mapload)
-	. = ..()
+/obj/vehicle/train/trolley_tank/proc/register_tank_sale()
 	make_sellable(/datum/sellable/trolley_tank)
 
 /obj/vehicle/train/trolley_tank/insert_cell(obj/item/cell/C, mob/living/carbon/human/H)
@@ -523,10 +521,6 @@ CAPABILITIES(/obj/vehicle/train/trolley_tank)
 		look.overlay(look_overlay_image(icon, "[drawn_state]_r_[percent]", color = reagents.get_color(), dir = NORTH))
 	look.overlay(look_overlay_image(icon, "[drawn_state]_c", color = paint_color, dir = NORTH))
 
-/obj/vehicle/train/engine/ownership()
-	. = ..()
-	. += owns(nameof(key), policy = OWN_CONTAINED, starts = nameof(key_type))
-	. += owns(nameof(cell), policy = OWN_CONTAINED, starts = /obj/item/cell/high)
 
 /// Engine Menu requirements (old start/stop/remove_key verb toggling in turn_on/turn_off/key insert).
 /obj/vehicle/train/engine/proc/pred_engine_has_key(mob/actor, atom/target, obj/item/held)

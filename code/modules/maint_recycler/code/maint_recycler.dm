@@ -110,6 +110,7 @@
 	/// filter curve EQ w/ telephone preset
 
 CAPABILITIES(/obj/machinery/maint_recycler)
+	after_init(0, then(PROC_REF(show_vis_parts))) // the parts Initialize() built are shown once it returns (relations proposal D11)
 	configure(light_glow(color = "#0f8f0f"))
 	configure(uses_power(idle = 300, active = 300))
 	after_init(0, then(PROC_REF(move_after_init)))
@@ -123,7 +124,7 @@ CAPABILITIES(/obj/machinery/maint_recycler)
 	op("close", ui_act("close"), then(PROC_REF(ui_act_close)))
 	op("open", ui_act("open"), then(PROC_REF(ui_act_open)))
 	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(crowbar_used)))
-	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Insert"), needs(req_is(nameof(door_open), TRUE, because = MSG(maint_recycler/door_open)), req_is(nameof(inserted_item), FALSE, because = /datum/msg/req_failed)), then(PROC_REF(interaction_attackby)))
+	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Insert"), needs(req_is(nameof(door_open), TRUE, because = MSG(maint_recycler/door_open)), req_is(nameof(inserted_item), FALSE, because = /datum/msg/req_failed)), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(consent_question)), "title" = "Welcome to the Hydralulic Press Prompt", "choices" = list("OSHA is for chumps", "what the fuck? get me outta here!"), "buttons" = TRUE, "timeout" = 0), step = "consent", when = PROC_REF(holder_needs_consent), answerer = PROC_REF(holder_victim)), then(PROC_REF(interaction_attackby)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 
 /obj/machinery/maint_recycler/dismantle()
@@ -135,14 +136,12 @@ CAPABILITIES(/obj/machinery/maint_recycler)
 	hatch.icon = 'code/modules/maint_recycler/icons/maint_recycler.dmi'
 	hatch.icon_state = "door closed"
 	hatch.layer = src.layer+0.1
-	src.vis_contents |= hatch
 
 	monitor_screen.plane = PLANE_LIGHTING_ABOVE
 	monitor_screen.layer = src.layer + 0.1
 	monitor_screen.icon = src.icon
 	monitor_screen.icon_state = "screen_off"
 
-	src.vis_contents |= monitor_screen
 
 	//the monitor and door are objects of their own because they animate. The item inside and the underlay are drawn by draw().
 
@@ -156,7 +155,7 @@ CAPABILITIES(/obj/machinery/maint_recycler)
 	if(GLOB.recycler_locations.len > 0)
 		var/turf/spot = pick(GLOB.recycler_locations)
 		forceMove(spot)
-		dir = SOUTH
+		set_dir(SOUTH)
 		log_admin("[src] has been placed at [loc], [x],[y],[z]")
 		testing("[src] has been placed at [loc], [x],[y],[z]")
 	else
@@ -192,15 +191,13 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 	if(istype(O,/obj/item/holder))
 		var/obj/item/holder/h = O
 		var/mob/m = h.held_mob
-		// The held mob is asked; their answer re-runs this interaction.
-		var/consent = mob_consent_check(m, PROC_REF(interaction_attackby), args)
-		if(isnull(consent))
+		var/consent = recycler_consent(m, A)
+		if(!isnull(A.step_value("consent")))
 			to_chat(user, span_notice("You hold \the [O] over \the [src]'s processing compartment..."))
-			return OP_OK
 		to_chat(user, span_notice("You put \the [O] into \the [src]'s processing compartment!"))
 		if(consent)
 			if(user in range(1,src))
-				m.dir = SOUTH //the disposal bins do that and it simply doesn't work.
+				m.set_dir(SOUTH) //the disposal bins do that and it simply doesn't work.
 				move_into(src, nameof(src.inserted_item), m, user)
 			else
 				return OP_OK //too far away, dumbass.
@@ -211,6 +208,30 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 		move_into(src, nameof(src.inserted_item), O, user)
 
 	return OP_DECLINE
+
+/obj/machinery/maint_recycler/proc/consent_question(datum/act/op/A)
+	return "Do you want to be put in \The [src]? Industrial machinery is pretty damn deadly, you'll probably die. to death. A fine paste."
+
+/// A held mob with a player in it is asked (the op's "consent" step); a logged-out player refuses, a mindless mob never minds.
+/obj/machinery/maint_recycler/proc/recycler_consent(mob/probable_victim, datum/act/op/A)
+	if(probable_victim.key)
+		if(probable_victim.client)
+			return A.step_value("consent") == "OSHA is for chumps"
+		return FALSE //no logged out users
+	return TRUE //mindless mobs that've never felt the gentle touch of a client are fine
+
+/// The held item is a mob holder the recycler accepts, with a logged-in player inside: that player is asked.
+/obj/machinery/maint_recycler/proc/holder_needs_consent(datum/act/op/A)
+	var/obj/item/holder/h = A.held
+	if(!istype(h) || get_item_whitelist(h) != RECYCLER_ALLOWED)
+		return FALSE
+	var/mob/m = h.held_mob
+	return m && m.key && m.client
+
+/// The player inside the held holder is the one asked: sanity check to make sure they are alright with getting squished to death.
+/obj/machinery/maint_recycler/proc/holder_victim(datum/act/op/A)
+	var/obj/item/holder/h = A.held
+	return h.held_mob
 
 /obj/machinery/maint_recycler/hitby(atom/movable/source, datum/thrownthing/throwingdatum)
 	. = ..()
@@ -276,7 +297,7 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 
 /obj/machinery/maint_recycler/proc/door_finished_moving(open)
 	door_moving = FALSE
-	door_open = open
+	set_door_open(open)
 	if(open)
 		hatch.icon_state = "door open"
 	else
@@ -348,7 +369,7 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 /// The underlay the item sits on, and the item inside shrunk and offset between the underlay and the machine (the mouse shows the creature's end).
 /obj/machinery/maint_recycler/draw(datum/look/look)
 	..()
-	look.underlay(look_overlay_image(icon, "underlay", layer = layer - 0.2)) //we need the underlay as a kind of inbetween, we sandwich the item between it and us
+	look.underlay(look_overlay_image(icon, "underlay", layer = initial(layer) - 0.2)) //we need the underlay as a kind of inbetween, we sandwich the item between it and us
 	//so even the big boy chunky items don't clip.
 	//at least for 32x32 stuff!
 	if(!inserted_item)
@@ -357,9 +378,9 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 	var/matrix/scaled = matrix()
 	scaled.Scale(item_overlay_scale, item_overlay_scale)
 	if(istype(inserted_item, /mob/living/simple_mob/animal/passive/mouse))
-		look.overlay(look_overlay_image(icon, "hepme", layer = layer - 0.1, plane = plane, pixel_x = item_offset_x, pixel_y = item_offset_y, transform = scaled, appearance_flags = KEEP_TOGETHER | LONG_GLIDE | PASS_MOUSE)) //the creature deserves its horrible end
+		look.overlay(look_overlay_image(icon, "hepme", layer = initial(layer) - 0.1, plane = initial(plane), pixel_x = item_offset_x, pixel_y = item_offset_y, transform = scaled, appearance_flags = KEEP_TOGETHER | LONG_GLIDE | PASS_MOUSE)) //the creature deserves its horrible end
 	else
-		look.overlay(look_overlay_image(layer = layer - 0.1, plane = plane, pixel_x = item_offset_x, pixel_y = item_offset_y, transform = scaled, of = inserted_item, appearance_flags = KEEP_TOGETHER | LONG_GLIDE | PASS_MOUSE))
+		look.overlay(look_overlay_image(layer = initial(layer) - 0.1, plane = initial(plane), pixel_x = item_offset_x, pixel_y = item_offset_y, transform = scaled, of = inserted_item, appearance_flags = KEEP_TOGETHER | LONG_GLIDE | PASS_MOUSE))
 
 /obj/machinery/maint_recycler/proc/interaction_use(datum/act/op/A)
 	var/mob/user = A.actor
@@ -450,15 +471,6 @@ UTILITY PROCS
 	if(LAZYACCESS(granted_points, user.key)+potentialValue > point_cap) return FALSE
 	return TRUE
 
-/// TRUE or FALSE, or null while the mob is being asked (their answer re-runs `proc_name` with `proc_args`).
-/obj/machinery/maint_recycler/proc/mob_consent_check(mob/probable_victim, proc_name, list/proc_args)
-	if(probable_victim.key)
-		if(probable_victim.client) //sanity check to make sure they are alright with getting squished to death
-			var/answer = rerun_ask(probable_victim, "consent", proc_name, proc_args, /datum/prompt/choice, question = "Do you want to be put in \The [src]? Industrial machinery is pretty damn deadly, you'll probably die. to death. A fine paste.", title = "Welcome to the Hydralulic Press Prompt", choices = list("OSHA is for chumps", "what the fuck? get me outta here!"), cancel_answer = "what the fuck? get me outta here!", buttons = TRUE)
-			return isnull(answer) ? null : (answer == "OSHA is for chumps")
-		else return FALSE //no logged out users
-	else return TRUE //mindless mobs that've never felt the gentle touch of a client are fine
-
 /obj/machinery/maint_recycler/proc/is_user_hostile(mob/user) //negative points modifier for getting more.
 	return (user.key in hostile_towards)
 
@@ -524,3 +536,8 @@ UTILITY PROCS
 #undef RECYCLER_ALLOWED
 #undef RECYCLER_FORBIDDEN
 #undef RECYCLER_EVIL
+
+/// Shows the parts Initialize() built through this holder (the engine's vis_contents verb).
+/obj/machinery/maint_recycler/proc/show_vis_parts(datum/act/timer/A)
+	vis_add(src, hatch)
+	vis_add(src, monitor_screen)

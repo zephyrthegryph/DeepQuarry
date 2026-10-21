@@ -10,6 +10,9 @@ CAPABILITIES(/datum/tgui_module/teleport_control)
 	op("select_target", ui_act("select_target"), then(PROC_REF(ui_act_select_target)))
 	op("test_fire", ui_act("test_fire"), then(PROC_REF(ui_act_test_fire)))
 	op("toggle_on", ui_act("toggle_on"), then(PROC_REF(ui_act_toggle_on)))
+	ref_one(nameof(hub))
+	ref_one(nameof(locked))
+	ref_one(nameof(station))
 
 /datum/tgui_module/teleport_control/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -78,7 +81,7 @@ CAPABILITIES(/datum/tgui_module/teleport_control)
 	if(!L[desc])
 		return
 	rel_set(src, nameof(src.locked), L[desc])
-	locked_name = desc
+	set_locked_name(desc)
 
 /datum/tgui_module/teleport_control/proc/ui_act_test_fire(datum/act/op/A)
 	station()?.testfire()

@@ -60,6 +60,7 @@ CAPABILITIES(/obj/machinery/medical_kiosk)
 		asks(/datum/prompt/choice/medical_kiosk_service, fields = list("title" = computed(PROC_REF(kiosk_title)), "question" = "What service would you like?", "choices" = list("Health Scan", "Backup Scan", "Cancel"), "buttons" = TRUE, "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 10 SECONDS), step = "service", ends_on_no = TRUE),
 		starts(PROC_REF(kiosk_scan_started)), wait(5 SECONDS), then(PROC_REF(kiosk_scan_finished)), on_interrupt(PROC_REF(kiosk_scan_interrupted)))
 	op("medical_kiosk_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(medical_kiosk_interaction_item)))
+	ref_one(nameof(active_user), /mob/living)
 
 /// Cancel remains a visible third button, and is the native asks() no-answer.
 /datum/prompt/choice/medical_kiosk_service/normalize(given)
@@ -182,9 +183,9 @@ CAPABILITIES(/obj/machinery/medical_kiosk)
 		var/mob/living/carbon/human/our_user = user
 		if(our_user.has_known_contagion())
 			problems |= VIRUS
-		if(our_user.factor(BF_HEPATOTOXICITY))
+		if(our_user.hepatotoxicity)
 			problems |= ALCOHOL_POISONING
-		if(our_user.factor(BF_INTOXICATION))
+		if(our_user.intoxication)
 			is_drunk = TRUE
 		if(our_user.vessel.total_volume < (our_user.vessel.maximum_volume*0.95)) //Bloodloss. Only happens at below 95% blood.
 			problems |= BLOODLOSS
@@ -238,7 +239,7 @@ CAPABILITIES(/obj/machinery/medical_kiosk)
 			medication_dispensed = TRUE
 			var/obj/item/stack/medical/bruise_pack/BP = new /obj/item/stack/medical/bruise_pack(src.loc)
 			BP.set_amount(1, TRUE)
-			BP.max_amount = 1
+			BP.set_max_amount(1)
 
 	if(problems & SERIOUS_EXTERNAL_DAMAGE)
 		problem_text += "<br>" + span_danger("SEVERITY: 'SEVERE' - Severe external damage detected - seek medical attention immediately!")
@@ -246,10 +247,10 @@ CAPABILITIES(/obj/machinery/medical_kiosk)
 			medication_dispensed = TRUE
 			var/obj/item/stack/medical/bruise_pack/BP = new /obj/item/stack/medical/bruise_pack(src.loc)
 			BP.set_amount(1, TRUE)
-			BP.max_amount = 1
+			BP.set_max_amount(1)
 			var/obj/item/stack/medical/ointment/ointment = new /obj/item/stack/medical/ointment(src.loc)
 			ointment.set_amount(1, TRUE)
-			ointment.max_amount = 1
+			ointment.set_max_amount(1)
 			if(!paracetamol_given)
 				new /obj/item/reagent_containers/pill/small_paracetamol(src.loc)
 				paracetamol_given = TRUE

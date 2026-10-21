@@ -52,9 +52,9 @@
 		return
 	set_active(1)
 	if(rainbow)
-		item_state = "[icon_state]_blade_rainbow"
+		set_item_state("[icon_state]_blade_rainbow")
 	else
-		item_state = "[icon_state]_blade"
+		set_item_state("[icon_state]_blade")
 	embed_chance = active_embed_chance
 	set_force(active_force)
 	set_throwforce(active_throwforce)
@@ -71,7 +71,7 @@
 	if(!active)
 		return
 	play_sfx(src, SFX_WEAPONS_SABEROFF)
-	item_state = "[icon_state]"
+	set_item_state("[icon_state]")
 	set_active(0)
 	embed_chance = initial(embed_chance)
 	set_force(combat_of_type(type).force)
@@ -103,10 +103,6 @@
 	if(colorable)
 		. += span_notice("Alt-click to recolor it.")
 
-TRACKED(/obj/item/melee/energy, colorable)
-TRACKED(/obj/item/melee/energy, active)
-TRACKED(/obj/item/melee/energy, lcolor)
-TRACKED(/obj/item/melee/energy, rainbow)
 
 CAPABILITIES(/obj/item/melee/energy)
 	configure(item_combat(sharp = FALSE, edge = FALSE, armor_penetration = 0))
@@ -116,7 +112,7 @@ CAPABILITIES(/obj/item/melee/energy)
 		asks(/datum/prompt/color/blade_recolor, fields = list("title" = "Choose Energy Color", "default" = "lcolor"), step = "colour", when = PROC_REF(recolor_confirmed)),
 		then(PROC_REF(blade_recolored)))
 	owns_one(nameof(bcell), /obj/item/cell)
-	op("power", in_hand(), when(cond_not(nameof(special_handling))), label("Toggle energy weapon"), then(PROC_REF(energy_power_requested)))
+	op("power", in_hand(), when(not(nameof(special_handling))), label("Toggle energy weapon"), then(PROC_REF(energy_power_requested)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 	op("use_multitool", tool(TOOL_MULTITOOL), wait(0), then(PROC_REF(multitool_used)))
 
@@ -137,10 +133,6 @@ CAPABILITIES(/obj/item/melee/energy)
 	else
 		activate(user)
 
-	if(ishuman(user))
-		var/mob/living/carbon/human/H = user
-		H.update_inv_l_hand()
-		H.update_inv_r_hand()
 
 	add_fingerprint(user)
 	return OP_OK
@@ -192,7 +184,7 @@ CAPABILITIES(/obj/item/melee/energy)
 /// The look: the blade over the hilt, in the blade's colour (white for the rainbow blade).
 /obj/item/melee/energy/draw(datum/look/look)
 	..()
-	var/base = look.state_so_far(src)
+	var/base = initial(icon_state) // the type's own state, never the live one: a draw that read it saw the previous draw's result (altevian "_active")
 	if(rainbow)
 		look.set_color("FFFFFF")
 		look.overlay(look_appearance(icon, "[base]_blade_rainbow", color = "FFFFFF"), active)
@@ -262,9 +254,8 @@ CAPABILITIES(/obj/item/melee/energy/axe)
 CAPABILITIES(/obj/item/melee/energy/axe/charge)
 	configure(item_combat(force = 15))
 
-/obj/item/melee/energy/axe/charge/loaded/ownership()
-	. = ..()
-	. += owns(nameof(bcell), policy = OWN_CONTAINED, starts = /obj/item/cell/device/weapon)
+CAPABILITIES(/obj/item/melee/energy/axe/charge/loaded)
+	owns_one(nameof(bcell), starts = /obj/item/cell/device/weapon, on_destroy = ON_DESTROY_CONTAINED)
 
 /*
  * Energy Sword
@@ -412,9 +403,8 @@ CAPABILITIES(/obj/item/melee/energy/sword/ionic_rapier/lance)
 
 	hitcost = 75
 
-/obj/item/melee/energy/sword/charge/loaded/ownership()
-	. = ..()
-	. += owns(nameof(bcell), policy = OWN_CONTAINED, starts = /obj/item/cell/device/weapon)
+CAPABILITIES(/obj/item/melee/energy/sword/charge/loaded)
+	owns_one(nameof(bcell), starts = /obj/item/cell/device/weapon, on_destroy = ON_DESTROY_CONTAINED)
 
 //Energy Blade (ninja uses this)
 
@@ -435,18 +425,20 @@ CAPABILITIES(/obj/item/melee/energy/sword/ionic_rapier/lance)
 	lcolor = "#00FF00"
 	special_handling = TRUE
 
-/obj/item/melee/energy/blade/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare blade glow, after its parents initialize.
+/obj/item/melee/energy/blade/proc/prepare_blade_glow()
 
 	set_glow(src, GLOW(lrange, lpower, lcolor))
 
 CAPABILITIES(/obj/item/melee/energy/blade)
+	setup(PROC_REF(prepare_blade_glow))
 	configure(item_worn(flags = DROPDEL | NOSTRIP))
 	configure(item_thrown(force = 1))
 	configure(item_combat(force = 40, armor_penetration = 100, sharp = TRUE, edge = TRUE, attack_verbs = list("attacked", "slashed", "stabbed", "sliced", "torn", "ripped", "diced", "cut")))
 	without("power") // special_handling: a summoned blade is never toggled, only dismissed
 	after_init(1, then(PROC_REF(check_held))) // after the hand that made it has taken it
 	op("dismiss", in_hand(), label("Dismiss energy blade"), then(PROC_REF(blade_dismiss_requested)))
+	ref_one(nameof(creator), /mob/living)
 
 /obj/item/melee/energy/blade/proc/blade_dismiss_requested(datum/act/op/A)
 	A.actor.drop_from_inventory(src)
@@ -466,7 +458,7 @@ CAPABILITIES(/obj/item/melee/energy/blade)
 						if(O == src)
 							rel_remove(organ, nameof(organ.implants), src)
 			rel_remove(host, nameof(host.pinned), src)
-			LAZYREMOVE(host.embedded, src)
+			rel_remove(host, nameof(host.embedded), src)
 			host.drop_from_inventory(src)
 		expire(1)
 

@@ -51,7 +51,7 @@
 	rust_set_device_flow(0, RUST_FLOW_VOLUME, volume_rate, RUST_DIR_FORCED, RUST_SIDE_A, RUST_STOP_AT_LEAST, 1e30)
 
 /obj/machinery/atmospherics/unary/outlet_injector/rust_device_stepped(moles, power_w, target_reached)
-	last_flow_rate = abs(moles)
+	set_last_flow_rate(abs(moles))
 
 /// The Rust law is pushed (once per frame) when any of these change: rust_device_rev is bumped by a power change, a port bind and a disconnect.
 /obj/machinery/atmospherics/unary/outlet_injector/derived()
@@ -136,13 +136,12 @@
 /obj/machinery/atmospherics/unary/outlet_injector/hide(i)
 	update_underlays()
 
-TRACKED(/obj/machinery/atmospherics/unary/outlet_injector, volume_rate)
-TRACKED(/obj/machinery/atmospherics/unary/outlet_injector, id)
 
 MSG_DEF_SELF(outlet_injector/toggled, "You toggle the injector.")
 MSG_DEF_SELF(outlet_injector/rate_reset, "You set the injector back to its default rate.")
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/outlet_injector)
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
 	radio_listen(freq = nameof(frequency), via = PROC_REF(set_frequency)) // its radio follows its frequency from init
 	configure(uses_power(idle = 150))
 	// The unary base's ctrl-click power_toggle is never offered on an injector (ctrl_power_offered()); its ctrl-click is

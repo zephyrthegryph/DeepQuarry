@@ -17,6 +17,7 @@ GLOBAL_LIST_EMPTY(state_codec_instances)
 		GLOB.state_codec_instances[path] = codec
 	return codec
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_codec)
 /datum/state_codec
 
 /// Returns the encoded value. Call ctx.refuse() and return null to refuse.
@@ -37,7 +38,7 @@ GLOBAL_LIST_EMPTY(state_codec_instances)
 /datum/state_codec/child/encode(datum/owner, var_name, value, datum/state_context/ctx)
 	if(isnull(value))
 		return null
-	var/value_handle = isdatum(value) && ctx.ids && entity_handle(value)
+	var/value_handle = isdatum(value) && ctx.ids && ref_token(value)
 	if(!value_handle || !(value_handle in ctx.ids))
 		ctx.refuse("[owner.type].[var_name] refers to [value] outside the subtree")
 		return null
@@ -157,7 +158,7 @@ GLOBAL_LIST_EMPTY(state_codec_instances)
 	var/list/targets = islist(value) ? value : list(value)
 	var/list/out = list()
 	for(var/datum/target as anything in targets)
-		var/target_handle = ctx.ids && entity_handle(target)
+		var/target_handle = ctx.ids && ref_token(target)
 		if(target_handle && (target_handle in ctx.ids))
 			out += list(list(STATE_WRAP_CHILD = ctx.ids[target_handle]))
 	if(!length(out))

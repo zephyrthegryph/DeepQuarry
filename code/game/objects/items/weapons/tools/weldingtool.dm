@@ -36,10 +36,8 @@ MATERIAL_MIX(/obj/item/weldingtool, list(MAT_STEEL = 70, MAT_GLASS = 30))
 
 //Whether or not the welding tool is off(0), on(1) or currently welding(2)
 /obj/item/weldingtool/var/welding = 0
-TRACKED(/obj/item/weldingtool, welding)
 /// If true, keeps the welder processing even while off (fuel regeneration).
 /obj/item/weldingtool/var/always_process = FALSE
-TRACKED(/obj/item/weldingtool, always_process)
 
 /// Whether the periodic burn/regeneration runs: lit, or a welder that always processes (the every() gate, polled; a subtype overrides it).
 /obj/item/weldingtool/proc/burner_active(datum/act/A)
@@ -597,6 +595,7 @@ CAPABILITIES(/obj/item/weldingtool/tubefed/survival)
 CAPABILITIES(/obj/item/weldingtool/electric)
 	op("take_cell", hand(), then(PROC_REF(interaction_hand)))
 	op("insert_cell", item(/obj/item/cell), then(PROC_REF(electric_interaction_item)))
+	owns_one(nameof(power_supply), starts = nameof(cell_type), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand: the hand on one held in the other hand takes its cell out (anything else is the pick up).
 /obj/item/weldingtool/electric/proc/interaction_hand(datum/act/op/A)
@@ -661,6 +660,9 @@ CAPABILITIES(/obj/item/weldingtool/electric)
 	eye_safety_modifier = 2
 	always_process = TRUE
 
+CAPABILITIES(/obj/item/weldingtool/electric/mounted/exosuit)
+	ref_one(nameof(equip_mount), /obj/item/mecha_parts/mecha_equipment)
+
 /obj/item/weldingtool/electric/mounted/exosuit/Initialize(mapload)
 	. = ..()
 
@@ -699,9 +701,6 @@ CAPABILITIES(/obj/item/weldingtool/electric)
 
 #undef WELDER_FUEL_BURN_INTERVAL
 
-/obj/item/weldingtool/electric/ownership()
-	. = ..()
-	. += owns(nameof(power_supply), policy = OWN_CONTAINED, starts = nameof(cell_type))
 
 /// Relation view: equip mount (reads null once it is gone).
 /obj/item/weldingtool/electric/mounted/exosuit/proc/equip_mount() as /obj/item/mecha_parts/mecha_equipment

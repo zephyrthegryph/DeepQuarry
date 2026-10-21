@@ -35,15 +35,15 @@
 		alert = new type
 
 	if(new_master)
-		alert.icon_state = "itembased"
+		alert.set_icon_state("itembased")
 		var/image/I = image(icon = new_master.icon, icon_state = new_master.icon_state, dir = SOUTH)
 		I.plane = PLANE_PLAYER_HUD_ABOVE
 		I.color = new_master.color
-		alert.add_overlay(I)
+		alert.set_item_picture(I)
 		rel_set(alert, nameof(alert.master_ref), new_master)
 	else
-		alert.icon_state = "[initial(alert.icon_state)][severity]"
-		alert.severity = severity
+		alert.set_icon_state("[initial(alert.icon_state)][severity]")
+		alert.set_severity(severity)
 
 	rel_add(src, nameof(alerts), alert, category)
 	if(client && hud_used)
@@ -69,7 +69,7 @@
 	own_take_member(src, nameof(alerts), category)
 	if(client && hud_used)
 		hud_used.reorganize_alerts()
-		client.screen -= alert
+		client_screen_remove(client, alert)
 	spent(alert)
 
 /atom/movable/screen/alert
@@ -82,6 +82,16 @@
 	var/severity = 0
 	var/alerttooltipstyle = ""
 	var/no_underlay // Don't underlay the UI style's blank template icon under this
+	/// The master item's picture, shown on an item-based alert
+	var/image/item_picture
+	/// The UI style's blank template drawn under the alert
+	var/image/style_underlay
+
+/// An alert is its icon with the UI style under it and, for an item-based alert, the item's picture over it.
+/atom/movable/screen/alert/draw(datum/look/look)
+	..()
+	look.underlay(style_underlay)
+	look.overlay(item_picture)
 
 CAPABILITIES(/atom/movable/screen/alert)
 	tooltip(PROC_REF(input_tooltip), theme = nameof(alerttooltipstyle))
@@ -475,13 +485,13 @@ CAPABILITIES(/atom/movable/screen/alert/open_ticket)
 		var/atom/movable/screen/alert/alert = alerts[alerts[i]]
 
 		if(icon_exists(ui_style, alert.icon_state))
-			alert.icon = ui_style
+			alert.set_icon(ui_style)
 
 		else if(!alert.no_underlay)
 			var/image/I = image(icon = ui_style, icon_state = "template")
 			I.color = ui_color
 			I.alpha = ui_alpha
-			alert.underlays = list(I)
+			alert.set_style_underlay(I)
 
 		switch(i)
 			if(1)

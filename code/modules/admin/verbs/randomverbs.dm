@@ -16,7 +16,6 @@ ADMIN_VERB(drop_everything, R_ADMIN, "Drop Everything", ADMIN_VERB_NO_DESCRIPTIO
 			continue
 		dropee.drop_from_inventory(W)
 
-	dropee.regenerate_icons()
 
 	log_admin("[key_name(user)] made [key_name(dropee)] drop everything!")
 	var/msg = "[key_name_admin(user)] made [ADMIN_LOOKUPFLW(dropee)] drop everything!"
@@ -383,7 +382,7 @@ ADMIN_VERB(allow_character_respawn, R_ADMIN|R_MOD|R_FUN, "Allow player to respaw
 			to_chat(current_client, span_boldnotice("You may now respawn. You should roleplay as if you learned nothing about the round during your time with the dead."))
 			if(isobserver(current_client.mob))
 				var/mob/observer/dead/dead_mob = current_client.mob
-				dead_mob.can_reenter_corpse = 1
+				dead_mob.set_can_reenter_corpse(1)
 				to_chat(current_client, span_boldnotice("You can also re-enter your corpse, if you still have one!"))
 			break
 
@@ -554,7 +553,7 @@ ADMIN_VERB(respawn_character, (R_ADMIN|R_REJUVINATE), "Spawn Character", "(Re)Sp
 	if(charjob())
 		ask_equipment()
 		return
-	open_request(src, /datum/prompt/choice/respawn_review, PROC_REF(request_finished), answerer = actor, next_step = PROC_REF(job_picked), title = "Job Select", question = "Pick a job to assign them (or none).", choices = SSjob.occupations_by_name.Copy() + "-No Job-", default = "-No Job-")
+	open_request(src, /datum/prompt/choice/respawn_review, PROC_REF(request_finished), answerer = actor, next_step = PROC_REF(job_picked), title = "Job Select", question = "Pick a job to assign them (or none).", choices = SSjob.job_choices() + "-No Job-", default = "-No Job-")
 
 /datum/respawn_review/proc/job_picked(datum/act/request/A)
 	if(!A.answer)
@@ -789,7 +788,7 @@ CAPABILITIES(/datum/respawn_review)
 	new_character.sync_addictions() // These are addicitions our profile wants... May as well give them!
 	new_character.initialize_vessel()
 	if(inhabit)
-		new_character.key = player_key
+		bind_player(new_character, player_key)
 		//Were they any particular special role? If so, copy.
 		if(new_character.mind)
 			var/datum/antagonist/antag_data = SSantag.get_antag_data(new_character.mind.special_role)
@@ -825,10 +824,10 @@ CAPABILITIES(/datum/respawn_review)
 		var/character_name = new_character.name
 		for(var/obj/item/card/id/player_id in contents_of(new_character))
 			player_id.name = "[character_name]'s ID Card ([custom_job_title])"
-			player_id.assignment = custom_job_title
+			player_id.set_assignment(custom_job_title)
 		for(var/obj/item/pda/player_pda in contents_of(new_character))
 			player_pda.name = "PDA-[character_name] ([custom_job_title])"
-			player_pda.ownjob = custom_job_title
+			player_pda.set_ownjob(custom_job_title)
 		new_character.mind.assigned_role = custom_job_title
 		new_character.mind.role_alt_title = custom_job_title
 		to_chat(new_character, "Your job title has been changed to [custom_job_title].")
@@ -838,7 +837,6 @@ CAPABILITIES(/datum/respawn_review)
 		GLOB.data_core.manifest_inject(new_character)
 
 	//A redraw for good measure
-	new_character.regenerate_icons()
 
 	new_character.update_transform()
 
@@ -875,9 +873,9 @@ CAPABILITIES(/datum/respawn_review)
 		return
 	var/initial_x = new_character.pixel_x
 	var/initial_y = new_character.pixel_y
-	new_character.plane = 1
-	new_character.pixel_x = rand(-150, 150)
-	new_character.pixel_y = 500 // When you think that pixel_z is height but you are wrong
+	new_character.set_plane(1)
+	new_character.set_pixel_x(rand(-150, 150))
+	new_character.set_pixel_y(500) // When you think that pixel_z is height but you are wrong
 	new_character.set_density(FALSE)
 	new_character.set_opacity(FALSE)
 	animate(new_character, pixel_y = initial_y, pixel_x = initial_x , time = 0.7 SECONDS)
@@ -1105,7 +1103,7 @@ ADMIN_VERB(admin_call_shuttle, R_ADMIN|R_SERVER, "Call Shuttle", "Calls the emer
 	var/datum/prompt/choice/admin_call_shuttle/ask = A.answer
 	var/mob/user = src
 	if(ask.recall)
-		SSemergency_shuttle.auto_recall = TRUE	//enable auto-recall
+		SSemergency_shuttle.set_auto_recall(TRUE)	//enable auto-recall
 	if (ask.value == "Emergency")
 		SSemergency_shuttle.call_evac()
 	else
@@ -1138,7 +1136,7 @@ ADMIN_VERB(admin_deny_shuttle, R_ADMIN, "Toggle Deny Shuttle", "Prevents the shu
 	if (!SSticker)
 		return
 
-	SSemergency_shuttle.deny_shuttle = !emergency_shuttle_deny_shuttle()
+	SSemergency_shuttle.toggle_calls_denied()
 
 	log_admin("[key_name(user)] has [emergency_shuttle_deny_shuttle() ? "denied" : "allowed"] the shuttle to be called.")
 	message_admins("[key_name_admin(user)] has [emergency_shuttle_deny_shuttle() ? "denied" : "allowed"] the shuttle to be called.")
@@ -1495,7 +1493,7 @@ ADMIN_VERB(spawn_character_mob, R_SPAWN, "Spawn Character As Mob", "Spawn a spec
 		new_mob.name = spawner_name
 
 
-	new_mob.key = picked_client.key //Finally put them in the mob
+	bind_player(new_mob, picked_client.key) //Finally put them in the mob
 	// migrated flavor_texts/flavour_texts_robot
 	if(flavor == "General")
 		new_mob.bio.flavor_text = LAZYACCESS(new_mob?.client?.prefs?.read_preference(/datum/preference/flavor_texts), "general")

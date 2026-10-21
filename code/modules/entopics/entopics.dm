@@ -74,7 +74,7 @@
 	GLOB.entopic_images += my_image
 	for(var/mob/M as anything in REGISTRY_MEMBERS(REGISTRY_ENTOPIC_USERS))
 		if(M.client)
-			M.client.images += my_image
+			client_images_add(M.client, my_image)
 
 /datum/entopic/proc/unregister_entopic()
 	if(!registered || !my_image)
@@ -84,7 +84,7 @@
 	GLOB.entopic_images -= my_image
 	for(var/mob/M as anything in REGISTRY_MEMBERS(REGISTRY_ENTOPIC_USERS))
 		if(M.client)
-			M.client.images -= my_image
+			client_images_remove(M.client, my_image)
 
 /datum/entopic/proc/show()
 	if(!my_image)
@@ -121,12 +121,12 @@ CAPABILITIES(/obj/item/entopic_debug)
 /obj/item/entopic_debug/proc/make_ent_debug(current)
 	return new /datum/entopic(aholder = src, aicon = icon, aicon_state = "holo_Jin")
 
-/proc/entopic_icon_helper(atom/A,holo = TRUE)
+/proc/entopic_icon_helper(atom/A, holo = TRUE, mob/user)
 	ASSERT(A)
 
 	var/icon/CI = getCompoundIcon(A)
 	var/icon/HI = getHologramIcon(CI)
 
-	usr << ftp(holo ? HI : CI,"[A.name].dmi")
+	user << ftp(holo ? HI : CI,"[A.name].dmi")
 
 

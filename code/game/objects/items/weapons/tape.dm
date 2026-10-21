@@ -7,14 +7,7 @@
 
 
 /obj/item/tape_roll/proc/can_place(mob/living/carbon/human/H, mob/user)
-	if(isrobot(user) || user == H)
-		return TRUE
-
-	for (var/obj/item/grab/G in H?.grabbed_by_list())
-		if (G.loc == user && G.state >= GRAB_AGGRESSIVE)
-			return TRUE
-
-	return FALSE
+	return !!user.restraint_evidence(H)
 
 MSG_DEF_SELF(tape/no_grip, span_danger("You need to have a firm grip on %T% before you can use %I%!"))
 MSG_DEF_SELF(tape/no_head, span_warning("%T% doesn't have a head."))
@@ -87,8 +80,7 @@ CAPABILITIES(/obj/item/tape_roll)
 	if(!can_place(H, user)) // the grip is checked again where the work ends
 		return OP_FAILED
 	act_message(user, H, others = span_danger("%U% has taped up %T%'s eyes!"))
-	H.equip_to_slot_or_del(new /obj/item/clothing/glasses/sunglasses/blindfold/tape(H), SLOT_ID_EYES, ignore_obstructions = FALSE)
-	H.update_inv_glasses()
+	H.equip_to_slot_or_del(new /obj/item/clothing/glasses/sunglasses/blindfold/tape(H), SLOT_ID_EYES, authority = null)
 	play_sfx(src, SFX_EFFECTS_TAPE)
 	return OP_OK
 
@@ -98,8 +90,7 @@ CAPABILITIES(/obj/item/tape_roll)
 	if(!can_place(H, user)) // the grip is checked again where the work ends
 		return OP_FAILED
 	act_message(user, H, others = span_danger("%U% has taped up %T%'s mouth!"))
-	H.equip_to_slot_or_del(new /obj/item/clothing/mask/muzzle/tape(H), SLOT_ID_MASK, ignore_obstructions = FALSE)
-	H.update_inv_wear_mask()
+	H.equip_to_slot_or_del(new /obj/item/clothing/mask/muzzle/tape(H), SLOT_ID_MASK, authority = null)
 	play_sfx(src, SFX_EFFECTS_TAPE)
 	return OP_OK
 
@@ -152,7 +143,7 @@ CAPABILITIES(/obj/item/tape_roll)
 
 /obj/item/ducttape/proc/attach(obj/item/W)
 	own_move(W, src, nameof(src.stuck)) // CONTAINED: the move takes it in
-	icon_state = W.icon_state + "_taped"
+	set_icon_state(W.icon_state + "_taped")
 	name = W.name + " (taped)"
 	overlays = W.overlays
 
@@ -190,6 +181,7 @@ CAPABILITIES(/obj/item/ducttape)
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
+	owns_one(nameof(stuck), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand.
 /obj/item/ducttape/proc/interaction_hand(datum/act/op/A)
@@ -219,18 +211,15 @@ CAPABILITIES(/obj/item/ducttape)
 	if(params)
 		var/list/mouse_control = params2list(params)
 		if(mouse_control["icon-x"])
-			pixel_x = text2num(mouse_control["icon-x"]) - 16
+			set_pixel_x(text2num(mouse_control["icon-x"]) - 16)
 			if(dir_offset & EAST)
-				pixel_x += 32
+				set_pixel_x(pixel_x + 32)
 			else if(dir_offset & WEST)
-				pixel_x -= 32
+				set_pixel_x(pixel_x - 32)
 		if(mouse_control["icon-y"])
-			pixel_y = text2num(mouse_control["icon-y"]) - 16
+			set_pixel_y(text2num(mouse_control["icon-y"]) - 16)
 			if(dir_offset & NORTH)
-				pixel_y += 32
+				set_pixel_y(pixel_y + 32)
 			else if(dir_offset & SOUTH)
-				pixel_y -= 32
+				set_pixel_y(pixel_y - 32)
 
-/obj/item/ducttape/ownership()
-	. = ..()
-	. += owns(nameof(stuck), policy = OWN_CONTAINED)

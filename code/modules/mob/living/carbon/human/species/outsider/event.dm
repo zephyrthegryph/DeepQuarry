@@ -29,7 +29,7 @@ Variables you may want to make use of are:
 
 	total_health					How much damage can they take before entering crit? Default 100.
 
-	factor_baseline					Injury multipliers are body factors: alist(BF_INCOMING_PHYSICAL = x, BF_INCOMING_THERMAL = x, BF_INCOMING_TOXIC = x, ...).
+	factor_baseline					Injury multipliers are body factors: alist(STAT_INCOMING_PHYSICAL = x, STAT_INCOMING_THERMAL = x, STAT_INCOMING_TOXIC = x, ...).
 	radiation_mod					Multiplier on radiation's effects.
 	flash_mod						Stun from blindness modifier.
 	sound_mod						Stun from sounds, I.E. flashbangs.
@@ -48,7 +48,7 @@ Variables you may want to make use of are:
 
 	speech_bubble_appearance		Part of icon_state to use for speech bubbles when talking.	See talk.dmi for available icons.
 
-	factor_baseline				Body factors, e.g. BF_SLOWDOWN (movement malus, or boost if negative)
+	factor_baseline				Body factors, e.g. STAT_SLOWDOWN (movement malus, or boost if negative)
 	move_trail						What effect marks are left when walking
 	has_floating_eyes				Whether the eyes can be shown above other icons
 	has_glowing_eyes				Whether the eyes are shown above all lighting
@@ -80,7 +80,7 @@ Variables you may want to make use of are:
 	vision_flags = SEE_SELF
 	darksight = 7
 
-	factor_baseline = alist(BF_INCOMING_PHYSICAL = 0.9, BF_INCOMING_THERMAL = 0.9, BF_INCOMING_TOXIC = 0.9, BF_DEMAND = 0.9)
+	factor_baseline = alist(STAT_INCOMING_PHYSICAL = 0.9, STAT_INCOMING_THERMAL = 0.9, STAT_INCOMING_TOXIC = 0.9, STAT_DEMAND = 0.9)
 	radiation_mod = 0.9
 	flash_mod = 0.9
 	sound_mod = 0.9
@@ -112,7 +112,7 @@ Variables you may want to make use of are:
 /datum/species/event1/proc/set_limbset(setnum = 1) //Will require existing ones to be respawned for changes to take effect.
 	switch(setnum)
 		if(1) //Normal.
-			has_limbs = list(
+			set_has_limbs(list(
 				BP_TORSO =	list("path" = /obj/item/organ/external/chest),
 				BP_GROIN =	list("path" = /obj/item/organ/external/groin),
 				BP_HEAD =	list("path" = /obj/item/organ/external/head),
@@ -124,9 +124,9 @@ Variables you may want to make use of are:
 				BP_R_HAND = list("path" = /obj/item/organ/external/hand/right),
 				BP_L_FOOT = list("path" = /obj/item/organ/external/foot),
 				BP_R_FOOT = list("path" = /obj/item/organ/external/foot/right)
-				)
+				))
 		if(2) //No broken bones.
-			has_limbs = list(
+			set_has_limbs(list(
 				BP_TORSO =  list("path" = /obj/item/organ/external/chest/unbreakable),
 				BP_GROIN =  list("path" = /obj/item/organ/external/groin/unbreakable),
 				BP_HEAD =   list("path" = /obj/item/organ/external/head/unbreakable),
@@ -138,9 +138,9 @@ Variables you may want to make use of are:
 				BP_R_HAND = list("path" = /obj/item/organ/external/hand/right/unbreakable),
 				BP_L_FOOT = list("path" = /obj/item/organ/external/foot/unbreakable),
 				BP_R_FOOT = list("path" = /obj/item/organ/external/foot/right/unbreakable)
-				)
+				))
 		if(3) //No removing from the body.
-			has_limbs = list(
+			set_has_limbs(list(
 				BP_TORSO =  list("path" = /obj/item/organ/external/chest/unseverable),
 				BP_GROIN =  list("path" = /obj/item/organ/external/groin/unseverable),
 				BP_HEAD =   list("path" = /obj/item/organ/external/head/unseverable),
@@ -152,9 +152,9 @@ Variables you may want to make use of are:
 				BP_R_HAND = list("path" = /obj/item/organ/external/hand/right/unseverable),
 				BP_L_FOOT = list("path" = /obj/item/organ/external/foot/unseverable),
 				BP_R_FOOT = list("path" = /obj/item/organ/external/foot/right/unseverable)
-				)
+				))
 		if(4) //No breaking, OR removing from the body. For things that are more monsterous.
-			has_limbs = list(
+			set_has_limbs(list(
 				BP_TORSO =  list("path" = /obj/item/organ/external/chest/indestructible),
 				BP_GROIN =  list("path" = /obj/item/organ/external/groin/indestructible),
 				BP_HEAD =   list("path" = /obj/item/organ/external/head/indestructible),
@@ -166,12 +166,12 @@ Variables you may want to make use of are:
 				BP_R_HAND = list("path" = /obj/item/organ/external/hand/right/indestructible),
 				BP_L_FOOT = list("path" = /obj/item/organ/external/foot/indestructible),
 				BP_R_FOOT = list("path" = /obj/item/organ/external/foot/right/indestructible)
-				)
+				))
 	return
 
-/datum/species/event1/proc/choose_limbset()
+/datum/species/event1/proc/choose_limbset(mob/user)
 	var/static/list/limb_sets = list("Normal" = 1, "Unbreakable" = 2, "Unseverable" = 3, "Indestructible" = 4)
-	open_request(src, /datum/prompt/choice, PROC_REF(limbset_chosen), answerer = usr, question = "Choose limb set to use for future spawns.", title = "Limb types.", choices = limb_sets, timeout = 0)
+	open_request(src, /datum/prompt/choice, PROC_REF(limbset_chosen), answerer = user, question = "Choose limb set to use for future spawns.", title = "Limb types.", choices = limb_sets, timeout = 0)
 
 /datum/species/event1/proc/limbset_chosen(datum/act/request/A)
 	var/datum/prompt/choice/asked = A.answer
@@ -188,32 +188,32 @@ Variables you may want to make use of are:
 	vision_flags ^= SEE_OBJS
 
 /datum/species/event1/proc/toggle_infection()
-	flags ^= NO_INFECT
+	set_flags(flags ^ NO_INFECT)
 
 /datum/species/event1/proc/toggle_noslip()
-	flags ^= NO_SLIP
+	set_flags(flags ^ NO_SLIP)
 
 /datum/species/event1/proc/toggle_cloning()
-	flags ^= NO_SLEEVE
+	set_flags(flags ^ NO_SLEEVE)
 
 /datum/species/event1/proc/toggle_dna()
-	flags ^= NO_DNA
+	set_flags(flags ^ NO_DNA)
 
 /datum/species/event1/proc/toggle_defibbing()
-	flags ^= NO_DEFIB
+	set_flags(flags ^ NO_DEFIB)
 
 /datum/species/event1/proc/toggle_pain()
-	flags ^= NO_PAIN
-	// The flag feeds BF_PAIN_IMMUNITY: refresh the factors of every body wearing this species.
+	set_flags(flags ^ NO_PAIN)
+	// The flag feeds STAT_PAIN_IMMUNITY: refresh the factors of every body wearing this species.
 	for(var/mob/living/carbon/human/H in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 		if(H.species == src)
-			H.body?.invalidate(BODY_DIRTY_FACTORS)
+			H.body?.sync_species_factors()
 
 /datum/species/event1/proc/toggle_embedding()
-	flags ^= NO_EMBED
+	set_flags(flags ^ NO_EMBED)
 
 /datum/species/event1/proc/toggle_plant() //Maybe it's a distant cousin of the Venus Fly Trap.
-	flags ^= IS_PLANT
+	set_flags(flags ^ IS_PLANT)
 
 /datum/species/event1/get_bodytype(mob/living/carbon/human/H) //Default to human sprites, if they're based on another species, var edit use_bodyshape to the correct thing in _defines/mobs.dm of the species you want to use.
 	return use_bodyshape
@@ -232,6 +232,5 @@ Variables you may want to make use of are:
 	name = SPECIES_EVENT3
 	name_plural = SPECIES_EVENT3
 
-TRACKED(/datum/species/event1, use_bodyshape)
 /datum/species/event1/acceptance_bodytype_reads(mob/living/carbon/human/H, list/seen = null)
 	return list(list(src, nameof(use_bodyshape)))

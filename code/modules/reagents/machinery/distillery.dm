@@ -74,8 +74,8 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 /obj/machinery/portable_atmospherics/powered/reagent_distillery/RefreshParts()
 	var/total_laser_rating = get_part_rating(/obj/item/stock_parts/micro_laser)
 
-	max_temp = initial(max_temp) + (50 * (total_laser_rating - 1))
-	min_temp = max(1, initial(min_temp) - (30 * (total_laser_rating - 1)))
+	set_max_temp(initial(max_temp) + (50 * (total_laser_rating - 1)))
+	set_min_temp(max(1, initial(min_temp) - (30 * (total_laser_rating - 1))))
 
 	return
 
@@ -220,7 +220,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 	return TRUE
 
 /obj/machinery/portable_atmospherics/powered/reagent_distillery/use_power(amount, chan = -1)
-	last_power_draw = amount
+	set_last_power_draw(amount)
 	if(use_cell && cell && cell.charge)
 		var/cellcharge = cell.charge
 		cell.use(amount)
@@ -301,7 +301,6 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 		if(isnull(heat_body))
 			return PROCESS_KILL
 
-TRACKED(/obj/machinery/portable_atmospherics/powered/reagent_distillery, target_temp)
 
 /// The beakers, the status lamp (dumping, ready, heating, cooling or off) and the port connector. The gas temperature is not
 /// published, so the process step asks for the redraw each cycle while it runs.
@@ -314,12 +313,15 @@ TRACKED(/obj/machinery/portable_atmospherics/powered/reagent_distillery, target_
 	if(on)
 		if(OutputBeaker && OutputBeaker.reagents.total_volume < OutputBeaker.reagents.maximum_volume)
 			look.overlay("[base_state]-dump")
-		else if(abs(get_temperature() - target_temp) <= 0.5)
-			look.overlay("[base_state]-good")
-		else if(get_temperature() < target_temp)
-			look.overlay("[base_state]-heat")
 		else
-			look.overlay("[base_state]-cool")
+			// Its temperature is the heat body's (Rust-owned): read as a band around the target, so a crossing redraws it.
+			switch(watched(src, WATCH_HEAT, list(target_temp - 0.5, target_temp + 0.5)))
+				if(0)
+					look.overlay("[base_state]-heat")
+				if(1)
+					look.overlay("[base_state]-good")
+				else
+					look.overlay("[base_state]-cool")
 	else
 		look.overlay("[base_state]-bad")
 

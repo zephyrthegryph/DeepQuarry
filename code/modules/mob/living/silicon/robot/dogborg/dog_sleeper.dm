@@ -53,7 +53,6 @@
 	flags = NOBLUDGEON
 
 /// The sleeper has something to look after (a patient, a clean cycle or a last look for one): its step runs every two seconds while it holds.
-TRACKED(/obj/item/dogborg/sleeper, working)
 
 MSG_DEF_SELF(sleeper/full, "Your sleeper is full. Eject or process contents to continue.")
 MSG_DEF_SELF(sleeper/blacklisted, "You are hard-wired to not ingest this item.")
@@ -62,6 +61,13 @@ MSG_DEF_SELF(sleeper/occupied, "Your sleeper is already occupied.")
 MSG_DEF_SELF(sleeper/buckled, "%T% is buckled and can not be put into your sleeper.")
 
 CAPABILITIES(/obj/item/dogborg/sleeper)
+	ref_one(nameof(patient), /mob/living/carbon)
+	ref_one(nameof(hound), /mob/living/silicon/robot)
+	ref_one(nameof(metal), /datum/matter_synth/metal)
+	ref_one(nameof(glass), /datum/matter_synth/glass)
+	ref_one(nameof(wood), /datum/matter_synth/wood)
+	ref_one(nameof(plastic), /datum/matter_synth/plastic)
+	ref_one(nameof(water), /datum/matter_synth)
 	ref_many(nameof(items_preserved))
 	// ingestion: the plain sleeper takes a person (5 seconds), the compactor an item, a mouse or a person (3 seconds)
 	op("sleeper_take_patient", at_target(/mob/living/carbon/human), priority(OP_PRIORITY_NORMAL), answers(INTENT_USE, INTENT_ATTACK), when(PROC_REF(sleeper_is_plain)), needs(req(PROC_REF(sleeper_target_free), silent = TRUE), req(PROC_REF(sleeper_has_room), because = MSG(sleeper/full)), req(PROC_REF(sleeper_target_loose), because = MSG(sleeper/buckled)), req(PROC_REF(sleeper_vacant), because = MSG(sleeper/occupied))), starts(PROC_REF(sleeper_started)), begins(PROC_REF(sleeper_ingest_text)), wait(5 SECONDS), then(PROC_REF(intake_patient_done)))
@@ -185,7 +191,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	playsound(src, gulpsound, vol = 60, vary = 1, falloff = 0.1, preference = /datum/preference/toggle/eating_noises)
 	if(delivery)
 		if(islist(deliverylists[delivery_tag]))
-			deliverylists[delivery_tag] |= target
+			set_deliverylists_at(delivery_tag, deliverylists[delivery_tag] | target)
 		to_chat(user, span_notice("\The [target.name] added to cargo compartment slot: [delivery_tag]."))
 	update_patient()
 	return OP_OK
@@ -204,7 +210,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	playsound(src, gulpsound, vol = 100, vary = 1, falloff = 0.1, preference = /datum/preference/toggle/eating_noises)
 	if(delivery)
 		if(islist(deliverylists[delivery_tag]))
-			deliverylists[delivery_tag] |= trashman
+			set_deliverylists_at(delivery_tag, deliverylists[delivery_tag] | trashman)
 		to_chat(user, span_notice("\The [trashman] added to cargo compartment slot: [delivery_tag]."))
 		to_chat(trashman, span_notice("[hound.name] has added you to their cargo compartment slot: [delivery_tag]."))
 	update_patient()
@@ -246,7 +252,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 /obj/item/dogborg/sleeper/proc/go_out()
 	rel_set(src, nameof(hound), src.loc)
 	rel_clear(src, nameof(items_preserved))
-	cleaning = 0
+	set_cleaning(0)
 	for(var/list/dlist in deliverylists)
 		dlist.Cut()
 	if(contents_count(src) > 0)
@@ -381,7 +387,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 		return FALSE
 	if(cleaning)
 		return FALSE
-	cleaning = TRUE
+	set_cleaning(TRUE)
 	drain(startdrain)
 	set_working(TRUE)
 	update_patient()
@@ -401,7 +407,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	var/new_port = value
 	if(!(new_port in list("disposal", "ingestion")))
 		return FALSE
-	eject_port = new_port
+	set_eject_port(new_port)
 	return TRUE
 
 /obj/item/dogborg/sleeper/proc/ui_act_ingest(datum/act/op/A)
@@ -416,7 +422,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	var/new_tag = value
 	if(!(new_tag in deliverylists))
 		return FALSE
-	delivery_tag = new_tag
+	set_delivery_tag(new_tag)
 	return TRUE
 
 /obj/item/dogborg/sleeper/proc/ui_act_slot_eject(datum/act/op/A)
@@ -544,7 +550,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	var/finisher = SFX_CLASSIC_DEATH_SOUNDS
 	playsound(src, finisher, vol = 100, vary = 1, falloff = 0.1, ignore_walls = TRUE, preference = /datum/preference/toggle/digestion_noises)
 	to_chat(hound, span_notice("Your [src.name] is now clean. Ending self-cleaning cycle."))
-	cleaning = 0
+	set_cleaning(0)
 	update_patient()
 	play_sfx(src, SFX_MACHINES_DING, 2, falloff = 0.1, ignore_walls = TRUE, preference = /datum/preference/toggle/digestion_noises)
 

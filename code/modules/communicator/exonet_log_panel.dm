@@ -7,12 +7,14 @@ CAPABILITIES(/mob/observer/dead)
 	// a ghost acts only as an observer: its clicks and menu picks reach the observer() ops of what it looks at, nothing else (no hands, no interface)
 	provides(AFF_OBSERVE)
 	owns_one(nameof(dq_exonet_log_panel_cache), /datum/exonet_log_panel)
+	ref_one(nameof(visualnet), /datum/visualnet/ghost)
 	owns_one(nameof(exonet), /datum/exonet_protocol, starts = /datum/exonet_protocol)
 	op("observer_tome_manifest", item(/obj/item/book/tome), label("Manifest"), then(PROC_REF(observer_tome_manifest)))
 	drag_onto(PROC_REF(drop_input))
 	param(nameof(admin_ghosted), pos = 1)
 	op("track", topic("track", arg("track", schema_ref(/mob), optional = TRUE, among = TOPIC_IN_MOBS)), then(PROC_REF(topic_track)))
 	op("reenter", topic("reenter"), then(PROC_REF(topic_reenter)))
+	ref_many(nameof(visibleChunks))
 
 /datum/exonet_log_panel
 	var/tmp/mob/observer/dead/host
@@ -27,6 +29,7 @@ CAPABILITIES(/mob/observer/dead)
 		host().dq_exonet_log_panel_cache = null
 
 CAPABILITIES(/datum/exonet_log_panel)
+	ref_one(nameof(host), /mob/observer/dead)
 	interface("ExonetLog", title = "Exonet Message Log", state = nameof(GLOB.tgui_always_state))
 	ui_shape(lines = any)
 

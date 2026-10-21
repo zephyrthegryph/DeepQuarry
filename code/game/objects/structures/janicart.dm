@@ -22,8 +22,6 @@ REGISTRY_MEMBERSHIP(/obj/structure/janitorialcart, REGISTRY_JANITORIAL_CARTS)
 
 	var/static/list/equippable_item_whitelist
 
-TRACKED(/obj/structure/janitorialcart, has_items)
-TRACKED(/obj/structure/janitorialcart, signs)
 
 CAPABILITIES(/obj/structure/janitorialcart)
 	owns_one(nameof(mybag), /obj/item/storage/bag/trash)
@@ -115,17 +113,17 @@ CAPABILITIES(/obj/structure/janitorialcart)
 		return
 
 	var/icon/F = getFlatIcon(A, defdir = SOUTH, no_anim = TRUE)
-	LAZYSET(tgui_icons, "[key]", "'data:image/png;base64,[icon2base64(F)]'")
+	set_tgui_icons_at("[key]", "'data:image/png;base64,[icon2base64(F)]'")
 	SStgui.update_uis(src)
 
 /obj/structure/janitorialcart/proc/nullTguiIcon(key)
 	if(!key)
 		return
-	LAZYREMOVE(tgui_icons, key)
+	remove_tgui_icons(key)
 	SStgui.update_uis(src)
 
 /obj/structure/janitorialcart/proc/clearTguiIcons()
-	LAZYCLEARLIST(tgui_icons)
+	clear_tgui_icons()
 	SStgui.update_uis(src)
 
 

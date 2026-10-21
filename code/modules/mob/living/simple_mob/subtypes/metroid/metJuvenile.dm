@@ -13,7 +13,6 @@
 	var/number = 0 // This is used to make the metroid semi-unique for indentification.
 	var/harmless = FALSE // Set to true when pacified. Makes the metroid harmless, not get hungry, and not be able to grow/reproduce.
 
-TRACKED(/mob/living/simple_mob/metroid/juvenile, consuming)
 
 // it lets go of its victim.
 /mob/living/simple_mob/metroid/juvenile/on_destroy(force)
@@ -143,6 +142,7 @@ TRACKED(/mob/living/simple_mob/metroid/juvenile, consuming)
 
 //Code to remove metroid from someone
 CAPABILITIES(/mob/living/simple_mob/metroid/juvenile)
+	ref_one(nameof(victim), /mob/living)
 	op("metroid_juvenile_hand", hand(), ungated(), then(PROC_REF(metroid_juvenile_interaction_hand)))
 
 /// Old attack_hand: wrestle it off its victim.

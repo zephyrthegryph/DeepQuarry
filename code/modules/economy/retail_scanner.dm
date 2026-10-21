@@ -18,6 +18,7 @@
 	// ALLOW(instance_list): d: current transaction, index-parallel with item_list
 	var/list/price_list = list() // prices for each purchase
 	/// Physical objects scanned into this ticket, keyed by object with scanned price.
+	/// Scanned item handle (ref_token) -> the price it scanned at.
 	var/list/verified_sale_items
 	/// Monotonic ticket identity. Any item, price, staff, or provider change
 	/// invalidates confirmations and sleeping PIN/tip prompts.
@@ -35,9 +36,9 @@
 REGISTRY_MEMBERSHIP(/obj/item/retail_scanner, REGISTRY_TRANSACTION_DEVICES)
 
 /obj/item/retail_scanner/proc/set_up_scanner(datum/act/timer/A)
-	machine_id = "[station_name()] RETAIL #[GLOB.num_financial_terminals++]"
+	set_machine_id("[station_name()] RETAIL #[GLOB.num_financial_terminals++]")
 	if(locate_within(loc, /obj/structure/table))
-		pixel_y = 3
+		set_pixel_y(3)
 	if(GLOB.economy_init && account_to_connect)
 		rel_set(src, nameof(linked_account), GLOB.department_accounts[account_to_connect])
 
@@ -45,8 +46,8 @@ REGISTRY_MEMBERSHIP(/obj/item/retail_scanner, REGISTRY_TRANSACTION_DEVICES)
 /obj/item/retail_scanner/afterattack(atom/movable/AM, mob/user, proximity)
 	if(!proximity)	return
 	if(istype(AM, /obj/structure/table))
-		src.pixel_y = 3 // Shift it up slightly to look better on table
-		src.dir = get_dir(src, user)
+		set_pixel_y(3) // Shift it up slightly to look better on table
+		set_dir(get_dir(src, user))
 	else if(istype(AM, /obj/structure/closet/crate))
 		var/obj/structure/closet/crate/crate = AM
 		certify_freight_crate(crate, user)
@@ -55,10 +56,12 @@ REGISTRY_MEMBERSHIP(/obj/item/retail_scanner, REGISTRY_TRANSACTION_DEVICES)
 
 // Reset dir when picked back up
 /obj/item/retail_scanner/pickup(mob/user)
-	src.dir = SOUTH
-	src.pixel_y = 0
+	set_dir(SOUTH)
+	set_pixel_y(0)
 
 CAPABILITIES(/obj/item/retail_scanner)
+	ref_one(nameof(confirm_item), /obj/item)
+	ref_one(nameof(linked_account), /datum/money_account)
 	configure(item_worn(slots = SLOT_BELT))
 	after_init(0, then(PROC_REF(set_up_scanner)))
 	op("controls", in_hand(), label("Open retail scanner"), then(PROC_REF(retail_scanner_controls_opened)))
@@ -77,6 +80,7 @@ CAPABILITIES(/obj/item/retail_scanner)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), then(PROC_REF(interaction_alt)))
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
+	ref_many(nameof(freight_form_paper))
 
 /obj/item/retail_scanner/proc/retail_scanner_controls_opened(datum/act/op/A)
 	var/mob/user = A.actor
@@ -112,7 +116,7 @@ CAPABILITIES(/obj/item/retail_scanner)
 /obj/item/retail_scanner/proc/ui_act_toggle_lock(datum/act/op/A)
 	var/mob/user = A.actor
 	if(allowed(user))
-		locked = !locked
+		set_locked(!locked)
 		return TRUE
 	to_chat(user, "[icon2html(src, user.client)]" + span_warning("Insufficient access."))
 	return FALSE
@@ -167,12 +171,12 @@ CAPABILITIES(/obj/item/retail_scanner)
 	if(item_list[t_purpose])
 		if(price_list[t_purpose] != price || item_list[t_purpose] + amount > 20)
 			return FALSE
-		item_list[t_purpose] += amount
+		set_item_list_at(t_purpose, item_list[t_purpose] + (amount))
 	else
 		if(length(item_list) >= 10)
 			return FALSE
-		item_list[t_purpose] = amount
-	price_list[t_purpose] = price
+		set_item_list_at(t_purpose, amount)
+	set_price_list_at(t_purpose, price)
 	capture_service_staff(user)
 	rebuild_ticket()
 	ticket_changed()
@@ -193,12 +197,12 @@ CAPABILITIES(/obj/item/retail_scanner)
 	if(!item_list[item_name])
 		return FALSE
 	if(!n_amount)
-		item_list -= item_name
-		price_list -= item_name
+		remove_item_list(item_name)
+		remove_price_list(item_name)
 		rebuild_ticket()
 		ticket_changed()
 		return TRUE
-	item_list[item_name] = n_amount
+	set_item_list_at(item_name, n_amount)
 	rebuild_ticket()
 	ticket_changed()
 	return TRUE
@@ -209,10 +213,10 @@ CAPABILITIES(/obj/item/retail_scanner)
 	var/item_name = item
 	if(!item_name || !item_list[item_name] || !isnum(price_list[item_name]))
 		return FALSE
-	item_list[item_name]--
+	set_item_list_at(item_name, item_list[item_name] - 1)
 	if(item_list[item_name] <= 0)
-		item_list -= item_name
-		price_list -= item_name
+		remove_item_list(item_name)
+		remove_price_list(item_name)
 	rebuild_ticket()
 	ticket_changed()
 	return TRUE
@@ -225,7 +229,7 @@ CAPABILITIES(/obj/item/retail_scanner)
 		return FALSE
 	if(item_list[item_name] >= 20)
 		return FALSE
-	item_list[item_name]++
+	set_item_list_at(item_name, item_list[item_name] + 1)
 	rebuild_ticket()
 	ticket_changed()
 	return TRUE
@@ -236,8 +240,8 @@ CAPABILITIES(/obj/item/retail_scanner)
 	var/item_name = item
 	if(!item_name || !item_list[item_name] || !isnum(price_list[item_name]))
 		return FALSE
-	item_list -= item_name
-	price_list -= item_name
+	remove_item_list(item_name)
+	remove_price_list(item_name)
 	rebuild_ticket()
 	ticket_changed()
 	return TRUE
@@ -245,8 +249,8 @@ CAPABILITIES(/obj/item/retail_scanner)
 /obj/item/retail_scanner/proc/ui_act_clear_entry(datum/act/op/A)
 	if(locked)
 		return FALSE
-	item_list.Cut()
-	price_list.Cut()
+	clear_item_list()
+	clear_price_list()
 	verified_sale_items = null
 	rebuild_ticket()
 	ticket_changed()
@@ -258,7 +262,7 @@ CAPABILITIES(/obj/item/retail_scanner)
 		return FALSE
 	if(linked_account?.department_id == DEPARTMENT_CIVILIAN)
 		return FALSE
-	LAZYCLEARLIST(transaction_logs)
+	clear_transaction_logs()
 	to_chat(user, "[icon2html(src, user.client)]" + span_notice("Transaction log reset."))
 	return TRUE
 
@@ -423,14 +427,15 @@ CAPABILITIES(/obj/item/retail_scanner)
 	src.visible_message("[icon2html(src, viewers(src))]\A [O]: [price ? "[price] Thaler\s" : "free of charge"].")
 	for(var/previously_scanned in item_list)
 		if(price == price_list[previously_scanned] && O.name == previously_scanned)
-			. = item_list[previously_scanned]++
+			. = item_list[previously_scanned]
+			set_item_list_at(previously_scanned, . + 1)
 	if(!.)
-		item_list[O.name] = 1
-		price_list[O.name] = price
+		set_item_list_at(O.name, 1)
+		set_price_list_at(O.name, price)
 		. = 1
 	rebuild_ticket()
 	if(!O.economic_sale_invoice_id)
-		LAZYSET(verified_sale_items, O, price)
+		LAZYSET(verified_sale_items, ref_token(O), price)
 	ticket_changed()
 	// Animation and sound
 	flick("retail_scan", src)
@@ -493,7 +498,7 @@ CAPABILITIES(/obj/item/retail_scanner)
 
 /obj/item/retail_scanner/proc/rebuild_ticket()
 	var/total = service_ticket_total(item_list, price_list)
-	transaction_amount = isnull(total) ? 0 : total
+	set_transaction_amount(isnull(total) ? 0 : total)
 	transaction_purpose = service_ticket_description(item_list, price_list)
 
 /obj/item/retail_scanner/proc/ticket_is_valid()
@@ -518,10 +523,10 @@ CAPABILITIES(/obj/item/retail_scanner)
 	reset_memory()
 
 /obj/item/retail_scanner/proc/reset_memory()
-	transaction_amount = null
+	set_transaction_amount(null)
 	transaction_purpose = ""
-	item_list.Cut()
-	price_list.Cut()
+	clear_item_list()
+	clear_price_list()
 	verified_sale_items = null
 	service_staff_account_number = 0
 	service_staff_name = null
@@ -532,7 +537,7 @@ CAPABILITIES(/obj/item/retail_scanner)
 	var/mob/user = A.actor
 	to_chat(user, span_danger("You stealthily swipe the cryptographic sequencer through \the [src]."))
 	play_sfx(src, SFX_SPARKS)
-	req_access = list()
+	set_req_access(list())
 	emagged = 1
 	return OP_OK
 

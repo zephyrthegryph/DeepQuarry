@@ -39,10 +39,8 @@
 	maptext_height = 26
 	maptext_width = 32
 
-TRACKED(/obj/machinery/door_timer, timing)
 /// The seconds left the display shows while it counts: redraw() writes it each interval, so the display follows the clock.
 /obj/machinery/door_timer/var/shown_seconds = 0
-TRACKED(/obj/machinery/door_timer, shown_seconds)
 
 // ---- what a door timer is, declared ----
 //
@@ -153,7 +151,7 @@ CAPABILITIES(/obj/machinery/door_timer)
 /obj/machinery/door_timer/proc/set_timer(value)
 	var/new_time = clamp(value, 0, MAX_TIMER)
 	. = new_time == timer_duration //return 1 on no change
-	timer_duration = new_time
+	set_timer_duration(new_time)
 	if(timer_duration && timing) // Setting it while active starts the time over
 		arm_end()
 
@@ -222,7 +220,7 @@ CAPABILITIES(/obj/machinery/door_timer)
 	var/disp2 = "[add_leading(num2text((shown_seconds / 60) % 60), 2, "0")]:[add_leading(num2text(shown_seconds % 60), 2, "0")]"
 	if(length(disp2) > CHARS_PER_LINE)
 		disp2 = "Error"
-	look.overlay(look_maptext_image({"<div style="font-size:[FONT_SIZE];color:[FONT_COLOR];font:'[FONT_STYLE]';text-align:center;" valign="top">[uppertext(id)]<br>[uppertext(disp2)]</div>"}, maptext_width, maptext_height))
+	look.overlay(look_maptext_image({"<div style="font-size:[FONT_SIZE];color:[FONT_COLOR];font:'[FONT_STYLE]';text-align:center;" valign="top">[uppertext(id)]<br>[uppertext(disp2)]</div>"}, initial(maptext_width), initial(maptext_height)))
 
 /obj/machinery/door_timer/cell_1
 	name = "Cell 1"

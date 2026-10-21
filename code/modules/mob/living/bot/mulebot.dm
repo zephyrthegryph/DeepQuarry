@@ -38,9 +38,8 @@
 
 	var/global/amount = 0
 
-// ALLOW(init/INSTANCE_STATE): takes the beacon on its tile as home and numbers itself
-/mob/living/bot/mulebot/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare home and name, after the complete parent chain.
+/mob/living/bot/mulebot/proc/prepare_home_and_name()
 
 	var/turf/T = get_turf(loc)
 	var/obj/machinery/navbeacon/N = locate_on(T, /obj/machinery/navbeacon)
@@ -69,6 +68,7 @@
 
 // The hand entry above opens the controls, so the window's own open op answers the menu and a remote user only.
 CAPABILITIES(/mob/living/bot/mulebot)
+	setup(PROC_REF(prepare_home_and_name))
 	configure(mob_movement(bump = HEAVY))
 	// the item effect calls the bot's own effect first (old `..()` then update_icons()), so the inherited bot op must not run a second time
 	without("bot_item")
@@ -86,6 +86,8 @@ CAPABILITIES(/mob/living/bot/mulebot)
 	op("autoret", ui_act("autoret"), then(PROC_REF(ui_act_autoret)))
 	op("cargotypes", ui_act("cargotypes"), then(PROC_REF(ui_act_cargotypes)))
 	op("safety", ui_act("safety"), then(PROC_REF(ui_act_safety)))
+	owns_one(nameof(load), on_destroy = ON_DESTROY_CONTAINED)
+	ref_one(nameof(home))
 
 /mob/living/bot/mulebot/ui_title(mob/user)
 	return "Mulebot [suffix ? "([suffix])" : ""]"
@@ -142,15 +144,15 @@ CAPABILITIES(/mob/living/bot/mulebot)
 	. = TRUE
 
 /mob/living/bot/mulebot/proc/ui_act_autoret(datum/act/op/A)
-	auto_return = !auto_return
+	set_auto_return(!auto_return)
 	. = TRUE
 
 /mob/living/bot/mulebot/proc/ui_act_cargotypes(datum/act/op/A)
-	crates_only = !crates_only
+	set_crates_only(!crates_only)
 	. = TRUE
 
 /mob/living/bot/mulebot/proc/ui_act_safety(datum/act/op/A)
-	safety = !safety
+	set_safety(!safety)
 	. = TRUE
 
 /// The title of a beacon question: the bot's own.
@@ -211,20 +213,25 @@ CAPABILITIES(/mob/living/bot/mulebot)
 	targetName = A.answer.value
 
 /mob/living/bot/mulebot/on_emag(remaining_charges, mob/user, obj/item/emag_source)
-	locked = !locked
+	set_locked(!locked)
 	to_chat(user, span_notice("You [locked ? "lock" : "unlock"] the mulebot's controls!"))
 	flick("mulebot-emagged", src)
 	play_sfx(src, SFX_EFFECTS_SPARKS1, vary = FALSE)
 	return 1
 
+/// The crate it carries rides on top of it.
+/mob/living/bot/mulebot/draw(datum/look/look)
+	..()
+	look.show_copy_of(load)
+
 /mob/living/bot/mulebot/update_icons()
 	if(open)
-		icon_state = "mulebot-hatch"
+		set_icon_state("mulebot-hatch")
 		return
 	if(target_path.len && !paused)
-		icon_state = "mulebot1"
+		set_icon_state("mulebot1")
 		return
-	icon_state = "mulebot0"
+	set_icon_state("mulebot0")
 
 /mob/living/bot/mulebot/handleRegular()
 	if(!safety && prob(1))
@@ -361,16 +368,13 @@ CAPABILITIES(/mob/living/bot/mulebot)
 		return
 	move_into(src, nameof(src.load), C)
 
-	C.pixel_y += 9
+	C.set_pixel_y(C.pixel_y + 9)
 	if(C.layer < layer)
-		C.layer = layer + 0.1
-	add_overlay(C)
+		C.set_layer(layer + 0.1)
 
 /mob/living/bot/mulebot/proc/unload(dirn = 0)
 	if(!load || bot_busy())
 		return
-
-	cut_overlays()
 
 	load.forceMove(loc)
 	load.pixel_y -= 9
@@ -386,8 +390,8 @@ CAPABILITIES(/mob/living/bot/mulebot)
 			continue
 
 		AM.forceMove(loc)
-		AM.layer = initial(AM.layer)
-		AM.pixel_y = initial(AM.pixel_y)
+		AM.set_layer(initial(AM.layer))
+		AM.set_pixel_y(initial(AM.pixel_y))
 
 #undef MULE_IDLE
 #undef MULE_MOVING
@@ -405,6 +409,3 @@ CAPABILITIES(/mob/living/bot/mulebot)
 /mob/living/bot/mulebot/handle_micro_bump_other() // Can't drive over micros or macros regardless of intent.
 	return 0
 
-/mob/living/bot/mulebot/ownership()
-	. = ..()
-	. += owns(nameof(load), policy = OWN_CONTAINED)

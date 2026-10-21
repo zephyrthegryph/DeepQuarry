@@ -87,10 +87,6 @@ CAPABILITIES(/obj/machinery/sleep_console)
 
 	use_power = USE_POWER_IDLE
 
-TRACKED(/obj/machinery/sleeper, filtering)
-TRACKED(/obj/machinery/sleeper, pumping)
-TRACKED(/obj/machinery/sleeper, stasis_rate)
-TRACKED(/obj/machinery/sleeper, auto_eject_dead)
 
 CAPABILITIES(/obj/machinery/sleeper)
 	configure(uses_power(idle = 15, active = 200))
@@ -103,7 +99,7 @@ CAPABILITIES(/obj/machinery/sleeper)
 	part_replacement()
 	extend("part_replacement.replace", needs(req_is(OCCUPANT_POD_OCCUPIED, FALSE, because = MSG(occupant_pod/someone_inside))))
 	space(SPACE_PANEL, door = nameof(panel_open))
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(treatment_frame)), when = cond_all(STAT_OPERABLE, OCCUPANT_POD_OCCUPIED))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(treatment_frame)), when = all_of(STAT_OPERABLE, OCCUPANT_POD_OCCUPIED))
 	on_notice(/datum/notice/pod_entered, then(PROC_REF(occupant_entered)))
 	on_notice(/datum/notice/pod_left, then(PROC_REF(occupant_left)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(pulsed)))
@@ -133,8 +129,8 @@ CAPABILITIES(/obj/machinery/sleeper)
 	var/man_rating = 0
 	var/cap_rating = 0
 
-	LAZYCLEARLIST(available_chemicals)
-	available_chemicals = base_chemicals.Copy()
+	clear_available_chemicals()
+	set_available_chemicals(base_chemicals.Copy())
 
 	for(var/obj/item/stock_parts/P in component_parts)
 		if(istype(P, /obj/item/stock_parts/capacitor))
@@ -168,7 +164,7 @@ CAPABILITIES(/obj/machinery/sleeper)
 			new_chemicals[REAGENT_ID_LEPORAZINE] = REAGENT_LEPORAZINE
 
 		if(new_chemicals.len)
-			LAZYADD(available_chemicals, new_chemicals)
+			add_available_chemicals(new_chemicals)
 		return
 
 /obj/machinery/sleeper/draw(datum/look/look)
@@ -409,12 +405,14 @@ CAPABILITIES(/obj/machinery/sleeper)
 /obj/machinery/sleeper/survival_pod
 	stasis_rate = 0.01 //Just one setting: complete stasis
 
-// ALLOW(init/INSTANCE_STATE): sizes itself from the parts this pod was built with
-/obj/machinery/sleeper/survival_pod/Initialize(mapload)
-	. = ..()
+/obj/machinery/sleeper/survival_pod/proc/calibrate_survival_parts()
 	RefreshParts(1)
 
 #undef SLEEPER_DIALYSIS_UNITS
 #undef SLEEPER_PUMP_UNITS
 #undef SLEEPER_OVERDOSE_CAUTION
 #undef SLEEPER_TEMPERATURE_BAR_MAX
+
+
+CAPABILITIES(/obj/machinery/sleeper/survival_pod)
+	setup(PROC_REF(calibrate_survival_parts))

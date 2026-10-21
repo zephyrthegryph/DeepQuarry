@@ -1,4 +1,3 @@
-TRACKED(/mob/living/simple_mob, has_hands)
 
 // Reorganized and somewhat cleaned up.
 // AI code has been made into a datum, inside the AI module folder.
@@ -29,8 +28,6 @@ TRACKED(/mob/living/simple_mob, has_hands)
 	var/hand_form = "hands"			// Used in IsHumanoidToolUser. 'Your X are not fit-'.
 	var/list/hud_gears				// Slots to show on the hud (typically none)
 	var/ui_icons					// Icon file path to use for the HUD, otherwise generic icons are used
-	var/image/r_hand_sprite				// If they have hands,
-	var/image/l_hand_sprite				// they could use some icons.
 	var/player_msg					// Message to print to players about 'how' to play this mob on login.
 
 	//Mob icon/appearance settings
@@ -170,15 +167,9 @@ TRACKED(/mob/living/simple_mob, has_hands)
 	//no stripping of simplemobs
 	blocks_emissive = EMISSIVE_BLOCK_UNIQUE // Note, this should be refactored to drop priority overlays
 
-TRACKED(/mob/living/simple_mob, icon_living)
-TRACKED(/mob/living/simple_mob, icon_dead)
-TRACKED(/mob/living/simple_mob, icon_rest)
-TRACKED(/mob/living/simple_mob, spitting)
-TRACKED(/mob/living/simple_mob, pouncing)
-TRACKED(/mob/living/simple_mob, r_hand_sprite)
-TRACKED(/mob/living/simple_mob, l_hand_sprite)
 
 CAPABILITIES(/mob/living/simple_mob)
+	ref_one(nameof(movement_target), /obj)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("digest_leave_remains" = TRUE, "strip_pref" = FALSE, "can_be_drop_pred" = TRUE, "can_be_drop_prey" = TRUE))
 	configure(mob_kind(death_message = "dies!", attack_icon = 'icons/effects/effects.dmi', attack_icon_state = "slash", attack_cooldown = 10))
 	configure(mob_movement(bump = HEAVY, swap = ~HEAVY, push = ~HEAVY))
@@ -213,11 +204,12 @@ CAPABILITIES(/mob/living/simple_mob)
 	verb_entry(/mob/living/simple_mob/proc/pick_color, login = TRUE)
 	verb_entry(/mob/living/simple_mob/proc/set_name, login = TRUE)
 	verb_entry(/mob/living/simple_mob/proc/set_desc, login = TRUE)
-	verb_entry(/mob/living/simple_mob/proc/set_gender, login = TRUE)
+	verb_entry(/mob/living/simple_mob/proc/choose_gender, login = TRUE)
 	// a ghost becomes a ghost-joinable mob after a yes (the old attack_ghost; a mob nobody may join is not offered)
 	op("ghost_join", observer(), label("Inhabit"), when(nameof(ghostjoin)), needs(req(PROC_REF(can_ghost_join))),
 		asks(/datum/prompt/yes_no, fields = list("title" = "Become Mob", "question" = computed(PROC_REF(ghost_join_question)), "timeout" = 20 SECONDS), keeps = TARGET_PRESENT),
 		then(PROC_REF(reply_ghost_join)))
+	ref_many(nameof(friends))
 
 // Verbs every simple mob has, or doesn't, by what it is (code/datums/om/grant_verbs.dm).
 
@@ -226,7 +218,7 @@ CAPABILITIES(/mob/living/simple_mob)
 	if(!ID_provided)
 		return null
 	var/obj/item/card/id/card = new /obj/item/card/id(src)
-	card.access = id_access()
+	card.set_access(id_access())
 	return card
 
 /// The access its ID card starts with: the type's myid_access (a subtype may add to it).
@@ -291,7 +283,7 @@ CAPABILITIES(/mob/living/simple_mob)
 	if(!A.answer)
 		return
 	if(!picked_color)
-		color = A.answer.value
+		set_color(A.answer.value)
 	picked_color = TRUE
 
 /mob/living/simple_mob/SelfMove(turf/n, direct, movetime)
@@ -317,10 +309,10 @@ CAPABILITIES(/mob/living/simple_mob)
 	if(force_max_speed)
 		return -3
 
-	if(factor(BF_HASTE))
+	if(src.haste)
 		return -3
-	. += factor(BF_SLOWDOWN)
-	var/penalty_scale = factor(BF_PENALTY_SCALE)
+	. += src.slowdown
+	var/penalty_scale = src.penalty_scale
 	if(penalty_scale != 1 && . > movement_cooldown)
 		. = movement_cooldown + (. - movement_cooldown) * penalty_scale
 
@@ -393,7 +385,6 @@ CAPABILITIES(/mob/living/simple_mob)
 /mob/living/simple_mob/make_hud_overlays()
 	rel_add(src, nameof(hud_list), gen_hud_image(GLOB.buildmode_hud, src, "ai_0", plane = PLANE_BUILDMODE), STATUS_HUD)
 	rel_add(src, nameof(hud_list), gen_hud_image(GLOB.buildmode_hud, src, "ais_1", plane = PLANE_BUILDMODE), LIFE_HUD)
-	add_overlay(hud_list)
 
 //Makes it so that simplemobs can understand galcomm without being able to speak it.
 /mob/living/simple_mob/say_understands(mob/other, datum/language/speaking = null)
@@ -649,7 +640,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 // Make sure you don't call ..() on this one, otherwise you duplicate work.
 /mob/living/simple_mob/init_vore(force)
 	if(force)
-		vore_active = TRUE
+		set_vore_active(TRUE)
 		voremob_loaded = TRUE
 	if(!vore_active || no_vore || !voremob_loaded)
 		return
@@ -679,25 +670,25 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	var/obj/belly/B = new /obj/belly(src)
 	set_vore_selected(src, B)
 	B.immutable = 1
-	B.affects_vore_sprites = TRUE
+	B.set_affects_vore_sprites(TRUE)
 	B.name = vore_stomach_name ? vore_stomach_name : "stomach"
 	B.desc = vore_stomach_flavor ? vore_stomach_flavor : "Your surroundings are warm, soft, and slimy. Makes sense, considering you're inside \the [name]."
-	B.digest_mode = vore_default_mode
-	B.mode_flags = vore_default_flags
-	B.item_digest_mode = vore_default_item_mode
-	B.contaminates = vore_default_contaminates
-	B.contamination_flavor = vore_default_contamination_flavor
-	B.contamination_color = vore_default_contamination_color
-	B.escapable = vore_escape_chance > 0 ? B_ESCAPABLE_DEFAULT : B_ESCAPABLE_NONE
-	B.escapechance = vore_escape_chance
-	B.escapechance_absorbed = vore_escape_chance_absorbed
-	B.digestchance = vore_digest_chance
-	B.absorbchance = vore_absorb_chance
+	B.set_digest_mode(vore_default_mode)
+	B.set_mode_flags(vore_default_flags)
+	B.set_item_digest_mode(vore_default_item_mode)
+	B.set_contaminates(vore_default_contaminates)
+	B.set_contamination_flavor(vore_default_contamination_flavor)
+	B.set_contamination_color(vore_default_contamination_color)
+	B.set_escapable(vore_escape_chance > 0 ? B_ESCAPABLE_DEFAULT : B_ESCAPABLE_NONE)
+	B.set_escapechance(vore_escape_chance)
+	B.set_escapechance_absorbed(vore_escape_chance_absorbed)
+	B.set_digestchance(vore_digest_chance)
+	B.set_absorbchance(vore_absorb_chance)
 	B.human_prey_swallow_time = swallowTime
 	B.nonhuman_prey_swallow_time = swallowTime
-	B.vore_verb = "swallow"
+	B.set_vore_verb("swallow")
 	B.own_emote_lists()
-	B.emote_lists[DM_HOLD] = list( // We need more that aren't repetitive. I suck at endo. -Ace
+	B.set_emote_lists_at(DM_HOLD, list( // We need more that aren't repetitive. I suck at endo. -Ace
 		"The insides knead at you gently for a moment.",
 		"The guts glorp wetly around you as some air shifts.",
 		"The predator takes a deep breath and sighs, shifting you somewhat.",
@@ -706,9 +697,9 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		"The warm walls kneads harmlessly against you.",
 		"The liquids churn around you, though there doesn't seem to be much effect.",
 		"The sound of bodily movements drown out everything for a moment.",
-		"The predator's movements gently force you into a different position.")
+		"The predator's movements gently force you into a different position."))
 	B.own_emote_lists()
-	B.emote_lists[DM_DIGEST] = list(
+	B.set_emote_lists_at(DM_DIGEST, list(
 		"The burning acids eat away at your form.",
 		"The muscular stomach flesh grinds harshly against you.",
 		"The caustic air stings your chest when you try to breathe.",
@@ -717,11 +708,11 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		"The predator's body ripples and crushes against you as digestive enzymes pull you apart.",
 		"The juices pooling beneath you sizzle against your sore skin.",
 		"The churning walls slowly pulverize you into meaty nutrients.",
-		"The stomach glorps and gurgles as it tries to work you into slop.")
+		"The stomach glorps and gurgles as it tries to work you into slop."))
 	vore_prefs.can_be_drop_pred = TRUE// Mobs will eat anyone that decides to drop/slip into them by default.
-	B.belly_fullscreen = "a_tumby"
-	B.belly_fullscreen_color = "#823232"
-	B.belly_fullscreen_color2 = "#823232"
+	B.set_belly_fullscreen("a_tumby")
+	B.set_belly_fullscreen_color("#823232")
+	B.set_belly_fullscreen_color2("#823232")
 
 /mob/living/simple_mob/Bumped(atom/movable/AM, yes)
 	if(tryBumpNom(AM))
@@ -786,8 +777,8 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 
 	return values
 
-/mob/living/simple_mob/buckle_mob(mob/living/M, forced = FALSE, check_loc = TRUE)
-	if(forced)
+/mob/living/simple_mob/buckle_mob(mob/living/M, authority = null, check_loc = TRUE)
+	if(authority_skips(authority, SKIP_REQUIREMENTS))
 		return ..() // Skip our checks
 	if(!riding_datum)
 		return FALSE
@@ -894,12 +885,12 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 
 	cooldown_start(src, last_special, 1 SECOND)
 	set_status_flags(status_flags | LEAPING)
-	pixel_y = pixel_y + 10
+	set_pixel_y(pixel_y + 10)
 
 	act_message(src, T, null, MSG_OTHERS(span_danger("%U% leaps at %T%!")))
 	throw_at(get_step(get_turf(T),get_turf(src)), 4, 1, src)
 	play_sfx(src, SFX_EFFECTS_BODYFALL1)
-	pixel_y = default_pixel_y
+	set_pixel_y(default_pixel_y)
 	after(src, 0.5 SECONDS, PROC_REF(leap_land), with = list(T), keeps_dead = TRUE)
 
 /mob/living/simple_mob/proc/leap_land(mob/living/T)
@@ -993,18 +984,15 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 			M.Turn(90)
 		M.Scale(desired_scale_x, desired_scale_y)
 		M.Translate(1,-6)
-		layer = MOB_LAYER -0.01 // Fix for a byond bug where turf entry order no longer matters
+		set_layer(MOB_LAYER -0.01) // Fix for a byond bug where turf entry order no longer matters
 	else
 		M.Scale(desired_scale_x, desired_scale_y)
 		M.Translate(0, (vis_height/2)*(desired_scale_y-1))
-		layer = MOB_LAYER
+		set_layer(MOB_LAYER)
 
 	// Animate instead of set. Original set left commented out
 	// src.transform = M //
 	animate(src, transform = M, time = anim_time)
-
-	// This from original living.dm update_transforms too
-	handle_status_indicators()
 
 /mob/living/simple_mob/proc/use_headset()
 	set name = "Use Headset"

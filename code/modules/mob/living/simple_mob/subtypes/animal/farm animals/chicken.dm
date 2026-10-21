@@ -35,7 +35,7 @@ REGISTRY_MEMBERSHIP(/mob/living/simple_mob/animal/passive/chicken, REGISTRY_CHIC
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/chicken)
 	op("chicken_item", item(/obj/item), then(PROC_REF(chicken_interaction_item)))
-	rolls(nameof(body_color), pick_one(list("brown", "black", "white")), when = cond_not(nameof(body_color)))
+	rolls(nameof(body_color), pick_one(list("brown", "black", "white")), when = not(nameof(body_color)))
 	look_from(nameof(body_color), state = "chicken_*", living = "chicken_*", dead = "chicken_*_dead")
 	rolls(nameof(pixel_x), range_of(-6, 6))
 	rolls(nameof(pixel_y), range_of(0, 10))
@@ -71,15 +71,14 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/chicken)
 		act_message(src, null, null, MSG_OTHERS("%U% [pick("lays an egg.","squats down and croons.","begins making a huge racket.","begins clucking raucously.")]"))
 		src.eggsleft--
 		var/obj/item/reagent_containers/food/snacks/egg/E = new(get_turf(src))
-		E.pixel_x = rand(-6,6)
-		E.pixel_y = rand(-6,6)
+		E.set_pixel_x(rand(-6,6))
+		E.set_pixel_y(rand(-6,6))
 		if(REGISTRY_COUNT(REGISTRY_CHICKENS) < GLOB.MAX_CHICKENS && prob(10))
 			E.set_growing(TRUE)
 
 /obj/item/reagent_containers/food/snacks/egg/var/amount_grown = 0
 /// TRUE while the egg grows toward hatching (a laid egg that may become a chick starts it); picked up, it stops.
 /obj/item/reagent_containers/food/snacks/egg/var/tmp/growing = FALSE
-TRACKED(/obj/item/reagent_containers/food/snacks/egg, growing)
 
 // This only starts normally if there are less than MAX_CHICKENS chickens
 /obj/item/reagent_containers/food/snacks/egg/proc/grow_step(datum/act/A)

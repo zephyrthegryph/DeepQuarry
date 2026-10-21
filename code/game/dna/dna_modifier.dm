@@ -96,13 +96,16 @@ CAPABILITIES(/datum/dna2/record)
 
 // the occupant slot is holder-resolved: go_out() ejects and cleans up the occupant.
 CAPABILITIES(/obj/machinery/dna_scannernew)
+	ref_one(nameof(occupant))
 	configure(uses_power(idle = 50, active = 300))
 	default_parts()
 	blast_contents()
+	ref_one(nameof(occupant), /mob/living)
 	op("dna_scanner_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(dna_scanner_interaction_item)))
 	op("dna_scanner_interaction_drag", item(/atom/movable), priority(OP_PRIORITY_DEFAULT - 1), gesture(GESTURE_DRAG), label("Put inside"), then(PROC_REF(dna_scanner_interaction_drag)))
 	op("dna_scannernew_eject_effect", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Eject DNA Scanner"), needs(req_adjacent(), req_capable()), then(PROC_REF(dna_scannernew_eject_effect)))
 	op("dna_scannernew_move_inside_effect", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Enter DNA Scanner"), needs(req_adjacent(), req_capable()), then(PROC_REF(dna_scannernew_move_inside_effect)))
+	owns_one(nameof(beaker), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/dna_scannernew/on_destroy(force)
 	eject_occupant()
@@ -212,7 +215,7 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 		to_chat(user, span_warning("\The [src] won't take you!"))
 		return
 	set_occupant(user)
-	icon_state = "scanner_1"
+	set_icon_state("scanner_1")
 	add_fingerprint(user)
 	SStgui.update_uis(src)
 
@@ -289,7 +292,7 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 	if(!move_into(src, OCCUPANT_SLOT_DNA_SCANNER, M))
 		return
 	set_occupant(M)
-	icon_state = "scanner_1"
+	set_icon_state("scanner_1")
 
 	// search for ghosts, if the corpse is empty and the scanner is connected to a cloner
 	if(locate(/obj/machinery/computer/cloning, get_step(src, NORTH)) \
@@ -318,7 +321,7 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 	else
 		slot_remove(WC, loc)
 	set_occupant(null)
-	icon_state = "scanner_0"
+	set_icon_state("scanner_0")
 	SStgui.update_uis(src)
 
 /obj/machinery/computer/scan_consolenew
@@ -348,8 +351,6 @@ CAPABILITIES(/obj/machinery/dna_scannernew)
 	use_power = USE_POWER_IDLE
 
 /// Old attackby.
-TRACKED(/obj/machinery/computer/scan_consolenew, irradiating)
-TRACKED(/obj/machinery/computer/scan_consolenew, injector_ready)
 
 MSG_DEF_SELF(dna_console/no_scanner, "The console has no DNA modifier connected.")
 MSG_DEF_SELF(dna_console/busy, "The console is busy irradiating its subject.")
@@ -387,6 +388,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	op("wipeDisk", ui_act("wipeDisk"), needs(req(PROC_REF(user_standing))), then(PROC_REF(ui_act_wipedisk)))
 	op("ejectDisk", ui_act("ejectDisk"), needs(req(PROC_REF(user_standing))), then(PROC_REF(ui_act_ejectdisk)))
 	op("dna_console_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT + 1), label("Use"), then(PROC_REF(dna_console_interaction_item)))
+	owns_one(nameof(disk), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/computer/scan_consolenew/proc/dna_console_interaction_item(datum/act/op/A)
 	var/mob/user = A.actor
@@ -445,7 +447,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 
 /// The user works the console from a tile (not from inside a locker, a mech or the scanner); a silicon works it over its link.
 /obj/machinery/computer/scan_consolenew/proc/user_standing(datum/act/op/A)
-	return (isturf(A.actor?.loc) || (A.authority & AUTH_REMOTE_ACCESS)) ? null : MSG(dna_console/not_standing) // ALLOW(reads): where the user stands is read when the button is pressed; a menu shows no buttons of a window
+	return (isturf(A.actor?.loc) || (A.authority & AUTH_REMOTE_ACCESS)) ? null : MSG(dna_console/not_standing)
 
 /// Every button leaves a print.
 /obj/machinery/computer/scan_consolenew/proc/window_touched(datum/act/op/A)
@@ -574,7 +576,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	play_sfx(src, SFX_MACHINES_BUTTON)
 	if(!(key in list(/*PAGE_UI,*/ PAGE_SE, PAGE_BUFFER, PAGE_REJUVENATORS))) // Traitgenes Body design console is used to edit UIs now
 		return TRUE
-	selected_menu_key = key
+	set_selected_menu_key(key)
 	return TRUE
 
 /obj/machinery/computer/scan_consolenew/proc/ui_act_togglelock(datum/act/op/A)
@@ -592,11 +594,11 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	return TRUE
 
 /obj/machinery/computer/scan_consolenew/proc/ui_act_radiationduration(datum/act/op/A, value)
-	radiation_duration = value
+	set_radiation_duration(value)
 	return TRUE
 
 /obj/machinery/computer/scan_consolenew/proc/ui_act_radiationintensity(datum/act/op/A, value)
-	radiation_intensity = value
+	set_radiation_intensity(value)
 	return TRUE
 
 /obj/machinery/computer/scan_consolenew/proc/ui_act_injectrejuvenators(datum/act/op/A, amount)
@@ -618,8 +620,8 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	if(!select_block || !select_subblock)
 		return TRUE
 
-	selected_se_block = clamp(select_block, 1, DNA_SE_LENGTH)
-	selected_se_subblock = clamp(select_subblock, 1, DNA_BLOCK_SIZE)
+	set_selected_se_block(clamp(select_block, 1, DNA_SE_LENGTH))
+	set_selected_se_subblock(clamp(select_subblock, 1, DNA_BLOCK_SIZE))
 	return TRUE
 
 /obj/machinery/computer/scan_consolenew/proc/ui_act_pulseseradiation(datum/act/op/A)
@@ -683,7 +685,7 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 			// Traitgenes Storing the entire body record
 			var/datum/transhuman/body_record/R = new /datum/transhuman/body_record()
 			rel_set(R, nameof(/datum/transhuman/body_record::mydna), new /datum/dna2/record)
-			R.mydna.dna = new
+			rel_set(R.mydna, nameof(/datum/dna2/record::dna), new /datum/dna)
 			R.mydna.dna.ResetUI()
 			R.mydna.dna.ResetSE()
 			rel_add(src, nameof(/obj/machinery/computer/scan_consolenew::buffers), R, bufferId)
@@ -929,12 +931,6 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 
 /////////////////////////// DNA MACHINES
 
-/obj/machinery/dna_scannernew/ownership()
-	. = ..()
-	. += owns(nameof(beaker), policy = OWN_CONTAINED)
-/obj/machinery/computer/scan_consolenew/ownership()
-	. = ..()
-	. += owns(nameof(disk), policy = OWN_CONTAINED)
 
 /// connected: a relation view, null once the scanner is deleted.
 /obj/machinery/computer/scan_consolenew/proc/connected() as /obj/machinery/dna_scannernew

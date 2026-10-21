@@ -20,19 +20,10 @@
 	var/healthAlarm = 50
 	var/spo2 = 1 //SpO2 beeping toggle
 
-/obj/machinery/computer/operating/relations()
-	. = ..()
-	. += rel_one(nameof(table), back = nameof(/obj/machinery/optable::computer))
 
-TRACKED(/obj/machinery/computer/operating, verbose)
-TRACKED(/obj/machinery/computer/operating, spo2Alarm)
-TRACKED(/obj/machinery/computer/operating, choice)
-TRACKED(/obj/machinery/computer/operating, healthAnnounce)
-TRACKED(/obj/machinery/computer/operating, crit)
-TRACKED(/obj/machinery/computer/operating, healthAlarm)
-TRACKED(/obj/machinery/computer/operating, spo2)
 
 CAPABILITIES(/obj/machinery/computer/operating)
+	links(/obj/machinery/computer/operating::table, /obj/machinery/optable::computer)
 	finds(nameof(table), /obj/machinery/optable) // the paired rel_one writes the table's computer
 	started_work(step = PROC_REF(work_step))
 	interface("OperatingComputer", title = "Patient Monitor")
@@ -49,6 +40,7 @@ CAPABILITIES(/obj/machinery/computer/operating)
 	op("choiceOff", ui_act(), then(PROC_REF(control_used)), then(PROC_REF(choiceOff)))
 	op("spo2_adj", ui_act(arg("new", num(0, 100))), then(PROC_REF(control_value_used)), then(PROC_REF(spo2_adjusted)))
 	op("health_adj", ui_act(arg("new", num(-100, 100))), then(PROC_REF(control_value_used)), then(PROC_REF(health_adjusted)))
+	ref_one(nameof(victim), /mob/living/carbon/human)
 
 /obj/machinery/computer/operating/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor

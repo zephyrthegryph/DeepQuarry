@@ -12,15 +12,31 @@
 	switch(on_destroy)
 		if(ON_DESTROY_SPILL)
 			return OWN_SPILL
+		if(ON_DESTROY_CONTAINED)
+			return OWN_CONTAINED
 		if(ON_DESTROY_PRIVATE_COPY)
 			return OWN_PRIVATE_COPY
 		if(ON_DESTROY_HAND_OVER)
 			return OWN_HAND_OVER
 	return OWN_DELETE
 
-/// The legacy own entries one type's compiled table declares, in declaration order: what build_own_table() adds beside the type's
-/// ownership() and relations() lists.
+/// The own entries one type's compiled table declares, in declaration order: what build_own_table() reads of its CAPABILITIES block.
 /proc/table_own_entries(datum/type_table/T)
+	if(!isnull(T.own_entries))
+		return T.own_entries
+	T.own_entries = table_own_entries_compute(T)
+	return T.own_entries
+
+/datum/type_table
+	/// table_own_entries()'s result, made on first use: a pure function of the (immutable) table, shared by every type that shares it.
+	var/list/own_entries
+	/// The OWNS_ONE/OWNS_MANY entries of the table, in order (table_owns_entries()), made on first use.
+	var/list/owns_scan
+	/// table_hook_flags() once the stat definitions it reads exist (table_hook_flags_cached()), else null.
+	var/hook_flags_cached
+
+/// The uncached walk behind table_own_entries(); the equality test runs it against the cache.
+/proc/table_own_entries_compute(datum/type_table/T)
 	. = list()
 	for(var/datum/centry/C as anything in T.items)
 		var/datum/entry/E = C.item
@@ -28,11 +44,16 @@
 			continue
 		switch(E.kind)
 			if(ENTRY_REF_ONE, ENTRY_REF_MANY)
+				if(E.args["weak"])
+					. += _own_entry(E.args["var"], list(OWNK_WEAK, null, null, null, E.kind == ENTRY_REF_MANY, null, null, null, E.args["type"]), FALSE, FALSE, FALSE)
+					continue
 				var/by = E.args["by"]
 				var/on_deleted = E.args["on_other_deleted"] == OTHER_DELETE_ME ? DELETE_ME : CLEAR
 				. += _rel_decl(E.args["var"], E.kind == ENTRY_REF_MANY, E.args["type"], null, on_deleted, E.args["on_unlink"], by, by ? E.args["type"] : null, null, FALSE, FALSE, FALSE)
+				if(E.kind == ENTRY_REF_ONE && !isnull(E.args["starts"]))
+					. += _own_entry(E.args["var"], null, FALSE, FALSE, FALSE, relation_starts(E))
 				if(by)
-					keyed_target_register(E.args["type"], E.args["target_key"] || by)
+					keyed_target_register(E.args["type"], keyed_var_name(E.args["target_key"]) || by)
 			if(ENTRY_OWNS_ONE, ENTRY_OWNS_MANY)
 				var/policy = relation_policy(E.args["on_destroy"])
 				var/starts = relation_starts(E)
@@ -40,6 +61,38 @@
 					. += proto(E.args["var"])
 				else
 					. += owns(E.args["var"], policy = policy, type = E.args["type"], starts = starts, is_list = (E.kind == ENTRY_OWNS_MANY), if_var = E.args["only_if"], else_policy = relation_policy(E.args["otherwise"]), successor = E.args["successor"], successor_var = E.args["successor_var"])
+
+/// The OWNS_ONE/OWNS_MANY entries of `T`, in item order: what build_own_table() reads the starts_set/on_lost/early/starts_after arguments of.
+/proc/table_owns_entries(datum/type_table/T)
+	if(!isnull(T.owns_scan))
+		return T.owns_scan
+	var/list/found = list()
+	for(var/datum/centry/C as anything in T.items)
+		var/datum/entry/E = C.item
+		if(istype(E) && (E.kind == ENTRY_OWNS_ONE || E.kind == ENTRY_OWNS_MANY))
+			found += E
+	T.owns_scan = found
+	return found
+
+/// Starting-reference metadata stays separate from ownership: no owner stamp or policy
+/// is introduced, only the existing creation/resolution phase and dependency ordering.
+/proc/table_start_entries(datum/type_table/T)
+	var/list/owned_entries = table_owns_entries(T)
+	. = owned_entries.Copy()
+	for(var/datum/centry/C as anything in T.items)
+		var/datum/entry/E = C.item
+		if(istype(E) && E.kind == ENTRY_REF_ONE && !isnull(E.args["starts"]))
+			. += E
+
+/// table_hook_flags(T), kept on the table once the stat definitions exist: before that stat_table_needs_init() answers from an unbuilt
+/// GLOB.stat_defs, so an early answer is recomputed each time and never kept.
+/proc/table_hook_flags_cached(datum/type_table/T)
+	if(!isnull(T.hook_flags_cached))
+		return T.hook_flags_cached
+	var/flags = table_hook_flags(T)
+	if(islist(GLOB?.stat_defs) && GLOB.stat_defs_built)
+		T.hook_flags_cached = flags
+	return flags
 
 /// The starts = of an owns_* entry as the legacy table keeps it: a type, a list, a var name, or a starts spec entry (pick_one, a proc,
 /// when(), with starts_args) that own_init_starts() resolves at init.
@@ -149,33 +202,25 @@
 		return null
 	return length(when_entry.children) ? when_entry.children[1] : null
 
-/// A condition of section 5 evaluated now on `holder`: nameof(v) (a truthy var), a stat or key id, not()/all_of()/any_of(), PROC_REF.
+/// A condition of section 5 evaluated now on `holder`: nameof(v) (a truthy var), a stat or key id, not()/all_of()/any_of(), PROC_REF, a requirement.
+/// One evaluator (admission.md wave 8): this is op_cond() in a pooled context whose holder is `holder`. A null condition does not hold.
+PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/condition_holds(datum/holder, cond)
-	if(islist(cond))
-		var/list/L = cond
-		switch(L[1])
-			if("not")
-				return !condition_holds(holder, L[2])
-			if("all")
-				for(var/i in 2 to length(L))
-					if(!condition_holds(holder, L[i]))
-						return FALSE
-				return TRUE
-			if("any")
-				for(var/i in 2 to length(L))
-					if(condition_holds(holder, L[i]))
-						return TRUE
-				return FALSE
-			if("config")
-				return !!global.config?.Get(L[2])
+	if(isnull(cond))
 		return FALSE
+	// The two leaf forms that need no context answer directly: they are the hot ones (stat and activation gates), and they run before the
+	// object pools exist (a datum built while the globals initialize asks its every() gate's var).
+	if(istext(cond) && (cond in holder.vars))
+		return !!holder.vars[cond]
 	if(isnum(cond))
 		return condition_id_holds(holder, cond)
-	if(istext(cond))
-		if(cond in holder.vars)
-			return !!holder.vars[cond]
-		return !!op_pure_call(holder, cond)
-	return !!cond
+	var/datum/act/op/A = pooled_op_context(holder)
+	try
+		. = op_cond(A, cond)
+	catch(var/exception/fault)
+		A.release()
+		throw fault
+	A.release()
 
 /// A numeric condition id: a capability state key (CAPKEY_ID) or, once E3 lands, a stat id. The default reads the key on the holder.
 /proc/condition_id_holds(datum/holder, id)
@@ -185,20 +230,17 @@
 		return cap_key_get(holder, id)
 	return FALSE
 
-/// not(), all_of() and any_of() are the requirement language's names (E2 owns them); a condition tree of the stat and activation layers is
-/// written with these until the two meet.
-/proc/cond_not(cond)
-	return list("not", cond)
-
-/proc/cond_all(...)
-	return list("all") + args
-
-/proc/cond_any(...)
-	return list("any") + args
+// A condition tree of the stat and activation layers is written with not(), all_of() and any_of() (code/engine/parts/cond.dm), the requirement
+// language's own combinators: given a condition they build the ("not" | "all" | "any", ...) tree condition_holds() reads.
 
 /// cond_config(/datum/config_entry/flag/x): the server's config flag (read when the condition is asked; config does not change in a round).
 /proc/cond_config(entry_type)
 	return list("config", entry_type)
+
+/// cond_published(key, ...): the condition of an on_change(..., ANY, ...) that is an event, not a value: it runs after any of the keys was published
+/// (a PUBLISH_CHANGE(E, key) fact, or a var's name) and compares nothing (change.dm). Not a condition anything asks: condition_holds() is FALSE for it.
+/proc/cond_published(...)
+	return list(COND_PUBLISHED) + args
 
 // ---- link: a pair declared once for both types ----
 
@@ -241,7 +283,18 @@
 		var/other = end == "a" ? "b" : "a"
 		var/var_name = E.args["[end]_var"]
 		var/back = E.args["[other]_var"]
-		if(T.entries[var_name])
+		var/list/existing = T.entries[var_name]
+		if(existing)
+			// The same link patched again (a table built before a late link) is fine; another entry on the var is a declaration error: a var is one kind of
+			// relation, and the pair would silently not be maintained at this end (doc/rewrite/proposals/relations.md D3).
+			if(existing[OWNE_KIND] == OWNK_REL && existing[OWNE_PARTNER] == back && (existing[OWNE_ARG] == RELS_PAIR || existing[OWNE_ARG] == RELS_SYMMETRIC))
+				continue
+			// A plain reference (an ancestor's ref_one/ref_many) that a subtype's links() makes one end of a pair is refined, not contradicted:
+			// the pair entry replaces it, so the partner end is maintained (a skip left it stale; a report broke every such subtype).
+			if(existing[OWNE_KIND] == OWNK_REL && existing[OWNE_ARG] == RELS_PLAIN && !existing[OWNE_EXTRA] && !!existing[OWNE_LIST] == !!E.args["[end]_many"])
+				existing = null
+		if(existing)
+			OWN_REPORT("[T.owner_type].[var_name] is an end of links([E.args["a_type"]]::[E.args["a_var"]], [E.args["b_type"]]::[E.args["b_var"]]) and is also declared [own_kind_name(existing[OWNE_KIND])]: one declaration per var")
 			continue
 		var/is_list = !!E.args["[end]_many"]
 		var/shape = RELS_PAIR
@@ -249,9 +302,19 @@
 			shape = RELS_SYMMETRIC
 		var/on_deleted = E.args["[end]_on_other_deleted"] == OTHER_DELETE_ME ? DELETE_ME : CLEAR
 		var/list/entry = list(OWNK_REL, shape, back, null, is_list, null, on_deleted, E.args["[end]_on_unlink"], E.args["[other]_type"])
+		if(E.args["conflict"] == REFUSE && shape == RELS_PAIR)
+			entry.len = OWNE_CONFLICT
+			entry[OWNE_CONFLICT] = TRUE
 		T.entries[var_name] = entry
-		LAZYADD(T.ref_vars, var_name)
+		LAZYOR(T.ref_vars, var_name)
 		T.empty = FALSE
+
+/// The var name a target_key names: the plain name, or the var of nameof(/type::var) (the holder type has no such var of its own).
+/proc/keyed_var_name(key)
+	if(!istext(key))
+		return key
+	var/at = findtext(key, "::")
+	return at ? copytext(key, at + 2) : key
 
 /// Remembers that instances of `type` are found by keyed relations through var `id_var` (ref_one(by =)).
 /proc/keyed_target_register(type, id_var)
@@ -295,27 +358,36 @@
 			return _own_set(E, var_name, value)
 		if(OWNK_PROTO)
 			return proto_set(E, var_name, value)
+		if(OWNK_WEAK)
+			return weak_set(E, var_name, value)
 	var/list_state = list_state_of(E, var_name)
 	if(list_state)
 		return list_state_set(E, var_name, value, list_state)
 	. = rel_view_set(E, var_name, value)
 	activations_relation_changed(E, var_name)
 
-/// Adds one member. `key` puts it under a key in an associative owns_many.
+/// Adds one member. `key` puts it under a key in a keyed many (owns_many or ref_many): a text key in a plain list, or a number or text in an alist
+/// (a number is an index in a plain list, so a numeric key makes an alist). A null `value` with a key empties that key. A member may sit under
+/// several keys; rel_remove() takes it from all of them. The var is a plain list (ordered), an alist set (`var/alist/x = alist()`, membership and
+/// removal in constant time) or an alist map (keyed): see code/engine/refs/members.dm.
 /proc/rel_add(datum/E, var_name, datum/value, key = null)
 	switch(rel_kind(E, var_name))
 		if(OWNK_OWN)
 			return isnull(key) ? _own_add(E, var_name, value) : _own_put(E, var_name, key, value)
+		if(OWNK_WEAK)
+			return weak_add(E, var_name, value)
 	var/list_state = list_state_of(E, var_name)
 	if(list_state)
 		return list_state_add(E, var_name, value, key, list_state)
-	return rel_view_add(E, var_name, value)
+	return rel_view_add(E, var_name, value, key)
 
 /// Drops one member; an owned member is disposed of by on_destroy (rel_take keeps it).
 /proc/rel_remove(datum/E, var_name, datum/value)
 	switch(rel_kind(E, var_name))
 		if(OWNK_OWN)
 			return own_remove(E, var_name, value)
+		if(OWNK_WEAK)
+			return weak_remove(E, var_name, value)
 	var/list_state = list_state_of(E, var_name)
 	if(list_state)
 		return list_state_remove(E, var_name, value, list_state)
@@ -327,6 +399,8 @@
 	switch(rel_kind(E, var_name))
 		if(OWNK_OWN)
 			return own_clear(E, var_name, policy)
+		if(OWNK_WEAK)
+			return weak_clear(E, var_name)
 	var/list_state = list_state_of(E, var_name)
 	if(list_state)
 		return list_state_clear(E, var_name, list_state)
@@ -338,7 +412,7 @@
 	var/list/entry = own_table_of(E).entries[var_name]
 	if(entry && entry[OWNE_LIST])
 		return TRUE
-	return islist(E.vars[var_name]) || !isnull(list_state_of(E, var_name))
+	return REL_LISTLIKE(E.vars[var_name]) || !isnull(list_state_of(E, var_name))
 
 /// Detaches one value without disposing of it and returns it unowned. On a many, `member` picks one and `key` one keyed member. A many with neither
 /// (a null member or key included: DM cannot tell "omitted" from "passed null") detaches NOTHING and returns null: taking everything is
@@ -383,6 +457,7 @@
 /datum/list_state_decl/proc/spec()
 	return null
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/list_state)
 /// One declared list's policies.
 /datum/list_state
 	var/owner_type

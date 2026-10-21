@@ -57,7 +57,7 @@ CAPABILITIES(/obj/machinery/microwave)
 	without("ui_open")
 	op("cook", ui_act("cook"), then(PROC_REF(ui_act_cook)))
 	op("dispose", ui_act("dispose"), then(PROC_REF(ui_act_dispose)))
-	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), when(cond_not(nameof(panel_open))), begins(PROC_REF(secure_begins)), wait(PROC_REF(secure_time)), on_interrupt(PROC_REF(secure_interrupted)), then(PROC_REF(secure_done)))
+	op("use_crowbar", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), when(not(nameof(panel_open))), begins(PROC_REF(secure_begins)), wait(PROC_REF(secure_time)), on_interrupt(PROC_REF(secure_interrupted)), then(PROC_REF(secure_done)))
 	op("clean", item(/obj/item), priority(OP_PRIORITY_DEFAULT), label("Clean"), when(req(PROC_REF(can_clean))), begins(MSG(microwave/clean_begins)), wait(2 SECONDS), then(PROC_REF(clean_done)))
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), label("Fix"), when(PROC_REF(kinda_broken)), starts(PROC_REF(repair_started)), begins(PROC_REF(repair_begins)), wait(2 SECONDS), then(PROC_REF(fully_repaired)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), label("Fix"), when(PROC_REF(really_broken)), starts(PROC_REF(repair_started)), begins(PROC_REF(repair_begins)), wait(2 SECONDS), then(PROC_REF(partly_repaired)))
@@ -88,11 +88,11 @@ CAPABILITIES(/obj/machinery/microwave)
 	if(smrating >= 3 || always_advanced)
 		advanced_microwave = TRUE
 		name = "deluxe microwave"
-		icon = 'icons/obj/deluxemicrowave.dmi'
+		set_icon('icons/obj/deluxemicrowave.dmi')
 	else
 		advanced_microwave = FALSE
 		name = "microwave"
-		icon = 'icons/obj/kitchen.dmi'
+		set_icon('icons/obj/kitchen.dmi')
 
 	// Upgrade the microwave based on the ratings of its components
 	item_capacity = (advanced_microwave ? 40 : 10) * mbrating
@@ -138,9 +138,6 @@ CAPABILITIES(/obj/machinery/microwave)
 /obj/machinery/microwave/proc/appearance_mw_bloody_operating()
 	return !broken && dirty >= MAX_MICROWAVE_DIRTINESS && operating ? 1 : 0
 
-TRACKED(/obj/machinery/microwave, operating)
-TRACKED(/obj/machinery/microwave, dirty)
-TRACKED(/obj/machinery/microwave, broken)
 
 /obj/machinery/microwave/proc/post_state_change()
 	update_static_data_for_all_viewers()
@@ -235,7 +232,7 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 	return OP_OK
 
 /obj/machinery/microwave/proc/try_insert_item(obj/item/O, mob/user)
-	if(is_type_in_list(O, GLOB.acceptable_items))
+	if(is_type_in_list(O, kitchen_acceptable_items()))
 		if(length(cookingContents()) >= (item_capacity))
 			to_chat(user, span_warning("\The [src] is full of ingredients, you cannot put more."))
 			return TRUE
@@ -277,7 +274,7 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 			to_chat(user, span_warning("\The [O] is empty!"))
 			return TRUE
 		for (var/datum/reagent/R in O.reagents.reagent_list)
-			if (!(R.id in GLOB.acceptable_reagents))
+			if (!(R.id in kitchen_acceptable_reagents()))
 				to_chat(user, span_warning("\The [O] contains components unsuitable for cooking."))
 				return TRUE
 		// gotta let afterattack resolve
@@ -334,8 +331,8 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 /obj/machinery/microwave/tgui_static_data(mob/user)
 	var/list/data = ..()
 
-	var/datum/recipe/recipe = select_recipe(GLOB.available_recipes[appliancetype], src)
-	data["recipe"] = recipe ? sanitize_css_class_name("[recipe.type]") : null
+	var/datum/xform/recipe = cooking_select(appliancetype, src)
+	data["recipe"] = recipe ? sanitize_css_class_name("[recipe.rule_type]") : null
 	data["recipe_name"] = recipe ? initial(recipe.result:name) : null
 
 	return data
@@ -438,7 +435,6 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 
 /// A cook loop is running: cook_loop() every loop_wait until its cycles run out.
 /obj/machinery/microwave/var/loop_running = FALSE
-TRACKED_BRIDGED(/obj/machinery/microwave, loop_running, CHANGE_MACHINE_SETTINGS)
 
 /// The cook loop's cadence.
 /obj/machinery/microwave/proc/loop_delay(datum/act/A)
@@ -501,7 +497,7 @@ TRACKED_BRIDGED(/obj/machinery/microwave, loop_running, CHANGE_MACHINE_SETTINGS)
 		dispose(FALSE)
 
 /obj/machinery/microwave/proc/loop_finish()
-	var/datum/recipe/recipe = select_recipe(GLOB.available_recipes[appliancetype], src)
+	var/datum/xform/recipe = cooking_select(appliancetype, src)
 	if(!recipe)
 		if(length(cookingContents()) >= 1)
 			set_dirty(dirty + 1)
@@ -520,15 +516,16 @@ TRACKED_BRIDGED(/obj/machinery/microwave, loop_running, CHANGE_MACHINE_SETTINGS)
 	var/obj/temp = new /obj(src) //To prevent infinite loops, all results will be moved into a temporary location so they're not considered as inputs for other recipes
 	while(valid)
 		var/list/things = list()
-		things.Add(recipe.make_food(src))
+		var/transformation/kitchen/cooking = recipe.owner_of()
+		things.Add(cooking.make_food(src))
 		cooked_items += things
 		//Move cooked things to the buffer so they're not considered as ingredients
 		for(var/atom/movable/AM in things)
 			AM.forceMove(temp)
 
 		valid = FALSE
-		recipe.after_cook(src)
-		recipe = select_recipe(GLOB.available_recipes[appliancetype], src)
+		cooking.after_cook(src)
+		recipe = cooking_select(appliancetype, src)
 		if(recipe && recipe.result == result)
 			valid = TRUE
 
@@ -635,21 +632,21 @@ TRACKED_BRIDGED(/obj/machinery/microwave, loop_running, CHANGE_MACHINE_SETTINGS)
 		return TRUE
 	return ..()
 
-/datum/recipe/splat // We use this to handle cooking micros (or mice, etc) in a microwave. Janky but it works better than snowflake code to handle the same thing.
-	items = list(
-		/obj/item/holder
-	)
-	result = /obj/effect/decal/cleanable/blood/gibs
-	wiki_flag = WIKI_SPOILER
+// We use this to handle cooking micros (or mice, etc) in a microwave. Janky but it works better than snowflake code to handle the same thing.
+/transformation/kitchen/splat
+CAPABILITIES(/transformation/kitchen/splat)
+	configure(transformation(takes = list(item_term(/obj/item/holder, 1)),
+		makes = list(item_term(/obj/effect/decal/cleanable/blood/gibs, 1)),
+		wiki = WIKI_SPOILER))
 
-/datum/recipe/splat/before_cook(obj/container)
+/transformation/kitchen/splat/before_cook(obj/container)
 	if(istype(container, /obj/machinery/microwave))
 		var/obj/machinery/microwave/M = container
 		M.muck()
 		play_sfx(container.loc, SFX_ITEMS_DROP_FLESH)
 	. = ..()
 
-/datum/recipe/splat/make_food(obj/container)
+/transformation/kitchen/splat/make_food(obj/container)
 	for(var/obj/item/holder/H in contents_of(container))
 		if(H.held_mob)
 			to_chat(H.held_mob, span_danger("You hear an earsplitting humming and your head aches!"))

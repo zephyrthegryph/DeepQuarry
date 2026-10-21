@@ -48,7 +48,7 @@ log transactions
 		if(ticks_left_timeout <= 0)
 			rel_clear(src, nameof(authenticated_account))
 	if(ticks_left_locked_down > 0)
-		ticks_left_locked_down--
+		set_ticks_left_locked_down(ticks_left_locked_down - 1)
 		if(ticks_left_locked_down <= 0)
 			number_incorrect_tries = 0
 
@@ -192,6 +192,8 @@ MSG_DEF_SELF(atm/firewalled, "A firewall prevents you from interfacing with this
 	return data
 
 CAPABILITIES(/obj/machinery/atm)
+	ref_one(nameof(authenticated_account), /datum/money_account)
+	ref_one(nameof(held_card), /obj/item/card)
 	configure(uses_power(idle = 10))
 	after_init(0, then(PROC_REF(assign_machine_id)))
 	started_work(step = PROC_REF(work_step), starts = TRUE, gate = PROC_REF(has_mains_power), wakes_on = list(STAT_OPERABLE), unpowered = TRUE)
@@ -257,13 +259,11 @@ CAPABILITIES(/obj/machinery/atm)
 	R.set_info(R.info + (span_italics("Service terminal ID:") + " [machine_id]<br>"))
 
 	//stamp the paper
-	var/image/stampoverlay = image('icons/obj/bureaucracy.dmi')
-	stampoverlay.icon_state = "paper_stamp-cent"
 	if(!R.stamped)
 		R.stamped = new
 	R.stamped += /obj/item/stamp
-	R.add_overlay(stampoverlay)
-	R.stamps += "<HR>" + span_italics("This paper has been stamped by the Automatic Teller Machine.")
+	R.add_stamp_mark("paper_stamp-cent", 0, 0)
+	R.set_stamps(R.stamps + ("<HR>" + span_italics("This paper has been stamped by the Automatic Teller Machine.")))
 
 	if(prob(50))
 		play_sfx(src, SFX_ITEMS_POLAROID1)
@@ -309,13 +309,11 @@ CAPABILITIES(/obj/machinery/atm)
 	R.set_info(R.info + ("</table>"))
 
 	//stamp the paper
-	var/image/stampoverlay = image('icons/obj/bureaucracy.dmi')
-	stampoverlay.icon_state = "paper_stamp-cent"
 	if(!R.stamped)
 		R.stamped = new
 	R.stamped += /obj/item/stamp
-	R.add_overlay(stampoverlay)
-	R.stamps += "<HR>" + span_italics("This paper has been stamped by the Automatic Teller Machine.")
+	R.add_stamp_mark("paper_stamp-cent", 0, 0)
+	R.set_stamps(R.stamps + ("<HR>" + span_italics("This paper has been stamped by the Automatic Teller Machine.")))
 
 	if(prob(50))
 		play_sfx(src, SFX_ITEMS_POLAROID1)
@@ -329,10 +327,10 @@ CAPABILITIES(/obj/machinery/atm)
 
 /// The PIN is asked when the level goes down and the account's own card is not in the machine.
 /obj/machinery/atm/proc/lowering_needs_pin(datum/act/op/A)
-	var/datum/money_account/account = QDELETED(authenticated_account) ? null : authenticated_account // ALLOW(reads): the account is read when the button is pressed, never cached
+	var/datum/money_account/account = authenticated_account
 	if(!account || !isnum(A.args["new_security_level"]) || A.args["new_security_level"] >= account.security_level)
 		return FALSE
-	var/obj/item/card/card = QDELETED(held_card) ? null : held_card // ALLOW(reads): the card is read when the button is pressed, never cached
+	var/obj/item/card/card = held_card
 	return !(card && card.associated_account_number == account.account_number)
 
 /obj/machinery/atm/proc/ui_act_change_security_level(datum/act/op/A, new_security_level)
@@ -358,7 +356,7 @@ CAPABILITIES(/obj/machinery/atm)
 				if(reauth != authenticated_account())
 					to_chat(user, "[icon2html(src, user.client)]" + span_warning("Incorrect PIN; security level unchanged."))
 					return
-		authenticated_account().security_level = new_sec_level
+		authenticated_account().set_security_level(new_sec_level)
 	. = TRUE
 	if(.)
 		if(ticks_left_timeout > 0 || ticks_left_locked_down > 0)
@@ -383,7 +381,7 @@ CAPABILITIES(/obj/machinery/atm)
 		if(previous_account_number == tried_account_num)
 			if(number_incorrect_tries > max_pin_attempts)
 				//lock down the atm
-				ticks_left_locked_down = 30
+				set_ticks_left_locked_down(30)
 				play_sfx(src, SFX_MACHINES_BUZZ_TWO, vary = TRUE)
 
 				//create an entry in the account transaction log

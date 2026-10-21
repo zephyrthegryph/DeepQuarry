@@ -20,44 +20,44 @@
 	for(var/atom/movable/screen/pai/button in hud_used?.other) // a pAI nobody plays has no hud
 		if(button.name == "medical records")
 			if(soft_mr)
-				button.icon_state = "[button.base_state]"
+				button.set_icon_state("[button.base_state]")
 			else
-				button.icon_state = "[button.base_state]_o"
+				button.set_icon_state("[button.base_state]_o")
 		if(button.name == "security records")
 			if(soft_sr)
-				button.icon_state = "[button.base_state]"
+				button.set_icon_state("[button.base_state]")
 			else
-				button.icon_state = "[button.base_state]_o"
+				button.set_icon_state("[button.base_state]_o")
 		if(button.name == "door jack")
 			if(soft_dj)
-				button.icon_state = "[button.base_state]"
+				button.set_icon_state("[button.base_state]")
 			else
-				button.icon_state = "[button.base_state]_o"
+				button.set_icon_state("[button.base_state]_o")
 		if(button.name == "atmosphere sensor")
 			if(soft_as)
-				button.icon_state = "[button.base_state]"
+				button.set_icon_state("[button.base_state]")
 			else
-				button.icon_state = "[button.base_state]_o"
+				button.set_icon_state("[button.base_state]_o")
 		if(button.name == "remote signaler")
 			if(soft_si)
-				button.icon_state = "[button.base_state]"
+				button.set_icon_state("[button.base_state]")
 			else
-				button.icon_state = "[button.base_state]_o"
+				button.set_icon_state("[button.base_state]_o")
 		if(button.name == "universal translator")
 			if(soft_ut && translator_on)
-				button.icon_state = "[button.base_state]"
+				button.set_icon_state("[button.base_state]")
 			else
-				button.icon_state = "[button.base_state]_o"
+				button.set_icon_state("[button.base_state]_o")
 		if(button.name == "ar hud")
 			if(soft_ar && paiHUD)
-				button.icon_state = "[button.base_state]"
+				button.set_icon_state("[button.base_state]")
 			else
-				button.icon_state = "[button.base_state]_o"
+				button.set_icon_state("[button.base_state]_o")
 		if(button.name == "death alarm")
 			if(soft_da && paiDA)
-				button.icon_state = "[button.base_state]"
+				button.set_icon_state("[button.base_state]")
 			else
-				button.icon_state = "[button.base_state]_o"
+				button.set_icon_state("[button.base_state]_o")
 
 /mob/living/silicon/pai/verb/wipe_software()
 	set name = "Enter Storage"
@@ -115,8 +115,8 @@
 		return
 	var/datum/prompt/yes_no/pai_download/download = A.request
 	var/datum/pai_software/our_soft = GLOB.pai_software_by_key[download.software_key]
-	ram -= our_soft.ram_cost
-	software[our_soft.id] = TRUE
+	set_ram(ram - our_soft.ram_cost)
+	set_software_at(our_soft.id, TRUE)
 	to_chat(src, span_notice("You downloaded [our_soft.name]. ([ram] RAM remaining.)"))
 	refresh_software_status()
 

@@ -48,7 +48,6 @@ CAPABILITIES(/mob/living/simple_mob/vore)
 /mob/living/simple_mob/animal/giant_spider/carrier //or the ones who fart babies when they die
 	ic_revivable = FALSE
 
-TRACKED(/mob/living/simple_mob, ghostjoin)
 
 /// Requirement: this ghost may inhabit us (not banned, nobody in us yet, preferences that allow a captured mob).
 /mob/living/simple_mob/proc/can_ghost_join(datum/act/op/A)
@@ -90,7 +89,7 @@ TRACKED(/mob/living/simple_mob, ghostjoin)
 		D.mind.active = TRUE
 		D.mind.transfer_to(src)
 	else
-		src.ckey = D.ckey
+		bind_player(src, D.ckey, as_ckey = TRUE)
 	spent(D)
 
 	// Clean up the simplemob
@@ -138,7 +137,6 @@ TRACKED(/mob/living/simple_mob, ghostjoin)
 	var/revive_time = 30 SECONDS //Don't do this in combat
 	var/advanced = 1 //allows for ghosts to join mobs who get revived by this, and updates their faction to yours
 
-TRACKED(/obj/item/denecrotizer, charges)
 
 CAPABILITIES(/obj/item/denecrotizer)
 	// The three revives, started by check_target() / ghostjoin_rez() / basic_rez() with the creature; each takes revive_time.

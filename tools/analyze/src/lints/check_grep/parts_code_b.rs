@@ -140,14 +140,46 @@ pub fn parts() -> Vec<Part> {
         ),
         Part::new(
             "tools_use_tool_banned",
-            "tools: the legacy use_tool() timer",
+            "tools: use_tool banned",
             "use_tool() and its tool jobs are gone. A tool used on something is an op: tool(TOOL_X) or lit_welder(fuel =), begins(), starts(), wait(t), then(), on_interrupt() (python tools/codemods/use_tool_wait.py).",
             Files::Code,
             line(r"\buse_tool\("),
         ),
         Part::new(
+            "requirements_raw_string_reason_banned",
+            "requirements: raw-string reason banned",
+            "A requirement's reason is a /datum/msg (doc/rewrite/proposals/admission.md D1): because = MSG(x) with MSG_DEF_SELF(x, \"...\") beside the type, never because = \"text\". Tests that pin the literal form are exempt.",
+            Files::Code,
+            line(r#"\bbecause = ""#),
+        )
+        .flt(vec![Flt::Drop(r"^code/(modules/unit_tests|tests)/".into())]),
+        Part::new(
+            "clothing_species_fit_list_banned",
+            "clothing: species fit list banned",
+            "An item names its fit category, fits_category(FIT_X); the species of each category are listed once in code/library/items/fit_categories.dm (doc/rewrite/proposals/admission.md wave 3). Never fits(list(SPECIES_...)) on an item.",
+            Files::Code,
+            line(r"\bfits\(list\("),
+        )
+        .flt(vec![Flt::Drop(r"^code/(modules/unit_tests|tests)/".into())]),
+        Part::new(
+            "accessories_species_list_banned",
+            "accessories: species list banned",
+            "A sprite accessory names its species set, species_allowed = ACCESSORY_X (code/__defines/clothing.dm); only the base default in sprite_accessories.dm lists species (doc/rewrite/proposals/admission.md wave 3).",
+            Files::Code,
+            line(r"^\s+species_allowed = list\("),
+        )
+        .flt(vec![Flt::Drop(r"^code/(modules/unit_tests|tests)/".into())]),
+        Part::new(
+            "movement_flag_only_canpass_banned",
+            "movement: flag-only CanPass banned",
+            "A CanPass override that only lets a pass flag through is the type's passable(pass_flags = PASSX) trait, read by /atom/CanPass (doc/rewrite/proposals/admission.md D7, wave 7). A CanPass that reads direction or state stays a proc.",
+            Files::Code,
+            multi_z(r"(?m)^/[\w/]+/CanPass\([^)\n]*\)[^\n]*\n\tif\(istype\(mover\) && mover\.checkpass\(PASS\w+\)\)[^\n]*\n\t\treturn (?:TRUE|1)\n\treturn (?:FALSE|0|\.\.\(\))\n", None),
+        )
+        .flt(vec![Flt::Drop(r"^code/(modules/unit_tests|tests)/".into())]),
+        Part::new(
             "objects_ratchet_on_damage_reactions",
-            "objects: ratchet on DAMAGE_REACTION",
+            "objects: ratchet on DAMAGE_REACTIONs",
             "DAMAGE_REACTION in code/game/objects or code/game/turfs over the ratchet. extend(/datum/act/hit/x, instead(...)) or on_notice(/datum/notice/hit/x, ...) (python tools/codemods/damage_reaction.py).",
             Files::Code,
             line(r"^DAMAGE_REACTION(_AFTER)?\("),
@@ -163,7 +195,7 @@ pub fn parts() -> Vec<Part> {
         .flt(vec![Flt::Keep(r"^code/game/(objects|turfs)/".into())]),
         Part::new(
             "objects_ratchet_on_periodic",
-            "objects: ratchet on DECLARE_PERIODIC and machine_step",
+            "objects: ratchet on periodic",
             "DECLARE_PERIODIC*/machine_step in code/game/objects or code/game/turfs over the ratchet. every(interval, then(PROC_REF(x)), when =) in the type's CAPABILITIES.",
             Files::Code,
             line(r"^DECLARE_PERIODIC(_WHILE|_WHILE_ALL)?\(|^/[A-Za-z0-9_/]*/machine_step\("),
@@ -173,7 +205,7 @@ pub fn parts() -> Vec<Part> {
         // zero (`legacy_forms_converted` in tools/ci/lint_scopes.toml). A folder is added when its last site is converted, never taken off.
         Part::new(
             "legacy_declaration_forms_banned_in_converted_folders",
-            "legacy declaration forms: banned in the converted folders",
+            "legacy declaration forms: banned in converted folders",
             "DECLARE_INTERACTIONS/EXTEND_INTERACTIONS/declare_interactions(), DAMAGE_REACTION(_AFTER), DECLARE_EMAG(_REPEATABLE), DECLARE_PERIODIC* or DECLARE_REPEAT in a folder listed under legacy_forms_converted. Declare op(...) entries, extend(/datum/act/hit/x, ...) or on_notice(/datum/notice/hit/x, ...), emag(then(...)) and every(interval, then(...), when =) in the type's CAPABILITIES block.",
             Files::Code,
             line(r"^(DECLARE_INTERACTIONS|EXTEND_INTERACTIONS)\(|^/[A-Za-z0-9_/]+/declare_interactions\(|^DAMAGE_REACTION(_AFTER)?\(|^DECLARE_EMAG(_REPEATABLE)?\(|^DECLARE_PERIODIC(_WHILE|_WHILE_ALL)?\(|^DECLARE_REPEAT\("),
@@ -182,23 +214,56 @@ pub fn parts() -> Vec<Part> {
         .allow(Allow::None),
         Part::new(
             "legacy_field_forms_banned_in_converted_folders",
-            "legacy field forms: banned in the field-converted folders",
-            "Use TRACKED/TRACKED_BRIDGED or the actual capability state setter; these folders completed their field migration.",
+            "legacy field forms: banned in converted folders",
+            "Use TRACKED or the actual capability state setter; these folders completed their field migration.",
             Files::Code,
             line(r"^(OM_FIELD(_[A-Z_]+)?|OM_DERIVE_FIELD|OM_FLAG_FIELD)\("),
         )
         .flt(vec![Flt::KeepPaths("legacy_fields_converted")])
         .allow(Allow::None),
+        // A source family whose stat contributions moved into factors() entries in its type's CAPABILITIES block (doc/rewrite/final_api.html section 5,
+        // doc/rewrite/proposals/stat_layer.md section 8) lists its files under `factors_converted`; a raw `factors =` table var there is a hard ban.
+        Part::new(
+            "raw_factors_table_vars_banned_in_converted_files",
+            "raw factors table vars banned in converted files",
+            "a `factors =` table var in a file listed under factors_converted. The source's table is a factors(table, scale = nameof(v), rel = nameof(rel)) entry in its type's CAPABILITIES block, held on the entity the relation names and re-held at the exact new scale.",
+            Files::Code,
+            line(r"^\s*(var/(alist/|list/)?)?factors\s*="),
+        )
+        .flt(vec![Flt::KeepPaths("factors_converted")])
+        .allow(Allow::None),
         // The hand window pushes: a window updates because its ui_data(A) re-runs when something it reads changes (code/modules/tgui/ui_push.dm). A file
         // is listed under `ui_push_converted` when its last SStgui.update_uis() and hand changed() mark is gone; a hard ban there. Files are only ever added.
         Part::new(
             "hand_window_pushes_banned_in_converted_files",
-            "hand window pushes: update_uis() and changed() banned in the converted files",
+            "hand window pushes banned in converted files",
             "SStgui.update_uis() or a hand changed() mark in a file listed under ui_push_converted. Track what the window shows (TRACKED / a setter / a relation) and let ui_data(A) re-run: the framework pushes the window once per frame, and an op handler that returns TRUE updates the acting window.",
             Files::Code,
             line(r"\bupdate_uis\(|\bchanged\("),
         )
         .flt(vec![Flt::KeepPaths("ui_push_converted")]),
+        // changed(E) was the human-draw conversion's interim mark of a worn or held look. It is gone: a hard ban everywhere.
+        Part::new(
+            "hand_changed_marks_banned",
+            "hand changed() marks banned",
+            "a hand changed() mark. Track the state the draw reads (a setter / a relation / a stat) so the holder's draw follows it; a worn or held look is watched by its holder. A write that nothing publishes is a bug in the write, not a reason to mark.",
+            Files::Code,
+            line(r"(?<![\w.])changed\(\s*\w+\s*\)"),
+        ),
+        Part::new(
+            "transform_ratchet_on_bespoke_then_tails",
+            "transform: ratchet on bespoke then tails",
+            "a chemical transformation with a bespoke then = TYPE_PROC_REF(...) tail over the ratchet. Use the stock parts (says, plays, makes, takes_ambient, energy) and a /datum/notice/transformed listener; the tail count only falls (doc/rewrite/proposals/transformations.md section 6).",
+            Files::Code,
+            line(r"\bthen = TYPE_PROC_REF\(/transformation/chem/"),
+        ),
+        Part::new(
+            "transform_ratchet_on_bespoke_data_procs",
+            "transform: ratchet on bespoke data procs",
+            "a chemical transformation with a bespoke data = TYPE_PROC_REF(...) over the ratchet. Product data is a pure function of the settle; the count only falls (doc/rewrite/proposals/transformations.md section 6).",
+            Files::Code,
+            line(r"\bdata = TYPE_PROC_REF\(/transformation/chem/"),
+        ),
         Part::new(
             "bump_ratchet_on_bumped_overrides",
             "bump: ratchet on Bumped() overrides",

@@ -16,9 +16,7 @@
 
 REGISTRY_MEMBERSHIP(/obj/machinery/navbeacon, REGISTRY_NAVBEACONS)
 
-// ALLOW(init/INSTANCE_STATE): hides under the floor tile it is placed on
-/obj/machinery/navbeacon/Initialize(mapload)
-	. = ..()
+/obj/machinery/navbeacon/proc/hide_mapped_beacon()
 	var/turf/T = loc
 	hide(!T.is_plating())
 
@@ -28,8 +26,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/navbeacon, REGISTRY_NAVBEACONS)
 // called when turf state changes
 // hide the object if turf is intact
 /obj/machinery/navbeacon/hide(intact)
-	invisibility = intact ? INVISIBILITY_ABSTRACT : INVISIBILITY_NONE
-	changed(src)
+	hide_under_floor(src, intact)
 
 // update the icon_state
 /// The look (the draw sweep: from its template).
@@ -75,9 +72,9 @@ REGISTRY_MEMBERSHIP(/obj/machinery/navbeacon, REGISTRY_NAVBEACONS)
 	to_chat(user, span_warning("Access denied."))
 	return FALSE
 
-TRACKED(/obj/machinery/navbeacon, open)
 
 CAPABILITIES(/obj/machinery/navbeacon)
+	setup(PROC_REF(hide_mapped_beacon))
 	silicon_ui()
 	interface("NavBeacon")
 	op("lock", ui_act("lock"), then(PROC_REF(ui_act_lock)))
@@ -123,7 +120,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 	var/new_loc = sanitize(raw_new_loc, MAX_NAME_LEN)
 	if(!new_loc)
 		return FALSE
-	location = new_loc
+	set_location(new_loc)
 	return TRUE
 
 /obj/machinery/navbeacon/proc/ui_act_trans_edit_key(datum/act/op/A, code, raw_new_key)
@@ -141,7 +138,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 			new_codes[new_key] = value
 			continue
 		new_codes[key] = value
-	codes = new_codes
+	set_codes(new_codes)
 	return TRUE
 
 /obj/machinery/navbeacon/proc/ui_act_trans_edit_code(datum/act/op/A, code, raw_new_val)
@@ -153,7 +150,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 	var/new_val = sanitize(raw_new_val, MAX_NAME_LEN)
 	if(!new_val)
 		return FALSE
-	LAZYSET(codes, codekey, new_val)
+	set_codes_at(codekey, new_val)
 	return TRUE
 
 /obj/machinery/navbeacon/proc/ui_act_trans_add_code(datum/act/op/A, raw_new_key, raw_new_val)
@@ -167,7 +164,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 	var/new_val = sanitize(raw_new_val, MAX_NAME_LEN)
 	if(!new_val)
 		return FALSE
-	LAZYSET(codes, new_key, new_val)
+	set_codes_at(new_key, new_val)
 	return TRUE
 
 /obj/machinery/navbeacon/proc/ui_act_trans_del(datum/act/op/A, code)
@@ -176,7 +173,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 	var/codekey = code
 	if(!codekey)
 		return FALSE
-	LAZYREMOVE(codes, codekey)
+	remove_codes(codekey)
 	return TRUE
 
 //

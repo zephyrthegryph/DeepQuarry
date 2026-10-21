@@ -49,6 +49,7 @@ GLOBAL_LIST_EMPTY(resource_adapters)
 		GLOB.resource_adapters["built"] = TRUE
 	return GLOB.resource_adapters["[res_id]"]
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/resource)
 /datum/resource
 	/// RES_X.
 	var/res_id
@@ -148,7 +149,7 @@ GLOBAL_LIST_EMPTY(resource_adapters)
 	A.actor = actor || (ismob(holder) ? holder : null)
 	A.set_held_provider(held)
 	A.target = target || holder
-	A.key = "res_spend"
+	A.set_key("res_spend")
 	var/datum/reservation/R = RS.reserve(A, n)
 	var/spent = 0
 	if(R)

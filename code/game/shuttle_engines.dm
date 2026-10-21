@@ -15,14 +15,9 @@
 	var/window_flags = 0 // Bitflags to indicate connected windows
 	var/wall_flags = 0 // Bitflags to indicate connected walls
 
-/obj/structure/shuttle/window/CanPass(atom/movable/mover, turf/target)
-	if(istype(mover) && mover.checkpass(PASSGLASS))
-		return TRUE
-	return ..()
-
-/obj/structure/shuttle/window/Initialize(mapload)
-	. = ..()
-	auto_join()
+CAPABILITIES(/obj/structure/shuttle/window)
+	setup(PROC_REF(auto_join))
+	passable(pass_flags = PASSGLASS) // movers with PASSGLASS go through (admission.md D7: the old CanPass override)
 
 /obj/structure/shuttle/window/proc/auto_join()
 	match_windows(NORTH, NORTH)
@@ -30,7 +25,7 @@
 	match_windows(SOUTH, SOUTH)
 	match_windows(WEST, WEST)
 
-	icon_state = "[window_flags]_[wall_flags]"
+	set_icon_state("[window_flags]_[wall_flags]")
 
 	return icon_state
 

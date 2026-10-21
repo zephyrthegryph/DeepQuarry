@@ -143,7 +143,7 @@ CAPABILITIES(/datum/tgui_bitfield_input/prompt)
 		return ..()
 	var/datum/prompt/P = prompt
 	rel_clear(src, nameof(prompt))
-	prompt_window_answer(P, value)
+	prompt_window_answer(P, bitset)
 	SStgui.close_uis(src)
 	return TRUE
 
@@ -183,7 +183,7 @@ CAPABILITIES(/datum/radial_menu/prompt)
 
 /// Takes the ring off screen and deletes it.
 /datum/radial_menu/prompt/proc/dismiss()
-	if(menu_id && GLOB.radial_menus[menu_id] == src)
+	if(menu_id && entity_handle_is(GLOB.radial_menus[menu_id], src))
 		GLOB.radial_menus -= menu_id
 	hide()
 	qdel(src) // ALLOW(lifecycle): the ring is deleted when it is dismissed, nothing else owns it

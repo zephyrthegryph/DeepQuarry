@@ -14,17 +14,27 @@
 	var/atom/movable/screen/map_view_tg/popup_screen
 
 	var/mutable_appearance/standard_background
+	/// The scaled background drawn under the window (null while it has no size).
+	var/mutable_appearance/background_overlay
+	/// The move tab drawn above the window.
+	var/mutable_appearance/move_tab_overlay
+
+/// The window is its background and the move tab.
+/atom/movable/screen/movable/pic_in_pic/draw(datum/look/look)
+	..()
+	look.overlay(background_overlay)
+	look.overlay(move_tab_overlay)
 
 CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
+	ref_one(nameof(center))
+	setup(PROC_REF(prepare_popup_views))
 	owns_one(nameof(button_expand), /atom/movable/screen/component_button)
 	owns_one(nameof(button_pop), /atom/movable/screen/component_button)
 	owns_one(nameof(button_shrink), /atom/movable/screen/component_button)
 	owns_one(nameof(button_x), /atom/movable/screen/component_button)
 	owns_one(nameof(popup_screen), /atom/movable/screen/map_view_tg, starts = /atom/movable/screen/map_view_tg, starts_args = NO_LOC)
 
-// ALLOW(init/INSTANCE_STATE): its map view is made per window and named after this instance
-/atom/movable/screen/movable/pic_in_pic/Initialize(mapload)
-	. = ..()
+/atom/movable/screen/movable/pic_in_pic/proc/prepare_popup_views()
 	make_backgrounds()
 	popup_screen.generate_view("camera-[REF(src)]_map")
 
@@ -55,18 +65,10 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	standard_background.appearance_flags = PIXEL_SCALE
 
 /atom/movable/screen/movable/pic_in_pic/proc/add_buttons()
-	var/static/mutable_appearance/move_tab
-	if(!move_tab)
-		move_tab = new /mutable_appearance()
-		//all these properties are always the same, and since adding something to the overlay
-		//list makes a copy, there is no reason to make a new one each call
-		move_tab.icon = 'icons/hud/pic_in_pic.dmi'
-		move_tab.icon_state = "move"
-		move_tab.plane = PLANE_PLAYER_HUD
 	var/matrix/M = matrix()
 	M.Translate(0, (height + 0.25) * world.icon_size)
-	move_tab.transform = M
-	add_overlay(move_tab)
+	set_move_tab_overlay(look_appearance('icons/hud/pic_in_pic.dmi', "move", plane = PLANE_PLAYER_HUD))
+	move_tab_overlay.transform = M
 
 	if(!button_x)
 		rel_set(src, nameof(button_x), make(/atom/movable/screen/component_button, at = null, parent = src))
@@ -79,7 +81,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	M = matrix()
 	M.Translate((max(4, width) - 0.75) * world.icon_size, (height + 0.25) * world.icon_size)
 	button_x.transform = M
-	vis_contents += button_x
+	vis_add(src, button_x)
 
 	if(!button_expand)
 		rel_set(src, nameof(button_expand), make(/atom/movable/screen/component_button, at = null, parent = src))
@@ -92,7 +94,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	M = matrix()
 	M.Translate(world.icon_size, (height + 0.25) * world.icon_size)
 	button_expand.transform = M
-	vis_contents += button_expand
+	vis_add(src, button_expand)
 
 	if(!button_shrink)
 		rel_set(src, nameof(button_shrink), make(/atom/movable/screen/component_button, at = null, parent = src))
@@ -105,7 +107,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	M = matrix()
 	M.Translate(2 * world.icon_size, (height + 0.25) * world.icon_size)
 	button_shrink.transform = M
-	vis_contents += button_shrink
+	vis_add(src, button_shrink)
 
 	if(!button_pop)
 		rel_set(src, nameof(button_pop), make(/atom/movable/screen/component_button, at = null, parent = src))
@@ -118,15 +120,16 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	M = matrix()
 	M.Translate((max(4, width) - 0.75) * ICON_SIZE_X, (height + 0.25) * ICON_SIZE_Y + 16)
 	button_pop.transform = M
-	vis_contents += button_pop
+	vis_add(src, button_pop)
 
 /atom/movable/screen/movable/pic_in_pic/proc/add_background()
 	if((width > 0) && (height > 0))
 		var/matrix/M = matrix()
 		M.Scale(width + 0.5, height + 0.5)
 		M.Translate((width-1)/2 * ICON_SIZE_X, (height-1)/2 * ICON_SIZE_Y)
-		standard_background.transform = M
-		add_overlay(standard_background)
+		var/mutable_appearance/scaled_background = new(standard_background)
+		scaled_background.transform = M
+		set_background_overlay(scaled_background)
 
 /atom/movable/screen/movable/pic_in_pic/proc/set_view_size(width, height, do_refresh = TRUE)
 	width = CLAMP(width, 0, 10)
@@ -136,7 +139,8 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 
 	y_off = (-height * ICON_SIZE_Y) - (ICON_SIZE_Y / 2)
 
-	cut_overlays()
+	set_background_overlay(null)
+	set_move_tab_overlay(null)
 	add_background()
 	add_buttons()
 	if(do_refresh)
@@ -148,7 +152,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 		refresh_view()
 
 /atom/movable/screen/movable/pic_in_pic/proc/refresh_view()
-	vis_contents -= viewing_turfs
+	vis_remove(src, viewing_turfs)
 	if(!width || !height)
 		return
 	viewing_turfs = get_visible_turfs()

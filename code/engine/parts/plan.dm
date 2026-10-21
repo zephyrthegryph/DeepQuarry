@@ -18,6 +18,7 @@
 #define PLAN_LEVEL_GROUP 2
 #define PLAN_LEVEL_KEY 3
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_plan)
 /// One compiled op. Immutable after build, shared by every instance of the type; never write one.
 /datum/op_plan
 	var/key
@@ -37,7 +38,7 @@
 	var/list/selects
 	/// Match conditions: every one must hold.
 	var/list/conds
-	/// Requirements, in order (new /datum/entry/part/req, or a legacy /datum/requirement that has a new form).
+	/// Requirements, in order (/datum/entry/part/req).
 	var/list/needs
 	/// The space an at(SPACE_X) places the op in, or null (code/engine/library/spaces.dm).
 	var/space
@@ -107,6 +108,7 @@
 	/// Build problems found while compiling this plan (also reported through table_error()).
 	var/list/problems
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 /// The compiled ops of a type table, by key and in order.
 /datum/op_index
 	var/list/by_key
@@ -427,12 +429,6 @@
 			var/problem = R.build_problem()
 			if(problem)
 				op_problem(T, P, report, RULE_OP_PART, problem, "give the requirement because = MSG(x), or a library requirement that carries a reason")
-		else if(istype(requirement, /datum/requirement) && !op_requirement_has_form(requirement))
-			var/datum/requirement/legacy = requirement
-			op_problem(T, P, report, RULE_OP_PART, "the legacy requirement [legacy.type] has no form in the new engine", "write the requirement with the req_* constructors of code/engine/parts/cond.dm")
-
-/proc/op_requirement_has_form(datum/requirement/R)
-	return R.supports_native()
 
 /// What an effect or a binding yields to the op's tier (OP_PRIORITY_X): by default nothing above normal.
 /datum/entry/part/proc/yielded_tier()
@@ -633,13 +629,56 @@
 /proc/op_validate_table(datum/type_table/T)
 	var/datum/op_index/index = op_index_of_table(T)
 	var/list/plans = index.ordered
-	for(var/i in 1 to length(plans))
-		for(var/j in i + 1 to length(plans))
-			var/datum/op_plan/A = plans[i]
-			var/datum/op_plan/B = plans[j]
-			var/clash = op_plans_clash(A, B)
-			if(clash)
-				table_error(T, B.origin, declare_rule(RULE_OP_CLASH), "ops \"[A.key]\" ([A.origin]) and \"[B.key]\" take the same input ([clash]) at the same tier ([op_tier_name(A.tier)])", "give one a different input, a different tier, or passes() on the first; order them in the composing bundle's click_order(), or with priority(above(\"[A.key]\")); or make their when() parts mutually exclusive")
+	for(var/pair in op_clash_candidates(plans))
+		var/datum/op_plan/A = plans[pair[1]]
+		var/datum/op_plan/B = plans[pair[2]]
+		var/clash = op_plans_clash(A, B)
+		if(clash)
+			table_error(T, B.origin, declare_rule(RULE_OP_CLASH), "ops \"[A.key]\" ([A.origin]) and \"[B.key]\" take the same input ([clash]) at the same tier ([op_tier_name(A.tier)])", "give one a different input, a different tier, or passes() on the first; order them in the composing bundle's click_order(), or with priority(above(\"[A.key]\")); or make their when() parts mutually exclusive")
+
+/// The text two bindings must share to answer the same input (op_plans_clash() compares exactly this), or null for a binding that never clashes.
+/proc/op_binding_input_key(datum/op_plan/P, datum/entry/part/bind/B)
+	switch(B.bind_kind)
+		if(BIND_UI)
+			return "[B.bind_kind]|ui|[B.args["action"] || P.key]"
+		if(BIND_TOPIC)
+			return "[B.bind_kind]|topic|[B.args["key"]]"
+		if(BIND_MENU, BIND_AI)
+			return null // chosen by key, and keys are unique
+	return "[B.bind_kind]|[B.sig]"
+
+/// The pairs (i, j), i < j, of `plans` that share at least one binding input, in the order the full i-then-j walk would reach them: the only
+/// pairs op_plans_clash() can report, because it returns null unless some binding of one equals some binding of the other.
+/proc/op_clash_candidates(list/plans)
+	var/list/buckets = list()
+	var/list/seen_pairs = list()
+	var/list/pairs = list()
+	var/count = length(plans)
+	for(var/j in 1 to count)
+		var/datum/op_plan/B = plans[j]
+		var/list/mine = list()
+		for(var/datum/entry/part/bind/BB as anything in B.bindings)
+			var/key = op_binding_input_key(B, BB)
+			if(isnull(key) || mine[key])
+				continue
+			mine[key] = TRUE
+			var/list/earlier = buckets[key]
+			if(earlier)
+				for(var/i in earlier)
+					var/id = i * (count + 1) + j
+					if(seen_pairs["[id]"])
+						continue
+					seen_pairs["[id]"] = TRUE
+					pairs += id
+				earlier += j
+			else
+				buckets[key] = list(j)
+	pairs = sortTim(pairs, GLOBAL_PROC_REF(cmp_numeric_asc))
+	var/list/ordered = list()
+	for(var/id in pairs)
+		var/second = id % (count + 1)
+		ordered += list(list((id - second) / (count + 1), second))
+	return ordered
 
 /// The shared input text of two ops that would answer the same input at the same tier and intent, or null.
 /proc/op_plans_clash(datum/op_plan/A, datum/op_plan/B)
@@ -684,7 +723,7 @@
 					return "[same_input], intent [op_intent_name(intent)]"
 	return null
 
-/// Are two ops' when conditions mutually exclusive? (when(c) against when(cond_not(c)), req_is(K) against req_is(K, FALSE).)
+/// Are two ops' when conditions mutually exclusive? (when(c) against when(not(c)), req_is(K) against req_is(K, FALSE).)
 /proc/op_conds_exclusive(datum/op_plan/A, datum/op_plan/B)
 	for(var/cond_a in A.conds)
 		for(var/cond_b in B.conds)
@@ -694,8 +733,19 @@
 
 /// Can `cond_a` and `cond_b` never both hold? any_of(...) excludes a condition when every alternative does, all_of(...) when one conjunct does, so
 /// any_of(req_is(a), req_is(b)) excludes all_of(req_is(a, FALSE), req_is(b, FALSE)) (and the other way round); the leaves are compared one by one.
+/// What `cond` negates: the inner condition of a ("not", x) tree or of a not(requirement) part, else null.
+/proc/op_cond_negated_inner(cond)
+	if(islist(cond))
+		var/list/L = cond
+		return (length(L) == 2 && L[1] == "not") ? L[2] : null
+	if(istype(cond, /datum/entry/part/req/negation))
+		var/datum/entry/part/req/negation/N = cond
+		return length(N.children) ? N.children[1] : null
+	return null
+
 /proc/op_cond_negates(cond_a, cond_b)
-	if(islist(cond_b) && length(cond_b) == 2 && cond_b[1] == "not" && cond_b[2] == cond_a)
+	var/inner_b = op_cond_negated_inner(cond_b)
+	if(!isnull(inner_b) && inner_b == cond_a)
 		return TRUE
 	if(istype(cond_a, /datum/entry/part/req/any) || istype(cond_a, /datum/entry/part/req/all))
 		return op_cond_group_negates(cond_a, cond_b)
@@ -719,16 +769,17 @@
 	return TRUE
 
 /proc/op_cond_leaf_negates(cond_a, cond_b)
-	if(islist(cond_b) && length(cond_b) == 2 && cond_b[1] == "not" && cond_b[2] == cond_a)
+	var/inner_b = op_cond_negated_inner(cond_b)
+	if(!isnull(inner_b) && inner_b == cond_a)
 		return TRUE
-	// req_actor_kind(T) against req_actor_kind(T, not = TRUE), or against cond_not(req_actor_kind(T)): one actor is of a kind or it is not
+	// req_actor_kind(T) against req_actor_kind(T, not = TRUE), or against not(req_actor_kind(T)): one actor is of a kind or it is not
 	if(istype(cond_a, /datum/entry/part/req/actor_kind))
 		var/datum/entry/part/req/actor_kind/KA = cond_a
 		if(istype(cond_b, /datum/entry/part/req/actor_kind))
 			var/datum/entry/part/req/actor_kind/KB = cond_b
 			return !!KA.args["not"] != !!KB.args["not"] && actor_kind_same_types(KA.args["types"], KB.args["types"])
-		if(islist(cond_b) && length(cond_b) == 2 && cond_b[1] == "not" && istype(cond_b[2], /datum/entry/part/req/actor_kind))
-			var/datum/entry/part/req/actor_kind/KN = cond_b[2]
+		if(istype(inner_b, /datum/entry/part/req/actor_kind))
+			var/datum/entry/part/req/actor_kind/KN = inner_b
 			return !!KA.args["not"] == !!KN.args["not"] && actor_kind_same_types(KA.args["types"], KN.args["types"])
 	if(istype(cond_a, /datum/entry/part/req/graph_at) && istype(cond_b, /datum/entry/part/req/graph_at))
 		return graph_at_exclusive(cond_a, cond_b)

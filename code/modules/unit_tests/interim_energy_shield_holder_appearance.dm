@@ -1,21 +1,25 @@
-/// Counts observe real human inventory redraws and still chain their real implementations.
+/// Counts the real human's redraws (its whole look is one draw).
 /mob/living/carbon/human/interim_energy_shield_holder
-	var/left_redraws = 0
-	var/right_redraws = 0
+	/// Draws per holder (REF -> count). A plain static list: a tracked var written by the draw it is read in marks itself changed during its own refresh.
+	var/static/list/draw_log = list()
 
-/mob/living/carbon/human/interim_energy_shield_holder/update_inv_l_hand()
-	left_redraws++
-	return ..()
+/// The holder's look is one draw: a redraw counts for both hands.
+/mob/living/carbon/human/interim_energy_shield_holder/draw(datum/look/look)
+	draw_log[REF(src)] = (draw_log[REF(src)] || 0) + 1
+	..()
 
-/mob/living/carbon/human/interim_energy_shield_holder/update_inv_r_hand()
-	right_redraws++
-	return ..()
+/mob/living/carbon/human/interim_energy_shield_holder/proc/redraws()
+	return draw_log[REF(src)] || 0
+
+/mob/living/carbon/human/interim_energy_shield_holder/proc/clear_redraws()
+	draw_log -= REF(src)
 
 /// Draws the real look and applies it, observing the overlays it lays.
 /obj/item/shield/energy/interim_holder_appearance
 	var/list/observed_overlays
 
 /obj/item/shield/energy/interim_holder_appearance/proc/observe()
+	refresh_flush() // the queued draws run: the holder hears its item's change
 	var/datum/look/look = new
 	draw(look)
 	observed_overlays = look.overlays ? look.overlays.Copy() : list()
@@ -35,10 +39,10 @@
 		if(entry && entry.icon_state == "eshield_blade")
 			inactive_blades++
 	TEST_ASSERT_EQUAL(inactive_blades, 0, "the actual initial inactive appearance contains no blade")
-	holder.left_redraws = 0
-	holder.right_redraws = 0
-	bystander.left_redraws = 0
-	bystander.right_redraws = 0
+	holder.clear_redraws()
+	holder.clear_redraws()
+	bystander.clear_redraws()
+	bystander.clear_redraws()
 	perform_op(holder, shield, "toggle", null, ORIGIN_SYSTEM)
 	shield.observe()
 	TEST_ASSERT(shield.active, "the actual shield interaction extends its blade")
@@ -46,9 +50,9 @@
 	TEST_ASSERT_EQUAL(glow_of(shield).range, shield.lrange, "the real active shield enables its configured illumination")
 	TEST_ASSERT_EQUAL(glow_of(shield).power, shield.lpower, "the real active shield uses its configured light power")
 	shield.observe()
-	TEST_ASSERT(holder.left_redraws > 0 && holder.right_redraws > 0, "real appearance generation redraws the actual holder's hands")
-	TEST_ASSERT_EQUAL(bystander.left_redraws, 0, "appearance generation does not redraw the ambient caller's left hand")
-	TEST_ASSERT_EQUAL(bystander.right_redraws, 0, "appearance generation does not redraw the ambient caller's right hand")
+	TEST_ASSERT(holder.redraws() > 0 && holder.redraws() > 0, "real appearance generation redraws the actual holder's hands")
+	TEST_ASSERT_EQUAL(bystander.redraws(), 0, "appearance generation does not redraw the ambient caller's left hand")
+	TEST_ASSERT_EQUAL(bystander.redraws(), 0, "appearance generation does not redraw the ambient caller's right hand")
 	TEST_ASSERT_EQUAL(length(shield.observed_overlays), inherited_count + 1, "the real extended shield adds exactly one overlay to its inherited appearance")
 	var/active_blades = 0
 	for(var/mutable_appearance/entry as anything in shield.observed_overlays)
@@ -69,10 +73,11 @@
 			retracted_blades++
 	TEST_ASSERT_EQUAL(retracted_blades, 0, "the actual retracted appearance contains no blade overlay")
 	TEST_ASSERT(holder.unEquip(shield), "the actual holder releases the shield to the floor")
-	holder.left_redraws = 0
-	holder.right_redraws = 0
+	refresh_flush() // the release's own redraw runs before the counters are zeroed
+	holder.clear_redraws()
+	holder.clear_redraws()
 	shield.observe()
-	TEST_ASSERT_EQUAL(holder.left_redraws, 0, "an unheld energy shield does not redraw its former holder")
-	TEST_ASSERT_EQUAL(holder.right_redraws, 0, "an unheld energy shield leaves its former holder's right hand untouched")
-	TEST_ASSERT_EQUAL(bystander.left_redraws, 0, "an unheld energy shield never redraws an unrelated ambient caller")
-	TEST_ASSERT_EQUAL(bystander.right_redraws, 0, "an unheld energy shield leaves the unrelated caller's right hand untouched")
+	TEST_ASSERT_EQUAL(holder.redraws(), 0, "an unheld energy shield does not redraw its former holder")
+	TEST_ASSERT_EQUAL(holder.redraws(), 0, "an unheld energy shield leaves its former holder's right hand untouched")
+	TEST_ASSERT_EQUAL(bystander.redraws(), 0, "an unheld energy shield never redraws an unrelated ambient caller")
+	TEST_ASSERT_EQUAL(bystander.redraws(), 0, "an unheld energy shield leaves the unrelated caller's right hand untouched")

@@ -55,7 +55,6 @@
 		if(!charges)
 			. += "There seems to be no more room for any more edits!"
 
-TRACKED(/obj/item/areaeditor, charges)
 
 CAPABILITIES(/obj/item/areaeditor)
 	configure(item_combat(attack_verbs = list("attacked", "bapped", "hit")))
@@ -172,20 +171,18 @@ CAPABILITIES(/obj/item/areaeditor)
 	if(A.flag_check(BLUE_SHIELDED))
 		to_chat(user, span_warning("You cannot edit restricted areas."))
 		return
-	in_use = TRUE
+	set_in_use(TRUE)
 	create_area(user, src)
-	in_use = FALSE
-	updateUsrDialog(user)
+	set_in_use(FALSE)
 	return TRUE
 
 /obj/item/areaeditor/proc/topic_create_area_whole(datum/act/op/A)
 	var/mob/user = A.actor
 	if(in_use)
 		return
-	in_use = TRUE
+	set_in_use(TRUE)
 	create_area_whole(user, src)
-	in_use = FALSE
-	updateUsrDialog(user)
+	set_in_use(FALSE)
 	return TRUE
 
 //Station Wire Tool.
@@ -306,9 +303,9 @@ CAPABILITIES(/obj/item/areaeditor/blueprints)
 		return
 	if(in_use)
 		return
-	in_use = TRUE
+	set_in_use(TRUE)
 	edit_area(user)
-	in_use = FALSE
+	set_in_use(FALSE)
 	attack_self(user)
 	return TRUE
 
@@ -835,7 +832,6 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	var/created_area = 0
 	var/area_cooldown = 0
 
-TRACKED(/obj/item/paper, created_area)
 
 MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an area.")
 

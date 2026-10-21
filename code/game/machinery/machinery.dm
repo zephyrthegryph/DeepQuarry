@@ -132,7 +132,6 @@ Class Procs:
 
 
 	blocks_emissive = EMISSIVE_BLOCK_GENERIC
-TRACKED(/obj/machinery, power_forced)
 SETTER(/obj/machinery, use_power)
 
 MSG_DEF_SELF(machine/robot_remote_unavailable, "not possible right now")
@@ -143,10 +142,10 @@ CAPABILITIES(/obj/machinery)
 	// Non-harm clicks reach matching machine interactions, never the inherited item strike.
 	extend("melee_hit", when(req_on_origin(ORIGIN_CLICK | ORIGIN_MENU, req_stance(I_HURT))))
 	op("robot_remote_blocked", inputs(hand(), item(/obj/item), remote(), menu()), ungated(), priority(OP_PRIORITY_SUBVERT + 1), label("Blocked"),
-		when(cond_all(req(/mob/living/silicon/robot, of = ON_ACTOR), cond_any(req_on_origin(ORIGIN_MENU), req(PROC_REF(robot_remote_blocked))))),
+		when(all_of(req(/mob/living/silicon/robot, of = ON_ACTOR), any_of(req_on_origin(ORIGIN_MENU), req(PROC_REF(robot_remote_blocked))))),
 		needs(req_on_origin(ORIGIN_MENU, req(PROC_REF(robot_remote_blocked), because = MSG(machine/robot_remote_unavailable)))), then(TYPE_PROC_REF(/atom, op_swallow)))
 	contributes(STAT_OPERABLE, STAT_INTACT, key = "intact_operable", reason = MSG(machine/inoperable))
-	contributes(STAT_OPERABLE, cond_not(STAT_IN_MAINTENANCE), key = "maint_operable", reason = MSG(machine/inoperable))
+	contributes(STAT_OPERABLE, not(STAT_IN_MAINTENANCE), key = "maint_operable", reason = MSG(machine/inoperable))
 	// The grid's reading: the machine has power while its area's channel is energized (the area's tracked channel vars, one hop through power_area).
 	// The area's channel flip reaches every machine through this read (its generated deps invalidate it). A type that runs on its own supply, or
 	// delays its loss, drops this entry by its key and says its own.
@@ -165,20 +164,21 @@ CAPABILITIES(/obj/machinery)
 	param(nameof(dir_at_make), pos = 1, keep = FALSE)
 	section(maintenance, "The panel, deconstruct, secure and weld repair that the type's maintenance_flags offer (machinery_maintenance.dm)")
 	op("machine_panel", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Open maintenance panel"),
-		when(PROC_REF(maint_offers_panel)), when(cond_not(nameof(panel_open))), says(MSG(interaction/maintenance_panel/open)), then(PROC_REF(toggle_maintenance_panel)))
+		when(PROC_REF(maint_offers_panel)), when(not(nameof(panel_open))), says(MSG(interaction/maintenance_panel/open)), then(PROC_REF(toggle_maintenance_panel)))
 	op("machine_panel_close", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Close maintenance panel"),
 		// ALLOW(door_gates): the legacy machine panel is the panel_open var, not a capability space an op could be placed in
 		when(PROC_REF(maint_offers_panel)), when(nameof(panel_open)), says(MSG(interaction/maintenance_panel/close)), then(PROC_REF(toggle_maintenance_panel)))
 	op("machine_deconstruct", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Deconstruct"), when(PROC_REF(maint_offers_frame)),
 		needs(req(PROC_REF(maintenance_panel_open), because = MSG(interaction/maintenance_panel/closed))), then(PROC_REF(maintenance_deconstruct)))
 	op("machine_anchor", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT - 1), wait(PROC_REF(maintenance_wrench_wait)), label("Secure"),
-		when(PROC_REF(maint_offers_wrench)), when(cond_not(nameof(anchored))), needs(req(PROC_REF(maintenance_panel_shut))),
+		when(PROC_REF(maint_offers_wrench)), when(not(nameof(anchored))), needs(req(PROC_REF(maintenance_panel_shut))),
 		begins(MSG(start/interaction/machine_anchor/secure)), says(MSG(interaction/machine_anchor/secure)), then(PROC_REF(toggle_maintenance_anchor)))
 	op("machine_unanchor", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT - 1), wait(PROC_REF(maintenance_wrench_wait)), label("Unsecure"),
 		when(PROC_REF(maint_offers_wrench)), when(nameof(anchored)), needs(req(PROC_REF(maintenance_panel_shut))),
 		begins(MSG(start/interaction/machine_anchor/unsecure)), says(MSG(interaction/machine_anchor/unsecure)), then(PROC_REF(toggle_maintenance_anchor)))
 	op("machine_repair", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT - 1), wait(PROC_REF(maintenance_weld_wait)), label("Repair"), when(PROC_REF(maint_offers_repair)),
 		needs(req(PROC_REF(maintenance_is_damaged))), says(MSG(interaction/machine_repair)), then(PROC_REF(maintenance_repair)))
+	owns_one(nameof(paicard), on_destroy = ON_DESTROY_CONTAINED)
 
 REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 
@@ -252,8 +252,8 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 		use_power(7500/severity)
 
 		var/obj/effect/overlay/pulse2 = new /obj/effect/overlay(src.loc)
-		pulse2.icon = 'icons/effects/effects.dmi'
-		pulse2.icon_state = "empdisable"
+		pulse2.set_icon('icons/effects/effects.dmi')
+		pulse2.set_icon_state("empdisable")
 		pulse2.name = "emp sparks"
 		pulse2.set_anchored(TRUE)
 		pulse2.set_dir(pick(GLOB.cardinal))
@@ -283,6 +283,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 /// The `:` operator would dispatch correctly, but AGENTS.md §3b forbids it
 /// for subtype access; this reads the same data through a real instance and
 /// the built-in per-datum `vars` list instead, which is always dynamic.
+PROC_SUMMARY(/proc/dq_type_var) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/dq_type_var(path, var_name)
 	// A caller may already hold a materialized instance (the board, once
 	// materialize_parts() resolved it) rather than a bare path: read it
@@ -424,7 +425,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 	var/mob/user = A.actor
 	if(!operable())
 		return /datum/msg/machine/not_working
-	if(user?.lying || user?.stat) // ALLOW(reads): posture is read when the touch is tried; a cached menu entry is advisory
+	if(user?.lying || user?.stat)
 		return /datum/msg/machine/cant_reach
 	if(!user?.IsAdvancedToolUser())
 		return /datum/msg/machine/no_dexterity
@@ -453,7 +454,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 	if(!part_count)
 		return FALSE
 	var/integrity_factor = clamp((total_integrity / part_count) / 150, 0.5, 2.5)
-	max_integrity = max(1, round(initial(max_integrity) * integrity_factor))
+	set_max_integrity(max(1, round(initial(max_integrity) * integrity_factor)))
 	if(uses_integrity)
 		update_integrity(max_integrity)
 	material_emp_resistance = clamp(round(total_dielectric / part_count * 0.6), 0, 75)
@@ -465,7 +466,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 		. += span_notice("Installed material parts: [jointext(material_component_manifest, "; ")].")
 
 /obj/machinery/proc/assign_uid()
-	uid = gl_uid
+	set_uid(gl_uid)
 	gl_uid++
 
 /obj/machinery/proc/state(msg)
@@ -626,8 +627,8 @@ MSG_DEF_SELF(machine/display_disconnecting, "You start disconnecting the monitor
 
 	A.seed_native_frame_graph()
 	A.set_dir(dir)
-	A.pixel_x = pixel_x
-	A.pixel_y = pixel_y
+	A.set_pixel_x(pixel_x)
+	A.set_pixel_y(pixel_y)
 	A.update_desc()
 	M.atom_deconstruct(TRUE, src) // the board stays in the frame (its CONTAINED circuit)
 	destroyed(src, null, "deconstructed")
@@ -661,7 +662,7 @@ MSG_DEF_SELF(machine/display_disconnecting, "You start disconnecting the monitor
  * flags is forbidden (tools/ci/check_breakpoints.sh).
  */
 /obj/machinery/atom_break(damage_flag)
-	var/flipped = set_broken_condition(TRUE) // raises CHANGE_MACHINE_BROKEN
+	var/flipped = set_broken_condition(TRUE) // publishes the broken condition
 	..()
 	if(!flipped)
 		return FALSE
@@ -670,13 +671,12 @@ MSG_DEF_SELF(machine/display_disconnecting, "You start disconnecting the monitor
 
 /// The inverse of atom_break(), the other writer of BROKEN. Returns TRUE if the machine was broken.
 /obj/machinery/atom_fix()
-	var/flipped = set_broken_condition(FALSE) // raises CHANGE_MACHINE_BROKEN
+	var/flipped = set_broken_condition(FALSE) // publishes the broken condition
 	..()
 	return flipped ? TRUE : FALSE
 
 /// The maintenance panel is open. Written only by the panel's ops (set_panel_open() from each machine's screwdriver op).
 /obj/machinery/var/panel_open = FALSE // ALLOW(base_vars): the machine maintenance panel's tracked state, read by the panel ops and the maintenance requirements
-TRACKED_BRIDGED(/obj/machinery, panel_open, CHANGE_MACHINE_PANEL)
 
 /// Who is in the machine's sealed occupant slot `slot_id` (a /datum/relation_definition/slot/occupant), or null. The accessor requirements read: the slot
 /// publishes OCCUPANT_KEY when someone gets in or out (code/datums/containment/occupant_slot.dm), so a cached menu follows it.

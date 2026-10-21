@@ -122,7 +122,7 @@
 	test_time(5 SECONDS)
 	TEST_ASSERT(P.icon_state != "pinoff", "active: its step ran and set what it points at ([P.icon_state])")
 	P.set_active(FALSE)
-	P.icon_state = "pinoff"
+	P.set_icon_state("pinoff")
 	test_time(5 SECONDS)
 	TEST_ASSERT_EQUAL(P.icon_state, "pinoff", "off again: it stopped stepping")
 
@@ -155,10 +155,10 @@
 	M.set_flag(FALSE)
 	test_time(2)
 	TEST_ASSERT(!(/mob/gap_verb_mob/proc/gv_when in M.verbs), "and false took it off")
-	M.key = "gap_verb_test_key"
+	bind_player(M, "gap_verb_test_key")
 	verb_store_login(M)
 	TEST_ASSERT(/mob/gap_verb_mob/proc/gv_login in M.verbs, "a player has the mob: the login verb is on")
-	M.key = null
+	bind_player(M, null)
 
 /// grant(M, granted_verb(path), source): the verb is on while the source holds it and ends with revoke() or the source.
 /datum/unit_test/dq_gap/granted_verb_follows_its_source
@@ -492,7 +492,7 @@
 	TEST_ASSERT_EQUAL(R?.outcome, ACT_COMMITTED, "the ghost's click opens the view (refused: [reason_text(R?.reason)])")
 	R = test_menu(H, target, "ui_observe")
 	TEST_ASSERT(!test_op_committed(R), "a living actor cannot pick the ghost's view")
-	target.blocked = TRUE
+	target.set_blocked(TRUE)
 	R = test_click(ghost, target, null)
 	TEST_ASSERT_NOTEQUAL(R?.outcome, ACT_COMMITTED, "the window's requirement (extend on ui_observe) stops the view too")
 
@@ -545,8 +545,8 @@
 	var/obj/item/pen/k1 = new(with_heir)
 	rel_set(with_heir, nameof(with_heir.part), p1)
 	rel_set(with_heir, nameof(with_heir.kept), k1)
-	with_heir.heir = heir
-	with_heir.going_out = TRUE
+	with_heir.set_heir(heir)
+	with_heir.set_going_out(TRUE)
 	qdel(with_heir)
 	TEST_ASSERT(!QDELETED(p1), "the handed-over part survives its holder")
 	TEST_ASSERT_EQUAL(p1.loc, heir, "it moved into the successor")
@@ -708,7 +708,7 @@
 	using_map.use_overmap = FALSE
 	var/mob/living/simple_mob/vore/overmap/stardog/test_fur/dog = allocate(/mob/living/simple_mob/vore/overmap/stardog/test_fur, get_step(T, EAST))
 	using_map.use_overmap = had_overmap
-	dog.invisibility = INVISIBILITY_NONE // its life step swaps the overmap marker's visibility on this flag, and this dog has no marker
+	dog.set_invisibility(INVISIBILITY_NONE) // its life step swaps the overmap marker's visibility on this flag, and this dog has no marker
 	dog.in_fur += victim
 	hci_click(H, dog, null)
 	test_time(1 SECOND)
@@ -749,7 +749,7 @@
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/silicon/robot/platform/tank = allocate(/mob/living/silicon/robot/platform, get_step(T, EAST))
 	var/mob/observer/dead/ghost = allocate(/mob/observer/dead, T)
-	ghost.timeofdeath = -1 HOURS
+	ghost.set_timeofdeath(-1 HOURS)
 	var/old_name = tank.name
 	test_click(ghost, tank, null)
 	test_time(1 SECOND)
@@ -857,7 +857,7 @@
 	suit.forceMove(T)
 	tank.forceMove(suit)
 	rel_set(suit, nameof(suit.tank), tank)
-	TEST_ASSERT(H.equip_to_slot_if_possible(suit, SLOT_ID_SUIT, disable_warning = TRUE), "the suit is worn by the one with the screwdriver")
+	TEST_ASSERT(H.equip_to_slot_if_possible(suit, SLOT_ID_SUIT, quiet = TRUE), "the suit is worn by the one with the screwdriver")
 	hci_click(H, suit, driver)
 	test_time(5 SECONDS)
 	TEST_ASSERT_NULL(test_answer(H, tank)?.key, "worn: nothing was asked")

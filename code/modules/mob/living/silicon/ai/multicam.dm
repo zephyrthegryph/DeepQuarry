@@ -7,10 +7,12 @@
 	var/mob/observer/eye/aiEye/pic_in_pic/aiEye
 
 CAPABILITIES(/atom/movable/screen/movable/pic_in_pic/ai)
+	setup(PROC_REF(link_camera_screen))
+	ref_one(nameof(ai), /mob/living/silicon/ai)
 	owns_one(nameof(aiEye), /mob/observer/eye/aiEye/pic_in_pic, starts = /mob/observer/eye/aiEye/pic_in_pic, starts_args = NO_LOC)
 
-/atom/movable/screen/movable/pic_in_pic/ai/Initialize(mapload)
-	. = ..()
+/// Declared setup: link camera screen, after the complete parent chain.
+/atom/movable/screen/movable/pic_in_pic/ai/proc/link_camera_screen()
 	rel_set(aiEye, nameof(aiEye.screen), src)
 
 // No ownership cycle: a pic_in_pic window is never one of its own eye's hud elements.
@@ -40,9 +42,9 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic/ai)
 		var/matrix/M = matrix()
 		M.Scale(width + 0.5, height + 0.5)
 		M.Translate((width-1)/2 * ICON_SIZE_X, (height-1)/2 * ICON_SIZE_Y)
-		highlighted_background.transform = M
-		standard_background.transform = M
-		add_overlay(highlighted ? highlighted_background : standard_background)
+		var/mutable_appearance/scaled_background = new(highlighted ? highlighted_background : standard_background)
+		scaled_background.transform = M
+		set_background_overlay(scaled_background)
 
 /atom/movable/screen/movable/pic_in_pic/ai/set_view_size(width, height, do_refresh = TRUE)
 	if(!aiEye) // Exploit fix
@@ -71,15 +73,13 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic/ai)
 	if(highlighted)
 		return
 	highlighted = TRUE
-	cut_overlay(standard_background)
-	add_overlay(highlighted_background)
+	add_background()
 
 /atom/movable/screen/movable/pic_in_pic/ai/proc/unhighlight()
 	if(!highlighted)
 		return
 	highlighted = FALSE
-	cut_overlay(highlighted_background)
-	add_overlay(standard_background)
+	add_background()
 
 /atom/movable/screen/movable/pic_in_pic/ai/proc/set_ai(mob/living/silicon/ai/new_ai)
 	if(!aiEye && !QDELETED(src))
@@ -123,8 +123,8 @@ GLOBAL_DATUM(ai_camera_room_landmark, /obj/effect/landmark/ai_multicam_room)
 	name = "ai camera room"
 	icon_state = "x"
 
-/obj/effect/landmark/ai_multicam_room/Initialize(mapload)
-	. = ..()
+/// Declared setup: replace camera room, after the complete parent chain.
+/obj/effect/landmark/ai_multicam_room/proc/replace_camera_room()
 	spent(GLOB.ai_camera_room_landmark)
 	GLOB.ai_camera_room_landmark = src
 
@@ -194,6 +194,7 @@ GLOBAL_DATUM(ai_camera_room_landmark, /obj/effect/landmark/ai_multicam_room)
 // The screen owns its eye (implicit OWN aiEye); `screen` is only the way back (a relation),
 // so ownership stays a tree (tools/ci/ownership_cycle_lint.py).
 CAPABILITIES(/mob/observer/eye/aiEye/pic_in_pic)
+	ref_one(nameof(screen), /atom/movable/screen/movable/pic_in_pic/ai)
 	ref_many(nameof(cameras_telegraphed))
 
 // stops telegraphing to the cameras it watched.
@@ -274,3 +275,6 @@ CAPABILITIES(/mob/observer/eye/aiEye/pic_in_pic)
 		eyeobj.setLoc(get_turf(P.center()))
 		P.set_view_center(eyeobj)
 		rel_set(src, nameof(master_multicam), P)
+
+CAPABILITIES(/obj/effect/landmark/ai_multicam_room)
+	setup(PROC_REF(replace_camera_room))

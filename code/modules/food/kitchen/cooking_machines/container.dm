@@ -18,7 +18,6 @@
 		/obj/item/clothing/mask/gas/clown_hat,
 		/obj/item/clothing/head/beret
 	)
-TRACKED(/obj/item/reagent_containers/cooking_container, food_items)
 
 
 // A cooking container is a dish, basket or rack that holds the solid things on its list (up to the sum of their sizes) and, open to reagents, whatever is
@@ -72,7 +71,7 @@ MSG_DEF_SELF(cooking_container/nothing_in_it, "There's nothing in it you can rem
 
 /// There is a solid thing in it to take out.
 /obj/item/reagent_containers/cooking_container/proc/holds_solids(datum/act/op/A)
-	return (length(contents) > 0) ? null : MSG(cooking_container/nothing_in_it) // ALLOW(spatial,reads): a count of what is inside, read when it is emptied; the click asks again
+	return (contents_count(src) > 0) ? null : MSG(cooking_container/nothing_in_it)
 
 /// Everything solid comes out.
 /obj/item/reagent_containers/cooking_container/proc/emptied(datum/act/op/A)
@@ -158,10 +157,10 @@ MSG_DEF_SELF(cooking_container/nothing_in_it, "There's nothing in it you can rem
 
 /obj/item/reagent_containers/cooking_container/proc/can_fit(obj/item/I)
 	var/total = 0
-	for (var/obj/item/J in contents) // ALLOW(reads): the sizes of what is inside are read when a thing is put in; the click asks again
-		total += J.w_class
+	for (var/obj/item/J in contents_of(src, /obj/item))
+		total += read_once(J.w_class)
 
-	if((max_space - total) >= I.w_class) // ALLOW(reads): the room is read when a thing is put in; the click asks again
+	if((max_space - total) >= I.w_class)
 		return 1
 
 
@@ -208,13 +207,12 @@ MSG_DEF_SELF(cooking_container/nothing_in_it, "There's nothing in it you can rem
 	max_space = 30
 	max_reagents = 120
 
-/obj/item/reagent_containers/cooking_container/oven/Initialize(mapload)
-	. = ..()
+/obj/item/reagent_containers/cooking_container/oven/proc/prepare_oven_insertions()
 
 	// We add to the insertable list specifically for the oven trays, to allow specialty cakes.
-	insertable += list(
+	add_insertable(list(
 		/obj/item/organ/internal/brain // As before, needed for braincake
-	)
+	))
 
 /obj/item/reagent_containers/cooking_container/fryer
 	name = "fryer basket"
@@ -228,14 +226,19 @@ MSG_DEF_SELF(cooking_container/nothing_in_it, "There's nothing in it you can rem
 	desc = "Put ingredients 'in'/on this; designed for use with a grill. Warranty void if used incorrectly. Alt click to remove contents."
 	icon_state = "grillrack"
 
-/obj/item/reagent_containers/cooking_container/grill/Initialize(mapload)
-	. = ..()
+/obj/item/reagent_containers/cooking_container/grill/proc/prepare_grill_insertions()
 
 	// Needed for the special recipes of the grill
-	insertable += list(
+	add_insertable(list(
 		/obj/item/organ/internal/brain,
 		/obj/item/robot_parts/head,
 		/obj/item/ectoplasm,
 		/obj/item/holder/mouse,
 		/obj/item/stack/rods
-	)
+	))
+
+CAPABILITIES(/obj/item/reagent_containers/cooking_container/oven)
+	setup(PROC_REF(prepare_oven_insertions))
+
+CAPABILITIES(/obj/item/reagent_containers/cooking_container/grill)
+	setup(PROC_REF(prepare_grill_insertions))

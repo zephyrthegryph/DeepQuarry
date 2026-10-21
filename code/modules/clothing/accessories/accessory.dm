@@ -1,4 +1,3 @@
-TRACKED(/obj/item/clothing/accessory, slot)
 
 /obj/item/clothing/accessory
 	name = "tie"
@@ -12,8 +11,6 @@ TRACKED(/obj/item/clothing/accessory, slot)
 	var/slot = ACCESSORY_SLOT_DECOR
 	var/can_remove = TRUE						// Can it be taken off once attached?
 	var/tmp/obj/item/clothing/has_suit	// The suit the tie may be attached to
-	var/tmp/image/inv_overlay = null				// Overlay used when attached to clothing.
-	var/tmp/image/mob_overlay = null
 	var/overlay_state = null
 	var/punch_force	= 0							// added melee damage
 	var/punch_injury_kind						// what punches inflict (INJURY_*); null = the punch's own kind
@@ -27,26 +24,17 @@ TRACKED(/obj/item/clothing/accessory, slot)
 	..()
 
 // Delegate to the global clothing_appearance_handler singleton.
-// The cached inv_overlay / mob_overlay vars remain on the accessory for
-// backward compatibility with code that checks them directly.
+// Pure: built from the accessory's inputs on every draw of the clothing it is attached to, not stored.
 /obj/item/clothing/accessory/proc/get_inv_overlay()
-	if(!inv_overlay)
-		inv_overlay = GLOB.clothing_appearance_handler.build_inv_overlay(src)
-	return inv_overlay
+	return GLOB.clothing_appearance_handler.build_inv_overlay(src)
 
+/// The on-mob overlay. Pure: built from the accessory's inputs on every draw and not stored.
 /obj/item/clothing/accessory/proc/get_mob_overlay()
 	if(!istype(loc, /obj/item/clothing))
 		return null
-	// Update the wearer view before delegating (existing callers expect this side-effect).
-	if(ishuman(has_suit()?.loc))
-		rel_set(src, nameof(wearer), has_suit().loc)
-	else
-		rel_clear(src, nameof(wearer))
-	var/mob/living/carbon/human/H = wearer
-	if(!ishuman(H))
+	if(!ishuman(has_suit()?.loc))
 		return null
-	mob_overlay = GLOB.clothing_appearance_handler.build_mob_overlay(src)
-	return mob_overlay
+	return GLOB.clothing_appearance_handler.build_mob_overlay(src)
 
 //when user attached an accessory to S
 /obj/item/clothing/accessory/proc/on_attached(obj/item/clothing/S, mob/user)
@@ -54,8 +42,6 @@ TRACKED(/obj/item/clothing/accessory, slot)
 		return
 	rel_set(src, nameof(has_suit), S)
 	src.forceMove(S)
-	has_suit().add_overlay(get_inv_overlay())
-
 	has_suit().set_force(combat_of(has_suit()).force + (combat_of(src).force))
 	if(istype(S,/obj/item/clothing/gloves))
 		var/obj/item/clothing/gloves/has_gloves = S
@@ -69,7 +55,6 @@ TRACKED(/obj/item/clothing/accessory, slot)
 	if(!has_suit())
 		return
 	var/obj/item/clothing/old_suit = has_suit()
-	old_suit.cut_overlay(get_inv_overlay())
 	old_suit.set_force(combat_of_type(old_suit.type).force)
 	if(istype(old_suit,/obj/item/clothing/gloves))
 		var/obj/item/clothing/gloves/has_gloves = old_suit
@@ -88,6 +73,7 @@ TRACKED(/obj/item/clothing/accessory, slot)
 		forceMove(get_turf(src))
 
 CAPABILITIES(/obj/item/clothing/accessory)
+	ref_one(nameof(has_suit), /obj/item/clothing)
 	configure(item_worn(slots = SLOT_TIE))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_ACCESSORY, pickup = SFX_ITEMS_PICKUP_ACCESSORY))
 	op("accessory_attached_hand", hand(), then(PROC_REF(accessory_attached_hand)))
@@ -472,12 +458,6 @@ CAPABILITIES(/obj/item/clothing/accessory/medal)
 	actions_types = list(/datum/action/item_action/pull_on_gaiter)
 	special_handling = TRUE
 
-/obj/item/clothing/accessory/gaiter/update_clothing_icon()
-	. = ..()
-	if(ismob(src.loc))
-		var/mob/M = src.loc
-		M.update_inv_wear_mask()
-
 /// Old attackby: tuck a breath mask behind the gaiter. Always falls through, as the old ..() did.
 /obj/item/clothing/accessory/gaiter/proc/gaiter_tuck_mask_item(datum/act/op/A)
 	var/mob/user = A.actor
@@ -497,9 +477,9 @@ CAPABILITIES(/obj/item/clothing/accessory/medal)
 /obj/item/clothing/accessory/gaiter/proc/gaiter_remove_mask_alt(datum/act/op/A)
 	var/mob/user = A.actor
 	if(breath_masked && breathmask())
-		to_chat(user, span_notice("You pull [breathmask()] out from behind [src], and it drops to your feet."))
-		breathmask().forceMove(drop_location())
-		rel_clear(src, nameof(breathmask))
+		var/obj/item/clothing/mask/breath/pulled = rel_take(src, nameof(breathmask))
+		to_chat(user, span_notice("You pull [pulled] out from behind [src], and it drops to your feet."))
+		pulled.forceMove(drop_location())
 		breath_masked = FALSE
 		set_item_flags(worn_of(src).flags & (~AIRTIGHT))
 		set_item_flags(worn_of(src).flags | (FLEXIBLEMATERIAL))
@@ -510,19 +490,17 @@ CAPABILITIES(/obj/item/clothing/accessory/medal)
 	var/mob/user = A.actor
 	var/gaiterstring = "You pull [src] "
 	if(src.icon_state == initial(icon_state))
-		src.icon_state = "[icon_state]_up"
+		set_icon_state("[icon_state]_up")
 		gaiterstring += "up over your nose[breath_masked ? " and secure the mask tucked underneath." : "."]"
 		if(breath_masked)
 			set_item_flags(worn_of(src).flags | (AIRTIGHT))
 	else
-		src.icon_state = initial(icon_state)
+		set_icon_state(initial(icon_state))
 		gaiterstring += "down around your neck[breath_masked ? " and dislodge the mask tucked underneath." : "."]"
 		set_body_parts_covered(worn_of(src).covers & (~FACE))
 		if(breath_masked)
 			set_item_flags(worn_of(src).flags & (~AIRTIGHT))
 	to_chat(user, span_notice(gaiterstring))
-	spent(mob_overlay, user) // we're gonna need to refresh these
-	update_clothing_icon()	//so our mob-overlays update
 
 /obj/item/clothing/accessory/gaiter/half //functions like a gaiter
 	name = "black half-mask"
@@ -624,8 +602,7 @@ CAPABILITIES(/obj/item/clothing/accessory/choker)
 	if(!istype(H) && istype(has_suit(), /obj/item/clothing) && ishuman(has_suit().loc))
 		H = has_suit().loc
 	if(sprite_sheets && istype(H) && H.species.get_bodytype(H) && (H.species.get_bodytype(H) in sprite_sheets))
-		icon_override = sprite_sheets[H.species.get_bodytype(H)]
-		update_clothing_icon()
+		set_icon_override(sprite_sheets[H.species.get_bodytype(H)])
 
 /obj/item/clothing/accessory/choker/on_attached(obj/item/clothing/S, mob/user)
 	if(!istype(S))
@@ -636,7 +613,7 @@ CAPABILITIES(/obj/item/clothing/accessory/choker)
 
 /obj/item/clothing/accessory/choker/dropped(mob/user, equipping, slot)
 	..()
-	icon_override = icon_previous_override
+	set_icon_override(icon_previous_override)
 
 /obj/item/clothing/accessory/collar
 	icon_state = "collar_blk"
@@ -660,8 +637,7 @@ CAPABILITIES(/obj/item/clothing/accessory/choker)
 	if(!istype(H) && istype(has_suit(), /obj/item/clothing) && ishuman(has_suit().loc))
 		H = has_suit().loc
 	if(sprite_sheets && istype(H) && H.species.get_bodytype(H) && (H.species.get_bodytype(H) in sprite_sheets))
-		icon_override = sprite_sheets[H.species.get_bodytype(H)]
-		update_clothing_icon()
+		set_icon_override(sprite_sheets[H.species.get_bodytype(H)])
 
 /obj/item/clothing/accessory/collar/on_attached(obj/item/clothing/S, mob/user)
 	if(!istype(S))
@@ -672,7 +648,7 @@ CAPABILITIES(/obj/item/clothing/accessory/choker)
 
 /obj/item/clothing/accessory/collar/dropped(mob/user, equipping, slot)
 	..()
-	icon_override = icon_previous_override
+	set_icon_override(icon_previous_override)
 
 /obj/item/clothing/accessory/collar/silver
 	name = "Silver tag collar"
@@ -727,16 +703,19 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/bell)
 	var/tmp/datum/radio_frequency/radio_connection
 	special_collar = TRUE
 
-/obj/item/clothing/accessory/collar/shock/Initialize(mapload)
-	. = ..()
+/obj/item/clothing/accessory/collar/shock/proc/connect_collar_radio()
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, RADIO_CHAT)) // Makes it so you don't need to change the frequency off of default for it to work.
 
 /obj/item/clothing/accessory/collar/shock/proc/set_frequency(new_frequency)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
+	tracked_changed(src, nameof(frequency))
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, RADIO_CHAT))
+SETTER(/obj/item/clothing/accessory/collar/shock, frequency)
 
 CAPABILITIES(/obj/item/clothing/accessory/collar/shock)
+	setup(PROC_REF(connect_collar_radio))
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
 	op("controls", in_hand(), label("Open shock collar controls"), then(PROC_REF(shock_collar_controls_opened)))
 	interface("ShockCollar")
 	without("ui_open")
@@ -775,13 +754,13 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock)
 	. = TRUE
 
 /obj/item/clothing/accessory/collar/shock/proc/ui_act_code(datum/act/op/A, code_arg)
-	code = CLAMP(code_arg, 1, 100)
+	set_code(CLAMP(code_arg, 1, 100))
 	. = TRUE
 
 /obj/item/clothing/accessory/collar/shock/proc/ui_act_power(datum/act/op/A)
-	on = !on
+	set_on(!on)
 	if(!istype(src, /obj/item/clothing/accessory/collar/shock/bluespace))
-		icon_state = "collar_shk[on]"
+		set_icon_state("collar_shk[on]")
 	. = TRUE
 
 /obj/item/clothing/accessory/collar/shock/proc/ui_act_tag(datum/act/op/A)
@@ -1077,7 +1056,7 @@ CAPABILITIES(/datum/prompt/text/collar_tag)
 
 /obj/item/clothing/accessory/collar/shock/bluespace/proc/ui_act_size(datum/act/op/A, size)
 	var/mob/user = A.actor
-	target_size = clamp((size/100), RESIZE_MINIMUM_DORMS, RESIZE_MAXIMUM_DORMS)
+	set_target_size(clamp((size/100), RESIZE_MINIMUM_DORMS, RESIZE_MAXIMUM_DORMS))
 	to_chat(user, span_notice("You set the size to [target_size * 100]%"))
 	if(target_size < RESIZE_MINIMUM || target_size > RESIZE_MAXIMUM)
 		to_chat(user, span_notice("Note: Resizing limited to 25-200% automatically while outside dormatory areas.")) //hint that we clamp it in resize
@@ -1199,7 +1178,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock/bluespace/modified)
 /obj/item/clothing/accessory/collar/shock/bluespace/modified/receive_signal(datum/signal/signal)
 	if(!signal)
 		return
-	target_size = (signal.encryption * 2)/100
+	set_target_size((signal.encryption * 2)/100)
 	if(on)
 		var/mob/M = null
 		if(ismob(loc))
@@ -1280,7 +1259,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock/bluespace/malfunctioning)
 /obj/item/clothing/accessory/collar/shock/bluespace/malfunctioning/receive_signal(datum/signal/signal)
 	if(!signal)
 		return
-	target_size =  (rand(25,200)) /100
+	set_target_size((rand(25,200)) /100)
 	if(on)
 		var/mob/M = null
 		if(ismob(loc))
@@ -1444,12 +1423,6 @@ CAPABILITIES(/obj/item/clothing/accessory/antediluvian/loincloth)
 	actions_types = list(/datum/action/item_action/adjust_cloak)
 	special_handling = TRUE
 
-/obj/item/clothing/accessory/poncho/roles/cloak/half/update_clothing_icon()
-	. = ..()
-	if(ismob(src.loc))
-		var/mob/M = src.loc
-		M.update_inv_wear_suit()
-
 CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/cloak/half)
 	op("half_cloak_flip_self", in_hand(), label("Flip cloak"), then(PROC_REF(half_cloak_flip_self)))
 
@@ -1457,16 +1430,15 @@ CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/cloak/half)
 /obj/item/clothing/accessory/poncho/roles/cloak/half/proc/half_cloak_flip_self(datum/act/op/A)
 	var/mob/user = A.actor
 	if(src.icon_state == initial(icon_state))
-		src.icon_state = "[icon_state]_open"
-		src.item_state = "[item_state]_open"
+		set_icon_state("[icon_state]_open")
+		set_item_state("[item_state]_open")
 		set_flags_inv(HIDETIE|HIDEHOLSTER)
 		to_chat(user, "You flip the cloak over your shoulder.")
 	else
-		src.icon_state = initial(icon_state)
-		src.item_state = initial(item_state)
+		set_icon_state(initial(icon_state))
+		set_item_state(initial(item_state))
 		set_flags_inv(HIDEHOLSTER)
 		to_chat(user, "You pull the cloak over your shoulder.")
-	update_clothing_icon()
 
 /obj/item/clothing/accessory/poncho/roles/cloak/shoulder
 	name = "shoulder cloak"
@@ -1531,12 +1503,6 @@ CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/cloak/half)
 	actions_types = list(/datum/action/item_action/adjust_poncho)
 	special_handling = TRUE
 
-/obj/item/clothing/accessory/poncho/roles/neo_ranger/update_clothing_icon()
-	. = ..()
-	if(ismob(src.loc))
-		var/mob/M = src.loc
-		M.update_inv_wear_suit()
-
 CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/neo_ranger)
 	op("neo_ranger_adjust_self", in_hand(), label("Adjust"), then(PROC_REF(neo_ranger_adjust_self)))
 
@@ -1544,16 +1510,15 @@ CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/neo_ranger)
 /obj/item/clothing/accessory/poncho/roles/neo_ranger/proc/neo_ranger_adjust_self(datum/act/op/A)
 	var/mob/user = A.actor
 	if(src.icon_state == initial(icon_state))
-		src.icon_state = "[icon_state]_open"
-		src.item_state = "[item_state]_open"
+		set_icon_state("[icon_state]_open")
+		set_item_state("[item_state]_open")
 		set_flags_inv(HIDETIE|HIDEHOLSTER)
 		to_chat(user, "You adjust your poncho.")
 	else
-		src.icon_state = initial(icon_state)
-		src.item_state = initial(item_state)
+		set_icon_state(initial(icon_state))
+		set_item_state(initial(item_state))
 		set_flags_inv(HIDEHOLSTER)
 		to_chat(user, "You adjust your poncho.")
-	update_clothing_icon()
 
 /obj/item/clothing/accessory/belt
 	name = "Thin Belt"
@@ -1628,7 +1593,7 @@ CAPABILITIES(/obj/item/clothing/accessory/bunny_tail)
 
 /obj/item/clothing/accessory/poncho/roles/cloak/blueshield/dropped(mob/user, equipping, slot) //makes the blueshield suit not kek when used by a teshari
 	..()
-	icon_override = 'icons/mob/ties_yw.dmi' //Moved to archive
+	set_icon_override('icons/mob/ties_yw.dmi') //Moved to archive
 
 /// The suit the tie may be attached to (a relation view: null once it is deleted).
 /obj/item/clothing/accessory/proc/has_suit() as /obj/item/clothing
@@ -1642,10 +1607,9 @@ CAPABILITIES(/obj/item/clothing/accessory/bunny_tail)
 /obj/item/clothing/accessory/collar/shock/proc/radio_connection() as /datum/radio_frequency
 	return radio_connection
 
-TRACKED(/obj/item/clothing/accessory, glove_level)
 
 CAPABILITIES(/obj/item/clothing/accessory/scarf/teshari/neckscarf)
-	acceptance("fit", fits(list(SPECIES_TESHARI)), mode = ACCEPTANCE_REPLACE)
+	fits_as(FIT_TESHARI)
 
 CAPABILITIES(/obj/item/clothing/accessory/holster/machete)
-	acceptance("hold", req_acceptance_type(list(/obj/item/material/knife/machete, /obj/item/kinetic_crusher/machete), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	holder_takes(req_type(list(/obj/item/material/knife/machete, /obj/item/kinetic_crusher/machete), because = MSG(slot/doesnt_take)))

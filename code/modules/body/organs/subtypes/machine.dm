@@ -40,17 +40,18 @@
 	butcherable = FALSE
 
 CAPABILITIES(/obj/item/organ/internal/mmi_holder)
+	setup(PROC_REF(install_initial_mmi), with_params = TRUE)
 	after_init(0, then(PROC_REF(mmi_after_init)))
 	owns_one(nameof(stored_mmi), /obj/item/mmi)
+	ref_one(nameof(installed_mmi), /obj/item/mmi)
 	param(nameof(installed_mmi), pos = 2, keep = FALSE)
 
 
 /// The MMI the holder is installed with (its constructor param, dropped after init).
 /obj/item/organ/internal/mmi_holder/var/tmp/obj/item/mmi/installed_mmi
 
-// ALLOW(init/INSTANCE_STATE): a body's MMI holder holds the MMI it is installed with, or a new brain
-/obj/item/organ/internal/mmi_holder/Initialize(mapload)
-	. = ..()
+/// Parent organ attachment must settle before the constructor-only MMI is adopted.
+/obj/item/organ/internal/mmi_holder/proc/install_initial_mmi()
 	if(!ishuman(owner) || ismannequin(owner))
 		return
 	if(installed_mmi)
@@ -89,10 +90,10 @@ CAPABILITIES(/obj/item/organ/internal/mmi_holder)
 
 	name = stored_mmi.name
 	desc = stored_mmi.desc
-	icon = stored_mmi.icon
+	set_icon(stored_mmi.icon)
 
 	stored_mmi.icon_state = "mmi_full"
-	icon_state = stored_mmi.icon_state
+	set_icon_state(stored_mmi.icon_state)
 
 	if(owner && owner.is_dead() && owner.return_from_death("MMI installed", stored_mmi) == TRUE)
 		owner.visible_message(span_danger("\The [owner] twitches visibly!"))
@@ -120,7 +121,7 @@ CAPABILITIES(/obj/item/organ/internal/mmi_holder)
 /obj/item/organ/internal/mmi_holder/posibrain/update_from_mmi()
 	..()
 	stored_mmi.icon_state = "posibrain-occupied"
-	icon_state = stored_mmi.icon_state
+	set_icon_state(stored_mmi.icon_state)
 
 /obj/item/organ/internal/mmi_holder/robot
 	name = "digital brain interface"
@@ -130,7 +131,7 @@ CAPABILITIES(/obj/item/organ/internal/mmi_holder)
 /obj/item/organ/internal/mmi_holder/robot/update_from_mmi()
 	..()
 	stored_mmi.icon_state = "mainboard"
-	icon_state = stored_mmi.icon_state
+	set_icon_state(stored_mmi.icon_state)
 
 
 // This organ has work every organ_tick(), so the body's organ clock stays running for it.

@@ -34,7 +34,8 @@
 GLOBAL_VAR_INIT(dq_part_trace, FALSE)
 /// The part place_into() is moving between two places in the same body, for
 /// the length of that one move, or null. Its detach half is then a reparent.
-GLOBAL_DATUM(dq_part_reparenting, /obj/item/organ)
+/// The handle of the organ moving inside its own body right now (set and cleared around one commit in place_into()); a handle holds no reference.
+GLOBAL_VAR(dq_part_reparenting)
 
 /obj/item/organ
 
@@ -171,9 +172,9 @@ SETTER(/obj/item/organ, organ_tag)
 /proc/dq_part_cache(mob/living/M, obj/item/organ/part)
 	if(istype(part, /obj/item/organ/external))
 		if(!M.organs_by_name)
-			M.organs_by_name = list()
+			M.set_organs_by_name(list())
 		rel_add(M, nameof(M.organs), part)
-		M.organs_by_name[part.organ_tag] = part // ALLOW(ownership): tag -> part lookup derived from the `organs` relation list; kept in step only here and in dq_part_uncache()
+		M.set_organs_by_name_at(part.organ_tag, part)
 	// Internal organs: nothing to cache, the limb's keyed organ slot is the record.
 
 /// Removes `part` from `M`'s organ caches. A key another part now holds stays.
@@ -181,7 +182,7 @@ SETTER(/obj/item/organ, organ_tag)
 	if(istype(part, /obj/item/organ/external))
 		rel_remove(M, nameof(M.organs), part)
 		if(M.organs_by_name?[part.organ_tag] == part)
-			M.organs_by_name -= part.organ_tag
+			M.remove_organs_by_name(part.organ_tag)
 
 /// `part` and every part below it, parents before children, read from the
 /// ledger's tree slots.
@@ -214,7 +215,7 @@ SETTER(/obj/item/organ, organ_tag)
 		adopt_part(part)
 		if(istype(part, /obj/item/organ/external))
 			limbs = TRUE
-	invalidate(BODY_DIRTY_ORGANS | BODY_DIRTY_VITALS | BODY_DIRTY_FACTORS | BODY_DIRTY_ARMOR)
+	invalidate(BODY_DIRTY_ORGANS | BODY_DIRTY_VITALS | BODY_DIRTY_ARMOR)
 	if(limbs)
 		owner.hands_refresh() // the hands() provider follows the limbs
 	if(limbs && ishuman(owner))
@@ -241,7 +242,7 @@ SETTER(/obj/item/organ, organ_tag)
 /datum/body/proc/release_subtree(obj/item/organ/root, destroying = FALSE)
 	// Moving within this body: the attach half re-adopts it at once, so this
 	// half neither reacts (left_body) nor counts a loss.
-	var/reparent = (root == GLOB.dq_part_reparenting)
+	var/reparent = entity_handle_is(GLOB.dq_part_reparenting, root)
 	var/list/tree = dq_part_subtree(root)
 	var/list/vital_lost
 	for(var/i in length(tree) to 1 step -1)
@@ -257,7 +258,7 @@ SETTER(/obj/item/organ, organ_tag)
 		log_runtime("PARTS: [key_name(owner)] released [root] ([root.type]) with [length(tree) - 1] part(s) below it[destroying ? " (holder destroying)" : ""][reparent ? " (reparent)" : ""]")
 	if(destroying || reparent)
 		return
-	invalidate(BODY_DIRTY_ORGANS | BODY_DIRTY_VITALS | BODY_DIRTY_FACTORS | BODY_DIRTY_ARMOR)
+	invalidate(BODY_DIRTY_ORGANS | BODY_DIRTY_VITALS | BODY_DIRTY_ARMOR)
 	owner.hands_refresh() // the hands() provider follows the limbs
 	if(ishuman(owner))
 		var/mob/living/carbon/human/H = owner

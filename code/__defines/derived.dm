@@ -14,7 +14,7 @@
 #define DEP_UI (1<<2)
 /// push_to_rust(): the coalesced Rust sync.
 #define DEP_PUSH (1<<3)
-/// on_state_changed(bits). Only a plain changed(E) (no var named) raises it.
+/// on_state_changed(bits). Only a plain state_changed(E) (no var named) raises it.
 #define DEP_LEGACY (1<<4)
 /// Every output a declaration can name.
 #define DEP_OUTPUTS (DEP_RUN | DEP_DRAW | DEP_UI | DEP_PUSH)
@@ -24,8 +24,11 @@
 #define DEP_VALUE_MAX 12
 /// Every derive() value bit.
 #define DEP_VALUES (((1 << DEP_VALUE_MAX) - 1) << DEP_VALUE_SHIFT)
-/// A plain changed(E): everything is re-derived.
+/// A plain state_changed(E): everything is re-derived.
 #define DEP_ALL (DEP_OUTPUTS | DEP_LEGACY | DEP_VALUES)
+/// Beside DEP_ALL on a fresh atom's creation mark (caps_init()); any real mark clears it (refresh_mark()). An entity still carrying it is in
+/// its type's default state, so a type whose default look is empty skips it (the default-look stamp, code/engine/change/look_stamp.dm).
+#define DEP_CREATED (1<<17)
 
 // ---- derived() entry kinds ----
 #define DKIND_RUNS 1
@@ -44,3 +47,18 @@
 #define DERIVED_EVAL_BEGIN
 #define DERIVED_EVAL_END
 #endif
+
+// ---- the change graph's plan bits (code/engine/change/plan.dm, generated in code/engine/_generated/plans.dm) ----
+/// The type's own draw() reads the key on the holder.
+#define PLAN_DRAW (1<<0)
+/// The type's draw() reads the key one container, turf or area hop away ("<hop>.<var>").
+#define PLAN_DRAW_HOP (1<<1)
+
+// ---- the change graph's reader classes (step 3d: who reads a key besides the outputs; plan_reader_bits(), code/engine/change/plan.dm) ----
+/// A static reaction (on_change / on_cross / every gate), a derived() or generated read, or a sequence step of some type may read the key.
+#define PLAN_READ_REACT (1<<0)
+/// An on_change() hook of some type's declarations may read the key (on the holder or as the far end of a hop).
+#define PLAN_READ_HOOK (1<<1)
+/// A lifecycle form (registry key, radio frequency, derives, lives_while, adjacency) of some type may follow the key.
+#define PLAN_READ_LIFEFORM (1<<2)
+#define PLAN_READ_ALL (PLAN_READ_REACT | PLAN_READ_HOOK | PLAN_READ_LIFEFORM)

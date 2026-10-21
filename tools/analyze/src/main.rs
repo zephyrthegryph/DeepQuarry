@@ -1,5 +1,9 @@
 //! `analyze`: the one lint engine. Usage: `analyze --help`.
 
+/// The model, the walk store and every walk allocate millions of small values.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
@@ -17,8 +21,9 @@ USAGE
   analyze check [--lint NAME...] [--changed-only] [--no-cache] [--rehash] [--raw] [--ci] [--root DIR]
       Run lints (default: all). Exit 1 if any fails. --raw ignores baselines (every site is new);
       --changed-only judges only files changed against origin/master and the working tree.
-  analyze baseline --update|--seed [--lint NAME...]
-      Rewrite ratchet baselines: --update only ever drops fixed sites; --seed records every site.
+  analyze baseline --update|--seed|--migrate [--lint NAME...]
+      Rewrite ratchet baselines: --update only ever drops fixed sites; --seed records every site;
+      --migrate rewrites line-text rows as identity rows (@owner::...) without adding or dropping one.
   analyze parity [NAME... | --all] [--bless] [--fixtures-only]
       Run the legacy Python lint and the engine port on this tree (and on tools/analyze/fixtures/)
       and diff the findings. --bless writes expected.txt from a clean fixture comparison.
@@ -30,9 +35,6 @@ USAGE
   analyze gen [--check] [NAME...]       Write (or check) the generated DM under code/engine/_generated/.
   analyze codemod list | NAME [--check|--apply|--revert] [--path PREFIX...] [--write-residue]
       AST-aware rewriters (phase 2.5); `analyze codemod help`.
-  analyze look-keys [--out FILE] [--explain TYPE] [--no-cache]
-      Write the look plan (default data/look-plan.tsv): per concrete /obj, /mob and /turf type,
-      `type TAB key TAB probes` (see src/look_keys.rs). --explain prints one type's closure and probes.
   analyze base-vars-dead [--tsv] [--few]
       Base-type vars nothing reads (dead or write-only), by name over code/ and maps/.
   analyze sem reads /type proc | oracle [--all]
@@ -116,6 +118,28 @@ fn options(args: &Args, root: &Path) -> Options {
 }
 
 fn main() -> ExitCode {
+    let code = real_main();
+    // Hand the cache files this run rewrote to the other worktrees (src/shared.rs).
+    dq_analyze::shared::publish();
+    dq_analyze::sem::model_store::finish();
+    dq_analyze::sem::walk_cache::finish();
+    dq_analyze::util::cpu_account_report();
+    if std::env::var_os("DQ_ANALYZE_TRACE").is_some() {
+        eprintln!("analyze: {} stored proc bodies decoded", dreammaker::objtree::decoded_count());
+        for (k, n) in dreammaker::objtree::decode_probes() {
+            eprintln!("BODY {} {}", n, k);
+        }
+    }
+    for (k, n) in dq_analyze::tree::TEXT_PROBE.lock().unwrap().iter() {
+        eprintln!("TEXT {} {}", n, k);
+    }
+    code
+}
+
+fn real_main() -> ExitCode {
+    if std::env::var_os("DQ_BODY_PROBE").is_some() {
+        dreammaker::objtree::PROBE.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     dq_analyze::tree::start_watchdog();
     let args = parse(std::env::args().collect());
     let root = find_root(args.root.clone());
@@ -235,10 +259,21 @@ fn main() -> ExitCode {
                 Mode::Seed
             } else if has("--update") {
                 Mode::Update
+            } else if has("--migrate") {
+                Mode::Migrate
             } else {
-                eprintln!("analyze baseline: pass --update or --seed");
+                eprintln!("analyze baseline: pass --update, --seed or --migrate");
                 return ExitCode::from(2);
             };
+            // The reads the read lints judge come from the generated files, so a baseline rewrite judges the tree the check will:
+            // generate first, as `check_ratchets.sh` does (a no-op when nothing changed).
+            if std::env::var("DQ_BASELINE_NO_GEN").is_err() {
+                let rc = dq_analyze::sem::cli::gen(&[], &root);
+                if format!("{rc:?}") != format!("{:?}", ExitCode::SUCCESS) {
+                    eprintln!("analyze baseline: `analyze gen` failed; fix it first (the baseline must be written from the generated tree)");
+                    return rc;
+                }
+            }
             let o = options(&args, &root);
             let engine = match Engine::new(run::registry(), o) {
                 Ok(e) => e,
@@ -299,7 +334,6 @@ fn main() -> ExitCode {
             }
         }
         "sem" => dq_analyze::sem::cli::run(&args.flags, &root),
-        "look-keys" => dq_analyze::look_keys::run(&args.flags, &root),
         "base-vars-dead" => dq_analyze::base_vars_dead::run(&args.flags, &root),
         "gen" => dq_analyze::sem::cli::gen(&args.flags, &root),
         "codemod" => dq_analyze::codemod::cli(&args.flags, &root),

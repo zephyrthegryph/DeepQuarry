@@ -8,13 +8,12 @@
 // the answer runs the proc again with the same arguments, and this time the same helper call returns the answer (the request's
 // `value`). The re-run re-checks everything the proc checks. Ask everything before doing anything: the proc runs once per answer.
 //
-//	var/amount = rerun_ask(user, "amount", PROC_REF(insert), args, /datum/prompt/number, question = "How many?", max_value = 10)
+//	var/amount = verb_ask(user, "amount", args, /datum/prompt/number, question = "How many?", max_value = 10)
 //	if(isnull(amount))
 //		return
 //
 //   verb_ask(user, key, args, prompt, ...)                           an ADMIN_VERB body (the verb's rights are re-checked)
 //   client_ask(key, PROC_REF(this proc), args, rights, prompt, ...)  a /client proc (`rights`: R_* re-checked)
-//   rerun_ask(user, key, PROC_REF(this proc), args, prompt, ...)     any datum proc
 //   flow_ask(user, key, prompt, ...)                                 a question deep inside a prompt_flow()
 //
 // `prompt` is a /datum/prompt kind; the named arguments are its fields (question, title, choices, default, ...), as open_request()
@@ -86,14 +85,14 @@
 		var/client/C = value
 		return "ckey:[C.ckey]"
 	if(isdatum(value))
-		return list("rerun_h" = entity_handle(value))
+		return list("rerun_h" = ref_token(value))
 	return value
 
 /proc/rerun_unwrap(value)
 	if(istext(value) && copytext(value, 1, 6) == "ckey:")
 		return GLOB.directory[copytext(value, 6)]
 	if(islist(value) && length(value) == 1 && value["rerun_h"])
-		return resolve_handle(value["rerun_h"])
+		return resolve_token(value["rerun_h"])
 	return value
 
 /// TRUE when `wrapped` held a datum or client (so a null unwrap means it is gone).
@@ -146,9 +145,8 @@
 	var/list/unwrapped = rerun_unwrap_list(rerun_args)
 	if(isnull(unwrapped))
 		return
-	usr = actor() // Verbs and panel procs read usr, as they did when first run.
 	try
-		run_again(unwrapped)
+		with_actor(actor(), src, PROC_REF(run_again), unwrapped)
 	catch(var/exception/e)
 		stack_trace("[type] re-run: [e]")
 	finished()
@@ -415,13 +413,12 @@ GLOBAL_VAR(prompt_flow)
 
 /// Runs a flow's entry again with its stored answers (shared by the query callback).
 /proc/prompt_flow_rerun(asker, proc_name, list/proc_args, list/answers, mob/user)
-	usr = user // Flow entries are verbs, panels and topics, and read usr as they did first.
 	if(istype(asker, /client))
 		var/client/C = asker
 		C.rerun_answers = answers
 		C.rerun_answers_proc = proc_name
 		try
-			call(C, proc_name)(arglist(proc_args))
+			with_actor(arglist(list(user, C, proc_name) + proc_args))
 		catch(var/exception/e)
 			stack_trace("flow re-run [proc_name]: [e]")
 		C.rerun_answers = null
@@ -430,7 +427,7 @@ GLOBAL_VAR(prompt_flow)
 	var/id = "[REF(asker)]:[proc_name]"
 	GLOB.rerun_answers[id] = answers
 	try
-		call(asker, proc_name)(arglist(proc_args))
+		with_actor(arglist(list(user, asker, proc_name) + proc_args))
 	catch(var/exception/e)
 		stack_trace("flow re-run [proc_name] on [asker]: [e]")
 	GLOB.rerun_answers -= id

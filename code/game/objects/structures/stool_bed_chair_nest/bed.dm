@@ -27,10 +27,6 @@
 	var/can_unpad = TRUE
 	var/can_dismantle = TRUE
 
-TRACKED(/obj/structure/bed, material)
-TRACKED(/obj/structure/bed, padding_material)
-TRACKED(/obj/structure/bed, base_icon)
-
 /// What a draw reads of the frame and the padding: shared material definitions, which never change, so the look reads them through these and does
 /// not watch them (the redraw comes from the tracked material / padding_material vars).
 /obj/structure/bed/proc/material_icon_colour()
@@ -63,7 +59,7 @@ TRACKED(/obj/structure/bed, base_icon)
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A bed of no known material is not made.
 /obj/structure/bed/proc/make_of(padding)
-	color = null
+	set_color(null)
 	set_material(get_material_by_name(material_key || MAT_STEEL))
 	if(!istype(material))
 		stack_trace("Material of type: [material_key] does not exist.")
@@ -71,7 +67,6 @@ TRACKED(/obj/structure/bed, base_icon)
 		return
 	if(padding)
 		set_padding_material(get_material_by_name(padding))
-
 
 /obj/structure/bed/get_material()
 	return material
@@ -98,11 +93,6 @@ TRACKED(/obj/structure/bed, base_icon)
 		look.identity(name = "[material_display_name()] [initial(name)]")
 		look.identity(desc = "[initial(desc)] It's made of [material_use_name()].")
 
-/obj/structure/bed/CanPass(atom/movable/mover, turf/target)
-	if(istype(mover) && mover.checkpass(PASSTABLE))
-		return TRUE
-	return ..()
-
 MSG_DEF_SELF(bed/already_padded, "It is already padded.")
 MSG_DEF_SELF(bed/not_padding, "You cannot pad that with that.")
 MSG_DEF_SELF(bed/no_padding, "It has no padding to remove.")
@@ -113,6 +103,7 @@ MSG_DEF(bed/padded, "You add padding to %T%.", "%U% adds padding to %T%.")
 MSG_DEF(bed/unpadded, "You remove the padding from %T%.", "%U% removes the padding from %T%.")
 
 CAPABILITIES(/obj/structure/bed)
+	passable(pass_flags = PASSTABLE) // movers with PASSTABLE go through (admission.md D7: the old CanPass override)
 	buckle()
 	op("pad", stack(/obj/item/stack, 1), wait(0), label("Pad"),
 		needs(req(PROC_REF(can_be_padded))), then(PROC_REF(padded_with)), says(MSG(bed/padded)))
@@ -146,7 +137,7 @@ CAPABILITIES(/obj/structure/bed)
 	return null
 
 /obj/structure/bed/proc/can_be_padded(datum/act/op/A)
-	if(can_pad && !padding_material && !isnull(padding_type_of(A.held))) // ALLOW(reads): the padding is a material set when the seat is made or padded; a menu entry that asks is advisory, the click asks again
+	if(can_pad && !padding_material && !isnull(padding_type_of(A.held)))
 		return null
 	if(!can_pad)
 		return /datum/msg/bed/cant_pad
@@ -166,14 +157,14 @@ CAPABILITIES(/obj/structure/bed)
 /obj/structure/bed/proc/tucked_in(datum/act/op/A)
 	var/obj/item/W = A.held
 	A.actor.drop_from_inventory(W, get_turf(src))
-	W.pixel_x = 10 //make sure they reach the pillow
-	W.pixel_y = -6
+	W.set_pixel_x(10) //make sure they reach the pillow
+	W.set_pixel_y(-6)
 	if(istype(W, /obj/item/disk))
 		A.actor.visible_message(span_notice("[src] sleeps soundly. Sleep tight, disky."))
 	return OP_OK
 
 /obj/structure/bed/proc/has_padding(datum/act/A)
-	return (!!padding_material) ? null : MSG(bed/no_padding) // ALLOW(reads): the padding is a material set when the seat is made or padded; a menu entry that asks is advisory, the click asks again
+	return (!!padding_material) ? null : MSG(bed/no_padding)
 
 /obj/structure/bed/proc/unpad_allowed(datum/act/A)
 	return (can_unpad) ? null : MSG(bed/cant_unpad)
@@ -236,10 +227,10 @@ CAPABILITIES(/obj/structure/bed)
 
 /obj/structure/bed/double/post_buckle_mob(mob/living/M as mob)
 	if(M?.buckled_to() == src)
-		M.pixel_y = 13
+		M.set_pixel_y(13)
 		M.old_y = 13
 	else
-		M.pixel_y = 0
+		M.set_pixel_y(0)
 		M.old_y = 0
 
 /*
@@ -358,15 +349,15 @@ CAPABILITIES(/obj/item/roller_holder)
 
 /obj/structure/bed/roller/post_buckle_mob(mob/living/M as mob)
 	if(M?.buckled_to() == src)
-		M.pixel_y = 6
+		M.set_pixel_y(6)
 		M.old_y = 6
 		set_density(TRUE)
-		icon_state = "[initial(icon_state)]_up"
+		set_icon_state("[initial(icon_state)]_up")
 	else
-		M.pixel_y = 0
+		M.set_pixel_y(0)
 		M.old_y = 0
 		set_density(FALSE)
-		icon_state = "[initial(icon_state)]"
+		set_icon_state("[initial(icon_state)]")
 	return ..()
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). Dragged onto its user, the bed

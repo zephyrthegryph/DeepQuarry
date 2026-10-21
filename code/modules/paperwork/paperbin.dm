@@ -48,13 +48,14 @@ CAPABILITIES(/obj/item/paper_bin)
 		then(PROC_REF(interaction_hand)))
 	op("put_paper", item(/obj/item/paper), then(PROC_REF(interaction_item)))
 	drag_onto(PROC_REF(mousedrop_input))
+	ref_many(nameof(papers))
 
 /// The actor's using hand, when it is a limb that cannot be used (the old attack_hand refused it).
 /obj/item/paper_bin/proc/unusable_hand(mob/user)
 	var/mob/living/carbon/human/H = user
 	if(!istype(H))
 		return null
-	var/obj/item/organ/external/temp = H.organs_by_name[BP_R_HAND] // ALLOW(reads): the hand's state is read when it reaches into the bin, never cached
+	var/obj/item/organ/external/temp = H.organs_by_name[BP_R_HAND]
 	if (H.hand)
 		temp = H.organs_by_name[BP_L_HAND]
 	return (temp && !temp.is_usable()) ? temp : null
@@ -67,7 +68,7 @@ CAPABILITIES(/obj/item/paper_bin)
 
 /// The paper question is asked only when there is no custom paper on top.
 /obj/item/paper_bin/proc/no_custom_paper(datum/act/op/A)
-	return !length(papers) // ALLOW(reads): the bin's papers are read when it is reached into, never cached
+	return !length(papers)
 
 /// Old attack_hand.
 /obj/item/paper_bin/proc/interaction_hand(datum/act/op/A)
@@ -79,7 +80,7 @@ CAPABILITIES(/obj/item/paper_bin)
 			add_fingerprint(user)
 			return TRUE
 	if(amount >= 1)
-		amount--
+		set_amount(amount - 1)
 
 		var/obj/item/paper/P
 		if(length(papers) > 0) //If there's any custom paper on the stack, use that instead of creating a new paper.
@@ -114,7 +115,7 @@ CAPABILITIES(/obj/item/paper_bin)
 		return OP_PASS
 	to_chat(user, span_notice("You put [i] in [src]."))
 	rel_add(src, nameof(papers), i)
-	amount++
+	set_amount(amount + 1)
 	return OP_PASS
 
 

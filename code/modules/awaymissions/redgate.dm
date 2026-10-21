@@ -87,14 +87,14 @@
 /// Opens or closes the portal to match its link; `closing` says the partner is going and the link is not yet undone.
 /obj/structure/redgate/proc/toggle_portal(closing = FALSE)
 	if(target() && !closing)
-		icon_state = "on"
+		set_icon_state("on")
 		set_density(TRUE)
-		plane = ABOVE_MOB_PLANE
+		set_plane(ABOVE_MOB_PLANE)
 		set_glow(src, GLOW(5, 0.75, "#da5656"))
 	else
-		icon_state = "off"
+		set_icon_state("off")
 		set_density(FALSE)
-		plane = OBJ_PLANE
+		set_plane(OBJ_PLANE)
 		set_glow(src, GLOW(0, null, null))
 
 /// Something walked into it (the bump action's notice).
@@ -110,28 +110,41 @@
 
 /// Old attack_hand.
 /obj/structure/redgate/proc/interaction_hand(datum/act/op/A)
-	redgate_use(A.actor)
+	redgate_use(A.actor, A.step_value("k121"))
 	return OP_OK
 
-/// The hand use of a gate; it asks who to admit by re-running itself with the same arguments.
-/obj/structure/redgate/proc/redgate_use(mob/M)
+/// The restricted humans near any redgate that `O` (not restricted themselves) could let through.
+/obj/structure/redgate/proc/nearby_restricted_for(mob/living/carbon/human/O)
+	var/list/nearby_restricted = list()
+	for(var/obj/structure/redgate/g in world)
+		for(var/mob/living/carbon/human/H in oview(7,g))
+			if(H.redgate_restricted && !O.redgate_restricted) //For every restricted human near the redgate, if you aren't restricted yourself, put them in a list.
+				nearby_restricted |= H
+	return nearby_restricted
+
+/// Question gate of the hand use: a human at a lit gate with restricted humans nearby is asked who to admit.
+/obj/structure/redgate/proc/redgate_asks_who(datum/act/op/A)
+	if(!density || !ishuman(A.actor))
+		return FALSE
+	return length(nearby_restricted_for(A.actor)) > 0
+
+/obj/structure/redgate/proc/redgate_restricted_choices(datum/act/op/A)
+	return nearby_restricted_for(A.actor)
+
+/// The hand use of a gate; `restricted_human` is who the user chose to admit (asked when restricted humans are nearby).
+/obj/structure/redgate/proc/redgate_use(mob/M, mob/living/carbon/human/restricted_human = null)
 	if(density)
 		if(ishuman(M))
 			var/mob/living/carbon/human/O = M
-			var/list/nearby_restricted = list()
-			for(var/obj/structure/redgate/g in world)
-				for(var/mob/living/carbon/human/H in oview(7,g))
-					if(H.redgate_restricted && !O.redgate_restricted) //For every restricted human near the redgate, if you aren't restricted yourself, put them in a list.
-						nearby_restricted |= H
+			var/list/nearby_restricted = nearby_restricted_for(O)
 			if(!nearby_restricted.len)
 				teleport(M) //teleport functionality remains if no restricted people are nearby.
 			else
-				var/mob/living/carbon/human/restricted_human = rerun_ask(M, "k121", PROC_REF(redgate_use), args, /datum/prompt/choice, question = "Who do you wish to give access through the redgate?", title = "Nearby Redgate Inhabitants", choices = nearby_restricted)
 				if(isnull(restricted_human))
 					return
 				if(!restricted_human)
 					return
-				restricted_human.redgate_restricted = FALSE
+				restricted_human.set_redgate_restricted(FALSE)
 				to_chat(M, span_notice("You have given [restricted_human] permission to use the redgate."))
 				to_chat(restricted_human, span_notice("[M] has given you permission to use the redgate."))
 				log_and_message_admins("[M] has given [restricted_human] permission to use the redgate.")
@@ -403,12 +416,12 @@ CAPABILITIES(/obj/item/laserdome_hyperball)
 	//get their uniform
 	if(istype(M.get_equipped_item(SLOT_ID_SUIT), /obj/item/clothing/suit/lasertag/redtag))
 		grabbing_team = "red"
-		icon_state = "[initial(icon_state)]_red"
-		item_state = "[initial(icon_state)]_red"
+		set_icon_state("[initial(icon_state)]_red")
+		set_item_state("[initial(icon_state)]_red")
 	else if(istype(M.get_equipped_item(SLOT_ID_SUIT), /obj/item/clothing/suit/lasertag/bluetag))
 		grabbing_team = "blue"
-		icon_state = "[initial(icon_state)]_blue"
-		item_state = "[initial(icon_state)]_blue"
+		set_icon_state("[initial(icon_state)]_blue")
+		set_item_state("[initial(icon_state)]_blue")
 	else
 		return	//if they're not on a team, stop!
 
@@ -494,8 +507,8 @@ CAPABILITIES(/obj/structure/hyperball_goal)
 
 		user.drop_from_inventory(ball)
 		ball.forceMove(ball.start_pos) //teleport the ball back to the midfield
-		ball.icon_state = "[initial(ball.icon_state)]"
-		ball.item_state = "[initial(ball.item_state)]"
+		ball.set_icon_state("[initial(ball.icon_state)]")
+		ball.set_item_state("[initial(ball.item_state)]")
 	return OP_PASS
 
 /obj/structure/hyperball_goal/hitby(atom/movable/source, datum/thrownthing/throwingdatum)
@@ -526,8 +539,8 @@ CAPABILITIES(/obj/structure/hyperball_goal)
 						GLOB.global_announcer.autosay("[ball.last_holder] threw the HYPERball and scored an own goal! +Points |de-ducted!|+ [capitalize(goal_team)] team score is now: [HGB.score].","Laserdome Announcer","Entertainment")
 
 		ball.forceMove(ball.start_pos) //teleport the ball back to the midfield
-		ball.icon_state = "[initial(ball.icon_state)]"
-		ball.item_state = "[initial(ball.item_state)]"
+		ball.set_icon_state("[initial(ball.icon_state)]")
+		ball.set_item_state("[initial(ball.item_state)]")
 	else
 		//todo; throw the ball in a random direction
 		src.visible_message("\The [ball] bounces off \the [src]'s rim!")
@@ -585,6 +598,6 @@ CAPABILITIES(/obj/structure/hyperball_goal)
 
 CAPABILITIES(/obj/structure/redgate)
 	on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))
-	op("hand", hand(), label("Use"), ungated(), then(PROC_REF(interaction_hand)))
+	op("hand", hand(), label("Use"), ungated(), asks(/datum/prompt/choice, fields = list("question" = "Who do you wish to give access through the redgate?", "title" = "Nearby Redgate Inhabitants", "choices" = computed(PROC_REF(redgate_restricted_choices)), "timeout" = 0), step = "k121", when = PROC_REF(redgate_asks_who)), then(PROC_REF(interaction_hand)))
 	op("redgate_ghost_travel", observer(), label("Travel"), then(PROC_REF(redgate_ghost_travel)))
 	links(/obj/structure/redgate::target, /obj/structure/redgate::target)

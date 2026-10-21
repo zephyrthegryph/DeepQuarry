@@ -48,9 +48,9 @@ CAPABILITIES(/obj/structure/closet/grave)
 	// ALLOW(door_gates): the same shovel smooths or unearths a filled grave, and op_order reads this when() to keep the three apart
 	op("fill", item(/obj/item/shovel), label("Fill in"), when(nameof(opened)), priority(OP_PRIORITY_PART), wait(4 SECONDS), begins(MSG(grave/fill_start)),
 		then(PROC_REF(filled_in)), says(MSG(grave/filled)), on_interrupt(PROC_REF(fill_interrupted)))
-	op("smooth_over", item(/obj/item/shovel), label("Smooth over"), when(cond_not(nameof(opened))), hostile(), priority(OP_PRIORITY_PART), wait(4 SECONDS),
+	op("smooth_over", item(/obj/item/shovel), label("Smooth over"), when(not(nameof(opened))), hostile(), priority(OP_PRIORITY_PART), wait(4 SECONDS),
 		begins(MSG(grave/smooth_start)), then(PROC_REF(smoothed_over)), says(MSG(grave/smoothed)), on_interrupt(PROC_REF(smooth_interrupted)))
-	op("unearth", item(/obj/item/shovel), label("Unearth"), when(cond_not(nameof(opened))), priority(OP_PRIORITY_PART), wait(4 SECONDS),
+	op("unearth", item(/obj/item/shovel), label("Unearth"), when(not(nameof(opened))), priority(OP_PRIORITY_PART), wait(4 SECONDS),
 		begins(MSG(grave/dig_start)), then(PROC_REF(dug_out)), says(MSG(grave/dug)), on_interrupt(PROC_REF(dig_interrupted)))
 
 /obj/structure/closet/grave/CanPass(atom/movable/mover, turf/target)
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/structure/closet/grave)
 /// A grave with something in it is only hidden a little; an empty one goes away.
 /obj/structure/closet/grave/proc/smoothed_over(datum/act/op/A)
 	if(LAZYLEN(contents) || has_latent())
-		alpha = 40	// If we've got stuff inside, like maybe a person, just make it hard to see us
+		set_alpha(40)	// If we've got stuff inside, like maybe a person, just make it hard to see us
 	else
 		consume(src, A.actor)	// Else, go away
 	return OP_OK
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/structure/closet/grave)
 
 /obj/structure/closet/grave/open()
 	.=..()
-	alpha = 255	// Needed because of grave hiding
+	set_alpha(255)	// Needed because of grave hiding
 
 /obj/structure/closet/grave/bullet_act(obj/item/projectile/P)
 	return PROJECTILE_CONTINUE	// It's a hole in the ground, doesn't usually stop or even care about bullets

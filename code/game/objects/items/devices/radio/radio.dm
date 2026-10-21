@@ -55,7 +55,9 @@ MATERIAL_MIX(/obj/item/radio, list(MAT_GLASS = 25,MAT_STEEL = 75))
 /obj/item/radio/proc/set_frequency(new_frequency)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
+	tracked_changed(src, nameof(frequency))
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, RADIO_CHAT))
+SETTER(/obj/item/radio, frequency)
 
 /obj/item/radio/Initialize(mapload)
 	. = ..()
@@ -171,6 +173,7 @@ CAPABILITIES(/obj/item/radio)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(radio_emp)))
 	derives(nameof(internal_channels), PROC_REF(starting_channels))
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
 /// The guard every window button of the family asks first (a subtype overrides it).
 /obj/item/radio/proc/ui_gate(datum/act/op/A)
@@ -180,26 +183,26 @@ CAPABILITIES(/obj/item/radio)
 /// The signal wire cut kills the speaker and the mic; mended, each comes back unless its own wire is cut.
 /obj/item/radio/proc/signal_wire_cut(datum/act/A)
 	var/datum/notice/wire_cut/N = A
-	listening = N.mended && !wire_is_cut(src, WIRE_RADIO_RECEIVER)
-	broadcasting = N.mended && !wire_is_cut(src, WIRE_RADIO_TRANSMIT)
+	set_listening(N.mended && !wire_is_cut(src, WIRE_RADIO_RECEIVER))
+	set_broadcasting(N.mended && !wire_is_cut(src, WIRE_RADIO_TRANSMIT))
 
 /obj/item/radio/proc/signal_wire_pulsed(datum/act/A)
-	listening = !listening && !wire_is_cut(src, WIRE_RADIO_RECEIVER)
-	broadcasting = listening && !wire_is_cut(src, WIRE_RADIO_TRANSMIT)
+	set_listening(!listening && !wire_is_cut(src, WIRE_RADIO_RECEIVER))
+	set_broadcasting(listening && !wire_is_cut(src, WIRE_RADIO_TRANSMIT))
 
 /obj/item/radio/proc/receiver_wire_cut(datum/act/A)
 	var/datum/notice/wire_cut/N = A
-	listening = N.mended && !wire_is_cut(src, WIRE_RADIO_SIGNAL)
+	set_listening(N.mended && !wire_is_cut(src, WIRE_RADIO_SIGNAL))
 
 /obj/item/radio/proc/receiver_wire_pulsed(datum/act/A)
-	listening = !listening && !wire_is_cut(src, WIRE_RADIO_SIGNAL)
+	set_listening(!listening && !wire_is_cut(src, WIRE_RADIO_SIGNAL))
 
 /obj/item/radio/proc/transmit_wire_cut(datum/act/A)
 	var/datum/notice/wire_cut/N = A
-	broadcasting = N.mended && !wire_is_cut(src, WIRE_RADIO_SIGNAL)
+	set_broadcasting(N.mended && !wire_is_cut(src, WIRE_RADIO_SIGNAL))
 
 /obj/item/radio/proc/transmit_wire_pulsed(datum/act/A)
-	broadcasting = !broadcasting && !wire_is_cut(src, WIRE_RADIO_SIGNAL)
+	set_broadcasting(!broadcasting && !wire_is_cut(src, WIRE_RADIO_SIGNAL))
 
 /obj/item/radio/proc/radio_controls_opened(datum/act/op/A)
 	interaction_self(A.actor, A.held)
@@ -310,10 +313,10 @@ CAPABILITIES(/obj/item/radio)
 			"}
 
 /obj/item/radio/proc/ToggleBroadcast()
-	broadcasting = !broadcasting && !(wire_is_cut(src, WIRE_RADIO_TRANSMIT) || wire_is_cut(src, WIRE_RADIO_SIGNAL))
+	set_broadcasting(!broadcasting && !(wire_is_cut(src, WIRE_RADIO_TRANSMIT) || wire_is_cut(src, WIRE_RADIO_SIGNAL)))
 
 /obj/item/radio/proc/ToggleReception()
-	listening = !listening && !(wire_is_cut(src, WIRE_RADIO_RECEIVER) || wire_is_cut(src, WIRE_RADIO_SIGNAL))
+	set_listening(!listening && !(wire_is_cut(src, WIRE_RADIO_RECEIVER) || wire_is_cut(src, WIRE_RADIO_SIGNAL)))
 
 /obj/item/radio/CanUseTopic()
 	if(!on)
@@ -360,9 +363,9 @@ CAPABILITIES(/obj/item/radio)
 		return FALSE
 	var/chan_name = channel
 	if(channels[chan_name] & FREQ_LISTENING)
-		channels[chan_name] &= ~FREQ_LISTENING
+		set_channels_at(chan_name, channels[chan_name] & ~FREQ_LISTENING)
 	else
-		channels[chan_name] |= FREQ_LISTENING
+		set_channels_at(chan_name, channels[chan_name] | FREQ_LISTENING)
 	. = TRUE
 	if(. && iscarbon(user))
 		play_sfx(src, SFX_BUTTON)
@@ -383,9 +386,9 @@ CAPABILITIES(/obj/item/radio)
 	if(!ui_gate(A))
 		return FALSE
 	if(subspace_switchable)
-		subspace_transmission = !subspace_transmission
+		set_subspace_transmission(!subspace_transmission)
 		if(!subspace_transmission)
-			channels = list()
+			set_channels(list())
 			to_chat(user, span_notice("Subspace Transmission is disabled"))
 		else
 			recalculateChannels()
@@ -400,7 +403,7 @@ CAPABILITIES(/obj/item/radio)
 		return FALSE
 	if(!subspace_switchable)
 		return
-	loudspeaker = !loudspeaker
+	set_loudspeaker(!loudspeaker)
 
 	if(loudspeaker)
 		to_chat(user, span_notice("Loadspeaker enabled."))
@@ -620,7 +623,7 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 
 		else if(adhoc_fallback) //Less huzzah, we have to fallback
 			to_chat(loc, span_warning("\The [src] pings as it falls back to local radio transmission."))
-			subspace_transmission = FALSE
+			set_subspace_transmission(FALSE)
 
 		else //Oh well
 			return FALSE
@@ -645,7 +648,7 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 		if(signal.data["done"] && (pos_z in signal.data["level"]))
 			if(adhoc_fallback)
 				to_chat(loc, span_notice("\The [src] pings as it reestablishes subspace communications."))
-				subspace_transmission = TRUE
+				set_subspace_transmission(TRUE)
 			// we're done here.
 			return TRUE
 
@@ -714,7 +717,7 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 	var/mob/user = A.actor
 	if(istype(src, /obj/item/radio/beacon))
 		return OP_OK
-	b_stat = !b_stat
+	set_b_stat(!b_stat)
 	if(!istype(src, /obj/item/radio/beacon))
 		if (b_stat)
 			user.show_message(span_notice("\The [src] can now be attached and modified!"))
@@ -727,10 +730,10 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 
 /// An EMP switches the radio's microphone, speaker and channels off.
 /obj/item/radio/proc/radio_emp(datum/act/A)
-	broadcasting = FALSE
-	listening = FALSE
+	set_broadcasting(FALSE)
+	set_listening(FALSE)
 	for (var/ch_name in channels)
-		channels[ch_name] = 0
+		set_channels_at(ch_name, 0)
 
 /obj/item/radio/start_off
 	listening = FALSE
@@ -742,9 +745,9 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 
 CAPABILITIES(/obj/item/radio/borg)
 	op("insert_key", item(/obj/item/encryptionkey), label("Insert key"), then(PROC_REF(interaction_item)))
+	owns_one(nameof(keyslot), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/item/radio/borg
-	var/tmp/mob/living/silicon/robot/myborg // Cyborg which owns this radio (a relation view). Used for power checks
 	// owned: installed encryption key, kept in the radio's contents
 	var/obj/item/encryptionkey/keyslot = null//Borg radios can handle a single encryption key
 	icon = 'icons/obj/robot_component.dmi' // Cyborgs radio icons should look like the component.
@@ -793,25 +796,25 @@ CAPABILITIES(/obj/item/radio/borg)
 	return OP_OK
 
 /obj/item/radio/borg/recalculateChannels()
-	src.channels = list()
-	src.syndie = 0
+	set_channels(list())
+	set_syndie(0)
 
 	var/mob/living/silicon/robot/D = src.loc
 	if(D.module)
 		for(var/ch_name in D.module.channels)
 			if(ch_name in src.channels)
 				continue
-			src.channels += ch_name
-			src.channels[ch_name] += D.module.channels[ch_name]
+			add_channels(ch_name)
+			set_channels_at(ch_name, src.channels[ch_name] + D.module.channels[ch_name])
 	if(keyslot)
 		for(var/ch_name in keyslot.channels)
 			if(ch_name in src.channels)
 				continue
-			src.channels += ch_name
-			src.channels[ch_name] += keyslot.channels[ch_name]
+			add_channels(ch_name)
+			set_channels_at(ch_name, src.channels[ch_name] + keyslot.channels[ch_name])
 
 		if(keyslot.syndie)
-			src.syndie = 1
+			set_syndie(1)
 
 	controller_check(TRUE)
 	return
@@ -833,7 +836,7 @@ CAPABILITIES(/obj/item/radio/borg)
 		for (var/ch_name in channels)
 			SSradio.remove_object(src, GLOB.radiochannels[ch_name])
 	secure_radio_connections = null // ALLOW(ownership): channel name -> the radio service's shared frequency datum (the service owns it; keyed by name, so not a relation list)
-	channels = op
+	set_channels(op)
 	if(SSradio)
 		for (var/ch_name in op)
 			LAZYSET(secure_radio_connections, ch_name, SSradio.add_object(src, GLOB.radiochannels[ch_name],  RADIO_CHAT)) // ALLOW(ownership): channel name -> the radio service's shared frequency datum (the service owns it; keyed by name, so not a relation list)
@@ -984,14 +987,7 @@ CAPABILITIES(/obj/item/radio/subspace)
 	bs_rx_preload_id = "cryogaia_tx" //Recveive from a transmitter
 
 DECLARE_REGISTRY(/obj/item/radio, REGISTRY_LISTENING_OBJECTS)
-/obj/item/radio/borg/ownership()
-	. = ..()
-	. += owns(nameof(keyslot), policy = OWN_CONTAINED)
 
 /// Relation view: radio connection (reads null once it is gone).
 /obj/item/radio/proc/radio_connection() as /datum/radio_frequency
 	return radio_connection
-
-/// Relation view: myborg (reads null once it is gone).
-/obj/item/radio/borg/proc/myborg() as /mob/living/silicon/robot
-	return myborg

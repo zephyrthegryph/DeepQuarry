@@ -30,9 +30,9 @@ GLOBAL_LIST_EMPTY(robot_custom_icons)
 	var/sprite_owner = GLOB.robot_custom_icons[sprite_name]
 	if(sprite_owner && sprite_owner == ckey)
 		custom_sprite = TRUE
-		icon = CUSTOM_ITEM_SYNTH
+		set_icon(CUSTOM_ITEM_SYNTH)
 		if(icon_state == "robot")
-			icon_state = "[ckey]-[sprite_name]-Standard" //Compliant with robot.dm line 236 ~Mech
+			set_icon_state("[ckey]-[sprite_name]-Standard") //Compliant with robot.dm line 236 ~Mech
 // To summarize, if you want to add a whitelisted borg sprite, you have to
 // 1. Add ckey and character name to config/custom_sprites, separated by a |
 // 2. Add your custom sprite to custom_synthetic.dmi under icon/mob/custom_synthetic.dmi

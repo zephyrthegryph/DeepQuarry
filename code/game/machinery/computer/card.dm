@@ -38,7 +38,6 @@ MSG_DEF_SELF(card_console/no_log, "No log exists for that job.")
 MSG_DEF_SELF(card_console/bad_name, "The console buzzes rudely: that is no name.")
 MSG_DEF_SELF(card_console/slots_full, "Both card slots are full.")
 
-TRACKED(/obj/machinery/computer/card, printing)
 
 // The ID card modification console (doc/rewrite/final_api.html, sections 9, 13): an ID card used on it goes in (one with the change-IDs access
 // is scanned as the operator's, any other is loaded to be changed) and opens the window; "Eject ID Card" gives back the operator's card, then
@@ -58,8 +57,10 @@ CAPABILITIES(/obj/machinery/computer/card)
 	op("reg", ui_act("reg", arg("reg", schema_text(4096))), needs(req(PROC_REF(assign_possible)), req(PROC_REF(name_valid))), then(PROC_REF(ui_act_reg)))
 	op("account", ui_act("account", arg("account", num())), needs(req(PROC_REF(assign_possible))), then(PROC_REF(ui_act_account)))
 	op("mode", ui_act("mode", arg("mode_target", num())), then(PROC_REF(ui_act_mode)))
-	op("print", ui_act("print"), when(cond_not(nameof(printing))), then(PROC_REF(ui_act_print)))
+	op("print", ui_act("print"), when(not(nameof(printing))), then(PROC_REF(ui_act_print)))
 	op("terminate", ui_act("terminate"), needs(req(PROC_REF(assign_possible))), then(PROC_REF(ui_act_terminate)))
+	owns_one(nameof(scan), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(modify), on_destroy = ON_DESTROY_CONTAINED)
 
 /// needs: a slot is free for the card (the operator's slot for a card with the access, else the subject's).
 /obj/machinery/computer/card/proc/has_free_slot(datum/act/op/A)
@@ -292,7 +293,3 @@ CAPABILITIES(/obj/machinery/computer/card)
 		for(var/A in modify.access)
 			P.set_info(P.info + ("  [SSaccess.get_access_desc(A)]"))
 
-/obj/machinery/computer/card/ownership()
-	. = ..()
-	. += owns(nameof(scan), policy = OWN_CONTAINED)
-	. += owns(nameof(modify), policy = OWN_CONTAINED)

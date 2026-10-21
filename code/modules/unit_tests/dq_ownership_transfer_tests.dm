@@ -11,12 +11,11 @@
 	var/obj/item/kept
 	var/obj/item/undeclared
 
-/obj/own_transfer_test_holder/ownership()
-	. = ..()
-	. += owns(nameof(kept), policy = OWN_CONTAINED)
-	. += owns(nameof(beaker))
-	. += owns(nameof(parts), is_list = TRUE)
-	. += owns(nameof(keyed), is_list = TRUE)
+CAPABILITIES(/obj/own_transfer_test_holder)
+	owns_one(nameof(kept), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(beaker))
+	owns_many(nameof(parts))
+	owns_many(nameof(keyed))
 
 /// It has a look (as a holder that shows what it holds does), so a write to its owned vars has an output to refresh:
 /// an atom whose type derives nothing is never queued (refresh_wanted()), and these tests read refresh_queued.
@@ -40,9 +39,8 @@
 	max_storage_space = ITEMSIZE_COST_NORMAL * 4
 	var/obj/item/kept
 
-/obj/item/storage/own_transfer_test_box/ownership()
-	. = ..()
-	. += owns(nameof(kept), policy = OWN_CONTAINED)
+CAPABILITIES(/obj/item/storage/own_transfer_test_box)
+	owns_one(nameof(kept), on_destroy = ON_DESTROY_CONTAINED)
 
 /datum/unit_test/proc/own_transfer_setup()
 	set_global("refuse_capture", list())
@@ -93,7 +91,7 @@
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	var/obj/own_transfer_test_holder/M = allocate(/obj/own_transfer_test_holder, T)
 	var/obj/item/clothing/head/hardhat/hat = allocate(/obj/item/clothing/head/hardhat, T)
-	TEST_ASSERT(H.equip_to_slot_if_possible(hat, SLOT_ID_HEAD, disable_warning = TRUE), "the hat should equip")
+	TEST_ASSERT(H.equip_to_slot_if_possible(hat, SLOT_ID_HEAD, quiet = TRUE), "the hat should equip")
 	TEST_ASSERT(move_into(M, nameof(M.parts), hat, H), "move_into into an owns_many list from an equip slot lands")
 	TEST_ASSERT_EQUAL(hat.loc, M, "the hat is inside the holder")
 	TEST_ASSERT(hat in M.parts, "the holder's list holds it")
@@ -242,8 +240,8 @@
 	TEST_ASSERT(move_into(M, nameof(M.beaker), W, H, log = LOG_GAME), "the transfer lands")
 	var/list/record = GLOB.dispatch_last_record
 	TEST_ASSERT(islist(record), "the transfer was dispatched")
-	TEST_ASSERT_EQUAL(record["user"], H, "by the actor")
-	TEST_ASSERT_EQUAL(record["target"], M, "on the holder")
+	TEST_ASSERT_EQUAL(resolve_token(record["user"]), H, "by the actor")
+	TEST_ASSERT_EQUAL(resolve_token(record["target"]), M, "on the holder")
 	TEST_ASSERT_EQUAL(record["action"], "insert", "as an insert")
 	TEST_ASSERT_EQUAL(record["log"], LOG_GAME, "with the log line asked for")
 	// No actor: nothing is dispatched, the transfer still lands.
@@ -269,9 +267,9 @@
 	var/why = move_into_refusal(M, nameof(M.beaker), W, H)
 	TEST_ASSERT(findtext(why, "stuck"), "the check names the reason: [why]")
 	TEST_ASSERT_EQUAL(W.loc, H, "the check moved nothing")
-	set_global("act_last_reason", null)
-	TEST_ASSERT(!move_into(M, nameof(M.beaker), W, H), "the verb refuses")
-	TEST_ASSERT_EQUAL(GLOB.act_last_reason, why, "with the same reason, left in GLOB.act_last_reason")
+	var/refused = move_into_reason(M, nameof(M.beaker), W, H)
+	TEST_ASSERT(refused, "the verb refuses")
+	TEST_ASSERT_EQUAL(refused, why, "with the same reason, answered by move_into_reason()")
 	var/list/told = GLOB.refuse_capture
 	TEST_ASSERT(length(told) == 1 && told[1][1] == H, "and the actor is told: [json_encode(told)]")
 	// force skips the checks; the release and the bookkeeping still run.
@@ -326,9 +324,10 @@
 	var/obj/s1_fixture/picky/rack = allocate(/obj/s1_fixture/picky, T)
 	var/obj/item/s1_fixture/plain = allocate(/obj/item/s1_fixture, T)
 	var/obj/item/s1_fixture/gizmo/gizmo = allocate(/obj/item/s1_fixture/gizmo, T)
-	TEST_ASSERT(!move_into(rack, "s1_picky", plain, H), "a requirement of the insert refuses the transfer")
+	var/refusal = move_into_reason(rack, "s1_picky", plain, H)
+	TEST_ASSERT(refusal, "a requirement of the insert refuses the transfer")
 	TEST_ASSERT_EQUAL(plain.loc, T, "nothing moved")
-	TEST_ASSERT_NOTNULL(GLOB.act_last_reason, "the reason is kept")
+	TEST_ASSERT_NOTNULL(refusal, "the reason is answered")
 	TEST_ASSERT_EQUAL(rack.inserted_heard, 0, "no notice went out")
 	TEST_ASSERT(move_into(rack, "s1_picky", gizmo, H), "an accepted item is placed in the ledger slot")
 	TEST_ASSERT_EQUAL(gizmo.loc, rack, "it is inside")

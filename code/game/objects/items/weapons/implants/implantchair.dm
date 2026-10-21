@@ -20,6 +20,7 @@
 	var/injecting = 0
 
 CAPABILITIES(/obj/machinery/implantchair)
+	setup(PROC_REF(add_implants))
 	owns_many(nameof(implant_list), /obj/item/implant/loyalty)
 	interface("ImplantChair", title = "Implanter Status", state = nameof(GLOB.tgui_default_state))
 	op("implant", ui_act("implant"), then(PROC_REF(ui_act_implant)))
@@ -30,10 +31,6 @@ CAPABILITIES(/obj/machinery/implantchair)
 	op("get_out", menu(), label("Eject occupant"), needs(req_conscious()), then(PROC_REF(interaction_get_out)))
 	op("move_inside", menu(), label("Move Inside"), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
 	op("open_ui_impl", hand(), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
-
-/obj/machinery/implantchair/Initialize(mapload)
-	. = ..()
-	add_implants()
 
 /// Sealed occupant slot (C8a, containment.md §10).
 /datum/relation_definition/slot/occupant/implant_chair
@@ -50,16 +47,16 @@ CAPABILITIES(/obj/machinery/implantchair)
 	if(get_dist(src, user) > 1 && !isAI(user))
 		return
 	if(src?.slot_item(OCCUPANT_SLOT_IMPLANT_CHAIR))
-		injecting = 1
+		set_injecting(1)
 		go_out()
-		ready = 0
-		after(src, injection_cooldown, PROC_REF(set_ready))
+		set_ready(0)
+		after(src, injection_cooldown, PROC_REF(mark_ready))
 	add_fingerprint(user)
 
 /obj/machinery/implantchair/proc/start_replenish(mob/user)
 	if(get_dist(src, user) > 1 && !isAI(user))
 		return
-	ready = 0
+	set_ready(0)
 	after(src, replenish_cooldown, PROC_REF(replenished))
 	add_fingerprint(user)
 
@@ -76,7 +73,7 @@ CAPABILITIES(/obj/machinery/implantchair)
 		return OP_OK
 	if(put_mob(M, user))
 		consume(grab, user)
-	src.updateUsrDialog(user)
+	refresh_ui(src)
 	return OP_OK
 
 
@@ -92,8 +89,8 @@ CAPABILITIES(/obj/machinery/implantchair)
 	slot_remove(leaving, get_turf(src))
 	if(injecting)
 		implant(leaving)
-		injecting = 0
-	icon_state = "implantchair"
+		set_injecting(0)
+	set_icon_state("implantchair")
 	return
 
 
@@ -109,7 +106,7 @@ CAPABILITIES(/obj/machinery/implantchair)
 		to_chat(user, span_warning("\The [src] won't take [M]!"))
 		return
 	src.add_fingerprint(user)
-	icon_state = "implantchair_on"
+	set_icon_state("implantchair_on")
 	return 1
 
 
@@ -152,8 +149,8 @@ CAPABILITIES(/obj/machinery/implantchair)
 
 /obj/machinery/implantchair/proc/replenished()
 	add_implants()
-	ready = 1
+	set_ready(1)
 
-/obj/machinery/implantchair/proc/set_ready()
-	ready = 1
+/obj/machinery/implantchair/proc/mark_ready()
+	set_ready(1)
 

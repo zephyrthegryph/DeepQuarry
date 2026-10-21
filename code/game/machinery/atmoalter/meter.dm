@@ -16,9 +16,6 @@
 	var/needle = "meterX"
 	var/sent_kpa
 
-TRACKED(/obj/machinery/meter, needle)
-TRACKED(/obj/machinery/meter, open)
-TRACKED(/obj/machinery/meter, id)
 
 MSG_DEF(meter/unfastened, "You have unfastened %T%.", "%U% unfastens %T%.")
 MSG_DEF_SELF(meter/panel_opened, "You open the maintenance panel.")
@@ -38,7 +35,9 @@ CAPABILITIES(/obj/machinery/meter)
 	op("set_id", tool(TOOL_MULTITOOL), wait(0), when(nameof(open)), needs(req(PROC_REF(panel_open_now))),
 		asks(/datum/prompt/text, fields = list("title" = "Set ID Tag", "question" = computed(PROC_REF(id_question)), "default" = nameof(id), "max_len" = MAX_NAME_LEN)),
 		then(PROC_REF(id_entered)))
-	op("retarget", tool(TOOL_MULTITOOL), wait(0), when(cond_not(nameof(open))), needs(req(PROC_REF(pipe_here), because = MSG(meter/no_pipe))), then(PROC_REF(retargeted)))
+	op("retarget", tool(TOOL_MULTITOOL), wait(0), when(not(nameof(open))), needs(req(PROC_REF(pipe_here), because = MSG(meter/no_pipe))), then(PROC_REF(retargeted)))
+	ref_one(nameof(target))
+	ref_many(nameof(pipes_on_turf))
 
 /obj/machinery/meter/Initialize(mapload)
 	. = ..()
@@ -191,7 +190,7 @@ CAPABILITIES(/obj/machinery/meter)
 	return (open) ? null : MSG(meter/panel_shut)
 
 /obj/machinery/meter/proc/pipe_here(datum/act/A)
-	return (!!locate_within(loc, /obj/machinery/atmospherics/pipe)) ? null : MSG(meter/no_pipe) // ALLOW(reads): asked when the multitool is used, never from a cached menu
+	return (!!locate_within(loc, /obj/machinery/atmospherics/pipe)) ? null : MSG(meter/no_pipe)
 
 /// The multitool moves the meter to the next pipe on its tile.
 /obj/machinery/meter/proc/retargeted(datum/act/op/A)

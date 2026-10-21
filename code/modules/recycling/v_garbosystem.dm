@@ -14,10 +14,8 @@ GLOBAL_VAR_INIT(Recycled_Items, 0)
 	var/voracity = 5 //How much stuff is swallowed at once.
 
 /obj/machinery/v_garbosystem/var/operating = FALSE
-TRACKED(/obj/machinery/v_garbosystem, operating)
 /// Grinds what sits on it every frame while operating and operable.
-/obj/machinery/v_garbosystem/Initialize(mapload)
-	. = ..()
+/obj/machinery/v_garbosystem/proc/bind_adjacent_crusher()
 	for(var/dir in GLOB.cardinal)
 		rel_set(src, nameof(crusher), locate(/obj/machinery/recycling/crusher, get_step(src, dir)))
 		if(src.crusher())
@@ -44,18 +42,19 @@ TRACKED(/obj/machinery/v_garbosystem, operating)
 /obj/machinery/v_garbosystem/proc/update()
 	if(!operable())
 		set_operating(FALSE)
-		icon_state = "cronchy_off"
+		set_icon_state("cronchy_off")
 		set_use_power(USE_POWER_OFF)
 		return
 	if(!operating)
-		icon_state = "cronchy_off"
+		set_icon_state("cronchy_off")
 		set_use_power(USE_POWER_OFF)
 		return
-	icon_state = "cronchy_active"
+	set_icon_state("cronchy_active")
 	set_use_power(USE_POWER_ACTIVE)
 
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/v_garbosystem)
+	setup(PROC_REF(bind_adjacent_crusher))
 	finds(nameof(button), /obj/machinery/button/garbosystem, back = nameof(/obj/machinery/button/garbosystem::grinder))
 	configure(uses_power(idle = 5, active = 100))
 	hose_sockets(list(/datum/hose_connector/output))
@@ -64,12 +63,14 @@ CAPABILITIES(/obj/machinery/v_garbosystem)
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 	op("v_garbosystem_toggle", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle"), then(PROC_REF(interaction_toggle)))
 	op("v_garbosystem_crowbar_open", tool(TOOL_CROWBAR), priority(OP_PRIORITY_DEFAULT), label("Open filter hatch"), wait(0), then(PROC_REF(interaction_crowbar_open)))
+	ref_one(nameof(crusher))
+	links(/obj/machinery/v_garbosystem::button, /obj/machinery/button/garbosystem::grinder) // the grinder and its switch name each other (D3)
 
 /obj/machinery/v_garbosystem/proc/work_step(datum/act/timer/A)
 	if(!crusher() || (crusher().power_lost() || crusher().broken_now()))
-		icon_state = "cronchy_off"
+		set_icon_state("cronchy_off")
 		return PROCESS_KILL
-	icon_state = "cronchy_active"
+	set_icon_state("cronchy_active")
 
 	affecting = loc.contents - src
 	after(src, 0.1 SECONDS, PROC_REF(grind_affecting))
@@ -98,14 +99,12 @@ CAPABILITIES(/obj/machinery/v_garbosystem)
 		transfer_sludge_to_tank(rand(1,5))
 
 /obj/machinery/v_garbosystem/proc/transfer_ore_to_tank(obj/item/ore/R,multiplier)
-	if(GLOB.ore_reagents[R.type])
-		var/list/ore_components = GLOB.ore_reagents[R.type]
-		if(islist(ore_components))
-			var/amount_to_take = (REAGENTS_PER_ORE/(ore_components.len))
-			for(var/i in ore_components)
-				reagents.add_reagent(i, amount_to_take * multiplier)
-		else
-			reagents.add_reagent(ore_components, REAGENTS_PER_ORE * multiplier)
+	var/datum/xform/rule = grinding_ore_rule_for(R.type)
+	if(rule)
+		var/list/ore_components = rule.grind_ids()
+		var/amount_to_take = (REAGENTS_PER_ORE/(ore_components.len))
+		for(var/i in ore_components)
+			reagents.add_reagent(i, amount_to_take * multiplier)
 		transfer_sludge_to_tank(rand(1,5))
 
 /obj/machinery/v_garbosystem/proc/transfer_sludge_to_tank(amt)

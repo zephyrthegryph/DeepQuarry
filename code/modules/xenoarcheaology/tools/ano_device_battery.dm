@@ -35,18 +35,14 @@ CAPABILITIES(/obj/item/anobattery)
 	name = "godly anomaly battery"
 	capacity = 100000000
 
-/*
-/obj/item/anobattery/Initialize(mapload)
-	battery_effect = new()
-*/
 
 /obj/item/anobattery/proc/UpdateSprite()
 	var/p = (stored_charge/capacity)*100
 	p = min(p, 100)
-	icon_state = "anobattery[round(p,25)]"
+	set_icon_state("anobattery[round(p,25)]")
 
 /obj/item/anobattery/proc/use_power(amount)
-	stored_charge = max(0, stored_charge - amount)
+	set_stored_charge(max(0, stored_charge - amount))
 
 /obj/item/anodevice
 	name = "Anomaly power utilizer"
@@ -68,7 +64,6 @@ CAPABILITIES(/obj/item/anobattery)
 	..()
 
 /obj/item/anodevice/var/activated = FALSE
-TRACKED(/obj/item/anodevice, activated)
 CAPABILITIES(/obj/item/anodevice)
 	/// Runs its battery effect while activated.
 	every(2 SECONDS, then(PROC_REF(anodevice_step)), when = nameof(activated))
@@ -81,6 +76,9 @@ CAPABILITIES(/obj/item/anodevice)
 	op("ejectbattery", ui_act("ejectbattery"), then(PROC_REF(ui_act_ejectbattery)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("open", in_hand(), label("Open"), then(PROC_REF(interaction_open)))
+	ref_one(nameof(archived_loc))
+	ref_one(nameof(inserted_battery))
+	ref_one(nameof(last_user_touched))
 
 /// Old attackby.
 /obj/item/anodevice/proc/interaction_item(datum/act/op/A)
@@ -128,13 +126,13 @@ CAPABILITIES(/obj/item/anodevice)
 	return data
 
 /obj/item/anodevice/proc/ui_act_changeduration(datum/act/op/A, duration_arg)
-	duration = duration_arg
+	set_duration(duration_arg)
 	if(activated)
 		arm_emission_timer()
 	return TRUE
 
 /obj/item/anodevice/proc/ui_act_changeinterval(datum/act/op/A, interval_arg)
-	interval = interval_arg
+	set_interval(interval_arg)
 	return TRUE
 
 /obj/item/anodevice/proc/ui_act_startup(datum/act/op/A)
@@ -244,11 +242,11 @@ CAPABILITIES(/obj/item/anodevice)
 
 /obj/item/anodevice/proc/UpdateSprite()
 	if(!inserted_battery())
-		icon_state = "anodev"
+		set_icon_state("anodev")
 		return
 	var/p = (inserted_battery().stored_charge/inserted_battery().capacity)*100
 	p = min(p, 100)
-	icon_state = "anodev[round(p,25)]"
+	set_icon_state("anodev[round(p,25)]")
 
 /obj/item/anodevice/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 

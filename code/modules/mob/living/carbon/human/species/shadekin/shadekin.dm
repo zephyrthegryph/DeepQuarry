@@ -26,7 +26,7 @@
 	siemens_coefficient = 1
 	darksight = 10
 
-	factor_baseline = alist(BF_SLOWDOWN = -0.5, BF_INCOMING_PHYSICAL = 0.7, BF_INCOMING_THERMAL = 1.2)
+	factor_baseline = alist(STAT_SLOWDOWN = -0.5, STAT_INCOMING_PHYSICAL = 0.7, STAT_INCOMING_THERMAL = 1.2)
 	item_slowdown_mod = 0.5
 
 	// Naturally sturdy. (brute)
@@ -122,15 +122,15 @@
 
 		act_message(H, null, others = "<b>%U%</b> phases to somewhere far away!")
 		var/obj/effect/temp_visual/shadekin/phase_out/phaseanimout = new /obj/effect/temp_visual/shadekin/phase_out(H.loc)
-		phaseanimout.dir = H.dir
+		phaseanimout.set_dir(H.dir)
 		SK.respite_activating = TRUE
 
 		H.drop_l_hand()
 		H.drop_r_hand()
 
 		SK.shadekin_set_energy(0)
-		SK.in_dark_respite = TRUE
-		H.invisibility = INVISIBILITY_SHADEKIN
+		SK.set_in_dark_respite(TRUE)
+		H.set_invisibility(INVISIBILITY_SHADEKIN)
 
 		// Dark respite mends three quarters of every injury.
 		H.mend(TREAT_BURN_CARE, H.injury_load(INJURY_CATEGORY_THERMAL) * 0.75)
@@ -150,7 +150,7 @@
 			if(I.organ_tag == O_LUNGS)
 				H.SetLosebreath(0)
 		H.set_nutrition(0)
-		H.invisibility = INVISIBILITY_SHADEKIN
+		H.set_invisibility(INVISIBILITY_SHADEKIN)
 		BITRESET(H.hud_updateflag, HEALTH_HUD)
 		BITRESET(H.hud_updateflag, STATUS_HUD)
 		BITRESET(H.hud_updateflag, LIFE_HUD)
@@ -165,8 +165,8 @@
 				H.phase_in(get_turf(H), SK)
 			else
 				var/obj/effect/temp_visual/shadekin/phase_in/phaseanim = new /obj/effect/temp_visual/shadekin/phase_in(H.loc)
-				phaseanim.dir = H.dir
-			H.invisibility = initial(H.invisibility)
+				phaseanim.set_dir(H.dir)
+			H.set_invisibility(initial(H.invisibility))
 			SK.respite_activating = FALSE
 			PUBLISH(belly.owner, belly_change)
 			H.clear_fullscreen("belly")
@@ -195,17 +195,17 @@
 	if(!SK)
 		return
 	SK.respite_activating = FALSE
-	SK.in_dark_respite = TRUE
+	SK.set_in_dark_respite(TRUE)
 
 	forceMove(pick(GLOB.latejoin_thedark))
-	invisibility = initial(invisibility)
+	set_invisibility(initial(invisibility))
 	SK.respite_activating = FALSE
 
 /mob/living/proc/can_leave_dark()
 	var/datum/shadekin/SK = get_shadekin_state()
 	if(!SK)
 		return
-	SK.in_dark_respite = FALSE
+	SK.set_in_dark_respite(FALSE)
 	to_chat(src, span_notice("You feel like you can leave the Dark again"))
 
 /datum/species/shadekin/get_bodytype()
@@ -239,12 +239,12 @@
 
 	if(H.species.total_health != eye_health)
 		var/datum/species/private_species = rel_private(H, nameof(H.species))
-		private_species.total_health = eye_health
-	H.endurance = eye_health
+		private_species.set_total_health(eye_health)
+	H.set_endurance(eye_health)
 
 /datum/species/shadekin/produceCopy(list/traits, mob/living/carbon/human/H, custom_base, reset_dna = TRUE) // Traitgenes reset_dna flag required, or genes get reset on resleeve
 	var/datum/species/shadekin/new_copy = ..()
-	new_copy.total_health = total_health
+	new_copy.set_total_health(total_health)
 
 	return new_copy
 

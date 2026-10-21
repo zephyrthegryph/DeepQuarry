@@ -12,25 +12,16 @@
 	var/released = 0
 
 CAPABILITIES(/datum/own_test_holder)
+	links(/datum/own_test_holder::partner, /datum/own_test_partner::holder)
+	links(/datum/own_test_holder::members, /datum/own_test_member::group, a_many = TRUE)
+	links(/datum/own_test_holder::peers, /datum/own_test_holder::peers, a_many = TRUE, b_many = TRUE)
 	owns_one(nameof(child))
 	owns_many(nameof(children))
 	owns_many(nameof(values))
+	owns_one(nameof(species), on_destroy = ON_DESTROY_PRIVATE_COPY, copy_on_write = TRUE)
+	ref_one(nameof(view))
 
-/datum/own_test_holder/ownership()
-	. = ..()
-	. += rel_one(nameof(species), kind = RELK_OWNED, policy = OWN_PRIVATE_COPY)
 
-/datum/own_test_holder/relations()
-	. = ..()
-	. += rel_one(nameof(partner), back = nameof(/datum/own_test_partner::holder))
-	. += rel_many(nameof(members), back = nameof(/datum/own_test_member::group))
-	. += rel_many(nameof(peers), back = nameof(/datum/own_test_holder::peers))
-/datum/own_test_partner/relations()
-	. = ..()
-	. += rel_one(nameof(holder), back = nameof(/datum/own_test_holder::partner))
-/datum/own_test_member/relations()
-	. = ..()
-	. += rel_one(nameof(group), back = nameof(/datum/own_test_holder::members))
 
 /datum/own_test_holder/on_owned_release(var_name, datum/child)
 	. = ..()
@@ -53,16 +44,10 @@ CAPABILITIES(/datum/own_test_child)
 	var/key = "k1"
 	var/obj/own_test_keyed_target/target
 
-/obj/own_test_keyed_source/relations()
-	. = ..()
-	. += rel_one(nameof(target), keyed = nameof(key), keyed_target = /obj/own_test_keyed_target)
 
 /obj/own_test_keyed_target
 	var/id = "k1"
 
-/obj/own_test_keyed_target/relations()
-	. = ..()
-	. += rel_key(nameof(id))
 
 /datum/unit_test/ownership_own_accessors
 
@@ -209,12 +194,12 @@ CAPABILITIES(/datum/own_test_child)
 	var/cleared = rel_drop_z(fake_z)
 	TEST_ASSERT(isnull(H.view) && cleared == 1, "releasing the z-level clears views naming its turfs ([cleared])")
 	// A turf handle carries the z-level's generation.
-	var/h = entity_handle(T)
-	TEST_ASSERT_EQUAL(resolve_handle(h), T, "a turf handle resolves on a live z-level")
+	var/h = ref_token(T)
+	TEST_ASSERT_EQUAL(resolve_token(h), T, "a turf handle resolves on a live z-level")
 	relation_z_generation_bump(T.z)
-	TEST_ASSERT(isnull(resolve_handle(h)), "a turf handle stops resolving once its z-level generation moves on")
+	TEST_ASSERT(isnull(resolve_token(h)), "a turf handle stops resolving once its z-level generation moves on")
 	GLOB.om_z_generations[T.z]-- // the test map's z-level was not really released
-	TEST_ASSERT_EQUAL(resolve_handle(h), T, "and resolves again once the generation is back")
+	TEST_ASSERT_EQUAL(resolve_token(h), T, "and resolves again once the generation is back")
 	qdel(H)
 
 /datum/unit_test/ownership_proto
@@ -323,26 +308,26 @@ CAPABILITIES(/datum/own_test_child)
 	var/datum/own_test_holder/H = new
 	var/datum/own_test_child/A = new
 	rel_set(H, nameof(H.view), A)
-	var/h = entity_handle(A)
+	var/h = ref_token(A)
 	var/id = entity_handle_park(A)
 	qdel(A)
 	TEST_ASSERT(isnull(H.view), "the view clears when the collapsed thing goes")
-	TEST_ASSERT(isnull(resolve_handle(h)), "a parked handle resolves to nothing")
+	TEST_ASSERT(isnull(resolve_token(h)), "a parked handle resolves to nothing")
 	var/datum/own_test_child/B = new
 	entity_handle_unpark(B, id)
-	TEST_ASSERT_EQUAL(resolve_handle(h), B, "the re-materialized thing takes over the old handle")
+	TEST_ASSERT_EQUAL(resolve_token(h), B, "the re-materialized thing takes over the old handle")
 	TEST_ASSERT_EQUAL(H.view, B, "and the dormant view re-links to it")
 	// replace_with forwarding.
 	var/datum/own_test_child/C = new
 	rel_forward_identity(B, C)
 	TEST_ASSERT_EQUAL(H.view, C, "rel_forward_identity re-points views to the successor")
-	TEST_ASSERT_EQUAL(resolve_handle(h), C, "and hands it the handle slot")
+	TEST_ASSERT_EQUAL(resolve_token(h), C, "and hands it the handle slot")
 	// A successor of another family (an airlock torn down into an assembly) is a new thing:
 	// the views and handle stay with the original and end with it.
 	var/datum/own_test_holder/other = new
 	rel_forward_identity(C, other)
 	TEST_ASSERT_EQUAL(H.view, C, "rel_forward_identity leaves views on the original for a successor of another family")
-	TEST_ASSERT_EQUAL(resolve_handle(h), C, "and keeps the handle slot")
+	TEST_ASSERT_EQUAL(resolve_token(h), C, "and keeps the handle slot")
 	qdel(other)
 	qdel(B)
 	qdel(C)
@@ -365,24 +350,16 @@ CAPABILITIES(/datum/own_test_child)
 	var/datum/own_test_child/A = new
 	after(A, 10 MINUTES, TYPE_PROC_REF(/datum/own_test_child, test_label))
 
-// ---- ownership() / relations() entries: policies, rel_link pairs, hooks, watch ----
+// ---- declared entries: policies, rel_link pairs, hooks ----
 
 /datum/own_test_policy_holder
 	var/obj/spilled
 	var/obj/conditional
-	var/datum/own_test_child/by_proc
-	var/datum/own_test_child/plain
 	var/keep_it = FALSE
 
-/datum/own_test_policy_holder/ownership()
-	. = ..()
-	. += owns(nameof(spilled), policy = OWN_SPILL)
-	. += owns(nameof(conditional), policy = OWN_SPILL, if_var = nameof(keep_it), else_policy = OWN_DELETE)
-	. += owns(nameof(by_proc), policy_proc = TYPE_PROC_REF(/datum/own_test_policy_holder, by_proc_policy))
-	. += owns(nameof(plain), policy = OWN_NONE, keep_after_destroy = TRUE)
-
-/datum/own_test_policy_holder/proc/by_proc_policy()
-	return keep_it ? OWN_CONTAINED : OWN_DELETE
+CAPABILITIES(/datum/own_test_policy_holder)
+	owns_one(nameof(spilled), on_destroy = ON_DESTROY_SPILL)
+	owns_one(nameof(conditional), on_destroy = ON_DESTROY_SPILL, only_if = nameof(keep_it), otherwise = ON_DESTROY_DELETE)
 
 /datum/unit_test/ownership_declared_policies
 
@@ -390,51 +367,9 @@ CAPABILITIES(/datum/own_test_child)
 	var/datum/own_test_policy_holder/H = new
 	var/datum/own_table/table = own_table_of(H)
 	TEST_ASSERT_EQUAL(own_policy(H, nameof(H.spilled), table.entries[nameof(H.spilled)]), OWN_SPILL, "policy = sets the policy")
-	TEST_ASSERT_EQUAL(own_policy(H, nameof(H.conditional), table.entries[nameof(H.conditional)]), OWN_DELETE, "else_policy applies while if_var is false")
-	TEST_ASSERT_EQUAL(own_policy(H, nameof(H.by_proc), table.entries[nameof(H.by_proc)]), OWN_DELETE, "policy_proc is asked")
-	H.keep_it = TRUE
-	TEST_ASSERT_EQUAL(own_policy(H, nameof(H.conditional), table.entries[nameof(H.conditional)]), OWN_SPILL, "policy applies while if_var is true")
-	TEST_ASSERT_EQUAL(own_policy(H, nameof(H.by_proc), table.entries[nameof(H.by_proc)]), OWN_CONTAINED, "policy_proc answers from state")
-	TEST_ASSERT(isnull(table.entries[nameof(H.plain)]), "an annotation-only owns(policy = OWN_NONE) declares no kind")
-	TEST_ASSERT(nameof(H.plain) in table.keep_vars, "keep_after_destroy is recorded")
-	qdel(H)
-
-/datum/own_test_watch_target
-	var/power_level = 0
-	var/label = "x"
-TRACKED_BRIDGED(/datum/own_test_watch_target, power_level, CHANGE_DATUM_A)
-
-/datum/own_test_watch_holder
-	var/datum/own_test_watch_target/watched
-	var/datum/own_test_watch_target/unwatched
-
-/datum/own_test_watch_holder/relations()
-	. = ..()
-	. += rel_one(nameof(watched), watch = list(nameof(/datum/own_test_watch_target::power_level)))
-	. += rel_one(nameof(unwatched))
-
-/datum/unit_test/ownership_watched_relation
-
-/datum/unit_test/ownership_watched_relation/Run()
-	var/datum/own_test_watch_holder/H = new
-	var/datum/own_test_watch_target/T = new
-	var/datum/own_test_watch_target/U = new
-	rel_link(H, nameof(H.watched), T)
-	rel_link(H, nameof(H.unwatched), U)
-	refresh_flush()
-	TEST_ASSERT(!H.refresh_queued, "nothing queued after the flush")
-	U.set_power_level(3)
-	TEST_ASSERT(!H.refresh_queued, "a change on an unwatched relation does not mark the holder")
-	refresh_flush()
-	T.set_power_level(5)
-	TEST_ASSERT(H.refresh_queued, "a setter on the watched target marks the holder changed")
-	refresh_flush()
-	rel_unlink(H, nameof(H.watched), T)
-	T.set_power_level(7)
-	TEST_ASSERT(!H.refresh_queued, "an unlinked target no longer marks the holder")
-	refresh_flush()
-	qdel(T)
-	qdel(U)
+	TEST_ASSERT_EQUAL(own_policy(H, nameof(H.conditional), table.entries[nameof(H.conditional)]), OWN_DELETE, "otherwise applies while only_if is false")
+	H.set_keep_it(TRUE)
+	TEST_ASSERT_EQUAL(own_policy(H, nameof(H.conditional), table.entries[nameof(H.conditional)]), OWN_SPILL, "on_destroy applies while only_if is true")
 	qdel(H)
 
 /datum/unit_test/ownership_rel_link_pairs
@@ -469,10 +404,6 @@ TRACKED_BRIDGED(/datum/own_test_watch_target, power_level, CHANGE_DATUM_A)
 	var/datum/own_test_child/tracked
 	var/list/unlinked
 
-/datum/own_test_hook_holder/relations()
-	. = ..()
-	. += rel_one(nameof(subject), other_deleted = DELETE_ME)
-	. += rel_one(nameof(tracked), on_unlink = PROC_REF(tracked_gone))
 
 /datum/own_test_hook_holder/proc/tracked_gone(datum/other)
 	LAZYADD(unlinked, other)
@@ -499,26 +430,7 @@ TRACKED_BRIDGED(/datum/own_test_watch_target, power_level, CHANGE_DATUM_A)
 	TEST_ASSERT(QDELETED(H), "other_deleted = DELETE_ME deletes the holder with the other end")
 	qdel(T1)
 
-/datum/own_test_keep_holder
-	var/datum/own_test_child/kept
-
-/datum/own_test_keep_holder/ownership()
-	. = ..()
-	. += owns(nameof(kept), policy = OWN_KEEP)
-
-/datum/unit_test/ownership_keep_policy
-
-/datum/unit_test/ownership_keep_policy/Run()
-	var/datum/own_test_keep_holder/H = new
-	var/datum/own_test_child/C = new
-	rel_set(H, nameof(H.kept), C)
-	TEST_ASSERT_EQUAL(owner_of(C), H, "an OWN_KEEP value is owned while its holder lives")
-	qdel(H)
-	TEST_ASSERT(!QDELETED(C), "OWN_KEEP: the value outlives its holder")
-	TEST_ASSERT(isnull(owner_of(C)), "OWN_KEEP: the value is released at teardown")
-	qdel(C)
-
-/// A capability owns its var: the type declares nothing in ownership().
+/// A capability owns its var: the type declares nothing.
 /obj/cap_fixture/own_slot_holder
 	var/datum/gas_mixture/air_contents
 
@@ -552,3 +464,10 @@ CAPABILITY(/obj/cap_fixture/own_slot_holder, gas_store(nameof(air_contents), 70,
 	TEST_ASSERT(QDELETED(holder), "the reagent holder ended with the system")
 	test_time(400) // the clouds fade and expire
 	test_driver_end()
+
+CAPABILITIES(/obj/own_test_keyed_source)
+	ref_one(nameof(target), /obj/own_test_keyed_target, by = nameof(key), target_key = nameof(/obj/own_test_keyed_target::id))
+
+CAPABILITIES(/datum/own_test_hook_holder)
+	ref_one(nameof(subject), on_other_deleted = OTHER_DELETE_ME)
+	ref_one(nameof(tracked), on_unlink = PROC_REF(tracked_gone))

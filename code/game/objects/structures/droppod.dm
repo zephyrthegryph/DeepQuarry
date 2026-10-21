@@ -10,7 +10,6 @@
 	var/finished = FALSE
 	var/datum/gas_mixture/pod_air/air
 
-TRACKED(/obj/structure/drop_pod, finished)
 
 CAPABILITIES(/obj/structure/drop_pod)
 	owns_one(nameof(air), /datum/gas_mixture/pod_air, starts = /datum/gas_mixture/pod_air, starts_args = NO_LOC)
@@ -41,7 +40,7 @@ CAPABILITIES(/obj/structure/drop_pod)
 		return
 
 	moveToNullspace()
-	icon_state = "[initial(icon_state)]_falling"
+	set_icon_state("[initial(icon_state)]_falling")
 
 	// Show warning on 3x3 area centred on our drop spot
 	var/list/turfs_nearby = block(get_step(T, SOUTHWEST), get_step(T, NORTHEAST))
@@ -54,9 +53,9 @@ CAPABILITIES(/obj/structure/drop_pod)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	// Wheeeeeee
-	plane = ABOVE_PLANE
-	pixel_y = 300
-	alpha = 0
+	set_plane(ABOVE_PLANE)
+	set_pixel_y(300)
+	set_alpha(0)
 	forceMove(T)
 	play_sfx(T, SFX_EFFECTS_DROPPOD)
 	animate(src, pixel_y = 0, time = 3 SECONDS, easing = SINE_EASING|EASE_OUT)
@@ -96,8 +95,8 @@ CAPABILITIES(/obj/structure/drop_pod)
 		L.gib()
 
 	// Landed! Simmer
-	plane = initial(plane)
-	icon_state = "[initial(icon_state)]"
+	set_plane(initial(plane))
+	set_icon_state("[initial(icon_state)]")
 
 	if(auto_open)
 		after(src, 2 SECONDS, PROC_REF(open_pod), with = list(TRUE))
@@ -110,7 +109,7 @@ CAPABILITIES(/obj/structure/drop_pod)
 		visible_message("\The [src] pops open!")
 	if(finished)
 		return
-	icon_state = "[initial(icon_state)]_open"
+	set_icon_state("[initial(icon_state)]_open")
 	play_sfx(src, SFX_EFFECTS_MAGNETCLAMP)
 	for(var/atom/movable/AM in contents_of(src))
 		AM.forceMove(loc)

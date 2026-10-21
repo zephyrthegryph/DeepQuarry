@@ -85,7 +85,7 @@ ADMIN_VERB(admin_ghost, R_HOLDER, "Aghost", "Ghost out of your body with the opt
 		if(body)
 			body.teleop = ghost
 			if(!body.key)
-				body.key = "@[user.key]"	//Haaaaaaaack. But the people have spoken. If it breaks; blame adminbus
+				bind_player(body, "@[user.key]")	//Haaaaaaaack. But the people have spoken. If it breaks; blame adminbus
 		feedback_add_details("admin_verb","O") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ADMIN_VERB(invisimin, R_ADMIN|R_MOD|R_EVENT, "Invisimin", "Toggles ghost-like invisibility (Don't abuse this).", ADMIN_CATEGORY_GAME)
@@ -780,7 +780,7 @@ ADMIN_VERB(spawn_reagent, R_DEBUG|R_EVENT, "Spawn Reagent", "Spawn any reagent."
 	var/mob/user_mob = user.mob
 	var/obj/item/reagent_containers/glass/bottle/new_bottle = new(user_mob.loc)
 
-	new_bottle.icon_state = "bottle-1"
+	new_bottle.set_icon_state("bottle-1")
 	new_bottle.reagents.add_reagent(new_reagent.id, 60)
 	new_bottle.name = "[new_bottle.name] of [new_reagent.name]"
 
@@ -814,7 +814,7 @@ ADMIN_VERB(add_hidden_area, R_ADMIN|R_FUN, "Add Ghostsight Block Area", "Blocks 
 	var/area/target_area = blocked_areas[selected_area]
 	if(!target_area)
 		return
-	target_area.flags |= AREA_BLOCK_GHOST_SIGHT
+	target_area.set_flags(target_area.flags | AREA_BLOCK_GHOST_SIGHT)
 	GLOB.ghostnet.addArea(target_area)
 
 ADMIN_VERB(remove_hidden_area, R_ADMIN|R_FUN, "Remove Ghostsight Block Area", "Unblocks ghost sight in the taget area.", ADMIN_CATEGORY_GAME)
@@ -847,7 +847,7 @@ ADMIN_VERB(remove_hidden_area, R_ADMIN|R_FUN, "Remove Ghostsight Block Area", "U
 	var/area/target_area = blocked_areas[selected_area]
 	if(!target_area)
 		return
-	target_area.flags &= ~(AREA_BLOCK_GHOST_SIGHT)
+	target_area.set_flags(target_area.flags & (~(AREA_BLOCK_GHOST_SIGHT)))
 	GLOB.ghostnet.removeArea(target_area)
 
 ADMIN_VERB(hide_motion_tracker_feedback, R_ADMIN|R_EVENT, "Toggle Motion Echos", "Hides or reveals motion tracker echos globally.", ADMIN_CATEGORY_EVENTS)

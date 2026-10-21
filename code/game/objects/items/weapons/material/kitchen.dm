@@ -24,13 +24,12 @@ CAPABILITIES(/obj/item/material/kitchen/utensil)
 	rolls(nameof(pixel_y), PROC_REF(roll_pixel_y))
 	// Feeding someone else takes five seconds; the one fed has to still be beside the feeder when it ends.
 	op("force_feed", ai(), takes("patient"), wait(5 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(force_feed_done)))
+	owns_many(nameof(food_inserted_micros), on_destroy = ON_DESTROY_SPILL)
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
 /obj/item/material/kitchen/utensil/proc/roll_pixel_y(datum/roller/R)
 	return R.chance(60) ? R.number(0, 4) : pixel_y
 
-TRACKED(/obj/item/material/kitchen/utensil, loaded)
-TRACKED(/obj/item/material/kitchen/utensil, loaded_color)
 
 /obj/item/material/kitchen/utensil/draw(datum/look/look)
 	..()
@@ -48,7 +47,7 @@ TRACKED(/obj/item/material/kitchen/utensil, loaded_color)
 	set_loaded("\the [loading]")
 	act_message(user, src, MSG_SELF(span_notice("You scoop up some of [loaded] with %T%!")), \
 		MSG_OTHERS(span_infoplain(span_bold("%U%") + " scoops up some of [loaded] with %T%!")))
-	loading.bitecount++
+	loading.set_bitecount(loading.bitecount + 1)
 	loading.reagents.trans_to_obj(src, min(loading.reagents.total_volume, scoop_volume))
 	set_loaded_color(loading.filling_color)
 
@@ -124,7 +123,7 @@ TRACKED(/obj/item/material/kitchen/utensil, loaded_color)
 	. = ..()
 	if(reagents.total_volume > 0)
 		reagents.clear_reagents()
-		cut_overlays()
+		set_loaded(null)
 	return
 
 /obj/item/material/kitchen/utensil/container_resist(mob/living/M)
@@ -225,6 +224,3 @@ CAPABILITIES(/obj/item/material/kitchen/rollingpin)
 		return ITEM_INTERACT_SUCCESS
 	return ..()
 
-/obj/item/material/kitchen/utensil/ownership()
-	. = ..()
-	. += owns(nameof(food_inserted_micros), policy = OWN_SPILL, is_list = TRUE)

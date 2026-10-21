@@ -21,6 +21,8 @@
 	var/adjective = "hardens"
 	var/list/tail_lower_dirs = list(NORTH, SOUTH) // ALLOW(instance_list): d: edited in place per instance (1 writers)
 	var/image/tail_image
+	/// The tinted snapshot of the petrified mob's layers, drawn as overlays (the tail is drawn from tail_image, its layer follows the facing).
+	var/list/statue_layers
 
 	var/can_revert = TRUE
 	var/was_rayed = FALSE
@@ -29,9 +31,10 @@
 /obj/structure/gargoyle/var/mob/living/carbon/human/WR_gargoyle
 
 CAPABILITIES(/obj/structure/gargoyle)
+	on_ending(TYPE_PROC_REF(/obj, ending_consequences))
 	ref_one(nameof(WR_gargoyle))
 	every(1 SECOND, then(PROC_REF(gargoyle_step)), when = nameof(WR_gargoyle))
-	param(nameof(petrified), pos = 1, keep = FALSE)
+	param(nameof(petrified), pos = 1, apply = PROC_REF(petrify_human), keep = FALSE)
 	param(nameof(ident_ovr), pos = 2)
 	param(nameof(mat_ovr), pos = 3)
 	param(nameof(adj_ovr), pos = 4)
@@ -50,10 +53,8 @@ CAPABILITIES(/obj/structure/gargoyle)
 /obj/structure/gargoyle/var/tmp/tint_ovr
 /obj/structure/gargoyle/var/tmp/discard_clothes = FALSE
 
-// ALLOW(init/INSTANCE_STATE): a gargoyle statue takes in the human it petrifies, with their look, tint and state
-/obj/structure/gargoyle/Initialize(mapload)
-	. = ..()
-	var/mob/living/carbon/human/H = petrified
+/// Applying the constructor subject petrifies it before that transient parameter is dropped.
+/obj/structure/gargoyle/proc/petrify_human(mob/living/carbon/human/H)
 	if(isspace(loc) || isopenspace(loc))
 		set_anchored(FALSE)
 	if(!istype(H) || !isturf(H.loc))
@@ -86,11 +87,11 @@ CAPABILITIES(/obj/structure/gargoyle)
 		tint = tint_ovr
 
 	if(H.tail_style?.clip_mask_state)
-		tail_lower_dirs.Cut()
+		clear_tail_lower_dirs()
 	else if(H.tail_style)
-		tail_lower_dirs = H.tail_style.lower_layer_dirs.Copy()
+		set_tail_lower_dirs(H.tail_style.lower_layer_dirs.Copy())
 
-	max_integrity = H.get_endurance() + 100
+	set_max_integrity(H.get_endurance() + 100)
 	original_int = H.vitality() * H.get_endurance() + 100
 	update_integrity(original_int)
 	name = "[identifier] of [H.name]"
@@ -113,36 +114,39 @@ CAPABILITIES(/obj/structure/gargoyle)
 
 	var/list/body_layers = HUMAN_BODY_LAYERS
 	var/list/other_layers = HUMAN_OTHER_LAYERS
-	for (var/i = 1; i <= length(H.overlays_standing); i++)
+	var/list/layers = H.look_layers()
+	for(var/i in 1 to TOTAL_LAYERS)
 		if(i in other_layers)
 			continue
 		if(discard_clothes && !(i in body_layers))
 			continue
-		if(istype(H.overlays_standing[i], /image) && (i in body_layers))
-			var/image/old_image = H.overlays_standing[i]
-			var/image/new_image = image(old_image)
+		if(isnull(layers[i]))
+			continue
+		var/new_image = layers[i]
+		if(istype(layers[i], /image) && (i in body_layers))
+			var/image/old_image = layers[i]
+			var/image/tinted = image(old_image)
+			tinted.color = tint_color
+			tinted.layer = old_image.layer
+			new_image = tinted
 			if(i == TAIL_LOWER_LAYER || i == TAIL_UPPER_LAYER || i == TAIL_UPPER_LAYER_HIGH)
-				tail_image = new_image
-			new_image.color = tint_color
-			new_image.layer = old_image.layer
-			add_overlay(new_image)
-		else
-			if(!isnull(H.overlays_standing[i]))
-				add_overlay(H.overlays_standing[i])
+				set_tail_image(tinted)
+				continue
+		add_statue_layers(new_image)
 
 	initial_sleep = H.status_units(STAT_SLEEPING)
 	initial_blind = H.status_units(STAT_BLINDED)
 	initial_is_shifted = H.is_shifted
 	transform = H.transform
-	layer = H.layer
-	pixel_x = H.pixel_x
-	pixel_y = H.pixel_y
-	dir = H.dir
+	set_layer(H.layer)
+	set_pixel_x(H.pixel_x)
+	set_pixel_y(H.pixel_y)
+	set_dir(H.dir)
 	initial_lying = H.lying
 	initial_lying_prev = H.lying_prev
 	H.set_sdisabilities(H.sdisabilities | MUTE)
 	if(H.appearance_flags & PIXEL_SCALE)
-		appearance_flags |= PIXEL_SCALE
+		set_appearance_flags(appearance_flags | PIXEL_SCALE)
 	wagging = H.wagging
 	flapping = H.flapping
 	H.toggle_tail(FALSE, FALSE)
@@ -152,10 +156,10 @@ CAPABILITIES(/obj/structure/gargoyle)
 	H.forceMove(src)
 	H.status_set(STAT_BLINDED, 0)
 	H.status_set(STAT_SLEEPING, 0)
-	H.canmove = 0
+	H.set_canmove(0)
 
 // the petrified gargoyle reverts, or crumbles.
-/obj/structure/gargoyle/on_destroy(force)
+/obj/structure/gargoyle/ending_consequences(cause, datum/by)
 	var/mob/living/carbon/human/gargoyle = WR_gargoyle
 	if(!gargoyle)
 		..()
@@ -175,7 +179,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 		unpetrify(deal_damage = TRUE, deleting = TRUE)
 		return
 	if(gargoyle.loc != src)
-		can_revert = TRUE //something's gone wrong, they escaped, lets not qdel them
+		set_can_revert(TRUE) //something's gone wrong, they escaped, lets not qdel them
 		unpetrify(deal_damage = FALSE, deleting = TRUE)
 
 /// Overheating (above 1600 C): the stone cracks.
@@ -221,9 +225,9 @@ CAPABILITIES(/obj/structure/gargoyle)
 		gargoyle.transform = transform
 		gargoyle.pixel_x = pixel_x
 		gargoyle.pixel_y = pixel_y
-		gargoyle.is_shifted = initial_is_shifted
+		gargoyle.set_is_shifted(initial_is_shifted)
 		gargoyle.set_dir(dir)
-		gargoyle.lying = initial_lying
+		gargoyle.set_lying(initial_lying)
 		gargoyle.lying_prev = initial_lying_prev
 		gargoyle.toggle_tail(wagging, FALSE)
 		gargoyle.toggle_wing(flapping, FALSE)
@@ -239,7 +243,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 			for (var/x in 1 to 10)
 				gargoyle.injure(INJURY_BLUNT, f, ran_zone(), src)
 			hurtmessage = " " + span_bold("You feel your body take the damage that was dealt while being [material]!")
-	alpha = 0
+	set_alpha(0)
 	act_message(gargoyle, null, MSG_SELF(span_warning("Your skin reverts, freeing your movement once more![hurtmessage]")), \
 		MSG_OTHERS(span_warning("%U%'s skin rapidly reverts, returning them to normal!")))
 	gargoyle = null
@@ -308,12 +312,13 @@ CAPABILITIES(/obj/structure/gargoyle)
 	to_chat(A.actor, span_notice("You [anchored ? "un" : ""]anchor the [src]."))
 	set_anchored(!anchored)
 
-/obj/structure/gargoyle/set_dir(new_dir)
-	. = ..()
-	if(. && tail_image)
-		cut_overlay(tail_image)
-		tail_image.layer = BODY_LAYER + ((dir in tail_lower_dirs) ? TAIL_LOWER_LAYER : TAIL_UPPER_LAYER)
-		add_overlay(tail_image)
+/// The look: the petrified mob's layers; the tail rides above or below the body by the way the statue faces.
+/obj/structure/gargoyle/draw(datum/look/look)
+	..()
+	for(var/layer_image in statue_layers)
+		look.overlay(layer_image)
+	if(tail_image)
+		look.overlay(look_overlay_image(of = tail_image, layer = BODY_LAYER + ((dir in tail_lower_dirs) ? TAIL_LOWER_LAYER : TAIL_UPPER_LAYER)))
 
 /obj/structure/gargoyle/hitby(atom/movable/source, datum/thrownthing/throwingdatum)
 	var/mob/living/carbon/human/gargoyle = WR_gargoyle

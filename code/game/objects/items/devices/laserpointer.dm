@@ -57,7 +57,8 @@ CAPABILITIES(/obj/item/laser_pointer)
 	every(2 SECONDS, then(PROC_REF(laser_pointer_step)), when = nameof(recharging))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 	param(nameof(diode_path), pos = 1, apply = PROC_REF(fit_diode))
-	rolls(nameof(pointer_icon_state), pick_one(list("red_laser", "green_laser", "blue_laser", "purple_laser")), when = cond_not(nameof(pointer_icon_state)))
+	rolls(nameof(pointer_icon_state), pick_one(list("red_laser", "green_laser", "blue_laser", "purple_laser")), when = not(nameof(pointer_icon_state)))
+	owns_one(nameof(diode), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/item/laser_pointer/proc/interaction_item(datum/act/op/A)
 	var/mob/user = A.actor
@@ -199,7 +200,7 @@ CAPABILITIES(/obj/item/laser_pointer)
 
 
 	//laser pointer image
-	icon_state = "[initial(icon_state)]_[pointer_icon_state]"
+	set_icon_state("[initial(icon_state)]_[pointer_icon_state]")
 	var/list/showto = list()
 	for(var/mob/M in viewers(world.view,targloc))
 		if(M.client)
@@ -226,7 +227,7 @@ CAPABILITIES(/obj/item/laser_pointer)
 	after(src, cooldown, PROC_REF(reset_laser_icon))
 
 /obj/item/laser_pointer/proc/reset_laser_icon()
-	icon_state = initial(icon_state)
+	set_icon_state(initial(icon_state))
 
 /obj/item/laser_pointer/proc/laser_pointer_step(datum/act/timer/A)
 	if(prob(20 - recharge_locked*5))
@@ -236,12 +237,8 @@ CAPABILITIES(/obj/item/laser_pointer)
 			set_recharging(FALSE)
 			recharge_locked = FALSE
 
-/obj/item/laser_pointer/ownership()
-	. = ..()
-	. += owns(nameof(diode), policy = OWN_CONTAINED)
 
 /obj/item/laser_pointer/var/recharging = 0
-TRACKED(/obj/item/laser_pointer, recharging)
 
 /// Relation view: pointer loc (reads null once it is gone).
 /obj/item/laser_pointer/proc/pointer_loc() as /turf

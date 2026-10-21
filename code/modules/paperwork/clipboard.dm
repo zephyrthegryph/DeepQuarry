@@ -83,6 +83,7 @@
 	return TRUE
 
 CAPABILITIES(/obj/item/clipboard)
+	ref_one(nameof(toppaper), /obj/item)
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 0))
 	interface("Clipboard", title = "Clipboard")
@@ -96,6 +97,7 @@ CAPABILITIES(/obj/item/clipboard)
 	drag_onto(PROC_REF(mousedrop_input))
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
+	ref_one(nameof(haspen))
 
 /// /obj/item/clipboard's window data.
 /obj/item/clipboard/ui_data(datum/act/eval/A)

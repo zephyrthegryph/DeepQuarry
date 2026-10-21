@@ -20,7 +20,6 @@
 	var/list/log = list()
 	var/list/busy = list()
 
-TRACKED_BRIDGED(/datum/seq_test_entity, heat, CHANGE_DATUM_B)
 
 /datum/seq_test_entity/seq_plan_key()
 	return plan_key
@@ -43,7 +42,7 @@ TRACKED_BRIDGED(/datum/seq_test_entity, heat, CHANGE_DATUM_B)
 		seq_step(PROC_REF(sn), after = "T_FIRST", when = "!on", should_run = PROC_REF(sn_busy)),
 		seq_step(PROC_REF(so), after = "T_FIRST", when = "on", should_run = PROC_REF(so_busy)),
 		seq_step(PROC_REF(heat), after = "T_FIRST", reads = nameof(heat), should_run = PROC_REF(heat_hot), woken_by = "set_heat()"),
-		seq_step(PROC_REF(chan), after = "T_FIRST", reads = CHANGE_DATUM_C, should_run = PROC_REF(chan_busy)),
+		seq_step(PROC_REF(chan), after = "T_FIRST", reads = "seq_test_chan", should_run = PROC_REF(chan_busy)),
 		seq_step(PROC_REF(tail), after = "T_LAST", should_run = PROC_REF(tail_busy)),
 	)
 
@@ -127,7 +126,7 @@ SEQ_TEST_STEP(cy)
 	step = 1
 	max_catchup = 2
 	park_after = 2
-	wake_all = CHANGE_EXPLICIT
+	wake_keys = list("seq_test_wake_all")
 	runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	table_proc = TYPE_PROC_REF(/datum/seq_test_entity, test_steps)
 	frame_type = /datum/seq_frame/test
@@ -245,7 +244,7 @@ SEQ_TEST_STEP(cy)
 // ---------------------------------------------------------------- sleep and wake
 
 /// A step sleeps when its should_run() is FALSE after it ran. publish_change() of a key wakes the steps that read
-/// it, changed() of a channel the steps that read that, a wake_all channel every step. The sequence's reads
+/// it, a wake_keys key every step. The sequence's reads
 /// are READERS on the type, so a TRACKED setter publishes them.
 /datum/unit_test/kernel_sequence_sleep_wake
 
@@ -262,7 +261,7 @@ SEQ_TEST_STEP(cy)
 	TEST_ASSERT(READERS(E, "heat"), "a step's read is a reader on the type")
 	TEST_ASSERT(READERS(E, "on"), "and so is a condition's read")
 	TEST_ASSERT(!READERS(E, "lit"), "a condition without reads reads nothing")
-	E.heat = 5
+	E.set_heat(5)
 	publish_change(E, "heat")
 	TEST_ASSERT(!seq_step_asleep(E, SEQ_TEST, "heat"), "publishing a key wakes the step that reads it")
 	TEST_ASSERT(seq_step_asleep(E, SEQ_TEST, "sc"), "and only that one")
@@ -274,16 +273,16 @@ SEQ_TEST_STEP(cy)
 	seq_run_frame_now(E, SEQ_TEST)
 	TEST_ASSERT(seq_step_asleep(E, SEQ_TEST, "heat"), "with no work left it sleeps")
 
-	changed(E, CHANGE_DATUM_C)
-	TEST_ASSERT(!seq_step_asleep(E, SEQ_TEST, "chan"), "changed() of a channel wakes the step that reads it")
+	publish_change(E, "seq_test_chan")
+	TEST_ASSERT(!seq_step_asleep(E, SEQ_TEST, "chan"), "publishing its own key wakes the step that reads it")
 	TEST_ASSERT(seq_step_asleep(E, SEQ_TEST, "heat"), "and not the others")
 	E.set_heat(2)
 	TEST_ASSERT(!seq_step_asleep(E, SEQ_TEST, "heat"), "a TRACKED setter publishes the read (READERS)")
-	E.heat = 0
+	E.set_heat(0)
 	E.log.Cut()
 	seq_run_frame_now(E, SEQ_TEST)
-	changed(E, CHANGE_EXPLICIT)
-	TEST_ASSERT_EQUAL(S.asleep, 0, "a wake_all channel wakes every step")
+	publish_change(E, "seq_test_wake_all")
+	TEST_ASSERT_EQUAL(S.asleep, 0, "a wake_keys key wakes every step")
 
 /// A woken step is asked should_run() before it runs: FALSE sends it back to sleep without running; TRUE runs it.
 /datum/unit_test/kernel_sequence_precheck
@@ -300,7 +299,7 @@ SEQ_TEST_STEP(cy)
 	TEST_ASSERT_EQUAL(length(E.log), 0, "its should_run() is FALSE: it did not run")
 	TEST_ASSERT(seq_step_asleep(E, SEQ_TEST, "heat"), "and went back to sleep")
 	TEST_ASSERT_NULL(S.woken, "no woken bits are left")
-	E.heat = 3
+	E.set_heat(3)
 	publish_change(E, "heat")
 	seq_run_frame_now(E, SEQ_TEST)
 	TEST_ASSERT_EQUAL(jointext(E.log, ","), "heat", "a woken step with work runs")
@@ -405,7 +404,7 @@ SEQ_TEST_STEP(cy)
 	for(var/now in list(130, 140, 150, 160))
 		K.run_item(W, WORK_TEST_LIMIT, now)
 	TEST_ASSERT_EQUAL(S.frames, before, "a parked member runs no frames")
-	E.heat = 1
+	E.set_heat(1)
 	publish_change(E, "heat")
 	TEST_ASSERT(!S.parked, "a wake unparks it")
 	TEST_ASSERT(member_is(SEQ_TEST, E), "back in the sweep")
@@ -628,7 +627,7 @@ SEQ_TEST_STEP(cy)
 	TEST_ASSERT_NULL(def.missed_wake(E), "a step its conditions block is not a miss")
 	E.busy.Cut()
 	E.on = TRUE
-	E.heat = 7 // a raw write: nothing publishes "heat"
+	set_var(E, nameof(E.heat), 7) // a raw write (set_var() does not go through the tracked setter): nothing publishes "heat"
 	var/datum/seq_step/missed = def.missed_wake(E)
 	TEST_ASSERT_EQUAL(missed?.key, "heat", "the step whose read changed without a publish is the miss")
 	var/list/found = seq_audit(expected = TRUE)
@@ -678,7 +677,6 @@ SEQ_TEST_STEP(cy)
 	var/mode = 0
 	var/list/heard = list()
 
-TRACKED(/datum/seq_rx_fixture, level)
 
 /datum/seq_rx_fixture/reactions()
 	. = ..()

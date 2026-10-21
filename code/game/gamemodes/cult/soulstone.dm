@@ -83,11 +83,11 @@ CAPABILITIES(/obj/item/soulstone)
 		return FALSE
 	for(var/mob/living/simple_mob/construct/shade/A2 in contents_of(src))
 		A2.disable_godmode()
-		A2.canmove = 1
+		A2.set_canmove(1)
 		to_chat(A2, span_infoplain(span_bold("You have been released from your prison, but you are still bound to [user.name]'s will. Help them suceed in their goals at all costs.")))
 		A2.forceMove(user.loc)
 		A2.cancel_camera()
-		icon_state = "soulstone"
+		set_icon_state("soulstone")
 	return TRUE
 
 ///////////////////////////Transferring to constructs/////////////////////////////////////////////////////
@@ -138,11 +138,11 @@ CAPABILITIES(/obj/structure/constructshell)
 		T.drop_from_inventory(W)
 
 	new /obj/effect/decal/remains/human(T.loc) //Spawns a skeleton
-	T.invisibility = INVISIBILITY_ABSTRACT
+	T.set_invisibility(INVISIBILITY_ABSTRACT)
 
 	var/atom/movable/overlay/animation = new /atom/movable/overlay( T.loc )
-	animation.icon_state = "blank"
-	animation.icon = 'icons/mob/mob.dmi'
+	animation.set_icon_state("blank")
+	animation.set_icon('icons/mob/mob.dmi')
 	rel_set(animation, nameof(animation.master), T)
 	flick("dust-h", animation)
 	lapsed(animation)
@@ -150,20 +150,20 @@ CAPABILITIES(/obj/structure/constructshell)
 	var/mob/living/simple_mob/construct/shade/S = new /mob/living/simple_mob/construct/shade( T.loc )
 	S.forceMove(src) //put shade in stone
 	S.enable_godmode()
-	S.canmove = 0//Can't move out of the soul stone
+	S.set_canmove(0)//Can't move out of the soul stone
 	S.name = "Shade of [T.real_name]"
 	S.set_real_name("Shade of [T.real_name]")
-	S.icon = T.icon
-	S.icon_state = T.icon_state
+	S.set_icon(T.icon)
+	S.set_icon_state(T.icon_state)
 	S.overlays = T.overlays
-	S.color = rgb(254,0,0)
-	S.alpha = 127
+	S.set_color(rgb(254,0,0))
+	S.set_alpha(127)
 	if (T.client)
 		T.client.mob = S
 	S.cancel_camera()
 
 
-	src.icon_state = "soulstone2"
+	set_icon_state("soulstone2")
 	src.name = "Soul Stone: [S.real_name]"
 	to_chat(S, "Your soul has been captured! You are now bound to [U.name]'s will, help them suceed in their goals at all costs.")
 	to_chat(U, span_notice("Capture successful!") + ": [T.real_name]'s soul has been ripped from their body and stored within the soul stone.")
@@ -186,9 +186,9 @@ CAPABILITIES(/obj/structure/constructshell)
 
 	T.forceMove(src) //put shade in stone
 	T.enable_godmode()
-	T.canmove = 0
+	T.set_canmove(0)
 	T.fully_heal()
-	src.icon_state = "soulstone2"
+	set_icon_state("soulstone2")
 
 	to_chat(T, "Your soul has been recaptured by the soul stone, its arcane energies are reknitting your ethereal form")
 	to_chat(U, span_notice("Capture successful!") + ": [T.name]'s has been recaptured and stored within the soul stone.")
@@ -218,7 +218,7 @@ CAPABILITIES(/obj/structure/constructshell)
 			var/mob/living/simple_mob/construct/juggernaut/Z = new /mob/living/simple_mob/construct/juggernaut (get_turf(T.loc))
 			move_player(A, Z, "shade bound into [Z]")
 			if(iscultist(U))
-				GLOB.cult.add_antagonist(Z.mind)
+				antag_cult().add_antagonist(Z.mind)
 			replaced_by(T, Z)
 			to_chat(Z, span_infoplain(span_bold("You are playing a Juggernaut. Though slow, you can withstand extreme punishment, and rip apart enemies and walls alike.")))
 			to_chat(Z, span_infoplain(span_bold("You are still bound to serve your creator, follow their orders and help them complete their goals at all costs.")))
@@ -228,7 +228,7 @@ CAPABILITIES(/obj/structure/constructshell)
 			var/mob/living/simple_mob/construct/wraith/Z = new /mob/living/simple_mob/construct/wraith (get_turf(T.loc))
 			move_player(A, Z, "shade bound into [Z]")
 			if(iscultist(U))
-				GLOB.cult.add_antagonist(Z.mind)
+				antag_cult().add_antagonist(Z.mind)
 			replaced_by(T, Z)
 			to_chat(Z, span_infoplain(span_bold("You are playing a Wraith. Though relatively fragile, you are fast, deadly, and even able to phase through walls.")))
 			to_chat(Z, span_infoplain(span_bold("You are still bound to serve your creator, follow their orders and help them complete their goals at all costs.")))
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/structure/constructshell)
 			var/mob/living/simple_mob/construct/artificer/Z = new /mob/living/simple_mob/construct/artificer (get_turf(T.loc))
 			move_player(A, Z, "shade bound into [Z]")
 			if(iscultist(U))
-				GLOB.cult.add_antagonist(Z.mind)
+				antag_cult().add_antagonist(Z.mind)
 			replaced_by(T, Z)
 			to_chat(Z, span_infoplain(span_bold("You are playing an Artificer. You are incredibly weak and fragile, but you are able to construct fortifications, repair allied constructs (by clicking on them), and even create new constructs")))
 			to_chat(Z, span_infoplain(span_bold("You are still bound to serve your creator, follow their orders and help them complete their goals at all costs.")))
@@ -248,7 +248,7 @@ CAPABILITIES(/obj/structure/constructshell)
 			var/mob/living/simple_mob/construct/harvester/Z = new /mob/living/simple_mob/construct/harvester (get_turf(T.loc))
 			move_player(A, Z, "shade bound into [Z]")
 			if(iscultist(U))
-				GLOB.cult.add_antagonist(Z.mind)
+				antag_cult().add_antagonist(Z.mind)
 			replaced_by(T, Z)
 			to_chat(Z, span_infoplain(span_bold("You are playing a Harvester. You are relatively weak, but your physical frailty is made up for by your ranged abilities.")))
 			to_chat(Z, span_infoplain(span_bold("You are still bound to serve your creator, follow their orders and help them complete their goals at all costs.")))
@@ -258,7 +258,7 @@ CAPABILITIES(/obj/structure/constructshell)
 			var/mob/living/simple_mob/construct/juggernaut/behemoth/Z = new /mob/living/simple_mob/construct/juggernaut/behemoth (get_turf(T.loc))
 			move_player(A, Z, "shade bound into [Z]")
 			if(iscultist(U))
-				GLOB.cult.add_antagonist(Z.mind)
+				antag_cult().add_antagonist(Z.mind)
 			replaced_by(T, Z)
 			to_chat(Z, span_infoplain(span_bold("You are playing a Behemoth. You are incredibly slow, though your slowness is made up for by the fact your shell is far larger than any of your bretheren. You are the Unstoppable Force, and Immovable Object.")))
 			to_chat(Z, span_infoplain(span_bold("You are still bound to serve your creator, follow their orders and help them complete their goals at all costs.")))

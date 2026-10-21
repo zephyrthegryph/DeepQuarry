@@ -153,7 +153,7 @@ MSG_DEF_SELF(admin_topic/jump_disabled, "Admin jumping disabled")
 	message_admins("[key_name(user)] has sent [key_name(M)] back to the Lobby.")
 
 	var/mob/new_player/NP = new()
-	NP.ckey = M.ckey
+	bind_player(NP, M.ckey, as_ckey = TRUE)
 	spent(M, user)
 
 /// Sends `M` to one of the thunderdome landmark lists; `strip` drops their gear first.
@@ -353,10 +353,6 @@ MSG_DEF_SELF(admin_topic/jump_disabled, "Admin jumping disabled")
 			log_admin("[key_name(H)] has their hands full, so they did not receive their cookie, spawned by [key_name(owner())].")
 			message_admins("[key_name(H)] has their hands full, so they did not receive their cookie, spawned by [key_name(owner())].")
 			return
-		else
-			H.update_inv_r_hand()//To ensure the icon appears in the HUD
-	else
-		H.update_inv_l_hand()
 	log_admin("[key_name(H)] got their cookie, spawned by [key_name(owner())]")
 	message_admins("[key_name(H)] got their cookie, spawned by [key_name(owner())]")
 	feedback_inc("admin_cookies_spawned",1)

@@ -57,15 +57,16 @@ MSG_DEF_SELF(anomalock/removing, "removing core...")
 	if(lightning_overlay)
 		after(src, time_to_last, PROC_REF(clear_lightning_overlay), key = "lightning_timer", with = list(owner), keeps_dead = TRUE)
 		return
-	lightning_overlay = mutable_appearance(icon = 'icons/effects/effects.dmi', icon_state = "lightning")
-	owner.add_overlay(lightning_overlay)
+	set_lightning_overlay(mutable_appearance(icon = 'icons/effects/effects.dmi', icon_state = "lightning"))
+	owner.shock_aura = TRUE
 	after(src, time_to_last, PROC_REF(clear_lightning_overlay), key = "lightning_timer", with = list(owner), keeps_dead = TRUE)
 
-/obj/item/organ/internal/heart/machine/anomalock/proc/clear_lightning_overlay(mob/organ_owner)
-	organ_owner?.cut_overlay(lightning_overlay)
+/obj/item/organ/internal/heart/machine/anomalock/proc/clear_lightning_overlay(mob/living/carbon/human/organ_owner)
+	if(organ_owner)
+		organ_owner.set_shock_aura(FALSE)
 	if(after_pending(src, "lightning_timer"))
 		cancel_after(src, "lightning_timer")
-	lightning_overlay = null
+	set_lightning_overlay(null)
 
 /// Event wrapper: the owner gained a trait; only critical condition triggers survival mode.
 /obj/item/organ/internal/heart/machine/anomalock/proc/on_owner_trait_gained(datum/act/notice/A)
@@ -142,7 +143,7 @@ CAPABILITIES(/obj/item/organ/internal/heart/machine/anomalock/prebuilt)
 	stacks = MODIFIER_STACK_FORBID
 	name = "voltaic_overdrive"
 	client_color = "#e9f76b"
-	factors = alist(BF_PAIN_IMMUNITY = 1)
+	factors = alist(STAT_PAIN_IMMUNITY = 1)
 	tick_interval = 2 SECONDS
 
 /datum/body_effect/voltaic_overdrive/on_tick(mob/living/L)

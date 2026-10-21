@@ -7,7 +7,7 @@
 	var/obj/machinery/message_server/S = allocate(/obj/machinery/message_server, get_step(hc_spot(), NORTH))
 	S.set_grid_power(TRUE)
 	S.set_broken_condition(FALSE)
-	S.decryptkey = "sesame"
+	S.set_decryptkey("sesame")
 	var/obj/machinery/computer/message_monitor/C = hc_console(/obj/machinery/computer/message_monitor)
 	rel_set(C, nameof(/obj/machinery/computer/message_monitor::linkedServer), S)
 	return C
@@ -96,7 +96,7 @@
 	TEST_ASSERT(C.autoprocess, "autoprocess goes on")
 	press(H, C, "autoprocess", list("on" = 0))
 	TEST_ASSERT(!C.autoprocess, "and off")
-	C.temp = list(text = "x", style = "info")
+	C.set_temp(list(text = "x", style = "info"))
 	press(H, C, "cleartemp")
 	TEST_ASSERT(isnull(C.temp), "the message is cleared")
 	press(H, C, "toggle_mode")

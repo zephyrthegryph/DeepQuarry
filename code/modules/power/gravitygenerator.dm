@@ -122,7 +122,6 @@ CAPABILITIES(/obj/machinery/gravity_generator)
 	/// The charge overlay the main part shows on this, its middle part.
 	var/shown_overlay
 
-TRACKED(/obj/machinery/gravity_generator/part, shown_overlay)
 
 CAPABILITIES(/obj/machinery/gravity_generator/part)
 	ref_one(nameof(main_part), /obj/machinery/gravity_generator/main)
@@ -157,8 +156,8 @@ CAPABILITIES(/obj/machinery/gravity_generator/part)
 	use_power = USE_POWER_ACTIVE
 	current_overlay = "activated"
 
-/obj/machinery/gravity_generator/main/station/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare station parts, after the complete parent chain.
+/obj/machinery/gravity_generator/main/station/proc/prepare_station_parts()
 	setup_parts()
 	var/obj/machinery/gravity_generator/part/M = middle
 	if(istype(M))
@@ -192,9 +191,6 @@ CAPABILITIES(/obj/machinery/gravity_generator/part)
 	/// GRAVGEN_IDLE, GRAVGEN_UP or GRAVGEN_DOWN: spinning up or down (spin_step()) or settled.
 	var/charging_state = GRAVGEN_IDLE
 
-TRACKED(/obj/machinery/gravity_generator/main, charging_state)
-TRACKED(/obj/machinery/gravity_generator/main, broken_state)
-TRACKED(/obj/machinery/gravity_generator/main, current_overlay)
 
 // The main part: its window and breaker, its eight parts (owned), and its spin (spin_step(), every machine service interval while it spins
 // and is whole).
@@ -255,9 +251,9 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 			rel_set(src, nameof(middle), part)
 		if(count <= 3) // Their sprite is the top part of the generator
 			part.set_density(FALSE)
-			part.plane = MOB_PLANE
-			part.layer = ABOVE_MOB_LAYER
-		part.sprite_number = count
+			part.set_plane(MOB_PLANE)
+			part.set_layer(ABOVE_MOB_LAYER)
+		part.set_sprite_number(count)
 		rel_set(part, nameof(part.main_part), src)
 		rel_add(src, nameof(parts), part)
 
@@ -272,8 +268,8 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 		if(!M.broken_now())
 			M.atom_break(damage_flag)
 	set_charge_overlay(null)
-	charge_count = 0
-	breaker = FALSE
+	set_charge_count(0)
+	set_breaker(FALSE)
 	set_power()
 	set_gravity_state(0)
 	investigate_log("has broken down.", "gravity")
@@ -302,7 +298,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 
 /obj/machinery/gravity_generator/main/proc/ui_act_gentoggle(datum/act/op/A)
 	var/mob/user = A.actor
-	breaker = !breaker
+	set_breaker(!breaker)
 	investigate_log("was toggled [breaker ? span_green("ON") : span_red("OFF")] by [key_name(user)].", "gravity")
 	set_power()
 	return TOPIC_REFRESH
@@ -379,9 +375,9 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 			set_gravity_state(0)
 		else
 			if(charging_state == GRAVGEN_UP)
-				charge_count += 2
+				set_charge_count(charge_count + 2)
 			else if(charging_state == GRAVGEN_DOWN)
-				charge_count -= 2
+				set_charge_count(charge_count - 2)
 
 			if(charge_count % 4 == 0 && prob(75)) // Let them know it is charging/discharging.
 				play_sfx(src, SFX_EFFECTS_EMPULSE)
@@ -488,3 +484,6 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 #undef GRAV_NEEDS_WELDING
 #undef GRAV_NEEDS_PLASTEEL
 #undef GRAV_NEEDS_WRENCH
+
+CAPABILITIES(/obj/machinery/gravity_generator/main/station)
+	setup(PROC_REF(prepare_station_parts))

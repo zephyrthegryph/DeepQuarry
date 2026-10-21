@@ -6,6 +6,10 @@
 	actions_types = list(/datum/action/item_action/command)
 	w_class = ITEMSIZE_SMALL
 
+	/// The sparkle shown where the bound mob appears or disappears, and how long it lasts.
+	var/animation_icon = 'icons/obj/capture_crystal_vr.dmi'
+	var/animation_time = 1.1 SECONDS
+
 	var/active = FALSE					//Is it set up?
 	var/mob/living/owner				//Reference to the owner
 	var/mob/living/bound_mob			//Reference to our bound mob
@@ -83,7 +87,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 	else if(isanimal(bound_mob) && !bound_mob.client)
 		if(bound_mob.ai_brain)
 			var/datum/ai_brain/AI = bound_mob.ai_brain
-			AI.set_hostile(!AI.get_hostile())
+			AI.set_attack_on_sight(!AI.get_hostile())
 			to_chat(M, span_notice("\The [bound_mob] is now [AI.get_hostile() ? "hostile" : "passive"]."))
 			log_admin("[key_name_admin(M)] set [bound_mob] to [AI.get_hostile()].")
 	else if(bound_mob.client)
@@ -245,8 +249,6 @@ CAPABILITIES(/obj/item/capture_crystal)
 	to_chat(U, span_notice("\The [bound_mob] is now eligable to be joined by ghosts. It will need to be out of the crystal to be able to be joined."))
 	return OP_OK
 
-TRACKED(/obj/item/capture_crystal, spawn_mob_type)
-TRACKED(/obj/item/capture_crystal, recharging)
 
 /obj/item/capture_crystal/draw(datum/look/look)
 	..()
@@ -355,7 +357,7 @@ TRACKED(/obj/item/capture_crystal, recharging)
 	if(!bound_mob)
 		rel_set(src, nameof(bound_mob), M)
 		bound_mob.capture_caught = TRUE
-		persist_storable = FALSE
+		set_persist_storable(FALSE)
 	desc = "A glowing crystal in what appears to be some kind of steel housing."
 
 //Determines the capture chance! So you can't capture AI mobs if they're perfectly healthy and all that
@@ -490,7 +492,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	rel_clear(src, nameof(bound_mob))
 	rel_clear(src, nameof(owner))
 	active = FALSE
-	persist_storable = TRUE
+	set_persist_storable(TRUE)
 
 /obj/item/capture_crystal/proc/owner_was_deleted(datum/act/notice/A)
 	SHOULD_NOT_SLEEP(TRUE)
@@ -614,16 +616,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 
 //Let's make a flashy sparkle when someone appears or disappears!
 /obj/item/capture_crystal/proc/animate_action(atom/thing)
-	var/image/coolanimation = image('icons/obj/capture_crystal_vr.dmi', null, "animation")
-	coolanimation.plane = PLANE_LIGHTING_ABOVE
-	thing.overlays += coolanimation
-	after(src, 1.1 SECOND, PROC_REF(animate_action_finished), with = list(thing, coolanimation))
-
-/obj/item/capture_crystal/proc/animate_action_finished(atom/thing,image/coolanimation)
-	SHOULD_NOT_OVERRIDE(TRUE)
-	PROTECTED_PROC(TRUE)
-	thing.overlays -= coolanimation
-	spent(coolanimation)
+	look_flash(thing, look_overlay_image(animation_icon, "animation", plane = PLANE_LIGHTING_ABOVE), animation_time)
 
 //IF the crystal somehow ends up in a tummy and digesting with a bound mob who doesn't want to be eaten, let's move them to the ground
 /obj/item/capture_crystal/digest_act(atom/movable/item_storage = null)
@@ -1043,7 +1036,7 @@ CAPABILITIES(/obj/item/capture_crystal/random)
 	if(!bound_mob)
 		rel_set(src, nameof(bound_mob), M)
 		bound_mob.capture_caught = TRUE
-		persist_storable = FALSE
+		set_persist_storable(FALSE)
 	desc = "A silent, unassuming crystal in what appears to be some kind of steel housing. This one seems to be cheaply made and can only handle a willing mind."
 
 /obj/item/capture_crystal/cheap/activate(mob/living/user, target)

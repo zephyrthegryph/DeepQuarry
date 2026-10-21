@@ -31,7 +31,6 @@
 CAPABILITIES(/datum/stored_item)
 	ref_many(nameof(instances)) // the stock ledger holds the actual products
 
-TRACKED(/datum/stored_item, amount)
 
 /datum/stored_item/New(stored, path, name = null, amount = 0)
 	src.item_path = path
@@ -83,7 +82,7 @@ TRACKED(/datum/stored_item, amount)
 		product = materialize(product_location)
 	if(istype(product, /obj/item))
 		var/obj/item/our_item = product
-		our_item.persist_storable = FALSE
+		our_item.set_persist_storable(FALSE)
 	return product
 
 /// The hash `blob` is merged by.

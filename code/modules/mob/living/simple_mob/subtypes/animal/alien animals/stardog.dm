@@ -134,8 +134,8 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 		src.affinity = 9999
 		src.set_nutrition(9999)
 	if(src.vore_prefs.devourable)	//This will cause problems probably so please do not eat the dog
-		src.vore_prefs.devourable = FALSE
-		src.vore_prefs.digestable = FALSE
+		src.vore_prefs.set_devourable(FALSE)
+		src.vore_prefs.set_digestable(FALSE)
 	if(src.ckey && src.control_node)
 		if(nutrition_of(src) <= 200)
 			src.adjust_affinity(-10)
@@ -150,21 +150,21 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 
 	if(istype(src.loc, /turf/unsimulated/map))
 		if(!src.invisibility)
-			src.invisibility = INVISIBILITY_ABSTRACT
+			set_invisibility(INVISIBILITY_ABSTRACT)
 			src.child_om_marker.invisibility = INVISIBILITY_NONE
 			//legacy ai_holder wander tuning removed.
-			src.melee_damage_lower = 50
-			src.melee_damage_upper = 100
+			set_melee_damage_lower(50)
+			set_melee_damage_upper(100)
 			src.set_mob_size(MOB_HUGE)
 			set_glow(src.child_om_marker, GLOW(5, 1, "#ff8df5"))
 			src.movement_cooldown = 5
 
 	else if(src.invisibility)
-		src.invisibility = INVISIBILITY_NONE
+		set_invisibility(INVISIBILITY_NONE)
 		src.child_om_marker.invisibility = INVISIBILITY_ABSTRACT
 		//legacy ai_holder wander tuning removed.
-		src.melee_damage_lower = 1
-		src.melee_damage_upper = 5
+		set_melee_damage_lower(1)
+		set_melee_damage_upper(5)
 		src.set_mob_size(MOB_SMALL)
 		set_glow(src.child_om_marker, GLOW(0, null, null))
 		src.movement_cooldown = 0
@@ -421,6 +421,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	var/tree_type = /obj/structure/flora/tree/fur
 
 CAPABILITIES(/turf/simulated/floor/outdoors/fur)
+	setup(PROC_REF(plant_initial_tree))
 	op("fur_item", item(/obj/item), label("Nothing"), passes(), then(PROC_REF(fur_item_passes)))
 	op("fur_pet", hand(), ungated(), label("Pet"), then(PROC_REF(fur_pet)))
 	op("fur_pet_verb", menu(), label("Pet Fur"), then(PROC_REF(fur_verb_pet)))
@@ -449,40 +450,23 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 /turf/simulated/floor/outdoors/fur/Entered(atom/movable/AM, atom/oldloc)
 	. = ..()
 	if(ishuman(AM))
-		var/mob/living/carbon/human/L = AM
-		L.fur_submerge()
+		var/mob/living/carbon/human/sunk = AM
+		sunk.refresh_submersion() // a human standing in the fur is drawn sunk into it
 
 /turf/simulated/floor/outdoors/fur/Exited(atom/movable/AM, atom/new_loc)
 	. = ..()
 	if(ishuman(AM))
-		var/mob/living/carbon/human/L = AM
-		L.fur_submerge()
+		var/mob/living/carbon/human/sunk = AM
+		sunk.refresh_submersion() // a human standing in the fur is drawn sunk into it
 
-/mob/living/carbon/human/proc/fur_submerge()
-	if(QDESTROYING(src))
-		return
-
-	remove_layer(MOB_WATER_LAYER)
-
-	if(!istype(loc,/turf/simulated/floor/outdoors/fur) || lying)
-		return
-
-	var/atom/A = loc
-	var/image/I = image(icon = 'icons/turf/fur.dmi', icon_state = "submerged", layer = BODY_LAYER+MOB_WATER_LAYER)
-	I.color = A.color
-	overlays_standing[MOB_WATER_LAYER] = I
-
-	apply_layer(MOB_WATER_LAYER)
-
-// ALLOW(init/INSTANCE_STATE): rolls whether a tree grows on this tile
-/turf/simulated/floor/outdoors/fur/Initialize(mapload)
-	. = ..()
+/// Declared setup: plant initial tree, after the complete parent chain.
+/turf/simulated/floor/outdoors/fur/proc/plant_initial_tree()
 	if(tree_chance && prob(tree_chance) && !check_density())
 		var/obj/structure/flora/tree/tree = new tree_type(src)
 		if(tree_color)
-			tree.color = tree_color
+			tree.set_color(tree_color)
 		else
-			tree.color = color
+			tree.set_color(color)
 
 /// Old Pet Fur verb: Pet the fur!
 /turf/simulated/floor/outdoors/fur/proc/fur_verb_pet(datum/act/op/A)
@@ -621,7 +605,7 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 /obj/structure/flora/tree/fur/die()
 	if(product && product_amount)
 		var/obj/item/stack/material/fur/F = new product(get_turf(src), product_amount)
-		F.color = color
+		F.set_color(color)
 	visible_message(span_notice("\The [src] is felled!"))
 	if(prob(mob_chance))
 		if(!mob_list.len)
@@ -630,7 +614,7 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 		var/mob/living/simple_mob/s = new ourmob(get_turf(src))
 		visible_message(span_danger("\The [s] tumbles out of \the [src]!"))
 		//legacy ai_holder.hostile/retaliate replaced with brain API.
-		s.ai_brain?.set_hostile(FALSE)
+		s.ai_brain?.set_attack_on_sight(FALSE)
 		s.set_ghostjoin(TRUE)
 
 	var/obj/effect/overmap/visitable/ship/simplemob/stardog/s = get_overmap_sector(z)
@@ -861,6 +845,7 @@ MSG_DEF(control_pod/reaching, span_notice("You reach out to touch %T%..."), span
 MSG_DEF(control_pod/pulls_back, span_warning("You pull back from %T%."), span_warning("%U% pulls back from %T%."))
 
 CAPABILITIES(/obj/structure/control_pod)
+	ref_one(nameof(controller), /mob/living)
 	after_init(0, then(PROC_REF(control_pod_setup)))
 	op("hand", hand(), label("Use"), needs(req(PROC_REF(pod_free))), starts(PROC_REF(control_started)), begins(MSG(control_pod/reaching)), wait(10 SECONDS), on_interrupt(PROC_REF(control_failed)), then(PROC_REF(control_done)))
 
@@ -893,8 +878,8 @@ CAPABILITIES(/obj/structure/control_pod)
 	user.forceMove(src)
 	move_player(user, host, "took control of [host] through [src]", share = TRUE)
 	log_admin("[host.ckey] has taken contol of \the [host].")
-	icon_state = "control_node1"
-	plane = ABOVE_MOB_PLANE
+	set_icon_state("control_node1")
+	set_plane(ABOVE_MOB_PLANE)
 	set_glow(src, GLOW(5, 0.75, "#f94bff"))
 
 /obj/structure/control_pod/proc/control_failed(datum/act/op/A)
@@ -906,8 +891,8 @@ CAPABILITIES(/obj/structure/control_pod)
 	move_player(host, controller, "ejected from [host] through [src]")
 	visible_message(span_warning("\The [controller] is ejected from \the [src], tumbling free!"))
 	log_admin("[controller.ckey] is no longer controlling [host], they have been returned to their body, [controller].")
-	icon_state = "control_node0"
-	plane = OBJ_PLANE
+	set_icon_state("control_node0")
+	set_plane(OBJ_PLANE)
 	set_glow(src, GLOW(0, null, null))
 	var/our_x = rand(-5,5) + x
 	var/our_y = rand(-5,5) + y
@@ -1023,9 +1008,9 @@ MSG_DEF_SELF(ship_emote/incapable, "you can't do that right now")
 
 	for(var/obj/effect/dog_eye/e in our_eyes)
 		if(close)
-			e.icon_state = "eye_closed"	// u . u
+			e.set_icon_state("eye_closed")	// u . u
 		else
-			e.icon_state = "eye_open"	// * w *
+			e.set_icon_state("eye_open")	// * w *
 
 /obj/effect/dog_eye
 	name = "eye"
@@ -1098,6 +1083,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/dog_teleporter, REGISTRY_DOG_TELEPORTERS)
 	lets_go(AM)
 
 CAPABILITIES(/obj/effect/dog_teleporter)
+	ref_one(nameof(target), /obj/effect/dog_teleporter)
 	op("dog_teleport", hand(), then(PROC_REF(interaction_dog_teleport)))
 
 /// Old attack_hand: touching it sends you through.
@@ -1261,9 +1247,9 @@ CAPABILITIES(/obj/effect/dog_teleporter/mouth_return)
 
 /// Something on it is still being digested. A field: it digests every 2 s while set.
 /turf/simulated/floor/water/digestive_enzymes/var/we_process = FALSE
-TRACKED(/turf/simulated/floor/water/digestive_enzymes, we_process)
 CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 	every(2 SECONDS, then(PROC_REF(digestive_enzymes_step)), when = nameof(we_process))
+	ref_one(nameof(linked_mob))
 
 /turf/simulated/floor/water/digestive_enzymes/Entered(atom/movable/source)
 	if(digest_stuff(source))
@@ -1443,7 +1429,7 @@ CAPABILITIES(/obj/structure/auto_flesh_door)
 	if(countdown <= 0)
 		SwitchState()
 	else
-		countdown --
+		set_countdown(countdown - 1)
 	if(!state)
 		for(var/mob/living/L in contents_of(src.loc))
 			if(isliving(L))
@@ -1461,11 +1447,11 @@ CAPABILITIES(/obj/structure/auto_flesh_door)
 	else if(!user.combat_mode)
 		act_message(user, src, null, MSG_OTHERS(span_warningplain("%U% knocks on %T%.")), MSG_BLIND(span_warningplain("Someone knocks on %T%.")))
 		playsound(src, knock_sound, 50, 0, 3)
-		countdown -= 10
+		set_countdown(countdown - 10)
 	else
 		act_message(user, src, null, MSG_OTHERS(span_warning("%U% hammers on %T%!")), MSG_BLIND(span_warning("Someone hammers loudly on %T%!")))
 		playsound(src, knock_sound, 50, 0, 3)
-		countdown -= 25
+		set_countdown(countdown - 25)
 
 /// Old attack_hand.
 /obj/structure/auto_flesh_door/proc/interaction_hand(datum/act/op/A, stance)
@@ -1478,11 +1464,11 @@ CAPABILITIES(/obj/structure/auto_flesh_door)
 	else if(stance == I_HELP)
 		act_message(user, src, null, MSG_OTHERS(span_warningplain("%U% knocks on %T%.")), MSG_BLIND(span_warningplain("Someone knocks on %T%.")))
 		playsound(src, knock_sound, 50, 0, 3)
-		countdown -= 10
+		set_countdown(countdown - 10)
 	else
 		act_message(user, src, null, MSG_OTHERS(span_warning("%U% hammers on %T%!")), MSG_BLIND(span_warning("Someone hammers loudly on %T%!")))
 		playsound(src, knock_sound, 50, 0, 3)
-		countdown -= 25
+		set_countdown(countdown - 25)
 	return OP_OK
 
 /obj/structure/auto_flesh_door/CanPass(atom/movable/mover, turf/target)
@@ -1504,12 +1490,12 @@ CAPABILITIES(/obj/structure/auto_flesh_door)
 /obj/structure/auto_flesh_door/proc/open_finish()
 	set_density(FALSE)
 	set_opacity(0)
-	state = 1
+	set_state(1)
 	isSwitchingStates = 0
 	update_nearby_tiles()
-	countdown = rand(10,20)
-	layer = OBJ_LAYER
-	plane = OBJ_PLANE
+	set_countdown(rand(10,20))
+	set_layer(OBJ_LAYER)
+	set_plane(OBJ_PLANE)
 
 /obj/structure/auto_flesh_door/proc/Close()
 	isSwitchingStates = 1
@@ -1521,12 +1507,12 @@ CAPABILITIES(/obj/structure/auto_flesh_door)
 /obj/structure/auto_flesh_door/proc/close_finish()
 	set_density(TRUE)
 	set_opacity(1)
-	state = 0
+	set_state(0)
 	isSwitchingStates = 0
 	update_nearby_tiles()
-	countdown = rand(50,250)
-	layer = ABOVE_MOB_LAYER
-	plane = ABOVE_MOB_PLANE
+	set_countdown(rand(50,250))
+	set_layer(ABOVE_MOB_LAYER)
+	set_plane(ABOVE_MOB_PLANE)
 	for(var/mob/living/L in contents_of(src.loc))
 		if(isliving(L))
 			L.status_at_least(STAT_WEAKENED, 3)

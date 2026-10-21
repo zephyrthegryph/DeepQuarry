@@ -29,13 +29,7 @@ CAPABILITIES(/obj/item/instrument/piano_synth/headphones)
 /obj/item/instrument/piano_synth/headphones/proc/start_playing(datum/act/notice/N)
 	SHOULD_NOT_SLEEP(TRUE)
 
-	icon_state = "[initial(icon_state)]_on"
-	if(ishuman(loc))
-		var/mob/living/carbon/human/H = loc
-		if(H.get_equipped_item(SLOT_ID_EAR_L) == src || H.get_equipped_item(SLOT_ID_EAR_R) == src)
-			H.update_inv_ears()
-		else if(H.get_equipped_item(SLOT_ID_HEAD) == src)
-			H.update_inv_head()
+	set_icon_state("[initial(icon_state)]_on")
 
 /**
  * Called by a component signal when our song stops playing.
@@ -43,13 +37,7 @@ CAPABILITIES(/obj/item/instrument/piano_synth/headphones)
 /obj/item/instrument/piano_synth/headphones/proc/stop_playing(datum/act/notice/N)
 	SHOULD_NOT_SLEEP(TRUE)
 
-	icon_state = "[initial(icon_state)]"
-	if(ishuman(loc))
-		var/mob/living/carbon/human/H = loc
-		if(H.get_equipped_item(SLOT_ID_EAR_L) == src || H.get_equipped_item(SLOT_ID_EAR_R) == src)
-			H.update_inv_ears()
-		else if(H.get_equipped_item(SLOT_ID_HEAD) == src)
-			H.update_inv_head()
+	set_icon_state("[initial(icon_state)]")
 
 
 /obj/item/instrument/piano_synth/headphones/spacepods

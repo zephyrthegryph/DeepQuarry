@@ -74,11 +74,19 @@
 	var/datum/op_result/waiting_op = null
 
 CAPABILITIES(/datum/ai_brain)
+	ref_one(nameof(holder), /mob/living)
+	ref_one(nameof(primary_threat), /mob/living)
+	ref_one(nameof(active_target), /atom)
+	ref_one(nameof(active_source), /atom)
+	ref_one(nameof(leader), /mob)
 	ref_many(nameof(behavior_sources))
 	owns_one(nameof(model), /datum/world_model)
 	ref_one(nameof(lord))
 	ref_one(nameof(waiting_op))
 	modes(nameof(ai_state))
+	ref_one(nameof(destination))
+	ref_one(nameof(home_turf))
+	ref_one(nameof(path_goal))
 
 /datum/ai_brain/New(mob/living/owner)
 	if(!owner)

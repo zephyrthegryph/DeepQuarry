@@ -18,7 +18,6 @@
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 
-TRACKED(/obj/machinery/button/remote, shown_pressed)
 
 // ---- what a remote button is, declared ----
 //
@@ -97,12 +96,12 @@ CAPABILITIES(/obj/machinery/button/remote)
 
 /// A lock (an access list) is there to scorch off.
 /obj/machinery/button/remote/proc/has_access_lock(datum/act/A)
-	return (LAZYLEN(req_access) || LAZYLEN(req_one_access)) ? null : MSG(button/no_lock) // ALLOW(reads): the access lists are read when the sequencer is tried
+	return (LAZYLEN(req_access) || LAZYLEN(req_one_access)) ? null : MSG(button/no_lock)
 
 /// The sequencer scorches the access lock off.
 /obj/machinery/button/remote/proc/lock_scorched(datum/act/op/A)
-	req_access = null
-	req_one_access = null
+	set_req_access(null)
+	set_req_one_access(null)
 	play_sfx(src, SFX_SPARKS, 2)
 	return OP_OK
 
@@ -144,9 +143,6 @@ CAPABILITIES(/obj/machinery/button/remote)
 
 /// Airlocks whose id_tag matches our id (keyed: linked when either end materializes).
 /obj/machinery/button/remote/airlock/var/list/obj/machinery/door/airlock/controlled_airlocks
-/obj/machinery/button/remote/airlock/relations()
-	. = ..()
-	. += rel_many(nameof(controlled_airlocks), keyed = nameof(id), keyed_target = /obj/machinery/door/airlock)
 
 /obj/machinery/button/remote/airlock/trigger()
 	for(var/obj/machinery/door/airlock/D as anything in controlled_airlocks)
@@ -214,7 +210,7 @@ CAPABILITIES(/obj/machinery/button/remote/blast_door)
 /// Toggles like any remote button but keeps the bear's sprite.
 /obj/machinery/button/remote/blast_door/bear/pressed(datum/act/op/A)
 	. = ..()
-	icon_state = "stuffedbear"
+	set_icon_state("stuffedbear")
 
 /// The look (the draw sweep: from its template).
 /obj/machinery/button/remote/blast_door/bear/draw(datum/look/look)
@@ -308,9 +304,6 @@ CAPABILITIES(/obj/machinery/button/remote/driver)
 
 /// Shield generators whose id matches ours (keyed).
 /obj/machinery/button/remote/shields/var/list/obj/machinery/shield_gen/controlled_shields
-/obj/machinery/button/remote/shields/relations()
-	. = ..()
-	. += rel_many(nameof(controlled_shields), keyed = nameof(id), keyed_target = /obj/machinery/shield_gen)
 
 /obj/machinery/button/remote/shields/trigger(mob/user)
 	for(var/obj/machinery/shield_gen/SG as anything in controlled_shields)
@@ -342,7 +335,6 @@ CAPABILITIES(/obj/machinery/button/remote/airlock/release)
 	name = "single use button"
 	var/has_been_pressed = FALSE
 
-TRACKED(/obj/machinery/button/remote/blast_door/single_use, has_been_pressed)
 
 /obj/machinery/button/remote/blast_door/single_use/can_press(datum/act/A)
 	return !has_been_pressed ? null : MSG(button/spent)
@@ -363,7 +355,7 @@ TRACKED(/obj/machinery/button/remote/blast_door/single_use, has_been_pressed)
 /obj/machinery/button/remote/blast_door/single_use/slab/pressed(datum/act/op/A)
 	. = ..()
 	to_chat(A.actor, span_notice("You hear a heavy mechanism open somewhere in the distance."))
-	icon_state = pressed_state
+	set_icon_state(pressed_state)
 
 /// The look (the mapped sprite).
 /obj/machinery/button/remote/blast_door/single_use/slab/draw(datum/look/look)
@@ -390,3 +382,9 @@ TRACKED(/obj/machinery/button/remote/blast_door/single_use, has_been_pressed)
 	name = "Button Slab 4"
 	icon_state = "slab4-off"
 	pressed_state = "slab4"
+
+CAPABILITIES(/obj/machinery/button/remote/airlock)
+	ref_many(nameof(controlled_airlocks), /obj/machinery/door/airlock, by = nameof(id), target_key = nameof(/obj/machinery/door/airlock::id_tag))
+
+CAPABILITIES(/obj/machinery/button/remote/shields)
+	ref_many(nameof(controlled_shields), /obj/machinery/shield_gen, by = nameof(id))

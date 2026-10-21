@@ -93,7 +93,9 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 	var/turf/T = get_turf(src)
 	if(!T)
 		return 0
-	var/darkness = 1 - T.get_lumcount() // Brightness in 0.0 to 1.0, inverted
+	// Brightness in 0.0 to 1.0 as a band of twentieths (watched(): the cost follows the light without polling it), inverted at the band's middle.
+	var/static/list/lum_twentieths = list(0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1)
+	var/darkness = 1 - min(1, watched(T, WATCH_LUM, lum_twentieths) * 0.05 + 0.025)
 
 	var/watchers = 0
 	// oviewers() is computed once; every mob it returns is also within orange(7).
@@ -168,17 +170,17 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 		stop_pulling()
 
 		// change
-		canmove = FALSE
+		set_canmove(FALSE)
 		SK.set_in_phase(FALSE)
-		SK.doing_phase = TRUE
+		SK.set_doing_phase(TRUE)
 		throwpass = FALSE
 		name = get_visible_name()
 		for(var/obj/belly/B as anything in vore_organs)
-			B.escapable = initial(B.escapable)
+			B.set_escapable(initial(B.escapable))
 
-		invisibility = initial(invisibility)
+		set_invisibility(initial(invisibility))
 		see_invisible = initial(see_invisible)
-		incorporeal_move = initial(incorporeal_move)
+		set_incorporeal_move(initial(incorporeal_move))
 		set_density(initial(density))
 		set_can_pull_size(movement_of_type(type).pull_size)
 		set_can_pull_mobs(movement_of_type(type).pull_mobs)
@@ -186,18 +188,18 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 
 		//Cosmetics mostly
 		var/obj/effect/temp_visual/shadekin/phase_in/phaseanim = new SK.phase_in_anim(src.loc)
-		phaseanim.pixel_y = (src.size_multiplier - 1) * 16 // Pixel shift for the animation placement
+		phaseanim.set_pixel_y((src.size_multiplier - 1) * 16) // Pixel shift for the animation placement
 		phaseanim.adjust_scale(src.size_multiplier, src.size_multiplier)
-		phaseanim.dir = dir
-		alpha = 0
+		phaseanim.set_dir(dir)
+		set_alpha(0)
 		automatic_custom_emote(VISIBLE_MESSAGE,"phases in!")
 
 		after(src, SK.phase_time, PROC_REF(shadekin_complete_phase_in), with = list(original_canmove, SK))
 
 
 /mob/living/proc/shadekin_complete_phase_in(original_canmove, datum/shadekin/SK)
-	canmove = original_canmove
-	alpha = initial(alpha)
+	set_canmove(original_canmove)
+	set_alpha(initial(alpha))
 	remove_body_effect(/datum/body_effect/shadekin_phase_vision)
 	remove_body_effect(/datum/body_effect/phased_out)
 
@@ -227,7 +229,7 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 
 	if(!SK)
 		return
-	SK.doing_phase = FALSE
+	SK.set_doing_phase(FALSE)
 	if(SK.flicker_time < 5 || SK.flicker_distance < 5 || SK.flicker_break_chance < 5)
 		status_at_least(STAT_STUNNED, SK.calculate_stun())
 	if(!SK.flicker_time)
@@ -276,11 +278,11 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 		set_can_pull_size(0)
 		set_can_pull_mobs(MOB_PULL_NONE)
 		dq_set_hovering(src, TRUE)
-		canmove = FALSE
+		set_canmove(FALSE)
 
 		// change
 		SK.set_in_phase(TRUE)
-		SK.doing_phase = TRUE
+		SK.set_doing_phase(TRUE)
 		throwpass = TRUE
 		automatic_custom_emote(VISIBLE_MESSAGE,"phases out!")
 
@@ -291,13 +293,13 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 			name = get_visible_name()
 
 		for(var/obj/belly/B as anything in vore_organs)
-			B.escapable = B_ESCAPABLE_NONE
+			B.set_escapable(B_ESCAPABLE_NONE)
 
 		var/obj/effect/temp_visual/shadekin/phase_out/phaseanim = new SK.phase_out_anim(src.loc)
-		phaseanim.pixel_y = (src.size_multiplier - 1) * 16 // Pixel shift for the animation placement
+		phaseanim.set_pixel_y((src.size_multiplier - 1) * 16) // Pixel shift for the animation placement
 		phaseanim.adjust_scale(src.size_multiplier, src.size_multiplier)
-		phaseanim.dir = dir
-		alpha = 0
+		phaseanim.set_dir(dir)
+		set_alpha(0)
 		apply_body_effect(/datum/body_effect/shadekin_phase_vision)
 		if(SK.normal_phase)
 			apply_body_effect(/datum/body_effect/phased_out)
@@ -305,21 +307,21 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 
 
 /mob/living/proc/complete_phase_out(original_canmove, datum/shadekin/SK)
-	invisibility = INVISIBILITY_SHADEKIN
+	set_invisibility(INVISIBILITY_SHADEKIN)
 	see_invisible = INVISIBILITY_SHADEKIN
 	set_see_invisible_default(INVISIBILITY_SHADEKIN) // Allow seeing phased entities while phased.
-	alpha = 127
+	set_alpha(127)
 
-	canmove = original_canmove
-	incorporeal_move = TRUE
+	set_canmove(original_canmove)
+	set_incorporeal_move(TRUE)
 	set_density(FALSE)
 	if(SK)
-		SK.doing_phase = FALSE
+		SK.set_doing_phase(FALSE)
 
 /datum/body_effect/shadekin_phase_vision
 	stacks = MODIFIER_STACK_FORBID
 	name = "Shadekin Phase Vision"
-	factors = alist(BF_SIGHT_FLAGS = SEE_THRU)
+	factors = alist(STAT_SIGHT_FLAGS = SEE_THRU)
 
 /datum/body_effect/phased_out
 	stacks = MODIFIER_STACK_FORBID

@@ -68,6 +68,7 @@ REGISTRY_MEMBERSHIP(/datum/persistent_client, REGISTRY_PERSISTENT_CLIENTS)
 	if(client())
 		client().persistent_client = null
 	client = new_client
+	tracked_changed(src, nameof(client))
 	if(client())
 		client().persistent_client = src
 		byond_build = client().byond_build
@@ -126,4 +127,5 @@ REGISTRY_MEMBERSHIP(/datum/persistent_client, REGISTRY_PERSISTENT_CLIENTS)
 /// LC-refs: the actions granted to this player on each login are theirs.
 
 CAPABILITIES(/datum/persistent_client)
+	ref_many(nameof(player_actions), /datum/action)
 	links(/datum/persistent_client::mob, /mob::persistent_client)

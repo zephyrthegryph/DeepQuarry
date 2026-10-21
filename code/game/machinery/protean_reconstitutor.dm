@@ -78,6 +78,7 @@
 		return ""
 	return broken_now() ? "-broken" : "-nopower"
 
+
 /obj/machinery/protean_reconstitutor/proc/appearance_brain()
 	return (appearance_live() && protean_brain) ? 1 : 0
 
@@ -126,6 +127,9 @@ CAPABILITIES(/obj/machinery/protean_reconstitutor)
 	extend("machine_panel", needs(req_is(nameof(processing_revive), FALSE, because = MSG(protean_reconstitutor/busy))))
 	extend("machine_panel_close", needs(req_is(nameof(processing_revive), FALSE, because = MSG(protean_reconstitutor/busy))))
 	extend("machine_deconstruct", needs(req_is(nameof(processing_revive), FALSE, because = MSG(protean_reconstitutor/busy))))
+	owns_one(nameof(protean_brain), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(protean_orchestrator), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(protean_refactory), on_destroy = ON_DESTROY_CONTAINED)
 
 MSG_DEF_SELF(protean_reconstitutor/processing_revive, "reconstitution cycle currently in progress, please wait")
 
@@ -167,9 +171,7 @@ MSG_DEF_SELF(protean_reconstitutor/processing_revive, "reconstitution cycle curr
 		var/paste_label = "\the [NP]"
 		if(!consume(NP, user))
 			return OP_OK
-		nanomass_reserve += paste_gain
-		if(nanomass_reserve > nanotank_max)
-			nanomass_reserve = nanotank_max
+		set_nanomass_reserve(min(nanotank_max, nanomass_reserve + paste_gain))
 		to_chat(user,span_notice("You fill \the [src] with paste from [paste_label]. The display now reads [nanomass_reserve]/[nanotank_max] units."))
 	return OP_DECLINE
 
@@ -221,13 +223,13 @@ MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean
 	else if(!processing_revive && protean_brain && protean_orchestrator && protean_refactory && (nanomass_reserve >= nanomass_required))
 		//we're good, let's get recombobulating!
 		act_message(user, src, others = span_notice("%U% initializes %T%. It chirps, \"Please stand by, synchronizing components... estimated time to completion: five minutes.\""))
-		processing_revive = TRUE
+		set_processing_revive(TRUE)
 		power_change()
 		if(prob(2))
 			play_sfx(src, SFX_MACHINES_BLENDER)
 		else
 			playsound(src, clicksound, 50, 1)
-		nanomass_reserve -= nanomass_required
+		set_nanomass_reserve(nanomass_reserve - nanomass_required)
 		log_game("PROTEAN: [key_name(user)] started a reconstitution cycle at [AREACOORD(src)]")
 		after(src, base_cook_time, PROC_REF(reconstitute_begin))
 	return OP_OK
@@ -255,7 +257,7 @@ MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean
 /// Reconstitution step 2: one organ per per_organ_delay.
 /obj/machinery/protean_reconstitutor/proc/reconstitute_organ(mob/living/carbon/human/protean/P, list/organs, index)
 	if(QDELETED(P))
-		processing_revive = FALSE
+		set_processing_revive(FALSE)
 		return
 	var/organ = organs[index]
 	var/obj/item/O = P.organ_in(organ)
@@ -313,7 +315,7 @@ MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean
 			if(_posi_lang_custom[key])
 				var/datum/language/keylang = GLOB.all_languages[_posi_lang_custom[key]]
 				if(keylang)
-					P.language_keys[key] = keylang
+					P.set_language_keys_at(key, keylang)
 
 		if(posibrain_client.prefs.read_preference(/datum/preference/text/human/preferred_language))
 			var/datum/language/def_lang = GLOB.all_languages[posibrain_client.prefs.read_preference(/datum/preference/text/human/preferred_language)]
@@ -356,9 +358,8 @@ MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean
 	to_chat(P,span_notice("You feel your sense of self expanding, spreading out to inhabit your new \'body\'. You feel... <i><b>ALIVE!</b></i>"))
 	playsound(src, dingsound, 100, 1, -1)	//soup's on!
 	P.forceMove(src.loc)
-	processing_revive = FALSE
+	set_processing_revive(FALSE)
 	log_game("PROTEAN: [key_name(P)] was reconstituted at [AREACOORD(src)]")
-	changed(src)
 
 /// Stop a cycle cleanly: salvaged components go back into the tank, the
 /// unfinished body is dissolved, the nanites are refunded and the machine is
@@ -377,12 +378,6 @@ MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean
 		if(protean_brain && protean_brain.loc != src)
 			protean_brain.forceMove(src)
 		spent(P)
-	nanomass_reserve = min(nanotank_max, nanomass_reserve + nanomass_required)
-	processing_revive = FALSE
-	changed(src)
+	set_nanomass_reserve(min(nanotank_max, nanomass_reserve + nanomass_required))
+	set_processing_revive(FALSE)
 
-/obj/machinery/protean_reconstitutor/ownership()
-	. = ..()
-	. += owns(nameof(protean_brain), policy = OWN_CONTAINED)
-	. += owns(nameof(protean_orchestrator), policy = OWN_CONTAINED)
-	. += owns(nameof(protean_refactory), policy = OWN_CONTAINED)

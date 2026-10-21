@@ -2,11 +2,6 @@ GLOBAL_LIST_EMPTY(suit_cycler_typecache)
 
 /// If this is > 0, the cycler is decontaminating whatever is inside it (steps left).
 /obj/machinery/suit_cycler/var/irradiating = 0
-TRACKED_BRIDGED(/obj/machinery/suit_cycler, irradiating, CHANGE_MACHINE_SETTINGS)
-/datum/scheduler_field_definition/obj/machinery/suit_cycler/irradiating
-	of = /obj/machinery/suit_cycler
-	field = "irradiating"
-	channel = CHANGE_MACHINE_SETTINGS
 /// Shocks the hand at it: the shock wire cut (until mended) or pulsed (30 s); live only while operable (shock_live()).
 STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 /// Derived field: a UV cycle is running.
@@ -67,9 +62,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	slot_id = OCCUPANT_SLOT_SUIT_CYCLER
 	name = "suit cycler"
 
-/obj/machinery/suit_cycler/Initialize(mapload)
-	. = ..()
-
+/obj/machinery/suit_cycler/proc/compile_cycler_choices()
 	departments = load_departments()
 	species = load_species()
 	emagged_departments = load_emagged()
@@ -80,7 +73,6 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 
 	if(!target_department() || !target_species())
 		atom_break()
-
 
 /obj/machinery/suit_cycler/proc/load_departments()
 	var/list/typecache = GLOB.suit_cycler_typecache[type]
@@ -273,7 +265,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 
 	set_emagged(1)
 	hold(src, STAT_SAFETIES, null, src) // the corrupted protocols keep the safeties off for good
-	req_access = list()
+	set_req_access(list())
 	return OP_OK
 
 /obj/machinery/suit_cycler/proc/interaction_use(datum/act/op/A)
@@ -300,6 +292,7 @@ MSG_DEF_SELF(suit_cycler/needs_helmet, "needs a void helmet")
 MSG_DEF_SELF(suit_cycler/needs_suit, "needs a voidsuit")
 
 CAPABILITIES(/obj/machinery/suit_cycler)
+	setup(PROC_REF(compile_cycler_choices))
 	op("cycler_insert_grab", inputs(item(/obj/item/grab), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Put in cycler"), needs(req(/obj/item/grab, because = MSG(suit_cycler/needs_grab)), req_adjacent(), req_capable(), req(PROC_REF(can_insert_grabbed))), starts(PROC_REF(insertion_shock)), begins(PROC_REF(insertion_message)), wait(2 SECONDS), then(PROC_REF(interaction_insert_grab)))
 	op("cycler_insert_helmet", inputs(item(/obj/item/clothing/head/helmet/space/void), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Fit helmet"), when(PROC_REF(cycler_helmet_offered)), needs(req(/obj/item/clothing/head/helmet/space/void, because = MSG(suit_cycler/needs_helmet)), req_adjacent(), req_capable(), req(PROC_REF(can_insert_helmet))), then(PROC_REF(interaction_insert_helmet)))
 	op("cycler_insert_suit", inputs(item(/obj/item/clothing/suit/space/void), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Fit voidsuit"), needs(req(/obj/item/clothing/suit/space/void, because = MSG(suit_cycler/needs_suit)), req_adjacent(), req_capable(), req(PROC_REF(can_insert_suit))), then(PROC_REF(interaction_insert_suit)))
@@ -325,6 +318,8 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	emag(then(PROC_REF(on_emag)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 	op("use_hacking_tools", any_of_tools(TOOL_MULTITOOL, TOOL_WIRECUTTER), priority(OP_PRIORITY_DEFAULT), wait(0), label("Wires"), then(PROC_REF(hacking_tool_used)))
+	owns_one(nameof(suit), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(helmet), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/suit_cycler/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
@@ -408,7 +403,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 		. = TRUE
 
 /obj/machinery/suit_cycler/proc/ui_act_radlevel(datum/act/op/A, radlevel)
-	radiation_level = clamp(radlevel, 1, emagged() ? 5 : 3)
+	set_radiation_level(clamp(radlevel, 1, emagged() ? 5 : 3))
 	. = TRUE
 
 /obj/machinery/suit_cycler/proc/ui_act_repair_suit(datum/act/op/A)
@@ -483,10 +478,8 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 		return
 
 	if(irradiating == 1)
-		add_overlay("decon")
 		finished_job()
 		set_irradiating(0)
-		cut_overlays()
 		return
 
 	set_irradiating(irradiating - 1)
@@ -502,7 +495,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 /obj/machinery/suit_cycler/proc/finished_job(mob/user)
 	var/turf/T = get_turf(src)
 	T.visible_message("[icon2html(src,viewers(src))]" + span_notice("The [src] beeps several times."))
-	icon_state = initial(icon_state)
+	set_icon_state(initial(icon_state))
 	set_active(0)
 	play_sfx(src, SFX_MACHINES_BOOBEEBEEP)
 
@@ -566,10 +559,6 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	apply_paintjob()
 	finished_job(user)
 
-/obj/machinery/suit_cycler/ownership()
-	. = ..()
-	. += owns(nameof(suit), policy = OWN_CONTAINED)
-	. += owns(nameof(helmet), policy = OWN_CONTAINED)
 
 /// DECLARE_REF(..., STATIC): a shared definition/flyweight, held strongly and never cleared.
 /obj/machinery/suit_cycler/proc/target_department() as /datum/suit_cycler_choice/department

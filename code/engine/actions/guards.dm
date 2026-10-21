@@ -1,18 +1,15 @@
 // Guards: "may this proceed?" for something that is not an operation (doc/rewrite/reactions.md section 3a).
 //
 // One mechanism: before_op() takes an op key, a capability type, or a GUARD_* key (code/__defines/reactions.dm). An
-// operation runs its before_op reactions through the op requirement pipeline (op_before(), operations/op_ctx.dm); a
+// operation runs its before_op reactions through the op requirement pipeline (op_before()); a
 // non-operation call site that may be refused (a move, a fall, a thrown hit, a crossing) asks guard() instead, which
 // runs the same before_op reactions of that guard key, static (the holder's composed reactions table, capabilities
 // included) then observers (observe(source, before_op(GUARD_X), listener, handler)), and returns the first refusal.
 // It replaces the om `before/*` veto events (om_emit() == EVENT_VETO).
 //
-//	/mob/living/reactions()
-//		. = ..()
-//		. += before_op(GUARD_STUMBLED_INTO, GLOBAL_PROC_REF(spont_vore_stumble))
-//
-//	if(guard(src, GUARD_STUMBLED_INTO, M))   // stumblevore.dm: somebody ate the stumble
-//		return
+// No entity asks a guard any more: a refusable world event is an action (ACT_ATTEMPT(src, stumbled_into, M) with an
+// extend(/datum/act/stumbled_into, instead(...)) in the holder's CAPABILITIES block), and reactions() is a system's.
+// What is left here answers the legacy before_op(GUARD_X) a system or a test fixture still declares.
 //
 // A handler gets the guard context (/datum/guard_ctx: key, target, actor, item, data; pooled, never kept) and returns
 // null to let it proceed or a reason (a /datum/msg type, text, or TRUE) to refuse. A GLOBAL_PROC_REF handler gets the

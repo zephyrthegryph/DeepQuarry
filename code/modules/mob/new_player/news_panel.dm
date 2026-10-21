@@ -34,6 +34,8 @@ CAPABILITIES(/mob/new_player)
 	rel_set(src, nameof(channel), CHANNEL)
 
 CAPABILITIES(/datum/news_panel)
+	ref_one(nameof(host), /mob/new_player)
+	ref_one(nameof(channel), /datum/feed_channel)
 	interface("LatestNews", title = "Latest News", state = nameof(GLOB.tgui_always_state))
 	op("next", ui_act("next"), then(PROC_REF(ui_act_next)))
 	op("prev", ui_act("prev"), then(PROC_REF(ui_act_prev)))
@@ -92,7 +94,7 @@ CAPABILITIES(/datum/news_panel)
 	else
 		rel_set(dq_news_panel_cache, nameof(dq_news_panel_cache.channel), CHANNEL)
 	if(!current_news_page && length(CHANNEL.messages))
-		current_news_page = 1
+		set_current_news_page(1)
 	dq_news_panel_cache.tgui_interact(src)
 	client.seen_news = 1
 

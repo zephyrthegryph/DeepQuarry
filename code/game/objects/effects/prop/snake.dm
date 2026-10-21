@@ -24,6 +24,8 @@
 	var/atom/hunting
 
 CAPABILITIES(/obj/effect/temporary_effect/pulse/snake)
+	ref_one(nameof(creator))
+	ref_one(nameof(hunting))
 	param(nameof(hunting), pos = 1)
 	param(nameof(creator), pos = 2)
 
@@ -82,7 +84,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/snake)
 	if(Target)
 		LAZYINITLIST(iterated_turfs); iterated_turfs.Insert(1, Target)
 		on_leave_turf(get_turf(src))
-		dir = get_dir(src, Target)
+		set_dir(get_dir(src, Target))
 		forceMove(Target)
 		on_enter_turf(Target)
 		return TRUE
@@ -101,7 +103,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/snake)
 
 /obj/effect/temporary_effect/pulse/snake/test/on_enter_turf(turf/T)
 	if(T)
-		T.color = "#00ff00"
+		T.set_color("#00ff00")
 
 		after(T, 3 SECONDS, TYPE_PROC_REF(/atom, set_base_color), with = list(initial(T.color)))
 

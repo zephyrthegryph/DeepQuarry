@@ -19,10 +19,10 @@
 	var/notification_sound = "*beep*"
 
 /datum/computer_file/data/email_account/calculate_size()
-	size = 1
+	set_size(1)
 	for(var/datum/computer_file/data/email_message/stored_message in all_emails())
 		stored_message.calculate_size()
-		size += stored_message.size
+		set_size(size + stored_message.size)
 
 /datum/computer_file/data/email_account/New(glob_load)
 	if(!glob_load)
@@ -119,4 +119,10 @@ CAPABILITIES(/datum/computer_file/data/email_account/service/broadcaster)
 
 /datum/computer_file/data/email_account/service/sysadmin
 	login = EMAIL_SYSADMIN
+
+CAPABILITIES(/datum/computer_file/data/email_account)
+	ref_many(nameof(inbox))
+	ref_many(nameof(spam))
+	ref_many(nameof(connected_clients))
+	ref_many(nameof(deleted))
 

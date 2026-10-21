@@ -47,11 +47,9 @@
 // any direct caller still finds the proc.
 /mob/living/simple_mob/slime/xenobio/proc/inherit_information(mob/living/simple_mob/slime/xenobio/predecessor)
 	return
-TRACKED(/mob/living/simple_mob/slime/xenobio, is_adult)
 // TRUE while it is feeding on something.
 /mob/living/simple_mob/slime/xenobio
 	var/consuming = FALSE
-TRACKED(/mob/living/simple_mob/slime/xenobio, consuming)
 
 /// The slime's sprite names follow its age and whether it is feeding.
 /mob/living/simple_mob/slime/xenobio/proc/sync_slime_sprites(datum/act/A)
@@ -100,9 +98,9 @@ TRACKED(/mob/living/simple_mob/slime/xenobio, consuming)
 		return
 
 	set_is_adult(TRUE)
-	melee_damage_lower = round(melee_damage_lower * 2) // 20
-	melee_damage_upper = round(melee_damage_upper * 2) // 30
-	endurance = endurance_adult
+	set_melee_damage_lower(round(melee_damage_lower * 2)) // 20
+	set_melee_damage_upper(round(melee_damage_upper * 2)) // 30
+	set_endurance(endurance_adult)
 	max_nutrition = 1200
 	amount_grown = 0
 	update_name()
@@ -112,9 +110,9 @@ TRACKED(/mob/living/simple_mob/slime/xenobio, consuming)
 		return
 
 	set_is_adult(FALSE)
-	melee_damage_lower = round(melee_damage_lower / 2) // 20
-	melee_damage_upper = round(melee_damage_upper / 2) // 30
-	endurance = initial(endurance)
+	set_melee_damage_lower(round(melee_damage_lower / 2)) // 20
+	set_melee_damage_upper(round(melee_damage_upper / 2)) // 30
+	set_endurance(initial(endurance))
 	max_nutrition = initial(max_nutrition)
 	set_nutrition(400)
 	amount_grown = 0
@@ -214,7 +212,7 @@ TRACKED(/mob/living/simple_mob/slime/xenobio, consuming)
 				babies.Add(make_new_slime(no_step = i))
 
 			var/mob/living/simple_mob/slime/new_slime = pick(babies)
-			new_slime.universal_speak = universal_speak
+			new_slime.set_universal_speak(universal_speak)
 			move_player(src, new_slime, "slime split")
 			replaced_by(src, new_slime)
 		else
@@ -250,13 +248,13 @@ TRACKED(/mob/living/simple_mob/slime/xenobio, consuming)
 		step_away(baby, src)
 	return baby
 
-/mob/living/simple_mob/slime/xenobio/get_description_interaction()
+/mob/living/simple_mob/slime/xenobio/get_description_interaction(mob/viewer)
 	var/list/results = list()
 
 	if(!stat)
-		results += "[desc_panel_image("slimebaton")]to stun the slime, if it's being bad."
+		results += "[desc_panel_image("slimebaton", viewer)]to stun the slime, if it's being bad."
 
-	results += ..()
+	results += ..(viewer)
 
 	return results
 

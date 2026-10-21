@@ -38,9 +38,9 @@
 	/// The beacon a new one is made as.
 	var/beacon_type = /obj/item/perfect_tele_beacon
 
-TRACKED(/obj/item/perfect_tele, beacons_left)
 
 CAPABILITIES(/obj/item/perfect_tele)
+	setup(PROC_REF(rebuild_radial_images))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	ref_many(nameof(beacons))
 	// Sending someone, started by afterattack() once the checks passed; the struggle of a resisting target is the wait.
@@ -55,11 +55,7 @@ CAPABILITIES(/obj/item/perfect_tele)
 		then(PROC_REF(beacon_chosen)))
 	// a cell goes in; one of our own beacons goes back in
 	op("load", inputs(item(/obj/item/cell), item(/obj/item/perfect_tele_beacon)), label("Insert"), then(PROC_REF(interaction_item)))
-
-/obj/item/perfect_tele/Initialize(mapload)
-	. = ..()
-
-	rebuild_radial_images()
+	ref_one(nameof(destination), /obj/item/perfect_tele_beacon)
 
 // Relation list view of beacons (a premade beacon may be listed by several translocators, so
 // no pair); each beacon names its maker one-sided (tele_hand), cleared when the maker dies.
@@ -80,13 +76,12 @@ CAPABILITIES(/obj/item/perfect_tele)
 			rel_add(src, nameof(beacons), nb)
 	loc_network = null //Consumed
 
-TRACKED(/obj/item/perfect_tele, ready)
 
 /obj/item/perfect_tele/draw(datum/look/look)
 	look.watch(power_source)
 	if(!power_source)
 		look.state("[initial(icon_state)]_o")
-	else if(ready && (power_source.check_charge(charge_cost) || power_source.fully_charged()))
+	else if(ready && (power_source.charge_reaches(charge_cost) || power_source.fully_charged()))
 		look.state("[initial(icon_state)]")
 	else
 		look.state("[initial(icon_state)]_w")
@@ -99,20 +94,14 @@ TRACKED(/obj/item/perfect_tele, ready)
 	var/index = 1
 	for(var/obj/item/perfect_tele_beacon/beacon as anything in beacons)
 		var/bcn = beacon.tele_name
-		var/image/I = image(icon = 'icons/mob/radial_vr.dmi', icon_state = "tl_[index]")
-
-		if(destination() == beacon)
-			I.add_overlay(radial_seton)
-		else
-			I.add_overlay(radial_set)
+		var/image/I = look_composed_image(image(icon = 'icons/mob/radial_vr.dmi', icon_state = "tl_[index]"), list(destination() == beacon ? radial_seton : radial_set))
 
 		LAZYSET(radial_images, bcn, I)
 
 		index++
 
 	if(beacons_left)
-		var/image/I = image(icon = 'icons/mob/radial_vr.dmi', icon_state = "tl_[index]")
-		I.add_overlay(radial_plus)
+		var/image/I = look_composed_image(image(icon = 'icons/mob/radial_vr.dmi', icon_state = "tl_[index]"), list(radial_plus))
 		LAZYSET(radial_images, "New Beacon", I)
 
 /obj/item/perfect_tele/proc/interaction_hand(datum/act/op/A)
@@ -436,6 +425,7 @@ CAPABILITIES(/obj/item/perfect_tele_beacon)
 		then(PROC_REF(belly_chosen)))
 	// the five seconds of getting it down, started by belly_chosen() with the belly
 	op("eat_wait", ai(), takes("belly"), wait(5 SECONDS), then(PROC_REF(attack_self_timed_done)))
+	ref_one(nameof(tele_hand), /obj/item/perfect_tele)
 
 /// The warning is asked of someone who did not make the beacon and has not been warned.
 /obj/item/perfect_tele_beacon/proc/needs_warning(datum/act/op/A)
@@ -569,7 +559,6 @@ CAPABILITIES(/obj/item/perfect_tele/frontier)
 /obj/item/perfect_tele/frontier/proc/pump_done(datum/act/op/A)
 	set_recharging(FALSE)
 
-TRACKED(/obj/item/perfect_tele/frontier, recharging)
 
 /obj/item/perfect_tele/frontier/draw(datum/look/look)
 	if(recharging)

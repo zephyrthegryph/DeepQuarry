@@ -1,8 +1,6 @@
-TRACKED(/obj/machinery/atmospherics/unary/freezer, pumping)
-TRACKED(/obj/machinery/atmospherics/unary/freezer, cooling)
-TRACKED(/obj/machinery/atmospherics/unary/freezer, set_temperature)
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
+	setup(TYPE_PROC_REF(/obj/machinery, default_apply_parts))
 	configure(uses_power(idle = 5))
 	hose_sockets(list(/datum/hose_connector/input, /datum/hose_connector/output))
 	silicon_ui()
@@ -52,10 +50,6 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	var/set_temperature = T20C		// Thermostat
 	var/cooling = 0
 	var/reagent_cooling = 0
-
-/obj/machinery/atmospherics/unary/freezer/Initialize(mapload)
-	. = ..()
-	default_apply_parts()
 
 /obj/machinery/atmospherics/unary/freezer/atmos_init()
 	if(node)
@@ -154,10 +148,10 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 
 /// One interval of cooling: coolant and parts set the pump's share of Carnot, it pays its work and uses up coolant (the heat moves in Rust).
 /obj/machinery/atmospherics/unary/freezer/proc/service(datum/act/A)
-	reagent_cooling = 1 + (reagents.machine_cooling_power(reagents) / reagents.maximum_volume)
+	set_reagent_cooling(1 + (reagents.machine_cooling_power(reagents) / reagents.maximum_volume))
 	var/coolant_fraction = clamp(FREEZER_CARNOT_FRACTION * get_part_bonus() * CLAMP(reagent_cooling, REAGENT_COOLING_MINMOD, REAGENT_COOLING_MAXMOD), 0.05, 1)
 	if(abs(coolant_fraction - carnot_fraction) > 0.01)
-		carnot_fraction = coolant_fraction
+		set_carnot_fraction(coolant_fraction)
 		heat_entries_refresh(src)
 	use_power(-heat_entries_power(src))
 	reagents.remove_any(REAGENT_COOLING_CONSUMED)
@@ -182,12 +176,12 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	manip_rating = get_part_rating(/obj/item/stock_parts/manipulator)
 
 	max_power_rating = initial(max_power_rating) * cap_rating / 2			//more powerful
-	carnot_fraction = clamp(FREEZER_CARNOT_FRACTION * max(1, (manip_rating + bin_rating) / 2), 0.05, 1)	//more efficient
+	set_carnot_fraction(clamp(FREEZER_CARNOT_FRACTION * max(1, (manip_rating + bin_rating) / 2), 0.05, 1))	//more efficient
 	air_contents.set_volume(max(initial(internal_volume) - 200, 0) + 200 * bin_rating)
 	set_power_level(power_setting)
 
 /obj/machinery/atmospherics/unary/freezer/proc/set_power_level(new_power_setting)
-	power_setting = new_power_setting
+	set_power_setting(new_power_setting)
 	power_rating = max_power_rating * (power_setting/100)
 	heat_entries_refresh(src)
 

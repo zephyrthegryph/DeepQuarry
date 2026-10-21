@@ -5,8 +5,19 @@
 // refuses a target out of arm's reach.
 
 CAPABILITIES(/mob/living/carbon/human)
+	owns_one(nameof(wearing_rig), on_destroy = ON_DESTROY_CONTAINED)
+	ref_one(nameof(default_attack), /datum/unarmed_attack)
+	links(/mob/living/carbon/human::vr_holder, /mob/living/carbon/human::vr_link)
 	// The character's chosen look (code/modules/mob/living/carbon/human/profile_records.dm).
 	profile(nameof(looks), /datum/record/appearance)
+	// The chosen sprite accessories and the prosthetic model: shared definitions the look reads through (written with rel_set(), so a change
+	// redraws the human).
+	ref_one(nameof(tail_style), /datum/sprite_accessory/tail)
+	ref_one(nameof(wing_style), /datum/sprite_accessory/wing)
+	ref_one(nameof(ear_style), /datum/sprite_accessory/ears)
+	ref_one(nameof(ear_secondary_style), /datum/sprite_accessory/ears)
+	ref_one(nameof(hair_accessory_style_static), /datum/sprite_accessory/hair_accessory)
+	ref_one(nameof(synthetic), /datum/robolimb)
 	wrapped_species_form()
 	configure(mob_kind(can_be_antagged = TRUE, inventory_panel = /datum/inventory_panel/human))
 	configure(mob_movement(bump = HUMAN, push = ~HEAVY, swap = ~HEAVY))
@@ -104,10 +115,16 @@ CAPABILITIES(/mob/living/carbon/human)
 	op("joint_dislocate", ai(), begins(PROC_REF(joint_dislocate_text)), wait(10 SECONDS), then(PROC_REF(grab_joint_human_done)))
 
 CAPABILITIES(/mob/living/silicon/robot)
+	ref_one(nameof(inv1), /atom/movable/screen)
+	ref_one(nameof(inv2), /atom/movable/screen)
+	ref_one(nameof(inv3), /atom/movable/screen)
+	ref_one(nameof(water_res), /datum/matter_synth)
+	ref_one(nameof(mainframe), /mob/living/silicon/ai)
 	configure(mob_kind(death_message = "shudders violently for a moment, then becomes motionless, its eyes slowly darkening.", can_be_antagged = TRUE))
 	configure(mob_movement(bump = ROBOT, swap = ~HEAVY, push = ~HEAVY))
 	// The power mount (components[ROBOT_SLOT_POWER].wrapped) owns the cell; `cell` is its alias.
 	ref_one(nameof(cell))
+	ref_one(nameof(connected_ai), /mob/living/silicon/ai)
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 	on_change(nameof(sprite_datum), ANY, then(PROC_REF(sprite_changed)))
 	every(0.8 SECONDS, then(PROC_REF(transform_animation_sounds)), when = nameof(transform_sounds_left))
@@ -126,7 +143,7 @@ CAPABILITIES(/mob/living/silicon/robot)
 	op("break_bolt", menu(), when(PROC_REF(bolt_breakable)), begins(PROC_REF(bolt_break_text)), wait(1.5 MINUTES), then(PROC_REF(bolt_broken)))
 	owns_one(nameof(camera), /obj/machinery/camera)
 	owns_one(nameof(communicator), /obj/item/communicator/integrated)
-	owns_one(nameof(decal_control), /datum/tgui_module/robot_ui_decals, starts = when(cond_not(nameof(decoy)), /datum/tgui_module/robot_ui_decals))
+	owns_one(nameof(decal_control), /datum/tgui_module/robot_ui_decals, starts = when(not(nameof(decoy)), /datum/tgui_module/robot_ui_decals))
 	owns_one(nameof(module), /obj/item/robot_module)
 	owns_one(nameof(radio), /obj/item/radio/borg)
 	owns_one(nameof(rbPDA), /obj/item/pda/ai)
@@ -149,6 +166,13 @@ CAPABILITIES(/mob/living/silicon/robot)
 	on_wire(WIRE_AI_CONTROL, cut = PROC_REF(ai_wire_cut), pulse = PROC_REF(ai_wire_pulsed))
 	on_wire(WIRE_BORG_CAMERA, cut = PROC_REF(camera_wire_cut), pulse = PROC_REF(camera_wire_pulsed))
 	on_wire(WIRE_BORG_LOCKED, cut = PROC_REF(lockdown_wire_cut), pulse = PROC_REF(lockdown_wire_pulsed))
+	owns_one(nameof(hat), on_destroy = ON_DESTROY_SPILL)
+	// on_destroy() still takes these apart in order: the MMI hands its mind on, the cell unhooks.
+	// The module, radio, camera and components are deleted by phase 4, after the AI link and shell are undone.
+	// A borg with a mind gives its MMI to the turf (mmi_ejects, set in on_destroy()); a mindless one's goes with it.
+	owns_one(nameof(mmi), on_destroy = ON_DESTROY_SPILL, only_if = nameof(mmi_ejects), otherwise = ON_DESTROY_CONTAINED)
+	// A registered robot sprite, or the robot's private fallback default (copy-on-write).
+	owns_one(nameof(sprite_datum), on_destroy = ON_DESTROY_PRIVATE_COPY, copy_on_write = TRUE)
 
 /mob/living/carbon/human/starting_nutrition() // a human starts with 200-400 (was a rolls() entry)
 	return rand(200, 400)

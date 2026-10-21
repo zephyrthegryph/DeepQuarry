@@ -45,12 +45,11 @@ CAPABILITIES(/obj/item/supply_beacon)
 
 /// Spent: the drop was sent, the beacon never works again.
 /obj/machinery/power/supply_beacon/var/expended = FALSE
-TRACKED_BRIDGED(/obj/machinery/power/supply_beacon, expended, CHANGE_MACHINE_SETTINGS)
 /// Draws power (and arms the drop) while switched on and not yet spent.
 CAPABILITIES(/obj/machinery/power/supply_beacon)
 	silicon_hand(adjacent = TRUE)
-	started_work(step = PROC_REF(work_step), starts = TRUE, when = cond_all(nameof(use_power), cond_not(nameof(expended))), wakes_on = list(nameof(use_power), nameof(expended)))
-	rolls(nameof(drop_type), PROC_REF(roll_drop_type), when = cond_not(nameof(drop_type)))
+	started_work(step = PROC_REF(work_step), starts = TRUE, when = all_of(nameof(use_power), not(nameof(expended))), wakes_on = list(nameof(use_power), nameof(expended)))
+	rolls(nameof(drop_type), PROC_REF(roll_drop_type), when = not(nameof(drop_type)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), label("Secure"), then(PROC_REF(wrench_used)))
 
@@ -97,16 +96,16 @@ CAPABILITIES(/obj/machinery/power/supply_beacon)
 		if(user) to_chat(user, span_notice("The connected wire doesn't have enough current."))
 		return
 	set_glow(src, GLOW(3, 3, "#00CCAA"))
-	icon_state = "beacon_active"
+	set_icon_state("beacon_active")
 	set_use_power(USE_POWER_IDLE)
 	if(user) to_chat(user, span_notice("You activate the beacon. The supply drop will be dispatched soon."))
 
 /obj/machinery/power/supply_beacon/proc/deactivate(mob/user, permanent)
 	if(permanent)
 		set_expended(TRUE)
-		icon_state = "beacon_depleted"
+		set_icon_state("beacon_depleted")
 	else
-		icon_state = "beacon"
+		set_icon_state("beacon")
 	set_glow(src, GLOW(0, null, null))
 	set_use_power(USE_POWER_OFF)
 	cancel_after(src, "drop")

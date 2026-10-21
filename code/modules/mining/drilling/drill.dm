@@ -92,8 +92,6 @@
 	//Flags
 	var/need_update_field = 0
 	var/need_player_check = 0
-TRACKED(/obj/machinery/mining/drill, need_player_check)
-TRACKED(/obj/machinery/mining/drill, supported)
 
 CAPABILITIES(/obj/machinery/mining/drill)
 	default_parts()
@@ -108,6 +106,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_attackby)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
 	op("unload", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Unload Drill"), needs(req_adjacent(), req_capable(), req(PROC_REF(dq_actor_can_act_holds))), then(PROC_REF(interaction_unload)))
+	ref_many(nameof(resource_field))
 
 /obj/machinery/mining/drill/examine(mob/user) //Let's inform people about stuff. Let people KNOW how it works.
 	. = ..()
@@ -394,7 +393,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 
 	var/list/braces = supports
 	if(!length(braces) && initial(anchored) == 0)
-		icon_state = "mining_drill"
+		set_icon_state("mining_drill")
 		set_anchored(FALSE)
 		set_active(0)
 	else
@@ -556,7 +555,7 @@ CAPABILITIES(/obj/machinery/mining/brace)
 	if(!connected())
 		return
 
-	icon_state = "mining_brace_active"
+	set_icon_state("mining_brace_active")
 
 	// rel_set() above already listed us in the drill's supports (the pair).
 	connected().check_supports()
@@ -565,7 +564,7 @@ CAPABILITIES(/obj/machinery/mining/brace)
 
 	if(!connected()) return
 
-	icon_state = "mining_brace"
+	set_icon_state("mining_brace")
 
 	var/obj/machinery/mining/drill/drill = connected()
 	rel_clear(src, nameof(connected)) // leaves the drill's supports too (the pair)

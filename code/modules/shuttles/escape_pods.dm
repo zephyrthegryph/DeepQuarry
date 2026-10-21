@@ -6,7 +6,7 @@
 	move_time = move_time + rand(-30, 60)
 	if(name in SSemergency_shuttle.escape_pods)
 		CRASH("An escape pod with the name '[name]' has already been defined.")
-	SSemergency_shuttle.escape_pods[name] = src
+	rel_add(SSemergency_shuttle, nameof(SSemergency_shuttle.escape_pods), src, name)
 
 	..()
 
@@ -20,14 +20,14 @@
 	var/arming_controller_tag = arming_controller()
 	if(!arming_controller() && active_docking_controller())
 		arming_controller_tag = active_docking_controller().id_tag
-	rel_set(src, nameof(arming_controller), shuttles_docking_registry()[arming_controller_tag])
+	rel_set(src, nameof(arming_controller), SSshuttles.docking_program(arming_controller_tag))
 	if(!istype(arming_controller(), /datum/embedded_program/docking/simple/escape_pod_berth))
 		CRASH("Could not find arming controller for escape pod \"[name]\", tag was '[arming_controller_tag]'.")
 	// Every pod names the shared berth program through a relation view, cleared when the
 	// program is deleted: no QDELETING registration.
 
 	//find the pod's own controller
-	var/datum/embedded_program/docking/simple/prog = shuttles_docking_registry()[docking_controller_tag]
+	var/datum/embedded_program/docking/simple/prog = SSshuttles.docking_program(docking_controller_tag)
 	var/obj/machinery/embedded_controller/radio/simple_docking_controller/escape_pod/controller_master = prog.master
 	if(!istype(controller_master))
 		CRASH("Escape pod \"[name]\" could not find it's controller master! docking_controller_tag=[docking_controller_tag]")
@@ -72,6 +72,7 @@
 CAPABILITIES(/obj/machinery/embedded_controller/radio/simple_docking_controller/escape_pod)
 	op("manual_arm", ui_act("manual_arm"), then(PROC_REF(ui_act_manual_arm)))
 	op("force_launch", ui_act("force_launch"), then(PROC_REF(ui_act_force_launch)))
+	ref_one(nameof(pod))
 
 /obj/machinery/embedded_controller/radio/simple_docking_controller/escape_pod/proc/ui_act_manual_arm(datum/act/op/A)
 	pod().arming_controller().arm()
@@ -129,7 +130,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/simple_docking_controller/
 
 /datum/embedded_program/docking/simple/escape_pod_berth/proc/arm()
 	if(!armed)
-		armed = 1
+		set_armed(1)
 		open_door()
 
 /datum/embedded_program/docking/simple/escape_pod_berth/receive_user_command(command)
@@ -163,3 +164,6 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/simple_docking_controller/
 /// Accessor for the pod var.
 /obj/machinery/embedded_controller/radio/simple_docking_controller/escape_pod/proc/pod() as /datum/shuttle/autodock/ferry/escape_pod
 	return pod
+
+CAPABILITIES(/datum/shuttle/autodock/ferry/escape_pod)
+	ref_one(nameof(arming_controller))

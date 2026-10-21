@@ -52,7 +52,7 @@
 	var/list/room = heat_bt_room(283)
 	TEST_ASSERT_NOTNULL(room, "no room for the space heater")
 	var/obj/machinery/space_heater/heater = allocate(/obj/machinery/space_heater, room[1])
-	heater.set_temperature = 303
+	heater.set_set_temperature(303)
 	heater.set_state(1)
 	work_start(heater)
 	var/charge0 = heater.cell.charge
@@ -75,7 +75,7 @@
 	var/list/room = heat_bt_room(313)
 	TEST_ASSERT_NOTNULL(room, "no room for the space heater")
 	var/obj/machinery/space_heater/heater = allocate(/obj/machinery/space_heater, room[1])
-	heater.set_temperature = 293
+	heater.set_set_temperature(293)
 	heater.set_state(1)
 	work_start(heater)
 	var/charge0 = heater.cell.charge
@@ -102,7 +102,7 @@
 	F.set_dir(direction)
 	F.initialize_directions = direction
 	var/obj/machinery/atmospherics/pipe/simple/P = allocate(/obj/machinery/atmospherics/pipe/simple, B)
-	P.dir = direction | turn(direction, 180)
+	P.set_dir(direction | turn(direction, 180))
 	P.initialize_directions = P.dir
 	F.atmos_init()
 	P.atmos_init()
@@ -136,7 +136,7 @@
 	H.set_dir(direction)
 	H.initialize_directions = direction
 	var/obj/machinery/atmospherics/pipe/simple/P = allocate(/obj/machinery/atmospherics/pipe/simple, B)
-	P.dir = direction | turn(direction, 180)
+	P.set_dir(direction | turn(direction, 180))
 	P.initialize_directions = P.dir
 	H.atmos_init()
 	P.atmos_init()

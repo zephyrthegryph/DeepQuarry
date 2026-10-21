@@ -10,7 +10,6 @@
 	var/secured = 0
 	var/obj/item/assembly/a_left = null
 	var/obj/item/assembly/a_right = null
-	var/tmp/obj/special_assembly
 
 // Its assemblies stop naming it (ones inside go with it; ones taken out stay).
 
@@ -94,7 +93,6 @@
 	if(a_right)
 		a_right.on_found(finder)
 
-TRACKED(/obj/item/assembly_holder, secured)
 CAPABILITIES(/obj/item/assembly_holder)
 	configure(item_thrown(force = 5))
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
@@ -102,6 +100,8 @@ CAPABILITIES(/obj/item/assembly_holder)
 		asks(/datum/prompt/choice, fields = list("question" = "Which side would you like to use?", "title" = "Side", "choices" = list("Left", "Right"), "buttons" = TRUE, "timeout" = 0), step = "side", when = PROC_REF(asks_side)),
 		then(PROC_REF(interaction_self)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
+	owns_one(nameof(a_left), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(a_right), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand: notify the parts before falling through (never handled the click itself).
 /obj/item/assembly_holder/proc/interaction_hand(datum/act/op/A)//Perhapse this should be a holder_pickup proc instead, can add if needbe I guess
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/item/assembly_holder)
 	rel_set(ign, nameof(ign.holder), src)
 
 	var/obj/item/assembly/timer/tmr = new(src)
-	tmr.time = 5
+	tmr.set_time(5)
 	tmr.set_secured(TRUE)
 	rel_set(tmr, nameof(tmr.holder), src)
 
@@ -239,7 +239,7 @@ CAPABILITIES(/obj/item/assembly_holder)
 		else if(!answer_ready)
 			open_request(src, /datum/prompt/number/grenade_timer_configuration, PROC_REF(detonator_timer_entered), answerer = user)
 		else if(timer_answer > 0 && timer_answer < 1000)
-			tmr.time = timer_answer
+			tmr.set_time(timer_answer)
 			name = initial(name) + "([tmr.time] secs)"
 			to_chat(user, span_notice("Timer set to [tmr.time] seconds."))
 		else
@@ -268,11 +268,4 @@ CAPABILITIES(/obj/item/assembly_holder)
 /datum/prompt/number/grenade_timer_configuration/normalize(given)
 	return isnum(given) ? given : null
 
-/obj/item/assembly_holder/ownership()
-	. = ..()
-	. += owns(nameof(a_left), policy = OWN_CONTAINED)
-	. += owns(nameof(a_right), policy = OWN_CONTAINED)
 
-/// the special_assembly this refers to (a relation view: null once it is deleted).
-/obj/item/assembly_holder/proc/special_assembly() as /obj
-	return special_assembly

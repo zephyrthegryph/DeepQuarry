@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/clothing/head/welding)
 			src.up = !src.up
 			set_body_parts_covered(worn_of(src).covers | ((EYES|FACE)))
 			set_flags_inv(worn_of(src).hides | ((HIDEMASK|HIDEEARS|HIDEEYES|HIDEFACE)))
-			icon_state = base_state
+			set_icon_state(base_state)
 			flash_protection = FLASH_PROTECTION_MAJOR
 			tint = initial(tint)
 			to_chat(user, "You flip the [src] down to protect your eyes.")
@@ -64,14 +64,10 @@ CAPABILITIES(/obj/item/clothing/head/welding)
 			src.up = !src.up
 			set_body_parts_covered(worn_of(src).covers & (~(EYES|FACE)))
 			set_flags_inv(worn_of(src).hides & (~(HIDEMASK|HIDEEARS|HIDEEYES|HIDEFACE)))
-			icon_state = "[base_state]up"
+			set_icon_state("[base_state]up")
 			flash_protection = FLASH_PROTECTION_NONE
 			tint = TINT_NONE
 			to_chat(user, "You push the [src] up out of your face.")
-		update_clothing_icon()	//so our mob-overlays
-		if (ismob(src.loc)) //should allow masks to update when it is opened/closed
-			var/mob/M = src.loc
-			M.update_inv_wear_mask()
 		user.update_mob_action_buttons()
 
 /obj/item/clothing/head/welding/demon
@@ -131,7 +127,6 @@ CAPABILITIES(/obj/item/clothing/head/welding)
 	special_handling = TRUE
 
 /obj/item/clothing/head/cakehat/var/onfire = FALSE
-TRACKED(/obj/item/clothing/head/cakehat, onfire)
 
 /obj/item/clothing/head/cakehat/proc/cakehat_step(datum/act/timer/A)
 	var/turf/location = src.loc
@@ -154,11 +149,11 @@ CAPABILITIES(/obj/item/clothing/head/cakehat)
 	if (onfire)
 		set_force(3)
 		injury_kind = INJURY_BURN
-		icon_state = "cake1"
+		set_icon_state("cake1")
 	else
 		set_force(null)
 		injury_kind = INJURY_BLUNT
-		icon_state = "cake0"
+		set_icon_state("cake0")
 	return
 
 /*
@@ -178,10 +173,10 @@ CAPABILITIES(/obj/item/clothing/head/ushanka)
 /obj/item/clothing/head/ushanka/proc/ushanka_flaps_self(datum/act/op/A)
 	var/mob/user = A.actor
 	if(src.icon_state == initial(icon_state))
-		src.icon_state = "[icon_state]up"
+		set_icon_state("[icon_state]up")
 		to_chat(user, "You raise the ear flaps on the ushanka.")
 	else
-		src.icon_state = initial(icon_state)
+		set_icon_state(initial(icon_state))
 		to_chat(user, "You lower the ear flaps on the ushanka.")
 	return OP_OK
 
@@ -274,7 +269,6 @@ CAPABILITIES(/obj/item/clothing/head/santa/green)
 
 /// Put on a sentient wearer's head (and not yet dropped): it watches the wearer's tension.
 /obj/item/clothing/head/psy_crown/var/crown_worn = FALSE
-TRACKED(/obj/item/clothing/head/psy_crown, crown_worn)
 CAPABILITIES(/obj/item/clothing/head/psy_crown)
 	every(2 SECONDS, then(PROC_REF(psy_crown_step)), when = nameof(crown_worn))
 

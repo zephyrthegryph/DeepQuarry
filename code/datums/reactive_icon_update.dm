@@ -165,7 +165,7 @@
 	//We then update our icon state. For example:
 	//We have an item that has the icon_state of "cloak" and the prefix of "_direction" and we're facing NORTH
 	//The icon_state will be changed to cloak_direction_north
-	our_item.icon_state = initial(our_item.icon_state) + icon_prefix + "_" + directional_name
+	our_item.set_icon_state(initial(our_item.icon_state) + icon_prefix + "_" + directional_name)
 
 ///Variant of reactive_icon_update that allows for setting what slot is should be in to update it!
 /datum/reactive_icon_update/clothing
@@ -180,10 +180,8 @@
 		//Code to actually update the mob wearing us
 		//Only suit and uniform for now...Feel free to expand if you need.
 		if(wearing_mob.get_equipped_item(SLOT_ID_SUIT) == our_object)
-			wearing_mob.update_inv_wear_suit()
 			return
 		if(wearing_mob.get_equipped_item(SLOT_ID_UNIFORM) == our_object)
-			wearing_mob.update_inv_w_uniform()
 			return
 
 
@@ -191,8 +189,7 @@
 /obj/item/tool/screwdriver/test_driver
 	icon = 'icons/obj/directional_test.dmi'
 
-/obj/item/tool/screwdriver/test_driver/Initialize(mapload)
-	. = ..()
+/obj/item/tool/screwdriver/test_driver/proc/prepare_reactive_icon()
 	add_reactive_icon(directions = list(NORTH, EAST, SOUTH, WEST, SOUTHWEST, SOUTHEAST, NORTHEAST, NORTHWEST), range = 3)
 
 /datum/reactive_icon_update/proc/mob_check(mob/triggering_mob)
@@ -203,8 +200,12 @@
 
 
 CAPABILITIES(/datum/reactive_icon_update)
+	ref_one(nameof(owner))
 	ref_many(nameof(watched_containers))
 
 /obj/item/tool/screwdriver/test_driver/draw(datum/look/look)
 	..()
 	look.state("screwdriver")
+
+CAPABILITIES(/obj/item/tool/screwdriver/test_driver)
+	setup(PROC_REF(prepare_reactive_icon))

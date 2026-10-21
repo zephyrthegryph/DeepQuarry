@@ -23,8 +23,6 @@
 	/// Dried up (dry()): drawn darker, under its dried name.
 	var/dried = FALSE
 
-TRACKED(/obj/effect/decal/cleanable/blood, synthblood)
-TRACKED(/obj/effect/decal/cleanable/blood, dried)
 
 /// The colour of the blood when wet ("rainbow" is a random one, chosen here). A change is drawn.
 /obj/effect/decal/cleanable/blood/proc/set_basecolor(value)
@@ -46,8 +44,8 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 	. = ..()
 	dq_set_fluorescent(src, 0)
 	if(invisibility != INVISIBILITY_MAXIMUM)
-		invisibility = INVISIBILITY_MAXIMUM
-		amount = 0
+		set_invisibility(INVISIBILITY_MAXIMUM)
+		set_amount(0)
 
 /obj/effect/decal/cleanable/blood/Initialize(mapload)
 	. = ..()
@@ -110,23 +108,13 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 		if(istype(S))
 			dq_set_blood_color(S, basecolor)
 			S.track_blood = max(amount,S.track_blood)
-			if(!S.blood_overlay)
-				S.generate_blood_overlay()
-			if(!forensic_data?.has_blooddna())
-				S.blood_overlay.color = basecolor
-				S.add_overlay(S.blood_overlay)
-			if(S.blood_overlay && S.blood_overlay.color != basecolor)
-				S.blood_overlay.color = basecolor
-				S.add_overlay(S.blood_overlay)
 			transfer_blooddna_to(S)
-			perp.update_inv_shoes()
 
 	else if (hasfeet)//Or feet
-		perp.feet_blood_color = basecolor
+		perp.set_feet_blood_color(basecolor)
 		perp.track_blood = max(amount,perp.track_blood)
 		LAZYINITLIST(perp.feet_blood_DNA)
-		perp.feet_blood_DNA |= init_forensic_data().get_blooddna().Copy()
-		perp.update_bloodied()
+		perp.set_feet_blood_DNA(perp.feet_blood_DNA | (init_forensic_data().get_blooddna().Copy()))
 	else if (perp?.buckled_to() && istype(perp?.buckled_to(), /obj/structure/bed/chair/wheelchair))
 		var/obj/structure/bed/chair/wheelchair/W = perp?.buckled_to()
 		W.bloodiness = 4
@@ -136,7 +124,7 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 			if(D.IsSpreadByTouch())
 				perp.expose_contagion(D, BP_R_FOOT)
 
-	amount--
+	set_amount(amount - 1)
 
 /// How long after init fresh blood dries, or 0 for mapped blood (after_init()).
 /obj/effect/decal/cleanable/blood/var/dry_delay = 0
@@ -146,7 +134,7 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 
 /obj/effect/decal/cleanable/blood/proc/dry()
 	set_dried(TRUE)
-	amount = 0
+	set_amount(0)
 
 CAPABILITIES(/obj/effect/decal/cleanable/blood)
 	when(nameof(dry_delay), after_init(nameof(dry_delay), then(PROC_REF(dry_after_init))))
@@ -161,12 +149,11 @@ CAPABILITIES(/obj/effect/decal/cleanable/blood)
 		if (user.get_equipped_item(SLOT_ID_GLOVES))
 			return OP_OK
 		var/taken = rand(1,amount)
-		amount -= taken
+		set_amount(amount - taken)
 		to_chat(user, span_notice("You get some of \the [src] on your hands."))
 		transfer_blooddna_to(user)
 		user.bloody_hands += taken
-		user.hand_blood_color = basecolor
-		user.update_inv_gloves(1)
+		user.set_hand_blood_color(basecolor)
 		grant(user, granted_verb(/mob/living/carbon/human/proc/bloody_doodle), user)
 
 	if(viruses)
@@ -189,9 +176,14 @@ CAPABILITIES(/obj/effect/decal/cleanable/blood)
 	amount = 0
 	var/list/drips
 
-/obj/effect/decal/cleanable/blood/drip/Initialize(mapload)
-	. = ..()
-	LAZYOR(drips, icon_state)
+/obj/effect/decal/cleanable/blood/drip/proc/record_initial_drip()
+	include_drips(icon_state)
+
+/// The drips merged onto this tile are drawn over its own sprite.
+/obj/effect/decal/cleanable/blood/drip/draw(datum/look/look)
+	..()
+	for(var/drip_state in drips)
+		look.overlay(drip_state)
 
 /obj/effect/decal/cleanable/blood/writing
 	icon_state = "tracks"
@@ -353,3 +345,6 @@ CAPABILITIES(/obj/effect/decal/cleanable/vomit)
 
 #undef DRYING_TIME
 
+
+CAPABILITIES(/obj/effect/decal/cleanable/blood/drip)
+	setup(PROC_REF(record_initial_drip))

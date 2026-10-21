@@ -53,25 +53,7 @@
 	if(proximity_tracked)
 		SSproximity.member_update(src)
 
-#if EMISSIVE_BLOCK_GENERIC != 0
-	#error EMISSIVE_BLOCK_GENERIC is expected to be 0 to facilitate a weird optimization hack where we rely on it being the most common.
-	#error Read the comment in code/game/atoms_movable.dm for details.
-#endif
-
-	if (blocks_emissive)
-		if (blocks_emissive == EMISSIVE_BLOCK_UNIQUE)
-			render_target = ref(src)
-			rel_set(src, nameof(/atom/movable::em_block), new /atom/movable/emissive_blocker(null, src))
-			// Note, this should be refactored to drop priority overlays
-			add_overlay(list(em_block), TRUE)
-			observe(em_block, /datum/notice/qdeleting, src, then(PROC_REF(emblocker_gc)))
-	else
-		var/mutable_appearance/gen_emissive_blocker = mutable_appearance(icon, icon_state, plane = PLANE_EMISSIVE, alpha = src.alpha)
-		gen_emissive_blocker.color = GLOB.em_block_color
-		gen_emissive_blocker.dir = dir
-		gen_emissive_blocker.appearance_flags |= appearance_flags
-		// Note, this should be refactored to drop priority overlays
-		add_overlay(list(gen_emissive_blocker), TRUE)
+	emissive_blocker_attach()
 
 	if(opacity)
 		start_blocking_light()
@@ -91,10 +73,10 @@
 		RAD_SHIELDING_CHANGED(loc)
 	if(light_system == STATIC_LIGHT)
 		update_light()
-	// Unchanged from Initialize(): set_listening() is a no-op when the var is
+	// Unchanged from Initialize(): set_recursive_listening() is a no-op when the var is
 	// already set, so this never registered anything. Destroy() clears it.
 	if (listening_recursive)
-		set_listening(listening_recursive)
+		set_recursive_listening(listening_recursive)
 	// R10 bind (doc/rewrite/rust_bindings.md Â§4): one call creates the Rust
 	// entity and every component this type declares (vg_gas, and future
 	// vg_power/vg_heat/...), from the init_* values and the current inputs.
@@ -137,10 +119,7 @@
 	// (destroy_transaction() -> dq_lifecycle_resolve_contents()), before
 	// Destroy() ever runs. Nothing decides that here any more; phase 3 itself
 	// checks that it released them (dq_lifecycle_check_released()).
-	if(em_block)
-		cut_overlay(em_block)
-		unobserve(em_block, /datum/notice/qdeleting, src)
-		rel_clear(src, nameof(em_block))
+	emissive_blocker_detach()
 	// Leave the turf's opacity_sources while loc is still valid.
 	stop_blocking_light()
 	. = ..()
@@ -161,7 +140,8 @@
 
 	vis_contents.Cut()
 	for(var/atom/movable/A as anything in vis_locs)
-		A.vis_contents -= src
+		vis_remove(A, src)
+	client_images_drop_for(src) // the images riding on it leave every client (relations proposal D11)
 
 	var/mob/pulledby = src?.pulled_by_mob()
 	if(pulledby)
@@ -170,7 +150,7 @@
 	stop_orbit()
 	rel_clear(src, nameof(throw_source))
 	rel_clear(src, nameof(riding_datum))
-	set_listening(NON_LISTENING_ATOM)
+	set_recursive_listening(NON_LISTENING_ATOM)
 
 ////////////////////////////////////////
 /atom/movable/Move(atom/newloc, direct = 0, movetime)
@@ -178,8 +158,8 @@
 	if(!loc || !newloc)
 		return FALSE
 
-	var/datum/act/pre_move/step = ACT_TRY(src, pre_move, direct, newloc)
-	if(!step)
+	var/datum/act/pre_move/step = ACT_ATTEMPT(src, pre_move, direct, newloc)
+	if(ACT_REFUSED_BY(step))
 		return FALSE
 	act_cancel(step)
 
@@ -332,6 +312,7 @@
 	// A window watching this thing as its host re-checks its status (code/modules/tgui/ui_status.dm); nobody else reads this key.
 	if(rx?.observed)
 		PUBLISH_CHANGE(src, ATOM_KEY_LOC)
+	loc_changed(old_loc)
 	// Covers Destroy() too, which moves to nullspace.
 	if(rad_insulation != RAD_NO_INSULATION)
 		RAD_SHIELDING_CHANGED(old_loc)
@@ -379,8 +360,10 @@
 // Make sure you know what you're doing if you call this, this is intended to only be called by byond directly.
 // You probably want CanPass()
 /atom/movable/Cross(atom/movable/AM)
-	if(guard(src, GUARD_CROSS, AM))
+	var/datum/act/cross/crossing = ACT_ATTEMPT(src, cross, AM)
+	if(ACT_REFUSED_BY(crossing))
 		return FALSE
+	act_done(crossing)
 	return CanPass(AM, loc)
 
 /atom/movable/CanPass(atom/movable/mover, turf/target)
@@ -407,8 +390,8 @@
 /// action runs on the bumped atom, whose hooks (extend(/datum/act/bump, ...), on_notice(/datum/notice/bumped, ...)) answer it; a refused or
 /// taken-over bump stops there. A type not converted yet still answers through its legacy Bumped(), which runs after the notice.
 /atom/movable/proc/bump_into(atom/A)
-	var/datum/act/bump/B = ACT_TRY(A, bump, src, A, get_dir(src, A))
-	if(!B)
+	var/datum/act/bump/B = ACT_ATTEMPT(A, bump, src, A, get_dir(src, A))
+	if(ACT_REFUSED_BY(B))
 		return
 	act_done(B)
 	if(QDELETED(A))
@@ -523,6 +506,7 @@
 			move_hooks_dispatch(TRUE)
 		loc = null // ALLOW(containment): doMove()'s nullspace commit point; note_exit follows
 		oldloc.containment_ledger()?.note_exit(src)
+		loc_changed(oldloc)
 
 		// Uncross everything where we left (no multitile safety like above because we are definitely not still there)
 		for(var/atom/movable/AM as anything in oldloc)
@@ -541,6 +525,16 @@
 		// We moved
 		return TRUE
 
+/// The container hop's publisher (doc/rewrite/final_api.html section 7, "Hop kinds"): this thing's `loc` changed, at the one place every move ends
+/// (Moved(), and doMove() into nullspace). What reads `loc`, or a var of what the thing is in (`loc.lit`), hears it through the path a relation
+/// write takes: the stat layer re-attaches the thing to its new container's readers (stat_hop_attach), derived() entries and on_change() hooks that
+/// read it re-evaluate, a pending operation re-resolves its watched pairs. Nothing runs while nothing reads `loc`.
+/atom/movable/proc/loc_changed(atom/old_loc)
+	if(GLOB.stat_input_keys?[nameof(loc)] || GLOB.derived_read_vars?[nameof(loc)] || (length(GLOB.generated_reads_table) && READERS(src, nameof(loc))))
+		own_field_changed(src, nameof(loc))
+	// The turf and area hops: what reads get_turf(src).x or get_area(src).x, here or on anything inside this (refs/hops.dm).
+	hop_moved(src, old_loc)
+
 /atom/movable/proc/onTransitZ(old_z,new_z)
 	PUBLISH_LEGACY(src, /datum/notice/movable_z_changed, old_z, new_z)
 	for(var/atom/movable/AM as anything in contents_of(src)) // Notify contents of Z-transition. This can be overridden IF we know the items contents do not care.
@@ -550,13 +544,12 @@
 	glide_size = initial(glide_size)
 
 /// Anchors or frees it. Anchored is a tracked base var (G8): this is its only writer. A change publishes
-/// nameof(anchored) and, as a bridge, raises the channel of the type's declared field (a machine
-/// CHANGE_MACHINE_ANCHORED; machinery_fields.dm).
+/// nameof(anchored) to its readers.
 /atom/movable/proc/set_anchored(state)
 	if(anchored == state)
 		return FALSE
 	anchored = state
-	tracked_bridged_changed(src, nameof(anchored))
+	tracked_changed(src, nameof(anchored))
 	return TRUE
 SETTER(/atom/movable, anchored)
 
@@ -605,7 +598,7 @@ SETTER(/atom/movable, anchored)
 	var/datum/thrownthing/TT = new(src, target, dir, range, speed, thrower, FALSE, real_force, FALSE, then, then_owner, then_with)
 	rel_set(src, nameof(throwing), TT)
 
-	pixel_z = 0
+	set_pixel_z(0)
 	if(spin && does_spin)
 		SpinAnimation(4,1)
 
@@ -620,6 +613,7 @@ SETTER(/atom/movable, anchored)
 CAPABILITIES(/atom/movable/overlay)
 	op("pass_touch", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(overlay_pass_touch)))
 	op("pass_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 2), then(PROC_REF(overlay_pass_item)))
+	ref_one(nameof(master))
 
 /atom/movable/overlay/proc/overlay_pass_touch(datum/act/op/A)
 	var/mob/user = A.actor
@@ -700,9 +694,9 @@ CAPABILITIES(/atom/movable/overlay)
 	if(isnull(new_scale_y))
 		new_scale_y = new_scale_x
 	if(new_scale_x != 0)
-		icon_scale_x = new_scale_x
+		set_icon_scale_x(new_scale_x)
 	if(new_scale_y != 0)
-		icon_scale_y = new_scale_y
+		set_icon_scale_y(new_scale_y)
 	update_transform()
 
 /atom/movable/proc/adjust_rotation(new_rotation)
@@ -732,7 +726,7 @@ CAPABILITIES(/atom/movable/overlay)
 /atom/movable/proc/cloak_finish()
 	//Needs to be last so people can actually see the effect before we become invisible
 	if(dq_get_cloaked(src)) // Ensure we are still dq_get_cloaked(src) after the animation delay
-		plane = CLOAKED_PLANE
+		set_plane(CLOAKED_PLANE)
 
 /atom/movable/proc/uncloak()
 	if(!dq_get_cloaked(src))
@@ -748,7 +742,7 @@ CAPABILITIES(/atom/movable/overlay)
 		dq_set_cloaked_selfimage(src, null)
 
 	//Needs to be first so people can actually see the effect, so become uninvisible first
-	plane = initial(plane)
+	set_plane(initial(plane))
 
 	//Oooooo
 	uncloak_animation(animation_time)
@@ -774,7 +768,7 @@ CAPABILITIES(/atom/movable/overlay)
 	filters -= filter(type="wave", x = 0, y = 16, size = 8, offset = 1, flags = WAVE_SIDEWAYS)
 
 	//Back to original alpha
-	alpha = initial_alpha
+	set_alpha(initial_alpha)
 	cloak_finish()
 
 /atom/movable/proc/uncloak_animation(length = 1 SECOND)
@@ -782,7 +776,7 @@ CAPABILITIES(/atom/movable/overlay)
 	var/initial_alpha = alpha
 
 	//Put us back to normal, but no alpha
-	alpha = 0
+	set_alpha(0)
 
 	//Animate alpha fade up
 	animate(src, alpha = initial_alpha, time = length)
@@ -815,13 +809,6 @@ CAPABILITIES(/atom/movable/overlay)
 /atom/movable/proc/get_cell()
 	return
 
-/atom/movable/proc/emblocker_gc(datum/act/notice/N)
-	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/source = N.target
-	unobserve(source, /datum/notice/qdeleting, src)
-	cut_overlay(source)
-	// A blocker deleted from outside leaves em_block in its destroy's phase 2.
-
 /atom/movable/proc/abstract_move(atom/new_loc)
 	var/atom/old_loc = loc
 	var/direction = get_dir(old_loc, new_loc)
@@ -835,7 +822,7 @@ CAPABILITIES(/atom/movable/overlay)
 /atom/movable/proc/exit_belly(obj/belly/B)
 	return
 
-/atom/movable/proc/set_listening(set_to)
+/atom/movable/proc/set_recursive_listening(set_to)
 	if (listening_recursive && !set_to)
 		dq_recursive_listeners_remove(src, src)
 		if (!dq_recursive_listeners_len(src))

@@ -35,14 +35,15 @@
 
 /mob/living/simple_mob/blob/update_icons()
 	if(overmind)
-		color = overmind.blob_type.complementary_color
+		set_color(overmind.blob_type.complementary_color)
 	else if(blob_type)
-		color = blob_type.complementary_color
+		set_color(blob_type.complementary_color)
 	else
-		color = null
+		set_color(null)
 	..()
 
 CAPABILITIES(/mob/living/simple_mob/blob)
+	ref_one(nameof(blob_type), /datum/blob_type)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("can_be_drop_prey" = FALSE))
 	configure(mob_kind(mob_class = MOB_CLASS_SLIME))
 	links(/mob/living/simple_mob/blob::overmind, /mob/observer/blob::blob_mobs, b_many = TRUE)

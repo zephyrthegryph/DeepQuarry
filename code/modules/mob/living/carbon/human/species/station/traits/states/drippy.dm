@@ -36,8 +36,7 @@
 
 	var/obj/effect/decal/cleanable/blood/drip/drop = B
 	if(istype(drop) && drips && drips.len)
-		drop.add_overlay(drips)
-		drop.drips |= drips
+		drop.include_drips(drips)
 
 	B.set_basecolor(blood_color)
 	if(istype(B, drop)) //We're a drop.
@@ -45,10 +44,10 @@
 	else //We're a puddle.
 		B.name = "puddle of something"
 	B.desc = "It's thick and gooey. Perhaps it's the chef's cooking?"
-	B.dryname = "dried something"
-	B.drydesc = "It's dry and crusty. The janitor isn't doing their job."
+	B.set_dryname("dried something")
+	B.set_drydesc("It's dry and crusty. The janitor isn't doing their job.")
 	dq_set_fluorescent(B, 0)
-	B.invisibility = INVISIBILITY_NONE
+	B.set_invisibility(INVISIBILITY_NONE)
 
 /datum/trait_state/drippy/proc/create_color(datum/act/notice/A)
 	SHOULD_NOT_SLEEP(TRUE)

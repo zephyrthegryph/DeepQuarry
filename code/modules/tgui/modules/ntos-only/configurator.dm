@@ -6,6 +6,7 @@
 CAPABILITIES(/datum/tgui_module/computer_configurator)
 	interface("Configuration")
 	op("PC_toggle_component", ui_act("PC_toggle_component", arg("name", schema_text(4096))), then(PROC_REF(ui_act_pc_toggle_component)))
+	ref_one(nameof(movable))
 
 /datum/tgui_module/computer_configurator/ui_data(datum/act/eval/A)
 	rel_set(src, nameof(movable), tgui_host())
@@ -43,7 +44,7 @@ CAPABILITIES(/datum/tgui_module/computer_configurator)
 /datum/tgui_module/computer_configurator/proc/ui_act_pc_toggle_component(datum/act/op/A, name)
 	var/obj/item/computer_hardware/H = movable().find_hardware_by_name(name)
 	if(H && istype(H))
-		H.enabled = !H.enabled
+		H.set_enabled(!H.enabled)
 	. = TRUE
 
 /// The movable this refers to (a relation view: null once that is deleted).

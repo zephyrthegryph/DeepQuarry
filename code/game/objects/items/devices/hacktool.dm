@@ -26,6 +26,7 @@ CAPABILITIES(/obj/item/multitool/hacktool)
 	op("hack_locker", ai(), takes("locker", "time"), claims(CLAIM_TARGET), wait(PROC_REF(hack_wait)), then(PROC_REF(attempt_hack_timed_done)))
 	op("hack_airlock", ai(), takes("door", "time"), claims(CLAIM_TARGET), wait(PROC_REF(hack_wait)), on_interrupt(PROC_REF(hack_airlock_failed)), then(PROC_REF(hack_airlock_done)))
 	rolls(nameof(max_known_targets), PROC_REF(roll_max_known_targets))
+	ref_many(nameof(known_targets))
 
 // known_targets is a relation list (newest last): the framework drops a target when it dies.
 
@@ -138,13 +139,16 @@ CAPABILITIES(/obj/item/multitool/hacktool)
 	return OP_OK
 
 /obj/item/multitool/hacktool/proc/sanity_check()
-	if(max_known_targets < 1) max_known_targets = 1
+	if(max_known_targets < 1) set_max_known_targets(1)
 	// Cut away the oldest items if the capacity has been reached
 	while(length(known_targets) > max_known_targets)
 		rel_remove(src, nameof(known_targets), known_targets[1])
 
 /datum/tgui_state/default/must_hack
 	var/obj/item/multitool/hacktool/hacktool
+
+CAPABILITIES(/datum/tgui_state/default/must_hack)
+	ref_one(nameof(hacktool), /obj/item/multitool/hacktool)
 
 /datum/tgui_state/default/must_hack/New(hacktool)
 	rel_set(src, nameof(hacktool), hacktool)

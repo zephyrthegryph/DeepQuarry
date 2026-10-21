@@ -26,7 +26,6 @@
 
 /// Secured (ready to act); unsecured it can be attached to other assemblies.
 /obj/item/assembly/var/secured = TRUE
-TRACKED(/obj/item/assembly, secured)
 
 /// The overlay states this part adds to itself and, as "<state>_l" / "<state>_r", to the holder it sits in.
 /obj/item/assembly/proc/holder_layers()
@@ -75,6 +74,7 @@ TRACKED(/obj/item/assembly, secured)
 		return TRUE
 
 CAPABILITIES(/obj/item/assembly)
+	ref_one(nameof(holder), /obj/item) // an assembly_holder, or a transfer_valve (it answers process_activation() the same way)
 	configure(item_thrown(force = 2))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_COMPONENT, pickup = SFX_ITEMS_PICKUP_COMPONENT))
 	op("attach", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
@@ -120,7 +120,8 @@ CAPABILITIES(/obj/item/assembly)
 
 /obj/item/assembly/tgui_host()
 	if(istype(loc, /obj/item/assembly_holder))
-		return loc.tgui_host()
+		var/obj/item/assembly_holder/host = loc
+		return host.tgui_host()
 	return ..()
 
 /// the holder this refers to (a relation view: null once it is deleted).

@@ -71,6 +71,10 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/omni_shield)
 
 	var/obj/mecha/my_mech
 
+// The projector is part of the exosuit's omni shield: without the mech it has nothing to draw power from, so it goes with it.
+CAPABILITIES(/obj/item/shield_projector/rectangle/mecha)
+	ref_one(nameof(my_mech), on_other_deleted = OTHER_DELETE_ME)
+
 /obj/item/shield_projector/rectangle/mecha/Initialize(mapload)
 	. = ..()
 	rel_set(src, nameof(my_mech), loc)
@@ -89,8 +93,8 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/omni_shield)
 	. = ..()
 	if(shift_x || shift_y)
 		var/obj/effect/directional_shield/newshield = active_shields[length(active_shields)]
-		newshield.pixel_x = shift_x
-		newshield.pixel_y = shift_y
+		newshield.set_pixel_x(shift_x)
+		newshield.set_pixel_y(shift_y)
 
 /obj/item/shield_projector/rectangle/mecha/adjust_health(amount)
 	. = ..()

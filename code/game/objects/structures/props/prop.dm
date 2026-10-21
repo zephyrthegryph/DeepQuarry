@@ -21,8 +21,9 @@
 	anchored = TRUE
 	var/interaction_message = null
 	var/state
+	/// The service panel of a prop that has one is open (change_state "panel_open" / "panel_closed").
+	var/panel_shown = FALSE
 
-TRACKED(/obj/structure/prop, interaction_message)
 
 CAPABILITIES(/obj/structure/prop)
 	op("message", hand(), label("Use"), priority(OP_PRIORITY_DEFAULT), when(nameof(interaction_message)), then(PROC_REF(interaction_hand)))   // under whatever else a prop does with a hand
@@ -37,7 +38,7 @@ CAPABILITIES(/obj/structure/prop)
 
 /obj/structure/prop/proc/change_state(state)
 	SHOULD_CALL_PARENT(TRUE)
-	src.state = state
+	set_state(state)
 
 /// Helper so admins can varedit the state easily.
 /obj/structure/prop/vv_edit_var(var_name, var_value)

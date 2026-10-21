@@ -178,6 +178,7 @@ TYPE_TABLE(/obj/effect/spider/spiderling/varied, spiderling_grow_as, list(/mob/l
 	return amount_grown
 
 CAPABILITIES(/obj/effect/spider/spiderling)
+	ref_one(nameof(entry_vent))
 	every(2 SECONDS, then(PROC_REF(spiderling_step)))
 	op("stomp", hand(), label("Stomp"), then(PROC_REF(interaction_stomp_spiderling)))
 	rolls(ROLL_PIXEL, PIXEL_JITTER(6))
@@ -211,7 +212,7 @@ CAPABILITIES(/obj/effect/spider/spiderling)
 		skitter()
 
 	else if(isorgan(loc))
-		if(amount_grown < 0) amount_grown = 1
+		if(amount_grown < 0) set_amount_grown(1)
 		var/obj/item/organ/external/O = loc
 		if(!O.owner || O.owner.stat == DEAD || amount_grown > 80)
 			rel_remove(O, nameof(O.implants), src)
@@ -228,7 +229,7 @@ CAPABILITIES(/obj/effect/spider/spiderling)
 		src.visible_message(span_infoplain(span_bold("\The [src]") + " skitters."))
 
 	if(amount_grown >= 0 && !istype(loc, /obj/item/glass_jar)) // no growing inside jars
-		amount_grown += rand(0,2)
+		set_amount_grown(amount_grown + (rand(0,2)))
 
 /obj/effect/spider/spiderling/proc/vent_crawl_async(obj/machinery/atmospherics/unary/vent_pump/entry, obj/machinery/atmospherics/unary/vent_pump/exit_vent)
 	after(src, rand(2 SECONDS,6 SECONDS), PROC_REF(vent_crawl_enter), with = list(entry, exit_vent))
@@ -330,7 +331,7 @@ CAPABILITIES(/obj/effect/spider/cocoon)
 /obj/effect/spider/spiderling/non_growing/horror/die()
 	visible_message(span_cult("[src] stops squirming."))
 	var/obj/effect/decal/cleanable/tendril_remains/remains = new /obj/effect/decal/cleanable/tendril_remains(src.loc)
-	remains.color = color
+	remains.set_color(color)
 	replace_with(src, remains)
 
 /obj/effect/decal/cleanable/tendril_remains

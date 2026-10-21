@@ -19,8 +19,8 @@
 
 /// The occupant presses a direction key: the movement its client would relay to the machine it is inside.
 /proc/medpod_struggle(mob/living/M)
-	var/datum/act/relay_movement/relay = ACT_TRY(M, relay_movement, NORTH)
-	if(!relay)
+	var/datum/act/relay_movement/relay = ACT_ATTEMPT(M, relay_movement, NORTH)
+	if(ACT_REFUSED_BY(relay))
 		return
 	act_cancel(relay)
 	if(isobj(M.loc))
@@ -28,7 +28,7 @@
 
 /// How deep the stasis holding `M` is (0: none, 1: life stopped).
 /proc/medpod_stasis(mob/living/M)
-	return M.factor(BF_STASIS)
+	return M.stasis
 
 /// The context menu row of `pod` whose label starts with `prefix`, picked by `actor`. FALSE when there is none.
 /proc/medpod_menu(mob/actor, atom/pod, prefix)
@@ -336,7 +336,7 @@
 	medpod_ui(P, S, "auto_eject_dead_on")
 	test_time(1)
 	TEST_ASSERT(!S.auto_eject_dead, "an occupant without controls inside works nothing")
-	S.controls_inside = TRUE
+	S.set_controls_inside(TRUE)
 	medpod_ui(P, S, "auto_eject_dead_on")
 	test_time(1)
 	TEST_ASSERT(S.auto_eject_dead, "with controls inside the occupant works the window")

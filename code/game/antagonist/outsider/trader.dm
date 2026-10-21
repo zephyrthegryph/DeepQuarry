@@ -1,4 +1,3 @@
-GLOBAL_DATUM(traders, /datum/antagonist/trader)
 
 /datum/antagonist/trader
 	id = MODE_TRADE
@@ -33,7 +32,6 @@ GLOBAL_DATUM(traders, /datum/antagonist/trader)
 
 /datum/antagonist/trader/New()
 	..()
-	GLOB.traders = src
 
 /datum/antagonist/trader/greet(datum/mind/player)
 	if(!..())
@@ -51,8 +49,8 @@ GLOBAL_DATUM(traders, /datum/antagonist/trader)
 
 	var/obj/item/card/id/id = create_id("Trader", player, equip = 0)
 	id.name = "[player.real_name]'s Passport"
-	id.assignment = "Trader"
-	id.access |= ACCESS_TRADER
+	id.set_assignment("Trader")
+	id.include_access(ACCESS_TRADER)
 	var/obj/item/storage/wallet/W = new(player)
 	W.insert_item(id)
 	player.equip_to_slot_or_del(W, SLOT_ID_ID)
@@ -66,3 +64,7 @@ GLOBAL_DATUM(traders, /datum/antagonist/trader)
 			id.name = "[player.real_name]'s Passport"
 			id.set_registered_name(player.real_name)
 			W.name = "[initial(W.name)] ([id.name])"
+
+/// The /datum/antagonist/trader template, from the antag system (relations proposal wave 4: a lookup, not a stored global).
+/proc/antag_traders() as /datum/antagonist/trader
+	return SSantag?.all_antag_types[MODE_TRADE]

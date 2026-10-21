@@ -25,6 +25,10 @@ would spawn and follow the beaker, even if it is carried or thrown.
 	var/atom/holder
 	var/setup = 0
 
+CAPABILITIES(/datum/effect/effect/system)
+	ref_one(nameof(holder))
+	ref_one(nameof(location))
+
 /datum/effect/effect/system/proc/set_up(n = 3, c = 0, turf/loc)
 	if(n > 10)
 		n = 10
@@ -230,7 +234,7 @@ CAPABILITIES(/obj/effect/effect/smoke/illumination)
 		return 0
 	if(L.needs_to_breathe())
 		// Choking smoke in the lungs: gas exchange falters while it's breathed.
-		L.body?.add_restriction(src, BF_GAS_EXCHANGE, 0.5, 4 SECONDS)
+		L.body?.add_restriction(src, STAT_GAS_EXCHANGE, 0.5, 4 SECONDS)
 		if(prob(25))
 			L.emote("cough")
 
@@ -364,7 +368,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 	var/obj/effect/effect/smoke/smoke = new smoke_type(src.get_location())
 	src.total_smoke++
 	if(color_override)
-		smoke.color = color_override
+		smoke.set_color(color_override)
 	var/direction = src.direction
 	if(!direction)
 		if(src.cardinals)
@@ -458,7 +462,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 			rel_set(src, nameof(oldposition), T)
 			I.set_dir(src.holder.dir)
 			flick("ion_fade", I)
-			I.icon_state = "blank"
+			I.set_icon_state("blank")
 			I.expire(20)
 	after(src, 0.2 SECONDS, PROC_REF(reschedule_trail))
 
@@ -603,7 +607,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 
 /datum/effect/effect/system/teleport_greyscale/start()
 	var/obj/effect/effect/teleport_greyscale/tele = new /obj/effect/effect/teleport_greyscale(src.get_location())
-	tele.color = color
+	tele.set_color(color)
 
 
 /////////////////////////////////////////////
@@ -647,7 +651,7 @@ CAPABILITIES(/obj/effect/effect/confetti)
 	var/obj/effect/effect/confetti/confetti = new confetti_type(src.get_location())
 	src.total_confetti++
 	if(color_override)
-		confetti.color = color_override
+		confetti.set_color(color_override)
 	var/direction = src.direction
 	if(!direction)
 		if(src.cardinals)
@@ -710,3 +714,9 @@ CAPABILITIES(/obj/effect/effect/confetti)
 /datum/effect/effect/system/proc/start_repeatedly(times, interval)
 	for(var/i in 0 to times - 1)
 		after(src, i * interval, PROC_REF(start))
+
+CAPABILITIES(/datum/effect/effect/system/ion_trail_follow)
+	ref_one(nameof(oldposition))
+
+CAPABILITIES(/datum/effect/effect/system/steam_trail_follow)
+	ref_one(nameof(oldposition))

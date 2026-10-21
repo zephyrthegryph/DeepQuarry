@@ -83,13 +83,11 @@
 	var/list/mail_recipients
 	special_handling = TRUE
 
-TRACKED(/obj/item/mail/blank, sealed)
-TRACKED(/obj/item/mail/blank, set_recipient)
 
 CAPABILITIES(/obj/item/mail/blank)
 	// a blank envelope is sealed or opened in hand, not unwrapped
 	without("unwrap")
-	op("seal", in_hand(), label("Seal"), when(cond_not(nameof(sealed))), wait(1.5 SECONDS), then(PROC_REF(seal_done)))
+	op("seal", in_hand(), label("Seal"), when(not(nameof(sealed))), wait(1.5 SECONDS), then(PROC_REF(seal_done)))
 	op("open", in_hand(), label("Open"), when(nameof(sealed)), priority(OP_PRIORITY_NORMAL + 1), needs(req(PROC_REF(may_open), because = MSG(mail/not_yours))), claims(),
 		wait(1.5 SECONDS), then(PROC_REF(unwrap_timed_done)))
 	// a pen addresses a sealed envelope (to a player picked from the directory)
@@ -167,11 +165,6 @@ CAPABILITIES(/obj/item/mail/blank)
 	set_sealed(TRUE)
 	return OP_OK
 
-TRACKED(/obj/item/mail, colored_envelope)
-TRACKED(/obj/item/mail, stamps)
-TRACKED(/obj/item/mail, postmarked)
-TRACKED(/obj/item/mail, postmark_dx)
-TRACKED(/obj/item/mail, postmark_roll)
 
 /obj/item/mail/draw(datum/look/look)
 	..()
@@ -187,6 +180,7 @@ TRACKED(/obj/item/mail, postmark_roll)
 		look.overlay(look_overlay_image(icon, "postmark", pixel_x = stamp_offset_x + postmark_dx, pixel_y = stamp_offset_y + low + round(postmark_roll * (1 - low)), appearance_flags = RESET_COLOR))
 
 CAPABILITIES(/obj/item/mail)
+	ref_one(nameof(addressee))
 	configure(item_worn(flags = NOBLUDGEON))
 	rolls(nameof(stamps), PROC_REF(roll_stamps), when = nameof(stamped))
 	rolls(nameof(postmark_dx), range_of(-4, 0))
@@ -206,7 +200,7 @@ CAPABILITIES(/obj/item/mail)
 	if(O.currTag)
 		if(src.sortTag != O.currTag)
 			balloon_alert(user, "labeled for [O.currTag].")
-			src.sortTag = O.currTag
+			set_sortTag(O.currTag)
 			play_sfx(src, SFX_MACHINES_TWOBEEP)
 		else
 			balloon_alert(user, "already labeled for [O.currTag].")
@@ -366,7 +360,7 @@ CAPABILITIES(/datum/prompt/choice/admin_mail)
 		var/obj/item/mail/new_mail = new
 		new_mail.initialize_for_recipient(recipient_mind, TRUE)
 		new chosen(new_mail)
-		SSmail.admin_mail += new_mail
+		rel_add(SSmail, nameof(SSmail.admin_mail), new_mail)
 		log_and_message_admins("spawned [chosen] inside an envelope at the shuttle")
 	else
 		var/obj/item/mail/ground_mail = new /obj/item/mail(user_mob.loc)
@@ -434,7 +428,7 @@ CAPABILITIES(/obj/item/storage/bag/mail)
 /obj/item/storage/bag/mail/borg/proc/upgrade()
 	name += " of holding"
 	storage_slots = 45
-	max_storage_space = 75
+	set_max_storage_space(75)
 
 // Mail Scanner
 /obj/item/mail_scanner
@@ -448,6 +442,7 @@ CAPABILITIES(/obj/item/storage/bag/mail)
 	var/obj/item/mail/saved
 
 CAPABILITIES(/obj/item/mail_scanner)
+	ref_one(nameof(saved))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 0))
 	configure(item_combat(force = 0))

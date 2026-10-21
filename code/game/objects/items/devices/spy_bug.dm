@@ -28,6 +28,7 @@ CAPABILITIES(/obj/item/camerabug)
 	op("hit", item(/obj/item), then(PROC_REF(interaction_item)))
 	// the old object verb
 	op("reset", menu(), label("Reset camera bug"), needs(carried()), then(PROC_REF(camerabug_reset)))
+	ref_one(nameof(linkedmonitor), /obj/item/bug_monitor)
 
 MSG_DEF_SELF(camerabug/not_on_floor, "It must be on the floor.")
 
@@ -181,14 +182,13 @@ CAPABILITIES(/obj/item/camerabug/spy)
 	var/list/obj/machinery/camera/bug/paired
 
 
-/*
-/obj/item/bug_monitor/Initialize(mapload)
-	radio = new(src)
-*/
+
 CAPABILITIES(/obj/item/bug_monitor)
+	ref_many(nameof(paired), /obj/machinery/camera/bug)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	op("item", item(/obj/item/camerabug), then(PROC_REF(interaction_item)))
 	op("view", in_hand(), label("View paired cameras"), then(PROC_REF(bug_monitor_controls_opened)))
+	ref_one(nameof(selected_camera), /obj/machinery/camera/bug)
 
 /obj/item/bug_monitor/proc/bug_monitor_controls_opened(datum/act/op/A)
 	view_cameras(A.actor)
@@ -229,9 +229,9 @@ CAPABILITIES(/obj/item/bug_monitor)
 	else
 		if(in_use) // Don't allow spamming tgui menus
 			return
-		in_use = TRUE
+		set_in_use(TRUE)
 		if(!user || QDELETED(user) || !open_request(src, /datum/prompt/choice/bug_camera, PROC_REF(camera_chosen), answerer = user, choices = cameras))
-			in_use = FALSE
+			set_in_use(FALSE)
 		return
 	view_camera(user)
 
@@ -243,7 +243,7 @@ CAPABILITIES(/obj/item/bug_monitor)
 	timeout = 0
 
 /obj/item/bug_monitor/proc/camera_chosen(datum/act/request/A)
-	in_use = FALSE
+	set_in_use(FALSE)
 	if(!A.answer)
 		return
 	rel_set(src, nameof(selected_camera), A.answer.value)

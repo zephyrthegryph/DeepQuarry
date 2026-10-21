@@ -9,7 +9,7 @@
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, null))
 	if(SSemergency_shuttle.shuttle)
 		CRASH("An emergency shuttle has already been defined.")
-	rel_set(SSemergency_shuttle, nameof(/datum/flight_vessel::shuttle), src)
+	rel_set(SSemergency_shuttle, nameof(/datum/system/emergency_shuttle::shuttle), src)
 
 /datum/shuttle/autodock/ferry/emergency/arrived()
 	. = ..()
@@ -196,3 +196,6 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control/emergency)
 /// Accessor for the radio_connection var.
 /datum/shuttle/autodock/ferry/emergency/proc/radio_connection() as /datum/radio_frequency
 	return radio_connection
+
+CAPABILITIES(/datum/shuttle/autodock/ferry/emergency)
+	ref_one(nameof(radio_connection))

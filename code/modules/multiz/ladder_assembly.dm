@@ -10,7 +10,6 @@
 	var/state = 0
 	var/created_name = null
 
-TRACKED(/obj/structure/ladder_assembly, state)
 
 CAPABILITIES(/obj/structure/ladder_assembly)
 	op("name_ladder", item(/obj/item/pen),
@@ -70,7 +69,7 @@ MSG_DEF_SELF(ladder_assembly/on_shuttle, span_warning("%T% cannot be constructed
 /obj/structure/ladder_assembly/proc/interaction_item(datum/act/op/A)
 	var/t = sanitizeSafe(A.step_value("k15"), MAX_NAME_LEN)
 	if(in_range(src, A.actor))
-		created_name = t
+		set_created_name(t)
 	return OP_PASS
 
 // Try to construct this into a real stairway.
@@ -107,29 +106,32 @@ MSG_DEF_SELF(ladder_assembly/on_shuttle, span_warning("%T% cannot be constructed
 
 	if(below)
 		var/obj/structure/ladder/L = new(get_turf(below))
-		L.allowed_directions = UP
+		L.set_allowed_directions(UP)
 		if(below.created_name) L.name = below.created_name
 		L.attempt_connection()
 		spent(below, user)
 
 	if(me)
 		var/obj/structure/ladder/L = new(get_turf(me))
-		L.allowed_directions = (below ? DOWN : 0) | (above ? UP : 0)
+		L.set_allowed_directions((below ? DOWN : 0) | (above ? UP : 0))
 		if(me.created_name) L.name = me.created_name
 		L.attempt_connection()
 		spent(me, user)
 
 	if(above)
 		var/obj/structure/ladder/L = new(get_turf(above))
-		L.allowed_directions = DOWN
+		L.set_allowed_directions(DOWN)
 		if(above.created_name) L.name = above.created_name
 		L.attempt_connection()
 		spent(above, user)
 
 // Make them constructable in hand
-/datum/material/steel/generate_recipes()
-	var/list/recipes = ..()
-	if(!islist(recipes))
-		recipes = list()
-	recipes += new /datum/stack_recipe("ladder assembly", /obj/structure/ladder_assembly, 4, time = 50, one_per_turf = 1, on_floor = 1)
-	return recipes
+/transformation/stack/steel__ladder_assembly
+CAPABILITIES(/transformation/stack/steel__ladder_assembly)
+	configure(transformation(takes = list(stack_term(STACK_SELF, 4)), makes = list(item_term(/obj/structure/ladder_assembly, 1)),
+		chosen = chosen(title = "ladder assembly",
+			subject = /datum/material/steel,
+			build_time = 50,
+			one_per_turf = 1,
+			on_floor = 1)))
+

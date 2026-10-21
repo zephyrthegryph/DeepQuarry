@@ -76,7 +76,6 @@
 /obj/item/modular_computer/proc/stored_pen() as /obj/item/pen
 	return stored_pen
 
-TRACKED(/obj/item/modular_computer, bsod)
 
 MSG_DEF_SELF(modular_computer/already_on, "it is already on")
 
@@ -85,6 +84,7 @@ CAPABILITIES(/obj/item/modular_computer)
 		asks(/datum/prompt/choice, fields = list("question" = "Which component do you want to uninstall?", "title" = "Computer maintenance", "choices" = computed(PROC_REF(component_names))), step = "component", when = PROC_REF(has_components)),
 		then(PROC_REF(screwdriver_used)))
 	ref_many(nameof(paired_uavs))
+	ref_one(nameof(active_program), /datum/computer_file/program)
 	owns_one(nameof(processor_unit), /obj/item/computer_hardware/processor_unit)
 	owns_one(nameof(network_card), /obj/item/computer_hardware/network_card)
 	owns_one(nameof(hard_drive), /obj/item/computer_hardware/hard_drive)
@@ -120,8 +120,18 @@ CAPABILITIES(/obj/item/modular_computer)
 	op("computer_verb_eject_usb", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Portable Storage"), when(req(PROC_REF(pred_computer_has_drive))), needs(req_adjacent(), req(PROC_REF(pred_computer_hands_on))), then(PROC_REF(computer_verb_eject_usb)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(computer_emp_damage)))
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
+	owns_one(nameof(processor_unit), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(network_card), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(hard_drive), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(battery_module), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(card_slot), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(nano_printer), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(portable_drive), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(tesla_link), on_destroy = ON_DESTROY_CONTAINED)
+	ref_many(nameof(idle_threads))
+	ref_one(nameof(ai_slot))
+	ref_one(nameof(stored_pen))
 
 
 /// Whether the computer is turned on. its every() runs its programs while it is.
 /obj/item/modular_computer/var/enabled = FALSE
-TRACKED(/obj/item/modular_computer, enabled)

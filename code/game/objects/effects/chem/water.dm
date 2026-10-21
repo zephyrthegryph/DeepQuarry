@@ -16,18 +16,18 @@
 /obj/effect/effect/water/var/turf/spray_target
 /// TRUE while the spray travels towards spray_target: step_process() runs every step_delay.
 /obj/effect/effect/water/var/spraying = FALSE
-TRACKED(/obj/effect/effect/water, spraying)
 
 CAPABILITIES(/obj/effect/effect/water)
 	ref_one(nameof(spray_target), /turf)
+	ref_one(nameof(spray_actor))
 	every(PROC_REF(spray_delay), then(PROC_REF(step_process)), when = nameof(spraying))
 
 /// The deciseconds between steps.
 /obj/effect/effect/water/proc/spray_delay(datum/act/A)
 	return step_delay
 
-/obj/effect/effect/water/proc/set_color() // Call it after you move reagents to it
-	icon += reagents.get_color()
+/obj/effect/effect/water/proc/tint_from_reagents() // Call it after you move reagents to it
+	set_icon(icon + (reagents.get_color()))
 
 /obj/effect/effect/water/proc/set_up(turf/target, step_count = 5, delay = 0.5 SECONDS, mob/user = null)
 	if(!target)

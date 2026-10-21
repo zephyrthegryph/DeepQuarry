@@ -46,7 +46,6 @@
 	var/obj/effect/overlay/closet_door/door_obj
 	var/vore_sound = SFX_EFFECTS_METALSCRAPE2
 
-TRACKED(/obj/structure/closet, opened)
 
 MSG_DEF_SELF(closet/wont_budge, "It won't budge!")
 MSG_DEF_SELF(closet/bolts_unreachable, "You can't reach the anchoring bolts when the door is closed!")
@@ -64,6 +63,7 @@ MSG_DEF(closet/break_begin, "You lean on the back of %T% and start pushing the d
 // lands on its tile; an open one is cut apart with a welder; somebody shut in a sealed one breaks out after breakout_time minutes (a player-facing wait,
 // started by the Resist verb through container_resist()).
 CAPABILITIES(/obj/structure/closet)
+	click_order(TOOL_WELDER, "cut_apart", "weld_shut.toggle")
 	silicon_hand(adjacent = TRUE)
 	ref_many(nameof(bluespace_exit_points))
 	blast_contents(shield = 1) // a closet shields its contents a step
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/structure/closet)
 	extend("weld_shut.toggle", wait(2 SECONDS), needs(req_is(nameof(opened), FALSE, because = MSG(closet/wont_budge))))
 	op("door", inputs(hand(), menu()), answers(INTENT_USE), label("Toggle Open"), when(req(PROC_REF(bare_hand_or_menu))),
 		needs(req(PROC_REF(door_ready))), then(PROC_REF(door_toggled)))
-	op("cut_apart", tool(TOOL_WELDER), label("Cut apart"), at(SPACE_INTERIOR), priority(above("weld_shut.toggle")), wait(0), costs(RES_FUEL, 0),
+	op("cut_apart", tool(TOOL_WELDER), label("Cut apart"), at(SPACE_INTERIOR), wait(0), costs(RES_FUEL, 0),
 		needs(req(PROC_REF(welder_lit))), then(PROC_REF(cut_apart)), says(MSG(closet/cut_apart)))
 	op("empty_basket", item(/obj/item/storage/laundry_basket), label("Empty into"), at(SPACE_INTERIOR), priority(OP_PRIORITY_PART),
 		then(PROC_REF(basket_emptied)), says(MSG(closet/emptied_basket)))
@@ -132,7 +132,6 @@ CAPABILITIES(/obj/structure/closet)
 	slot_id = CONTAINER_SLOT_INTERIOR
 	name = "interior"
 	capacity_model = SLOT_CAPACITY_UNITS
-	accepts = /datum/predicate/slot_closet_interior
 	drop_policy = SLOT_DROP_SPILL
 	exposure = SLOT_EXPOSURE_INTERNAL
 	damage_transmission = list(0, 0, 0.25, 0, 0, 0, 0.25, 0, 0, 0, 0, 0)
@@ -143,15 +142,14 @@ CAPABILITIES(/obj/structure/closet)
 /datum/relation_definition/slot/closet_interior/cost(obj/structure/closet/holder, atom/movable/thing)
 	return holder.storage_cost_of(thing)
 
-/datum/predicate/slot_closet_interior
-	name = "closet interior"
-	spec = list(REQ_BECAUSE(REQ_ON(PRED_TARGET, /atom/movable/proc/slot_loose, null), "it is fastened down"))
+/datum/relation_definition/slot/closet_interior/accepts_requirements()
+	return req_loose()
 
 /obj/structure/closet/latent_generator()
 	return starts_with
 
 /obj/structure/closet/latent_generator_clear()
-	starts_with = null
+	set_starts_with(null)
 
 /datum/relation_definition/slot/closet_interior/entry_cost(obj/structure/closet/holder, path)
 	return holder.storage_cost_of_type(path)
@@ -233,6 +231,14 @@ CAPABILITIES(/obj/structure/closet)
 /obj/structure/closet/proc/dump_contents()
 	slot_empty(CONTAINER_SLOT_INTERIOR, loc)
 
+/// The door state must change the composed density, not overwrite the stat's served value.
+/obj/structure/closet/set_density(new_density)
+	new_density = !!new_density
+	var/old_density = density
+	// Record the door state even when a stronger hold currently masks its result.
+	hold(src, STAT_DENSITY, new_density, SRC_DOOR_STATE, priority = PRIORITY_FORCE)
+	return density != old_density
+
 /obj/structure/closet/proc/open(mob/user)
 	if(opened)
 		return 0
@@ -245,7 +251,7 @@ CAPABILITIES(/obj/structure/closet)
 	set_opened(TRUE)
 	playsound(src, open_sound, 50, 1, -3)
 	if(initial(density))
-		set_density(!density)
+		set_density(FALSE)
 	animate_door()
 	return 1
 
@@ -269,7 +275,7 @@ CAPABILITIES(/obj/structure/closet)
 
 	playsound(src, close_sound, 50, 1, -3)
 	if(initial(density))
-		set_density(!density)
+		set_density(TRUE)
 	animate_door(TRUE)
 	PUBLISH_LEGACY(src, /datum/notice/closet_closed)
 	return 1
@@ -318,7 +324,7 @@ CAPABILITIES(/obj/structure/closet)
 
 /// The door can move now: it is not mid-swing, and the closet lets it (an open one can be shut, a shut one opened).
 /obj/structure/closet/proc/door_ready(datum/act/A)
-	return (!is_animating_door && (opened ? can_close() : can_open())) ? null : /datum/msg/closet/wont_budge // ALLOW(reads): what a door lets through is asked of the closet's own procs at the click; the menu entry is advisory
+	return (!is_animating_door && (opened ? can_close() : can_open())) ? null : /datum/msg/closet/wont_budge
 
 
 /// An empty hand works the door (a held thing has its own ops), and so does the menu's pick whatever is held.
@@ -359,7 +365,7 @@ CAPABILITIES(/obj/structure/closet)
 
 /// The held item is in the actor's own hands (not a module mounted on a cyborg), and the actor is no cyborg: only those let go of things at a closet.
 /obj/structure/closet/proc/can_set_down(datum/act/op/A)
-	return (A.actor.lets_go_of_held() && A.held.loc == A.actor) ? null : /datum/msg/closet/cant_put_down // ALLOW(reads): where the held item is read when it is put down; the click asks again
+	return (A.actor.lets_go_of_held() && A.held.loc == A.actor) ? null : /datum/msg/closet/cant_put_down
 
 
 /// A held thing is let go of onto the tile of an open closet.
@@ -425,12 +431,12 @@ CAPABILITIES(/obj/structure/closet)
 	if(!toggle(user))
 		to_chat(user, span_notice("It won't budge!"))
 
-/// The decl that defines what decals the closet shows (its mapped path or one resolved already), or null for a closet with its own icon.
+/// The decl that defines what decals the closet shows (looked up from its mapped path), or null for a closet with its own icon.
 /obj/structure/closet/proc/closet_looks()
 	RETURN_TYPE(/datum/decl/closet_appearance)
 	if(ispath(closet_appearance))
 		return GLOB.closet_appearances[closet_appearance]
-	return closet_appearance
+	return null
 
 /obj/structure/closet/draw(datum/look/look)
 	..()
@@ -481,7 +487,7 @@ CAPABILITIES(/obj/structure/closet)
 
 /// The actor is shut inside, and the closet holds them (still shut, and sealed or locked).
 /obj/structure/closet/proc/can_break_out(datum/act/op/A)
-	return (A.actor?.loc == src && !!req_breakout()) ? null : /datum/msg/closet/cant_break_out // ALLOW(reads): where the pusher is, and whether the closet still holds them, read again when the wait ends
+	return (A.actor?.loc == src && !!req_breakout()) ? null : /datum/msg/closet/cant_break_out
 
 
 /// The shove goes through: the closet is broken open.
@@ -529,7 +535,7 @@ CAPABILITIES(/obj/structure/closet)
 	vis_contents |= door_obj
 	door_obj.icon = decor.icon
 	door_obj.icon_state = "door_front"
-	is_animating_door = TRUE
+	set_is_animating_door(TRUE)
 	var/num_steps = decor.door_anim_time / world.tick_lag
 	for(var/I in 0 to num_steps)
 		var/angle = decor.door_anim_angle * (closing ? 1 - (I/num_steps) : (I/num_steps))
@@ -548,10 +554,10 @@ CAPABILITIES(/obj/structure/closet)
 	after(src, decor.door_anim_time, PROC_REF(end_door_animation), key = "door_animation", with = list(closing))
 
 /obj/structure/closet/proc/end_door_animation(closing = FALSE)
-	is_animating_door = FALSE
+	set_is_animating_door(FALSE)
 	if(closing)
 		// There's not really harm in leaving it on, but, one less atom to send to clients to render when lockers are closed
-		vis_contents -= door_obj
+		vis_remove(src, door_obj)
 
 /obj/structure/closet/proc/get_door_transform(angle)
 	var/matrix/M = matrix()
@@ -570,13 +576,13 @@ CAPABILITIES(/obj/structure/closet)
 
 /// The actor is a living thing shut in this closet.
 /obj/structure/closet/proc/actor_shut_in(datum/act/op/A)
-	return isliving(A.actor) && A.actor.loc == src // ALLOW(reads): who is shut in is read when the entry is offered and when it is picked
+	return isliving(A.actor) && A.actor.loc == src
 
 /// Each devourable one shut in with `user`, other than `user`, by the name the choice shows (two with one name are told apart with a number). Names to mobs.
 /obj/structure/closet/proc/prey_by_name(mob/living/user)
 	var/list/by_name = list()
-	for(var/mob/living/L in contents) // ALLOW(latent,reads): mobs are never latent; who is shut in is read when the entry is offered and when it is picked
-		if(L == user || !L.vore_prefs.devourable) //no eating yourself. 1984.
+	for(var/mob/living/L in contents_of(src, /mob/living)) // mobs are never latent
+		if(L == user || !read_once(L.vore_prefs.devourable)) //no eating yourself. 1984.
 			continue
 		var/label = "[L]"
 		var/n = 2
@@ -626,7 +632,6 @@ CAPABILITIES(/obj/structure/closet/bluespace)
 	return ..() + list("icon")
 
 
-TRACKED(/obj/structure/closet, storage_capacity)
 /obj/structure/closet/proc/set_storage_cost(value)
 	if(storage_cost == value)
 		return FALSE
@@ -661,3 +666,4 @@ SETTER(/obj/structure/closet, storage_cost)
 	else if(istype(thing, /obj/structure/closet))
 		var/obj/structure/closet/C = thing
 		. += list(list(C, nameof(C.storage_cost)))
+

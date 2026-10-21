@@ -13,7 +13,6 @@
 
 /// Variable dictating if we are in the process of restoring the occupier AI
 /obj/machinery/computer/aifixer/var/restoring = FALSE
-TRACKED_BRIDGED(/obj/machinery/computer/aifixer, restoring, CHANGE_MACHINE_SETTINGS)
 
 /obj/machinery/computer/aifixer/proc/can_use_card(datum/act/op/A)
 	if(!operable())
@@ -37,7 +36,6 @@ TRACKED_BRIDGED(/obj/machinery/computer/aifixer, restoring, CHANGE_MACHINE_SETTI
 		new_occupant.control_disabled = TRUE
 		rel_set(src, nameof(occupier), new_occupant)
 		card.clear()
-		changed(src)
 	else
 		to_chat(user, span_notice("There is no AI loaded onto this computer, and no AI loaded onto [card]. What exactly are you trying to do here?"))
 	// Old code always fell through to ..() after handling the card; decline so the base attackby still runs.
@@ -58,6 +56,7 @@ MSG_DEF_SELF(aifixer/screws_stuck_beep, "The screws on the screen won't budge an
 	return TRUE
 
 CAPABILITIES(/obj/machinery/computer/aifixer)
+	ref_one(nameof(occupier), /mob/living/silicon/ai)
 	configure(light_glow(color = LIGHT_COLOR_PINK))
 	configure(uses_power(active = 1000))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(restoring), wakes_on = list(nameof(restoring)))
@@ -67,6 +66,7 @@ CAPABILITIES(/obj/machinery/computer/aifixer)
 	extend(TAG_UI, then(PROC_REF(ui_typed), early = TRUE))
 	op("use_card", item(/obj/item/aicard), priority(OP_PRIORITY_DEFAULT - 1), label("Use AI card"), needs(req(PROC_REF(can_use_card))), then(PROC_REF(interaction_use_card)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
+	ref_one(nameof(occupier), /mob/living/silicon/ai)
 
 /obj/machinery/computer/aifixer/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -143,4 +143,4 @@ CAPABILITIES(/obj/machinery/computer/aifixer)
 
 /// occupier (a relation view: it reads null once the target is deleted).
 /obj/machinery/computer/aifixer/proc/occupier() as /mob/living/silicon/ai
-	return occupier // ALLOW(reads): the loaded AI is asked when it is needed, never cached
+	return occupier

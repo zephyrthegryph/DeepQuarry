@@ -35,7 +35,7 @@ MATERIAL_MIX(/obj/item/radio/electropack, list(MAT_STEEL = 10000,MAT_GLASS = 250
 			to_chat(user, span_notice("[src] is not ready to be attached!"))
 			return OP_OK
 		var/obj/item/assembly/shock_kit/K = new /obj/item/assembly/shock_kit( user )
-		K.icon = 'icons/obj/assemblies.dmi'
+		K.set_icon('icons/obj/assemblies.dmi')
 
 		set_item_master(W, K)
 		if(!move_into(K, nameof(K.part1), W, user))
@@ -123,8 +123,8 @@ CAPABILITIES(/obj/item/radio/electropack)
 /obj/item/radio/electropack/proc/ui_act_power(datum/act/op/A)
 	if(!ui_gate(A))
 		return FALSE
-	on = !on
-	icon_state = "electropack[on]"
+	set_on(!on)
+	set_icon_state("electropack[on]")
 	return TRUE
 
 /obj/item/radio/electropack/proc/ui_act_freq(datum/act/op/A, delta_arg)
@@ -140,5 +140,5 @@ CAPABILITIES(/obj/item/radio/electropack)
 		return FALSE
 	var/delta = delta_arg
 	if(isnum(delta))
-		code = clamp(round(code + delta), 1, 100)
+		set_code(clamp(round(code + delta), 1, 100))
 	return TRUE

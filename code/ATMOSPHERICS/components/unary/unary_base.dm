@@ -94,7 +94,7 @@
 /// A ctrl-click switches a powered unary device (a heater, a freezer) on or off for someone its access lets in. Not a vent, a scrubber or an
 /// injector: the air alarm (or the injector's own switch) drives those.
 /obj/machinery/atmospherics/unary/proc/ctrl_power_offered(datum/act/op/A)
-	return !isnull(power_rating) && !(pipe_state in list("scrubber", "uvent", "injector")) // ALLOW(reads): power_rating and pipe_state are fixed by the type
+	return !isnull(initial(power_rating)) && !(initial(pipe_state) in list("scrubber", "uvent", "injector"))
 
 // ---- an area air device's wrench (a vent, a scrubber) ----
 
@@ -113,13 +113,14 @@ MSG_DEF_SELF(air_device/welded, "You cannot unwrench it, it is welded down firml
 		then(TYPE_PROC_REF(/obj/machinery/atmospherics, unfastened))))
 
 /obj/machinery/atmospherics/unary/proc/pipe_reachable(datum/act/A)
-	var/turf/T = loc // ALLOW(reads): asked when the wrench is used, never from a cached menu; a pipe on a floor stays where it was built
-	return (!(node && node.level == 1 && isturf(T) && !T.is_plating())) ? null : MSG(air_device/plating) // ALLOW(reads): a pipe's level is fixed by its type; the node is the pipe network's link
+	var/turf/T = loc
+	return (!(node && node.level == 1 && isturf(T) && !T.is_plating())) ? null : MSG(air_device/plating)
 
 /obj/machinery/atmospherics/unary/proc/not_welded(datum/act/A)
 	return (!weld_shut_welded(src, null)) ? null : MSG(air_device/welded)
 
 CAPABILITIES(/obj/machinery/atmospherics/unary)
+	ref_one(nameof(network))
 	gas_port(nameof(air_contents), volume = nameof(air_volume))
 	ref_one(nameof(node))
 	owns_one(nameof(air_contents), on_destroy = ON_DESTROY_PRIVATE_COPY)

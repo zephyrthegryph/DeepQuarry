@@ -38,9 +38,18 @@
 		result = INITIALIZE_HINT_NORMAL
 	else
 		result = A.Initialize(arglist(arguments))
-	// param(keep = FALSE) values were for Initialize() alone (code/engine/lifeforms/params.dm)
-	if(param_drop_pending?[A])
-		params_drop(A)
+	// Opt-in constructor completion needs the settled parent state and transient params.
+	// Never run it for an Initialize/keeps_if rejection; the ordinary setup phase stays below.
+	if(setup_pending?[A] == SETUP_PENDING_WITH_PARAMS && result == INITIALIZE_HINT_NORMAL && !init_discard_pending?[A])
+		try
+			setup_run(A, with_params = TRUE)
+			if(param_drop_pending?[A])
+				params_drop(A)
+		catch(var/exception/e)
+			if(param_drop_pending?[A])
+				params_drop(A)
+			setup_pending -= A
+			throw e
 	// keeps_if() (code/engine/lifeforms/keeps_if.dm): a failed condition is the atom's INITIALIZE_HINT_QDEL.
 	if(init_discard_pending?[A] && keeps_if_discarded(A) && result == INITIALIZE_HINT_NORMAL)
 		result = INITIALIZE_HINT_QDEL
@@ -50,6 +59,11 @@
 			setup_run(A)
 		else
 			setup_pending -= A
+
+	// param(keep = FALSE) values are for Initialize() and the type's setup() (a statue's setup reads the mob it copies); they go once both ran
+	// (code/engine/lifeforms/params.dm).
+	if(param_drop_pending?[A])
+		params_drop(A)
 
 	#ifdef BENCHMARK_DEEP_PROFILE
 	var/list/bench_init_mark = benchmark_init_frame_mark(bench_depth)
@@ -205,3 +219,9 @@
 		update_light()
 	*/
 	return INITIALIZE_HINT_NORMAL
+
+/// Whether `A` has begun its Initialize(): the lifecycle bit the initializer sets once. A draw that must not run before it asks here (PROC_SUMMARY: the
+/// bit is set once and never cleared, and the first refresh is queued as the initializer finishes, so nothing needs to subscribe).
+PROC_SUMMARY(/proc/atom_initialized)
+/proc/atom_initialized(atom/A)
+	return !!(A.flags & ATOM_INITIALIZED)

@@ -29,6 +29,7 @@ CAPABILITIES(/obj/machinery/petrification)
 	op("petrify", ui_act("petrify"), then(PROC_REF(ui_act_petrify)))
 	op("remote", ui_act("remote"), then(PROC_REF(ui_act_remote)))
 	extend(TAG_UI, then(PROC_REF(ui_fingerprint), early = TRUE))
+	ref_one(nameof(target), /mob/living/carbon/human)
 
 /// Whoever presses a button leaves their prints on the machine.
 /obj/machinery/petrification/proc/ui_fingerprint(datum/act/op/A)
@@ -213,7 +214,7 @@ CAPABILITIES(/obj/machinery/petrification)
 /obj/machinery/petrification/proc/tint_chosen(datum/act/op/A)
 	var/value = A.step_value("tint")
 	if(value)
-		tint = value
+		set_tint(value)
 
 /datum/prompt/text/statue_option
 	max_len = MAX_NAME_LEN
@@ -333,7 +334,7 @@ CAPABILITIES(/datum/prompt/choice/petrify_consent)
 		P.tint = tint
 		P.able_to_unpetrify = able_to_unpetrify
 		P.discard_clothes = discard_clothes
-		rel_set(P, nameof(/datum/accessory_stat_modifier::target), target_ref())
+		rel_set(P, nameof(/obj/item/petrifier::target), target_ref())
 		rel_add(src, nameof(/obj/machinery/petrification::remotes), P, target_ref())
 		user.put_in_hands(P)
 	return TRUE

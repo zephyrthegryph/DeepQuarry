@@ -40,14 +40,9 @@
 	/// The volume of its pipe-side air, L (a bigger vent moves more: its flow is fifty times this a second).
 	var/vent_volume = ATMOS_DEFAULT_VOLUME_PUMP
 
-TRACKED(/obj/machinery/atmospherics/unary/vent_pump, id_tag)
-TRACKED(/obj/machinery/atmospherics/unary/vent_pump, frequency)
-TRACKED(/obj/machinery/atmospherics/unary/vent_pump, pump_direction)
-TRACKED(/obj/machinery/atmospherics/unary/vent_pump, external_pressure_bound)
-TRACKED(/obj/machinery/atmospherics/unary/vent_pump, internal_pressure_bound)
-TRACKED(/obj/machinery/atmospherics/unary/vent_pump, pressure_checks)
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump)
+	setup(PROC_REF(prepare_vent_renderer))
 	configure(uses_power(idle = 150))
 	area_air_device(AREA_AIR_VENT, status = PROC_REF(status_fields), commands = list(
 		"purge" = PROC_REF(cmd_purge),
@@ -135,10 +130,9 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/high_volume)
 CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/engine)
 	configure(uses_power(channel = ENVIRON))
 
-/obj/machinery/atmospherics/unary/vent_pump/Initialize(mapload)
-	. = ..()
+/obj/machinery/atmospherics/unary/vent_pump/proc/prepare_vent_renderer()
 	air_contents.set_volume(vent_volume)
-	icon = null
+	set_icon(null)
 
 /obj/machinery/atmospherics/unary/vent_pump/receive_signal(datum/signal/signal, receive_method, receive_param)
 	area_air_receive(src, signal)
@@ -183,7 +177,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/engine)
 	rust_set_device_flow(0, RUST_FLOW_VOLUME, vent_volume * 50, RUST_DIR_FORCED, stop_side, stop_cmp, stop_kpa, RUST_SIDE_B, limit_cmp, limit_kpa) // ALLOW(derived_reads): vent_volume is fixed by the type; use_power and operability bump rust_device_rev
 
 /obj/machinery/atmospherics/unary/vent_pump/rust_device_stepped(moles, power_w, target_reached)
-	last_flow_rate = abs(moles)
+	set_last_flow_rate(abs(moles))
 
 /// The Rust law is pushed (once per frame) when any of these change: rust_device_rev is bumped by a power change, a port bind and a disconnect.
 /obj/machinery/atmospherics/unary/vent_pump/derived()
@@ -203,7 +197,6 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/engine)
 	if(!istype(T))
 		return
 	var/vent_icon = "vent"
-	// ALLOW(sys_dx_untracked_read): a pipe's level and a floor's plating are fixed while the vent stands on them; a change of either rebuilds the pipes
 	if(!T.is_plating() && node && node.level == 1 && istype(node, /obj/machinery/atmospherics/pipe)) // ALLOW(derived_reads): atmos_init() and disconnect() redraw it when its pipe comes or goes
 		vent_icon += "h"
 	if(weld_shut_welded(src, null))

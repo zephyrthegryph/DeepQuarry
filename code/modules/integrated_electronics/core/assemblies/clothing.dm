@@ -12,6 +12,9 @@
 	max_complexity = IC_COMPLEXITY_BASE
 	var/tmp/obj/item/clothing/clothing
 
+CAPABILITIES(/obj/item/electronic_assembly/clothing)
+	ref_one(nameof(clothing), /obj/item/clothing)
+
 /obj/item/electronic_assembly/clothing/tgui_host()
 	return clothing().tgui_host()
 
@@ -45,9 +48,11 @@
 	var/obj/item/integrated_circuit/built_in/action_button/action_circuit = null
 
 CAPABILITIES(/obj/item/clothing)
+	ref_one(nameof(master_rig), /obj/item/rig)
 	configure(item_protection(siemens = 0.9))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_CLOTHING, pickup = SFX_ITEMS_PICKUP_CLOTHING))
 	owns_one(nameof(IC), /obj/item/electronic_assembly/clothing)
+	ref_one(nameof(action_circuit), /obj/item/integrated_circuit/built_in/action_button)
 	owns_many(nameof(accessories))
 	verb_entry(/obj/item/clothing/proc/change_color, when = nameof(polychromic))
 	drag_onto(PROC_REF(mousedrop_input))
@@ -56,6 +61,8 @@ CAPABILITIES(/obj/item/clothing)
 	op("clothing_accessory_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 3), label("Use"), then(PROC_REF(clothing_accessory_hand)))
 	op("clothing_remove_accessory_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 3), label("Alternate use"), then(PROC_REF(clothing_remove_accessory_alt)))
 	op("clothing_circuit_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 3), label("Use"), then(PROC_REF(clothing_circuit_self)))
+	owns_one(nameof(contents), on_destroy = ON_DESTROY_SPILL)
+	ref_one(nameof(wearer))
 
 /obj/item/clothing/examine(mob/user)
 	. = ..()

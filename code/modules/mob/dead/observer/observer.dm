@@ -37,7 +37,6 @@ CAPABILITIES(/mob/observer)
 	var/static_visibility_range = 16
 
 	var/can_reenter_corpse
-	var/datum/hud/living/carbon/hud = null // hud
 	var/bootime = 0
 	var/started_as_observer //This variable is set to 1 when you enter the game as an observer.
 							//If you died in the game and are a ghsot - this will remain as null.
@@ -97,11 +96,6 @@ CAPABILITIES(/mob/observer)
 
 		rel_set(src, nameof(mind), M.mind) //we don't transfer the mind but we keep a reference to it.
 
-		// Fix for naked ghosts.
-		// Unclear why this isn't being grabbed by appearance.
-		if(ishuman(M))
-			var/mob/living/carbon/human/H = M
-			add_overlay(H.overlays_standing) // ALLOW(decl): copies the body's overlays
 		default_pixel_x = M.default_pixel_x
 		default_pixel_y = M.default_pixel_y
 	if(!T && REGISTRY_COUNT(REGISTRY_LATEJOIN))
@@ -209,9 +203,9 @@ Works together with spawning an observer, noted above.
 				H.exit_vr()
 				return 0
 		var/mob/observer/dead/ghost = new(src, aghost)	//Transfer safety to observer spawning proc.
-		ghost.can_reenter_corpse = can_reenter_corpse
-		ghost.timeofdeath = src.timeofdeath
-		ghost.key = key
+		ghost.set_can_reenter_corpse(can_reenter_corpse)
+		ghost.set_timeofdeath(src.timeofdeath)
+		bind_player(ghost, key)
 		if(istype(loc, /obj/structure/morgue))
 			var/obj/structure/morgue/M = loc
 			M.update()
@@ -297,7 +291,7 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 			to_chat(src, span_warning("The astral cord that ties your body and your spirit has been severed. You are likely to wander the realm beyond until your body is finally dead and thus reunited with you."))
 			return
 	mind.current.ajourn=0
-	mind.current.key = key
+	bind_player(mind.current, key)
 	rel_clear(mind.current, nameof(/mob::teleop))
 	if(istype(mind.current.loc, /obj/structure/morgue))
 		var/obj/structure/morgue/M = mind.current.loc
@@ -353,13 +347,13 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 /mob/observer/dead/proc/antag_hud_confirmed(datum/act/request/A)
 	if(!A.answer || !A.answer.value)
 		return
-	can_reenter_corpse = FALSE
+	set_can_reenter_corpse(FALSE)
 	set_respawn_timer(-1) // Foreeeever
 	toggle_antag_hud_now()
 
 /mob/observer/dead/proc/toggle_antag_hud_now()
 	if(!has_enabled_antagHUD && !check_rights_for(client, R_HOLDER))
-		has_enabled_antagHUD = TRUE
+		set_has_enabled_antagHUD(TRUE)
 
 	antagHUD = !antagHUD
 	hud_used?.plane_holder?.set_vis(VIS_CH_SPECIAL, antagHUD)
@@ -533,8 +527,8 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 /mob/observer/dead/orbit_ended(atom/center)
 	. = ..()
 	//restart our floating animation after orbit is done.
-	pixel_y = default_pixel_y
-	pixel_x = default_pixel_x
+	set_pixel_y(default_pixel_y)
+	set_pixel_x(default_pixel_x)
 	transform = null
 	animate(src, pixel_y = 2, time = 10, loop = -1)
 	animate(pixel_y = default_pixel_y, time = 10, loop = -1)
@@ -568,7 +562,7 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 	if(client) //qdelling a ghost with a client = make a new ghost i guess
 		ghostize()
 	if(key)
-		key = null
+		bind_player(src, null)
 	..()
 
 /mob/Moved(atom/old_loc, direction, forced = FALSE)
@@ -589,7 +583,7 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 	if(check_rights_for(src.client, R_ADMIN|R_FUN|R_EVENT))
 		return FALSE
 
-	return (T && T.holy) && (is_manifest || (mind in GLOB.cult.current_antagonists))
+	return (T && T.holy) && (is_manifest || (mind in antag_cult().current_antagonists))
 
 /mob/observer/dead/verb/jumptomob() //Moves the ghost instead of just changing the ghosts's eye -Nodrak
 	set category = VERB_CAT_GHOST_GAME
@@ -711,7 +705,7 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 
 	var/ghosts_can_write
 	if(ticker_mode().name == "cult")
-		if(length(GLOB.cult.current_antagonists) > CONFIG_GET(number/cult_ghostwriter_req_cultists))
+		if(length(antag_cult().current_antagonists) > CONFIG_GET(number/cult_ghostwriter_req_cultists))
 			ghosts_can_write = 1
 
 	if(!ghosts_can_write && !check_rights(R_ADMIN|R_EVENT|R_FUN, 0)) //Let's allow for admins to write in blood for events and the such.
@@ -907,7 +901,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 
 	if(!iconRemoved)
 		var/image/J = image('icons/mob/mob.dmi', loc = src, icon_state = icon)
-		client.images += J
+		client_images_add(client, J)
 
 /mob/observer/dead/verb/toggle_interactions()
 
@@ -945,8 +939,8 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	else
 		to_chat(src, span_info("You are now visible!"))
 
-	plane = (plane == PLANE_GHOSTS) ? PLANE_WORLD : PLANE_GHOSTS
-	invisibility = (plane == PLANE_WORLD) ? INVISIBILITY_NONE : INVISIBILITY_OBSERVER
+	set_plane((plane == PLANE_GHOSTS) ? PLANE_WORLD : PLANE_GHOSTS)
+	set_invisibility((plane == PLANE_WORLD) ? INVISIBILITY_NONE : INVISIBILITY_OBSERVER)
 
 	// Give the ghost a cult icon which should be visible only to itself
 	toggle_icon("cult")
@@ -966,7 +960,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	return 1
 
 /mob/observer/dead/proc/can_admin_interact()
-	return check_rights_for(src.client, R_ADMIN|R_EVENT|R_DEBUG) // ALLOW(reads): the ghost's client is its admin rights holder; rights change by an admin action, never mid-menu, so a cached answer cannot go stale
+	return check_rights_for(src.client, R_ADMIN|R_EVENT|R_DEBUG)
 
 /mob/observer/dead/verb/toggle_ghostsee()
 	set name = "Toggle Ghost Vision"
@@ -1142,19 +1136,18 @@ CAPABILITIES(/datum/prompt/text/spectral_whisper)
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/ghost_sprite/prompt = A.answer
-	icon = 'icons/mob/ghost.dmi'
-	cut_overlays()
-	icon_state = GLOB.possible_ghost_sprites[A.answer.value]
+	set_icon('icons/mob/ghost.dmi')
+	set_icon_state(GLOB.possible_ghost_sprites[A.answer.value])
 	open_request(src, /datum/prompt/choice/ghost_sprite_confirm, PROC_REF(ghost_sprite_confirmed), answerer = src, previous = prompt.previous, picked_sprite = A.answer.value)
 
 /mob/observer/dead/proc/ghost_sprite_confirmed(datum/act/request/A)
 	var/datum/prompt/choice/ghost_sprite_confirm/prompt = A.request
 	if(!A.answer)
 		if(A.request.outcome == REQ_CANCELLED && isnull(A.request.value) && !QDELETED(A.request.answerer))
-			icon_state = prompt.previous
+			set_icon_state(prompt.previous)
 		return
 	if(A.answer.value == "No")
-		icon_state = prompt.previous
+		set_icon_state(prompt.previous)
 		ask_ghost_sprite(prompt.previous)
 		return
 	ghost_sprite = GLOB.possible_ghost_sprites[prompt.picked_sprite]
@@ -1202,8 +1195,7 @@ CAPABILITIES(/datum/prompt/text/spectral_whisper)
 		if(PP.pai)
 			continue
 		count++
-		PP.cut_overlays()
-		PP.add_overlay("pai-ghostalert")
+		PP.setEmotion(PAI_EMOTION_GHOST_ALERT)
 		PP.alertUpdate()
 		after(PP, 1 MINUTE, TYPE_PROC_REF(/obj/item/paicard, clear_invite_overlay))
 	return count
@@ -1246,7 +1238,7 @@ CAPABILITIES(/datum/prompt/text/spectral_whisper)
 		var/datum/transhuman/mind_record/record = db.backed_up[src.mind.name]
 		if(!(record.dead_state == MR_DEAD))
 			if(ELAPSED(src, timeofdeath, CLOCK_WORLD) > 5 MINUTES)	//Allows notify transcore to be used if you have an entry but for some reason weren't marked as dead
-				record.dead_state = MR_DEAD				//Such as if you got scanned but didn't take an implant. It's a little funky, but I mean, you got scanned
+				record.set_dead_state(MR_DEAD)				//Such as if you got scanned but didn't take an implant. It's a little funky, but I mean, you got scanned
 				db.notify(record)						//So you probably will want to let someone know if you die.
 				EXPIRY_STAMP(record, last_notification, CLOCK_WORLD)
 				to_chat(src, span_notice("New notification has been sent."))

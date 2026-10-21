@@ -222,7 +222,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/armor)
 	return amount
 
 /// injure()'s armour stage: `amount` of injury kind `kind` against this
-/// armour, `penetration` points ignored, `bonus` points added (BF_ARMOR).
+/// armour, `penetration` points ignored, `bonus` points added (STAT_ARMOR).
 /// Returns list(amount left, kind that lands, effective protection) indexed by
 /// ARMOR_SOAK_*. The list is reused by the next call: read it at once.
 /datum/armor/proc/soak(kind, amount, penetration = 0, bonus = 0)
@@ -241,7 +241,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/armor)
 	/// code/game/atom/armor.dm). Read it through get_armor().
 	var/armor_spec
 	/// This instance's armour when it differs from its type's (set_armor()).
-	var/tmp/datum/armor_override
+	var/tmp/datum/armor/armor_override
 
 /// This atom's armour. The one accessor: never read armour any other way.
 /atom/proc/get_armor()

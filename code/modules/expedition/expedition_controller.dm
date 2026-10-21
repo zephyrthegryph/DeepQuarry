@@ -81,9 +81,8 @@ CAPABILITIES(/datum/expedition_teardown_job)
 SYSTEM_DEF(expedition)
 	name = "Expedition"
 	periodic_runlevels = RUNLEVELS_DEFAULT
-	// The old subsystem had no dependencies and initialized in the main stage. Its setup
-	// preallocates a z-level through load_new_z(), which needs the map system up and should
-	// follow the station mapload, so boot right after SSmapping.
+	// Sites are generated on demand (nothing is preallocated at startup); boot after the station
+	// mapload so the z-levels a site later claims follow it.
 	needs = list(/datum/system/mapping)
 	/// "[z]" -> /datum/expedition_site for every live site (a lookup of live sites, like a keyed
 	/// registry; a released site is owned by its teardown job).
@@ -105,16 +104,6 @@ CAPABILITIES(/datum/system/expedition)
 
 /datum/system/expedition/initialize()
 	initialized = TRUE
-	#ifndef CITESTING
-	// Pay world.maxz growth during startup rather than during the first player
-	// jump. The blank vacuum level remains unavailable until generation claims it.
-	var/datum/map_template/expedition_site/template = new
-	var/preallocated_z = template.load_new_z()
-	spent(template)
-	if(isnum(preallocated_z) && preallocated_z >= 1)
-		free_z |= preallocated_z
-		log_world("Expedition: preallocated expedition z[preallocated_z] during startup.")
-	#endif
 	log_world("World service [name] initialized: [length(free_z)] free z-levels.")
 
 /datum/system/expedition/proc/materialize_site_async(datum/expedition_site/descriptor, datum/flight_plan/plan)
@@ -143,7 +132,7 @@ CAPABILITIES(/datum/system/expedition)
 	if(site.landing_waypoint)
 		site.landing_waypoint.name = "[descriptor_name] - Expedition Landing Zone"
 	if(descriptor.origin_console()?.active_expedition() == descriptor)
-		rel_set(descriptor.origin_console(), nameof(/datum/flight_vessel::active_expedition), site)
+		rel_set(descriptor.origin_console(), nameof(/obj/machinery/computer/shuttle_control/explore::active_expedition), site)
 	if(descriptor.assigned_flight_vessel()?.active_expedition() == descriptor)
 		rel_set(descriptor.assigned_flight_vessel(), nameof(/datum/flight_vessel::active_expedition), site)
 	rel_set(site, nameof(site.assigned_flight_vessel), descriptor.assigned_flight_vessel())
@@ -288,8 +277,8 @@ CAPABILITIES(/datum/system/expedition)
 			continue
 		var/obj/machinery/light/light = new(T)
 		light.set_dir(socket[2])
-		light.pixel_x = socket[3]
-		light.pixel_y = socket[4]
+		light.set_pixel_x(socket[3])
+		light.set_pixel_y(socket[4])
 		rel_add(materialization, nameof(materialization.infrastructure), light)
 	emergency_area.power_change()
 
@@ -523,17 +512,6 @@ CAPABILITIES(/datum/system/expedition)
 		template.load_new_z_async(FALSE, on_new_z, on_new_z_owner, on_new_z_with)
 		return EXP_Z_PENDING
 	return template.load_new_z()
-
-// Roll a biome for a new site. Missions may pin one via their biome_type var.
-/datum/system/expedition/proc/pick_biome(datum/expedition_mission/mission)
-	var/static/list/biome_pool = list(
-		/datum/expedition_biome/cave = 10,
-		/datum/expedition_biome/plains = 8,
-		/datum/expedition_biome/asteroid = 6,
-		/datum/expedition_biome/orbital = 6,
-	)
-	var/biome_type = mission?.biome_type || pickweight(biome_pool)
-	return new biome_type()
 
 /datum/system/expedition/proc/scan_floors(z)
 	var/list/out = list()

@@ -34,19 +34,13 @@
 	var/gridstatus = 0
 	var/chargecap = 1000
 
-TRACKED(/obj/item/medigun_backpack, brutevol)
-TRACKED(/obj/item/medigun_backpack, toxvol)
-TRACKED(/obj/item/medigun_backpack, burnvol)
-TRACKED(/obj/item/medigun_backpack, brutecharge)
-TRACKED(/obj/item/medigun_backpack, toxcharge)
-TRACKED(/obj/item/medigun_backpack, burncharge)
 
 CAPABILITIES(/obj/item/medigun_backpack)
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_thrown(force = 6))
 	configure(item_combat(force = 5))
 	// Recharges its tanks and cell every 2 s while its manipulator, capacitor and matter bin are all fitted.
-	every(2 SECONDS, then(PROC_REF(medigun_backpack_step)), when = cond_all(nameof(smanipulator), nameof(scapacitor), nameof(sbin)))
+	every(2 SECONDS, then(PROC_REF(medigun_backpack_step)), when = all_of(nameof(smanipulator), nameof(scapacitor), nameof(sbin)))
 	owns_one(nameof(scapacitor), /obj/item/stock_parts/capacitor, starts = nameof(scapacitor))
 	owns_one(nameof(slaser), /obj/item/stock_parts/micro_laser, starts = nameof(slaser))
 	owns_one(nameof(smanipulator), /obj/item/stock_parts/manipulator, starts = nameof(smanipulator))
@@ -66,6 +60,8 @@ CAPABILITIES(/obj/item/medigun_backpack)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(medigun_backpack_emp)))
 	drag_onto(PROC_REF(drop_input))
+	owns_one(nameof(ccell), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(sbin), starts = nameof(sbin), on_destroy = ON_DESTROY_CONTAINED)
 
 //backpack item
 /obj/item/medigun_backpack/cmo
@@ -161,17 +157,17 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 	return FALSE
 
 /obj/item/medigun_backpack/proc/apc_charge()
-	gridstatus = 0
+	set_gridstatus(0)
 	var/area/A = get_area(src)
 	if(!istype(A) || !A.powered(EQUIP))
 		return FALSE
-	gridstatus = 1
+	set_gridstatus(1)
 	if(bcell && (bcell.charge < bcell.maxcharge))
 		var/cur_charge = bcell.charge
 		var/delta = min(50, bcell.maxcharge-cur_charge)
 		bcell.give(delta)
 		A.use_power_oneoff(delta*100, EQUIP)
-		gridstatus = 2
+		set_gridstatus(2)
 	return TRUE
 
 /obj/item/medigun_backpack/proc/adjust_brutevol(modifier)
@@ -223,9 +219,9 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 
 	if(scapacitor.get_rating() >= 5)
 		if(apc_charge())
-			charging = FALSE
+			set_charging(FALSE)
 			return
-		charging = TRUE
+		set_charging(TRUE)
 
 	if(!charging || !ccell)
 		return
@@ -240,7 +236,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 
 		if(ismob(loc))
 			to_chat(loc, span_notice("The [ccell] runs out of power.."))
-		charging = FALSE
+		set_charging(FALSE)
 
 /obj/item/medigun_backpack/get_cell()
 	return bcell
@@ -270,26 +266,26 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 /obj/item/medigun_backpack/proc/replace_icon(inhand)
 	var/obj/item/bork_medigun/medigun = get_medigun()
 	if(inhand)
-		icon_state = "mg-backpack-deployed"
-		item_state = "mg-backpack-deployed-onmob"
+		set_icon_state("mg-backpack-deployed")
+		set_item_state("mg-backpack-deployed-onmob")
 		if(is_twohanded())
-			medigun.icon_state = "medblaster"
-			medigun.base_icon_state = "medblaster"
+			medigun.set_icon_state("medblaster")
+			medigun.set_base_icon_state("medblaster")
 			medigun.wielded_item_state = "medblaster-wielded"
 		else
-			medigun.icon_state = "medblaster_cmo"
-			medigun.base_icon_state = "medblaster_cmo"
+			medigun.set_icon_state("medblaster_cmo")
+			medigun.set_base_icon_state("medblaster_cmo")
 			medigun.wielded_item_state = ""
 	else if(is_twohanded())
-		icon_state = "mg-backpack"
-		item_state = "mg-backpack-onmob"
-		medigun.icon_state = "medblaster"
-		medigun.base_icon_state = "medblaster"
+		set_icon_state("mg-backpack")
+		set_item_state("mg-backpack-onmob")
+		medigun.set_icon_state("medblaster")
+		medigun.set_base_icon_state("medblaster")
 	else
-		icon_state = "mg-backpack_cmo"
-		item_state = "mg-backpack_cmo-onmob"
-		medigun.icon_state = "medblaster_cmo"
-		medigun.base_icon_state = "medblaster_cmo"
+		set_icon_state("mg-backpack_cmo")
+		set_item_state("mg-backpack_cmo-onmob")
+		medigun.set_icon_state("medblaster_cmo")
+		medigun.set_base_icon_state("medblaster_cmo")
 
 
 /obj/item/medigun_backpack/Initialize(mapload)
@@ -301,8 +297,8 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 
 	if(!is_twohanded())
 		medigun.beam_range = 4
-		medigun.icon_state = "medblaster_cmo"
-		medigun.base_icon_state = "medblaster_cmo"
+		medigun.set_icon_state("medblaster_cmo")
+		medigun.set_base_icon_state("medblaster_cmo")
 		medigun.wielded_item_state = ""
 
 
@@ -356,7 +352,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 		if(smanipulator)
 			smanipulator.forceMove(get_turf(loc))
 			rel_take(src, nameof(smanipulator))
-			smaniptier = 0
+			set_smaniptier(0)
 
 		if(slaser)
 			slaser.forceMove(get_turf(loc))
@@ -376,11 +372,11 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 
 	if(W.has_tool_quality(TOOL_SCREWDRIVER))
 		if(!maintenance)
-			maintenance = TRUE
+			set_maintenance(TRUE)
 			to_chat(user, span_notice("You open the maintenance hatch on \the [src]."))
 			return OP_PASS
 
-		maintenance = FALSE
+		set_maintenance(FALSE)
 		to_chat(user, span_notice("You close the maintenance hatch on \the [src]."))
 		return OP_PASS
 
@@ -390,7 +386,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 		if(!move_into(src, nameof(src.ccell), W, user))
 			return OP_PASS
 		to_chat(user, span_notice("You install the [W] into \the [src]."))
-		charging = TRUE
+		set_charging(TRUE)
 		return OP_PASS
 
 	if(maintenance)
@@ -410,7 +406,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 				return OP_PASS
 			if(!move_into(src, nameof(src.smanipulator), W, user))
 				return OP_PASS
-			smaniptier = smanipulator.get_rating()
+			set_smaniptier(smanipulator.get_rating())
 			to_chat(user, span_notice("You install the [W] into \the [src]."))
 			return OP_PASS
 
@@ -431,27 +427,27 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 				return OP_PASS
 			var/scaptier = scapacitor.get_rating()
 			if(scaptier == 1)
-				chargecap = 1000
+				set_chargecap(1000)
 				bcell.set_maxcharge(1000)
 				if(bcell.charge > chargecap)
 					bcell.set_charge(chargecap)
 			else if(scaptier == 2)
-				chargecap = 2000
+				set_chargecap(2000)
 				bcell.set_maxcharge(2000)
 				if(bcell.charge > chargecap)
 					bcell.set_charge(chargecap)
 			else if(scaptier == 3)
-				chargecap = 3000
+				set_chargecap(3000)
 				bcell.set_maxcharge(3000)
 				if(bcell.charge > chargecap)
 					bcell.set_charge(chargecap)
 			else if(scaptier == 4)
-				chargecap = 4000
+				set_chargecap(4000)
 				bcell.set_maxcharge(4000)
 				if(bcell.charge > chargecap)
 					bcell.set_charge(chargecap)
 			else if(scaptier == 5)
-				chargecap = 5000
+				set_chargecap(5000)
 				bcell.set_maxcharge(5000)
 				if(bcell.charge > chargecap)
 					bcell.set_charge(chargecap)
@@ -467,11 +463,11 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 				return OP_PASS
 			sbintier = sbin.get_rating()
 			if(sbintier >= 5)
-				chemcap = 300
-				tankmax = 150
+				set_chemcap(300)
+				set_tankmax(150)
 			else
-				chemcap = 60*(sbintier)
-				tankmax = 30*sbintier
+				set_chemcap(60*(sbintier))
+				set_tankmax(30*sbintier)
 			if(brutecharge > chemcap)
 				set_brutecharge(chemcap)
 			if(burncharge > chemcap)
@@ -563,7 +559,3 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 /obj/item/medigun_backpack/proc/checked_use(charge_amt)
 	return (bcell && bcell.checked_use(charge_amt))
 
-/obj/item/medigun_backpack/ownership()
-	. = ..()
-	. += owns(nameof(ccell), policy = OWN_CONTAINED)
-	. += owns(nameof(sbin), policy = OWN_CONTAINED, starts = nameof(sbin))

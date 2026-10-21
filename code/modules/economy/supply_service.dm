@@ -60,6 +60,7 @@ CAPABILITIES(/datum/system/supply)
 	owns_many(nameof(exported_crates))
 	owns_many(nameof(market_transactions))
 	owns_many(nameof(order_history))
+	owns_many(nameof(shoppinglist), /datum/supply_order)
 	owns_many(nameof(service_invoices))
 	owns_many(nameof(market_bids))
 	owns_many(nameof(market_counterparties))
@@ -375,6 +376,7 @@ CAPABILITIES(/datum/system/supply)
 	if(!(policy in list(ALLOCATION_POLICY_EQUAL, ALLOCATION_POLICY_STAFFING, ALLOCATION_POLICY_PAYROLL)))
 		return FALSE
 	allocation_policy = policy
+	tracked_changed(src, nameof(allocation_policy))
 	if(clear_overrides)
 		for(var/department in GLOB.department_accounts)
 			var/datum/money_account/budget = GLOB.department_accounts[department]
@@ -549,8 +551,8 @@ CAPABILITIES(/datum/system/supply)
 
 			var/datum/exported_crate/EC = new /datum/exported_crate()
 			EC.name = "\proper[MA.name]"
-			EC.value = 0
-			EC.contents = list()
+			EC.set_value(0)
+			EC.set_rows(list())
 			if(istype(MA, /obj/structure/closet/crate))
 				var/obj/structure/closet/crate/routed_crate = MA
 				EC.market_bid_id = routed_crate.cargo_market_bid_id
@@ -581,18 +583,18 @@ CAPABILITIES(/datum/system/supply)
 
 			rel_add(src, nameof(exported_crates), EC)
 			distribute_export_revenue(EC)
-			EC.value += base_value
+			EC.set_value(EC.value + base_value)
 
 			// Duplicate the receipt for the admin-side log
 			var/datum/exported_crate/adm = new()
 			adm.name = EC.name
-			adm.value = EC.value
-			adm.contents = deepCopyList(EC.contents)
+			adm.set_value(EC.value)
+			adm.set_rows(deepCopyList(EC.rows))
 			adm.market_bid_id = EC.market_bid_id
-			adm.market_counterparty_id = EC.market_counterparty_id
+			adm.set_market_counterparty_id(EC.market_counterparty_id)
 			adm.market_router_account = EC.market_router_account
-			adm.market_premium = EC.market_premium
-			adm.market_cover_name = EC.market_cover_name
+			adm.set_market_premium(EC.market_premium)
+			adm.set_market_cover_name(EC.market_cover_name)
 			adm.market_contract_key = EC.market_contract_key
 			adm.sales_ledger_id = EC.sales_ledger_id
 			adm.sales_ledger_valid = EC.sales_ledger_valid
@@ -624,12 +626,15 @@ CAPABILITIES(/datum/system/supply)
 
 //Buying
 /datum/system/supply/proc/buy()
-	var/list/shoppinglist = list()
+	// Approved console orders (order_history) and orders an event queued straight onto the system's shoppinglist (shipping errors).
+	var/list/to_buy = list()
 	for(var/datum/supply_order/SO in order_history)
 		if(SO.status == SUP_ORDER_APPROVED)
-			shoppinglist += SO
+			to_buy += SO
+	for(var/datum/supply_order/SO in shoppinglist)
+		to_buy |= SO
 
-	var/orderedamount = length(shoppinglist)
+	var/orderedamount = length(to_buy)
 
 	if(!orderedamount)
 		return
@@ -638,7 +643,8 @@ CAPABILITIES(/datum/system/supply)
 
 	var/shopping_log = "SUPPLY_BUY: "
 
-	for(var/datum/supply_order/SO in shoppinglist)
+	var/list/delivered_queued = list()
+	for(var/datum/supply_order/SO in to_buy)
 		if(!length(clear_turfs))
 			break
 
@@ -647,6 +653,8 @@ CAPABILITIES(/datum/system/supply)
 		clear_turfs.Cut(i,i+1)
 
 		SO.status = SUP_ORDER_SHIPPED
+		if(SO in shoppinglist)
+			delivered_queued += SO // an event-queued order leaves the shopping list once it ships (after this pass: the list owns it)
 		var/datum/supply_pack/SP = SO.supply_pack_of()
 		emit_contract_event(CONTRACT_EVENT_SUPPLY_ORDER_FULFILLED, list(
 			"actor_account" = SO.funding_account_number,
@@ -676,15 +684,15 @@ CAPABILITIES(/datum/system/supply)
 			A.name = "[SP.containername] [SO.comment ? "([SO.comment])":"" ]"
 			if(SP.access)
 				if(isnum(SP.access))
-					A.req_access = list(SP.access)
+					A.set_req_access(list(SP.access))
 				else if(islist(SP.access) && SP.one_access)
 					var/list/L = SP.access // access var is a plain var, we need a list
-					A.req_one_access = L.Copy()
-					A.req_access = null
+					A.set_req_one_access(L.Copy())
+					A.set_req_access(null)
 				else if(islist(SP.access) && !SP.one_access)
 					var/list/L = SP.access
-					A.req_access = L.Copy()
-					A.req_one_access = null
+					A.set_req_access(L.Copy())
+					A.set_req_one_access(null)
 				else
 					log_runtime(span_danger("Supply pack with invalid access restriction [SP.access] encountered!"))
 
@@ -736,6 +744,8 @@ CAPABILITIES(/datum/system/supply)
 			slip.set_info(slip.info + ("</ul><br>"))
 			slip.set_info(slip.info + ("CHECK CONTENTS AND STAMP BELOW THE LINE TO CONFIRM RECEIPT OF GOODS<hr>"))
 
+	for(var/datum/supply_order/shipped as anything in delivered_queued)
+		rel_remove(src, nameof(shoppinglist), shipped)
 	log_game(shopping_log)
 	return
 
@@ -769,17 +779,17 @@ CAPABILITIES(/datum/system/supply)
 
 	// Update order status
 	O.status = SUP_ORDER_APPROVED
-	O.approved_by = idname
-	O.approved_at = stationdate2text() + " - " + stationtime2text()
+	O.set_approved_by(idname)
+	O.set_approved_at(stationdate2text() + " - " + stationtime2text())
 	// Update admin-side mirror
 	if(adm_order)
 		adm_order.status = SUP_ORDER_APPROVED
-		adm_order.approved_by = idname
-		adm_order.approved_at = stationdate2text() + " - " + stationtime2text()
+		adm_order.set_approved_by(idname)
+		adm_order.set_approved_at(stationdate2text() + " - " + stationtime2text())
 
-	O.paid_amount = price
+	O.set_paid_amount(price)
 	if(adm_order)
-		adm_order.paid_amount = price
+		adm_order.set_paid_amount(price)
 	if(O.personal_order)
 		notify_personal_order(O, "Personal Cargo order #[O.ordernum] ([O.name]) was approved.")
 	return TRUE
@@ -798,14 +808,14 @@ CAPABILITIES(/datum/system/supply)
 		return FALSE
 	if(O.market_contract_funded)
 		release_market_contract_funding(O)
-		O.paid_amount = 0
+		O.set_paid_amount(0)
 		release_market_order_reservation(O)
 		return TRUE
 	var/datum/money_account/refund_account = O.personal_order ? get_account(O.funding_account_number) : GLOB.department_accounts[O.funding_department]
 	if(!refund_account?.credit(O.paid_amount, "Supply procurement", purpose, "Supply console", FALSE))
 		return FALSE
 	record_currency_refund(O.paid_amount, TRUE)
-	O.paid_amount = 0
+	O.set_paid_amount(0)
 	release_market_order_reservation(O)
 	return TRUE
 
@@ -829,14 +839,14 @@ CAPABILITIES(/datum/system/supply)
 
 	// Update order status
 	O.status = SUP_ORDER_DENIED
-	O.approved_by = idname
-	O.approved_at = stationdate2text() + " - " + stationtime2text()
+	O.set_approved_by(idname)
+	O.set_approved_at(stationdate2text() + " - " + stationtime2text())
 	// Update admin-side mirror
 	if(adm_order)
 		adm_order.status = SUP_ORDER_DENIED
-		adm_order.approved_by = idname
-		adm_order.approved_at = stationdate2text() + " - " + stationtime2text()
-		adm_order.paid_amount = O.paid_amount
+		adm_order.set_approved_by(idname)
+		adm_order.set_approved_at(stationdate2text() + " - " + stationtime2text())
+		adm_order.set_paid_amount(O.paid_amount)
 	if(O.personal_order)
 		notify_personal_order(O, "Personal Cargo order #[O.ordernum] ([O.name]) was cancelled and refunded.")
 	return
@@ -864,6 +874,9 @@ CAPABILITIES(/datum/system/supply)
 	no_first = TRUE
 	timeout = 0
 	var/datum/record
+
+CAPABILITIES(/datum/prompt/yes_no/supply_delete_record)
+	ref_one(nameof(record), /datum)
 
 /datum/system/supply/proc/delete_order_sure(datum/act/request/A)
 	var/datum/prompt/yes_no/supply_delete_record/asked = A.answer
@@ -904,15 +917,15 @@ CAPABILITIES(/datum/system/supply)
 	new_order.name = S.name
 	new_order.cost = S.cost
 	new_order.market_listing_id = market_listing_id
-	new_order.market_counterparty_id = market_counterparty_id
+	new_order.set_market_counterparty_id(market_counterparty_id)
 	new_order.quoted_price = max(0, round(quoted_price))
 	new_order.market_requester_account = contract_account_for_mob(user)?.account_number || 0
-	new_order.funding_department = DEPARTMENT_CARGO
+	new_order.set_funding_department(DEPARTMENT_CARGO)
 	if(ishuman(user))
 		var/mob/living/carbon/human/requester = user
 		var/datum/department/primary_department = SSjob.get_primary_department_of_job(requester.job)
 		if(primary_department?.name in GLOB.department_accounts)
-			new_order.funding_department = primary_department.name
+			new_order.set_funding_department(primary_department.name)
 		if(personal_funding)
 			var/datum/money_account/personal_account = requester.mind?.initial_account()
 			var/price = order_price(new_order)
@@ -920,16 +933,16 @@ CAPABILITIES(/datum/system/supply)
 				spent(new_order, user)
 				spent(adm_order, user)
 				return FALSE
-			new_order.personal_order = TRUE
+			new_order.set_personal_order(TRUE)
 			new_order.funding_account_number = personal_account.account_number
-			new_order.paid_amount = price
+			new_order.set_paid_amount(price)
 	else if(personal_funding)
 		spent(new_order, user)
 		spent(adm_order, user)
 		return FALSE
-	new_order.ordered_by = idname
-	new_order.comment = reason
-	new_order.ordered_at = stationdate2text() + " - " + stationtime2text()
+	new_order.set_ordered_by(idname)
+	new_order.set_comment(reason)
+	new_order.set_ordered_at(stationdate2text() + " - " + stationtime2text())
 	new_order.status = SUP_ORDER_REQUESTED
 
 	adm_order.ordernum = new_order.ordernum
@@ -937,20 +950,20 @@ CAPABILITIES(/datum/system/supply)
 	adm_order.supply_pack_static = new_order.supply_pack_of()
 	adm_order.name = new_order.name
 	adm_order.cost = new_order.cost
-	adm_order.funding_department = new_order.funding_department
-	adm_order.personal_order = new_order.personal_order
+	adm_order.set_funding_department(new_order.funding_department)
+	adm_order.set_personal_order(new_order.personal_order)
 	adm_order.funding_account_number = new_order.funding_account_number
-	adm_order.paid_amount = new_order.paid_amount
+	adm_order.set_paid_amount(new_order.paid_amount)
 	adm_order.market_listing_id = new_order.market_listing_id
-	adm_order.market_counterparty_id = new_order.market_counterparty_id
+	adm_order.set_market_counterparty_id(new_order.market_counterparty_id)
 	adm_order.market_requester_account = new_order.market_requester_account
 	adm_order.quoted_price = new_order.quoted_price
 	adm_order.market_stock_reserved = new_order.market_stock_reserved
-	adm_order.market_cover_name = new_order.market_cover_name
+	adm_order.set_market_cover_name(new_order.market_cover_name)
 	adm_order.market_contract_key = new_order.market_contract_key
-	adm_order.ordered_by = new_order.ordered_by
-	adm_order.comment = new_order.comment
-	adm_order.ordered_at = new_order.ordered_at
+	adm_order.set_ordered_by(new_order.ordered_by)
+	adm_order.set_comment(new_order.comment)
+	adm_order.set_ordered_at(new_order.ordered_at)
 	adm_order.status = new_order.status
 
 	rel_add(src, nameof(order_history), new_order)
@@ -988,11 +1001,17 @@ CAPABILITIES(/datum/system/supply)
 	timeout = 0
 	var/datum/exported_crate/receipt
 
+CAPABILITIES(/datum/prompt/text/export_item)
+	ref_one(nameof(receipt), /datum/exported_crate)
+
 /datum/prompt/number/export_item
 	timeout = 0
 	var/datum/exported_crate/receipt
 	var/item_name
 	var/quantity
+
+CAPABILITIES(/datum/prompt/number/export_item)
+	ref_one(nameof(receipt), /datum/exported_crate)
 
 /datum/system/supply/proc/export_name_entered(datum/act/request/A)
 	var/datum/prompt/text/export_item/asked = A.answer
@@ -1016,17 +1035,17 @@ CAPABILITIES(/datum/system/supply)
 	if(!(E in exported_crates) || !new_name || !new_quantity || !new_value)
 		return
 
-	// ALLOW(spatial): export datum list, not atom contents
-	E.contents[++E.contents.len] = list(
+	E.add_rows(list(list(
 			"object" = new_name,
 			"quantity" = new_quantity,
 			"value" = new_value
-		)
+		)))
 
 /datum/exported_crate
 	var/name
 	var/value = 0
-	var/list/contents
+	/// The receipt's lines (object, quantity, value), or the one "error" entry of a refused sale. A tracked list: edit it through its mutators.
+	var/list/rows
 	var/list/revenue_by_department
 	var/list/revenue_by_producer
 	var/sales_ledger_id
@@ -1040,7 +1059,16 @@ CAPABILITIES(/datum/system/supply)
 
 /datum/exported_crate/New()
 	. = ..()
-	contents = list()
+	set_rows(list())
+
+/// The receipt's total. A hand-written setter: the generated one cannot be named for a var called `value` (the macro's own parameter).
+/datum/exported_crate/proc/set_value(new_value)
+	if(TRACKED_UNCHANGED(value, new_value))
+		return FALSE
+	value = new_value
+	tracked_changed(src, nameof(value))
+	return TRUE
+SETTER(/datum/exported_crate, value)
 
 /datum/supply_order
 	var/ordernum							// Unfabricatable index

@@ -27,10 +27,11 @@
 	unknown_name = "unknown ship"
 	unknown_state = "ship"
 
-	var/mob/living/simple_mob/vore/overmap/parent_mob_type // a type path, never an instance
+	var/parent_mob_type // a type path, never an instance
 	var/mob/living/simple_mob/vore/overmap/parent
 
 CAPABILITIES(/obj/effect/overmap/visitable/simplemob)
+	ref_one(nameof(parent), /mob/living/simple_mob/vore/overmap)
 	param(nameof(parent), pos = 1, apply = PROC_REF(link_parent))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The marker of a mob made with no mob makes its own.
@@ -50,9 +51,9 @@ CAPABILITIES(/obj/effect/overmap/visitable/simplemob)
 	skybox_pixel_x = rand(-100,100)
 	if(known)
 		name = initial(parent.name)
-		icon = initial(parent.icon)
-		icon_state = initial(parent.icon_state)
-		color = initial(parent.color)
+		set_icon(initial(parent.icon))
+		set_icon_state(initial(parent.icon_state))
+		set_color(initial(parent.color))
 		desc = initial(parent.desc)
 
 // Ownership is a tree: the mob owns its marker (child_om_marker, OWN);
@@ -62,9 +63,9 @@ CAPABILITIES(/obj/effect/overmap/visitable/simplemob)
 	if(!known)
 		known = TRUE
 		name = initial(parent.name)
-		icon = initial(parent.icon)
-		icon_state = initial(parent.icon_state)
-		color = initial(parent.color)
+		set_icon(initial(parent.icon))
+		set_icon_state(initial(parent.icon_state))
+		set_color(initial(parent.color))
 		desc = initial(parent.desc)
 
 	var/dat = {"\[b\]Scan conducted at\[/b\]: [stationtime2text()] [stationdate2text()]\n\[b\]Grid coordinates\[/b\]: [x],[y]\n\n[scanner_desc]"}
@@ -162,10 +163,11 @@ CAPABILITIES(/mob/living/simple_mob/vore/overmap)
 	unknown_name = "unknown ship"
 	unknown_state = "ship"
 
-	var/mob/living/simple_mob/vore/overmap/parent_mob_type // a type path, never an instance
+	var/parent_mob_type // a type path, never an instance
 	var/mob/living/simple_mob/vore/overmap/parent
 
 CAPABILITIES(/obj/effect/overmap/visitable/ship/simplemob)
+	ref_one(nameof(parent), /mob/living/simple_mob/vore/overmap)
 	param(nameof(parent), pos = 1, apply = PROC_REF(link_parent))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The marker of a mob made with no mob makes its own.
@@ -185,9 +187,9 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship/simplemob)
 	skybox_pixel_x = rand(-100,100)
 	if(known)
 		name = initial(parent.name)
-		icon = initial(parent.icon)
-		icon_state = initial(parent.icon_state)
-		color = initial(parent.color)
+		set_icon(initial(parent.icon))
+		set_icon_state(initial(parent.icon_state))
+		set_color(initial(parent.color))
 		desc = initial(parent.desc)
 
 // Ownership is a tree: the mob owns its marker (child_om_marker, OWN);
@@ -203,9 +205,9 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship/simplemob)
 	if(!known)
 		known = TRUE
 		name = initial(parent.name)
-		icon = initial(parent.icon)
-		icon_state = initial(parent.icon_state)
-		color = initial(parent.color)
+		set_icon(initial(parent.icon))
+		set_icon_state(initial(parent.icon_state))
+		set_color(initial(parent.color))
 		desc = initial(parent.desc)
 
 	var/dat = {"\[b\]Scan conducted at\[/b\]: [stationtime2text()] [stationdate2text()]\n\[b\]Grid coordinates\[/b\]: [x],[y]\n\n[scanner_desc]"}

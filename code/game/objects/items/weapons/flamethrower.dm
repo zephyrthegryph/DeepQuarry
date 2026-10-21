@@ -29,7 +29,6 @@
 	var/obj/item/tank/phoron/ptank = null
 	var/volume_per_max_burn = 20 // gets divided by the intended burn ratio
 
-TRACKED(/obj/item/flamethrower, status)
 
 CAPABILITIES(/obj/item/flamethrower)
 	configure(item_thrown(force = 10.0))
@@ -49,15 +48,15 @@ CAPABILITIES(/obj/item/flamethrower)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 CAPABILITIES(/obj/item/flamethrower/full)
+	setup(PROC_REF(prepare_full_assembly))
 	owns_one(nameof(igniter), /obj/item/assembly/igniter, starts = /obj/item/assembly/igniter, starts_set = list("secured" = FALSE)) // for disassembly
 
-/obj/item/flamethrower/full/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare full assembly, after its parents initialize.
+/obj/item/flamethrower/full/proc/prepare_full_assembly()
 	set_status(TRUE)
 
 /// On or off: while lit it heats its turf every 2 s.
 /obj/item/flamethrower/var/lit = FALSE
-TRACKED(/obj/item/flamethrower, lit)
 
 /obj/item/flamethrower/proc/flamethrower_step(datum/act/timer/A)
 	var/turf/location = loc
@@ -217,8 +216,8 @@ TRACKED(/obj/item/flamethrower, lit)
 /obj/item/flamethrower/proc/ui_act_amount(datum/act/op/A, amount)
 	if(!ui_gate(A))
 		return FALSE
-	throw_amount = amount
-	throw_amount = clamp(throw_amount,THROWER_MIN,THROWER_MAX)
+	set_throw_amount(amount)
+	set_throw_amount(clamp(throw_amount,THROWER_MIN,THROWER_MAX))
 	return TRUE
 
 /obj/item/flamethrower/proc/ui_act_remove(datum/act/op/A)

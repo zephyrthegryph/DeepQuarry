@@ -25,7 +25,7 @@ ADMIN_VERB(simple_DPS, R_DEBUG, "Simple DPS", "Gives a really basic idea of how 
 		to_chat(user, span_warning("You need to have something in your active hand, to use this verb."))
 		return
 	var/weapon_attack_speed = user_mob.get_attack_speed(I) / 10
-	var/modified_damage_percent = user_mob.factor(BF_MELEE_DAMAGE)
+	var/modified_damage_percent = user_mob.melee_damage
 	var/weapon_damage = combat_of(I).force * modified_damage_percent
 
 	if(istype(I, /obj/item/gun))
@@ -147,7 +147,7 @@ ADMIN_VERB(makepAI, R_ADMIN|R_EVENT|R_DEBUG, "Make pAI", "Spawn someone in as a 
 	var/obj/item/paicard/typeb/card = new(target_turf)
 	var/mob/living/silicon/pai/pai = new(card)
 	pai.set_real_name(pai.name)
-	pai.key = choice.key
+	bind_player(pai, choice.key)
 	card.setPersonality(pai)
 	// The new pAI answers these in its own time.
 	pai.offer_admin_spawn_load()
@@ -291,7 +291,6 @@ ADMIN_VERB(cmd_admin_grantfullaccess, (R_ADMIN|R_EVENT), "Grant Full Access", "G
 		id.assignment = JOB_SITE_MANAGER
 		id.name = "[id.registered_name]'s ID Card ([id.assignment])"
 		H.equip_to_slot_or_del(id, SLOT_ID_ID)
-		H.update_inv_wear_id()
 	feedback_add_details("admin_verb","GFA") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 	log_admin("[key_name(user)] has granted [H.key] full access.")
 	message_admins(span_blue("[key_name_admin(user)] has granted [H.key] full access."))
@@ -323,12 +322,12 @@ ADMIN_VERB(cmd_assume_direct_control, (R_DEBUG|R_ADMIN|R_EVENT), "Assume Direct 
 		return
 
 	var/mob/observer/dead/ghost = new/mob/observer/dead(M,1)
-	ghost.ckey = M.ckey
+	bind_player(ghost, M.ckey, as_ckey = TRUE)
 
 	message_admins(span_blue("[key_name_admin(user)] assumed direct control of [M]."))
 	log_admin("[key_name(user)] assumed direct control of [M].")
 	var/mob/adminmob = user.mob
-	M.ckey = user.ckey
+	bind_player(M, user.ckey, as_ckey = TRUE)
 	if( isobserver(adminmob) )
 		replaced_by(adminmob, M)
 	feedback_add_details("admin_verb","ADC") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!

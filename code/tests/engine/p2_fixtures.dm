@@ -89,7 +89,6 @@ MSG_DEF_SELF(p2/ui_forbidden, "That is not allowed.")
 	var/began = 0
 	var/label_shown = TRUE
 
-TRACKED(/obj/machinery/p2_box, label_shown)
 
 CAPABILITIES(/obj/machinery/p2_box)
 	machine_basics(null, repair = NONE, frame = NONE, powered = FALSE)
@@ -101,7 +100,7 @@ CAPABILITIES(/obj/machinery/p2_box)
 	cell_bay(nameof(cell), at = SPACE_HATCH)
 	interface("P2Box")
 	look_layer("p2-label", when = nameof(label_shown))
-	examine_line(MSG(p2/ui_forbidden), when = cond_not(nameof(label_shown)))
+	examine_line(MSG(p2/ui_forbidden), when = not(nameof(label_shown)))
 	op("press", ui_act(arg("n", int(0, 9))), then(PROC_REF(pressed)))
 	op("fit", tool(TOOL_WRENCH), wait(PROC_REF(fit_wait)), begins(PROC_REF(fit_begins)), then(PROC_REF(fitted_now)))
 
@@ -110,7 +109,7 @@ CAPABILITIES(/obj/machinery/p2_box)
 	return OP_OK
 
 /obj/machinery/p2_box/proc/pressed(datum/act/op/A, n)
-	pressed_with = n
+	set_pressed_with(n)
 	return OP_OK
 
 /obj/machinery/p2_box/proc/fit_wait(datum/act/A)
@@ -232,7 +231,7 @@ CAPABILITIES(/obj/p2_asker)
 	op("ask", ui_act(), asks(/datum/prompt/number, when = PROC_REF(ask_wanted)), then(PROC_REF(asked_done)))
 
 /obj/p2_asker/proc/ask_wanted(datum/act/op/A)
-	return want // ALLOW(reads): a test fixture's plain flag, read when the step is reached
+	return want
 
 /obj/p2_asker/proc/asked_done(datum/act/op/A)
 	ran++
@@ -298,7 +297,7 @@ CAPABILITIES(/obj/p2_silent)
 	op("press_loud", ui_act(), needs(req(PROC_REF(is_open))), then(PROC_REF(was_pressed)))
 
 /obj/p2_silent/proc/is_open(datum/act/op/A)
-	return open ? null : MSG(p2_silent/closed) // ALLOW(reads): a test fixture's plain flag, read when the press arrives
+	return open ? null : MSG(p2_silent/closed)
 
 /obj/p2_silent/proc/was_pressed(datum/act/op/A)
 	pressed++
@@ -318,7 +317,7 @@ CAPABILITIES(/datum/p2_panel)
 	return list("pressed" = pressed, "viewer" = A.actor ? "[A.actor]" : null)
 
 /datum/p2_panel/proc/panel_pressed(datum/act/op/A)
-	pressed++
+	set_pressed(pressed + 1)
 	return OP_OK
 
 // ---- request re-checks ----

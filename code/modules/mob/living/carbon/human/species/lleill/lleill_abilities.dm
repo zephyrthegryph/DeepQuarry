@@ -63,7 +63,6 @@
 	rel_private(src, nameof(species)) // per-mob change: never mutate the shared species
 	species.set_base_species(new_species)
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " shifts and contorts, taking the form of \a [new_species]!"))
-	regenerate_icons()
 
 /mob/living/carbon/human/proc/lleill_select_colour()
 
@@ -90,7 +89,6 @@
 	for(var/obj/item/organ/external/E in organs)
 		E.sync_colour_to_human(src)
 
-	regenerate_icons()
 
 /datum/power/lleill/transmute
 	name = "Transmute Object (50)"
@@ -738,10 +736,8 @@ CAPABILITIES(/datum/lleill_contact_review)
 	var/list/beast_options = A.arg("options")
 	var/chosen_beast = A.arg("beast")
 
-	var/image/coolanimation = image('icons/obj/glamour.dmi', null, "animation")
-	coolanimation.plane = PLANE_LIGHTING_ABOVE
-	src.overlays += coolanimation
-	after(src, 1 SECOND, PROC_REF(finish_beast_shift), with = list(coolanimation, chosen_beast, beast_options[chosen_beast], energy_cost))
+	set_glamour_shift(TRUE)
+	after(src, 1 SECOND, PROC_REF(finish_beast_shift), with = list(chosen_beast, beast_options[chosen_beast], energy_cost))
 	species.update_lleill_hud(src)
 
 /mob/living/carbon/human/proc/lleill_beast_form_human_failed(datum/act/op/A)
@@ -781,7 +777,7 @@ CAPABILITIES(/datum/lleill_contact_review)
 	//legacy ai_holder.set_stance(STANCE_SLEEP) removed; brain auto-sleeps on
 	// stat change via its /datum/definition_event/mob_statchange handler.
 	return_player_to_tf_holder("reverted beast form")
-	set_tf_mob_holder(null)
+	rel_set(src, nameof(tf_mob_holder), null)
 	var/turf/beast_loc = src.loc
 	ourmob.forceMove(beast_loc)
 	ourmob.forceMove(beast_loc)
@@ -893,8 +889,8 @@ CAPABILITIES(/datum/lleill_contact_review)
 	return TRUE
 
 /// The end of a beast shift, a second after the animation starts.
-/mob/living/carbon/human/proc/finish_beast_shift(image/coolanimation, chosen_beast, beast_type, energy_cost)
-	overlays -= coolanimation
+/mob/living/carbon/human/proc/finish_beast_shift(chosen_beast, beast_type, energy_cost)
+	set_glamour_shift(FALSE)
 	var/mob/living/new_mob = spawn_beast_mob(beast_type)
 	if(new_mob && isliving(new_mob))
 		new_mob.faction = faction

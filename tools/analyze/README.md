@@ -7,7 +7,7 @@ parity harness proves); only the cost changes.
 
 ```
 analyze check [--lint NAME...] [--changed-only] [--no-cache] [--raw] [--ci]
-analyze baseline --update|--seed [--lint NAME...]
+analyze baseline --update|--seed|--migrate [--lint NAME...]
 analyze parity NAME... | --all [--bless] [--fixtures-only]
 analyze timing | selftest | list | frontend-diff
 analyze codemod list | NAME [--check|--apply|--revert] [--path PREFIX...] [--write-residue]
@@ -57,6 +57,15 @@ Copy `src/lints/dcs.rs` (a hard-ban lint) or `src/lints/sys_emag.rs` (a sys modu
   exemptions (sorted by path); `cx.all_files()` includes exempt ones; `cx.list("key")` reads a named
   list from `lint_scopes.toml`; `cx.tree.get(rel)`, `cx.tree.memo(key, || ...)` for a value several
   lints share (see `DxIndex::get`).
+* Site identity (`Site::ident`, a `Sites` ratchet): a site with an identity is fingerprinted by it (baseline row `@<identity>`), not by its
+  line text, so editing, moving or reordering the line keeps its row; rows sharing an identity are counted per identity, so a fix shrinks
+  the count and a new site fails. Declarations: `owner::var` (`base_vars`, `stored_refs`). `init_lines`: `owner::Initialize::target`, the
+  target the var written (`x = v`, `src.x += v`, `set_x(v)` are all `x`), the callee, or the control keyword (`if`, `for`, ...); a line
+  that is none of those (an argument line of a multi-line call) is `expr` (`lints/init.rs`, `init_line_target`). `sem/reads`:
+  `<reader owner>::<reader proc> reads <var owner>::<key>`; `untracked_inputs`: the same, `leaf_untracked` is `owner::var`. The reader is
+  the definition the read's line sits in (`Sem::reader_ident`). `analyze baseline --migrate` rewrites line-text rows as identity rows by
+  claiming each with the site whose line text matches; it never adds or drops a row (an unmatched row is kept) and is idempotent, so redo
+  it on a baseline a merge brought back to the line-text form.
 * `policy`: `Sites{baseline, header, banned}` = `check_sites`/`write_sites` (fingerprint ratchet);
   `Ceilings{...}` = `name count` baselines keyed by `Site::key` (`system_boundary`); `Hard` = any site
   fails; `Custom` = override `finish()` / `update_baseline()`.
@@ -231,35 +240,45 @@ The whole-tree scans the generators do (the defined types of every file, which f
 `SYSTEM_DEF`) read the `.dm` tree on all cores first (`Tree::prewarm_dm`); the first two are per-file facts cached by content
 (`gen-defined-types`, `notice-mentions`), so a run after an edit reads only the edited files for them.
 
-### `analyze look-keys` (the look plan)
+**The closed walks are shared.** Every closed `ReadsEngine` of one tree (`gen/deps`, `sem/handlers`, `gen reads`) is made with
+`closed_shared(tree)` and shares one memo of context-free walks, override lists and the global/write indexes, so the handlers the
+first consumer walked cost the later ones a lookup (`gen reads` after an edit: 8-12 s to about 4 s). The handler, `CAP_ENTRIES`, `STAT`
+formula and `draw()` walks of `gen/deps` and `gen reads` run in parallel and are folded in declaration order.
 
-`analyze look-keys [--out FILE] [--explain TYPE] [--no-cache]` writes one line per concrete /obj, /mob and /turf type: its key (a
-digest of everything that can change its look rows) and the vars a state probe should write. Cold it parses the model (8-15 s) and
-walks the draw closure of 6,200 distinct closures (about 15 s: edges are interned, the visited sets are bitsets, the integer tables
-use a multiplicative hasher). `data/analyze-cache/look-keys.bin` makes the next run incremental:
+**The parse is pipelined.** `Sem::build` runs dreammaker's preprocessor (lexing, macros, includes) on its own thread and streams token
+batches to the parser, and the `dev-fast` profile builds dependencies with release code generation (`opt-level 3`, 16 units): the
+full-model parse after a DM edit went from 17-19 s to 10-12 s.
 
-| The edit | Cost |
-|---|---|
-| nothing | 0.5 s (the stored rows) |
-| comments, blank lines, a file the model does not include | 2 s (no row can move) |
-| a proc no closure contains, or var values no chain type is assigned (most gameplay code) | 2 s (a partial parse of the changed files) |
-| a proc in some closure, or a var value of a chain type | one full model parse (8-15 s), then only the rows whose closure holds a changed proc, or whose chain holds a type assigned different values, are recomputed |
-| a new or removed var, proc or type, a `#define`, a changed declaration marker, `deepquarry.dme`, a salt file, a `DECLARE_APPEARANCE`/`abstract_type` line, a different analyzer build | everything (cold cost) |
+**The generators of a stage render at once**, each on its own thread with its own context, and are written and reported in registry order: the ones that read only declarations (actions, declare, stats, system_accessors) finish while the model parses. The process skips freeing the model at exit (3 s). `analyze gen` after a DM edit: about 57 s before this lane, 29-34 s now.
 
-The cache records per row the closure as a bitset over the table of procs some closure contains (each with a digest of its text), per
-included file the structure facts of `sem::incremental` (shape, comment-free tokens, bare headers, directives, located types) and a digest
-of the var values it assigns to each type. A partial parse of just the changed files (`Sem::build_partial`) must give the same shape and
-types and says which closure procs changed their text and which types were assigned different values. The tests
-(`tests/look_keys.rs`) compare the incremental rows with a full computation after each kind of edit; `DQ_LOOK_TRACE=1` says why an edit was
-refused and prints the phase timings.
+**The model and the walks are kept between runs** (`src/sem/model_store.rs`, `src/sem/walk_cache.rs`, October 2026). The parsed object
+tree is stored in `data/analyze-cache/sem-model*.bin` (a base in 16 slices decoded on all cores, about 220 MB, plus a small delta of
+per-file patches) with the full parse's macro history. After an edit, each changed file is parsed alone from the macro state at its
+start (about 70 ms) and its definitions are spliced into the stored tree; a structure change, a directive, a define or a `.dme` edit is a
+full parse. Every walk records the procs it entered and the var declarations it read; `walks.bin` (+ `walks-delta.bin`, about 130 MB) keeps
+each result with their digests, so after an edit only the walks that touched the changed file run again. `DQ_MODEL_VERIFY=1` and
+`DQ_WALK_VERIFY=1` re-check every reuse against a full parse / fresh walk (they must report no difference); `DQ_MODEL_STORE=off` and
+`DQ_WALK_CACHE=off` disable them. `analyze gen` after a one-file DM edit: about 4-5 s (30 s before, 57 s at the start of
+`tools/analyze-speed`).
 
-A key covers the type's chain (var values, declarations), the procs of its draw closure, its icon sources and the look builder
-(`SALT_FILES`: `appearance.dm`, `appearance_builder.dm`). The closure never enters a *sink* (`SINK_DIRS`, `SINK_NAMES`,
-`SINK_PREFIXES` in `look_keys.rs`): movement, lifecycle, messaging, logging, `code/engine/`, controllers, admin and test code cannot
-change a drawn look, and the pin rows are made by writing vars and calling the draw, so an edit there moves no key. Hashing the
-whole file of `/atom/update_icon` (`_atom.dm`) and the absolute checkout path inside `__FILE__`-style macro expansions were what
-once moved all 21,000 keys on nearly every merge; neither is hashed now. A proc that really is plumbing every draw goes through
-belongs in `SALT_FILES`, not in a closure.
+**The machine-wide lint cache.** `src/shared.rs`: the per-file results in `data/analyze-cache/` are keyed by content, so a worktree whose
+cache is stamped for another analyzer build or scope list first copies the files of `E:/dq-cache/analyze-cache/<stamp>/`
+(`DQ_ANALYZE_SHARED_CACHE`, `off` disables), and every run publishes the files it rewrote there. A fresh worktree's first `analyze check`
+goes from about 64 s to 2 s. Four stamps and 4 GB are kept (`tools/dq_cache_prune.sh` applies the same rule).
+
+### Caches and truth
+
+Every cache here is an optimisation: the answer of `analyze gen` and `analyze check` is a function of the tree alone. A cache whose key leaves out an
+input is a bug, because the same tree then answers differently depending on what ran before it. `tests/cache_truth.rs` holds the property for `gen`
+(an uncached run, a fresh tree, a warm second run, a cache filled by other sources, a seeded cache over a fresh tree must write the same files) and
+`tests/model_store_appears.rs` holds the case that broke it: the model store listed only the files the preprocessor registered, so a `.dm` the `.dme`
+includes that did not exist when the model was stored (a generated file, on the first `gen` pass of a fresh tree) never changed any key, pass 2
+reused the model without it, and `auto_tracked`, `plans` and `reads` wrote less than an uncached run (`print_cooldown` of the gold star and ticket
+printers was not tracked, so `untracked_inputs` failed on some trees and not on others). `model_store::appeared_include` now makes that a full parse.
+
+Merge gates take no cache on trust: `DQ_ANALYZE_COLD=1 bash tools/ci/check_ratchets.sh` (set by `tools/dq_merge_gates.sh`) runs gen and the lints
+with an empty private cache directory, no shared-cache seed and no gen store. To compare by hand: wipe `data/analyze-cache` and the generated
+files, set `DQ_GEN_STORE=off DQ_ANALYZE_SHARED_CACHE=off`, and add `DQ_MODEL_STORE=off DQ_WALK_CACHE=off DQ_BODY_FACTS=off` for the uncached truth.
 
 ### Declarations the analysis reads
 
@@ -318,9 +337,35 @@ transitive write set of the same walk. `analyze sem closure [--write]` diffs the
 `doc/rewrite/reads_closure_newly_visible.md`; those sites are in no baseline, and switching a lint to the closed walk needs the
 baseline decision that file asks for.
 
+### Read-driven tracking (`gens/auto_tracked.rs`)
+
+A var that reactive code reads is tracked without a `TRACKED()` line (doc/rewrite/final_api.html section 7, "Reactive closure", mechanism 1).
+`gen auto_tracked` (stage 0) takes every `(declaring type, var)` the dependency analysis (`gens/deps`) finds a stat input, requirement, output or
+`draw()` reading off the holder, drops what a declaration already makes reactive (tracked, SETTER, relation, STAT, `derive_`), and writes
+`TRACKED(T, v)` for the rest into `code/engine/_generated/auto_tracked.dm`. Such a var gets the same generated setter as any other (the
+`TRACKED_UNCHANGED` compare, `tracked_changed()`), a list var gets the `tracked_lists` mutators, and the `tracked` lint holds every write to it.
+
+* Stable by construction: the inference reads the declarations a person wrote (`Decls::tracked_explicit`, which leaves out the file it writes) and
+  source-level facts (is the var written outside its own setter, is `set_v(` / `add_v(` called anywhere), never its own output, so `analyze gen`
+  converges and a fresh checkout generates the same file. A var stays while a `set_v(` call exists, so the calls `analyze fix` writes keep compiling.
+* Left alone (listed with `DQ_AUTO_REPORT=1 analyze gen auto_tracked`): built-in vars, `static`/`const` vars, non-/datum types, a type that already
+  has a `set_v` (or a list mutator) on its path, and `[lint.auto_tracked.lists] exclude` in `tools/ci/lint_scopes.toml`.
+* `analyze fix --drop-declared [--apply]` deletes the plain `TRACKED(T, v)` lines the inference now covers (a read, written outside the setter, no
+  other `set_v` on the path). `TRACKED_BRIDGED`, `TRACKED_DATA`, `SETTER`, the schema forms and test files keep theirs.
+* `analyze fix [--apply] [--tests]` also rewrites `v = x`, `src.v = x`, `O.v = x`, `v op= x` and `v++` statements (also after `if(...)`, `else`, or a
+  `;`, and over several lines) to `set_v(x)` / `set_v(v op (x))`; a list var's `+=`, `-=`, `|=` become `add_v` / `remove_v` / `include_v`. A write whose value
+  is used (`(v = x)`, a `for(...)` header) is listed for hand conversion. STAT vars have no setter and are never rewritten.
+* Construction is not a change: a write of the instance's own tracked var inside its `Initialize()` or `New()` is not an `outside_setter` hit
+  (`PRE_LIVE` in `lints/tracked.rs`). Nothing reads or watches an object still being built, so the write sets the var and publishes nothing, the same
+  as a type-level default. This also keeps the `tracked` and `init` lints from contradicting each other: the init ratchet fingerprints each imperative
+  line of an `Initialize()` body, so rewriting those lines to setter calls would have read as new init debt. A write to ANOTHER object's tracked var, and
+  any write in `on_holder_init()`, `after_init()` or another proc, is judged as anywhere else.
+* Known holes (the staleness checker is the cross-check): a write inside a macro (`EXPIRY_STAMP(src, v, clock)` expands to `src.v = ...`), a
+  `?.` write, and a write through a receiver the lint cannot type are not seen by the text-based `tracked` lint.
+
 ### Tracked lists (`gens/tracked_lists.rs`)
 
-A `TRACKED(T, v)` / `TRACKED_BRIDGED(T, v, CHANNEL)` on a `list` var gets, in `tracked_lists.dm`, the procs `add_v(x)`, `include_v(x)`
+A `TRACKED(T, v)` on a `list` var gets, in `tracked_lists.dm`, the procs `add_v(x)`, `include_v(x)`
 (add when absent), `remove_v(x)`, `set_v_at(i, x)`, `clear_v()`, `insert_v(i, x)`, `swap_v(a, b)`, `cut_v(from, to)` and a `v_version`
 counter. Each publishes through the setter's path, bumps the version, and returns TRUE when the list changed. The `tracked` lint's
 `list_mutation` rule bans `LAZYADD/LAZYREMOVE/LAZYOR/LAZYDISTINCTADD/LAZYSET/LAZYCLEARLIST/LAZYNULL`, `v.Add/Remove/Cut/

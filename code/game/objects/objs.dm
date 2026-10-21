@@ -61,8 +61,11 @@
 	if(can_atmos_pass != ATMOS_PASS_YES && isturf(loc))
 		update_nearby_tiles()
 
+/// Native subtype ending hooks chain here; generic legacy spill stays at its original LINKS phase.
+/obj/proc/ending_consequences(cause, datum/by)
+	return
+
 /obj/on_destroy(force)
-	// I really am an idiot why did I make it this way
 	if(micro_target)
 		for(var/thing in contents_of(src))
 			if(!ismob(thing))
@@ -217,12 +220,8 @@
 
 /obj/item/wash(clean_types)
 	. = ..()
-	if(blood_overlay && clean_types & CLEAN_WASH)
-		overlays.Remove(blood_overlay)
 	if(gurgled && clean_types & CLEAN_WASH)
 		set_gurgled(FALSE)
-		if(!stains_in_look())
-			cut_overlay(GLOB.gurgled_overlays[gurgled_color])
 	// phoron contamination wash branch removed; .contaminated +
 	// GLOB.contamination_overlay are gone (ZAS contamination machinery wasn't
 	// ported under LINDA). Restore if contamination gameplay returns.
@@ -299,4 +298,3 @@
 
 
 
-TRACKED(/obj, w_class)

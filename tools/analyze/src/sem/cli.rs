@@ -172,6 +172,7 @@ fn gen_store_dir() -> Option<std::path::PathBuf> {
 }
 
 const GEN_STORE_KEEP: usize = 40;
+static GEN_STORE_SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Restores the stored outputs for `key` into the tree; the paths written, or None (no entry, a damaged one, or nothing to restore).
 fn gen_store_restore(key: u128, root: &Path) -> Option<Vec<std::path::PathBuf>> {
@@ -213,7 +214,7 @@ fn gen_store_put(key: u128, root: &Path, results: &[super::gen::GenResult]) {
     if dir.join("manifest").exists() {
         return;
     }
-    let tmp = base.join(format!(".tmp{}-{:032x}", std::process::id(), key));
+    let tmp = base.join(format!(".tmp{}-{}-{:032x}", std::process::id(), GEN_STORE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed), key));
     let _ = std::fs::remove_dir_all(&tmp);
     let mut manifest = String::new();
     for r in results {
@@ -320,6 +321,7 @@ fn gen_memo_store(tree: &crate::tree::Tree, root: &Path, results: &[super::gen::
 /// converge on its own. A run that converged records a digest of its inputs and outputs (`gen-state.bin`); the next run with the
 /// same inputs and intact outputs returns at once.
 pub fn gen(args: &[String], root: &Path) -> ExitCode {
+    super::incremental::disable_capture();
     let check = args.iter().any(|a| a == "--check");
     let names: Vec<String> = args.iter().filter(|a| !a.starts_with("--")).cloned().collect();
     let trace = std::env::var("DQ_ANALYZE_TRACE").is_ok();
@@ -442,6 +444,9 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
             gen_store_put(gen_store_key(&e.tree, root), root, &results);
         }
     }
+    // The process ends right after this: freeing the model and every memo of the tree one allocation at a time takes seconds. The OS
+    // reclaims it at once.
+    std::mem::forget(last_tree);
     if clean {
         ExitCode::SUCCESS
     } else {

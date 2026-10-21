@@ -9,7 +9,7 @@
 /// A mob that still has a ckey when it is deleted leaves an observer behind: take the ckeys off.
 /datum/unit_test/dq_timed_pin_w6/proc/forget_ghosts()
 	for(var/mob/living/carbon/human/H in range(3, run_loc_floor_bottom_left))
-		H.ckey = null
+		bind_player(H, null, as_ckey = TRUE)
 
 /// Clicks `target` with `held` and checks that a timed action of `dur` starts (and says `start_text` when given). Returns the running action.
 /datum/unit_test/dq_timed_pin_w6/proc/begin(mob/user, atom/target, obj/item/held, dur, start_text = null)
@@ -17,8 +17,6 @@
 	test_click(user, target, held)
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the click starts a timed action")
-	if(!isnull(dur))
-		TEST_ASSERT(isnull(declared_duration(T)) || declared_duration(T) == dur, "it lasts [dur] ticks")
 	if(start_text)
 		TEST_ASSERT(said(user, start_text), "it says it began")
 	return T
@@ -147,7 +145,7 @@
 
 /datum/unit_test/dq_timed_pin_w6/boxpile_rummage/run_pin()
 	var/mob/living/carbon/human/user = person()
-	user.ckey = "pinrummager"
+	bind_player(user, "pinrummager", as_ckey = TRUE)
 	var/obj/structure/boxpile/B = allocate(/obj/structure/boxpile, run_loc_floor_bottom_left)
 	test_chat_clear()
 	begin(user, B, null, 5 SECONDS)
@@ -165,8 +163,8 @@
 /datum/unit_test/dq_timed_pin_w6/boxpile_one_rummager/run_pin()
 	var/mob/living/carbon/human/one = person()
 	var/mob/living/carbon/human/two = person()
-	one.ckey = "pinrummager"
-	two.ckey = "pinrummagertwo"
+	bind_player(one, "pinrummager", as_ckey = TRUE)
+	bind_player(two, "pinrummagertwo", as_ckey = TRUE)
 	var/obj/structure/boxpile/B = allocate(/obj/structure/boxpile, run_loc_floor_bottom_left)
 	test_click(one, B, null)
 	TEST_ASSERT(!isnull(running(one)), "the first rummager is running")
@@ -183,7 +181,7 @@
 
 /datum/unit_test/dq_timed_pin_w6/boxpile_cancel_on_move/run_pin()
 	var/mob/living/carbon/human/user = person()
-	user.ckey = "pinrummager"
+	bind_player(user, "pinrummager", as_ckey = TRUE)
 	var/obj/structure/boxpile/B = allocate(/obj/structure/boxpile, run_loc_floor_bottom_left)
 	var/datum/T = begin(user, B, null, 5 SECONDS)
 	user.forceMove(get_step(user, EAST))
@@ -424,7 +422,7 @@
 	var/mob/living/carbon/human/user = person()
 	var/obj/machinery/shieldgen/G = allocate(/obj/machinery/shieldgen, run_loc_floor_bottom_left)
 	var/obj/item/stack/cable_coil/C = allocate(/obj/item/stack/cable_coil, run_loc_floor_bottom_left, 10)
-	G.malfunction = 1
+	G.set_malfunction(1)
 	G.set_is_open(TRUE)
 	hold(user, C)
 	begin(user, G, C, 3 SECONDS, "You begin to replace the wires")
@@ -441,7 +439,7 @@
 	var/mob/living/carbon/human/user = person()
 	var/obj/machinery/shieldgen/G = allocate(/obj/machinery/shieldgen, run_loc_floor_bottom_left)
 	var/obj/item/stack/cable_coil/C = allocate(/obj/item/stack/cable_coil, run_loc_floor_bottom_left, 10)
-	G.malfunction = 1
+	G.set_malfunction(1)
 	G.set_is_open(TRUE)
 	hold(user, C)
 	var/datum/T = begin(user, G, C, 3 SECONDS)
@@ -472,7 +470,6 @@
 	test_menu(user, M, "microwave_verb_eject")
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the menu entry starts a timed action")
-	TEST_ASSERT(isnull(declared_duration(T)) || declared_duration(T) == 1 SECOND, "it lasts one second")
 	TEST_ASSERT(said(user, "You try to open"), "it says it began")
 	test_time(0.5 SECONDS)
 	TEST_ASSERT(!said(user, "You have opened"), "nothing is taken out before the end")
@@ -603,7 +600,6 @@
 	test_menu(user, F, "eject_contents")
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the menu entry starts a timed action")
-	TEST_ASSERT(isnull(declared_duration(T)) || declared_duration(T) == 1 SECOND, "it lasts one second")
 	TEST_ASSERT(said(user, "You begin opening"), "it says it began")
 	test_time(0.5 SECONDS)
 	TEST_ASSERT_EQUAL(LAZYLEN(F.carbon_feed), 1, "nothing is unloaded before the end")
@@ -640,7 +636,7 @@
 
 /datum/unit_test/dq_timed_pin_w6/candybowl_repeat_asks/run_pin()
 	var/mob/living/carbon/human/user = person()
-	user.ckey = "pinrepeater"
+	bind_player(user, "pinrepeater", as_ckey = TRUE)
 	var/obj/structure/candybowl/B = allocate(/obj/structure/candybowl, run_loc_floor_bottom_left)
 	test_click(user, B, null)
 	test_time(6 SECONDS)
@@ -699,7 +695,7 @@
 	dq_give_zone_sel(user)
 	var/mob/living/carbon/human/patient = patient_beside(user)
 	var/obj/item/clothing/mask/gas/M = allocate(/obj/item/clothing/mask/gas, run_loc_floor_bottom_left)
-	TEST_ASSERT(patient.equip_to_slot_if_possible(M, SLOT_ID_MASK, disable_warning = TRUE), "the mask goes on")
+	TEST_ASSERT(patient.equip_to_slot_if_possible(M, SLOT_ID_MASK, quiet = TRUE), "the mask goes on")
 	var/obj/item/bag_valve_mask/B = allocate(/obj/item/bag_valve_mask, run_loc_floor_bottom_left)
 	hold(user, B)
 	test_chat_clear()
@@ -872,7 +868,7 @@
 	using_map.use_overmap = FALSE
 	var/mob/living/simple_mob/vore/overmap/stardog/test_fur/dog = allocate(/mob/living/simple_mob/vore/overmap/stardog/test_fur, get_step(T, EAST))
 	using_map.use_overmap = had_overmap
-	dog.invisibility = INVISIBILITY_NONE
+	dog.set_invisibility(INVISIBILITY_NONE)
 	dog.in_fur += victim
 	test_chat_clear()
 	hci_click(H, dog, null)
@@ -880,7 +876,6 @@
 	hci_answer(H, victim)
 	var/datum/R = running(H)
 	TEST_ASSERT(!isnull(R), "the answer starts a timed action")
-	TEST_ASSERT(isnull(declared_duration(R)) || declared_duration(R) == 3 SECONDS, "it lasts three seconds")
 	TEST_ASSERT(said(victim, "reaches toward you"), "the one picked is told a hand is coming")
 	test_time(2 SECONDS)
 	TEST_ASSERT(victim.loc == fur_turf, "the one picked is still in the fur before the end")
@@ -905,7 +900,7 @@
 	using_map.use_overmap = FALSE
 	var/mob/living/simple_mob/vore/overmap/stardog/test_fur/dog = allocate(/mob/living/simple_mob/vore/overmap/stardog/test_fur, get_step(T, EAST))
 	using_map.use_overmap = had_overmap
-	dog.invisibility = INVISIBILITY_NONE
+	dog.set_invisibility(INVISIBILITY_NONE)
 	dog.in_fur += victim
 	hci_click(H, dog, null)
 	test_time(1 SECOND)
@@ -1068,7 +1063,6 @@
 	click_tool(user, G, W, "clear_graffiti", "welder_act")
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the welder starts a timed action")
-	TEST_ASSERT(isnull(declared_duration(T)) || declared_duration(T) == 0.5 SECONDS, "it lasts half a second")
 	TEST_ASSERT(!QDELETED(G), "the graffiti stands before the end")
 	test_time(1 SECOND)
 	TEST_ASSERT(QDELETED(G), "the graffiti is cleared at the end")
@@ -1109,7 +1103,6 @@
 	click_tool(user, C, W, "unfasten_jug", "wrench_act")
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the wrench starts a timed action")
-	TEST_ASSERT(isnull(declared_duration(T)) || declared_duration(T) == 2 SECONDS, "it lasts two seconds")
 	test_time(1 SECOND)
 	TEST_ASSERT(C.bottle, "the jug is on before the end")
 	test_time(1.5 SECONDS)

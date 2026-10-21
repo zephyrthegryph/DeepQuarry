@@ -467,7 +467,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/pinata)
 
 	if(prob(6))
 		thalers += stage
-		supply_conversion_value = initial(supply_conversion_value) + ((thalers * SSsupply.points_per_money))
+		supply_conversion_value = initial(supply_conversion_value) + (SSsupply.money_to_export_points(thalers))
 
 	if(prob(2))
 		var/obj/item/organ/external/O = owner.organs_by_name[parent_organ]
@@ -662,7 +662,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/engineered/lattice)
 			growth++
 		if(growth > growth_trigger)
 			name = "proto-organ"
-			icon_state = "lattice-grown"
+			set_icon_state("lattice-grown")
 			desc = "A half grown proto-organ ready for chemical injection."
 			prepared = TRUE
 			growth = 0
@@ -714,10 +714,10 @@ CAPABILITIES(/obj/item/organ/internal/malignant/engineered/lattice)
 	// BEGIN MUTATION PROCESS
 	chem_target = reagent
 	name = "mutoid"
-	icon_state = "crypto" // TEMP TODO: "lattice-mutated"
+	set_icon_state("crypto") // TEMP TODO: "lattice-mutated"
 	desc = "A fully grown mutoid ready for radiation training."
 	growth = 0
-	growth_trigger = rand(160,210) // we will quickly start dying now unless trained
+	set_growth_trigger(rand(160,210)) // we will quickly start dying now unless trained
 	return TRUE
 
 // Chemical dispensing organs, USES SUB TYPES

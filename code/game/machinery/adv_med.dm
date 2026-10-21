@@ -42,7 +42,6 @@ MSG_DEF(body_scanner/buffered, "You store %T% in your multitool's buffer.", "")
 	/// when the power changes (scan()), so the look reads a tracked var and redraws when it moves.
 	var/scan_ratio = BODY_SCAN_EMPTY
 
-TRACKED(/obj/machinery/bodyscanner, scan_ratio)
 
 CAPABILITIES(/obj/machinery/bodyscanner)
 	configure(light_glow(color = "#00FF00"))
@@ -62,9 +61,9 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 	default_parts()
 
 /obj/machinery/bodyscanner/RefreshParts()
-	scan_level = SCANNABLE_DIFFICULT
+	set_scan_level(SCANNABLE_DIFFICULT)
 	for(var/obj/item/stock_parts/scanning_module/P in component_parts)
-		scan_level += max(0, (P.rating - 2)) //We require T3 parts or higher to actually increase our scan level.
+		set_scan_level(scan_level + (max(0, (P.rating - 2)))) //We require T3 parts or higher to actually increase our scan level.
 
 /// Someone got in: the scan beeps and reads them.
 /obj/machinery/bodyscanner/proc/occupant_entered(datum/act/A)
@@ -231,13 +230,13 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 	look.state("new_scanner_off")
 	var/working = operable()
 	// First, the occupant, laid along the bed and masked to its glass
-	look.overlay(look_overlay_image(layer = layer + 0.1, plane = plane, dir = SOUTH, transform = turn(matrix(), dir == EAST ? 90 : -90), of = occupant, filters = list(
+	look.overlay(look_overlay_image(layer = initial(layer) + 0.1, plane = initial(plane), dir = SOUTH, transform = turn(matrix(), dir == EAST ? 90 : -90), of = occupant, filters = list(
 		filter("type" = "alpha", "icon" = icon(icon, "alpha_mask", dir = dir == EAST ? EAST : WEST)),
 		filter("type" = "color", "color" = "#000000"))))
 	// Second, the scan beam, then the tint over everything
 	if(working)
-		look.overlay(look_overlay_image(icon, "scan_beam", layer = layer + 0.2, plane = plane))
-	look.overlay(look_overlay_image(icon, working ? body_scan_gradient(scan_ratio) : "gradient_gray", layer = layer + 0.3, plane = plane))
+		look.overlay(look_overlay_image(icon, "scan_beam", layer = initial(layer) + 0.2, plane = initial(plane)))
+	look.overlay(look_overlay_image(icon, working ? body_scan_gradient(scan_ratio) : "gradient_gray", layer = initial(layer) + 0.3, plane = initial(plane)))
 	if(working)
 		look.glow(BODY_SCAN_LIGHT_RANGE, BODY_SCAN_LIGHT_POWER, body_scan_color(scan_ratio))
 
@@ -271,7 +270,6 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 	/// The reading its scanner last showed (the scanner's scan_ratio, mirrored by scan()).
 	var/scan_ratio = BODY_SCAN_EMPTY
 
-TRACKED(/obj/machinery/body_scanconsole, scan_ratio)
 
 CAPABILITIES(/obj/machinery/body_scanconsole)
 	machine_basics(repair = NONE)

@@ -24,7 +24,6 @@
 		var/max_stored_power = 50000 //50 kW
 		use_power = USE_POWER_OFF	//Draws directly from power net. Does not use APC power.
 
-TRACKED(/obj/machinery/shieldwallgen, power)
 
 /// Runs while switched on, or while bolted down to charge its store (it parks once full).
 /obj/machinery/shieldwallgen/proc/wallgen_has_work()
@@ -60,7 +59,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 
 	if(src.active >= 1)
 		set_active(0)
-		icon_state = "Shield_Gen"
+		set_icon_state("Shield_Gen")
 
 		act_message(user, null, MSG_SELF("You turn off the shield generator."), \
 			MSG_OTHERS("%U% turned the shield generator off."), \
@@ -68,7 +67,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 		for(var/dir in list(1,2,4,8)) src.cleanup(dir)
 	else
 		set_active(1)
-		icon_state = "Shield_Gen_on"
+		set_icon_state("Shield_Gen_on")
 		act_message(user, null, MSG_SELF("You turn on the shield generator."), \
 			MSG_OTHERS("%U% turned the shield generator on."), \
 			MSG_BLIND("You hear heavy droning."))
@@ -127,7 +126,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 		if(src.power == 0)
 			src.visible_message(span_red("The [src.name] shuts down due to lack of power!"), \
 				"You hear heavy droning fade out")
-			icon_state = "Shield_Gen"
+			set_icon_state("Shield_Gen")
 			set_active(0)
 			for(var/dir in list(1,2,4,8)) src.cleanup(dir)
 	if(!active && storedpower >= max_stored_power)
@@ -261,6 +260,8 @@ CAPABILITIES(/obj/machinery/shieldwall)
 	param(nameof(gen_secondary), pos = 2, apply = PROC_REF(span_generators))
 	op("swallow", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Touch"), then(TYPE_PROC_REF(/atom, op_swallow)))
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(shieldwall_blast_drain))))
+	ref_one(nameof(gen_primary), on_other_deleted = OTHER_DELETE_ME) // meaningless without it (D2)
+	ref_one(nameof(gen_secondary), on_other_deleted = OTHER_DELETE_ME) // meaningless without it (D2)
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A wall stands between two active generators, which pay for it.
 /obj/machinery/shieldwall/proc/span_generators(obj/machinery/shieldwallgen/B)
@@ -322,4 +323,3 @@ CAPABILITIES(/obj/machinery/shieldwall)
 /obj/machinery/shieldwall/step_start_condition()
 	return needs_power
 
-TRACKED_BRIDGED(/obj/machinery/shieldwallgen, state, CHANGE_MACHINE_SETTINGS)

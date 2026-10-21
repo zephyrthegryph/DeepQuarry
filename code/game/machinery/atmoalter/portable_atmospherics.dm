@@ -18,7 +18,6 @@
 	var/start_pressure = ONE_ATMOSPHERE
 	var/maximum_pressure = 90 * ONE_ATMOSPHERE
 
-TRACKED(/obj/machinery/portable_atmospherics, destroyed)
 
 MSG_DEF_SELF(portable/no_port, "Nothing happens.")
 MSG_DEF_SELF(portable/wrecked, "It is wrecked.")
@@ -86,7 +85,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 
 	//Perform the connection
 	rel_set(src, nameof(connected_port), new_port)
-	connected_port().connected_device = src
+	rel_set(new_port, nameof(new_port.connected_device), src)
 	connected_port().set_on(1)
 
 	set_anchored(TRUE) //Prevent movement
@@ -126,13 +125,13 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 
 /// Connected, or a port stands under it.
 /obj/machinery/portable_atmospherics/proc/port_reachable(datum/act/op/A)
-	return (connected_port() || locate_within(loc, /obj/machinery/atmospherics/portables_connector)) ? null : MSG(portable/no_port) // ALLOW(reads): asked when the wrench is used, never from a cached menu
+	return (connected_port() || locate_within(loc, /obj/machinery/atmospherics/portables_connector)) ? null : MSG(portable/no_port)
 
 /// Connected, or the port under it has no device yet.
 /obj/machinery/portable_atmospherics/proc/port_free(datum/act/op/A)
 	if(connected_port())
 		return null
-	var/obj/machinery/atmospherics/portables_connector/port = locate_within(loc, /obj/machinery/atmospherics/portables_connector) // ALLOW(reads): asked when the wrench is used, never from a cached menu
+	var/obj/machinery/atmospherics/portables_connector/port = locate_within(loc, /obj/machinery/atmospherics/portables_connector)
 	return (port && !port.connected_device) ? null : MSG(portable/port_taken)
 
 /obj/machinery/portable_atmospherics/proc/port_message(datum/act/A)

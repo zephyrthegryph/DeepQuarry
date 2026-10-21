@@ -1,3 +1,6 @@
+MSG_DEF_SELF(miscellaneous/you_need_a_drake_taur, "you need a drake-taur half to wear this")
+MSG_DEF_SELF(miscellaneous/you_need_a_horse_taur, "you need a horse-taur half to wear this")
+
 /*
  * Contains:
  *		Lasertag
@@ -123,10 +126,10 @@ CAPABILITIES(/obj/item/clothing/suit/justice)
 	icon_state = "judge"
 
 CAPABILITIES(/obj/item/clothing/suit/judgerobe)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(covers = CHEST|LEGS|ARMS, hides = HIDEJUMPSUIT|HIDETIE|HIDEHOLSTER))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/judgerobe, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/storage/apron/overalls
 	name = "coveralls"
@@ -143,10 +146,10 @@ CAPABILITIES(/obj/item/clothing/suit/storage/apron/overalls)
 	w_class = ITEMSIZE_NORMAL
 
 CAPABILITIES(/obj/item/clothing/suit/syndicatefake)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(hides = HIDEGLOVES|HIDESHOES|HIDEJUMPSUIT|HIDETAIL|HIDETIE|HIDEHOLSTER, covers = CHEST|ARMS|HANDS|LEGS|FEET))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/syndicatefake, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/hastur
 	name = "Hastur's Robes"
@@ -399,10 +402,10 @@ CAPABILITIES(/obj/item/clothing/suit/ianshirt)
 	item_state_slots = list(slot_r_hand_str = "leather_jacket", slot_l_hand_str = "leather_jacket")
 
 CAPABILITIES(/obj/item/clothing/suit/leathercoat)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(hides = HIDEHOLSTER))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/leathercoat, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/leathercoat/sec
 	name = "leather coat"
@@ -420,10 +423,10 @@ CAPABILITIES(/obj/item/clothing/suit/leathercoat/sec)
 	item_state_slots = list(slot_r_hand_str = "leather_jacket", slot_l_hand_str = "leather_jacket")
 
 CAPABILITIES(/obj/item/clothing/suit/neocoat)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(hides = HIDEHOLSTER))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/neocoat, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/customs
 	name = "customs jacket"
@@ -450,10 +453,10 @@ CAPABILITIES(/obj/item/clothing/suit/storage/greyjacket)
 	blood_overlay_type = "coat"
 
 CAPABILITIES(/obj/item/clothing/suit/storage/trench)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_EXPLO, POCKET_DETECTIVE))
 	configure(item_worn(hides = HIDEHOLSTER))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/trench, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_EXPLO, POCKET_DETECTIVE))))
 
 /obj/item/clothing/suit/storage/trench/grey
 	name = "grey trenchcoat"
@@ -480,10 +483,10 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle/peacoat)
 	blood_overlay_type = "coat"
 
 CAPABILITIES(/obj/item/clothing/suit/storage/duster)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_EXPLO))
 	configure(item_worn(hides = HIDEHOLSTER))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/duster, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_EXPLO))))
 
 /obj/item/clothing/suit/storage/duster/sleeveless
 	name = "sleeveless duster"
@@ -675,11 +678,11 @@ CAPABILITIES(/obj/item/clothing/suit/storage/miljacket/white)
 	item_state_slots = list(slot_r_hand_str = "brown_jacket", slot_l_hand_str = "brown_jacket")
 
 CAPABILITIES(/obj/item/clothing/suit/storage/toggle/bomber)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(covers = UPPER_TORSO|ARMS, hides = HIDEHOLSTER))
 	configure(item_protection(cold_parts = UPPER_TORSO|ARMS, min_cold = T0C - 20, siemens = 0.7))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/toggle/bomber, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/storage/toggle/bomber/retro
 	name = "retro bomber jacket"
@@ -702,10 +705,10 @@ CAPABILITIES(/obj/item/clothing/suit/storage/bomber)
 	icon_state = "leather_jacket"
 
 CAPABILITIES(/obj/item/clothing/suit/storage/toggle/leather_jacket)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(covers = UPPER_TORSO|ARMS, hides = HIDEHOLSTER))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/toggle/leather_jacket, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/storage/toggle/leather_jacket/sleeveless
 	name = "leather vest"
@@ -747,10 +750,10 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle/leather_jacket/nanotrasen/sl
 	item_state_slots = list(slot_r_hand_str = "brown_jacket", slot_l_hand_str = "brown_jacket")
 
 CAPABILITIES(/obj/item/clothing/suit/storage/toggle/brown_jacket)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(covers = UPPER_TORSO|ARMS, hides = HIDEHOLSTER))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/toggle/brown_jacket, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/storage/toggle/brown_jacket/sleeveless
 	name = "brown vest"
@@ -782,10 +785,10 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle/brown_jacket/nanotrasen/slee
 	item_state_slots = list(slot_r_hand_str = "denim_jacket", slot_l_hand_str = "denim_jacket")
 
 CAPABILITIES(/obj/item/clothing/suit/storage/toggle/denim_jacket)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(covers = UPPER_TORSO|ARMS, hides = HIDEHOLSTER))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/toggle/denim_jacket, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/storage/toggle/denim_jacket/sleeveless
 	name = "denim vest"
@@ -902,10 +905,10 @@ CAPABILITIES(/obj/item/clothing/suit/whitedress)
 	item_state_slots = list(slot_r_hand_str = "suit_black", slot_l_hand_str = "suit_black")
 
 CAPABILITIES(/obj/item/clothing/suit/varsity)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(hides = HIDETIE|HIDEHOLSTER))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/varsity, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/varsity/red
 	name = "red varsity jacket"
@@ -934,13 +937,13 @@ TYPE_TABLE(/obj/item/clothing/suit/varsity, suit_storage_spec, list(HOLD_ONLY(li
 	item_state_slots = list(slot_r_hand_str = "suit_red", slot_l_hand_str = "suit_red")
 
 CAPABILITIES(/obj/item/clothing/suit/runner)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(hides = HIDEHOLSTER))
 
 /*
  * Department Jackets
  */
 
-TYPE_TABLE(/obj/item/clothing/suit/runner, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/storage/toggle/sec_dep_jacket
 	name = "department jacket, security"
@@ -1012,7 +1015,6 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle/light_jacket)
 	item_state_slots = list(slot_r_hand_str = "black_labcoat", slot_l_hand_str = "black_labcoat")
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/toggle/track, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/storage/toggle/track/blue
 	name = "blue track jacket"
@@ -1047,18 +1049,15 @@ TYPE_TABLE(/obj/item/clothing/suit/storage/toggle/track, suit_storage_spec, list
 	var/buttoned = 0
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/flannel, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 CAPABILITIES(/obj/item/clothing/suit/storage/flannel)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(hides = HIDEHOLSTER))
 	op("flannel_roll_sleeves_verb", menu(), label("Roll Sleeves"), needs(carried()), then(PROC_REF(flannel_roll_sleeves_verb)))
 	op("flannel_tuck_verb", menu(), label("Toggle Shirt Tucking"), needs(carried()), then(PROC_REF(flannel_tuck_verb)))
 	op("flannel_button_verb", menu(), label("Toggle Shirt Buttons"), needs(carried()), then(PROC_REF(flannel_button_verb)))
 
 /// Old verb "Roll Sleeves".
-TRACKED(/obj/item/clothing/suit/storage/flannel, rolled)
-TRACKED(/obj/item/clothing/suit/storage/flannel, tucked)
-TRACKED(/obj/item/clothing/suit/storage/flannel, buttoned)
 
 /obj/item/clothing/suit/storage/flannel/proc/flannel_roll_sleeves_verb(datum/act/op/A)
 	var/mob/user = A.actor
@@ -1114,7 +1113,6 @@ TRACKED(/obj/item/clothing/suit/storage/flannel, buttoned)
 	if(buttoned)
 		flannel_state += "b"
 	look.state(flannel_state)
-	look.effect(PROC_REF(update_clothing_icon))
 
 /obj/item/clothing/suit/storage/flannel/red
 	desc = "A comfy, red flannel shirt.  Unleash your inner hipster."
@@ -1156,7 +1154,6 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle/greengov)
 	armor_spec = "bio=10"
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/snowsuit, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/caution
 	name = "wet floor sign"
@@ -1192,15 +1189,14 @@ CAPABILITIES(/obj/item/clothing/suit/caution)
 	if(!user || user.stat || user.lying || user.restrained() || !Adjacent(user))
 		return
 	else if(icon_state == "caution")
-		icon_state = "caution_blinking"
-		item_state = "caution_blinking"
+		set_icon_state("caution_blinking")
+		set_item_state("caution_blinking")
 		user.show_message("You turn the wet floor sign on.")
 		play_sfx(src.loc, SFX_MACHINES_BUTTON)
 	else
-		icon_state = "caution"
-		item_state = "caution"
+		set_icon_state("caution")
+		set_item_state("caution")
 		user.show_message("You turn the wet floor sign off.")
-	update_clothing_icon()
 
 //Ruin Marine (Doom Marine)
 /obj/item/clothing/suit/marine
@@ -1251,10 +1247,10 @@ CAPABILITIES(/obj/item/clothing/suit/storage/drive)
 	icon_state = "motojacket"
 
 CAPABILITIES(/obj/item/clothing/suit/storage/toggle/moto_jacket)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(covers = UPPER_TORSO|ARMS))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/toggle/moto_jacket, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 /obj/item/clothing/suit/storage/punkvest
 	name = "punk vest"
@@ -1273,11 +1269,11 @@ CAPABILITIES(/obj/item/clothing/suit/storage/punkvest)
 	item_state = "talon_pilotjacket"
 
 CAPABILITIES(/obj/item/clothing/suit/storage/talonbomberjacket)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SUIT_REGULATORS))
 	configure(item_worn(worn_icon = 'icons/inventory/suit/mob.dmi', covers = UPPER_TORSO|ARMS, hides = HIDEHOLSTER))
 	configure(item_protection(cold_parts = UPPER_TORSO|ARMS, min_cold = T0C - 20, siemens = 0.7))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/talonbomberjacket, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SUIT_REGULATORS))))
 
 /obj/item/clothing/suit/storage/talonbomberjacket/captain
 	name = "Talon captain's coat"
@@ -1323,13 +1319,12 @@ CAPABILITIES(/obj/item/clothing/suit/storage/talonbomberjacket/captain)
 	pixel_x = -16
 
 CAPABILITIES(/obj/item/clothing/suit/drake_cloak)
+	extend(/datum/act/equip, needs(req_taur_shape(/datum/sprite_accessory/tail/taur/drake, because = MSG(miscellaneous/you_need_a_drake_taur))))
 	configure(item_worn(covers = UPPER_TORSO|ARMS))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/drake_cloak, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/suit/drake_cloak/proc/taur_fit, "you need a drake-taur half to wear this"))))
 
-/obj/item/clothing/suit/drake_cloak/proc/taur_fit(mob/living/carbon/human/H)
-	return istype(H) && istype(H.tail_style, /datum/sprite_accessory/tail/taur/drake)
+
 
 /obj/item/clothing/suit/barding/get_mechanics_info(list/additional_information)
 	return ..(list("Only a horse-bodied taur can wear this.") + additional_information)
@@ -1342,13 +1337,12 @@ TYPE_TABLE(/obj/item/clothing/suit/drake_cloak, equip_spec, dq_spec_join(..(), l
 	armor_spec = "melee=5;bullet=5;laser=5;energy=5;bomb=5" //Minor armor for fluff.
 
 CAPABILITIES(/obj/item/clothing/suit/barding)
+	extend(/datum/act/equip, needs(req_taur_shape(/datum/sprite_accessory/tail/taur/horse, because = MSG(miscellaneous/you_need_a_horse_taur))))
 	configure(item_worn(covers = UPPER_TORSO|ARMS|LOWER_TORSO|LEGS))
 
 
-TYPE_TABLE(/obj/item/clothing/suit/barding, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/suit/barding/proc/taur_fit, "you need a horse-taur half to wear this"))))
 
-/obj/item/clothing/suit/barding/proc/taur_fit(mob/living/carbon/human/H)
-	return istype(H) && istype(H.tail_style, /datum/sprite_accessory/tail/taur/horse)
+
 
 //Bardings are medieval suits of armor.
 /obj/item/clothing/suit/barding/agatha
@@ -1441,4 +1435,7 @@ CAPABILITIES(/obj/item/clothing/suit/taur/skirt)
 
 
 
-TYPE_TABLE(/obj/item/clothing/suit/captunic/capjacket/altevian_admiral, fit_spec, list(REQ_FITS_BODYTYPES(list(SPECIES_ALTEVIAN))))
+
+
+CAPABILITIES(/obj/item/clothing/suit/storage/toggle/track)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))

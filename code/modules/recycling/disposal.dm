@@ -60,7 +60,7 @@
 // hide called by levelupdate if turf intact status changes
 // change visibility status and force update of icon
 /obj/structure/disposalpipe/hide(intact)
-	invisibility = intact ? INVISIBILITY_ABSTRACT : INVISIBILITY_NONE	// hide if floor is intact
+	hide_under_floor(src, intact)	// hide if floor is intact
 
 // update actual icon_state depending on visibility
 // if invisible, append "f" to icon_state to show faded version
@@ -141,7 +141,7 @@
 				var/obj/structure/disposalpipe/broken/P = new(get_turf(src))
 				P.set_dir(D)
 
-	invisibility = INVISIBILITY_ABSTRACT	// make invisible (since we won't delete the pipe immediately)
+	conceal(src, INVISIBILITY_ABSTRACT)	// make invisible (since we won't delete the pipe immediately)
 	var/obj/structure/disposalholder/H = locate_within(src, /obj/structure/disposalholder)
 	if(H)
 		// holder was present
@@ -208,33 +208,33 @@ CAPABILITIES(/obj/structure/disposalpipe)
 	var/obj/structure/disposalconstruct/C = new (get_turf(src))
 	switch(base_icon_state)
 		if("pipe-s")
-			C.ptype = 0
+			C.set_ptype(0)
 		if("pipe-c")
-			C.ptype = 1
+			C.set_ptype(1)
 		if("pipe-j1")
-			C.ptype = 2
+			C.set_ptype(2)
 		if("pipe-j2")
-			C.ptype = 3
+			C.set_ptype(3)
 		if("pipe-y")
-			C.ptype = 4
+			C.set_ptype(4)
 		if("pipe-t")
-			C.ptype = 5
+			C.set_ptype(5)
 		if("pipe-j1s")
-			C.ptype = 9
+			C.set_ptype(9)
 			C.sortType = sortType
 		if("pipe-j2s")
-			C.ptype = 10
+			C.set_ptype(10)
 			C.sortType = sortType
 ///// Z-Level stuff
 		if("pipe-u")
-			C.ptype = 11
+			C.set_ptype(11)
 		if("pipe-d")
-			C.ptype = 12
+			C.set_ptype(12)
 ///// Z-Level stuff
 		if("pipe-tagger")
-			C.ptype = 13
+			C.set_ptype(13)
 		if("pipe-tagger-partial")
-			C.ptype = 14
+			C.set_ptype(14)
 	C.subtype = subtype
 	transfer_fingerprints_to(C)
 	C.set_dir(dir)
@@ -282,25 +282,16 @@ CAPABILITIES(/obj/structure/disposalpipe)
 	icon_state = "pipe-s"
 
 CAPABILITIES(/obj/structure/disposalpipe/segment)
+	setup(TYPE_PROC_REF(/obj/structure/disposalpipe, update))
 	derives(nameof(dpdir), PROC_REF(segment_ends)) // at init: the pipe's ends follow how it was placed
-
-// ALLOW(init/INSTANCE_STATE): its pipe directions follow the way it was placed
-/obj/structure/disposalpipe/segment/Initialize(mapload)
-	. = ..()
-
-	update()
 
 ///// Z-Level stuff
 /obj/structure/disposalpipe/up
 	icon_state = "pipe-u"
 
 CAPABILITIES(/obj/structure/disposalpipe/up)
+	setup(TYPE_PROC_REF(/obj/structure/disposalpipe, update))
 	derives(nameof(dpdir), PROC_REF(facing_end)) // at init: the pipe's ends follow how it was placed
-
-// ALLOW(init/INSTANCE_STATE): its pipe direction follows the way it was placed
-/obj/structure/disposalpipe/up/Initialize(mapload)
-	. = ..()
-	update()
 
 /obj/structure/disposalpipe/up/nextdir(fromdir)
 	var/nextdir
@@ -347,12 +338,8 @@ CAPABILITIES(/obj/structure/disposalpipe/up)
 	icon_state = "pipe-d"
 
 CAPABILITIES(/obj/structure/disposalpipe/down)
+	setup(TYPE_PROC_REF(/obj/structure/disposalpipe, update))
 	derives(nameof(dpdir), PROC_REF(facing_end)) // at init: the pipe's ends follow how it was placed
-
-// ALLOW(init/INSTANCE_STATE): its pipe direction follows the way it was placed
-/obj/structure/disposalpipe/down/Initialize(mapload)
-	. = ..()
-	update()
 
 /obj/structure/disposalpipe/down/nextdir(fromdir)
 	var/nextdir

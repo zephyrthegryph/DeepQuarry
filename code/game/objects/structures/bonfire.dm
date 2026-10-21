@@ -19,12 +19,11 @@
 	resistance_flags = FIRE_PROOF
 
 /obj/structure/bonfire/var/burning = FALSE
-TRACKED(/obj/structure/bonfire, burning)
 CAPABILITIES(/obj/structure/bonfire)
 	slot(CONTAINER_SLOT_FUEL)
 	every(2 SECONDS, then(PROC_REF(bonfire_step)), when = nameof(burning))
 	param(nameof(fuel_material), pos = 1, apply = PROC_REF(build_of))
-	op("build", item(/obj/item/stack/rods), label("Use"), when(cond_not(nameof(can_buckle))), when(cond_not(nameof(grill))),
+	op("build", item(/obj/item/stack/rods), label("Use"), when(not(nameof(can_buckle))), when(not(nameof(grill))),
 		asks(/datum/prompt/choice, fields = list("title" = "Bonfire", "question" = "What would you like to construct?", "choices" = list("Stake", "Grill"), "timeout" = 0)),
 		then(PROC_REF(construction_chosen)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
@@ -50,7 +49,7 @@ TYPE_TABLE_DECLARE(/obj/structure/bonfire, forced_bonfire_material, null)
 		stack_trace("Material of type: [material_name] does not exist.")
 		spent(src)
 		return
-	color = material.icon_colour
+	set_color(material.icon_colour)
 
 // Blue wood.
 TYPE_TABLE(/obj/structure/bonfire/sifwood, forced_bonfire_material, MAT_SIFWOOD)
@@ -65,7 +64,6 @@ CAPABILITIES(/obj/structure/bonfire/permanent)
 TYPE_TABLE(/obj/structure/bonfire/permanent/sifwood, forced_bonfire_material, MAT_SIFWOOD)
 
 // ition Start
-TRACKED(/obj/structure/bonfire, grill)
 
 /obj/structure/bonfire/examine(mob/user)
 	. = ..()
@@ -291,9 +289,9 @@ TRACKED(/obj/structure/bonfire, grill)
 
 /obj/structure/bonfire/post_buckle_mob(mob/living/M)
 	if(M?.buckled_to() == src) // Just buckled someone
-		M.pixel_y += 13
+		M.set_pixel_y(M.pixel_y + 13)
 	else // Just unbuckled someone
-		M.pixel_y -= 13
+		M.set_pixel_y(M.pixel_y - 13)
 
 /obj/structure/fireplace //more like a space heater than a bonfire. A cozier alternative to both.
 	name = "fireplace"
@@ -308,7 +306,6 @@ TRACKED(/obj/structure/bonfire, grill)
 	resistance_flags = FIRE_PROOF
 
 /obj/structure/fireplace/var/burning = FALSE
-TRACKED(/obj/structure/fireplace, burning)
 CAPABILITIES(/obj/structure/fireplace)
 	slot(CONTAINER_SLOT_FUEL)
 	every(2 SECONDS, then(PROC_REF(fireplace_step)), when = nameof(burning))

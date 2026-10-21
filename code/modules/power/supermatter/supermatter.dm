@@ -119,7 +119,6 @@
 	var/critwarn = FALSE
 	var/causalitywarn = FALSE
 	var/stationcrystal = FALSE
-TRACKED(/obj/machinery/power/supermatter, final_countdown)
 
 // The crystal (doc/rewrite/final_api.html section 16): its reaction runs every machine service interval while it sits on a turf (sm_step(); in a
 // crate or an exosuit it waits), whatever touches it is consumed (the touch ops and the bump), and silicons read its monitor window from afar. Its
@@ -206,7 +205,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	message_admins("Supermatter exploded at ([x],[y],[z] - <A href='byond://?_src_=holder;[HrefToken()];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)")
 	log_game("SUPERMATTER([x],[y],[z]) Exploded. Power:[power], Oxygen:[oxygen], Damage:[damage], Integrity:[get_integrity()]")
 	set_anchored(TRUE)
-	grav_pulling = 1
+	set_grav_pulling(1)
 	exploded = 1
 	// Looping Alarms. We want to stop the alarm here.
 	if(stationcrystal) // Are we an on-station crystal?
@@ -451,11 +450,11 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 		if (oxygen > 0.8)
 			//If chain reacting at oxygen == 1, we want the power at 800 K to stabilize at a power level of 400
 			equilibrium_power = 400
-			icon_state = "[base_icon_state]_glow"
+			set_icon_state("[base_icon_state]_glow")
 		else
 			//If chain reacting at oxygen == 1, we want the power at 800 K to stabilize at a power level of 250
 			equilibrium_power = 250
-			icon_state = base_icon_state
+			set_icon_state(base_icon_state)
 
 		temp_factor = ( (equilibrium_power/DECAY_FACTOR)**3 )/800
 		power = max( (removed.return_temperature() * temp_factor) * oxygen + power, 0)
@@ -700,8 +699,8 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
 	var/active = null
 
-/obj/item/broken_sm/Initialize(mapload)
-	. = ..()
+/// Declared setup: announce broken shard, after the complete parent chain.
+/obj/item/broken_sm/proc/announce_broken_shard()
 	message_admins("Broken SM shard created at ([x],[y],[z] - <A href='byond://?_src_=holder;[HrefToken()];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)")
 
 /obj/item/broken_sm/proc/radiate()
@@ -767,3 +766,6 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 
 #undef SUPERMATTER_COUNTDOWN_TIME
 #undef SUPERMATTER_ACCENT_SOUND_COOLDOWN
+
+CAPABILITIES(/obj/item/broken_sm)
+	setup(PROC_REF(announce_broken_shard))

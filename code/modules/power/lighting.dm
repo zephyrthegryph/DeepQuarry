@@ -90,13 +90,6 @@ MSG_DEF_SELF(light/wrong_kind, "This type of light requires another kind.")
 	/// The area's lights power state the fixture last acted on (so a channel change that changes nothing here does nothing).
 	var/tmp/last_area_power = null
 
-TRACKED(/obj/machinery/light, status)
-TRACKED(/obj/machinery/light, current_alert)
-TRACKED(/obj/machinery/light, overlay_color)
-TRACKED(/obj/machinery/light, emergency_mode)
-TRACKED(/obj/machinery/light, nightshift_allowed)
-TRACKED(/obj/machinery/light, flickering)
-TRACKED(/obj/machinery/light, auto_flicker)
 
 CAPABILITIES(/obj/machinery/light)
 	configure(uses_power(idle = 2, active = 10, channel = LIGHT))
@@ -188,7 +181,6 @@ CAPABILITIES(/obj/machinery/light)
 	var/lamp_shade = 1
 	overlay_color = LIGHT_COLOR_INCANDESCENT_BULB
 
-TRACKED(/obj/machinery/light/flamp, lamp_shade)
 
 /obj/machinery/light/flamp/flicker
 	auto_flicker = TRUE
@@ -1002,7 +994,6 @@ TRACKED(/obj/machinery/light/flamp, lamp_shade)
 	item_state = "egg4"
 	MATERIAL_BULK(MAT_GLASS, 100)
 
-TRACKED(/obj/item/light, status)
 
 CAPABILITIES(/obj/item/light)
 	configure(item_thrown(force = 5))
@@ -1010,7 +1001,7 @@ CAPABILITIES(/obj/item/light)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_GLASS, pickup = SFX_ITEMS_PICKUP_GLASS))
 	op("tune", tool(TOOL_MULTITOOL), light_tune_parts(TYPE_PROC_REF(/obj/item/light, tune_needs_number), TYPE_PROC_REF(/obj/item/light, tune_needs_color)), then(PROC_REF(tuned)))
 	op("rig", item(/obj/item/reagent_containers/syringe), wait(0), then(PROC_REF(rigged_by_syringe)))
-	op("shatter", at_target(), hostile(), when(cond_not(req(/obj/machinery/light, of = ON_TARGET))), wait(0), then(PROC_REF(shatter_on_hit)))
+	op("shatter", at_target(), hostile(), when(not(req(/obj/machinery/light, of = ON_TARGET))), wait(0), then(PROC_REF(shatter_on_hit)))
 	on_change(nameof(status), ANY, then(PROC_REF(status_changed)))
 	param(nameof(fixture_at_make), pos = 1, keep = FALSE)
 
@@ -1401,26 +1392,28 @@ CAPABILITIES(/obj/machinery/light/small/torch)
 /obj/machinery/light/broken
 	icon_state = "tube-broken"
 
-/obj/machinery/light/broken/Initialize(mapload)
-	. = ..()
+/// Declared setup: break mapped light, after the complete parent chain.
+/obj/machinery/light/broken/proc/break_mapped_light()
 	broken()
 
 /obj/machinery/light/broken/small
 	icon_state = "bulb-broken"
 
-/obj/machinery/light/broken/small/Initialize(mapload)
-	. = ..()
+/// Declared setup: break mapped small light, after the complete parent chain.
+/obj/machinery/light/broken/small/proc/break_mapped_small_light()
 	broken()
 
 /// A floor lamp: a shade turns the switch into a hand toggle, the wrench bolts it down, the screwdriver takes the shade off. A silicon touch toggles
 /// it too (it has no emergency lighting of its own to toggle).
 CAPABILITIES(/obj/machinery/light/flamp)
+	click_order(BIND_HAND, "toggle", "remove")
+	click_order(TOOL_SCREWDRIVER, "remove_shade", "open_casing")
 	anchor()
-	op("add_shade", item(/obj/item/lampshade), when(cond_not(nameof(lamp_shade))), wait(0), then(PROC_REF(shade_on)))
-	op("remove_shade", tool(TOOL_SCREWDRIVER), when(nameof(lamp_shade)), priority(above("open_casing")), wait(0), then(PROC_REF(shade_off)))
-	op("toggle", hand(), label("Toggle"), when(nameof(lamp_shade)), when(req_empty_hand()), priority(above("remove")), wait(0),
+	op("add_shade", item(/obj/item/lampshade), when(not(nameof(lamp_shade))), wait(0), then(PROC_REF(shade_on)))
+	op("remove_shade", tool(TOOL_SCREWDRIVER), when(nameof(lamp_shade)), wait(0), then(PROC_REF(shade_off)))
+	op("toggle", hand(), label("Toggle"), when(nameof(lamp_shade)), when(req_empty_hand()), wait(0),
 		needs(req(PROC_REF(has_light_in_fitting))), then(PROC_REF(toggle_lamp)))
-	extend("open_casing", when(cond_not(nameof(lamp_shade))))
+	extend("open_casing", when(not(nameof(lamp_shade))))
 
 /obj/machinery/light/flamp/proc/has_light_in_fitting(datum/act/op/A)
 	return status != LIGHT_EMPTY ? null : /datum/msg/light/no_bulb
@@ -1464,3 +1457,9 @@ MSG_DEF_SELF(light/no_bulb, "There is no bulb in this light.")
 /obj/machinery/light/proc/tuned(datum/act/op/A)
 	var/obj/item/light/B = bulb()
 	return B ? B.apply_tune(A) : OP_REFUSED
+
+CAPABILITIES(/obj/machinery/light/broken)
+	setup(PROC_REF(break_mapped_light))
+
+CAPABILITIES(/obj/machinery/light/broken/small)
+	setup(PROC_REF(break_mapped_small_light))

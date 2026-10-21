@@ -42,6 +42,7 @@
 	"}
 
 CAPABILITIES(/obj/machinery/account_database)
+	ref_one(nameof(detailed_account_view), /datum/money_account)
 	after_init(0, then(PROC_REF(assign_machine_id)))
 	climb()
 	op("insert_card", ui_act(), then(PROC_REF(ui_act_insert_card)))
@@ -59,9 +60,10 @@ CAPABILITIES(/obj/machinery/account_database)
 	op("interaction_insert_card", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT - 1), label("Insert ID"), then(PROC_REF(interaction_insert_card)))
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	display_disconnect_op()
+	owns_one(nameof(held_card), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/account_database/proc/assign_machine_id(datum/act/timer/A)
-	machine_id = "[station_name()] Acc. DB #[GLOB.num_financial_terminals++]"
+	set_machine_id("[station_name()] Acc. DB #[GLOB.num_financial_terminals++]")
 
 /obj/machinery/account_database/proc/interaction_insert_card(datum/act/op/A)
 	var/mob/user = A.actor
@@ -152,7 +154,7 @@ CAPABILITIES(/obj/machinery/account_database)
 /obj/machinery/account_database/proc/ui_act_create_account(datum/act/op/A)
 	if(!ui_gate(A))
 		return FALSE
-	creating_new_account = 1
+	set_creating_new_account(1)
 	return TRUE
 
 /obj/machinery/account_database/proc/ui_act_add_funds(datum/act/op/A)
@@ -164,7 +166,7 @@ CAPABILITIES(/obj/machinery/account_database)
 
 /// The silent fund buttons ask their amount only of a central command card.
 /obj/machinery/account_database/proc/central_access(datum/act/op/A)
-	return held_card && (ACCESS_CENT_CAPTAIN in held_card.access) // ALLOW(reads): asked once, when the button is pressed, to decide whether its question opens (get_access_level() 2)
+	return held_card && (ACCESS_CENT_CAPTAIN in held_card.access)
 
 /obj/machinery/account_database/proc/apply_ui_add_funds(mob/user, amount)
 	if(detailed_account_view() && isnum(amount) && amount > 0)
@@ -208,7 +210,7 @@ CAPABILITIES(/obj/machinery/account_database)
 		return FALSE
 	if(!create_station_funded_account(account_name, starting_funds, src))
 		return FALSE
-	creating_new_account = 0
+	set_creating_new_account(0)
 	return TRUE
 
 /obj/machinery/account_database/proc/ui_act_insert_card(datum/act/op/A)
@@ -239,7 +241,7 @@ CAPABILITIES(/obj/machinery/account_database)
 	if(!ui_gate(A))
 		return FALSE
 	rel_clear(src, nameof(/obj/machinery/account_database::detailed_account_view))
-	creating_new_account = 0
+	set_creating_new_account(0)
 	return TRUE
 
 /obj/machinery/account_database/proc/ui_act_revoke_payroll(datum/act/op/A)
@@ -336,9 +338,6 @@ CAPABILITIES(/obj/machinery/account_database)
 	P.set_info(text)
 	state("The terminal prints out a report.")
 
-/obj/machinery/account_database/ownership()
-	. = ..()
-	. += owns(nameof(held_card), policy = OWN_CONTAINED)
 
 /// the detailed_account_view this refers to (a relation view: null once it is deleted).
 /obj/machinery/account_database/proc/detailed_account_view() as /datum/money_account

@@ -18,7 +18,6 @@
 	/// It is firing its rod into the field (its console's switch).
 	var/injecting = FALSE
 
-TRACKED(/obj/machinery/fusion_fuel_injector, injecting)
 
 MSG_DEF_SELF(fuel_injector/running, "Shut it off before playing with the fuel rod.")
 MSG_DEF_SELF(fuel_injector/no_rod, "There is no fuel rod in it.")
@@ -27,7 +26,6 @@ MSG_DEF(fuel_injector/rod_in, "You insert %I% into %T%.", "%U% inserts %I% into 
 // The fuel injector (doc/rewrite/final_api.html section 16): a fuel rod in, switched on by its console, it fires one particle per fuel in
 // the rod every machine service interval (inject_step()) and burns fuel_usage of each. Its rod is its own; the rod and its parts are worked
 // only while it is off. A blitz rod asks first, and shakes it apart.
-TRACKED(/obj/machinery/fusion_fuel_injector, id_tag)
 
 CAPABILITIES(/obj/machinery/fusion_fuel_injector)
 	configure(uses_power(idle = 10, active = 500))
@@ -40,7 +38,7 @@ CAPABILITIES(/obj/machinery/fusion_fuel_injector)
 	op("set_id", tool(TOOL_MULTITOOL), label("Set ident tag"), wait(0),
 		asks(/datum/prompt/text, fields = list("title" = "Fuel Injector", "question" = "Enter a new ident tag.", "default" = nameof(id_tag), "max_len" = MAX_NAME_LEN)),
 		then(PROC_REF(ident_entered)))
-	op("insert", item(/obj/item/fuel_assembly), label("Insert fuel rod"), wait(0), when(cond_not(req(/obj/item/fuel_assembly/blitz))),
+	op("insert", item(/obj/item/fuel_assembly), label("Insert fuel rod"), wait(0), when(not(req(/obj/item/fuel_assembly/blitz))),
 		needs(req_is(nameof(injecting), FALSE, because = MSG(fuel_injector/running))), then(PROC_REF(rod_inserted)))
 	op("insert_blitz", item(/obj/item/fuel_assembly/blitz), label("Insert fuel rod"), wait(0),
 		needs(req_is(nameof(injecting), FALSE, because = MSG(fuel_injector/running))),
@@ -129,14 +127,14 @@ CAPABILITIES(/obj/machinery/fusion_fuel_injector)
 
 /obj/machinery/fusion_fuel_injector/proc/BeginInjecting()
 	if(!injecting && cur_assembly)
-		icon_state = "injector1"
+		set_icon_state("injector1")
 		set_injecting(TRUE)
 		set_use_power(USE_POWER_IDLE)
 
 /obj/machinery/fusion_fuel_injector/proc/StopInjecting()
 	if(injecting)
 		set_injecting(FALSE)
-		icon_state = "injector0"
+		set_icon_state("injector0")
 		set_use_power(USE_POWER_OFF)
 
 /obj/machinery/fusion_fuel_injector/proc/Inject()

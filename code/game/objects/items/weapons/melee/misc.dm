@@ -36,7 +36,6 @@ CAPABILITIES(/obj/item/melee/chainofcommand/curator_whip/toy)
 	w_class = ITEMSIZE_NORMAL
 	var/open = FALSE
 
-TRACKED(/obj/item/melee/umbrella, open)
 
 CAPABILITIES(/obj/item/melee/umbrella)
 	configure(item_worn(slots = SLOT_BELT))
@@ -51,13 +50,9 @@ CAPABILITIES(/obj/item/melee/umbrella)
 
 /obj/item/melee/umbrella/proc/toggle_umbrella()
 	set_open(!open)
-	icon_state = "umbrella_[open ? "open" : "closed"]"
-	addblends = icon_state + "_a"
-	item_state = icon_state
-	if(ishuman(src.loc))
-		var/mob/living/carbon/human/H = src.loc
-		H.update_inv_l_hand(0)
-		H.update_inv_r_hand()
+	set_icon_state("umbrella_[open ? "open" : "closed"]")
+	set_addblends(icon_state + "_a")
+	set_item_state(icon_state)
 
 CAPABILITIES(/obj/item/melee/umbrella/random)
 	rolls(nameof(color), PROC_REF(roll_color))
@@ -98,7 +93,7 @@ CAPABILITIES(/obj/item/melee/cursedblade)
 	var/mob/living/voice/new_voice = new /mob/living/voice(src) 	//Make the voice mob the ghost is going to be.
 	new_voice.transfer_identity(candidate) 	//Now make the voice mob load from the ghost's active character in preferences.
 	rel_set(new_voice, nameof(new_voice.mind), candidate.mind) //Transfer the mind, if any.
-	new_voice.ckey = candidate.ckey			//Finally, bring the client over.
+	bind_player(new_voice, candidate.ckey, as_ckey = TRUE)			//Finally, bring the client over.
 	new_voice.name = "cursed sword"			//Cursed swords shouldn't be known characters.
 	new_voice.set_real_name("cursed sword")
 	rel_add(src, nameof(voice_mobs), new_voice)

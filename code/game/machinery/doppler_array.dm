@@ -23,12 +23,15 @@
 		experiment_events = explosive_events, \
 	)
 	. = ..()
+
+/obj/machinery/doppler_array/proc/listen_for_explosions()
 	observe(OM_WORLD, /datum/notice/world_explosion, src, then(PROC_REF(sense_explosion)))
 	add_trait(src, TRAIT_ALT_CLICK_BLOCKER, ROUNDSTART_TRAIT)
 
 MSG_DEF_SELF(doppler/needs_parts, "needs a rapid part exchange device")
 
 CAPABILITIES(/obj/machinery/doppler_array)
+	setup(PROC_REF(listen_for_explosions))
 	interface("DopplerArray")
 	ui_shape(explosions = list_of(row(index = int(), time = schema_text(), x = int(), y = int(), z = int(), devastation_range = num(), heavy_impact_range = num(), light_impact_range = num(), seconds_taken = num())))
 	op("part_replacement_impl", inputs(item(/obj/item/storage/part_replacer), menu()), needs(req(/obj/item/storage/part_replacer, because = MSG(doppler/needs_parts)), req_adjacent(), req_capable()), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(PROC_REF(interaction_part_replacement_impl)))
@@ -60,7 +63,7 @@ CAPABILITIES(/obj/machinery/doppler_array)
 		return
 	atom_say("Explosive disturbance detected - Epicenter at: grid ([x0],[y0],[z0]). Epicenter radius: [devastation_range]. Outer radius: [heavy_impact_range]. Shockwave radius: [light_impact_range]. Temporal displacement of tachyons: [seconds_taken] seconds.")
 	PUBLISH_LEGACY(src, /datum/notice/machinery_explosion_detected, epicenter, devastation_range, heavy_impact_range, light_impact_range, seconds_taken)
-	LAZYINITLIST(detected_explosions); detected_explosions += list(
+	LAZYINITLIST(detected_explosions); add_detected_explosions(list(
 		list(
 			"index" = length(detected_explosions),
 			"time" = stationtime2text(),
@@ -72,15 +75,15 @@ CAPABILITIES(/obj/machinery/doppler_array)
 			"light_impact_range" = light_impact_range,
 			"seconds_taken" = seconds_taken,
 		)
-	)
+	))
 	SStgui.update_uis(src)
 
 /obj/machinery/doppler_array/power_change()
 	. = ..()
 	if(!power_lost())
-		icon_state = initial(icon_state)
+		set_icon_state(initial(icon_state))
 	else
-		icon_state = "[initial(icon_state)]_off"
+		set_icon_state("[initial(icon_state)]_off")
 
 /obj/machinery/doppler_array/proc/interaction_part_replacement_impl(datum/act/op/A)
 	var/mob/user = A.actor

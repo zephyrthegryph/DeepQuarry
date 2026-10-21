@@ -65,7 +65,6 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, initial_species_copy, FALSE)
 		sync_dna_traits(FALSE) // Traitgenes Sync traits to genetics if needed
 		sync_organ_dna()
 	initialize_vessel()
-	regenerate_icons()
 
 	// Chicken Stuff
 	var/animal = pick("cow","chicken_brown", "chicken_black", "chicken_white", "chick", "mouse_brown", "mouse_gray", "mouse_white", "lizard", "cat2", "goose", "penguin")
@@ -159,7 +158,7 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 	if(!blinded)
 		flash_eyes()
 
-	var/explosion_shift = factor(BF_EXPLOSION_SHIFT)
+	var/explosion_shift = src.explosion_shift
 	if(explosion_shift)
 		severity = CLAMP(severity + explosion_shift, 1, 4)
 
@@ -319,9 +318,9 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 
 //repurposed proc. Now it combines get_id_name() and get_face_name() to determine a mob's name variable. Made into a seperate proc as it'll be useful elsewhere
 /mob/living/carbon/human/get_visible_name()
-	var/datum/act/name_visible/shown = ACT_TRY(src, name_visible)
-	if(!shown)
-		return ACT_REPLY
+	var/datum/act/name_visible/shown = ACT_ATTEMPT(src, name_visible)
+	if(ACT_REFUSED_BY(shown))
+		return ACT_REPLY(shown)
 	act_cancel(shown)
 
 	if(get_equipped_item(SLOT_ID_MASK) && (worn_of(get_equipped_item(SLOT_ID_MASK)).hides&HIDEFACE))	//Wearing a mask which hides our face, use id-name if possible
@@ -694,7 +693,7 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 	if(setcriminal == "Cancel")
 		return
 	var/datum/data/record/R = ask.record
-	R.fields["criminal"] = setcriminal
+	R.set_fields_at("criminal", setcriminal)
 	flag_hud_update(WANTED_HUD)
 	hud_record_changed(user)
 
@@ -710,7 +709,7 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 	if(setmedical == "Cancel")
 		return
 	var/datum/data/record/R = ask.record
-	R.fields["p_stat"] = setmedical
+	R.set_fields_at("p_stat", setmedical)
 	if(GLOB.PDA_Manifest.len)
 		GLOB.PDA_Manifest.Cut()
 	hud_record_changed(user)
@@ -736,10 +735,10 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 		counter++
 	if(ishuman(user))
 		var/mob/living/carbon/human/U = user
-		R.fields[text("com_[counter]")] = text("Made by [U.get_authentification_name()] ([U.get_assignment()]) on [time2text(world.realtime, "DDD MMM DD hh:mm:ss")], [GLOB.game_year]<BR>[t1]")
+		R.set_fields_at(text("com_[counter]"), text("Made by [U.get_authentification_name()] ([U.get_assignment()]) on [time2text(world.realtime, "DDD MMM DD hh:mm:ss")], [GLOB.game_year]<BR>[t1]"))
 	if(istype(user,/mob/living/silicon/robot))
 		var/mob/living/silicon/robot/U = user
-		R.fields[text("com_[counter]")] = text("Made by [U.name] ([U.modtype] [U.braintype]) on [time2text(world.realtime, "DDD MMM DD hh:mm:ss")], [GLOB.game_year]<BR>[t1]")
+		R.set_fields_at(text("com_[counter]"), text("Made by [U.name] ([U.modtype] [U.braintype]) on [time2text(world.realtime, "DDD MMM DD hh:mm:ss")], [GLOB.game_year]<BR>[t1]"))
 
 ///eyecheck()
 ///Returns a number between -1 to 2
@@ -1018,19 +1017,17 @@ CAPABILITIES(/datum/morph_review)
 		looks.set_hair_color(new_hair)
 	if(new_eyes)
 		looks.set_eyes_color(new_eyes)
-		update_eyes()
 	if(new_h_style)
 		looks.set_hair_style(new_h_style)
 	if(new_f_style)
 		looks.set_facial_style(new_f_style)
 	switch(new_gender)
 		if("Male")
-			gender = MALE
+			set_gender(MALE)
 		if("Female")
-			gender = FEMALE
+			set_gender(FEMALE)
 		if("Neutral")
-			gender = NEUTER
-	regenerate_icons()
+			set_gender(NEUTER)
 	check_dna()
 	act_message(src, null, MSG_SELF(span_notice("You change your appearance!")), \
 		MSG_OTHERS(span_notice("%U% morphs and changes %THEIR% appearance!")), \
@@ -1284,8 +1281,7 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 	//if this blood isn't already in the list, add it
 	if(istype(M))
 		add_blooddna(M.dna,M)
-	hand_blood_color = dq_get_blood_color(src)
-	update_bloodied()
+	set_hand_blood_color(dq_get_blood_color(src))
 	grant(src, granted_verb(/mob/living/carbon/human/proc/bloody_doodle), src)
 	return 1 //we applied blood to the item
 
@@ -1302,7 +1298,6 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 	//Always do hands (or whatever's on our hands)
 	if(get_equipped_item(SLOT_ID_GLOVES))
 		get_equipped_item(SLOT_ID_GLOVES).wash(clean_types)
-		update_inv_gloves()
 		get_equipped_item(SLOT_ID_GLOVES).germ_level = 0
 	else
 		bloody_hands = 0
@@ -1310,14 +1305,12 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 
 	if(get_equipped_item(SLOT_ID_SHOES))
 		get_equipped_item(SLOT_ID_SHOES).wash(clean_types)
-		update_inv_shoes()
 		get_equipped_item(SLOT_ID_SHOES).germ_level = 0
 	else if(feet_blood_color || LAZYLEN(feet_blood_DNA))
-		LAZYCLEARLIST(feet_blood_DNA)
-		feet_blood_DNA = null
-		feet_blood_color = null
+		clear_feet_blood_DNA()
+		set_feet_blood_DNA(null)
+		set_feet_blood_color(null)
 
-	update_bloodied()
 
 /mob/living/carbon/human/get_visible_implants(class = 0)
 
@@ -1421,7 +1414,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 			remove_language(L)
 		// Clear out their species abilities.
 		species.remove_inherent_verbs(src)
-		holder_type = null
+		set_holder_type(null)
 		set_hunger_rate(src, DEFAULT_HUNGER_FACTOR)
 
 	var/datum/species/replaced = proto_replace(src, nameof(species), GLOB.all_species[new_species])
@@ -1429,7 +1422,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	old_species?.remove_components(src, species)
 	if(replaced)
 		replaced_by(replaced) // the private copy proto_replace() handed back, done with now
-	invalidate_factors()
+	body?.sync_species_factors()
 
 	if(species.language)
 		add_language(species.language)
@@ -1447,10 +1440,10 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		looks.set_skin_color(rgb(0, 0, 0))
 
 	if(species.holder_type)
-		holder_type = species.holder_type
+		set_holder_type(species.holder_type)
 
 	if(!(gender in species.genders))
-		gender = species.genders[1]
+		set_gender(species.genders[1])
 
 	// Swap the body plan before the organs are built so they attach to the new body.
 	// On the first set_species() (before /mob/living/Initialize()) the body is
@@ -1476,15 +1469,17 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		species.create_organs(src)
 
 	species.apply_components(src)
+	// The body exists now (the first species is set before the body does): its factor sources are read.
+	body?.sync_species_factors()
 
-	endurance = species.total_health
+	set_endurance(species.total_health)
 	set_hunger_rate(src, species.hunger_factor)
 
-	default_pixel_x = initial(pixel_x) + species.pixel_offset_x //For giving datum/species ways to change 64x64 sprite offsets
-	default_pixel_y = initial(pixel_y) + species.pixel_offset_y
-	pixel_x = default_pixel_x
-	pixel_y = default_pixel_y
-	center_offset = species.center_offset
+	set_default_pixel_x(initial(pixel_x) + species.pixel_offset_x) //For giving datum/species ways to change 64x64 sprite offsets
+	set_default_pixel_y(initial(pixel_y) + species.pixel_offset_y)
+	set_pixel_x(default_pixel_x)
+	set_pixel_y(default_pixel_y)
+	set_center_offset(species.center_offset)
 
 	if(vessel && !keep_organs)
 		initialize_vessel()
@@ -1495,7 +1490,6 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	update_hud()
 
 	//A slew of bits that may be affected by our species change
-	regenerate_icons()
 
 	if(species)
 		return 1
@@ -1860,12 +1854,8 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	if(is_in_hands(W))
 		return 1
 	if(put_in_active_hand(W))
-		update_inv_l_hand()
-		update_inv_r_hand()
 		return 1
 	else if(put_in_inactive_hand(W))
-		update_inv_l_hand()
-		update_inv_r_hand()
 		return 1
 	else
 		return ..()
@@ -1896,8 +1886,8 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	if(!UWI || UWI.name == "None")
 		to_chat(src, span_notice("You do not have [UWC.gender==PLURAL ? "[UWC.display_name]" : "a [UWC.display_name]"]."))
 		return
-	hide_underwear[UWC.name] = !hide_underwear[UWC.name]
-	update_underwear(1)
+	set_hide_underwear_at(UWC.name, !hide_underwear[UWC.name])
+	underwear_edited()
 	to_chat(src, span_notice("You [hide_underwear[UWC.name] ? "take off" : "put on"] your [UWC.display_name]."))
 
 /mob/living/carbon/human/verb/pull_punches()
@@ -1919,9 +1909,9 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 
 	var/obj/item/organ/external/affecting
 	if(organ_check in list(O_HEART, O_LUNGS))
-		affecting = organs_by_name[BP_TORSO]
+		affecting = limb_tagged(BP_TORSO)
 	else if(organ_check in list(O_LIVER, O_KIDNEYS))
-		affecting = organs_by_name[BP_GROIN]
+		affecting = limb_tagged(BP_GROIN)
 
 	if(affecting && (affecting.is_robotic()))
 		return 0
@@ -1953,13 +1943,13 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		return 0
 	if(loc?.numbs_pain_of(src))
 		return FALSE
-	if(factor(BF_PAIN_IMMUNITY))
+	if(src.pain_immunity)
 		return 0
 	if(check_organ)
 		if(!istype(check_organ))
 			return 0
 		return check_organ.organ_can_feel_pain()
-	// NO_PAIN reaches here as BF_PAIN_IMMUNITY (species grant, humanoid factors).
+	// NO_PAIN reaches here as STAT_PAIN_IMMUNITY (species grant, humanoid factors).
 	return !(species?.flags & NO_PAIN)
 
 /mob/living/carbon/human/is_sentient()
@@ -1987,7 +1977,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		if(stat == DEAD || has_status(STAT_PARALYZED) || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED) || restrained() || src?.buckled_to() || LAZYLEN(src?.grabbed_by_list()) || has_buckled_mobs()) //stunned/knocked down by something that isn't the rest verb? Note: This was tried with INCAPACITATION_STUNNED, but that refused to work. //VORE EDIT: Check for has_buckled_mobs() (taur riding)
 			reveal(null)
 		else
-			layer = HIDING_LAYER
+			set_layer(HIDING_LAYER)
 
 /mob/living/carbon/human/examine_icon()
 	var/icon/I = get_cached_examine_icon(src)
@@ -2122,8 +2112,8 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		return
 
 	if(isnull(rest_dir))
-		rest_dir = FALSE
-	rest_dir = !rest_dir
+		set_rest_dir(FALSE)
+	set_rest_dir(!rest_dir)
 	update_transform(TRUE)
 
 /mob/living/carbon/human/get_digestion_nutrition_modifier()
@@ -2136,15 +2126,13 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	set name = "Show/Hide Headset"
 	set category = VERB_CAT_IC_SETTINGS
 	set desc = "Toggle headset worn icon visibility."
-	hide_headset = !hide_headset
-	update_inv_ears()
+	set_hide_headset(!hide_headset)
 
 /mob/living/carbon/human/verb/hide_glasses()
 	set name = "Show/Hide Glasses"
 	set category = VERB_CAT_IC_SETTINGS
 	set desc = "Toggle glasses worn icon visibility."
-	hide_glasses = !hide_glasses
-	update_inv_glasses()
+	set_hide_glasses(!hide_glasses)
 
 /mob/living/carbon/human/vv_get_dropdown()
 	. = ..()
@@ -2158,7 +2146,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 
 
 /mob/living/carbon/human/proc/vv_species_choices(datum/act/op/A)
-	return sortTim(GLOB.all_species, GLOBAL_PROC_REF(cmp_text_asc))
+	return sortTim(GLOB.all_species.Copy(), GLOBAL_PROC_REF(cmp_text_asc))
 
 /mob/living/carbon/human/proc/vv_topic_set_species(datum/act/op/A)
 	var/mob/user = A.actor
@@ -2249,10 +2237,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	create_new_area(usr)
 	return
 
-/mob/living/carbon/human/ownership()
-	. = ..()
-	. += owns(nameof(wearing_rig), policy = OWN_CONTAINED)
 // Each side effect is created for this human and kept only here and by its finish() timer.
 
 /// The status step reads it (embedded objects roll damage on movement).
-TRACKED(/mob/living/carbon/human, embedded_flag)
+

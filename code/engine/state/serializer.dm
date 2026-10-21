@@ -39,6 +39,16 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	"pixel_w", "pixel_z", "density", "opacity", "invisibility", "gender", "maptext",
 ))
 
+/// The names of the vars a datum's per_type() entries bind (engine/lifeforms/per_type.dm): derived from the type, not instance state.
+/proc/state_derived_vars(datum/D)
+	var/datum/lifeform_plan/P = lifeform_plan_of(D)
+	if(!P?.per_types)
+		return null
+	. = list()
+	for(var/datum/centry/C as anything in P.per_types)
+		var/datum/entry/E = C.item
+		. += E.args["var"]
+
 /proc/state_schema_for(datum/D)
 	var/datum/state_schema/schema = GLOB.state_schemas[D.type]
 	if(schema)
@@ -48,8 +58,13 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	schema.saved_vars = list()
 	var/static/list/builtin_saved = STATE_BUILTIN_SAVED
 	var/list/builtins = isatom(D) ? GLOB.state_builtin_vars : GLOB.state_datum_builtin_vars
+	// A per_type() var is derived: preinit binds the type's one shared table into every instance, so it is never saved (its values, like the
+	// radial images of a mask, have no codec and would be overwritten on materialize anyway).
+	var/list/derived = state_derived_vars(D)
 	for(var/name in D.vars)
 		if((name in builtins) && !(name in builtin_saved))
+			continue
+		if(name in derived)
 			continue
 		if(!issaved(D.vars[name]))
 			continue
@@ -126,7 +141,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 		refuse("[D] is not a live datum")
 		return null
 	ids = list()
-	ids[entity_handle(D)] = ""
+	ids[ref_token(D)] = ""
 	var/atom/movable/movable = D
 	latent_root = istype(movable) && latent_type_safe(movable.type)
 	if((flags & STATE_CONTENTS) && isatom(D))
@@ -140,7 +155,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	for(var/atom/movable/child as anything in state_children(A))
 		index++
 		var/id = prefix == "" ? "[index]" : "[prefix].[index]"
-		ids[entity_handle(child)] = id
+		ids[ref_token(child)] = id
 		assign_ids(child, id)
 
 /// Serializes one datum: type, version, delta, and (per flags) contents.
@@ -307,7 +322,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 			rsc_path = copytext(rsc_path, length("icons/gen/") + 1)
 		return list(STATE_WRAP_RESOURCE = rsc_path)
 	if(isdatum(value))
-		var/value_handle = ids && entity_handle(value)
+		var/value_handle = ids && ref_token(value)
 		if(value_handle && (value_handle in ids))
 			return list(STATE_WRAP_CHILD = ids[value_handle])
 		var/list/registry = state_registry_id(value)
@@ -344,6 +359,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 /// The concrete registries publish singleton identity through this engine-owned interface.
 GLOBAL_DATUM(state_registry_adapter, /datum/state_registry_adapter)
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 /datum/state_registry_adapter
 
 /datum/state_registry_adapter/proc/identity(datum/D)
@@ -413,7 +429,7 @@ GLOBAL_DATUM(state_registry_adapter, /datum/state_registry_adapter)
 	if(path != D.type)
 		refuse("blob is a [path], target is a [D.type]")
 		return FALSE
-	by_id[""] = entity_handle(D)
+	by_id[""] = ref_token(D)
 	pending += list(list(D, blob))
 	if(isatom(D))
 		create_children(D, blob, "")
@@ -426,7 +442,7 @@ GLOBAL_DATUM(state_registry_adapter, /datum/state_registry_adapter)
 	if(!path)
 		return null
 	var/datum/D = ispath(path, /atom) ? new path(loc) : new path
-	by_id[id] = entity_handle(D)
+	by_id[id] = ref_token(D)
 	pending += list(list(D, blob))
 	if(isatom(D))
 		create_children(D, blob, id)
@@ -645,7 +661,7 @@ GLOBAL_DATUM(state_registry_adapter, /datum/state_registry_adapter)
 					if(!(inner in by_id))
 						refuse("child [inner] is not in the subtree")
 						return null
-					return resolve_handle(by_id[inner])
+					return resolve_token(by_id[inner])
 				if(STATE_WRAP_REGISTRY)
 					var/found = state_registry_lookup(inner)
 					if(!found)

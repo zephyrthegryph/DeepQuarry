@@ -55,7 +55,10 @@
 	var/mob_announce_cooldown = 0 //Define this to make it so when visited, the ATC will announce their arrival. Only used if you have a Crossed/Uncrossed that calls announce_atc w/ announce_atc being redefined.
 
 CAPABILITIES(/obj/effect/overmap/visitable)
+	hover(PROC_REF(sector_hovered))
 	rolls(nameof(docking_codes), PROC_REF(roll_docking_codes))
+	ref_many(nameof(generic_waypoints))
+	ref_many(nameof(restricted_waypoints))
 
 REGISTRY_MEMBERSHIP(/obj/effect/overmap/visitable, REGISTRY_OVERMAP_VISITABLES)
 
@@ -110,9 +113,9 @@ REGISTRY_MEMBERSHIP(/obj/effect/overmap/visitable, REGISTRY_OVERMAP_VISITABLES)
 	real_appearance.override = TRUE
 	if(setToHidden && known) //
 		name = unknown_name
-		icon = 'icons/obj/overmap.dmi'
-		icon_state = unknown_state
-		color = null
+		set_icon('icons/obj/overmap.dmi')
+		set_icon_state(unknown_state)
+		set_color(null)
 		desc = "Scan this to find out more information."
 		known = FALSE
 
@@ -174,11 +177,11 @@ REGISTRY_MEMBERSHIP(/obj/effect/overmap/visitable, REGISTRY_OVERMAP_VISITABLES)
 	if(!known)
 		known = TRUE
 		name = (real_name ? real_name : initial(name))
-		color = (real_color ? real_color : initial(color))
+		set_color((real_color ? real_color : initial(color)))
 		desc = (real_desc ? real_desc : initial(desc))
 		if(real_icon)  //Only true if GMs/Admins want a non-standard icon from outside 'icons/obj/overmap.dmi'
-			icon = real_icon
-		icon_state = (real_icon_state ? real_icon_state : initial(icon_state))
+			set_icon(real_icon)
+		set_icon_state((real_icon_state ? real_icon_state : initial(icon_state)))
 	return ..()
 
 /obj/effect/overmap/visitable/proc/get_space_zlevels()
@@ -228,17 +231,14 @@ REGISTRY_MEMBERSHIP(/obj/effect/overmap/visitable, REGISTRY_OVERMAP_VISITABLES)
 /obj/effect/overmap/visitable/proc/cleanup()
 	return FALSE
 
-/obj/effect/overmap/visitable/MouseEntered(location, control, params)
-	openToolTip(user = usr, tip_src = src, params = params, title = name)
-
-	..()
+/obj/effect/overmap/visitable/proc/sector_hovered(datum/act/input/A)
+	if(A.entered)
+		openToolTip(user = A.actor, tip_src = src, params = A.params, title = name)
+		A.actor?.client?.note_hover(src)
+	else
+		closeToolTip(A.actor, src)
 
 /obj/effect/overmap/visitable/MouseDown()
-	closeToolTip(usr, src) //No reason not to, really
-
-	..()
-
-/obj/effect/overmap/visitable/MouseExited()
 	closeToolTip(usr, src) //No reason not to, really
 
 	..()
@@ -258,7 +258,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/overmap/visitable, REGISTRY_OVERMAP_VISITABLES)
 /obj/effect/overmap/visitable/proc/distress(mob/user)
 	if(has_distress_beacon)
 		return FALSE
-	has_distress_beacon = TRUE
+	set_has_distress_beacon(TRUE)
 	admin_chat_message(message = "Overmap panic button hit on z[z] ([name]) by '[user?.ckey || "Unknown"]'", color = "#FF2222")
 	// start: Making the rescue beacon more generic rather then upstreams
 	var/message = "This is an automated distress signal from a MIL-DTL-93352-compliant beacon transmitting on [PUB_FREQ*0.1]kHz. \
@@ -269,13 +269,15 @@ REGISTRY_MEMBERSHIP(/obj/effect/overmap/visitable, REGISTRY_OVERMAP_VISITABLES)
 	for(var/zlevel in levels_for_distress)
 		GLOB.priority_announcement.Announce(message, new_title = "Automated Distress Signal", new_sound = ANNOUNCER_MSG_DISTRESS_SIGNAL, zlevel = zlevel)
 
-	var/image/I = image(icon, icon_state = "distress")
-	I.plane = PLANE_LIGHTING_ABOVE
-	I.appearance_flags = KEEP_APART|RESET_TRANSFORM|RESET_COLOR
-	add_overlay(I)
 
 	after(src, 5 MINUTES, PROC_REF(distress_update))
 	return TRUE
+
+/// A lit "distress" marker while the beacon is out.
+/obj/effect/overmap/visitable/draw(datum/look/look)
+	..()
+	if(has_distress_beacon)
+		look.overlay(look_overlay_image(icon, "distress", plane = PLANE_LIGHTING_ABOVE, appearance_flags = KEEP_APART|RESET_TRANSFORM|RESET_COLOR))
 
 /obj/effect/overmap/visitable/proc/get_distress_info()
 	return "\[X:[x], Y:[y]\]"

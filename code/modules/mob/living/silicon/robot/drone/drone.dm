@@ -50,7 +50,6 @@ DECLARE_SHARED_CACHE_EX(mob_hat, GLOBAL_PROC_REF(build_mob_hat), SC_NEVER, 1024,
 
 	//Used for self-mailing.
 	var/mail_destination = ""
-	var/obj/machinery/drone_fabricator/master_fabricator
 	var/law_type = /datum/ai_laws/drone
 	var/module_type = /obj/item/robot_module/drone
 	var/hat_x_offset = 0
@@ -106,6 +105,9 @@ CAPABILITIES(/mob/living/silicon/robot/drone/mining)
 
 /mob/living/silicon/robot/drone/Initialize(mapload)
 	. = ..(mapload, FALSE)
+
+/// Its language and final name follow the complete robot parent setup.
+/mob/living/silicon/robot/drone/proc/prepare_drone_languages()
 	remove_language(LANGUAGE_ROBOT_TALK)
 	add_language(LANGUAGE_ROBOT_TALK, 0)
 	add_language(LANGUAGE_DRONE_TALK, 1)
@@ -118,8 +120,8 @@ CAPABILITIES(/mob/living/silicon/robot/drone/mining)
 
 /mob/living/silicon/robot/drone/setup_laws()
 	..()
-	additional_law_channels -= "Binary"
-	additional_law_channels["Drone"] = ":d"
+	remove_additional_law_channels("Binary")
+	set_additional_law_channels_at("Drone", ":d")
 	rel_set(src, nameof(laws), new law_type)
 
 /mob/living/silicon/robot/drone/setup_module()
@@ -147,7 +149,6 @@ CAPABILITIES(/mob/living/silicon/robot/drone/mining)
 	set_real_name("[initial(name)] ([serial_number])")
 	name = real_name
 
-TRACKED(/mob/living/silicon/robot/drone, shell_accessories)
 
 /// A drone's look is its shell accessories and its hat; the sprite datum sheet is not used.
 /mob/living/silicon/robot/drone/look_parts(datum/look/look)
@@ -192,14 +193,14 @@ TRACKED(/mob/living/silicon/robot/drone, shell_accessories)
 	shell_customize_finish(shell_state, A.step_value("eyes") || "", A.step_value("plating") || "")
 
 /mob/living/silicon/robot/drone/proc/shell_customize_finish(shell_state, eyes, plating)
-	icon_state = shell_state
+	set_icon_state(shell_state)
 	var/list/accessories
 	if(eyes)
 		LAZYADD(accessories, "[shell_state]-eyes-[eyes]")
 	if(plating)
 		LAZYADD(accessories, "[shell_state]-shell-[plating]")
 	set_shell_accessories(accessories)
-	can_pick_shell = FALSE
+	set_can_pick_shell(FALSE)
 
 MSG_DEF_SELF(drone_ability/shell_picked, "you already selected a shell or this drone type isn't customizable")
 
@@ -226,6 +227,7 @@ CAPABILITY_DEF(drone_shell, CAP_DRONE_SHELL, key = NONE)
 	return
 
 CAPABILITIES(/mob/living/silicon/robot/drone)
+	setup(PROC_REF(prepare_drone_languages))
 	configure(mob_kind(can_be_antagged = FALSE))
 	configure(mob_movement(pull_size = ITEMSIZE_NO_CONTAINER, pull_mobs = MOB_PULL_SMALLER, bump = SIMPLE_ANIMAL, swap = SIMPLE_ANIMAL, push = SIMPLE_ANIMAL, always_swap = 1))
 	rolls(nameof(serial_number), range_of(0, 999))
@@ -374,12 +376,12 @@ CAPABILITIES(/mob/living/silicon/robot/drone)
 
 	if(!player) return
 
-	src.ckey = player.ckey
+	bind_player(src, player.ckey, as_ckey = TRUE)
 
 	if(player.mob && player.mob.mind)
 		player.mob.mind.transfer_to(src)
 
-	lawupdate = FALSE
+	set_lawupdate(FALSE)
 	to_chat(src, span_infoplain(span_bold("Systems rebooted") + " Loading base pattern maintenance protocol... " + span_bold("loaded") + "."))
 	full_law_reset()
 	welcome_drone()

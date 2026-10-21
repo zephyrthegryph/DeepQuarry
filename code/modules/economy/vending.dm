@@ -109,9 +109,6 @@ MSG_DEF(vending/shorted, "You short out %T%'s product lock.", "%U% shorts out %T
 	var/can_rotate = 1 //Defaults to yes, can be set to 0 for vendors without or with unwanted directionals.
 
 // What the window shows and what the machine's timed work reads.
-TRACKED(/obj/machinery/vending, vend_ready)
-TRACKED(/obj/machinery/vending, categories)
-TRACKED(/obj/machinery/vending, shut_up)
 /// Shocks its customers like an airlock: the shock wire cut (until mended) or pulsed (30 s), an event; live only while operable (shock_live()).
 STAT(/obj/machinery/vending, electrified, TOP, base = 0)
 /// Does it check the customer's ID for the product lock (the ID scan wire pulsed turns it off; cut, it scans for good: id_scan()).
@@ -120,6 +117,8 @@ STAT(/obj/machinery/vending, scan_id, TOP, base = TRUE)
 STAT(/obj/machinery/vending, shoot_inventory, ANY)
 
 CAPABILITIES(/obj/machinery/vending)
+	click_order(BIND_HAND, "ui_open", "check_logs")
+	setup(PROC_REF(prepare_vendor_inventory))
 	configure(uses_power(idle = 10))
 	machine_basics(repair = NONE)
 	panel()
@@ -140,7 +139,7 @@ CAPABILITIES(/obj/machinery/vending)
 	ref_one(nameof(currently_vending), /datum/stored_item/vending_product)
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(vending_blast_malfunction)))
 	on_change(nameof(coin), ANY, then(PROC_REF(coin_changed)))
-	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(timed_work_frame)), when = cond_all(STAT_OPERABLE, PROC_REF(timed_work_wanted)))
+	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(timed_work_frame)), when = all_of(STAT_OPERABLE, PROC_REF(timed_work_wanted)))
 	after_init(0, then(PROC_REF(slogans_start)))
 
 	section(window, "The vendor's window and the buttons in it")
@@ -172,16 +171,14 @@ CAPABILITIES(/obj/machinery/vending)
 	op("stock", item(/obj/item), when(PROC_REF(stockable)), then(PROC_REF(stocked)))
 	op("open_with_item", item(/obj/item), priority(above("stock")), when(PROC_REF(item_opens_window)), needs(req_operable()), opens_ui())
 	extend("open_with_item", then(PROC_REF(shock_guard), early = TRUE), then(PROC_REF(open_wires_beside_the_window)))
-	op("check_logs", hand(), when(nameof(has_logs)), when(PROC_REF(bare_touch)), label("Check vending logs"), priority(below("ui_open")),
+	op("check_logs", hand(), when(nameof(has_logs)), when(PROC_REF(bare_touch)), label("Check vending logs"),
 		needs(req(PROC_REF(log_access_ok))), then(PROC_REF(check_logs_op)))
 
 /// The timed work is wanted (with the vendor working): it is switched on, and is shooting its stock or has slogans to pitch.
 /obj/machinery/vending/proc/timed_work_wanted(datum/act/A)
 	return active && (shoot_inventory || (!shut_up && length(slogan_list)))
 
-// ALLOW(init/INSTANCE_STATE): the vendor's slogans and ads are split from its type's strings once, and its stock records are built from its product lists
-/obj/machinery/vending/Initialize(mapload)
-	. = ..()
+/obj/machinery/vending/proc/prepare_vendor_inventory()
 	if(product_slogans)
 		LAZYADD(slogan_list, splittext(product_slogans, ";"))
 	if(product_ads)
@@ -215,18 +212,18 @@ GLOBAL_LIST_EMPTY(vending_products)
 			var/list/spec = dq_resolve_spawn_value(current_list[1][entry])
 			var/datum/stored_item/vending_product/product = new/datum/stored_item/vending_product(src, entry)
 
-			product.price = (entry in prices) ? prices[entry] : 0
+			product.set_price((entry in prices) ? prices[entry] : 0)
 			product.set_amount(spec["count"] || 1)
 			product.variant = spec["variant"]
-			product.category = category
+			product.set_category(category)
 
 			rel_add(src, nameof(product_records), product)
 			GLOB.vending_products[entry] = 1
 
 	if(LAZYLEN(prices))
-		has_prices = TRUE
+		set_has_prices(TRUE)
 	if(LAZYLEN(premium))
-		has_premium = TRUE
+		set_has_premium(TRUE)
 
 	if(!LAZYLEN(refill) && refillable)			// Manually setting refill list prevents the automatic population. By default filled with all entries from normal product.
 		refill = products
@@ -467,7 +464,7 @@ GLOBAL_LIST_EMPTY(vending_products)
 	if(isnull(number) || number < 1 || number > length(product_records))
 		return null
 	var/datum/stored_item/vending_product/R = product_records[number]
-	if(!(R.category & categories)) // ALLOW(reads): a product record's category is fixed when the vendor is built; asked when a purchase is chosen, never cached
+	if(!(R.category & categories))
 		return null
 	return R
 
@@ -509,7 +506,7 @@ GLOBAL_LIST_EMPTY(vending_products)
 		return null
 	if(issilicon(A.actor)) // ALLOW(silicon_entry): a law-bound unit may not buy: the rule is about what the buyer is, not how the button was pressed
 		return /datum/msg/vending/lawed
-	if(!GLOB.vendor_account || GLOB.vendor_account.suspended)
+	if(!read_once(GLOB.vendor_account) || read_once(GLOB.vendor_account.suspended))
 		return /datum/msg/vending/no_account
 	if(!credits_source(A.actor))
 		return /datum/msg/vending/no_payment

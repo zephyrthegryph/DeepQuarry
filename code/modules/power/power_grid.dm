@@ -13,11 +13,6 @@ READ_LOOKUP(/proc/power_grid_lookup, registry = GLOBAL_PROC_REF(power_grid_regis
 	var/material_problem = FALSE
 	var/list/nodes
 
-TRACKED(/datum/power_grid, avail)
-TRACKED(/datum/power_grid, load)
-TRACKED(/datum/power_grid, brownout)
-TRACKED(/datum/power_grid, problem_timed)
-TRACKED(/datum/power_grid, material_problem)
 
 CAPABILITIES(/datum/power_grid)
 	ref_many(nameof(nodes), /obj/machinery/power)
@@ -143,6 +138,8 @@ CAPABILITIES(/datum/power_grid_registry)
 
 // ---- reads ------------------------------------------------------------------
 
+/// The fallback below reads Rust's numbers for a region that has no datum yet: a sampled read (the grid datum mirrors them and is what a look hears).
+PROC_SUMMARY(/proc/vg_power_region_read)
 /proc/power_avail(id)
 	var/datum/power_grid/grid = power_grid_lookup(id)
 	if(grid)
@@ -329,11 +326,6 @@ CAPABILITIES(/datum/material_power_overlay)
 	region_id = id
 	..()
 
-
-/datum/material_power_overlay/lifecycle_unbind()
-	. = ..()
-	if(region_id && SSmachines.power_material_overlays[region_id] == src)
-		SSmachines.power_material_overlays -= region_id
 
 /datum/material_power_overlay/proc/add_cable(obj/structure/cable/C)
 	rel_add(src, nameof(cables), C) // two-sided: sets C.material_overlay

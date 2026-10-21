@@ -20,8 +20,6 @@
 	name = "Pylon"
 	desc = "A floating crystal that hums with an unearthly energy."
 	icon_state = "pylon"
-	var/obj/item/wepon
-
 	var/shatter_message = "The pylon shatters!"
 	var/impact_sound = SFX_EFFECTS_GLASSHIT
 	var/shatter_sound = SFX_EFFECTS_GLASSBR3
@@ -31,12 +29,11 @@
 	proximity_tracked = TRUE
 
 /obj/structure/cult/pylon/var/isbroken = FALSE
-TRACKED(/obj/structure/cult/pylon, isbroken)
 CAPABILITIES(/obj/structure/cult/pylon)
 	configure(light_glow(range = 5, color = "#3e0000"))
 	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))
 	/// Surges near players while intact; a broken pylon does nothing until repaired.
-	every(2 SECONDS, then(PROC_REF(pylon_step)), when = cond_all(cond_not(nameof(isbroken)), STAT_RELEVANCE))
+	every(2 SECONDS, then(PROC_REF(pylon_step)), when = all_of(not(nameof(isbroken)), STAT_RELEVANCE))
 	op("hand", hand(), ungated(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
@@ -73,7 +70,7 @@ CAPABILITIES(/obj/structure/cult/pylon)
 			playsound(src,shatter_sound, 75, 1)
 			set_isbroken(TRUE)
 			set_density(FALSE)
-			icon_state = "[initial(icon_state)]-broken"
+			set_icon_state("[initial(icon_state)]-broken")
 			set_glow(src, GLOW(0, null, null))
 
 /obj/structure/cult/pylon/proc/attackpylon(mob/user as mob, damage)
@@ -86,7 +83,7 @@ CAPABILITIES(/obj/structure/cult/pylon)
 			playsound(src,shatter_sound, 75, 1)
 			set_isbroken(TRUE)
 			set_density(FALSE)
-			icon_state = "[initial(icon_state)]-broken"
+			set_icon_state("[initial(icon_state)]-broken")
 			set_glow(src, GLOW(0, null, null))
 		else
 			to_chat(user, "You hit \the [src]!")
@@ -104,7 +101,7 @@ CAPABILITIES(/obj/structure/cult/pylon)
 		to_chat(user, "You repair \the [src].")
 		set_isbroken(FALSE)
 		set_density(TRUE)
-		icon_state = initial(icon_state)
+		set_icon_state(initial(icon_state))
 		set_glow(src, GLOW(5, null, null))
 
 // Returns 1 if the pylon does something special.
@@ -178,7 +175,3 @@ CAPABILITIES(/obj/effect/gateway/active)
 	var/mob/living/M = A
 
 	to_chat(M, span_danger("Walking into \the [src] is probably a bad idea, you think."))
-
-/// Wepon (a relation view).
-/obj/structure/cult/pylon/proc/wepon() as /obj/item
-	return wepon

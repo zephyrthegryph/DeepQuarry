@@ -15,6 +15,7 @@
 /// The patient lying on it; the table checks on them every machine frame while there is one.
 /obj/machinery/optable/var/mob/living/carbon/human/victim
 CAPABILITIES(/obj/machinery/optable)
+	passable(pass_flags = PASSTABLE) // movers with PASSTABLE go through (admission.md D7: the old CanPass override)
 	finds(nameof(computer), /obj/machinery/computer/operating) // the paired rel_one writes the console's table
 	configure(uses_power(idle = 1, active = 5))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(victim), wakes_on = list(nameof(victim)))
@@ -23,6 +24,7 @@ CAPABILITIES(/obj/machinery/optable)
 	op("optable_interaction_drag", item(/mob/living/carbon), gesture(GESTURE_DRAG), label("Lay on table"), then(PROC_REF(optable_interaction_drag)))
 	op("optable_interaction_item", item(/obj/item), then(PROC_REF(optable_interaction_item)))
 	op("optable_climb_onto", menu(), label("Climb On Table"), then(PROC_REF(optable_climb_onto)))
+	ref_one(nameof(victim), /mob/living/carbon/human)
 
 /// A light blast may knock the table flat.
 /obj/machinery/optable/proc/optable_blast(datum/act/hit/explosion/A)
@@ -40,11 +42,6 @@ CAPABILITIES(/obj/machinery/optable)
 		spent(src)
 	return TRUE
 
-/obj/machinery/optable/CanPass(atom/movable/mover, turf/target)
-	if(istype(mover) && mover.checkpass(PASSTABLE))
-		return TRUE
-	return FALSE
-
 /obj/machinery/optable/proc/check_victim()
 	if(locate(/mob/living/carbon/human, src.loc))
 		var/mob/living/carbon/human/M = locate(/mob/living/carbon/human, src.loc)
@@ -54,14 +51,14 @@ CAPABILITIES(/obj/machinery/optable)
 			rel_set(src, nameof(victim), M)
 			if(M.pulse)
 				if(M.stat)
-					icon_state = "table2-sleep"
+					set_icon_state("table2-sleep")
 				else
-					icon_state = "table2-active"
+					set_icon_state("table2-active")
 			else
-				icon_state = "table2-dead"
+				set_icon_state("table2-dead")
 			return 1
 	rel_clear(src, nameof(victim))
-	icon_state = "table2-idle"
+	set_icon_state("table2-idle")
 	return 0
 
 /obj/machinery/optable/proc/work_step(datum/act/timer/A)
@@ -90,9 +87,9 @@ CAPABILITIES(/obj/machinery/optable)
 		rel_set(src, nameof(victim), H)
 		if(computer)
 			work_start(computer)
-		icon_state = H.pulse ? "table2-active" : "table2-idle"
+		set_icon_state(H.pulse ? "table2-active" : "table2-idle")
 	else
-		icon_state = "table2-idle"
+		set_icon_state("table2-idle")
 
 /// Old MouseDrop_T.
 /obj/machinery/optable/proc/optable_interaction_drag(datum/act/op/A)
@@ -139,6 +136,3 @@ CAPABILITIES(/obj/machinery/optable)
 		return 0
 	return 1
 
-/obj/machinery/optable/relations()
-	. = ..()
-	. += rel_one(nameof(computer), back = nameof(/obj/machinery/computer/operating::table))

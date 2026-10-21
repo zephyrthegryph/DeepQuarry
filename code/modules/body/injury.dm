@@ -51,7 +51,7 @@
 ///      the edge of a cut or pierce, landing it as blunt trauma.
 ///   2. Energy shields (/datum/definition_event/living_shield_injury: shields drain a cell for
 ///      what they absorb).
-///   3. Resistance factors: BF_INCOMING_ALL x BF_INCOMING(category) (modifiers,
+///   3. Resistance factors: the overall incoming stat x the category's (modifiers,
 ///      forms, species baselines, traits, reagents).
 ///   4. The body's species / part multiplier (immunities, prosthetics).
 /// INJURE_IGNORE_RESISTANCE skips stages 2-4. Every stage is recorded when
@@ -65,8 +65,8 @@
 	if(in_godmode(src))
 		return 0
 	// A hook on the mob refuses the injury (a stasis field) or changes its amount in flight (a cluster that soaks it): doc section 8.
-	var/datum/act/injure/hit = ACT_TRY(src, injure, kind, amount, zone, source, flags)
-	if(!hit)
+	var/datum/act/injure/hit = ACT_ATTEMPT(src, injure, kind, amount, zone, source, flags)
+	if(ACT_REFUSED_BY(hit))
 		return 0
 	amount = ACT_FINAL(hit, amount, amount)
 	act_done(hit)
@@ -177,7 +177,7 @@
 /// resists it (frostbite, cellular, neural, digestion).
 /// THE armour lookup: armour points against `kind` (INJURY_* or ARMOR_BLAST)
 /// at `zone` (a BP_* zone, a limb or an organ; null = averaged over the body).
-/// Worn / natural armour (injury_armor_set()) plus the BF_ARMOR(kind) factor.
+/// Worn / natural armour (injury_armor_set()) plus the armour stat of that kind.
 /mob/living/proc/injury_armor(kind, zone = null)
 	return armor_factor(kind) + injury_armor_set(zone).value(injury_armor_key(kind))
 
@@ -188,11 +188,38 @@
 	RETURN_TYPE(/datum/armor)
 	return get_armor()
 
-/// Armour points the body factors add against `kind`.
+/// Armour points the body factors add against `kind`: the armour stat of that kind.
 /mob/living/proc/armor_factor(kind)
-	if(kind < 1 || kind > ARMOR_KIND_COUNT)
-		return 0
-	return factor(BF_ARMOR(kind))
+	switch(kind)
+		if(INJURY_BLUNT)
+			return armor_blunt
+		if(INJURY_CUT)
+			return armor_cut
+		if(INJURY_PIERCE)
+			return armor_pierce
+		if(INJURY_BURN)
+			return armor_burn
+		if(INJURY_FROSTBITE)
+			return armor_frostbite
+		if(INJURY_CORROSIVE)
+			return armor_corrosive
+		if(INJURY_ELECTRIC)
+			return armor_electric
+		if(INJURY_TOXIN)
+			return armor_toxin
+		if(INJURY_RADIATION)
+			return armor_radiation
+		if(INJURY_CELLULAR)
+			return armor_cellular
+		if(INJURY_NEURAL)
+			return armor_neural
+		if(INJURY_PAIN)
+			return armor_pain
+		if(INJURY_DIGESTION)
+			return armor_digestion
+		if(ARMOR_BLAST)
+			return armor_blast
+	return 0
 
 /// Effective armour percent (0..100) against `kind` at `zone` after
 /// `armor_pen` points of penetration. Deterministic: the value callers use to
@@ -224,7 +251,7 @@
 /mob/living/proc/mend(tag, amount, target = null)
 	if(!body || amount <= 0)
 		return 0
-	amount *= factor(BF_HEALING_RECEIVED)
+	amount *= src.healing_received
 	. = body.mend(tag, amount, target)
 	if(.)
 		flag_hud_update(HEALTH_HUD)
@@ -237,7 +264,7 @@
 	if(amount <= 0 || (!radiation && !accumulated_rads))
 		return 0
 	var/before = radiation
-	radiation = max(radiation - amount, 0)
+	set_radiation(max(radiation - amount, 0))
 	accumulated_rads = max(accumulated_rads - amount, 0)
 	radiation_changed()
 	return before - radiation
@@ -248,7 +275,7 @@
 	if(amount <= 0)
 		return 0
 	var/before = radiation
-	radiation = min(radiation + amount, RADIATION_CAP)
+	set_radiation(min(radiation + amount, RADIATION_CAP))
 	if(radiation != before)
 		radiation_changed()
 	return radiation - before
@@ -256,7 +283,7 @@
 /// P2-S12: natural decay owned by the radiation model: acute dose falls by
 /// `amount` and `to_accumulated` of it settles into the long-term dose.
 /mob/proc/decay_radiation(amount, to_accumulated = 0)
-	radiation = max(radiation - amount, 0)
+	set_radiation(max(radiation - amount, 0))
 	accumulated_rads = clamp(accumulated_rads + to_accumulated, 0, RADIATION_CAP)
 	radiation_changed()
 
@@ -264,7 +291,7 @@
 /mob/proc/clear_radiation()
 	if(!radiation && !accumulated_rads)
 		return
-	radiation = 0
+	set_radiation(0)
 	accumulated_rads = 0
 	radiation_changed()
 
@@ -289,6 +316,10 @@
 
 /// 0..1 fraction of wellness left. HUDs, AI flee thresholds, boss phases,
 /// belly health bars, stat panels.
+/mob/living/settle_for_reads()
+	. = ..()
+	body?.settle()
+
 /mob/living/proc/vitality()
 	return body ? body.get_vitality() : 1
 
@@ -298,7 +329,7 @@
 
 /// Toughness including body factors.
 /mob/living/proc/get_endurance()
-	return (endurance + factor(BF_ENDURANCE_FLAT)) * factor(BF_ENDURANCE_MULT)
+	return (endurance + src.endurance_flat) * src.endurance_mult
 
 /// Injury load in a category (INJURY_CATEGORY_*).
 /mob/living/proc/injury_load(category)

@@ -117,20 +117,20 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 			dpdir = dir | flip
 
 	if(!(ptype in list(DISPOSAL_PIPE_BIN, DISPOSAL_PIPE_OUTLET, DISPOSAL_PIPE_CHUTE, DISPOSAL_PIPE_UPWARD, DISPOSAL_PIPE_DOWNWARD, DISPOSAL_PIPE_TAGGER, DISPOSAL_PIPE_TAGGER_PARTIAL)))
-		icon_state = "con[base_state]"
+		set_icon_state("con[base_state]")
 	else
-		icon_state = base_state
+		set_icon_state(base_state)
 
 	if(invisibility)				// if invisible, fade icon
-		alpha = 128
+		set_alpha(128)
 	else
-		alpha = 255
+		set_alpha(255)
 		//otherwise burying half-finished pipes under floors causes them to half-fade
 
 // hide called by levelupdate if turf intact status changes
 // change visibility status and force update of icon
 /obj/structure/disposalconstruct/hide(intact)
-	invisibility = (intact && level==1) ? INVISIBILITY_ABSTRACT: INVISIBILITY_NONE	// hide if floor is intact
+	hide_under_floor(src, intact && level == 1)	// hide if floor is intact
 	update()
 
 /// Old Flip Pipe verb.
@@ -145,13 +145,13 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 /obj/structure/disposalconstruct/proc/do_a_flip()
 	switch(ptype)
 		if(DISPOSAL_PIPE_JUNCTION)
-			ptype = DISPOSAL_PIPE_JUNCTION_FLIPPED
+			set_ptype(DISPOSAL_PIPE_JUNCTION_FLIPPED)
 		if(DISPOSAL_PIPE_JUNCTION_FLIPPED)
-			ptype = DISPOSAL_PIPE_JUNCTION
+			set_ptype(DISPOSAL_PIPE_JUNCTION)
 		if(DISPOSAL_PIPE_SORTER)
-			ptype = DISPOSAL_PIPE_SORTER_FLIPPED
+			set_ptype(DISPOSAL_PIPE_SORTER_FLIPPED)
 		if(DISPOSAL_PIPE_SORTER_FLIPPED)
-			ptype = DISPOSAL_PIPE_SORTER
+			set_ptype(DISPOSAL_PIPE_SORTER)
 
 	update()
 
@@ -244,7 +244,7 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 	if(anchored)
 		set_anchored(FALSE)
 		if(ispipe)
-			level = 2
+			set_level(2)
 			set_density(FALSE)
 		else
 			set_density(TRUE)
@@ -265,7 +265,7 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 
 		set_anchored(TRUE)
 		if(ispipe)
-			level = 1
+			set_level(1)
 			set_density(FALSE)
 		else
 			set_density(TRUE)
@@ -299,9 +299,9 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 		var/pipetype = dpipetype()
 		var/obj/structure/disposalpipe/P = new pipetype(src.loc)
 		transfer_fingerprints_to(P)
-		P.base_icon_state = base_state
+		P.set_base_icon_state(base_state)
 		P.set_dir(dir)
-		P.dpdir = dpdir
+		P.set_dpdir(dpdir)
 		if(ptype == DISPOSAL_PIPE_SORTER || ptype == DISPOSAL_PIPE_SORTER_FLIPPED)
 			var/obj/structure/disposalpipe/sortjunction/SortP = P
 			SortP.sortType = sortType

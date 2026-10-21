@@ -4,7 +4,7 @@
 //   mechanisms reach it: plating, wiring and calibration repair, its own
 //   regeneration and refactory feedstock (treatment_tag_biology()).
 // - Regeneration is a TREAT_REGENERATION treatment funded by refactory steel,
-//   charged from what mend() actually repaired, scaled by BF_HEALING.
+//   charged from what mend() actually repaired, scaled by STAT_HEALING.
 // - The swarm's own troubles are nanite afflictions
 //   (code/modules/medical/conditions/nanite.dm); this plan triggers them.
 // - A body that would die instead goes dormant: the core_dormancy affliction
@@ -89,7 +89,7 @@
 	if(R.get_stored_material(MAT_STEEL) < NANOFORM_STEEL_PER_POINT)
 		afflict(/datum/affliction/nanite/refactory_depletion, R, NANITE_DEPLETION_PER_STARVED_TICK)
 		return 0
-	return R.fund_repair(H, list(TREAT_REGENERATION), F.regeneration * get_factor(BF_HEALING))
+	return R.fund_repair(H, list(TREAT_REGENERATION), F.regeneration * owner.healing)
 
 /// Hits that land shake the swarm's cohesion; hits on the orchestrator, and
 /// shocks anywhere, damage its control.
@@ -195,7 +195,6 @@
 		new organ_type(H, TRUE) // takes its place in its limb
 		regrown++
 	if(regrown)
-		H.regenerate_icons()
 		log_game("NANOFORM: [key_name(H)] regrew [regrown] part(s).")
 	return regrown
 
@@ -332,6 +331,7 @@
 
 // The revival steps are ops of the dormancy (it is their holder): whoever works on the cluster, or on the body, is the actor and stays beside the site.
 CAPABILITIES(/datum/affliction/core_dormancy)
+	ref_one(nameof(held_mob), /mob/living)
 	op("paddles_charge", ai(), needs(req_capable()), takes("tool", "step", "site"), wait(5 SECONDS), then(PROC_REF(paddles_charge)))
 	op("repair_step", ai(), needs(req_capable()), takes("tool", "step", "site", "time"), wait(PROC_REF(repair_step_time)), then(PROC_REF(repair_step_done)))
 

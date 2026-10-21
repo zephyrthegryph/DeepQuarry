@@ -69,10 +69,8 @@ CAPABILITIES(/obj/item/clothing/suit/armor/shield)
 	var/mob/user = A.actor
 	set_active(!active)
 	to_chat(user, span_notice("You [active ? "" : "de"]activate \the [src]."))
-	user.update_inv_wear_suit()
 	user.update_mob_action_buttons()
 
-TRACKED(/obj/item/clothing/suit/armor/shield, active)
 
 /// Lit while the shield is up; the worn suit follows through the held state.
 /obj/item/clothing/suit/armor/shield/draw(datum/look/look)

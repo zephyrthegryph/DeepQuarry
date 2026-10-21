@@ -1,3 +1,5 @@
+/// A prototype made once at world setup and shared, never deleted in a round: a reference to one cannot pin a deleted object (relations proposal wave 2).
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 /datum/trait
 	var/name
 	var/desc = "Contact a developer if you see this trait."
@@ -7,7 +9,7 @@
 	var/sort = TRAIT_SORT_NORMAL	// Sort order, 1 before 2 before 3 etc. Alphabetical is used for same-group traits.
 	var/category = TRAIT_TYPE_NEUTRAL	// What category this trait is. -1 is Negative, 0 is Neutral, 1 is Positive
 	var/list/var_changes			// A list to apply to the custom species vars.
-	var/alist/factors				// Body factors (BF_* -> value) this trait grants the species. See code/modules/body/factors.dm.
+	var/alist/factors				// Body factors (stat id -> value) this trait grants the species. See code/modules/body/factors.dm.
 	var/list/var_changes_pref		// A list to apply to the preference vars.
 	var/list/excludes				// Store a list of paths of traits to exclude, but done automatically if they change the same vars.
 	var/can_take = ORGANICS|SYNTHETICS	// Can freaking synths use those.
@@ -53,7 +55,7 @@
 	ASSERT(S)
 	if(factors)
 		S.grant_factors(factors)
-		H?.invalidate_factors()
+		H?.body?.sync_species_factors()
 	if(var_changes)
 		for(var/V in var_changes)
 			if(V == "flags") // Is bitflag, implimentation means traits can only GIVE you flags, not remove them.
@@ -80,8 +82,6 @@
 	if(sdisability)
 		H.set_sdisabilities(H.sdisabilities | (sdisability)) // bitflag
 	grant(H, granted_verb(/mob/living/carbon/human/proc/trait_tutorial), src)
-	if(H)
-		changed(H, CHANGE_CAPABILITY) // granted_verbs() reads the species' traits
 	if(special_env)
 		rel_add(S, nameof(S.env_traits), src)
 	if(added_component_path && !species_state_has(H, added_component_path))
@@ -110,7 +110,7 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 	ASSERT(S)
 	if(factors)
 		S.revoke_factors(factors)
-		H?.invalidate_factors()
+		H?.body?.sync_species_factors()
 	if(var_changes)
 		for(var/V in var_changes)
 			if(V == "flags") // Is bitflag, this assumes traits can only ever GIVE you flags.
@@ -135,8 +135,6 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 		H.disabilities &= ~disability // bitflag
 	if(sdisability)
 		H.set_sdisabilities(H.sdisabilities & (~sdisability)) // bitflag
-	if(H)
-		changed(H, CHANGE_CAPABILITY) // granted_verbs() reads the species' traits
 	if(special_env)
 		rel_remove(S, nameof(S.env_traits), src)
 	if(added_capability && H)

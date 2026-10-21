@@ -42,15 +42,12 @@
 			return N
 
 /**
- * Scale up the size of a mob's icon by the size_multiplier.
- * NOTE: mob/living/carbon/human/update_icons() has a more complicated system and
- * 	is already applying this transform.   BUT, it does not call ..()
- *	as long as that is true, we should be fine.  If that changes we need to
- *	re-evaluate.
+ * Scale up the size of a mob's icon by the size_multiplier. A human scales through update_transform() instead.
  */
 /mob/living/update_icons()
 	. = ..()
-	ASSERT(!ishuman(src))
+	if(ishuman(src))
+		return // a human's transform is update_transform(), its look is its draw
 	var/cent_offset = center_offset
 	if(fuzzy || offset_override || dir == EAST || dir == WEST)
 		cent_offset = 0
@@ -69,7 +66,7 @@
 	return 100000 //Whatever it is, it's too big to pick up, or it's a ghost, or something.
 
 /mob/living/get_effective_size(micro = FALSE)
-	return size_multiplier // ALLOW(reads): the food's own state is read when the click asks; it asks again at the end
+	return size_multiplier
 
 /mob/living/carbon/human/get_effective_size(micro = FALSE)		// Set micro to TRUE for interactions where you're small, to FALSE for ones where you're large.
 	var/effective_size = size_multiplier
@@ -101,7 +98,7 @@
  * `resize()`, not a body factor, stays the single writer of `size_multiplier`.
  * Body factors (code/modules/body/factors.dm) model quantities that many
  * independent sources contribute to and that get recombined into one flat
- * number on demand -- a good fit for BF_ICON_SCALE_X/Y, which are exactly
+ * number on demand -- a good fit for STAT_SCALE_MULT_X/Y, which are exactly
  * that: a pure cosmetic sprite-scale multiplier folded in from species,
  * forms and modifiers, read only by the icon transform.
  *
@@ -136,7 +133,7 @@
  */
 /mob/living/proc/resize(new_size, animate = TRUE, uncapped = FALSE, ignore_prefs = FALSE, aura_animation = FALSE, allow_stripping = FALSE) // Disable aura_animation. Too expensive for something you can't even see.
 	if(!uncapped)
-		if((z in using_map.station_levels) && CONFIG_GET(flag/pixel_size_limit))
+		if(isStationLevel(read_once(z)) && CONFIG_GET(flag/pixel_size_limit))
 			var/size_diff = ((runechat_y_offset() / size_multiplier) * new_size) // This returns 32 multiplied with the new size
 			var/size_cap = world.icon_size * RESIZE_MAXIMUM //Grace for non-humanoids so they don't get forcibly shrunk.
 			if(size_diff - size_cap  > 0)
@@ -156,7 +153,7 @@
 		return 1
 
 	var/change = new_size - size_multiplier
-	size_multiplier = new_size //Change size_multiplier so that other items can interact with them
+	set_size_multiplier(new_size) //Change size_multiplier so that other items can interact with them
 
 	if(animate)
 		var/duration = (abs(change)+0.25) SECONDS
@@ -169,9 +166,9 @@
 			special_x = S.icon_scale_x
 			special_y = S.icon_scale_y
 			if(fuzzy || offset_override)
-				center_offset = 0
+				set_center_offset(0)
 			else
-				center_offset = S.center_offset
+				set_center_offset(S.center_offset)
 		resize.Scale(new_size * icon_scale_x * special_x, new_size * icon_scale_y * special_y) //Change the size of the matrix
 		resize.Translate(center_offset * size_multiplier * icon_scale_x * special_x, (vis_height/2) * (new_size - 1)) //Move the player up in the tile so their feet align with the bottom
 		animate(src, transform = resize, time = duration) //Animate the player resizing
@@ -188,15 +185,16 @@
 		update_transform() //Lame way
 
 /mob/living/carbon/human/resize(new_size, animate = TRUE, uncapped = FALSE, ignore_prefs = FALSE, aura_animation = FALSE, allow_stripping = FALSE) // Disable aura_animation. Too expensive for something you can't even see.
-	if(!vore_prefs.resizable && !ignore_prefs)
+	if(!read_once(vore_prefs.resizable) && !ignore_prefs)
 		return 1
 	var/previous_scale = size_multiplier
 	. = ..()
 	var/size_difference = previous_scale - size_multiplier
 	if((allow_stripping == TRUE) && ((size_difference >= 0.3) || (size_difference <= -0.3)))
-		if(vore_prefs.size_strip_preference == SIZESTRIP_ITEMS)
+		var/size_strip = read_once(vore_prefs.size_strip_preference) // a profile record holds data only: sampled
+		if(size_strip == SIZESTRIP_ITEMS)
 			drop_all_clothing(FALSE)
-		else if(vore_prefs.size_strip_preference == SIZESTRIP_ALL)
+		else if(size_strip == SIZESTRIP_ALL)
 			drop_all_clothing(TRUE)
 	if(LAZYLEN(hud_list) && has_huds)
 		var/new_y_offset = vis_height * (size_multiplier - 1)
@@ -207,7 +205,7 @@
 
 // Optimize mannequins - never a point to animating or doing HUDs on these.
 /mob/living/carbon/human/dummy/mannequin/resize(new_size, animate = TRUE, uncapped = FALSE, ignore_prefs = FALSE, aura_animation = TRUE, allow_stripping = FALSE)
-	size_multiplier = new_size
+	set_size_multiplier(new_size)
 
 /**
  * Verb proc for a command that lets players change their size OOCly.
@@ -264,7 +262,7 @@
 		if(src?.buckled_to())
 			to_chat(src,span_notice("You have to unbuckle \the [src] before you pick them up."))
 			return FALSE
-		holder_type = /obj/item/holder/micro
+		set_holder_type(/obj/item/holder/micro)
 		var/obj/item/holder/m_holder = get_scooped(M, G)
 		if (m_holder)
 			return TRUE

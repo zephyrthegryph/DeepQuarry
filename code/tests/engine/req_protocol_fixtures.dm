@@ -7,8 +7,6 @@ MSG_DEF_SELF(req_protocol/override, "The override wins.")
 	var/commits = 0
 	var/static/datum/msg/refusal_message = new /datum/msg/req_protocol/blocked
 
-TRACKED(/obj/req_protocol_fixture, mode)
-TRACKED(/obj/req_protocol_fixture, commits)
 
 CAPABILITIES(/obj/req_protocol_fixture)
 	op("boolean_when", menu(), label("Boolean condition"), when(PROC_REF(boolean_ready)), then(PROC_REF(commit)))
@@ -48,12 +46,9 @@ CAPABILITIES(/obj/req_protocol_fixture)
 /obj/req_protocol_fixture/proc/commit(datum/act/op/A)
 	set_commits(commits + 1)
 
-/// A downstream compatibility requirement keeps its existing boolean view.
-/datum/requirement/req_protocol_fixture
-	var/allowed = TRUE
+/obj/req_protocol_fixture/silent_composition
 
-/datum/requirement/req_protocol_fixture/holds(datum/act/op/A)
-	return allowed
-
-/datum/requirement/req_protocol_fixture/refusal(datum/act/op/A)
-	return "A compatibility reason."
+CAPABILITIES(/obj/req_protocol_fixture/silent_composition)
+	op("silent_any", menu(), label("Silent composed requirement"),
+		needs(any_of(req(TYPE_PROC_REF(/obj/req_protocol_fixture, check_ready)), req(TYPE_PROC_REF(/obj/req_protocol_fixture, check_other), silent = TRUE))),
+		then(TYPE_PROC_REF(/obj/req_protocol_fixture, commit)))

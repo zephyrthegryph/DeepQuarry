@@ -42,7 +42,7 @@
 	if(ismob(AM))
 		var/mob/M = AM
 		if(immobilize)
-			M.canmove = 0
+			M.set_canmove(0)
 
 	rel_add(src, nameof(affecting), AM)
 	throw_next(AM, 0)
@@ -84,7 +84,7 @@
 	if(ismob(AM))
 		var/mob/M = AM
 		if(immobilize)
-			M.canmove = 1
+			M.set_canmove(1)
 
 /* Stops things thrown by a thrower, doesn't do anything */
 
@@ -167,8 +167,11 @@
 	var/obj/effect/landmark/the_landmark
 	var/landmark_id = null
 
-/obj/effect/step_trigger/teleporter/landmark/Initialize(mapload)
-	. = ..()
+CAPABILITIES(/obj/effect/step_trigger/teleporter/landmark)
+	setup(PROC_REF(find_destination_landmark))
+	ref_one(nameof(the_landmark))
+
+/obj/effect/step_trigger/teleporter/landmark/proc/find_destination_landmark()
 	for(var/obj/effect/landmark/teleport_mark/mark in REGISTRY_MEMBERS(REGISTRY_TELE_LANDMARKS))
 		if(mark.landmark_id == landmark_id)
 			rel_set(src, nameof(the_landmark), mark)
@@ -290,7 +293,6 @@ CAPABILITIES(/obj/effect/step_trigger/autostrip)
 				H.dna.SetSEState(gene.block,0)
 			domutcheck(H,null,MUTCHK_FORCED)
 			H.UpdateAppearance()
-			H.update_mutations()
 	if(H.species.name == SPECIES_VOX || H.species.name == SPECIES_ZADDAT)	//Species that 'actually' require survival gear to live. The rest don't.
 		H.species.equip_survival_gear(H)
 	H.equip_to_slot_or_del(new /obj/item/clothing/under/chameleon(H), SLOT_ID_UNIFORM)
@@ -383,3 +385,6 @@ CAPABILITIES(/obj/effect/step_trigger/teleporter/randomspawn)
 /// The keyed relation view `Mtarget` (null once it is gone).
 /obj/effect/step_trigger/autostrip/proc/Mtarget() as /obj/effect/autostriptarget/mob
 	return Mtarget
+
+CAPABILITIES(/obj/effect/step_trigger/thrower)
+	ref_many(nameof(affecting))

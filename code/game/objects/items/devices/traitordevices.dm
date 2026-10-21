@@ -28,8 +28,6 @@ effective or pretty fucking useless.
 	var/max_uses = 2
 
 
-TRACKED(/obj/item/batterer, times_used)
-TRACKED(/obj/item/batterer, max_uses)
 
 MSG_DEF_SELF(batterer/burnt, "the mind batterer has been burnt out")
 
@@ -54,7 +52,7 @@ CAPABILITIES(/obj/item/batterer)
 	to_chat(user, span_notice("You trigger [src]."))
 	set_times_used(times_used + 1)
 	if(times_used >= max_uses)
-		icon_state = "battererburnt"
+		set_icon_state("battererburnt")
 
 /obj/item/batterer/proc/mind_batter_effect(mob/living/carbon/human/M)
 	if(!M)

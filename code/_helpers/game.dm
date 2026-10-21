@@ -63,18 +63,23 @@
 	return heard
 
 
+/// The map's z-level classes change only when a level is registered (a sector loads); a question about them is asked of the map as it is now
+/// (read_once: the asker samples it, and a menu that asked is rebuilt on each read).
 /proc/isStationLevel(level)
-	return level in using_map.station_levels
+	return read_once(level in using_map.station_levels)
+
+/proc/isContactLevel(level)
+	return read_once(level in using_map.contact_levels)
 
 /proc/isNotStationLevel(level)
 	return !isStationLevel(level)
 
 /proc/isPlayerLevel(level)
 	READS_FROM() // the map's level list, no entity state
-	return level in using_map.player_levels
+	return read_once(level in using_map.player_levels)
 
 /proc/isAdminLevel(level)
-	return level in using_map.admin_levels
+	return read_once(level in using_map.admin_levels)
 
 /proc/isNotAdminLevel(level)
 	return !isAdminLevel(level)
@@ -246,11 +251,6 @@
 	var/turf/T = get_turf(src)
 	var/obj/item/radio/borg/R = hearturfs[T] // this should be an assoc list of turf-to-radio
 
-	// We heard it on our own radio? We use power for that.
-	if(istype(R) && R.myborg() == src)
-		if(!use_component(ROBOT_SLOT_RADIO))
-			return FALSE // Sorry, couldn't hear
-
 	return R // radio, true, false, what's the difference
 
 /mob/observer/dead/can_hear_radio(list/hearturfs)
@@ -385,7 +385,7 @@
 	visual.mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 	// I hate /area
 	var/atom/movable/lies_to_children = src
-	lies_to_children.vis_contents += visual
+	vis_add(lies_to_children, visual)
 	after(duration, GLOBAL_PROC_REF(qdel), visual, clock = CLOCK_WORLD)
 	return visual
 

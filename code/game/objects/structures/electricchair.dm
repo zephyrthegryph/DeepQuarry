@@ -15,6 +15,7 @@ CAPABILITIES(/obj/structure/bed/chair/e_chair)
 	without("dismantle")
 	op("unwire", tool(TOOL_WRENCH), wait(0), label("Unwire"), then(PROC_REF(back_to_chair)))
 	op("e_chair_toggle_effect", menu(), label("Toggle Electric Chair"), then(PROC_REF(e_chair_toggle_effect)))
+	owns_one(nameof(part), on_destroy = ON_DESTROY_CONTAINED)
 
 /// A wrench takes the kit out and leaves a plain chair.
 /obj/structure/bed/chair/e_chair/proc/back_to_chair(datum/act/op/A)
@@ -33,18 +34,12 @@ CAPABILITIES(/obj/structure/bed/chair/e_chair)
 
 	if(on)
 		on = 0
-		icon_state = "echair0"
+		set_icon_state("echair0")
 	else
 		on = 1
-		icon_state = "echair1"
+		set_icon_state("echair1")
 	to_chat(user, span_notice("You switch [on ? "on" : "off"] [src]."))
 	return
-
-/obj/structure/bed/chair/e_chair/set_dir()
-	. = ..()
-	if(.)
-		cut_overlays()
-		add_overlay(image('icons/obj/objects.dmi', src, "echair_over", MOB_LAYER + 1, dir))	//there's probably a better way of handling this, but eh. -Pete
 
 /obj/structure/bed/chair/e_chair/proc/shock()
 	if(!on)
@@ -75,9 +70,6 @@ CAPABILITIES(/obj/structure/bed/chair/e_chair)
 
 /// Old object verbs.
 
-/obj/structure/bed/chair/e_chair/ownership()
-	. = ..()
-	. += owns(nameof(part), policy = OWN_CONTAINED)
 
 /obj/structure/bed/chair/e_chair/draw(datum/look/look)
 	..()

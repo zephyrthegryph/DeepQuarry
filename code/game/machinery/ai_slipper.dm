@@ -13,9 +13,7 @@
 	req_access = list(ACCESS_AI_UPLOAD)
 
 /obj/machinery/ai_slipper/var/cooldown_on = FALSE
-TRACKED_BRIDGED(/obj/machinery/ai_slipper, cooldown_on, CHANGE_MACHINE_SETTINGS)
 /obj/machinery/ai_slipper/var/cooldown_stopped = FALSE
-TRACKED(/obj/machinery/ai_slipper, cooldown_stopped)
 
 /obj/machinery/ai_slipper/proc/appearance_on()
 	return (!power_lost() && !broken_now() && !disabled) ? 1 : 0
@@ -26,8 +24,8 @@ TRACKED(/obj/machinery/ai_slipper, cooldown_stopped)
 	look.state("liquid_dispenser[appearance_on() ? "_on" : ""]")
 
 /obj/machinery/ai_slipper/proc/setState(enabled, uses)
-	disabled = !enabled
-	src.uses = uses
+	set_disabled(!enabled)
+	set_uses(uses)
 	power_change()
 
 // TGUI migration. The old attack_hand opened AiSlipper.tsx; the
@@ -38,9 +36,6 @@ TRACKED(/obj/machinery/ai_slipper, cooldown_stopped)
 	var/mob/user = A.actor
 	if(!operable())
 		return OP_OK
-	if(istype(user, /mob/living/silicon))
-		attack_hand(user)
-		return OP_OK
 	if(allowed(user))
 		set_locked(!locked)
 		to_chat(user, "You [ locked ? "lock" : "unlock"] the device.")
@@ -50,6 +45,12 @@ TRACKED(/obj/machinery/ai_slipper, cooldown_stopped)
 			attack_hand(user)
 	else
 		to_chat(user, span_warning("Access denied."))
+	return OP_OK
+
+/// A silicon swipe keeps its hand-touch path without changing the human ID lock.
+/obj/machinery/ai_slipper/proc/interaction_silicon_swipe(datum/act/op/A)
+	if(operable())
+		attack_hand(A.actor)
 	return OP_OK
 
 /obj/machinery/ai_slipper/proc/interaction_use(datum/act/op/A)
@@ -69,14 +70,15 @@ CAPABILITIES(/obj/machinery/ai_slipper)
 	on_change(PROC_REF(emagged), ANY, then(PROC_REF(reset_cooldown_repeat)))
 	on_change(nameof(density), ANY, then(PROC_REF(reset_cooldown_repeat)))
 	on_change(nameof(use_power), ANY, then(PROC_REF(reset_cooldown_repeat)))
-	every(0.5 SECONDS, then(PROC_REF(slip_process)), when = cond_all(nameof(cooldown_on), cond_not(nameof(cooldown_stopped))))
+	every(0.5 SECONDS, then(PROC_REF(slip_process)), when = all_of(nameof(cooldown_on), not(nameof(cooldown_stopped))))
 	on_change(nameof(cooldown_on), ANY, then(PROC_REF(reset_cooldown_repeat)))
 	interface("AiSlipper", title = "AI Liquid Dispenser")
 	extend("ui_open", priority(OP_PRIORITY_DEFAULT - 3))
 	op("toggle_on", ui_act("toggle_on"), then(PROC_REF(ui_act_toggle_on)))
 	op("toggle_use", ui_act("toggle_use"), then(PROC_REF(ui_act_toggle_use)))
 	extend(TAG_UI, needs(any_of(req_is(nameof(locked), FALSE, because = MSG(ai_slipper/panel_locked)), req_actor_kind(/mob/living/silicon, because = MSG(ai_slipper/panel_locked)))))
-	op("ai_slipper_toggle_lock", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Swipe ID"), then(PROC_REF(interaction_toggle_lock)))
+	op("ai_slipper_toggle_lock", item(/obj/item), when(req_actor_kind(/mob/living/silicon, not = TRUE)), priority(OP_PRIORITY_DEFAULT - 1), label("Swipe ID"), then(PROC_REF(interaction_toggle_lock)))
+	op("ai_slipper_silicon_swipe", item(/obj/item), when(req_actor_kind(/mob/living/silicon)), priority(OP_PRIORITY_DEFAULT - 1), label("Swipe ID"), then(PROC_REF(interaction_silicon_swipe)))
 	op("ai_slipper_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 2), label("Use"), then(PROC_REF(interaction_use)))
 
 MSG_DEF_SELF(ai_slipper/panel_locked, "Control panel is locked!")
@@ -87,7 +89,7 @@ MSG_DEF_SELF(ai_slipper/panel_locked, "Control panel is locked!")
 	var/area/here = get_area(src)
 	data["area_name"] = here?.name || "Unknown"
 	data["locked"] = !!locked
-	data["is_silicon"] = istype(user, /mob/living/silicon)
+	data["is_silicon"] = ui_viewer_fact(user, "silicon")
 	data["disabled"] = !!disabled
 	data["cooldown_on"] = !!cooldown_on
 	data["uses"] = uses
@@ -95,14 +97,14 @@ MSG_DEF_SELF(ai_slipper/panel_locked, "Control panel is locked!")
 	return data
 
 /obj/machinery/ai_slipper/proc/ui_act_toggle_on(datum/act/op/A)
-	disabled = !disabled
+	set_disabled(!disabled)
 	return TRUE
 
 /obj/machinery/ai_slipper/proc/ui_act_toggle_use(datum/act/op/A)
 	if(cooldown_on || disabled || uses <= 0)
 		return TRUE
 	new /obj/effect/effect/foam(src.loc)
-	uses--
+	set_uses(uses - 1)
 	cooldown_time = world.timeofday + 10 SECONDS
 	set_cooldown_on(1)
 	return TRUE
@@ -115,7 +117,7 @@ MSG_DEF_SELF(ai_slipper/panel_locked, "Control panel is locked!")
 	if(ticksleft > 0)
 		if(ticksleft > 1e5)
 			cooldown_time = world.timeofday + 1 SECOND	// midnight rollover
-		cooldown_timeleft = (ticksleft / 10)
+		set_cooldown_timeleft((ticksleft / 10))
 		return
 	if(uses <= 0)
 		set_cooldown_stopped(TRUE)

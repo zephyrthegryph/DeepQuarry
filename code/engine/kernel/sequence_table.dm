@@ -18,6 +18,7 @@
 // Order is `after =` edges only. An anchor (seq_anchor(), a named no-op) is a barrier: it is passed only when no
 // step is ready, so the steps after one anchor all run before the next anchor's. Steps no edge orders run by key.
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 /// One declared step, or an anchor. seq_step() and seq_anchor() make them; a table keeps its own compiled copies.
 /datum/seq_step
 	/// Its name in the table: `after` and run_step_now() name it. Default: the handler, or for a contributed step
@@ -30,8 +31,7 @@
 	var/list/after
 	/// Condition names (the sequence's conditions()) that must hold; "!name": must not.
 	var/list/when
-	/// What should_run() reads: publish_change() keys (text, a native() spec's keys) and change channels (numbers,
-	/// state_changed()). Any of them changing wakes the step.
+	/// What should_run() reads: publish_change() keys (text, a native() spec's keys). Any of them changing wakes the step.
 	var/list/reads
 	/// Proc name on its target, TRUE while the step has work: should_run() on the entity, should_run(entity) on a
 	/// contributor. Null: always (the step never sleeps on its own). Asked when a woken step is about to run (FALSE:
@@ -55,7 +55,7 @@
 	/// SEQ_TARGET_*.
 	var/target_kind = SEQ_TARGET_ENTITY
 	/// SEQ_TARGET_STATIC: the shared contributor (a capability).
-	var/datum/contributor
+	var/datum/capability/contributor
 	/// SEQ_TARGET_EXTRA: its contributor's index in the state's extras.
 	var/extra_slot = 0
 	/// Its position in the table (runnable steps only).
@@ -65,8 +65,6 @@
 	var/cond_forbid = 0
 	/// Condition bits whose reads all wake this step: a skip blocked only by these sleeps.
 	var/covered = 0
-	/// Change channels that wake it: its reads', its conditions' and the sequence's wake_all.
-	var/chan_mask = 0
 	/// publish_change() keys that wake it (its reads' and its conditions').
 	var/list/keys
 	/// Its cost slot in the sequence (profiled frames).
@@ -103,6 +101,7 @@
 	S.anchor = TRUE
 	return S
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_condition)
 /// A named gate for steps (`when = "alive"`), replacing the pipeline runner's facts. `check` is a proc name on the
 /// sequence's frame type (it reads the frame's entity); `reads` are the keys and channels whose change can flip it.
 /// A step blocked by a condition with reads sleeps until one of them changes; one without reads (nothing announces
@@ -127,7 +126,7 @@
 		return length(L) ? L.Copy() : null
 	return list(value)
 
-/// Reads as a flat list: numbers stay change channels, native() specs give their keys, anything else is a key.
+/// Reads as a flat list: native() specs give their keys, anything else is a key.
 /proc/seq_reads(reads)
 	if(isnull(reads))
 		return null
@@ -136,8 +135,8 @@
 	var/list/out = list()
 	for(var/read in reads)
 		if(isnum(read))
-			out += read
-		else if(istype(read, /datum/native_read))
+			CRASH("seq_reads: [read] is a number; change channels are gone, name the key it stands for")
+		if(istype(read, /datum/native_read))
 			var/datum/native_read/N = read
 			out |= N.keys
 		else if(!isnull(read))
@@ -146,6 +145,7 @@
 
 // ---------------------------------------------------------------- the compiled table
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 /// One composed, ordered and compiled step list, shared by every entity with the same key.
 /datum/seq_table
 	var/key
@@ -161,8 +161,6 @@
 	var/list/pos_of
 	/// publish_change() key -> positions it wakes.
 	var/list/by_key
-	/// Every change channel some step wakes on.
-	var/chan_union = 0
 	/// `after` targets this table does not have (a step of another type or contributor, or a typo: the graph
 	/// tests check every one is declared somewhere).
 	var/list/unresolved
@@ -258,13 +256,9 @@
 
 /// Compiles one step of `T`: its condition masks, what wakes it, its cost slot and rewake key.
 /datum/sequence/proc/compile_step(datum/seq_table/T, datum/seq_step/S)
-	var/chans = wake_all
 	var/list/keys = wake_keys ? wake_keys.Copy() : list()
 	for(var/read in S.reads)
-		if(isnum(read))
-			chans |= read
-		else
-			keys |= read
+		keys |= read
 	for(var/name in S.when)
 		var/negated = copytext(name, 1, 2) == "!"
 		var/cond_name = negated ? copytext(name, 2) : name
@@ -281,13 +275,8 @@
 		if(length(C.reads))
 			S.covered |= bit
 			for(var/read in C.reads)
-				if(isnum(read))
-					chans |= read
-				else
-					keys |= read
-	S.chan_mask = chans
+				keys |= read
 	S.keys = length(keys) ? keys : null
-	T.chan_union |= chans
 	for(var/k in keys)
 		var/list/positions = T.by_key[k]
 		if(!positions)

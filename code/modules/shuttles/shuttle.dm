@@ -1,5 +1,7 @@
 //shuttle moving state defines are in setup.dm
 
+/// A shuttle lives for the round (SSshuttles holds it by tag): never deleted unless forced (relations proposal wave 2).
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/shuttle)
 /datum/shuttle
 	var/name = ""
 	var/warmup_time = 0
@@ -38,12 +40,10 @@
 	// Future Thoughts: Baystation put "docking" stuff in a subtype, leaving base type pure and free of docking stuff. Is this best?
 
 /datum/shuttle/var/shuttle_flags = SHUTTLE_FLAGS_NONE
-TRACKED(/datum/shuttle, shuttle_flags)
 /// Long jump in transit. A field: the transit repeat runs while it is set. It is a flag rather than
 /// the destination view itself, so a landmark destroyed mid-jump still ends the jump at arrival time
 /// (falling back to the start) instead of stranding the shuttle in transit.
 /datum/shuttle/var/tmp/transit_active = FALSE
-TRACKED(/datum/shuttle, transit_active)
 /// Long jump in transit: the destination and start landmarks (relation views), and whether the
 /// landing warning was made.
 /datum/shuttle/var/tmp/obj/effect/shuttle_landmark/transit_dest
@@ -53,13 +53,16 @@ TRACKED(/datum/shuttle, transit_active)
 /datum/shuttle/var/tmp/registered = FALSE
 /// TRUE while a registered shuttle has launch/move work (shuttle_working(), kept by refresh_working()): the 2 s step runs while it is, and an idle shuttle holds no timer.
 /datum/shuttle/var/tmp/working = FALSE
-TRACKED(/datum/shuttle, working)
 
 CAPABILITIES(/datum/shuttle)
 	every(5, then(PROC_REF(long_jump_transit)), when = nameof(transit_active))
 	/// One shuttle_step() every 2 s while it has work (code/controllers/subsystems/shuttles.dm).
 	every(2 SECONDS, then(PROC_REF(shuttle_tick)), when = nameof(working))
 	on_change(nameof(shuttle_flags), ANY, then(PROC_REF(refresh_working)))
+	ref_many(nameof(crash_locations))
+	ref_one(nameof(current_location))
+	ref_one(nameof(transit_dest))
+	ref_one(nameof(transit_start))
 
 /// Follows the process flag and the process state: only a shuttle New() registered runs its step (one that skipped registration is dropped by its creator).
 /datum/shuttle/proc/refresh_working(datum/act/A)
@@ -101,19 +104,16 @@ CAPABILITIES(/datum/shuttle)
 	registered = TRUE
 	refresh_working()
 	if(shuttle_flags & SHUTTLE_FLAGS_PROCESS)
-		SSshuttles.process_shuttles += src
+		rel_add(SSshuttles, nameof(SSshuttles.process_shuttles), src)
 	if(shuttle_flags & SHUTTLE_FLAGS_SUPPLY)
-		if(SSsupply.shuttle)
-			CRASH("A supply shuttle is already defined.")
-		SSsupply.shuttle = src
+		SSsupply.register_cargo_shuttle(src)
 
 // leaves SSshuttles and the supply shuttle slot.
 /datum/shuttle/lifecycle_dematerialize()
 	SSshuttles.shuttles -= src.name
-	SSshuttles.process_shuttles -= src
+	rel_remove(SSshuttles, nameof(SSshuttles.process_shuttles), src)
 	SSshuttles.shuttle_logs -= src
-	if(SSsupply.shuttle == src)
-		SSsupply.shuttle = null
+	SSsupply.unregister_cargo_shuttle(src)
 	return ..()
 
 /// The process_state setter: a change publishes the tracked key; the step's gate follows.
@@ -173,7 +173,7 @@ SETTER(/datum/shuttle, process_state)
 
 	var/obj/effect/shuttle_landmark/start_location = current_location()
 	// TODO - Figure out exactly when to play sounds. Before warmup_time delay? Should there be a sleep for waiting for sounds? or no?
-	moving_status = SHUTTLE_WARMUP
+	set_moving_status(SHUTTLE_WARMUP)
 	publish_schedule()
 	after(src, warmup_time*10, PROC_REF(short_jump_warmed_up), with = list(start_location, destination))
 
@@ -193,12 +193,12 @@ SETTER(/datum/shuttle, process_state)
 		make_sounds(HYPERSPACE_END)
 		return	//someone cancelled the launch
 
-	moving_status = SHUTTLE_INTRANSIT //shouldn't matter but just to be safe
+	set_moving_status(SHUTTLE_INTRANSIT) //shouldn't matter but just to be safe
 	on_shuttle_departure(start_location, destination)
 
 	attempt_move(destination)
 
-	moving_status = SHUTTLE_IDLE
+	set_moving_status(SHUTTLE_IDLE)
 	on_shuttle_arrival(start_location, destination)
 
 	make_sounds(HYPERSPACE_END)
@@ -216,7 +216,7 @@ SETTER(/datum/shuttle, process_state)
 
 	var/obj/effect/shuttle_landmark/start_location = current_location()
 	// TODO - Figure out exactly when to play sounds. Before warmup_time delay? Should there be a sleep for waiting for sounds? or no?
-	moving_status = SHUTTLE_WARMUP
+	set_moving_status(SHUTTLE_WARMUP)
 	publish_schedule()
 	after(src, warmup_time*10, PROC_REF(long_jump_warmed_up), with = list(start_location, destination, interim, travel_time))
 
@@ -236,7 +236,7 @@ SETTER(/datum/shuttle, process_state)
 	EXPIRY_SET(src, arrive_time, travel_time*10, CLOCK_WORLD)
 	EXPIRY_STAMP(src, depart_time, CLOCK_WORLD)
 
-	moving_status = SHUTTLE_INTRANSIT
+	set_moving_status(SHUTTLE_INTRANSIT)
 	on_shuttle_departure(start_location, destination)
 
 	if(!attempt_move(interim, TRUE))
@@ -276,7 +276,7 @@ SETTER(/datum/shuttle, process_state)
 		create_warning_effect(destination)
 
 /datum/shuttle/proc/long_jump_arrived(obj/effect/shuttle_landmark/start_location, obj/effect/shuttle_landmark/destination)
-	moving_status = SHUTTLE_IDLE
+	set_moving_status(SHUTTLE_IDLE)
 	on_shuttle_arrival(start_location, destination)
 	make_sounds(HYPERSPACE_END)
 
@@ -289,7 +289,7 @@ SETTER(/datum/shuttle, process_state)
 /datum/shuttle/proc/cancel_launch(user, mob/actor)
 	// If we are past warming up its too late to cancel.
 	if (moving_status == SHUTTLE_WARMUP)
-		moving_status = SHUTTLE_IDLE
+		set_moving_status(SHUTTLE_IDLE)
 /*
 	Docking stuff
 */

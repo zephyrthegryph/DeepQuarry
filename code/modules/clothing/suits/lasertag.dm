@@ -26,8 +26,6 @@
 	///If we're emagged or not.
 	var/emagged
 
-TYPE_TABLE(/obj/item/clothing/suit/lasertag, suit_storage_spec, list(HOLD_ONLY(list (/obj/item/gun/energy/lasertag))))
-
 
 /obj/item/clothing/suit/lasertag/proc/on_emag(datum/act/op/A)
 	var/mob/user = A.actor
@@ -42,6 +40,7 @@ TYPE_TABLE(/obj/item/clothing/suit/lasertag, suit_storage_spec, list(HOLD_ONLY(l
 	. += "It regenerates one hit every [time_to_heal*0.1] seconds."
 
 CAPABILITIES(/obj/item/clothing/suit/lasertag)
+	suit_storage(list (/obj/item/gun/energy/lasertag))
 	configure(item_worn(covers = UPPER_TORSO))
 	configure(item_protection(siemens = 3.0))
 	op("lasertag_adjust_health_verb", menu(), label("Adjust Suit Health"), needs(carried()), then(PROC_REF(lasertag_adjust_health_verb)))
@@ -146,7 +145,6 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 
 /// TRUE from equipped() until dropped(): it heals over time while worn.
 /obj/item/clothing/suit/lasertag/var/tag_worn = FALSE
-TRACKED(/obj/item/clothing/suit/lasertag, tag_worn)
 
 /obj/item/clothing/suit/lasertag/dropped(mob/user, equipping, slot)
 	..()
@@ -224,7 +222,6 @@ TRACKED(/obj/item/clothing/suit/lasertag, tag_worn)
 	icon_state = "bluetag"
 	item_state_slots = list(slot_r_hand_str = "tdblue", slot_l_hand_str = "tdblue")
 
-TYPE_TABLE(/obj/item/clothing/suit/lasertag/bluetag, suit_storage_spec, list(HOLD_ONLY(list (/obj/item/gun/energy/lasertag/blue))))
 
 /obj/item/clothing/suit/lasertag/redtag
 	name = "red laser tag armor"
@@ -232,7 +229,6 @@ TYPE_TABLE(/obj/item/clothing/suit/lasertag/bluetag, suit_storage_spec, list(HOL
 	icon_state = "redtag"
 	item_state_slots = list(slot_r_hand_str = "tdred", slot_l_hand_str = "tdred")
 
-TYPE_TABLE(/obj/item/clothing/suit/lasertag/redtag, suit_storage_spec, list(HOLD_ONLY(list (/obj/item/gun/energy/lasertag/red))))
 
 /obj/item/clothing/suit/lasertag/bluetag/sub
 	name = "Brigader Armor"
@@ -248,4 +244,15 @@ TYPE_TABLE(/obj/item/clothing/suit/lasertag/redtag, suit_storage_spec, list(HOLD
 	name = "universal laser tag armour"
 	desc = "Laser tag armor with no allegiance. For the true renegade, or a free for all."
 
-TYPE_TABLE(/obj/item/clothing/suit/lasertag/omni, suit_storage_spec, list(HOLD_ONLY(list (/obj/item/gun/energy/lasertag/omni))))
+
+
+CAPABILITIES(/obj/item/clothing/suit/lasertag/bluetag)
+	suit_storage(list (/obj/item/gun/energy/lasertag/blue))
+
+
+CAPABILITIES(/obj/item/clothing/suit/lasertag/redtag)
+	suit_storage(list (/obj/item/gun/energy/lasertag/red))
+
+
+CAPABILITIES(/obj/item/clothing/suit/lasertag/omni)
+	suit_storage(list (/obj/item/gun/energy/lasertag/omni))

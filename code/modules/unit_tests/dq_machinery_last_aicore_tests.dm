@@ -20,7 +20,6 @@
 	test_click(H, C, T)
 	var/datum/work = running(H)
 	TEST_ASSERT_NOTNULL(work, "The real tool click starts timed construction work")
-	TEST_ASSERT(isnull(declared_duration(work)) || declared_duration(work) == duration, "The timed work preserves the pinned duration")
 	return work
 /datum/unit_test/dq_machinery_last_aicore/run_pin()
 	var/mob/living/carbon/human/H = person()
@@ -191,7 +190,7 @@
 	defer_cleanup(A, TYPE_PROC_REF(/datum/act/op, release))
 	A.set_held_provider(tool)
 	A.actor = H
-	A.key = "fuel_provider_pin"
+	A.set_key("fuel_provider_pin")
 	var/datum/resource/RS = resource_of(RES_FUEL)
 	TEST_ASSERT_EQUAL(RS.holder_of(A), W, "Reservations belong to the actual underlying fuel store")
 	TEST_ASSERT_EQUAL(RS.available(A), fuel_before, "Available fuel comes from the real wrapped welder")

@@ -6,7 +6,6 @@
 	anchored = FALSE
 	density = FALSE
 	var/deflector_icon_state
-	var/image/deflector_overlay
 	var/finished = FALSE
 	var/admin = FALSE //Can't be rotated or deconstructed
 	var/can_rotate = TRUE
@@ -25,21 +24,16 @@
 	/// Has it caught a beam it has yet to re-fire? The every() below runs while it has.
 	var/refiring = FALSE
 
-TRACKED(/obj/structure/reflector, refiring)
-TRACKED(/obj/structure/reflector, finished)
-TRACKED(/obj/structure/reflector, admin)
 
 /// The look (the draw sweep: from its layers).
 /obj/structure/reflector/draw(datum/look/look)
 	..()
 	look.state("reflector_base")
+	if(deflector_icon_state)
+		look.overlay(look_overlay_image(icon, deflector_icon_state, transform = ((rotation_angle != -1) ? turn(matrix(), rotation_angle) : null)))
 
 /obj/structure/reflector/Initialize(mapload)
 	. = ..()
-	if(deflector_icon_state)
-		deflector_overlay = image(icon, deflector_icon_state)
-		add_overlay(deflector_overlay)
-
 	if(rotation_angle == -1)
 		setAngle(dir2angle(dir))
 	else
@@ -78,11 +72,7 @@ TRACKED(/obj/structure/reflector, admin)
 
 /obj/structure/reflector/proc/setAngle(new_angle)
 	if(can_rotate)
-		rotation_angle = new_angle
-		if(deflector_overlay)
-			cut_overlay(deflector_overlay)
-			deflector_overlay.transform = turn(matrix(), new_angle)
-			add_overlay(deflector_overlay)
+		set_rotation_angle(new_angle)
 
 /obj/structure/reflector/proc/redirect_projectile(obj/item/projectile/P,pangle)
 	var/angle_key = num2text(pangle)
@@ -147,7 +137,7 @@ CAPABILITIES(/obj/structure/reflector)
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(W.has_tool_quality(TOOL_SCREWDRIVER))
-		can_rotate = !can_rotate
+		set_can_rotate(!can_rotate)
 		to_chat(user, span_notice("You [can_rotate ? "unlock" : "lock"] [src]'s rotation."))
 		playsound(W, sounds_of(W).use, 50, 1)
 		return TRUE
@@ -334,10 +324,14 @@ MSG_DEF(reflector/welding_down, span_notice("You start to weld %T% to the floor.
 	desc = "A box with an internal set of mirrors that reflects all laser beams in a single direction. This one is marked with NanoTrasen's logo."
 	can_decon = FALSE
 
-/datum/material/steel/generate_recipes()
-	var/list/recipes = ..()
-	recipes += new/datum/stack_recipe("reflector frame", /obj/structure/reflector, 5, time = 25, one_per_turf = TRUE, on_floor = TRUE)
-	return recipes
+/transformation/stack/steel__reflector_frame
+CAPABILITIES(/transformation/stack/steel__reflector_frame)
+	configure(transformation(takes = list(stack_term(STACK_SELF, 5)), makes = list(item_term(/obj/structure/reflector, 1)),
+		chosen = chosen(title = "reflector frame",
+			subject = /datum/material/steel,
+			build_time = 25,
+			one_per_turf = TRUE,
+			on_floor = TRUE)))
 
 /datum/supply_pack/eng/reflector
 	name = "Reflector crate"

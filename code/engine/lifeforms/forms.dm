@@ -28,6 +28,9 @@
 //	          lives_while() arms its scope
 //	destroy:  on_ending() runs, the "ended" notice goes out with its cause, then registries, radio and adjacency are left
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_plan)
+/// Compiled once from the declarations and never deleted in a round: a reference to one cannot pin a deleted object (relations proposal D8).
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_plan)
 /// The forms one type declares, resolved from its compiled table once and shared by every instance of the type. Read-only after build.
 /datum/lifeform_plan
 	var/owner_type
@@ -49,6 +52,8 @@
 	var/list/inputs
 	var/list/keeps_if
 	var/list/setups
+	/// Immutable plan fact: this type opts into the before-parameter-drop completion phase.
+	var/setup_with_params = FALSE
 	var/datum/centry/tooltip
 	/// var name -> list of /datum/centry of the forms that follow that var (registry keys, radio frequencies, derives inputs, lives_while).
 	var/list/watch
@@ -66,13 +71,17 @@
 /// The lifeform plan of D's type (built on first use).
 /proc/lifeform_plan_of(datum/D)
 	RETURN_TYPE(/datum/lifeform_plan)
-	var/static/list/plans = list()
-	var/datum/lifeform_plan/P = plans[D.type]
+	if(!lifeform_plans)
+		lifeform_plans = list()
+	var/datum/lifeform_plan/P = lifeform_plans[D.type]
 	if(P)
 		return P
 	P = lifeform_plan_build(table_of(D), D)
-	plans[D.type] = P
+	lifeform_plans[D.type] = P
 	return P
+
+/// type -> its /datum/lifeform_plan, built on first use. A real global (not GLOB): plans are built while the globals are still being made.
+GLOBAL_REAL_VAR(list/lifeform_plans)
 
 /// The kinds each plan list collects (kind -> the plan's list var). A target-keyed kind keeps the last entry per target (a subtype re-declares
 /// to change it). A static, not a GLOB list: tables are built while the globals are still being made.
@@ -113,13 +122,23 @@
 	lifeform_plan_finish(P, D)
 	return P
 
+/// Whether `D` has a var named `name`: the declared vars of a type, which no run changes.
+/proc/datum_has_var(datum/D, name)
+	READS_FROM() // the vars a type declares are fixed when the world compiles
+	return name in D.vars
+
 /// Works out what runs when, the watched vars and the positional params; validates against the first instance.
 /proc/lifeform_plan_finish(datum/lifeform_plan/P, datum/D)
 	P.pre = !!(P.rolls || P.params || P.per_types || P.built_from || P.variants)
 	P.destroy = !!(P.registries || P.radios || P.adjacencies || P.on_ending || P.lives_while || P.derives)
+	for(var/datum/centry/C as anything in P.setups)
+		var/datum/entry/E = C.item
+		if(E.args["with_params"])
+			P.setup_with_params = TRUE
+			break
 	for(var/datum/centry/C as anything in P.params)
 		var/datum/entry/E = C.item
-		if(!(E.args["var"] in D.vars))
+		if(!datum_has_var(D, E.args["var"]))
 			declare_report("[C.origin]: param(\"[E.args["var"]]\") on [D.type]: no such var")
 		if(isnum(E.args["pos"]))
 			LAZYSET(P.param_pos, "[E.args["pos"]]", E.args["var"])
@@ -135,14 +154,11 @@
 		for(var/datum/centry/C as anything in kind_list)
 			var/datum/entry/E = C.item
 			for(var/var_name in lifeform_watched_vars(E))
-				if(!(var_name in D.vars))
+				if(!datum_has_var(D, var_name))
 					declare_report("[C.origin]: [E.kind]() on [D.type] watches '[var_name]', which it doesn't have")
 					continue
 				LAZYINITLIST(P.watch)
 				LAZYADD(P.watch[var_name], C) // ALLOW(ownership): a per-type plan indexes compiled entries of its own table, never freed
-				if(!lifeform_watch_keys)
-					lifeform_watch_keys = list()
-				lifeform_watch_keys[var_name] = TRUE
 
 /// The vars an entry follows: its changes re-key, retune, recompute or re-check the scope.
 /proc/lifeform_watched_vars(datum/entry/E)
@@ -196,7 +212,7 @@
 	if(P.keeps_if)
 		keeps_if_init(holder, P)
 	if(P.setups && isatom(holder))
-		setup_note(holder)
+		setup_note(holder, P)
 	if(P.contains)
 		roll_creator_push(holder) // what it creates rolls from its stream
 		contains_init(holder, P)
@@ -230,8 +246,6 @@
 		return
 	if(P.lives_while)
 		lives_while_teardown(holder)
-	if(P.registries)
-		registry_teardown(holder, P)
 	if(P.radios)
 		radio_listen_teardown(holder, P)
 	if(P.adjacencies)
@@ -241,14 +255,9 @@
 
 // ---- the change watch ----
 
-/// Var names some lifeform watches on some type: a write of one is published (rx_readers()) so lifeform_published() hears it. A real global
-/// (not GLOB): plans are built while the globals are still being made, and rx_readers() reads it on every tracked write.
-GLOBAL_REAL_VAR(list/lifeform_watch_keys)
-
-/// TRUE when a form of E's type follows `key` (rx_readers() asks, so state_changed() publishes the write).
+/// TRUE when a form of E's type follows `key` (rx_readers() asks, so state_changed() publishes the write). Asked only for a key the reader plan
+/// says some form may follow (PLAN_READ_LIFEFORM, code/engine/change/plan.dm).
 /proc/lifeform_watching(datum/E, key)
-	if(!lifeform_watch_keys?[key])
-		return FALSE
 	var/datum/type_table/T = type_table_cache()[E.type]
 	if(!T || !(T.hook_flags & ENGINE_HOOK_LIFEFORMS))
 		return FALSE
@@ -258,7 +267,7 @@ GLOBAL_REAL_VAR(list/lifeform_watch_keys)
 /// `key` of E was written: each form that follows it reacts now (a re-key, a retune, a recompute, a scope check). Synchronous: the reaction is
 /// part of the write, so a registry lookup on the next line sees the new key.
 /proc/lifeform_published(datum/E, key)
-	if(!lifeform_watch_keys?[key] || QDELING(E) || param_writing)
+	if(QDELING(E) || param_writing)
 		return
 	var/datum/type_table/T = type_table_cache()[E.type]
 	if(!T || !(T.hook_flags & ENGINE_HOOK_LIFEFORMS))
@@ -289,6 +298,8 @@ GLOBAL_REAL_VAR(list/lifeform_watch_keys)
 		make_pending_for(D) // a make() of this type: its params, before anything else
 	lifecycle_initialize(D) // preinit (rolls, params) and owns_one/owns_many starts =
 	var/datum/type_table/T = table_of(D)
+	if(T.hook_flags & ENGINE_HOOK_STATS)
+		stat_holder_init(D, FALSE) // a factors() entry's table lands on the entity its relation names once that relation is set
 	if(T.hook_flags & ENGINE_HOOK_MODES)
 		modes_init(D, T) // a plain datum with modes() starts in the state its var names, as an atom does when it initializes
 	if(T.hook_flags & ENGINE_HOOK_LIFEFORMS)

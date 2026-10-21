@@ -110,9 +110,6 @@
 	// own firemodes list / sel_mode index.
 	var/datum/gun_firemode_selector/firemode_selector = null
 
-TRACKED(/obj/item/gun, dna_lock)
-TRACKED(/obj/item/gun, silenced)
-TRACKED(/obj/item/gun, mode_name)
 CAPABILITIES(/obj/item/gun)
 	configure(item_worn(slots = SLOT_BELT|SLOT_HOLSTER))
 	configure(item_thrown(force = 5))
@@ -131,6 +128,9 @@ CAPABILITIES(/obj/item/gun)
 	op("gun_verb_allow_dna", menu(), label("Toggle DNA Samples Allowance"), needs(carried(), req(PROC_REF(pred_has_dna_lock_holds))), then(PROC_REF(gun_verb_allow_dna)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_PART + 1), label("Remove the DNA lock"), needs(req(PROC_REF(lock_refusal))),
 		begins(PROC_REF(lock_removal_begins)), plays(SFX_ITEMS_SCREWDRIVER, at_start = TRUE), wait(2.5 SECONDS), then(PROC_REF(lock_removed)))
+	owns_one(nameof(attached_lock), starts = when(nameof(dna_lock), /obj/item/dnalockingchip), on_destroy = ON_DESTROY_CONTAINED)
+	ref_one(nameof(auto_target))
+	ref_one(nameof(last_moved_mob))
 
 MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
@@ -185,11 +185,11 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 		var/mob/living/M = loc
 		if(istype(M))
 			if(M.can_wield_item(src) && src.is_held_twohanded(M))
-				LAZYSET(item_state_slots, slot_l_hand_str, wielded_item_state)
-				LAZYSET(item_state_slots, slot_r_hand_str, wielded_item_state)
+				set_item_state_slots_at(slot_l_hand_str, wielded_item_state)
+				set_item_state_slots_at(slot_r_hand_str, wielded_item_state)
 			else
-				LAZYSET(item_state_slots, slot_l_hand_str, initial(item_state))
-				LAZYSET(item_state_slots, slot_r_hand_str, initial(item_state))
+				set_item_state_slots_at(slot_l_hand_str, initial(item_state))
+				set_item_state_slots_at(slot_r_hand_str, initial(item_state))
 	..()
 
 //Checks whether a given mob can use the gun
@@ -283,7 +283,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 			auto_target.delay_del = 1//And reset the del so its like they got a new one and doesnt instantly vanish
 			to_chat(user, span_notice("You ready \the [src]!  Click and drag the target around to shoot."))
 		else//Otherwise just make a new one
-			auto_target = new/atom/movable/screen/auto_target(get_turf(A), src)
+			rel_set(src, nameof(auto_target), new/atom/movable/screen/auto_target(get_turf(A), src))
 			act_message(user, src, others = span_danger("%U% readies %T%!"))
 			play_sfx(src, SFX_WEAPONS_TARGETON)
 			to_chat(user, span_notice("You ready \the [src]!  Click and drag the target around to shoot."))
@@ -689,8 +689,8 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	P.accuracy -= user.get_accuracy_penalty()
 
 	// Body factors make it harder or easier to hit things.
-	P.accuracy += user.factor(BF_ACCURACY)
-	var/dispersion_shift = user.factor(BF_DISPERSION)
+	P.accuracy += user.accuracy
+	var/dispersion_shift = user.dispersion
 	if(dispersion_shift)
 		P.dispersion = max(P.dispersion + dispersion_shift, 0)
 
@@ -878,9 +878,6 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 	..()
 
-/obj/item/gun/ownership()
-	. = ..()
-	. += owns(nameof(attached_lock), policy = OWN_CONTAINED, starts = when(nameof(dna_lock), /obj/item/dnalockingchip))
 
 /// the auto_target this refers to (a relation view: null once it is deleted).
 /obj/item/gun/proc/auto_target()

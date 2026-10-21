@@ -14,6 +14,7 @@
 	var/initialize_loc = BP_TORSO
 	var/known_implant = FALSE
 
+
 /// The implant site slot is keyed by implant type (organ_external.dm): at
 /// most one implant of a given kind per organ.
 /obj/item/implant/slot_key()
@@ -66,19 +67,21 @@
 	M?.injure(INJURY_BURN, 15, part, src)
 	name = "melted implant"
 	desc = "Charred circuit in melted plastic case. Wonder what that used to be..."
-	icon_state = "implant_melted"
-	malfunction = MALFUNCTION_PERMANENT
+	set_icon_state("implant_melted")
+	set_malfunction(MALFUNCTION_PERMANENT)
 
 /obj/item/implant/proc/implant_loadout(mob/living/carbon/human/H)
 	. = istype(H) && handle_implant(H, initialize_loc)
 	if(.)
-		invisibility = initial(invisibility)
+		set_invisibility(initial(invisibility))
 		known_implant = TRUE
 		post_implant(H)
 
 CAPABILITIES(/obj/item/implant)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	op("load_implanter", item(/obj/item/implanter), passes(), label("Load implanter"), then(PROC_REF(load_implanter)))
+	ref_one(nameof(imp_in), /mob)
+	ref_one(nameof(part), /obj/item/organ/external)
 
 /// An implanter takes the implant (when it is empty); the click goes on.
 /obj/item/implant/proc/load_implanter(datum/act/op/A)
@@ -108,7 +111,6 @@ REGISTRY_MEMBERSHIP(/obj/item/implant/tracking, REGISTRY_TRACKING_IMPLANTS)
 
 /// Watches its host every 2 s from implantation until it melts down.
 /obj/item/implant/tracking/var/tracking_active = FALSE
-TRACKED(/obj/item/implant/tracking, tracking_active)
 CAPABILITIES(/obj/item/implant/tracking)
 	every(2 SECONDS, then(PROC_REF(tracking_step)), when = nameof(tracking_active))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(tracking_implant_emp))))
@@ -129,8 +131,8 @@ CAPABILITIES(/obj/item/implant/tracking)
 		if(ELAPSED(implant_mob, timeofdeath, CLOCK_WORLD) >= degrade_time)
 			name = "melted implant"
 			desc = "Charred circuit in melted plastic case. Wonder what that used to be..."
-			icon_state = "implant_melted"
-			malfunction = MALFUNCTION_PERMANENT
+			set_icon_state("implant_melted")
+			set_malfunction(MALFUNCTION_PERMANENT)
 			set_tracking_active(FALSE)
 	return 1
 
@@ -156,7 +158,7 @@ Implant Specifics:<BR>"}
 	var/datum/damage_packet/packet = A.packet
 	if(malfunction) //no, dawg, you can't malfunction while you are malfunctioning
 		return HOOK_DECLINE
-	malfunction = MALFUNCTION_TEMPORARY
+	set_malfunction(MALFUNCTION_TEMPORARY)
 
 	var/delay = 20
 	switch(packet.severity)
@@ -351,7 +353,7 @@ CAPABILITIES(/obj/item/implant/explosive)
 	var/datum/damage_packet/packet = A.packet
 	if(malfunction)
 		return HOOK_DECLINE
-	malfunction = MALFUNCTION_TEMPORARY
+	set_malfunction(MALFUNCTION_TEMPORARY)
 	switch (packet.severity)
 		if (4)	//Weak EMP will make implant tear limbs off.
 			if (prob(25))
@@ -443,7 +445,7 @@ CAPABILITIES(/obj/item/implant/chem)
 	var/datum/damage_packet/packet = A.packet
 	if(malfunction)
 		return HOOK_DECLINE
-	malfunction = MALFUNCTION_TEMPORARY
+	set_malfunction(MALFUNCTION_TEMPORARY)
 
 	switch(packet.severity)
 		if(1)
@@ -560,7 +562,6 @@ CAPABILITIES(/obj/item/implant/chem)
 
 /// Monitors its host every 2 s from implantation until it has raised its alarm (or broke).
 /obj/item/implant/death_alarm/var/alarm_armed = FALSE
-TRACKED(/obj/item/implant/death_alarm, alarm_armed)
 CAPABILITIES(/obj/item/implant/death_alarm)
 	every(2 SECONDS, then(PROC_REF(death_alarm_step)), when = nameof(alarm_armed))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(death_alarm_emp))))
@@ -606,14 +607,14 @@ CAPABILITIES(/obj/item/implant/death_alarm)
 	var/datum/damage_packet/packet = A.packet
 	if(malfunction) //so I'm just going to add a meltdown chance here
 		return HOOK_DECLINE
-	malfunction = MALFUNCTION_TEMPORARY
+	set_malfunction(MALFUNCTION_TEMPORARY)
 	if(prob(40)) // Make the malfunction a probability because annoying
 		activate("emp")	//let's shout that this dude is dead
 	if(packet.severity == 1)
 		if(prob(40))	//small chance of obvious meltdown
 			meltdown()
 		else if (prob(60))	//but more likely it will just quietly die
-			malfunction = MALFUNCTION_PERMANENT
+			set_malfunction(MALFUNCTION_PERMANENT)
 		set_alarm_armed(FALSE)
 
 	after(src, 2 SECONDS, PROC_REF(malfunction_recover))
@@ -632,6 +633,9 @@ CAPABILITIES(/obj/item/implant/death_alarm)
 	icon_state = "implant_evil"
 	var/activation_emote = "sigh"
 	var/obj/item/scanned
+
+CAPABILITIES(/obj/item/implant/compressed)
+	ref_one(nameof(scanned), /obj/item)
 
 /obj/item/implant/compressed/get_data()
 	var/dat = {"
@@ -813,6 +817,7 @@ CAPABILITIES(/datum/prompt/choice/implant_emote)
 
 CAPABILITIES(/obj/item/implant/sizecontrol)
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(sizecontrol_emp))))
+	ref_one(nameof(owner), /mob)
 /// An EMP resizes the implantee at random.
 /obj/item/implant/sizecontrol/proc/sizecontrol_emp(datum/act/hit/emp/A)
 	if(isliving(imp_in()))
@@ -825,9 +830,8 @@ CAPABILITIES(/obj/item/implant/sizecontrol)
 	name = "size control implant"
 	desc = "Implant which allows to control host size via voice commands."
 
-/obj/item/implanter/sizecontrol/ownership()
-	. = ..()
-	. += owns(nameof(imp), policy = OWN_CONTAINED, starts = /obj/item/implant/sizecontrol)
+CAPABILITIES(/obj/item/implanter/sizecontrol)
+	owns_one(nameof(imp), starts = /obj/item/implant/sizecontrol, on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/item/implanter/sizecontrol
 	icon_state = "implanter1_1" // loaded: what update() would show
@@ -847,9 +851,6 @@ CAPABILITIES(/obj/item/implant/sizecontrol)
 	with the shape of a star on it, the letters 'KE' in black text on it."
 	special_handling = TRUE
 
-/obj/item/implanter/compliance/ownership()
-	. = ..()
-	. += owns(nameof(imp), policy = OWN_CONTAINED, starts = /obj/item/implant/compliance)
 
 /obj/item/implanter/compliance
 	icon_state = "implanter1_1" // loaded: what update() would show
@@ -889,11 +890,12 @@ CAPABILITIES(/datum/prompt/text/compliance_laws)
 	var/newlaws = sanitize(ask.value, 2048)
 	if(newlaws)
 		to_chat(user,"You set the laws to: <br>" + span_notice("[newlaws]"))
-		implant.laws = newlaws //Organic
+		implant.set_laws(newlaws) //Organic
 
 CAPABILITIES(/obj/item/implanter/compliance)
 	without("toggle")
 	op("compliance_implanter_self", in_hand(), label("Set laws"), then(PROC_REF(compliance_implanter_self)))
+	owns_one(nameof(imp), starts = /obj/item/implant/compliance, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_self.
 /obj/item/implanter/compliance/proc/compliance_implanter_self(datum/act/op/A)
@@ -941,7 +943,7 @@ CAPABILITIES(/obj/item/implanter/compliance)
 
 /// after() target: one step of a temporary malfunction wears off.
 /obj/item/implant/proc/malfunction_recover()
-	malfunction--
+	set_malfunction(malfunction - 1)
 
 /obj/item/implant/explosive/proc/small_boom_goes()
 	if (ishuman(imp_in()) && part)

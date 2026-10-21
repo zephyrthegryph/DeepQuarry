@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 	anomaly.stabilize(releaser.will_anchor, releaser.has_core, releaser.gives_stats)
 
 	if(!releaser.infinite)
-		releaser.icon_state = releaser.used_icon_state
+		releaser.set_icon_state(releaser.used_icon_state)
 		releaser.set_used(TRUE)
 		releaser.name = "used " + releaser.name
 		consume(src, user)
@@ -230,7 +230,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 			continue
 		person.emote(prob(50) ? "cough" : "sneeze")
 		person.status_at_least(STAT_WEAKENED, 2)
-		person.body?.add_restriction(src, BF_GAS_EXCHANGE, 0.3, 15 SECONDS) // dust coats the lungs
+		person.body?.add_restriction(src, STAT_GAS_EXCHANGE, 0.3, 15 SECONDS) // dust coats the lungs
 		if(prob(15))
 			person.status_at_least(STAT_STUNNED, 2)
 			to_chat(person, span_danger(pick("You have a coughing fit!", "You can't stop coughing!")))

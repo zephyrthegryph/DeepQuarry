@@ -45,13 +45,12 @@
 	/// The compressor overlay's stage (0 none, 1..4 by rpm).
 	var/rpm_stage = 0
 
-TRACKED(/obj/machinery/compressor, starter)
-TRACKED(/obj/machinery/compressor, rpm_stage)
 
 // The gas turbine (doc/rewrite/final_api.html section 16): a compressor draws a tenth of the gas in front of it every machine service interval
 // while it is started (compressor_step(); a starter motor brings it to 1000 rpm), and its turbine turns the compressor's rpm into power
 // (turbine_step(): ((rpm / TURBGENQ) ^ TURBGENG) * TURBGENQ * productivity W for the next power step) and vents the gas behind it.
 CAPABILITIES(/obj/machinery/compressor)
+	setup(PROC_REF(prepare_compressor_pair))
 	default_parts()
 	owns_one(nameof(gas_contained), /datum/gas_mixture, starts = /datum/gas_mixture, starts_args = NO_LOC)
 	ref_one(nameof(turbine), /obj/machinery/power/turbine)
@@ -81,7 +80,6 @@ CAPABILITIES(/obj/machinery/compressor)
 	/// It makes power (its "running" overlay shows).
 	var/generating_shown = FALSE
 
-TRACKED(/obj/machinery/power/turbine, generating_shown)
 
 /obj/machinery/computer/turbine_computer
 	name = "gas turbine control computer"
@@ -117,8 +115,8 @@ TRACKED(/obj/machinery/power/turbine, generating_shown)
 #define COMPFRICTION 5e5
 #define COMPSTARTERLOAD 2800
 
-/obj/machinery/compressor/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare compressor pair, after the complete parent chain.
+/obj/machinery/compressor/proc/prepare_compressor_pair()
 	rel_set(src, nameof(inturf), get_step(src, dir))
 	locate_machinery()
 	if(!turbine())
@@ -142,7 +140,7 @@ TRACKED(/obj/machinery/power/turbine, generating_shown)
 /obj/machinery/compressor/proc/ident_entered(datum/act/op/A)
 	var/datum/prompt/text/answer = A.answer
 	if(answer?.value && A.actor?.Adjacent(src))
-		comp_id = answer.value
+		set_comp_id(answer.value)
 	return OP_OK
 
 /// Started and whole (BROKEN also marks "no partner connected"; see locate_machinery()).
@@ -157,7 +155,7 @@ TRACKED(/obj/machinery/power/turbine, generating_shown)
 	if(panel_open)
 		return
 
-	rpm = 0.9* rpm + 0.1 * rpmtarget
+	set_rpm(0.9* rpm + 0.1 * rpmtarget)
 	var/datum/gas_mixture/environment = inturf().return_air()
 
 	// It's a simplified version taking only 1/10 of the moles from the turf nearby. It should be later changed into a better version
@@ -166,7 +164,7 @@ TRACKED(/obj/machinery/power/turbine, generating_shown)
 	gas_contained.merge(removed)
 
 	// RPM function to include compression friction - be advised that too low/high of a compfriction value can make things screwy
-	rpm = max(0, rpm - (rpm*rpm)/(COMPFRICTION*efficiency))
+	set_rpm(max(0, rpm - (rpm*rpm)/(COMPFRICTION*efficiency)))
 
 	if(starter && !power_lost())
 		use_power(2800)
@@ -203,8 +201,8 @@ TRACKED(/obj/machinery/power/turbine, generating_shown)
 #define TURBGENQ 100000
 #define TURBGENG 0.8
 
-/obj/machinery/power/turbine/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare turbine pair, after the complete parent chain.
+/obj/machinery/power/turbine/proc/prepare_turbine_pair()
 	// The outlet is pointed at the direction of the turbine component
 	rel_set(src, nameof(outturf), get_step(src, dir))
 	locate_machinery()
@@ -236,7 +234,7 @@ TRACKED(/obj/machinery/power/turbine, generating_shown)
 
 	// This is the power generation function. If anything is needed it's good to plot it in EXCEL before modifying
 	// the TURBGENQ and TURBGENG values
-	lastgen = ((compressor().rpm / TURBGENQ)**TURBGENG) * TURBGENQ * productivity
+	set_lastgen(((compressor().rpm / TURBGENQ)**TURBGENG) * TURBGENQ * productivity)
 
 	add_avail(lastgen)
 
@@ -263,6 +261,7 @@ TRACKED(/obj/machinery/power/turbine, generating_shown)
 		look.overlay(image('icons/obj/pipes.dmi', "turb-o", FLY_LAYER))
 
 CAPABILITIES(/obj/machinery/power/turbine)
+	setup(PROC_REF(prepare_turbine_pair))
 	default_parts()
 	ref_one(nameof(compressor), /obj/machinery/compressor)
 	ref_one(nameof(outturf), /turf/simulated)
@@ -310,7 +309,7 @@ CAPABILITIES(/obj/machinery/power/turbine)
 /obj/machinery/computer/turbine_computer/proc/ident_entered(datum/act/op/A)
 	var/datum/prompt/text/answer = A.answer
 	if(answer?.value && A.actor?.Adjacent(src))
-		id = answer.value
+		set_id(answer.value)
 	return OP_OK
 
 CAPABILITIES(/obj/machinery/computer/turbine_computer)
@@ -363,7 +362,7 @@ CAPABILITIES(/obj/machinery/computer/turbine_computer)
 	. = TRUE
 
 /obj/machinery/computer/turbine_computer/proc/ui_act_doors(datum/act/op/A)
-	door_status = !door_status
+	set_door_status(!door_status)
 	for(var/obj/machinery/door/blast/D as anything in doors?.Copy())
 		if (door_status)
 			D.close()

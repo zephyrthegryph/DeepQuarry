@@ -9,16 +9,12 @@
 	var/honeycombs = 0 // Percent
 	var/list/frames	// List of frames inside.
 	var/maxFrames = 5
-TRACKED(/obj/machinery/beehive, honeycombs)
 
-TRACKED(/obj/machinery/beehive, closed)
 
 /// Percent.
 /obj/machinery/beehive/var/bee_count = 0
-TRACKED(/obj/machinery/beehive, bee_count)
 /// Timer (machine steps).
 /obj/machinery/beehive/var/smoked = 0
-TRACKED(/obj/machinery/beehive, smoked)
 /// Bees inside or smoke still clearing: the hive has something to tick.
 /obj/machinery/beehive/proc/hive_active()
 	return bee_count || smoked
@@ -229,9 +225,7 @@ MSG_DEF_SELF(beehive/bees_angry, span_notice("The bees won't let you take the ho
 	var/processing = 0
 	var/honey = 0
 
-TRACKED(/obj/machinery/honey_extractor, honey)
 
-TRACKED(/obj/machinery/honey_extractor, processing)
 
 /obj/machinery/honey_extractor/examine(mob/user)
 	. = ..()
@@ -311,7 +305,6 @@ MSG_DEF_SELF(honey_extractor/honey, "there is no honey in it")
 
 	var/honey = 0
 
-TRACKED(/obj/item/honey_frame, honey)
 
 /obj/item/honey_frame/proc/appearance_has_honey()
 	return honey > 0
@@ -355,9 +348,8 @@ CAPABILITIES(/obj/item/beehive_assembly)
 	pass_color = TRUE
 	strict_color_stacking = TRUE
 
-/obj/item/stack/material/wax/Initialize(mapload)
-	. = ..()
-	recipes = GLOB.wax_recipes
+/obj/item/stack/material/wax/proc/prepare_wax_recipes()
+	set_recipes(stack_own_recipes(STACK_RECIPES_WAX))
 
 /datum/material/wax
 	name = MAT_WAX
@@ -374,7 +366,6 @@ CAPABILITIES(/obj/item/beehive_assembly)
 	icon = 'icons/obj/beekeeping.dmi'
 	icon_state = "beepack"
 	var/full = 1
-TRACKED(/obj/item/bee_pack, full)
 
 /// The look (the draw sweep: from its layers).
 /obj/item/bee_pack/draw(datum/look/look)
@@ -430,3 +421,6 @@ CAPABILITIES(/obj/machinery/honey_extractor)
 	new /obj/item/stack/material/wax(loc)
 	set_honey(honey + processing)
 	set_processing(0)
+
+CAPABILITIES(/obj/item/stack/material/wax)
+	setup(PROC_REF(prepare_wax_recipes))

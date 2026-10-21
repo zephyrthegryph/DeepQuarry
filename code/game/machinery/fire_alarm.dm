@@ -34,13 +34,9 @@ FIRE ALARM
 
 /// TRUE while the fire alarm's lockdown countdown runs.
 /obj/machinery/firealarm/var/timing = 0
-TRACKED_BRIDGED(/obj/machinery/firealarm, timing, CHANGE_MACHINE_SETTINGS)
-/datum/scheduler_field_definition/obj/machinery/firealarm/timing
-	of = /obj/machinery/firealarm
-	field = "timing"
-	channel = CHANGE_MACHINE_SETTINGS
 
 CAPABILITIES(/obj/machinery/firealarm)
+	setup(PROC_REF(sync_initial_security_level))
 	rolls(ROLL_PIXEL, PROC_REF(roll_wall_offset))
 	configure(uses_power(idle = 2, active = 6, channel = ENVIRON))
 	op("firealarm_trigger", inputs(item(/obj/item), menu()), priority(OP_PRIORITY_DEFAULT - 1), label("Trigger"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_firealarm_trigger)))
@@ -66,15 +62,14 @@ CAPABILITIES(/obj/machinery/firealarm)
 	alarms_hidden = TRUE
 
 /obj/machinery/firealarm/angled/offset_alarm()
-	pixel_x = (dir & 3) ? 0 : (dir == 4 ? 20 : -20)
-	pixel_y = (dir & 3) ? (dir == 1 ? -18 : 21) : 0
+	set_pixel_x((dir & 3) ? 0 : (dir == 4 ? 20 : -20))
+	set_pixel_y((dir & 3) ? (dir == 1 ? -18 : 21) : 0)
 
 /obj/machinery/firealarm/examine()
 	. = ..()
 	. += "Current security level: [seclevel]"
 
-/obj/machinery/firealarm/Initialize(mapload)
-	. = ..()
+/obj/machinery/firealarm/proc/sync_initial_security_level()
 	if(z in using_map.contact_levels)
 		set_security_level(GLOB.security_level ? get_security_level() : "green")
 
@@ -85,11 +80,9 @@ CAPABILITIES(/obj/machinery/firealarm)
 	..()
 
 /obj/machinery/firealarm/proc/offset_alarm()
-	pixel_x = (dir & 3) ? 0 : (dir == 4 ? 26 : -26)
-	pixel_y = (dir & 3) ? (dir == 1 ? -26 : 26) : 0
+	set_pixel_x((dir & 3) ? 0 : (dir == 4 ? 26 : -26))
+	set_pixel_y((dir & 3) ? (dir == 1 ? -26 : 26) : 0)
 
-TRACKED(/obj/machinery/firealarm, detecting)
-TRACKED(/obj/machinery/firealarm, seclevel)
 
 /// What the alarm shows: dark with its panel open, broken or unpowered; else its detector state and the security level, lit red while the
 /// detector is off and in the level's colour while it detects.
@@ -290,7 +283,7 @@ MSG_DEF_SELF(partyalarm/unusable, "You can't work the button.")
 	var/area/here = get_area(src)
 	data["party_on"] = !!here?.party
 	data["timing"] = !!timing
-	data["scrambled"] = !(ishuman(user) || istype(user, /mob/living/silicon/ai))
+	data["scrambled"] = !ui_viewer_fact(user, "person_console")
 	data["time"] = time
 	return data
 
@@ -319,13 +312,13 @@ MSG_DEF_SELF(partyalarm/unusable, "You can't work the button.")
 	return TRUE
 
 /obj/machinery/partyalarm/proc/ui_act_time(datum/act/op/A, value)
-	timing = value
+	set_timing(value)
 	return TRUE
 
 /obj/machinery/partyalarm/proc/ui_act_tp(datum/act/op/A, value)
 	var/tp = value
-	time += tp
-	time = min(max(round(time), 0), 120)
+	set_time(time + tp)
+	set_time(min(max(round(time), 0), 120))
 	return TRUE
 
 /obj/machinery/firealarm/proc/power_change_settle()

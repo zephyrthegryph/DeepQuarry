@@ -33,7 +33,6 @@
 	var/message2 = ""	// message line 2
 	var/index1			// display index for scrolling messages or 0 if non-scrolling
 	var/index2
-	var/picture = null
 
 	var/frequency = DISPLAY_FREQ		// radio frequency
 
@@ -66,8 +65,7 @@
 	return TRUE
 
 // register for radio system
-/obj/machinery/status_display/Initialize(mapload)
-	. = ..()
+/obj/machinery/status_display/proc/connect_display_radio()
 	if(SSradio)
 		SSradio.add_object(src, frequency)
 	refresh()
@@ -162,6 +160,7 @@
 		refresh()
 
 CAPABILITIES(/obj/machinery/status_display)
+	setup(PROC_REF(connect_display_radio))
 	configure(uses_power(idle = 10))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(status_display_emp))))
 	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_attackby)))
@@ -191,7 +190,7 @@ CAPABILITIES(/obj/machinery/status_display)
 				return 1
 			if(SSemergency_shuttle.waiting_to_leave())
 				message1 = "-ETD-"
-				if(SSemergency_shuttle.shuttle.is_launching())
+				if(SSemergency_shuttle.is_launching())
 					message2 = "Launch"
 				else
 					message2 = get_shuttle_timer_departure()
@@ -261,7 +260,7 @@ CAPABILITIES(/obj/machinery/status_display)
 /obj/machinery/status_display/proc/display_alert(newlevel)
 	remove_display()
 	if(seclevel != newlevel)
-		seclevel = newlevel
+		set_seclevel(newlevel)
 	switch(seclevel)
 		if("green")	set_glow(src, GLOW(2, 0.25, "#00ff00"))
 		if("yellow")	set_glow(src, GLOW(2, 0.25, "#ffff00"))
@@ -287,10 +286,12 @@ CAPABILITIES(/obj/machinery/status_display)
 
 /obj/machinery/status_display/proc/set_picture(state)
 	remove_display()
-	if(!picture || picture_state != state)
-		picture_state = state
-		picture = image('icons/obj/status_display.dmi', icon_state=picture_state)
-	add_overlay(picture)
+	set_picture_state(state)
+
+/// The look: the picture being shown.
+/obj/machinery/status_display/draw(datum/look/look)
+	..()
+	look.overlay(picture_state)
 
 /obj/machinery/status_display/proc/update_display(line1, line2)
 	var/new_text = {"<div style="font-size:[FONT_SIZE];color:[FONT_COLOR];font:'[FONT_STYLE]';text-align:center;" valign="top">[line1]<br>[line2]</div>"}
@@ -314,7 +315,7 @@ CAPABILITIES(/obj/machinery/status_display)
 	return "[add_zero(num2text((timeleft / 60) % 60),2)]:[add_zero(num2text(timeleft % 60), 2)]"
 
 /obj/machinery/status_display/proc/get_supply_shuttle_timer()
-	var/datum/shuttle/autodock/ferry/supply/shuttle = SSsupply.shuttle
+	var/datum/shuttle/autodock/ferry/supply/shuttle = SSsupply.cargo_shuttle()
 	if(!shuttle)
 		return "Error"
 
@@ -326,7 +327,7 @@ CAPABILITIES(/obj/machinery/status_display)
 	return ""
 
 /obj/machinery/status_display/proc/remove_display()
-	cut_overlays()
+	set_picture_state(null)
 	if(maptext)
 		maptext = ""
 

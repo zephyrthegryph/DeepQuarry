@@ -246,7 +246,7 @@ GLOBAL_DATUM(dq_preboot_gas_probe, /datum/gas_mixture)
 
 
 /// Verifies SSair initialized and built its gas-reaction roster at boot — that
-/// init_gas_reactions() populated SSair.gas_reactions. If it didn't, gas_mixture
+/// the compiled /transformation/gas rules reached SSair.gas_rules. If it didn't, gas_mixture
 /// react() would do nothing and burn() / equalize() would silently no-op.
 /// (Gas math runs in pure DM; the Rust auxmos backend is not wired — see SSair.)
 /datum/unit_test/dq_ssair_initialized
@@ -254,9 +254,9 @@ GLOBAL_DATUM(dq_preboot_gas_probe, /datum/gas_mixture)
 /datum/unit_test/dq_ssair_initialized/Run()
 	TEST_ASSERT_NOTNULL(SSair, "SSair is null — subsystem failed to initialize")
 	TEST_ASSERT(SSair.initialized, "SSair did not finish Initialize()")
-	TEST_ASSERT_NOTNULL(SSair.gas_reactions, "SSair.gas_reactions list is null")
-	TEST_ASSERT(length(SSair.gas_reactions) > 0, \
-		"SSair.gas_reactions is empty — gas_mixture reactions wouldn't fire")
+	TEST_ASSERT_NOTNULL(SSair.gas_rules, "SSair.gas_rules list is null")
+	TEST_ASSERT(length(SSair.gas_rules) > 0, \
+		"SSair.gas_rules is empty — gas_mixture reactions wouldn't fire")
 
 
 /// Verifies GLOB.gas_data was populated at construction from /datum/gas
@@ -384,7 +384,7 @@ GLOBAL_DATUM(dq_preboot_gas_probe, /datum/gas_mixture)
 
 	// Open the canister to release.
 	C.set_valve_open(TRUE)
-	C.release_pressure = 1000 // high release for fast transfer
+	C.set_release_pressure(1000) // high release for fast transfer
 	// Drive the canister's release loop directly: one machine pipeline frame each
 	// (machine_pipeline.dm, power/canister) runs the valve transfer.
 	for(var/i in 1 to 10)
@@ -2067,7 +2067,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 	var/before_canister = C.air_contents.get_moles(/datum/gas/plasma)
 	var/before_turf = T.air.get_moles(/datum/gas/plasma)
 	C.set_valve_open(TRUE)
-	C.release_pressure = 10 * ONE_ATMOSPHERE
+	C.set_release_pressure(10 * ONE_ATMOSPHERE)
 	C.canister_step(null)
 	var/after_canister = C.air_contents.get_moles(/datum/gas/plasma)
 	var/after_turf = T.air.get_moles(/datum/gas/plasma)
@@ -2345,10 +2345,10 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 	var/obj/machinery/atmospherics/unary/vent_pump/V = new(T)
 	TEST_ASSERT_NOTNULL(V, "couldn't construct vent_pump")
 	TEST_ASSERT_NOTNULL(V.air_contents, "vent_pump air_contents null")
-	V.dir = direction
+	V.set_dir(direction)
 	V.initialize_directions = direction
 	var/obj/machinery/atmospherics/pipe/simple/P = new(pipe_turf)
-	P.dir = axis_directions
+	P.set_dir(axis_directions)
 	P.initialize_directions = axis_directions
 	V.atmos_init()
 	P.atmos_init()
@@ -2441,10 +2441,10 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 	heat_set(neighbour_air, T20C, HEAT_SOURCE_OTHER)
 
 	var/obj/machinery/atmospherics/binary/dp_vent_pump/V = new(T)
-	V.dir = direction
+	V.set_dir(direction)
 	V.initialize_directions = axis_directions
 	var/obj/machinery/atmospherics/pipe/simple/P = new(pipe_turf)
-	P.dir = axis_directions
+	P.set_dir(axis_directions)
 	P.initialize_directions = axis_directions
 	V.atmos_init()
 	P.atmos_init()
@@ -2686,7 +2686,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 	TEST_ASSERT_NOTNULL(T, "no floor for water_vapor test")
 
 	// Reset wet state.
-	T.wet = TURFSLIP_DRY
+	T.set_wet(TURFSLIP_DRY)
 
 	var/datum/gas_mixture/air = T.return_air()
 	for(var/datum/gas/g as anything in air.get_gases())
@@ -2704,7 +2704,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 		"freeze_turf didn't ice the turf: T.wet=[T.wet], expected ≥ [TURFSLIP_ICE]")
 
 	// Reset.
-	T.wet = TURFSLIP_DRY
+	T.set_wet(TURFSLIP_DRY)
 	air.set_moles(/datum/gas/water_vapor, 0)
 
 
@@ -2747,19 +2747,25 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 		"miaster didn't decompose miasma: [initial_miasma] → [final_miasma]")
 
 
-/// All gas_reactions have an init_reqs that populates a non-empty requirements
-/// list — catches "wrong gas type path" / "typo'd #define" / "forgot to set
-/// requirements" regressions in newly-added reactions.
+/// Every gas reaction compiled with gas terms and a name and id — catches "wrong gas type path" / "typo'd #define" /
+/// "forgot the takes" regressions in newly-added reactions.
 /datum/unit_test/dq_all_reactions_have_valid_requirements
 
 /datum/unit_test/dq_all_reactions_have_valid_requirements/Run()
-	for(var/datum/gas_reaction/R_type as anything in subtypesof(/datum/gas_reaction))
-		var/datum/gas_reaction/R = new R_type
-		TEST_ASSERT_NOTNULL(R.requirements, "[R_type] has null requirements after New()")
-		TEST_ASSERT(length(R.requirements) > 0, \
-			"[R_type] has empty requirements")
-		TEST_ASSERT_NOTNULL(R.id, "[R_type] has null id")
-		TEST_ASSERT_NOTNULL(R.name, "[R_type] has null name")
+	var/list/seen_ids = list()
+	for(var/datum/xform/R as anything in xform_rules_in(MEDIUM_GAS, REGIME_GAS))
+		TEST_ASSERT_NOTNULL(R.gas_takes, "[R.rule_type] has no gas terms after the compile")
+		TEST_ASSERT(length(R.gas_takes) > 0, "[R.rule_type] has empty requirements")
+		TEST_ASSERT_NOTNULL(R.id, "[R.rule_type] has null id")
+		TEST_ASSERT_NOTNULL(R.name, "[R.rule_type] has null name")
+		TEST_ASSERT(!seen_ids[R.id], "[R.rule_type] repeats the id [R.id]")
+		seen_ids[R.id] = TRUE
+		for(var/gas_type in R.gas_takes)
+			TEST_ASSERT(ispath(gas_type, /datum/gas), "[R.rule_type] takes [gas_type], which is not a gas")
+			TEST_ASSERT(R.gas_takes[gas_type] > 0, "[R.rule_type] takes no moles of [gas_type]")
+		var/transformation/gas/owner = R.owner_of()
+		TEST_ASSERT(istype(owner), "[R.rule_type] has no owner instance")
+	TEST_ASSERT_EQUAL(length(seen_ids), 23, "the gas reactions compiled")
 
 
 // =====================================================================
@@ -2820,11 +2826,11 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 	var/dir_B_to_A = get_dir(B, A)
 
 	var/obj/machinery/atmospherics/pipe/simple/P1 = new(A)
-	P1.dir = dir_A_to_B | dir_B_to_A // straight pipe along the A-B axis
+	P1.set_dir(dir_A_to_B | dir_B_to_A) // straight pipe along the A-B axis
 	P1.initialize_directions = dir_A_to_B | dir_B_to_A
 
 	var/obj/machinery/atmospherics/pipe/simple/P2 = new(B)
-	P2.dir = dir_A_to_B | dir_B_to_A
+	P2.set_dir(dir_A_to_B | dir_B_to_A)
 	P2.initialize_directions = dir_A_to_B | dir_B_to_A
 
 	TEST_ASSERT_NOTNULL(P1, "P1 pipe construction failed")
@@ -3020,10 +3026,10 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 	var/dir_B_to_A = get_dir(B, A)
 
 	var/obj/machinery/atmospherics/pipe/simple/P1 = new(A)
-	P1.dir = dir_A_to_B | dir_B_to_A
+	P1.set_dir(dir_A_to_B | dir_B_to_A)
 	P1.initialize_directions = dir_A_to_B | dir_B_to_A
 	var/obj/machinery/atmospherics/pipe/simple/P2 = new(B)
-	P2.dir = dir_A_to_B | dir_B_to_A
+	P2.set_dir(dir_A_to_B | dir_B_to_A)
 	P2.initialize_directions = dir_A_to_B | dir_B_to_A
 
 	P1.atmos_init()
@@ -3124,13 +3130,13 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 
 	// Construct three straight pipes along the strip's axis.
 	var/obj/machinery/atmospherics/pipe/simple/PA = new(A)
-	PA.dir = axis
+	PA.set_dir(axis)
 	PA.initialize_directions = axis
 	var/obj/machinery/atmospherics/pipe/simple/PB = new(B)
-	PB.dir = axis
+	PB.set_dir(axis)
 	PB.initialize_directions = axis
 	var/obj/machinery/atmospherics/pipe/simple/PC = new(C)
-	PC.dir = axis
+	PC.set_dir(axis)
 	PC.initialize_directions = axis
 
 	PA.atmos_init()
@@ -3160,7 +3166,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 
 	// Insert a fresh bridging pipe at B's slot.
 	var/obj/machinery/atmospherics/pipe/simple/PB2 = new(B)
-	PB2.dir = axis
+	PB2.set_dir(axis)
 	PB2.initialize_directions = axis
 	PB2.atmos_init()
 	dq_atmos_test_publish_rust_pipenets(list(PB2))
@@ -3224,8 +3230,8 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 	P.air_contents.adjust_gas(/datum/gas/nitrogen, 200)
 	heat_set(P.air_contents, T20C, HEAT_SOURCE_OTHER)
 	P.set_on(TRUE)
-	P.direction_out = TRUE
-	P.target_pressure = 5 * ONE_ATMOSPHERE
+	P.set_direction_out(TRUE)
+	P.set_target_pressure(5 * ONE_ATMOSPHERE)
 	// Make sure the power gate doesn't short-circuit the test.
 	if(P.cell)
 		P.cell.charge = P.cell.maxcharge
@@ -3295,14 +3301,14 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 	var/axis = get_dir(A, V) | get_dir(V, A)
 
 	var/obj/machinery/atmospherics/pipe/simple/PA = new(A)
-	PA.dir = axis
+	PA.set_dir(axis)
 	PA.initialize_directions = axis
 	var/obj/machinery/atmospherics/valve/VL = new(V)
-	VL.dir = get_dir(V, B)
+	VL.set_dir(get_dir(V, B))
 	VL.initialize_directions = axis
-	VL.open = FALSE
+	VL.set_open(FALSE)
 	var/obj/machinery/atmospherics/pipe/simple/PB = new(B)
-	PB.dir = axis
+	PB.set_dir(axis)
 	PB.initialize_directions = axis
 
 	PA.atmos_init()
@@ -3317,7 +3323,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 		"closed valve didn't separate pipelines — PA and PB share parent [PA.parent]")
 
 	// Open the valve and rebuild — they should merge.
-	VL.open = TRUE
+	VL.set_open(TRUE)
 	// Publish the valve's newly enabled internal edge.
 	VL.rust_register_pipe_topology()
 
@@ -3558,10 +3564,10 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 	var/turf/simulated/floor/pipe_turf = run[2]
 	var/axis_directions = get_dir(T, pipe_turf) | REVERSE_DIR(get_dir(T, pipe_turf))
 	var/obj/machinery/atmospherics/pipe/simple/P = new(T)
-	P.dir = axis_directions
+	P.set_dir(axis_directions)
 	P.initialize_directions = axis_directions
 	var/obj/machinery/atmospherics/pipe/simple/Q = new(pipe_turf)
-	Q.dir = axis_directions
+	Q.set_dir(axis_directions)
 	Q.initialize_directions = axis_directions
 	P.atmos_init()
 	Q.atmos_init()
@@ -3957,7 +3963,7 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 	A.set_broken_condition(FALSE)
 	rel_set(A.alarm_area_ref(), nameof(/area::main_air_alarm), A)
 	A.alarm_area_ref().air_alarms_refresh()
-	A.target_temperature = T20C
+	A.set_target_temperature(T20C)
 	A.scan_room(null)
 	TEST_ASSERT_EQUAL(A.danger_level, 0, \
 		"air alarm flagged danger on a standard breathable atmosphere")
@@ -3984,6 +3990,119 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_air_snapshots)
 	TEST_ASSERT(A.scanning, "a temperature change requiring active regulation did not wake the air alarm")
 	heat_set(T.air, T20C, HEAT_SOURCE_OTHER)
 	qdel(A)
+
+/// The air alarm's sprite follows the room: the scan sets the tracked danger level and the look redraws from it, with no call to update the icon.
+/datum/unit_test/dq_air_alarm_look_follows_air
+
+/datum/unit_test/dq_air_alarm_look_follows_air/Run()
+	var/turf/simulated/floor/T = dq_test_powered_floor()
+	TEST_ASSERT_NOTNULL(T, "no floor for the air alarm look test")
+	for(var/datum/gas/g as anything in T.air.get_gases())
+		T.air.set_moles(g, 0)
+	T.air.adjust_gas(/datum/gas/oxygen, MOLES_O2STANDARD)
+	T.air.adjust_gas(/datum/gas/nitrogen, MOLES_N2STANDARD)
+	heat_set(T.air, T20C, HEAT_SOURCE_OTHER)
+	var/obj/machinery/alarm/A = new(T)
+	A.set_grid_power(TRUE)
+	A.set_broken_condition(FALSE)
+	rel_set(A.alarm_area_ref(), nameof(/area::main_air_alarm), A)
+	A.alarm_area_ref().atmosalert(0, A) // an earlier test in the world may have left the area's alarm raised
+	A.alarm_area_ref().air_alarms_refresh()
+	A.set_target_temperature(T20C)
+	A.scan_room(null)
+	refresh_flush()
+	TEST_ASSERT_EQUAL(A.icon_state, "alarm_0", "a settled room draws the green alarm")
+	T.air.adjust_moles(/datum/gas/plasma, 50)
+	A.scan_room(null)
+	TEST_ASSERT(A.danger_level > 0, "the scan raised the danger level")
+	refresh_flush()
+	TEST_ASSERT_NOTEQUAL(A.icon_state, "alarm_0", "the alarm's sprite followed the danger the scan found")
+	T.air.set_moles(/datum/gas/plasma, 0)
+	A.scan_room(null)
+	refresh_flush()
+	TEST_ASSERT_EQUAL(A.icon_state, "alarm_0", "the sprite went back with the air")
+	qdel(A)
+
+/// The whole chain, nothing called by hand: the room's air changes, its gas watch wakes the main alarm, the scan sets the danger level, the look redraws.
+/datum/unit_test/dq_air_alarm_chain_follows_air
+
+/datum/unit_test/dq_air_alarm_chain_follows_air/Run()
+	var/turf/simulated/floor/T = dq_test_powered_floor()
+	TEST_ASSERT_NOTNULL(T, "no floor for the air alarm chain test")
+	for(var/datum/gas/g as anything in T.air.get_gases())
+		T.air.set_moles(g, 0)
+	T.air.adjust_gas(/datum/gas/oxygen, MOLES_O2STANDARD)
+	T.air.adjust_gas(/datum/gas/nitrogen, MOLES_N2STANDARD)
+	heat_set(T.air, T20C, HEAT_SOURCE_OTHER)
+	var/obj/machinery/alarm/A = new(T)
+	A.set_grid_power(TRUE)
+	A.set_broken_condition(FALSE)
+	rel_set(A.alarm_area_ref(), nameof(/area::main_air_alarm), A)
+	A.alarm_area_ref().atmosalert(0, A) // an earlier test in the world may have left the area's alarm raised
+	A.alarm_area_ref().air_alarms_refresh()
+	A.set_target_temperature(T20C)
+	A.scan_room(null)
+	TEST_ASSERT(!A.scanning, "a settled room parks the alarm's scan")
+	refresh_flush()
+	TEST_ASSERT_EQUAL(A.icon_state, "alarm_0", "a settled room draws the green alarm")
+	T.air.adjust_moles(/datum/gas/plasma, 50)
+	for(var/i in 1 to 4096)
+		SSmachines.wake_dirty_gas_subscribers()
+		if(A.scanning)
+			break
+	TEST_ASSERT(A.scanning, "the gas watch did not wake the alarm when the room's air changed")
+	OM_TEST_WAIT_UNTIL(A.danger_level > 0, 200)
+	TEST_ASSERT(A.danger_level > 0, "the woken alarm's own scan did not raise the danger level")
+	refresh_flush()
+	TEST_ASSERT_NOTEQUAL(A.icon_state, "alarm_0", "the alarm's sprite did not follow the danger the scan found")
+	T.air.set_moles(/datum/gas/plasma, 0)
+	A.atmos_reset() // the area's alarm level is raised by the main alarm: give it back for the next test
+	qdel(A)
+
+/// A second alarm in the area (not the main one) follows its own turf's air: its tracked danger level and its sprite, through its own gas watch.
+/datum/unit_test/dq_air_alarm_second_alarm_follows_own_air
+
+/datum/unit_test/dq_air_alarm_second_alarm_follows_own_air/Run()
+	var/turf/simulated/floor/T = dq_test_powered_floor()
+	TEST_ASSERT_NOTNULL(T, "no floor for the second air alarm test")
+	var/turf/simulated/floor/T2
+	for(var/turf/simulated/floor/candidate in range(3, T))
+		if(candidate != T && candidate.air && !candidate.blocks_air && get_area(candidate) == get_area(T))
+			T2 = candidate
+			break
+	TEST_ASSERT_NOTNULL(T2, "no second floor in the area")
+	for(var/turf/simulated/floor/F in list(T, T2))
+		for(var/datum/gas/g as anything in F.air.get_gases())
+			F.air.set_moles(g, 0)
+		F.air.adjust_gas(/datum/gas/oxygen, MOLES_O2STANDARD)
+		F.air.adjust_gas(/datum/gas/nitrogen, MOLES_N2STANDARD)
+		heat_set(F.air, T20C, HEAT_SOURCE_OTHER)
+	var/obj/machinery/alarm/main = new(T)
+	var/obj/machinery/alarm/second = new(T2)
+	for(var/obj/machinery/alarm/A in list(main, second))
+		A.set_grid_power(TRUE)
+		A.set_broken_condition(FALSE)
+	rel_set(main.alarm_area_ref(), nameof(/area::main_air_alarm), main)
+	main.alarm_area_ref().atmosalert(0, main) // an earlier test in the world may have left the area's alarm raised
+	main.alarm_area_ref().air_alarms_refresh()
+	TEST_ASSERT(!second.is_main, "the second alarm is not the main one")
+	second.scan_room(null)
+	refresh_flush()
+	TEST_ASSERT_EQUAL(second.icon_state, "alarm_0", "a settled room draws the green alarm")
+	TEST_ASSERT(!second.scanning, "a settled second alarm parks its scan")
+	T2.air.adjust_moles(/datum/gas/plasma, 50)
+	for(var/i in 1 to 4096)
+		SSmachines.wake_dirty_gas_subscribers()
+		if(second.scanning)
+			break
+	TEST_ASSERT(second.scanning, "the second alarm's gas watch did not wake it")
+	OM_TEST_WAIT_UNTIL(second.danger_level > 0, 200)
+	TEST_ASSERT(second.danger_level > 0, "the second alarm did not raise its own danger level")
+	refresh_flush()
+	TEST_ASSERT_NOTEQUAL(second.icon_state, "alarm_0", "the second alarm's sprite did not follow its own air")
+	T2.air.set_moles(/datum/gas/plasma, 0)
+	qdel(second)
+	qdel(main)
 
 /// An observation record of `air` (the layout a gas watch hands its callback, from the mixture id on at index 2).
 /proc/dq_atmos_test_observation(datum/gas_mixture/air)
@@ -4299,8 +4418,8 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	var/turf/test_turf = run_loc_floor_bottom_left
 	var/obj/machinery/light/L = new(test_turf)
 	L.set_grid_power(FALSE)
-	L.emergency_mode = TRUE
-	L.auto_flicker = FALSE
+	L.set_emergency_mode(TRUE)
+	L.set_auto_flicker(FALSE)
 	L.begin_emergency_discharge()
 	TEST_ASSERT(after_pending(L, "discharge"), "emergency light did not schedule its discharge timer")
 	// The drain is settled when the light must change, not every few seconds: a full cell keeps its emergency
@@ -4318,7 +4437,7 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 
 /datum/unit_test/dq_emergency_light_dims_once/Run()
 	var/obj/machinery/light/L = new(run_loc_floor_bottom_left)
-	L.auto_flicker = FALSE
+	L.set_auto_flicker(FALSE)
 	var/obj/item/cell/C = L.emergency_cell()
 	TEST_ASSERT(C, "the fixture has an emergency cell")
 	C.set_charge(C.maxcharge)
@@ -4334,7 +4453,7 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	var/expected = (C.charge - dim_at) / 0.2 * (2 SECONDS)
 	TEST_ASSERT(abs(L.emergency_discharge_wait() - expected) <= 2, "a full cell waits [L.emergency_discharge_wait()] ds to dim, expected about [expected]")
 	L.set_grid_power(FALSE)
-	L.emergency_mode = TRUE
+	L.set_emergency_mode(TRUE)
 	L.begin_emergency_discharge()
 	var/before = C.charge
 	// Ten minutes of drain, settled in one batch.
@@ -4348,7 +4467,7 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 
 /datum/unit_test/dq_cell_sustained_draw_is_a_rate/Run()
 	var/obj/item/cell/C = new(run_loc_floor_bottom_left)
-	C.material_discharge_limit = 10
+	C.set_material_discharge_limit(10)
 	C.set_charge(C.maxcharge)
 	var/used = C.use(100, seconds = 60)
 	TEST_ASSERT(abs(used - 100) < 0.5, "a minute's draw of 100 within a 10/s limit delivered [used]")
@@ -4545,9 +4664,9 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	A.set_density(FALSE)
 	A.set_operating(FALSE)
 	set_bolted(A, FALSE, TRUE)
-	A.frozen = FALSE
+	A.set_frozen(FALSE)
 	A.autoclose_cancel()
-	A.safe = TRUE
+	TEST_ASSERT(A.safe, "a fresh airlock's safety (STAT safe, ALL) settles on")
 	A.set_autoclose(TRUE)
 	var/obj/blocker = new(T)
 	blocker.set_density(TRUE)
@@ -4569,8 +4688,8 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	A.set_density(TRUE)
 	A.set_operating(FALSE)
 	set_bolted(A, FALSE, TRUE)
-	A.frozen = FALSE
-	A.id_tag = "dq_secure_open_test"
+	A.set_frozen(FALSE)
+	A.set_id_tag("dq_secure_open_test")
 	TEST_ASSERT(A.power_systems_on(), "the test airlock has no power")
 	var/datum/signal/S = new
 	S.data["tag"] = A.id_tag
@@ -4698,7 +4817,7 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	shieldwall_generator.storedpower = shieldwall_generator.max_stored_power
 	TEST_ASSERT(test_machine_idle(shieldwall_generator), "full inactive shieldwall generator remained scheduled")
 	var/obj/machinery/shield_capacitor/shield_capacitor = new(T)
-	shield_capacitor.stored_charge = shield_capacitor.max_charge
+	shield_capacitor.set_stored_charge(shield_capacitor.max_charge)
 	TEST_ASSERT(test_machine_idle(shield_capacitor), "full shield capacitor remained scheduled")
 	var/obj/machinery/atmospherics/valve/shutoff/shutoff = new(T)
 	TEST_ASSERT(shutoff in REGISTRY_MEMBERS(REGISTRY_SHUTOFF_VALVES), "an automatic shutoff valve is one wake_automatic_shutoff_valves() reaches")
@@ -4723,7 +4842,7 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	TEST_ASSERT(!test_work_allowed(cryo), "empty cryopod remained scheduled")
 	var/obj/machinery/atmospherics/unary/cryo_cell/cryo_cell = new(T)
 	cryo_cell.set_cooling(FALSE)
-	TEST_ASSERT(!condition_holds(cryo_cell, cond_all(nameof(cryo_cell.cooling), STAT_OPERABLE, OCCUPANT_POD_OCCUPIED)), "a switched-off cryo cell's cooling frame (every(when = ...)) has no work")
+	TEST_ASSERT(!condition_holds(cryo_cell, all_of(nameof(cryo_cell.cooling), STAT_OPERABLE, OCCUPANT_POD_OCCUPIED)), "a switched-off cryo cell's cooling frame (every(when = ...)) has no work")
 	var/obj/machinery/telecomms/telecomms_node = new(T)
 	TEST_ASSERT(test_machine_idle(telecomms_node), "idle telecomms node retained a two-second machinery poll")
 	var/obj/machinery/optable/operating_table = new(T)
@@ -4814,7 +4933,7 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	TEST_ASSERT(test_machine_idle(bluespace_beacon), "stable bluespace beacon remained scheduled")
 	var/obj/machinery/shipsensors/ship_sensors = new(T)
 	ship_sensors.set_use_power(USE_POWER_OFF)
-	ship_sensors.heat = 0
+	ship_sensors.set_heat(0)
 	TEST_ASSERT(test_machine_idle(ship_sensors), "cold switched-off ship sensors remained scheduled")
 	ship_sensors.set_use_power(USE_POWER_IDLE)
 	work_stop(ship_sensors)
@@ -4843,14 +4962,14 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	portable_generator.set_active(FALSE)
 	var/datum/gas_mixture/generator_environment = T.return_air()
 	var/generator_pressure_ratio = generator_environment ? min(generator_environment.return_pressure() / ONE_ATMOSPHERE, 1) : 0
-	portable_generator.temperature = 20 + (generator_environment ? generator_environment.return_temperature() - T20C : 0) * generator_pressure_ratio
-	portable_generator.overheating = 0
+	portable_generator.set_core_temperature(20 + (generator_environment ? generator_environment.return_temperature() - T20C : 0) * generator_pressure_ratio)
+	portable_generator.set_overheating(0)
 	TEST_ASSERT(!portable_generator.has_work(), "a cold inactive portable generator's step (every(when = has_work)) has no work")
-	portable_generator.sheets = 1
+	portable_generator.set_sheets(1)
 	portable_generator.TogglePower()
 	TEST_ASSERT(portable_generator.has_work(), "a started portable generator's step has work")
 	var/obj/machinery/smartfridge/smartfridge = new(T)
-	smartfridge.shoot_inventory = FALSE
+	TEST_ASSERT(!smartfridge.shoot_inventory, "a fresh smartfridge does not shoot its stock (STAT shoot_inventory, ANY)")
 	TEST_ASSERT(test_machine_idle(smartfridge), "stable smartfridge remained scheduled")
 	var/obj/machinery/smartfridge/drying_rack/drying_rack = new(T)
 	TEST_ASSERT(test_machine_idle(drying_rack), "empty drying rack remained scheduled")
@@ -5256,10 +5375,10 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	// Construct and publish a real Rust-authoritative connected network.
 	// return_air() deliberately no longer creates topology as a side effect.
 	var/obj/machinery/atmospherics/pipe/simple/P = new(T)
-	P.dir = axis_directions
+	P.set_dir(axis_directions)
 	P.initialize_directions = axis_directions
 	var/obj/machinery/atmospherics/pipe/simple/P2 = new(T2)
-	P2.dir = axis_directions
+	P2.set_dir(axis_directions)
 	P2.initialize_directions = axis_directions
 	P.atmos_init()
 	P2.atmos_init()
@@ -5730,10 +5849,10 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	var/direction = get_dir(T, T2)
 	var/axis_directions = direction | REVERSE_DIR(direction)
 	var/obj/machinery/atmospherics/pipe/simple/P = new(T)
-	P.dir = axis_directions
+	P.set_dir(axis_directions)
 	P.initialize_directions = axis_directions
 	var/obj/machinery/atmospherics/pipe/simple/P2 = new(T2)
-	P2.dir = axis_directions
+	P2.set_dir(axis_directions)
 	P2.initialize_directions = axis_directions
 	P.atmos_init()
 	P2.atmos_init()
@@ -5744,7 +5863,7 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	P.parent.air.set_volume(P.volume)
 	P.parent.air.multiply(P.volume / environment_volume)
 	P.set_leaking(TRUE)
-	var/pipe_ref = entity_handle(P)
+	var/pipe_ref = ref_token(P)
 	TEST_ASSERT_NOTNULL(pipe_ref, "open pipe could not create a weak reference")
 	// A settled network takes itself off SSair's pipenet queue (reconcile(), a5b6bb01d5); it no longer answers PROCESS_KILL.
 	var/datum/pipe_network/N = P.parent.network
@@ -6246,7 +6365,7 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 		atmos_air_set(line, "air", new /datum/gas_mixture(70))
 		// A line's physical volume is its member pipes' (never a stored number): give it one.
 		var/obj/machinery/atmospherics/pipe/simple/member = new(pipe_turf)
-		member.volume = 70
+		member.set_volume(70)
 		rel_set(member, "parent", line)
 		pipes += member
 		rel_set(line, "network", net)
@@ -6350,7 +6469,7 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	var/obj/machinery/portable_atmospherics/canister/phoron/Can = new(A)
 	TEST_ASSERT_NOTNULL(Can, "phoron canister construct failed")
 	Can.set_valve_open(TRUE)
-	Can.release_pressure = ONE_ATMOSPHERE * 50
+	Can.set_release_pressure(ONE_ATMOSPHERE * 50)
 
 	// Run canister frames to release, then drive cells to share into B.
 	// Poll: stop looping as soon as both turfs show plasma (the condition
@@ -6930,7 +7049,7 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	var/obj/machinery/portable_atmospherics/canister/phoron/Can = new(A)
 	TEST_ASSERT_NOTNULL(Can, "phoron canister construct failed")
 	Can.set_valve_open(TRUE)
-	Can.release_pressure = ONE_ATMOSPHERE * 10
+	Can.set_release_pressure(ONE_ATMOSPHERE * 10)
 
 	// Begin processing on the machine pipeline — this is what
 	// machinery does in a live game. Canister is portable_atmospherics
@@ -7558,8 +7677,8 @@ TEST_FOCUS(/datum/unit_test/dq_air_alarm_receives_matching_status)
 	G.set_target_pressure(G.target_pressure + 1)
 	TEST_ASSERT(G.refresh_queued & DEP_PUSH, "a gate's target pressure did not queue its push")
 	refresh_flush()
-	G.flowing = !G.flowing
-	TEST_ASSERT_EQUAL(G.refresh_queued, 0, "an unread write queued work")
+	G.set_flowing(!G.flowing)
+	TEST_ASSERT(!(G.refresh_queued & DEP_PUSH), "a write the Rust law does not read queued its push (the gate's draw reads flowing, so a redraw is queued and is right)")
 	var/obj/machinery/atmospherics/unary/vent_pump/V = allocate(/obj/machinery/atmospherics/unary/vent_pump, T)
 	refresh_flush()
 	V.set_external_pressure_bound(V.external_pressure_bound + 1)

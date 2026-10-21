@@ -1,12 +1,15 @@
 /mob/living/carbon/alien/diona/update_icons()
 
 	if(stat == DEAD)
-		icon_state = "[initial(icon_state)]_dead"
+		set_icon_state("[initial(icon_state)]_dead")
 	else if(lying || resting || has_status(STAT_STUNNED))
-		icon_state = "[initial(icon_state)]_sleep"
+		set_icon_state("[initial(icon_state)]_sleep")
 	else
-		icon_state = "[initial(icon_state)]"
+		set_icon_state("[initial(icon_state)]")
 
-	cut_overlays()
+/// The hat it wears sits on its head.
+/mob/living/carbon/alien/diona/draw(datum/look/look)
+	..()
+	look.watch(hat)
 	if(hat)
-		add_overlay(get_hat_icon(hat, 0, -8))
+		look.overlay(get_hat_icon(hat, 0, -8))

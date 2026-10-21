@@ -27,6 +27,7 @@
 	var/kickstand = 1
 
 CAPABILITIES(/obj/vehicle/bike)
+	setup(PROC_REF(prepare_initial_bike))
 	owns_one(nameof(ion), starts = /datum/effect/effect/system/ion_trail_follow)
 	op("vehicle_paint", tool(TOOL_MULTITOOL), when(req_is(nameof(open), TRUE)), priority(OP_PRIORITY_DEFAULT - 1), label("Paint"), wait(0), asks(/datum/prompt/color/vehicle_paint, fields = list("default" = nameof(paint_color)), step = "colour"), then(PROC_REF(vehicle_paint_picked)))
 	op("bike_kickstand_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle kickstand"), then(PROC_REF(interaction_bike_kickstand)))
@@ -34,20 +35,16 @@ CAPABILITIES(/obj/vehicle/bike)
 	op("bike_hand", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Interaction bike hand"), then(PROC_REF(interaction_bike_hand)))
 	op("bike_toggle_engine", menu(), label("Toggle Engine"), needs(req_on_holder_turf(), req_capable()), then(PROC_REF(bike_toggle_engine)))
 	op("bike_kickstand", menu(), label("Toggle Kickstand"), needs(req_on_holder_turf(), req_capable()), then(PROC_REF(bike_kickstand)))
+	owns_one(nameof(cell), starts = /obj/item/cell/high, on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/vehicle/bike/ownership()
-	. = ..()
-	. += owns(nameof(cell), policy = OWN_CONTAINED, starts = /obj/item/cell/high)
 
-/obj/vehicle/bike/Initialize(mapload)
-	. = ..()
+/obj/vehicle/bike/proc/prepare_initial_bike()
 	ion.set_up(src)
 	turn_off()
 
 /// A frame the builder fits a cell to: it starts without the factory cell.
-/obj/vehicle/bike/built/ownership()
-	. = ..()
-	. += no_starts(nameof(cell))
+CAPABILITIES(/obj/vehicle/bike/built)
+	owns_one(nameof(cell), starts = STARTS_NONE, on_destroy = ON_DESTROY_CONTAINED)
 
 CAPABILITIES(/obj/vehicle/bike/random)
 	rolls(nameof(paint_color), PROC_REF(roll_paint_color))
@@ -209,7 +206,7 @@ CAPABILITIES(/obj/vehicle/bike/random)
 	..()
 	var/paint_icon = custom_icon ? 'icons/obj/custom_items_vehicle.dmi' : 'icons/obj/bike.dmi'
 	var/power_state = on ? "on" : "off"
-	look.overlay(look_overlay_image(paint_icon, "[bike_icon]_[power_state]_a", layer = layer, color = paint_color))
+	look.overlay(look_overlay_image(paint_icon, "[bike_icon]_[power_state]_a", layer = initial(layer), color = paint_color))
 	look.overlay(look_overlay_image(paint_icon, "[bike_icon]_[power_state]_overlay", layer = MOB_LAYER + 1, plane = MOB_PLANE))
 	look.overlay(look_overlay_image(paint_icon, "[bike_icon]_[power_state]_overlay_a", layer = MOB_LAYER + 1, plane = MOB_PLANE, color = paint_color))
 	look.state("[bike_icon]_[power_state][open ? "-open" : ""]")

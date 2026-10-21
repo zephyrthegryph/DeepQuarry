@@ -29,6 +29,7 @@
 	var/emagged = 0		// If you emag the smart mag, you can get the bullets out by clicking it
 
 CAPABILITIES(/obj/item/ammo_magazine/smart)
+	ref_one(nameof(attached_cell), /obj/item/cell/device)
 	every(2 SECONDS, then(PROC_REF(smart_step)))
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 	op("smart_item", item(/obj/item), priority(OP_PRIORITY_NORMAL + 1), then(PROC_REF(smart_interaction_item)))
@@ -39,6 +40,7 @@ CAPABILITIES(/obj/item/ammo_magazine/smart)
 		starts(PROC_REF(realize_rounds)), begins(PROC_REF(struggle_text)), wait(4 SECONDS), then(PROC_REF(cell_removed)))
 	op("clear_data", menu(), label("Clear Ammo Data"), needs(carried(), req_empty(nameof(stored_ammo), because = MSG(smartmag/not_empty))), then(PROC_REF(smartmag_verb_clear_data)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), label("Remove the cell"), needs(req(PROC_REF(cell_refusal), silent = TRUE)), begins(PROC_REF(cell_removal_begins)), wait(1 SECOND), then(PROC_REF(screwdriver_act_tool_done)))
+	ref_one(nameof(holding_gun))
 
 MSG_DEF_SELF(smartmag/not_empty, "you can't reset it unless it's empty")
 MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
@@ -165,6 +167,7 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 		var/value = matters[key]
 		tempcost += value * production_modifier
 	production_cost = tempcost
+	tracked_changed(src, nameof(production_cost))
 
 // Scans a magazine or ammo casing and tells the smart mag to start making those, if it can
 /obj/item/ammo_magazine/smart/proc/scan_ammo(atom/target, mob/user)
@@ -204,7 +207,7 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 
 	if(change)
 		to_chat(user, span_notice("[msg]"))
-		caliber = new_caliber
+		set_caliber(new_caliber)
 		ammo_type = new_ammo_type
 		set_production_cost(ammo_type)	// Update our cost
 
@@ -234,7 +237,7 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 
 	to_chat(H, span_notice("You clear \the [src]'s data buffers."))
 
-	caliber = null
+	set_caliber(null)
 	ammo_type = null
 	production_cost = null
 

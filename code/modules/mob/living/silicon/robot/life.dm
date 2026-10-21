@@ -171,7 +171,7 @@
 				src.throw_alert("temp", /atom/movable/screen/alert/cold/robot, COLD_ALERT_SEVERITY_MODERATE)
 
 	// Blindness is raised by update_senses() when the camera or stat changes.
-	if(src.stat != DEAD && !src.blinded)
+	if(src.stat != DEAD && !src.has_status(STAT_BLINDED))
 		src.set_fullscreen(src.status_units(STAT_BLURRY), "blurry", /atom/movable/screen/fullscreen/blurry)
 		src.set_fullscreen(src.status_units(STAT_DRUGGED), "high", /atom/movable/screen/fullscreen/high)
 
@@ -207,10 +207,10 @@
 
 /mob/living/silicon/robot/proc/update_items()
 	if(client)
-		client.screen -= contents
+		client_screen_remove(client, contents)
 		for(var/obj/I in contents)
 			if(I && !(istype(I,/obj/item/cell) || istype(I,/obj/item/radio)  || istype(I,/obj/machinery/camera) || istype(I,/obj/item/mmi)))
-				client.screen += I
+				client_screen_add(client, I)
 	for(var/slot in 1 to 3)
 		var/obj/item/held = get_module_slot(slot)
 		if(held)
@@ -219,10 +219,6 @@
 /mob/living/silicon/robot/update_canmove()
 	..() // Let's not reinvent the wheel.
 	if(lockdown || !is_component_functioning(ROBOT_SLOT_ACTUATOR))
-		canmove = FALSE
+		set_canmove(FALSE)
 	return canmove
 
-/mob/living/silicon/robot/update_fire()
-	cut_overlay(image(icon = 'icons/mob/OnFire.dmi', icon_state = get_fire_icon_state()))
-	if(stat_value(src, STAT_ON_FIRE))
-		add_overlay(image(icon = 'icons/mob/OnFire.dmi', icon_state = get_fire_icon_state()))

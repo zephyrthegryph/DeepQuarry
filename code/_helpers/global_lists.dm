@@ -63,7 +63,6 @@ GLOBAL_LIST_INIT(syndicate_access, list(ACCESS_MAINT_TUNNELS, ACCESS_SYNDICATE, 
 
 // Ores (for mining)
 GLOBAL_LIST_EMPTY(ore_data)
-GLOBAL_LIST_EMPTY(alloy_data)
 
 // Strings which corraspond to bodypart covering flags, useful for outputting what something covers.
 GLOBAL_LIST_INIT(string_part_flags, list(
@@ -112,6 +111,8 @@ GLOBAL_LIST_EMPTY(mannequins)
 
 /proc/make_datum_reference_lists()
 	var/list/paths
+
+	chameleon_choices_build()
 
 	//Hair - Initialise all /datum/sprite_accessory/hair into an list indexed by hair-style name
 	paths = subtypesof(/datum/sprite_accessory/hair)
@@ -178,7 +179,7 @@ GLOBAL_LIST_EMPTY(mannequins)
 			continue
 
 		S = new T
-		S.race_key = rkey //Used in mob icon caching.
+		S.set_race_key(rkey) //Used in mob icon caching.
 		GLOB.all_species[S.name] = S
 
 	//Shakey shakey shake
@@ -215,10 +216,6 @@ GLOBAL_LIST_EMPTY(mannequins)
 		var/datum/ore/OD = new oretype()
 		GLOB.ore_data[OD.name] = OD
 
-	paths = subtypesof(/datum/alloy)
-	for(var/alloytype in paths)
-		GLOB.alloy_data += new alloytype()
-
 	//Closet appearances
 	GLOB.closet_appearances = GLOB.decls_repository.get_decls_of_type(/datum/decl/closet_appearance)
 
@@ -243,7 +240,6 @@ GLOBAL_LIST_EMPTY(mannequins)
 	for(var/path in paths)
 		var/datum/digest_mode/DM = new path
 		GLOB.digest_modes[DM.id] = DM
-	init_crafting_recipes(GLOB.crafting_recipes)
 
 	paths = subtypesof(/datum/ai_laws)
 	for(var/path in paths)
@@ -293,13 +289,6 @@ GLOBAL_LIST_EMPTY(mannequins)
 
 	cache_no_ceiling_image()
 
-/// Inits the crafting recipe list, sorting crafting recipe requirements in the process.
-/proc/init_crafting_recipes(list/crafting_recipes)
-	for(var/path in subtypesof(/datum/crafting_recipe))
-		var/datum/crafting_recipe/recipe = new path()
-		if(recipe.reqs) recipe.reqs = sortList(recipe.reqs, GLOBAL_PROC_REF(cmp_crafting_req_priority))
-		crafting_recipes += recipe
-	return crafting_recipes
 /* // Uncomment to debug chemical reaction list.
 /client/verb/debug_chemical_list()
 
@@ -643,16 +632,7 @@ GLOBAL_LIST_INIT(all_technomancer_gambit_spells, typesof(/obj/item/spell) - list
 // color-dir-dry
 GLOBAL_LIST_EMPTY_TYPED(fluidtrack_cache, /image) // ALLOW(cache): a pool of fluid-track overlays reused on every step, too hot to rebuild each time
 
-GLOBAL_LIST_INIT_TYPED(sandbag_recipes, /datum/stack_recipe, list( \
-	new/datum/stack_recipe("barricade", /obj/structure/barricade/sandbag, 3, time = 5 SECONDS, one_per_turf = 1, on_floor = 1, pass_stack_color = TRUE)))
-
-GLOBAL_LIST_INIT_TYPED(wax_recipes, /datum/stack_recipe, list( \
-	new/datum/stack_recipe("candle", /obj/item/flame/candle)))
-
-GLOBAL_LIST_INIT_TYPED(rods_recipes, /datum/stack_recipe, list( \
-	new/datum/stack_recipe("grille", /obj/structure/grille, 2, time = 10, one_per_turf = 1, on_floor = 0),
-	new/datum/stack_recipe("catwalk", /obj/structure/catwalk, 2, time = 80, one_per_turf = 1, on_floor = 1)))
-
+// The sandbag, wax and rod stack recipes are /transformation/stack rules (code/game/objects/items/stacks/own_recipes.dm).
 GLOBAL_LIST_INIT(possible_plants, list(
 	"plant-1",
 	"plant-10",
@@ -1179,9 +1159,6 @@ GLOBAL_LIST_INIT(allows_eye_color, list(
 GLOBAL_LIST_EMPTY(entopic_images)
 
 
-GLOBAL_ALIST_INIT(available_recipes, build_kitchen_recipes()) //List of all recipies. THIS MUST COME FIRST before acceptable_items and acceptable_reagents because it is used to build those lists.
-GLOBAL_LIST_INIT(acceptable_items, build_kitchen_items()) // List of the items you can put in
-GLOBAL_LIST_INIT(acceptable_reagents, build_kitchen_reagents()) // List of the reagents you can put in
 
 
 GLOBAL_LIST_INIT(all_ui_styles, list(
@@ -1412,94 +1389,7 @@ GLOBAL_LIST_INIT(shieldgen_blockedturfs,  list(
 	/turf/simulated/floor/outdoors,
 ))
 
-//Reagent Grinders
-// Don't need a new list for every grinder in the game
-GLOBAL_LIST_INIT(sheet_reagents, list( //have a number of reagents divisible by REAGENTS_PER_SHEET (default 20) unless you like decimals.
-	/obj/item/stack/material/plastic = list(REAGENT_ID_CARBON,REAGENT_ID_CARBON,REAGENT_ID_OXYGEN,REAGENT_ID_CHLORINE,REAGENT_ID_SULFUR),
-	/obj/item/stack/material/copper = list(REAGENT_ID_COPPER),
-	/obj/item/stack/material/graphite = list(REAGENT_ID_CARBON),
-	/obj/item/stack/material/aluminium = list(REAGENT_ID_ALUMINIUM),
-	/obj/item/stack/material/diamond = list(REAGENT_ID_CARBON),
-	/obj/item/stack/material/durasteel = list(REAGENT_ID_IRON,REAGENT_ID_IRON,REAGENT_ID_CARBON,REAGENT_ID_CARBON,REAGENT_ID_PLATINUM),
-	/obj/item/stack/material/wax = list(REAGENT_ID_ETHANOL,REAGENT_ID_TRIGLYCERIDE),
-	/obj/item/stack/material/iron = list(REAGENT_ID_IRON),
-	/obj/item/stack/material/phoron = list(REAGENT_ID_PHORON),
-	/obj/item/stack/material/gold = list(REAGENT_ID_GOLD),
-	/obj/item/stack/material/silver = list(REAGENT_ID_SILVER),
-	/obj/item/stack/material/platinum = list(REAGENT_ID_PLATINUM),
-	/obj/item/stack/material/osmium = list(REAGENT_ID_PLATINUM), // This should be fixed someday
-	/obj/item/stack/material/steel = list(REAGENT_ID_IRON, REAGENT_ID_CARBON),
-	/obj/item/stack/material/plasteel = list(REAGENT_ID_IRON, REAGENT_ID_IRON, REAGENT_ID_CARBON, REAGENT_ID_CARBON, REAGENT_ID_PLATINUM), //8 iron, 8 carbon, 4 platinum,
-	/obj/item/stack/material/sandstone = list(REAGENT_ID_SILICON, REAGENT_ID_OXYGEN),
-	/obj/item/stack/material/marble = list(REAGENT_ID_CALCIUM),
-	/obj/item/stack/material/titanium = list(REAGENT_ID_ALUMINIUM),
-	/obj/item/stack/material/lead = list(REAGENT_ID_LEAD),
-	// Nuclear
-	/obj/item/stack/material/mhydrogen = list(REAGENT_ID_HYDROGEN),
-	/obj/item/stack/material/deuterium = list(REAGENT_ID_HYDROGEN),
-	/obj/item/stack/material/tritium = list(REAGENT_ID_HYDROGEN),
-	/obj/item/stack/material/uranium = list(REAGENT_ID_URANIUM),
-	/obj/item/stack/material/supermatter = list(REAGENT_ID_SUPERMATTER),
-	// Misc
-	/obj/item/stack/material/snow = list(REAGENT_ID_WATER,REAGENT_ID_ICE),
-	/obj/item/stack/tile/grass = list(REAGENT_ID_CARBON,REAGENT_ID_NITROGEN,REAGENT_ID_NITROGEN,REAGENT_ID_PHOSPHORUS,REAGENT_ID_PHOSPHORUS),
-	/obj/item/stack/material/leather = list(REAGENT_ID_CARBON,REAGENT_ID_CARBON,REAGENT_ID_PROTEIN,REAGENT_ID_PROTEIN,REAGENT_ID_TRIGLYCERIDE),
-	/obj/item/stack/material/cloth = list(REAGENT_ID_CARBON,REAGENT_ID_CARBON,REAGENT_ID_CARBON,REAGENT_ID_PROTEIN,REAGENT_ID_SODIUM),
-	/obj/item/stack/material/fiber = list(REAGENT_ID_CARBON,REAGENT_ID_CARBON,REAGENT_ID_CARBON,REAGENT_ID_PROTEIN,REAGENT_ID_SODIUM),
-	/obj/item/stack/material/fur = list(REAGENT_ID_CARBON,REAGENT_ID_CARBON,REAGENT_ID_CARBON,REAGENT_ID_SULFUR,REAGENT_ID_SODIUM),
-	/obj/item/stack/material/algae = list(REAGENT_ID_CARBON,REAGENT_ID_NITROGEN,REAGENT_ID_NITROGEN,REAGENT_ID_PHOSPHORUS,REAGENT_ID_PHOSPHORUS),
-	/obj/item/stack/material/algae/ten = list(REAGENT_ID_CARBON,REAGENT_ID_NITROGEN,REAGENT_ID_NITROGEN,REAGENT_ID_PHOSPHORUS,REAGENT_ID_PHOSPHORUS), // Just spawns with 10, is the same as normal one
-	/obj/item/stack/material/concrete = list(REAGENT_ID_SILICATE, REAGENT_ID_CALCIUM),
-	/obj/item/stack/material/cardboard = list(REAGENT_ID_WOODPULP),
-	// Woods
-	/obj/item/stack/material/wood = list(REAGENT_ID_CARBON,REAGENT_ID_WOODPULP,REAGENT_ID_NITROGEN,REAGENT_ID_POTASSIUM,REAGENT_ID_SODIUM),
-	/obj/item/stack/material/wood/sif = list(REAGENT_ID_CARBON,REAGENT_ID_WOODPULP,REAGENT_ID_NITROGEN,REAGENT_ID_POTASSIUM,REAGENT_ID_SODIUM),
-	/obj/item/stack/material/wood/hard = list(REAGENT_ID_CARBON,REAGENT_ID_WOODPULP,REAGENT_ID_NITROGEN,REAGENT_ID_POTASSIUM,REAGENT_ID_SODIUM),
-	// Hull
-	/obj/item/stack/material/steel/hull = list(REAGENT_ID_IRON, REAGENT_ID_CARBON),
-	/obj/item/stack/material/plasteel/hull = list(REAGENT_ID_IRON, REAGENT_ID_IRON, REAGENT_ID_CARBON, REAGENT_ID_CARBON, REAGENT_ID_PLATINUM),
-	/obj/item/stack/material/plastitanium/hull = list(REAGENT_ID_TITANIUM, REAGENT_ID_SILICON, REAGENT_ID_IRON, REAGENT_ID_CARBON, REAGENT_ID_PLATINUM),
-	/obj/item/stack/material/durasteel/hull = list(REAGENT_ID_IRON,REAGENT_ID_IRON,REAGENT_ID_CARBON,REAGENT_ID_CARBON,REAGENT_ID_PLATINUM),
-	// Glass
-	/obj/item/stack/material/glass = list(REAGENT_ID_SILICON),
-	/obj/item/stack/material/glass/reinforced = list(REAGENT_ID_SILICON,REAGENT_ID_SILICON,REAGENT_ID_SILICON,REAGENT_ID_IRON,REAGENT_ID_CARBON),
-	/obj/item/stack/material/glass/phoronglass = list(REAGENT_ID_PLATINUM, REAGENT_ID_SILICON, REAGENT_ID_SILICON, REAGENT_ID_SILICON), //5 platinum, 15 silicon,
-	/obj/item/stack/material/glass/phoronrglass = list(REAGENT_ID_SILICON,REAGENT_ID_SILICON,REAGENT_ID_SILICON,REAGENT_ID_PHORON,REAGENT_ID_PHORON),
-	/obj/item/stack/material/glass/titanium = list(REAGENT_ID_TITANIUM, REAGENT_ID_SILICON),
-	/obj/item/stack/material/glass/plastitanium = list(REAGENT_ID_TITANIUM, REAGENT_ID_SILICON, REAGENT_ID_IRON, REAGENT_ID_CARBON, REAGENT_ID_PLATINUM),
-	// Rods
-	/obj/item/stack/rods = list(REAGENT_ID_IRON, REAGENT_ID_CARBON), // 2 per sheet of steel
-	/obj/item/stack/material/plasteel/rebar = list(REAGENT_ID_IRON, REAGENT_ID_IRON, REAGENT_ID_CARBON, REAGENT_ID_CARBON, REAGENT_ID_PLATINUM), // Only makes 1 per sheet of plasteel!
-	// Logs
-	/obj/item/stack/material/stick = list(REAGENT_ID_CARBON,REAGENT_ID_WOODPULP,REAGENT_ID_NITROGEN,REAGENT_ID_POTASSIUM,REAGENT_ID_SODIUM),
-	/obj/item/stack/material/stick/fivestack = list(REAGENT_ID_CARBON,REAGENT_ID_WOODPULP,REAGENT_ID_NITROGEN,REAGENT_ID_POTASSIUM,REAGENT_ID_SODIUM), // Just spawns with 5, same as normal one
-	/obj/item/stack/material/log = list(REAGENT_ID_CARBON,REAGENT_ID_WOODPULP,REAGENT_ID_NITROGEN,REAGENT_ID_POTASSIUM,REAGENT_ID_SODIUM),
-	/obj/item/stack/material/log/hard = list(REAGENT_ID_CARBON,REAGENT_ID_WOODPULP,REAGENT_ID_NITROGEN,REAGENT_ID_POTASSIUM,REAGENT_ID_SODIUM),
-	/obj/item/stack/material/log/sif = list(REAGENT_ID_CARBON,REAGENT_ID_WOODPULP,REAGENT_ID_NITROGEN,REAGENT_ID_POTASSIUM,REAGENT_ID_SODIUM),
-	))
-
-GLOBAL_LIST_INIT(ore_reagents, list( //have a number of reageents divisible by REAGENTS_PER_ORE (default 20) unless you like decimals.
-	/obj/item/ore/glass = list(REAGENT_ID_SILICON),
-	/obj/item/ore/iron = list(REAGENT_ID_IRON),
-	/obj/item/ore/coal = list(REAGENT_ID_CARBON),
-	/obj/item/ore/phoron = list(REAGENT_ID_PHORON),
-	/obj/item/ore/silver = list(REAGENT_ID_SILVER),
-	/obj/item/ore/gold = list(REAGENT_ID_GOLD),
-	/obj/item/ore/marble = list(REAGENT_ID_SILICON,REAGENT_ID_ALUMINIUM,REAGENT_ID_ALUMINIUM,REAGENT_ID_SODIUM,REAGENT_ID_CALCIUM), // Some nice variety here
-	/obj/item/ore/uranium = list(REAGENT_ID_URANIUM),
-	/obj/item/ore/diamond = list(REAGENT_ID_CARBON),
-	/obj/item/ore/osmium = list(REAGENT_ID_PLATINUM), // should contain osmium
-	/obj/item/ore/lead = list(REAGENT_ID_LEAD),
-	/obj/item/ore/hydrogen = list(REAGENT_ID_HYDROGEN),
-	/obj/item/ore/verdantium = list(REAGENT_ID_RADIUM,REAGENT_ID_PHORON,REAGENT_ID_NITROGEN,REAGENT_ID_PHOSPHORUS,REAGENT_ID_SODIUM), // Some fun stuff to be useful with
-	/obj/item/ore/rutile = list(REAGENT_ID_TITANIUMDIOX,REAGENT_ID_OXYGEN),
-	/obj/item/ore/copper = list(REAGENT_ID_COPPER),
-	/obj/item/ore/tin = list(REAGENT_ID_TIN),
-	/obj/item/ore/void_opal = list(REAGENT_ID_SILICON,REAGENT_ID_SILICON,REAGENT_ID_OXYGEN,REAGENT_ID_WATER),
-	/obj/item/ore/painite = list(REAGENT_ID_CALCIUM,REAGENT_ID_ALUMINIUM,REAGENT_ID_OXYGEN,REAGENT_ID_OXYGEN),
-	/obj/item/ore/quartz = list(REAGENT_ID_SILICON,REAGENT_ID_OXYGEN),
-	/obj/item/ore/bauxite = list(REAGENT_ID_ALUMINIUM,REAGENT_ID_ALUMINIUM),
-	))
+// The sheets and ores a reagent grinder breaks down are /transformation/grinding rules (code/_helpers/refinery.dm).
 
 // Don't need a new list for every grinder in the game
 GLOBAL_LIST_INIT(reagent_sheets,list( // Recompressing reagents back into sheets
@@ -1617,16 +1507,6 @@ GLOBAL_LIST(chamelion_belt_choices)
 GLOBAL_LIST(chamelion_accessory_choices)
 
 //Spritesheet stuff. Used by /obj/item/clothing/proc/refit_for_species(var/target_species)
-#define SPECIES_HUMANOID_CAN_WEAR list(SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_RAPALA, SPECIES_VASILISSAN, SPECIES_ALRAUNE, SPECIES_PROMETHEAN)
-#define SPECIES_UNATHI_CAN_WEAR list(SPECIES_UNATHI, SPECIES_XENOHYBRID)
-#define SPECIES_TAJARAN_CAN_WEAR list(SPECIES_TAJARAN, SPECIES_XENOCHIMERA)
-#define SPECIES_VULPKANIN_CAN_WEAR list(SPECIES_VULPKANIN, SPECIES_ZORREN_HIGH, SPECIES_FENNEC)
-#define SPECIES_SERGAL_CAN_WEAR list(SPECIES_SERGAL, SPECIES_NEVREAN)
-#define SPECIES_TESHARI_CAN_WEAR list(SPECIES_TESHARI)
-#define SPECIES_VOX_CAN_WEAR list(SPECIES_VOX)
-#define SPECIES_ALL_BUT_TESHARI_CAN_WEAR list(SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_RAPALA, SPECIES_VASILISSAN, SPECIES_ALRAUNE, SPECIES_PROMETHEAN, SPECIES_UNATHI, SPECIES_XENOHYBRID, SPECIES_TAJARAN, SPECIES_XENOCHIMERA, SPECIES_VULPKANIN, SPECIES_ZORREN_HIGH, SPECIES_FENNEC, SPECIES_SERGAL, SPECIES_NEVREAN, SPECIES_VOX, SPECIES_SHADEKIN)
-#define SPECIES_ALL_BUT_TESHARI_AND_VOX_CAN_WEAR list(SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_RAPALA, SPECIES_VASILISSAN, SPECIES_ALRAUNE, SPECIES_PROMETHEAN, SPECIES_UNATHI, SPECIES_XENOHYBRID, SPECIES_TAJARAN, SPECIES_XENOCHIMERA, SPECIES_VULPKANIN, SPECIES_ZORREN_HIGH, SPECIES_FENNEC, SPECIES_SERGAL, SPECIES_NEVREAN, SPECIES_SHADEKIN)
-#define SPECIES_ALL_CAN_WEAR list(SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_RAPALA, SPECIES_VASILISSAN, SPECIES_ALRAUNE, SPECIES_PROMETHEAN, SPECIES_UNATHI, SPECIES_XENOHYBRID, SPECIES_TAJARAN, SPECIES_XENOCHIMERA, SPECIES_VULPKANIN, SPECIES_ZORREN_HIGH, SPECIES_FENNEC, SPECIES_SERGAL, SPECIES_NEVREAN, SPECIES_TESHARI, SPECIES_VOX, SPECIES_SHADEKIN)
 
 
 /**
@@ -2881,7 +2761,7 @@ GLOBAL_LIST_INIT(area_or_turf_fail_types, typecacheof(list(
 	/obj/item/nif, \
 	/obj/item/stack/material/phoron, \
 	/obj/item/tank/anesthetic, \
-	/obj/item/disk/body_record, \
+	/obj/item/disk/body_record
 
 #define RESEARCH_GRIPPER \
 	/obj/item/cell, \

@@ -22,8 +22,6 @@
 // single TGUI window with all channels/messages shipped in one payload
 // and curr_page driving the view. Photo embedding (browse_rsc) is not
 // yet wired through TGUI assets, so message photos are omitted.
-TRACKED(/obj/item/newspaper, curr_page)
-TRACKED(/obj/item/newspaper, scribble_page)
 
 MSG_DEF_SELF(newspaper/unintelligible, "the paper is full of unintelligible symbols")
 
@@ -33,6 +31,7 @@ MSG_DEF_SELF(newspaper/unintelligible, "the paper is full of unintelligible symb
 	return OP_OK
 
 CAPABILITIES(/obj/item/newspaper)
+	ref_many(nameof(news_content), /datum/feed_channel) // the network owns the channels; a deleted one leaves the paper
 	configure(item_combat(attack_verbs = list("bapped")))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_WRAPPER, pickup = SFX_ITEMS_PICKUP_WRAPPER))
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), needs(req_actor_kind(/mob/living/carbon/human, because = MSG(newspaper/unintelligible))), then(PROC_REF(interaction_self)))
@@ -40,6 +39,7 @@ CAPABILITIES(/obj/item/newspaper)
 	interface("Newspaper", title = "The Griffon")
 	op("next_page", ui_act("next_page"), then(PROC_REF(ui_act_next_page)))
 	op("prev_page", ui_act("prev_page"), then(PROC_REF(ui_act_prev_page)))
+	ref_one(nameof(important_message))
 
 /obj/item/newspaper/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -57,9 +57,9 @@ CAPABILITIES(/obj/item/newspaper)
 	data["scribble_page"] = isnum(scribble_page) ? scribble_page : -1
 	data["scribble"] = scribble || ""
 	var/list/chs = list()
-	pages = 0
+	set_pages(0)
 	for(var/datum/feed_channel/NP in news_content)
-		pages++
+		set_pages(pages + 1)
 		var/list/msgs = list()
 		if(!NP.censored)
 			for(var/datum/feed_message/M in NP.messages)
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/newspaper)
 	if(!in_range(src, user) && src.loc != user)
 		return OP_PASS
 	set_scribble_page(curr_page)
-	scribble = s
+	set_scribble(s)
 	attack_self(user)
 	return OP_PASS
 

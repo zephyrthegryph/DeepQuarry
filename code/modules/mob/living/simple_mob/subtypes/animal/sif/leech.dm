@@ -99,6 +99,8 @@
 	emote_hear = list("chitters", "clicks", "gurgles")
 
 CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
+	ref_one(nameof(host_bodypart), /obj/item/organ/external)
+	ref_one(nameof(host), /mob/living/carbon)
 	after_init(0, then(PROC_REF(leech_pest_ready)))
 	immune_to_incapacitation()
 	op("infest", ai(), reach(REACH_RANGE(1)), wait(0.2 SECONDS), then(PROC_REF(do_infest_leech_done)), on_interrupt(PROC_REF(do_infest_leech_failed)))
@@ -133,20 +135,20 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 
 	var/turf/T = get_turf(src)
 	if(istype(T, /turf/simulated/floor/water) && src.loc == T && !src.stat)	// Are we sitting in water, and alive?
-		src.alpha = max(5, src.alpha - 10)
+		set_alpha(max(5, src.alpha - 10))
 		if(src.chemicals + 1 < src.max_chemicals / 3)
 			src.chemicals++
 	else
-		src.alpha = min(255, src.alpha + 20)
+		set_alpha(min(255, src.alpha + 20))
 
 	if(!src.client && !src.host)
 		src.infest_target = pick(src.bodypart_targets)
 
 	if(src.host && !src.stat && !src.host.stat)
 		if(src.ai_brain)
-			src.ai_brain.set_hostile(FALSE)
+			src.ai_brain.set_attack_on_sight(FALSE)
 			src.ai_brain.lose_target()
-		src.alpha = 5
+		set_alpha(5)
 		if(src.host.reagents.has_reagent(REAGENT_ID_CORDRADAXON) && !src.docile)	// Overwhelms the leech with food.
 			var/message = "We feel the rush of cardiac pluripotent cells in your host's blood, lulling us into docility."
 			to_chat(src, span_warning(message))
@@ -296,7 +298,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 		rel_set(src, nameof(host), M)
 		src.forceMove(M)
 		if(ai_brain)
-			ai_brain.set_hostile(FALSE)
+			ai_brain.set_attack_on_sight(FALSE)
 			ai_brain.lose_target()
 
 		if(ishuman(M))

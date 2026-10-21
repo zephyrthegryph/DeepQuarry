@@ -101,6 +101,7 @@
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 
 CAPABILITIES(/obj/item/rig)
+	setup(PROC_REF(configure_rig_systems))
 	configure(item_worn(slots = SLOT_BACK, flags = PHORONGUARD))
 	configure(item_protection(min_cold = SPACE_SUIT_MIN_COLD_PROTECTION_TEMPERATURE, max_heat = SPACE_SUIT_MAX_HEAT_PROTECTION_TEMPERATURE, siemens = 0.2, permeability = 0))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
@@ -111,6 +112,10 @@ CAPABILITIES(/obj/item/rig)
 	owns_one(nameof(minihud), /datum/mini_hud/rig)
 	owns_one(nameof(power_system), starts = /datum/rig_power_system)
 	owns_one(nameof(component_registry), starts = /datum/rig_component_registry)
+	ref_one(nameof(selected_module), /obj/item/rig_module)
+	ref_one(nameof(visor), /obj/item/rig_module/vision)
+	ref_one(nameof(speech), /obj/item/rig_module/voice)
+	ref_one(nameof(wearer), /mob/living/carbon/human)
 	// We only care about processing when we're on a mob
 	every(2 SECONDS, then(PROC_REF(rig_step)), when = nameof(carried_by_mob))
 	space(SPACE_PANEL, door = nameof(open))
@@ -155,6 +160,10 @@ CAPABILITIES(/obj/item/rig)
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), wait(0), then(PROC_REF(wiring_used)))
 	op("use_multitool", tool(TOOL_MULTITOOL), wait(0), then(PROC_REF(wiring_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
+	owns_one(nameof(air_supply))
+	owns_one(nameof(cell))
+	owns_many(nameof(installed_modules))
+	owns_one(nameof(rig_storage), on_destroy = ON_DESTROY_CONTAINED)
 
 MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 MSG_DEF_SELF(rig/not_active, "The suit is not active.")
@@ -178,14 +187,13 @@ MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
 /obj/item/rig/proc/pred_has_boots_holds(datum/act/op/A)
 	return boots ? null : "it has no boots"
 
-/obj/item/rig/Initialize(mapload)
-	. = ..()
+/obj/item/rig/proc/configure_rig_systems()
 
 	suit_state = icon_state
-	item_state = icon_state
+	set_item_state(icon_state)
 
 	if(!LAZYLEN(req_access) && !LAZYLEN(req_one_access))
-		locked = 0
+		set_locked(0)
 
 	// Instantiate the decomposed subsystems.
 	power_system.cooling_on              = cooling_on
@@ -228,7 +236,6 @@ MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
 
 /// TRUE while it is on a mob; set by Moved().
 /obj/item/rig/var/carried_by_mob = FALSE
-TRACKED(/obj/item/rig, carried_by_mob)
 
 /obj/item/rig/Moved(old_loc, direction, forced)
 	set_carried_by_mob(ismob(loc) ? TRUE : FALSE)
@@ -305,10 +312,9 @@ TRACKED(/obj/item/rig, carried_by_mob)
 	set_canremove(TRUE)
 	for(var/obj/item/piece in list(helmet,boots,gloves,chest))
 		if(!piece) continue
-		piece.icon_state = "[suit_state]"
+		piece.set_icon_state("[suit_state]")
 		if(airtight)
 			update_airtight(piece, 0) // Unseal
-	refresh_worn_pieces()
 
 /obj/item/rig/proc/cut_suit()
 	set_offline(2)
@@ -317,7 +323,6 @@ TRACKED(/obj/item/rig, carried_by_mob)
 	toggle_piece("gauntlets", loc, ONLY_RETRACT, TRUE)
 	toggle_piece("boots", loc, ONLY_RETRACT, TRUE)
 	toggle_piece("chest", loc, ONLY_RETRACT, TRUE)
-	refresh_worn_pieces()
 
 /// Seals or unseals the suit: a sequence of timed actions (the overall check, then one per
 /// piece), each continuing in seal_piece() and ending in seal_finish().
@@ -339,15 +344,15 @@ TRACKED(/obj/item/rig, carried_by_mob)
 	var/atom/movable/screen/rig_booting/booting_R = new
 
 	if(!seal_target)
-		booting_L.icon_state = "boot_left"
-		booting_R.icon_state = "boot_load"
+		booting_L.set_icon_state("boot_left")
+		booting_R.set_icon_state("boot_load")
 		animate(booting_L, alpha=230, time=3 SECONDS, easing=SINE_EASING)
 		animate(booting_R, alpha=200, time=2 SECONDS, easing=SINE_EASING)
-		M.client?.screen += booting_L
-		M.client?.screen += booting_R
+		client_screen_add(M.client, booting_L)
+		client_screen_add(M.client, booting_R)
 
 	set_canremove(FALSE) // No removing the suit while unsealing.
-	sealing = 1
+	set_sealing(1)
 
 	if(!seal_target && !suit_is_deployed())
 		act_message(M, null, MSG_SELF(span_danger("Your suit flashes an error light. It can't function properly without being fully deployed.")), \
@@ -458,20 +463,16 @@ TRACKED(/obj/item/rig, carried_by_mob)
 	seal_finish(M, seal_target, booting_L, booting_R, FALSE)
 
 /obj/item/rig/proc/seal_one_piece(mob/living/carbon/human/M, obj/item/piece, msg_type, seal_target)
-	piece.icon_state = "[suit_state][!seal_target ? "_sealed" : ""]"
+	piece.set_icon_state("[suit_state][!seal_target ? "_sealed" : ""]")
 	switch(msg_type)
 		if("boots")
 			to_chat(M, span_notice("\The [piece] [!seal_target ? "seal around your feet" : "relax their grip on your legs"]."))
-			M.update_inv_shoes()
 		if("gloves")
 			to_chat(M, span_notice("\The [piece] [!seal_target ? "tighten around your fingers and wrists" : "become loose around your fingers"]."))
-			M.update_inv_gloves()
 		if("chest")
 			to_chat(M, span_notice("\The [piece] [!seal_target ? "cinches tight again your chest" : "releases your chest"]."))
-			M.update_inv_wear_suit()
 		if("helmet")
 			to_chat(M, span_notice("\The [piece] hisses [!seal_target ? "closed" : "open"]."))
-			M.update_inv_head()
 			if(helmet?.light_system == STATIC_LIGHT)
 				helmet.update_light(wearer())
 
@@ -488,20 +489,19 @@ TRACKED(/obj/item/rig, carried_by_mob)
 		if(!M || (!(istype(M) && (M.get_equipped_item(SLOT_ID_BACK) == src || M.get_equipped_item(SLOT_ID_BELT) == src)) && !istype(M,/mob/living/silicon)) || (!seal_target && !suit_is_deployed()))
 			failed_to_seal = 1
 
-	sealing = null
+	set_sealing(null)
 
 	if(failed_to_seal)
-		M?.client?.screen -= booting_L
-		M?.client?.screen -= booting_R
+		client_screen_remove(M.client, booting_L)
+		client_screen_remove(M.client, booting_R)
 		consume(booting_L, M)
 		consume(booting_R, M)
 		for(var/obj/item/piece in list(helmet,boots,gloves,chest))
 			if(!piece) continue
-			piece.icon_state = "[suit_state][!seal_target ? "" : "_sealed"]"
+			piece.set_icon_state("[suit_state][!seal_target ? "" : "_sealed"]")
 		set_canremove(!seal_target)
 		if(airtight)
 			update_component_sealed()
-		refresh_worn_pieces()
 		return 0
 
 	// Success!
@@ -513,9 +513,9 @@ TRACKED(/obj/item/rig, carried_by_mob)
 			rel_set(src, nameof(minihud), new /datum/mini_hud/rig (M.hud_used, src))
 	to_chat(M, span_boldnotice("Your entire suit [canremove ? "loosens as the components relax" : "tightens around you as the components lock into place"]."))
 	play_sfx(src, SFX_MACHINES_RIG_RIGSTARTED)
-	M.client?.screen -= booting_L
+	client_screen_remove(M.client, booting_L)
 	consume(booting_L, M)
-	booting_R.icon_state = "boot_done"
+	booting_R.set_icon_state("boot_done")
 	after(M, 4 SECONDS, GLOBAL_PROC_REF(rig_boot_hud_clear), with = list(M, booting_R))
 
 	if(canremove)
@@ -523,7 +523,6 @@ TRACKED(/obj/item/rig, carried_by_mob)
 			module.deactivate()
 	if(airtight)
 		update_component_sealed()
-	refresh_worn_pieces()
 
 /obj/item/rig/proc/update_component_sealed()
 	for(var/obj/item/piece in list(helmet,boots,gloves,chest))
@@ -548,7 +547,7 @@ TRACKED(/obj/item/rig, carried_by_mob)
 		to_chat(user, span_notice("The hardsuit needs to be deployed first!"))
 		return
 
-	cooling_on = 1
+	set_cooling_on(1)
 	power_system.cooling_on = 1
 	to_chat(user, span_notice("You switch \the [src]'s cooling system on."))
 
@@ -557,7 +556,7 @@ TRACKED(/obj/item/rig, carried_by_mob)
 		visible_message("\The [src]'s cooling system clicks and whines as it powers down.")
 	else
 		to_chat(user, span_notice("You switch \the [src]'s cooling system off."))
-	cooling_on = 0
+	set_cooling_on(0)
 	power_system.cooling_on = 0
 
 /obj/item/rig/proc/attached_to_user(mob/M)
@@ -602,7 +601,7 @@ TRACKED(/obj/item/rig, carried_by_mob)
 		electrified--
 
 	if(malfunction_delay > 0)
-		malfunction_delay--
+		set_malfunction_delay(malfunction_delay - 1)
 	else if(malfunctioning)
 		malfunctioning--
 		malfunction()
@@ -672,18 +671,6 @@ TRACKED(/obj/item/rig, carried_by_mob)
 		return 0
 	return cell.give(joules * CELLRATE) / CELLRATE
 
-/// The wearer redraws every slot a piece of the suit sits in: the sealed or retracted state of a piece is its own icon_state, which the
-/// pieces get from the rig directly, so the slots that wear them are redrawn after the rig changed them.
-/obj/item/rig/proc/refresh_worn_pieces()
-	var/mob/living/carbon/human/H = wearer()
-	if(!H)
-		return
-	H.update_inv_shoes()
-	H.update_inv_gloves()
-	H.update_inv_head()
-	H.update_inv_wear_suit()
-	H.update_inv_back()
-
 /obj/item/rig/proc/check_suit_access(mob/living/carbon/human/user, do_message = TRUE)
 
 	if(!security_check_enabled)
@@ -749,7 +736,6 @@ TRACKED(/obj/item/rig, carried_by_mob)
 		act_message(M, src, MSG_SELF(span_boldnotice("You struggle into %T%.")), MSG_OTHERS(span_boldnotice("%U% struggles into %T%.")))
 		rel_set(src, nameof(wearer), M)
 		rel_set(wearer(), nameof(/mob/living/carbon/human::wearing_rig), src)
-		refresh_worn_pieces()
 
 /obj/item/rig/proc/toggle_piece(piece, mob/living/carbon/human/H, deploy_mode, forced = FALSE)
 
@@ -875,7 +861,7 @@ TRACKED(/obj/item/rig, carried_by_mob)
 	if(emp_protection < 30) //for ninjas, really.
 		malfunctioning += 10
 		if(malfunction_delay <= 0)
-			malfunction_delay = max(malfunction_delay, round(30/packet.severity))
+			set_malfunction_delay(max(malfunction_delay, round(30/packet.severity)))
 
 	//drain some charge
 	if(cell) cell.emp_act(packet.severity + 15)
@@ -926,7 +912,7 @@ TRACKED(/obj/item/rig, carried_by_mob)
 
 	if(!dam_module) return
 
-	dam_module.damage++
+	dam_module.set_damage(dam_module.damage + 1)
 
 	if(!source)
 		source = "hit"
@@ -1113,15 +1099,9 @@ TRACKED(/obj/item/rig, carried_by_mob)
 
 /// The boot-up HUD's last piece leaves the screen once the seals finish.
 /proc/rig_boot_hud_clear(mob/M, atom/movable/screen/booting_R)
-	M.client?.screen -= booting_R
+	client_screen_remove(M.client, booting_R)
 	consume(booting_R, M)
 
-/obj/item/rig/ownership()
-	. = ..()
-	. += owns(nameof(air_supply), policy = OWN_DELETE)
-	. += owns(nameof(cell), policy = OWN_DELETE)
-	. += owns(nameof(installed_modules), policy = OWN_DELETE, is_list = TRUE)
-	. += owns(nameof(rig_storage), policy = OWN_CONTAINED)
 
 /// The person currently wearing the rig. (a relation view: null once it is deleted).
 /obj/item/rig/proc/wearer() as /mob/living/carbon/human

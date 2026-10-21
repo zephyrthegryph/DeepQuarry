@@ -18,6 +18,9 @@
 	/// The rig this datum belongs to.  Nulled on Destroy().
 	var/tmp/obj/item/rig/holder
 
+CAPABILITIES(/datum/rig_component_registry)
+	ref_one(nameof(holder), /obj/item/rig)
+
 /datum/rig_component_registry/New(obj/item/rig/new_holder)
 	rel_set(src, nameof(holder), new_holder)
 
@@ -40,7 +43,7 @@
 	// Spawn the six physical components
 	if(holder().cell_type)
 		var/new_cell_type_path = holder().cell_type
-		rel_set(holder(), nameof(/obj/mecha::cell), new new_cell_type_path(holder()))
+		rel_set(holder(), nameof(/obj/item/rig::cell), new new_cell_type_path(holder()))
 	if(holder().air_type)
 		var/new_air_type_path = holder().air_type
 		rel_set(holder(), nameof(/obj/item/rig::air_supply), new new_air_type_path(holder()))
@@ -76,7 +79,7 @@
 		piece.set_canremove(FALSE)
 		piece.name = "[holder().suit_type] [initial(piece.name)]"
 		piece.desc = "It seems to be part of a [holder().name]."
-		piece.icon_state = "[holder().suit_state]"
+		piece.set_icon_state("[holder().suit_state]")
 		piece.set_min_cold_protection_temperature(protection_of(holder()).min_cold)
 		piece.set_max_heat_protection_temperature(protection_of(holder()).max_heat)
 		// Preserve insulated gloves that already have a lower coefficient

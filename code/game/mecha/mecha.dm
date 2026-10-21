@@ -181,9 +181,6 @@
 /// Electrical rating of the cabin's temperature control, W: about 10 K per 2 s on a 200 L cabin, as the old normaliser.
 #define MECHA_CABIN_REGULATOR_WATTS 1000
 
-TRACKED(/obj/mecha, cabin_regulating)
-TRACKED(/obj/mecha, state)
-TRACKED(/obj/mecha, passenger_count)
 
 MSG_DEF_SELF(mecha_passenger/none, "There are no passengers to remove.")
 
@@ -206,7 +203,13 @@ CAPABILITIES(/obj/mecha)
 	ref_many(nameof(universal_equipment), /obj/item/mecha_parts/mecha_equipment)
 	ref_many(nameof(special_equipment), /obj/item/mecha_parts/mecha_equipment)
 	owns_one(nameof(minihud), /datum/mini_hud/mech)
+	ref_one(nameof(selected))
+	ref_one(nameof(active_jetpack))
+	ref_one(nameof(energy_relay))
+	ref_one(nameof(connected_port))
+	ref_one(nameof(active_id_card))
 	owns_many(nameof(internal_components))
+	ref_many(nameof(cargo), /obj)
 	owns_one(nameof(radio), /obj/item/radio)
 	owns_one(nameof(eject_action), /datum/action/innate/mecha/mech_eject, starts = /datum/action/innate/mecha/mech_eject)
 	owns_one(nameof(internals_action), /datum/action/innate/mecha/mech_toggle_internals, starts = /datum/action/innate/mecha/mech_toggle_internals)
@@ -231,7 +234,6 @@ CAPABILITIES(/obj/mecha)
 	op("detach_equipment", ui_act("detach_equipment", arg("ref", schema_ref(/obj/item/mecha_parts/mecha_equipment))), then(PROC_REF(ui_act_detach_equipment)))
 	op("equip_interact", ui_act("equip_interact", arg("ref", schema_ref(/obj/item/mecha_parts/mecha_equipment))), then(PROC_REF(ui_act_equip_interact)))
 	op("view_main", ui_act("view_main"), then(PROC_REF(ui_act_view_main)))
-	op("ai_use_equipment", ui_act("ai_use_equipment", arg("ref", schema_ref(/obj/item/mecha_parts/mecha_equipment))), then(PROC_REF(ui_act_ai_use_equipment)))
 	op("access_add", ui_act("access_add", arg("id", num())), then(PROC_REF(ui_act_access_add)))
 	op("access_del", ui_act("access_del", arg("id", num())), then(PROC_REF(ui_act_access_del)))
 	op("access_finish", ui_act("access_finish"), then(PROC_REF(ui_act_access_finish)))
@@ -298,6 +300,9 @@ CAPABILITIES(/obj/mecha)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(mecha_blast))))
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(mecha_blast_afflictions)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(mecha_emp)))
+	ref_many(nameof(afflictions))
+	ref_many(nameof(micro_utility_equipment))
+	ref_many(nameof(micro_weapon_equipment))
 
 TYPE_TABLE_DECLARE(/obj/mecha, mecha_starting_equipment, null)
 
@@ -439,7 +444,6 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 	for(var/atom/movable/A in src.cargo)
 		if(isturf(A.loc))
 			step_rand(A)
-	LAZYCLEARLIST(cargo)
 
 	if(loc)
 		loc.Exited(src)
@@ -451,12 +455,12 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 	if(wrecked && wreckage)
 		var/obj/effect/decal/mecha_wreckage/WR = new wreckage(loc)
-		wreck = WR // ALLOW(ownership): names the successor the declared hand-over below uses; a dying holder takes no new relation and the wreckage owns itself
+		set_wreck(WR)
 		for(var/obj/item/mecha_parts/mecha_equipment/E in equipment)
 			if(E.salvageable && prob(30))
 				rel_add(WR, nameof(WR.crowbar_salvage), E)
 				E.forceMove(WR)
-				E.equip_ready = TRUE
+				E.set_equip_ready(TRUE)
 			else
 				E.forceMove(loc)
 				E.destroy()
@@ -488,7 +492,6 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 /// These control what toggleable processes are executed within periodic_step() (MECHA_PROC_*).
 /obj/mecha/var/current_processes = MECHA_PROC_INT_TEMP
-TRACKED(/obj/mecha, current_processes)
 /// Derived field: the cabin simulation has something to advance -- a pilot, or inertial movement /
 /// internal damage. An empty parked mech with neither does not tick. Pilot entry/exit raise the
 /// relation channels (the pilot slot's link).
@@ -608,8 +611,8 @@ TRACKED(/obj/mecha, current_processes)
 /obj/mecha/proc/add_radio()
 	rel_set(src, nameof(radio), new /obj/item/radio(src))
 	radio.name = "[src] radio"
-	radio.icon = icon
-	radio.icon_state = icon_state
+	radio.set_icon(icon)
+	radio.set_icon_state(icon_state)
 	radio.subspace_transmission = 1
 
 /obj/mecha/proc/recalibration_done(T)
@@ -709,11 +712,11 @@ TRACKED(/obj/mecha, current_processes)
 		return
 	switch(choice)
 		if("Toggle Airtank")
-			use_internal_tank = !use_internal_tank
+			set_use_internal_tank(!use_internal_tank)
 			occupant_message("Now taking air from [use_internal_tank?"internal airtank":"environment"].")
 			src.mecha_log_message("Now taking air from [use_internal_tank?"internal airtank":"environment"].")
 		if("Toggle Light")
-			lights = !lights
+			set_lights(!lights)
 			if(lights)
 				set_glow(src, GLOW(glow_of(src).range + lights_power, null, null))
 			else
@@ -723,7 +726,7 @@ TRACKED(/obj/mecha, current_processes)
 			play_sfx(src, SFX_MECHA_HEAVYLIGHTSWITCH)
 		if("View Stats")
 			// TGUI: open MechaInterface.tsx instead of browse().
-			tgui_subview = "main"
+			set_tgui_subview("main")
 			tgui_interact(occupant)
 
 ////////////////////////////
@@ -931,7 +934,7 @@ TRACKED(/obj/mecha, current_processes)
 	if(overload)//Check if you have leg overload
 		update_integrity(get_integrity() - 1)
 		if(get_integrity() < max_integrity - max_integrity/3)
-			overload = 0
+			set_overload(0)
 			step_energy_drain = initial(step_energy_drain)
 			src.occupant_message(span_red("Leg actuators damage threshold exceded. Disabling overload."))
 
@@ -1393,7 +1396,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 
 	if(istype(W, /obj/item/mecha_parts/mecha_equipment))
 		var/obj/item/mecha_parts/mecha_equipment/E = W
-		if(E.can_attach(src))
+		if(isnull(E.attach_refusal(src)))
 			user.drop_item()
 			E.attach(src)
 			act_message(user, src, MSG_SELF("You attach [W] to %T%"), MSG_OTHERS("%U% attaches [W] to %T%"))
@@ -1520,7 +1523,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		// link (occupant, etc.) the same way a human pilot does.
 		if(!move_into(src, MECHA_SLOT_PILOT, brainmob))
 			return 0
-		brainmob.canmove = 1 //should allow relaymove
+		brainmob.set_canmove(1) //should allow relaymove
 		mmi_as_oc.forceMove(src)
 		rel_set(mmi_as_oc, nameof(mmi_as_oc.mecha), src)
 		src.Entered(mmi_as_oc)
@@ -1692,7 +1695,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /obj/mecha/proc/lights(mob/user)
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(user!=occupant)	return
-	lights = !lights
+	set_lights(!lights)
 	if(lights)	set_glow(src, GLOW(glow_of(src).range + lights_power, null, null))
 	else		set_glow(src, GLOW(glow_of(src).range - lights_power, null, null))
 	src.occupant_message("Toggled lights [lights?"on":"off"].")
@@ -1719,7 +1722,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		to_chat(occupant, span_warning("\The [GC] shudders and barks, before returning to how it was before."))
 		return
 
-	use_internal_tank = !use_internal_tank
+	set_use_internal_tank(!use_internal_tank)
 	src.occupant_message("Now taking air from [use_internal_tank?"internal airtank":"environment"].")
 	src.mecha_log_message("Now taking air from [use_internal_tank?"internal airtank":"environment"].")
 	play_sfx(src, SFX_MECHA_GASDISCONNECTED, 0.6)
@@ -1848,7 +1851,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		set_dir(dir_in)
 		play_sfx(src, SFX_MACHINES_DOOR_WINDOWDOOR, 0.5)
 		if(occupant.client && dq_get_cloaked_selfimage(src))
-			occupant.client.images += dq_get_cloaked_selfimage(src)
+			client_images_add(occupant.client, dq_get_cloaked_selfimage(src))
 		play_entered_noise(occupant)
 		return 1
 	else
@@ -1885,7 +1888,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	if(!user || user != src?.slot_item(MECHA_SLOT_PILOT))
 		return
 	// The structured TGUI interface replaces the old browser window.
-	tgui_subview = "main"
+	set_tgui_subview("main")
 	tgui_interact(src?.slot_item(MECHA_SLOT_PILOT))
 	return
 
@@ -1920,14 +1923,14 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		// TGUI: close the exosuit interface on eject.
 		SStgui.close_uis(src)
 		if(occupant.client && dq_get_cloaked_selfimage(src))
-			occupant.client.images -= dq_get_cloaked_selfimage(src)
+			client_images_remove(occupant.client, dq_get_cloaked_selfimage(src))
 		if(istype(mob_container, /obj/item/mmi))
 			var/obj/item/mmi/mmi = mob_container
 			mmi.forceMove(src.loc)
 			if(mmi.get_occupant())
 				occupant.forceMove(mmi)
 			rel_clear(mmi, nameof(mmi.mecha))
-			occupant.canmove = 0
+			occupant.set_canmove(0)
 		occupant.clear_alert("charge")
 		occupant.clear_alert("mech damage")
 		set_dir(dir_in)
@@ -1953,16 +1956,21 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 			return 1
 	return 0
 
-/obj/mecha/proc/internals_access_allowed(mob/living/carbon/human/H)
-	if(istype(H))
-		for(var/atom/ID in list(H.get_active_hand(), H.get_equipped_item(SLOT_ID_ID), H.get_equipped_item(SLOT_ID_BELT)))
-			if(src.check_access(ID,src.internals_req_access))
-				return 1
-	else if(isrobot(H))
-		var/mob/living/silicon/robot/R = H
-		if(src.check_access(R.idcard,src.internals_req_access))
+/obj/mecha/proc/internals_access_allowed(mob/H)
+	for(var/atom/ID in H?.mecha_internals_credentials())
+		if(src.check_access(ID, src.internals_req_access))
 			return 1
 	return 0
+
+/// A pilot supplies the credentials their cockpit access historically used.
+/mob/proc/mecha_internals_credentials()
+	return null
+
+/mob/living/carbon/human/mecha_internals_credentials()
+	return list(get_active_hand(), get_equipped_item(SLOT_ID_ID), get_equipped_item(SLOT_ID_BELT))
+
+/mob/living/silicon/robot/mecha_internals_credentials()
+	return list(idcard)
 
 /obj/mecha/check_access(obj/item/card/id/I, list/access_list)
 	if(!istype(access_list))
@@ -1988,17 +1996,15 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 ///// Rendering stats window ///////
 ////////////////////////////////////
 
-// fully-structured TGUI for all five views (main + log +
-// attack_ai + access + maint). One MechaInterface.tsx renders all five
-// via the `view` data field; the legacy four browse() sub-UIs are gone.
+// fully-structured TGUI for the four views (main + log +
+// access + maint). One MechaInterface.tsx renders them
+// via the `view` data field; the legacy browse() sub-UIs are gone.
 /obj/mecha
 	var/tgui_subview = "main"
 	// Refs kept alive across sub-view interactions so tgui_data can
 	// re-render structured data on update without losing the caller/card.
 	/// Relation view: the id card the open access/maintenance dialog acts for.
 	var/obj/item/card/id/active_id_card
-	var/atom/active_caller
-	var/active_attack_target_name = ""
 
 /obj/mecha/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -2017,18 +2023,6 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	switch(tgui_subview)
 		if("log")
 			data["log_entries"] = get_log_tgui()
-			return data
-		if("attack_ai")
-			data["ai_target_name"] = active_attack_target_name || ""
-			var/list/targets = list()
-			for(var/obj/item/mecha_parts/mecha_equipment/W in equipment)
-				targets += list(list(
-					"ref" = "\ref[W]",
-					"name" = W.name,
-					"kind" = "",
-					"info_lines" = list(),
-				))
-			data["ai_targets"] = targets
 			return data
 		if("access")
 			var/obj/item/card/id/id_card = active_id_card
@@ -2199,21 +2193,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /obj/mecha/proc/ui_act_view_main(datum/act/op/A)
 	if(!ui_gate(A))
 		return FALSE
-	tgui_subview = "main"
-	return TRUE
-// Attack-AI sub-view
-
-/obj/mecha/proc/ui_act_ai_use_equipment(datum/act/op/A, ref)
-	var/mob/user = A.actor
-	if(!ui_gate(A))
-		return FALSE
-	if(isnull(ref))
-		return FALSE
-	var/obj/item/mecha_parts/mecha_equipment/W = ref
-	var/atom/target = active_caller
-	if(W && (W in equipment))
-		W.action(target, null, user)
-	tgui_subview = "main"
+	set_tgui_subview("main")
 	return TRUE
 // Access sub-view
 
@@ -2223,7 +2203,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	var/a = id
 	var/obj/item/card/id/id_card = active_id_card
 	if(id_card && (a in id_card.GetAccess()) && !(a in operation_req_access))
-		operation_req_access += a
+		add_operation_req_access(a)
 	return TRUE
 
 /obj/mecha/proc/ui_act_access_del(datum/act/op/A, id)
@@ -2231,14 +2211,14 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		return FALSE
 	var/a = id
 	if(a in operation_req_access)
-		operation_req_access -= a
+		remove_operation_req_access(a)
 	return TRUE
 
 /obj/mecha/proc/ui_act_access_finish(datum/act/op/A)
 	if(!ui_gate(A))
 		return FALSE
-	add_req_access = 0
-	tgui_subview = "main"
+	set_add_req_access(0)
+	set_tgui_subview("main")
 	return TRUE
 // Maint sub-view
 
@@ -2247,7 +2227,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		return FALSE
 	var/obj/item/card/id/id_card = active_id_card
 	if(id_card)
-		tgui_subview = "access"
+		set_tgui_subview("access")
 	return TRUE
 
 /obj/mecha/proc/ui_act_maint_protocol(datum/act/op/A)
@@ -2423,7 +2403,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	if(!id_card || !user)
 		return
 	rel_set(src, nameof(active_id_card), id_card)
-	tgui_subview = "access"
+	set_tgui_subview("access")
 	tgui_interact(user)
 	return
 
@@ -2433,7 +2413,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	if(!id_card || !user)
 		return
 	rel_set(src, nameof(active_id_card), id_card)
-	tgui_subview = "maint"
+	set_tgui_subview("maint")
 	tgui_interact(user)
 	return
 
@@ -2453,7 +2433,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	log.len++
 	if(red)
 		message = span_red(message)
-	log[log.len] = list("time"=world.timeofday,"message"=message)
+	set_log_at(log.len, list("time"=world.timeofday,"message"=message))
 	return log.len
 
 /obj/mecha/proc/log_append_to_last(message as text,red=null)
@@ -2591,7 +2571,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	if(!topic_is_pilot(user))
 		return
 	// fully-structured TGUI log sub-view.
-	tgui_subview = "log"
+	set_tgui_subview("log")
 	tgui_interact(user)
 
 /obj/mecha/proc/exosuit_default_name(datum/act/op/A)
@@ -2611,7 +2591,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	var/mob/user = A.actor
 	if(!topic_is_pilot(user))
 		return
-	add_req_access = !add_req_access
+	set_add_req_access(!add_req_access)
 	send_byjax(user, "exosuit.browser", "t_id_upload", "[add_req_access ? "L" : "Unl"]ock ID upload panel")
 
 /obj/mecha/proc/topic_toggle_maint_access(datum/act/op/A)
@@ -2621,7 +2601,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	if(state)
 		occupant_message(span_warning("Maintenance protocols in effect"))
 		return
-	maint_access = !maint_access
+	set_maint_access(!maint_access)
 	send_byjax(user, "exosuit.browser", "t_maint_access", "[maint_access ? "Forbid" : "Permit"] maintenance protocols")
 
 /obj/mecha/proc/topic_maint_access(datum/act/op/A)
@@ -2695,7 +2675,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	var/mob/user = A.actor
 	if(!in_range(src, user))
 		return
-	add_req_access = 0
+	set_add_req_access(0)
 	// close TGUI panel (legacy browse(null))
 	SStgui.close_uis(src)
 
@@ -2707,13 +2687,13 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		occupant_message("You are a brain. No.")
 		return
 	var/mob/living/pilot = user
-	dna = pilot.dna?.unique_enzymes
+	set_dna(pilot.dna?.unique_enzymes)
 	occupant_message("You feel a prick as the needle takes your DNA sample.")
 
 /obj/mecha/proc/topic_reset_dna(datum/act/op/A)
 	var/mob/user = A.actor
 	if(topic_is_pilot(user))
-		dna = null
+		set_dna(null)
 
 /obj/mecha/proc/topic_drop_from_cargo(datum/act/op/A, href_drop_from_cargo)
 	var/mob/user = A.actor
@@ -2725,7 +2705,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	occupant_message(span_notice("You unload [O]."))
 	if(!slot_remove(O, get_turf(src)))
 		O.forceMove(get_turf(src))
-	LAZYREMOVE(cargo, O)
+	rel_remove(src, nameof(cargo), O)
 	var/turf/T = get_turf(O)
 	if(T)
 		T.Entered(O)
@@ -2858,12 +2838,12 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	. = ..()
 	if(occupant && occupant.client && dq_get_cloaked_selfimage(src))
-		occupant.client.images += dq_get_cloaked_selfimage(src)
+		client_images_add(occupant.client, dq_get_cloaked_selfimage(src))
 
 /obj/mecha/uncloak()
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(occupant && occupant.client && dq_get_cloaked_selfimage(src))
-		occupant.client.images -= dq_get_cloaked_selfimage(src)
+		client_images_remove(occupant.client, dq_get_cloaked_selfimage(src))
 	return ..()
 
 /obj/mecha/proc/update_cell_alerts()

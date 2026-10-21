@@ -27,21 +27,18 @@
 
 	var/outdoors_speed_mod = 0.7 //The general 'outdoors' speed. I.E., the general difference you'll be at when driving outside.
 
-/obj/vehicle/train/engine/quadbike/ownership()
-	. = ..()
-	. += owns(nameof(key), policy = OWN_CONTAINED, starts = nameof(key_type))
-	. += owns(nameof(cell), policy = OWN_CONTAINED, starts = when(cond_not(nameof(built_from_assembly)), /obj/item/cell/high)) // a bike built from an assembly brings no cell
 
 CAPABILITIES(/obj/vehicle/train/engine/quadbike)
+	setup(PROC_REF(stop_initial_quad))
 	param(nameof(built_from_assembly), pos = 1)
 	op("vehicle_paint", tool(TOOL_MULTITOOL), when(req_is(nameof(open), TRUE)), priority(OP_PRIORITY_DEFAULT - 1), label("Paint"), wait(0), asks(/datum/prompt/color/vehicle_paint, fields = list("default" = nameof(paint_color)), step = "colour"), then(PROC_REF(vehicle_paint_picked)))
+	owns_one(nameof(key), starts = nameof(key_type), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(cell), starts = when(not(nameof(built_from_assembly)), /obj/item/cell/high), on_destroy = ON_DESTROY_CONTAINED) // a bike built from an assembly brings no cell
 
 /// Whether the bike was built from an assembly (its constructor param): it then brings no cell of its own.
 /obj/vehicle/train/engine/quadbike/var/built_from_assembly = FALSE
 
-// ALLOW(init/INSTANCE_STATE): a quad bike not built from an assembly comes with a cell and an engine sound, and starts switched off
-/obj/vehicle/train/engine/quadbike/Initialize(mapload)
-	. = ..()
+/obj/vehicle/train/engine/quadbike/proc/stop_initial_quad()
 	turn_off()
 
 /obj/vehicle/train/engine/quadbike/built
@@ -87,20 +84,20 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike/random)
 /obj/vehicle/train/engine/quadbike/proc/handle_vehicle_icon()
 	switch(dir) //Due to being a Big Boy sprite, it has to have special pixel shifting to look 'normal' when being driven.
 		if(1)
-			pixel_y = -6
+			set_pixel_y(-6)
 		if(2)
-			pixel_y = -6
+			set_pixel_y(-6)
 		if(4)
-			pixel_y = 0
+			set_pixel_y(0)
 		if(8)
-			pixel_y = 0
+			set_pixel_y(0)
 
 /obj/vehicle/train/engine/quadbike/draw(datum/look/look)
 	..()
 	var/paint_icon = custom_frame ? 'icons/obj/custom_items_vehicle.dmi' : paint_base
-	look.overlay(look_overlay_image(paint_icon, "[frame_state]_a", layer = layer, color = paint_color))
-	look.overlay(look_overlay_image(paint_icon, "[frame_state]_overlay", layer = layer + 0.2, plane = MOB_PLANE))
-	look.overlay(look_overlay_image(paint_icon, "[frame_state]_overlay_a", layer = layer + 0.2, plane = MOB_PLANE, color = paint_color))
+	look.overlay(look_overlay_image(paint_icon, "[frame_state]_a", layer = initial(layer), color = paint_color))
+	look.overlay(look_overlay_image(paint_icon, "[frame_state]_overlay", layer = initial(layer) + 0.2, plane = MOB_PLANE))
+	look.overlay(look_overlay_image(paint_icon, "[frame_state]_overlay_a", layer = initial(layer) + 0.2, plane = MOB_PLANE, color = paint_color))
 
 /obj/vehicle/train/engine/quadbike/Bump(atom/Obstacle)
 	if(!istype(Obstacle, /atom/movable))
@@ -197,20 +194,20 @@ CAPABILITIES(/obj/vehicle/train/trolley/trailer/random)
 	if(lead())
 		switch(dir) //Due to being a Big Boy sprite, it has to have special pixel shifting to look 'normal'.
 			if(1)
-				pixel_y = -10
-				pixel_x = -16
+				set_pixel_y(-10)
+				set_pixel_x(-16)
 			if(2)
-				pixel_y = 0
-				pixel_x = -16
+				set_pixel_y(0)
+				set_pixel_x(-16)
 			if(4)
-				pixel_y = 0
-				pixel_x = -25
+				set_pixel_y(0)
+				set_pixel_x(-25)
 			if(8)
-				pixel_y = 0
-				pixel_x = -5
+				set_pixel_y(0)
+				set_pixel_x(-5)
 	else
-		pixel_x = initial(pixel_x)
-		pixel_y = initial(pixel_y)
+		set_pixel_x(initial(pixel_x))
+		set_pixel_y(initial(pixel_y))
 	update_load()
 
 /obj/vehicle/train/trolley/trailer/Bump(atom/Obstacle)
@@ -243,7 +240,7 @@ CAPABILITIES(/obj/vehicle/train/trolley/trailer/random)
 /obj/vehicle/train/trolley/trailer/draw(datum/look/look)
 	..()
 
-	look.overlay(look_overlay_image('icons/obj/vehicles_64x64.dmi', "[initial(icon_state)]_a", layer = layer, color = paint_color))
+	look.overlay(look_overlay_image('icons/obj/vehicles_64x64.dmi', "[initial(icon_state)]_a", layer = initial(layer), color = paint_color))
 
 CAPABILITIES(/obj/vehicle/train/trolley/trailer)
 	op("vehicle_paint", tool(TOOL_MULTITOOL), when(req_is(nameof(open), TRUE)), priority(OP_PRIORITY_DEFAULT - 1), label("Paint"), wait(0), asks(/datum/prompt/color/vehicle_paint, fields = list("default" = nameof(paint_color)), step = "colour"), then(PROC_REF(vehicle_paint_picked)))

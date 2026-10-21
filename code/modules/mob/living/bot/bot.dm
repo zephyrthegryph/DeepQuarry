@@ -53,14 +53,14 @@
 /// Its ID card opens what its type says (owns_one(starts =)).
 /mob/living/bot/proc/start_botcard(current, mapload)
 	var/obj/item/card/id/card = new /obj/item/card/id(src)
-	card.access = botcard_access.Copy()
+	card.set_access(botcard_access.Copy())
 	return card
 
 /// What it checks for access before taking orders (owns_one(starts =)).
 /mob/living/bot/proc/start_access_scanner(current, mapload)
 	var/obj/scanner = new /obj(src)
-	scanner.req_access = req_access.Copy()
-	scanner.req_one_access = req_one_access.Copy()
+	scanner.set_req_access(req_access.Copy())
+	scanner.set_req_one_access(req_one_access.Copy())
 	return scanner
 
 /// A map that has bots stay put keeps every bot from patrolling (rolls(): the map's setting, read as it is made).
@@ -115,7 +115,7 @@
 	var/obj/item/O = A.held
 	if(O.GetID())
 		if(access_scanner.allowed(user) && !open)
-			locked = !locked
+			set_locked(!locked)
 			to_chat(user, span_notice("Controls are now [locked ? "locked." : "unlocked."]"))
 			attack_hand(user)
 			if(emagged)
@@ -168,7 +168,7 @@
 MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI."))
 
 /// What the bot's settings window shows: the settings while it is unlocked, or to a viewer whose inputs come over a link (a silicon's:
-/// A.authority & AUTH_REMOTE_ACCESS). The settings ops say the same with when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))).
+/// A.authority & AUTH_REMOTE_ACCESS). The settings ops say the same with when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))).
 /mob/living/bot/proc/settings_unlocked(datum/act/eval/A)
 	return !locked || (A && (A.authority & AUTH_REMOTE_ACCESS))
 
@@ -620,7 +620,7 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 
 /mob/living/bot/update_canmove()
 	..()
-	canmove = on
+	set_canmove(on)
 	return canmove
 
 /mob/living/bot/proc/insertpai(mob/user, obj/item/paicard/card)
@@ -683,7 +683,7 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 	release_vore_contents()
 	revoke(src, granted_verb(/mob/proc/insidePanel), src)
 	no_vore = TRUE
-	vore_prefs.devourable = FALSE
+	vore_prefs.set_devourable(FALSE)
 	vore_prefs.feeding = FALSE
 	vore_prefs.can_be_drop_pred = FALSE
 
@@ -694,6 +694,7 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 	no_vore = TRUE
 
 CAPABILITIES(/mob/living/bot)
+	ref_one(nameof(target), /atom)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("allow_mind_transfer" = TRUE, "devourable" = FALSE, "feeding" = FALSE, "can_be_drop_pred" = FALSE))
 	configure(mob_movement(makes_dirt = FALSE))
 	silicon_hand()
@@ -715,11 +716,8 @@ CAPABILITIES(/mob/living/bot)
 	op("bot_item", item(/obj/item), then(PROC_REF(bot_interaction_item)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
-/mob/living/bot/ownership()
-	. = ..()
-	. += owns(nameof(paicard), policy = OWN_CONTAINED)
+	owns_one(nameof(paicard), on_destroy = ON_DESTROY_CONTAINED)
+	ref_one(nameof(obstacle))
 
 
 // Tracked inputs of the Life presentation reactions (HUD, sight, canmove; living_systems.dm): their setters publish.
-TRACKED(/mob/living/bot, on)
-TRACKED(/mob/living/bot, open)

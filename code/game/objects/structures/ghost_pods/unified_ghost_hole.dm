@@ -54,12 +54,12 @@ CAPABILITIES(/obj/structure/ghost_pod/ghost_activated/unified_hole)
 		if("Morph")
 			create_morph(user)
 		if("Lurker")
-			if(!is_alien_whitelisted(user.client, GLOB.all_species[user.client.prefs.read_preference(/datum/preference/choiced/species)]))
+			if(alien_whitelist_refusal(user.client, GLOB.all_species[user.client.prefs.read_preference(/datum/preference/choiced/species)]))
 				to_chat(user, span_warning("You cannot use this spawnpoint to spawn as a species you are not whitelisted for!"))
 				return OP_OK
 			create_lurker(user)
 	set_used(TRUE)
-	icon_state = icon_state_opened
+	set_icon_state(icon_state_opened)
 	registry_leave(REGISTRY_GHOST_PODS, src)
 	return OP_OK
 
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/structure/ghost_pod/ghost_activated/unified_hole)
 	to_chat(M, span_notice("You are " + span_bold("[newPred]") + ", somehow having stowed away in search of food, shelter, or safety. The environment around you is a strange and unfamiliar one, but sooner or later you'll have to leave your hiding place in search of food. How you choose to do so is up to you, just beware that you don't end up falling prey to some other creature."))
 	to_chat(M, span_critical("Please be advised, this role is NOT AN ANTAGONIST."))
 	to_chat(M, span_warning("You may be a spooky (or cute!) space critter, but your role is to facilitate roleplay, not to fight the station and slaughter people. You're free to get into any kind of roleplay scene you like if OOC prefs align, but emphasis is on the 'roleplay' here. If you intend to be an actual threat, you MUST seek permission from staff first. GENERALLY, this role should avoid well populated areas, but you might be able to get away with it if you spawn as something relatively innocuous."))
-	newPred.ckey = M.ckey
+	bind_player(newPred, M.ckey, as_ckey = TRUE)
 	act_message(newPred, null, others = span_warning("%U% emerges from somewhere!"))
 	log_and_message_admins("successfully used a Maintenance Critter spawner to spawn in as a [newPred].", newPred)
 	newPred.offer_load_bellies()
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/structure/ghost_pod/ghost_activated/unified_hole)
 	to_chat(M, span_critical("Please be advised, this role is NOT AN ANTAGONIST."))
 	to_chat(M, span_warning("You may be a weird goopy creature, but your role is to facilitate weird goopy creature roleplay, not to fight the station and slaughter people. You're free to get into any kind of roleplay scene you like if OOC prefs align, but emphasis is on the 'roleplay' here. If you intend to be an actual threat, you MUST seek permission from staff first. GENERALLY, this role should avoid well populated areas, but you might be able to get away with it if you play your cards right."))
 
-	newMorph.ckey = M.ckey
+	bind_player(newMorph, M.ckey, as_ckey = TRUE)
 	newMorph.visible_message(span_warning("A morph appears to crawl out of somewhere."))
 	log_and_message_admins("successfully used a Maintenance Critter spawner to spawn in as a Morph.", newMorph)
 	newMorph.offer_load_bellies()
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/structure/ghost_pod/ghost_activated/unified_hole)
 	new_character.dna.ResetUIFrom(new_character)
 	new_character.sync_organ_dna()
 	new_character.sync_addictions()
-	new_character.key = M.key
+	bind_player(new_character, M.key)
 	new_character.mind.loaded_from_ckey = picked_ckey
 	new_character.mind.loaded_from_slot = picked_slot
 
@@ -139,11 +139,10 @@ CAPABILITIES(/obj/structure/ghost_pod/ghost_activated/unified_hole)
 
 	PUBLISH_LEGACY(new_character, /datum/notice/human_dna_finalized)
 
-	new_character.regenerate_icons()
 
 	new_character.update_transform()
 	if(redgate_restricted)
-		new_character.redgate_restricted = TRUE
+		new_character.set_redgate_restricted(TRUE)
 		to_chat(new_character, span_notice("You are an inhabitant of this redgate location, you have no special advantages compared to the rest of the crew, so be cautious! You have spawned with an ID that will allow you free access to basic doors, and should possess all of your chosen loadout items that are not role restricted, and can make use of anything you can find in the redgate map."))
 	else
 		to_chat(new_character, span_notice("You are a " + span_bold(JOB_MAINT_LURKER) + ", a loose end, stowaway, drifter, or somesuch. You have no special advantages compared to the rest of the crew, so be cautious! You have spawned with an ID that will allow you free access to maintenance areas, and should possess all of your chosen loadout items that are not role restricted. You also have a PDA which you can use for messaging purposes, and are free to make use of anything you can find in maintenance."))

@@ -15,7 +15,6 @@
 	open_sound = SFX_EFFECTS_CRATE_OPEN
 	close_sound = SFX_EFFECTS_CRATE_CLOSE
 
-TRACKED(/obj/structure/closet/crate, rigged)
 
 MSG_DEF_SELF(crate/already_rigged, "It is already rigged!")
 MSG_DEF_SELF(crate/no_grabs, "You can't stuff anyone into that.")
@@ -29,17 +28,18 @@ MSG_DEF(crate/pack_attached, "You attach %I% to %T%.", "%U% attaches %I% to %T%.
 CAPABILITIES(/obj/structure/closet/crate)
 	rotatable()
 	climb()
-	extend("climb.climb", when(cond_not(nameof(opened))))
-	extend("climb.climb_menu", when(cond_not(nameof(opened))))
+	extend("climb.climb", when(not(nameof(opened))))
+	extend("climb.climb_menu", when(not(nameof(opened))))
 	without("empty_basket")
-	op("rig", item(/obj/item/stack/cable_coil), label("Rig"), when(cond_not(nameof(opened))), priority(OP_PRIORITY_PART),
+	op("rig", item(/obj/item/stack/cable_coil), label("Rig"), when(not(nameof(opened))), priority(OP_PRIORITY_PART),
 		needs(req_is(nameof(rigged), FALSE, because = MSG(crate/already_rigged))), then(PROC_REF(rig_with_cable)), says(MSG(crate/rigged)))
-	op("attach_pack", item(/obj/item/radio/electropack), label("Attach"), when(cond_not(nameof(opened))), when(nameof(rigged)), priority(OP_PRIORITY_PART),
+	op("attach_pack", item(/obj/item/radio/electropack), label("Attach"), when(not(nameof(opened))), when(nameof(rigged)), priority(OP_PRIORITY_PART),
 		then(PROC_REF(pack_attached)), says(MSG(crate/pack_attached)))
 	op("cut_rigging", tool(TOOL_WIRECUTTER), label("Cut the rigging"), when(nameof(rigged)), priority(OP_PRIORITY_PART), wait(0),
 		then(PROC_REF(rigging_cut)), says(MSG(crate/unrigged)))
-	op("cutters_touch", tool(TOOL_WIRECUTTER), label("Open"), when(cond_not(nameof(rigged))), priority(OP_PRIORITY_PART), wait(0),
+	op("cutters_touch", tool(TOOL_WIRECUTTER), label("Open"), when(not(nameof(rigged))), priority(OP_PRIORITY_PART), wait(0),
 		then(PROC_REF(touched_with_cutters)))
+	owns_one(nameof(shipping_ledger), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/structure/closet/crate/can_close()
 	return 1
@@ -130,7 +130,6 @@ CAPABILITIES(/obj/structure/closet/crate)
 	/// Whether it starts locked (a map says `locked = 0` for one that does not). The lock itself is the lock() capability's key: read it with lock_locked().
 	var/locked = 1
 
-TRACKED(/obj/structure/closet/crate/secure, broken)
 
 MSG_DEF_SELF(crate/close_first, "Close the crate first.")
 MSG_DEF_SELF(crate/broken, "The crate appears to be broken.")
@@ -139,21 +138,22 @@ MSG_DEF_SELF(crate/inside, "You can't reach the lock from inside.")
 // A secure crate is a crate with the same ID lock and breakable lock as a locker. A blade or an emag breaks it for good; any item in the hand of somebody whose own ID
 // has the access works the lock of a shut one, as a card does. It holds somebody in only while it is both locked and sealed.
 CAPABILITIES(/obj/structure/closet/crate/secure)
+	click_order(BIND_HAND, "door", "lock.toggle_worn")
 	lock(starts_locked = nameof(locked))
 	extend(CAP_LOCK, needs(req_is(nameof(opened), FALSE, because = MSG(crate/close_first)), req_is(nameof(broken), FALSE, because = MSG(crate/broken)), req(PROC_REF(actor_outside), because = MSG(crate/inside))))
 	extend("lock.toggle_worn", binds(menu()), label("Toggle Lock"))
-	extend("door", when(cond_not(LOCK_LOCKED)), priority(above("lock.toggle_worn")))
+	extend("door", when(not(LOCK_LOCKED)))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE)
 	extend("emag.use", needs(req_is(nameof(broken), FALSE, because = MSG(emag/already))))
 	extend("emag.subvert", needs(req_is(nameof(broken), FALSE, because = MSG(emag/already))))
-	op("slice", item(/obj/item/melee/energy/blade), label("Slice open"), when(cond_not(nameof(opened))), priority(OP_PRIORITY_SUBVERT - 1), then(PROC_REF(blade_emagged)))
-	op("lock_with_item", item(/obj/item), label("Toggle Lock"), when(cond_not(nameof(opened))), when(req_credential_worn(null)), priority(OP_PRIORITY_DEFAULT + 1),
+	op("slice", item(/obj/item/melee/energy/blade), label("Slice open"), when(not(nameof(opened))), priority(OP_PRIORITY_SUBVERT - 1), then(PROC_REF(blade_emagged)))
+	op("lock_with_item", item(/obj/item), label("Toggle Lock"), when(not(nameof(opened))), when(req_credential_worn(null)), priority(OP_PRIORITY_DEFAULT + 1),
 		needs(req_is(nameof(broken), FALSE, because = MSG(crate/broken)), req(PROC_REF(actor_outside), because = MSG(crate/inside))), toggles(LOCK_LOCKED), says(PROC_REF(lock_toggled_message)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(secure_crate_emp)))
 
 /// Whoever works the lock is not shut in with it.
 /obj/structure/closet/crate/secure/proc/actor_outside(datum/act/op/A)
-	return (A.actor?.loc != src) ? null : /datum/msg/req_failed // ALLOW(reads): where the one at the lock is, read when the entry is offered and again at the click
+	return (A.actor?.loc != src) ? null : /datum/msg/req_failed
 
 /// A hand's work on a locked crate is its lock; on an unlocked one, its door.
 /obj/structure/closet/crate/secure/touched_with_cutters(datum/act/op/A)
@@ -202,8 +202,8 @@ CAPABILITIES(/obj/structure/closet/crate/secure)
 		if(!lock_locked(src))
 			open()
 		else
-			req_access = list()
-			req_access += pick(SSaccess.get_all_station_access())
+			set_req_access(list())
+			add_req_access(pick(SSaccess.get_all_station_access()))
 
 /obj/structure/closet/crate/plastic
 	name = "plastic crate"
@@ -767,6 +767,3 @@ CAPABILITIES(/obj/structure/closet/crate/secure)
 	closet_appearance = /datum/decl/closet_appearance/crate/fennec
 	points_per_crate = 0
 
-/obj/structure/closet/crate/ownership()
-	. = ..()
-	. += owns(nameof(shipping_ledger), policy = OWN_CONTAINED)

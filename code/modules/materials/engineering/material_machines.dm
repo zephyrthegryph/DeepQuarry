@@ -57,13 +57,8 @@
 	var/firing = FALSE
 	var/datum/gas_mixture/chamber_air
 
-TRACKED(/obj/machinery/material_furnace, firing)
 
 // The unfired charge sits in the furnace's contents until it is fired or unloaded.
-/obj/machinery/material_furnace/ownership()
-	. = ..()
-	. += owns(nameof(feedstock), policy = OWN_CONTAINED, is_list = TRUE)
-	. += owns(nameof(carbon_feed), policy = OWN_CONTAINED, is_list = TRUE)
 
 CAPABILITIES(/obj/machinery/material_furnace)
 	configure(uses_power(idle = 20, active = 5000))
@@ -76,6 +71,8 @@ CAPABILITIES(/obj/machinery/material_furnace)
 	op("transfer_reagents", item(/obj/item/reagent_containers), priority(OP_PRIORITY_DEFAULT - 1), label("Pour"), then(PROC_REF(interaction_transfer_reagents)))
 	op("eject_contents", menu(), label("Eject contents"), needs(req_adjacent(), req_capable(), req_is(nameof(firing), FALSE, because = MSG(material_furnace/firing)), req(PROC_REF(can_eject_contents_holds))), begins(MSG(material_furnace/opening)), wait(1 SECOND), then(PROC_REF(eject_contents_done)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(can_use_furnace_holds))), then(PROC_REF(interaction_use)))
+	owns_many(nameof(feedstock), on_destroy = ON_DESTROY_CONTAINED)
+	owns_many(nameof(carbon_feed), on_destroy = ON_DESTROY_CONTAINED)
 
 DECLARE_GAS(/obj/machinery/material_furnace, "chamber_air", 500, T20C, null)
 
@@ -187,7 +184,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 		act_message(user, src, others = span_notice("%U% removes [finished] from %T%'s output tray."))
 		return OP_OK
 	set_firing(TRUE)
-	icon_state = "nt_cruciforge_work"
+	set_icon_state("nt_cruciforge_work")
 	var/ignition_energy = use_power_oneoff(power_of(src).active * 6)
 	heat_add(chamber_air, ignition_energy, HEAT_SOURCE_DEVICE)
 	for(var/step in 1 to 3)
@@ -219,7 +216,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 
 /obj/machinery/material_furnace/proc/finish_firing()
 	set_firing(FALSE)
-	icon_state = "nt_cruciforge"
+	set_icon_state("nt_cruciforge")
 	set_glow(src, GLOW(0, null, null))
 	var/datum/material_batch/batch
 	var/heat_treatment = FALSE
@@ -346,11 +343,11 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 	var/obj/item/item = A.held
 	if(istype(item, /obj/item/stack/material/processed_alloy))
 		if(stock())
-			to_chat(user, span_warning("There is already stock() on [src]."))
+			to_chat(user, span_warning("There is already stock on [src]."))
 			return OP_PASS
 		var/obj/item/stack/material/processed_alloy/incoming = item
 		if(!istype(incoming.material, /datum/material/processed_alloy))
-			to_chat(user, span_warning("[incoming] is not processed stock()."))
+			to_chat(user, span_warning("[incoming] is not processed stock."))
 			return OP_PASS
 		if(!user.drop_from_inventory(incoming))
 			return OP_PASS
@@ -372,6 +369,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 	return OP_DECLINE
 
 CAPABILITIES(/obj/structure/material_anvil)
+	ref_one(nameof(stock), /obj/item/stack/material/processed_alloy)
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
@@ -519,8 +517,8 @@ CAPABILITIES(/obj/structure/bed/bath/material_treatment)
 	var/old_pixel_y = pixel_y
 	var/obj/item/stack/material/processed_alloy/replacement = replace_processed_stack(src, batch, get_turf(src))
 	if(replacement)
-		replacement.pixel_x = old_pixel_x
-		replacement.pixel_y = old_pixel_y
+		replacement.set_pixel_x(old_pixel_x)
+		replacement.set_pixel_y(old_pixel_y)
 	destroyed(batch, null, BRUTE)
 	return 0
 

@@ -25,7 +25,7 @@
 	for(var/reagent_type in list(/datum/reagent/ethanol/vodka, /datum/reagent/ethanol/godka))
 		var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human)
 		var/datum/reagent/drink = new reagent_type
-		H.radiation = 100
+		H.set_radiation(100)
 		drink.affect_ingest(H, null, 2)
 		TEST_ASSERT(H.radiation < 100, "[reagent_type] should lower radiation (100 -> [H.radiation])")
 		TEST_ASSERT(H.radiation >= 0, "[reagent_type] must not drive radiation negative")
@@ -61,7 +61,7 @@
 	TEST_ASSERT_EQUAL(H.mind.get_identity(), body_identity, "the new mind should adopt the body's identity")
 	TEST_ASSERT_EQUAL(H.identity(), body_identity, "the body should keep its identity")
 	TEST_ASSERT(H.identity().has_genetic_effect(/datum/body_effect/no_clone), "no_clone must survive mind_initialize()")
-	SSticker?.minds -= H.mind
+	rel_remove(SSticker, nameof(SSticker.minds), H.mind)
 
 /// A7: Notify Transcore from a brain with no mind or no record answers instead of runtiming.
 /datum/unit_test/dq_p0_brain_backup_ping_no_record
@@ -121,7 +121,7 @@
 	var/list/before = current.Copy()
 	var/datum/act/op/A = new
 	A.actor = surgeon
-	A.key = surgery_op_key(/datum/surgical_step/treat/organ/suture)
+	A.set_key(surgery_op_key(/datum/surgical_step/treat/organ/suture))
 	H.surgery_interrupted(A)
 	TEST_ASSERT_NULL(H.surgery_record(surgeon), "the surgeon's record is dropped on interruption")
 	for(var/datum/affliction/A2 as anything in H.get_afflictions())

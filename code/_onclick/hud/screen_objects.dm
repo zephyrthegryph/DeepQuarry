@@ -40,7 +40,13 @@
 
 /atom/movable/screen/inventory
 	var/slot_id	//The indentifier for the slot. It has nothing to do with ID cards.
-	var/list/object_overlays // Required for inventory/screen overlays.
+	/// The held item ghosted over the slot while the mouse is over it (green if it fits, red if not), else null.
+	var/image/hover_overlay
+
+/// The hovered slot shows the ghost of the active item.
+/atom/movable/screen/inventory/draw(datum/look/look)
+	..()
+	look.overlay(hover_overlay)
 
 /atom/movable/screen/inventory/MouseEntered()
 	..()
@@ -48,24 +54,24 @@
 
 /atom/movable/screen/inventory/MouseExited()
 	..()
-	if(object_overlays) cut_overlay(object_overlays)
-	LAZYCLEARLIST(object_overlays)
+	set_hover_overlay(null)
 
 /atom/movable/screen/close
 	name = "close"
 
-/atom/movable/screen/close/Click()
+/atom/movable/screen/close/proc/storage_closed(datum/act/input/A)
 	var/obj/master = master_ref
 	if(master)
 		if(istype(master, /obj/item/storage))
 			var/obj/item/storage/S = master
-			S.close(usr)
+			S.close(A.actor)
 	return 1
 
 /atom/movable/screen/item_action
 	var/obj/item/owner
 
 CAPABILITIES(/atom/movable/screen/item_action)
+	ref_one(nameof(owner))
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
@@ -134,6 +140,7 @@ CAPABILITIES(/atom/movable/screen/storage)
 	var/hovering_choice
 
 CAPABILITIES(/atom/movable/screen/zone_sel)
+	hover(PROC_REF(zone_hovered))
 	owns_many(nameof(hover_overlays_cache))
 	click_on(PROC_REF(click_input))
 
@@ -154,13 +161,13 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 
 	return set_selected_zone(choice, user)
 
-/atom/movable/screen/zone_sel/MouseEntered(location, control, params)
-	MouseMove(location, control, params)
-
 /atom/movable/screen/zone_sel/MouseMove(location, control, params)
 	if(isobserver(usr))
 		return
 
+	return update_hover_position(params)
+
+/atom/movable/screen/zone_sel/proc/update_hover_position(params)
 	var/list/PL = params2list(params)
 	var/icon_x = text2num(PL["icon-x"])
 	var/icon_y = text2num(PL["icon-y"])
@@ -168,7 +175,7 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 
 	if(hovering_choice == choice)
 		return
-	vis_contents -= hover_overlays_cache[hovering_choice]
+	vis_remove(src, hover_overlays_cache[hovering_choice])
 	hovering_choice = choice
 
 	if(!choice)
@@ -177,9 +184,9 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 	var/obj/effect/overlay/zone_sel/overlay_object = hover_overlays_cache[choice]
 	if(!overlay_object)
 		overlay_object = new
-		overlay_object.icon_state = "[choice]"
+		overlay_object.set_icon_state("[choice]")
 		rel_add(src, nameof(hover_overlays_cache), overlay_object, choice)
-	vis_contents += overlay_object
+	vis_add(src, overlay_object)
 
 /obj/effect/overlay/zone_sel
 	icon = 'icons/mob/zone_sel.dmi'
@@ -189,9 +196,13 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 	layer = LAYER_HUD_ABOVE
 	plane = PLANE_PLAYER_HUD_ABOVE
 
-/atom/movable/screen/zone_sel/MouseExited(location, control, params)
-	if(!isobserver(usr) && hovering_choice)
-		vis_contents -= hover_overlays_cache[hovering_choice]
+/atom/movable/screen/zone_sel/proc/zone_hovered(datum/act/input/A)
+	if(isobserver(A.actor))
+		return
+	if(A.entered)
+		update_hover_position(A.params)
+	else if(hovering_choice)
+		vis_remove(src, hover_overlays_cache[hovering_choice])
 		hovering_choice = null
 
 /atom/movable/screen/zone_sel/proc/get_zone_at(icon_x, icon_y)
@@ -244,7 +255,6 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 	if(choice != selecting)
 		set_selecting(choice)
 
-TRACKED(/atom/movable/screen/zone_sel, selecting)
 
 /// The selected zone is drawn over the doll.
 /atom/movable/screen/zone_sel/draw(datum/look/look)
@@ -252,6 +262,8 @@ TRACKED(/atom/movable/screen/zone_sel, selecting)
 	look.overlay(look_overlay_image('icons/mob/zone_sel.dmi', "[selecting]"))
 
 CAPABILITIES(/atom/movable/screen)
+	ref_one(nameof(hud))
+	ref_one(nameof(master_ref), /datum)
 	click_on(PROC_REF(screen_click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm). The click goes to the clicker's
@@ -264,14 +276,16 @@ CAPABILITIES(/atom/movable/screen)
 /// The named HUD controls act on the mob supplied by their native click boundary.
 /atom/movable/screen/proc/click_with_actor(mob/user, location, control, params)
 	if(!user)	return 1
+	if(user.operate_hud_control(src, location, control, params))
+		return 1
 	switch(name)
 		if("toggle")
 			if(user.hud_used.inventory_shown)
 				user.hud_used.inventory_shown = 0
-				user.client.screen -= user.hud_used.other
+				client_screen_remove(user.client, user.hud_used.other)
 			else
 				user.hud_used.inventory_shown = 1
-				user.client.screen += user.hud_used.other
+				client_screen_add(user.client, user.hud_used.other)
 
 			user.hud_used.hidden_inventory_update()
 
@@ -287,35 +301,22 @@ CAPABILITIES(/atom/movable/screen)
 				var/mob/living/L = user
 				L.resist()
 
-		if("control_vtec")
-			if(isrobot(user))
-				var/mob/living/silicon/robot/R = user
-				if(R.speed == 0 && R.vtec_active)
-					R.speed = -0.5
-					R.hud_used.control_vtec.icon_state = "speed_1"
-				else if(R.speed == -0.5 && R.vtec_active)
-					R.speed = -1
-					R.hud_used.control_vtec.icon_state = "speed_2"
-				else
-					R.speed = 0
-					R.hud_used.control_vtec.icon_state = "speed_0"
-
 		if("mov_intent")
 			if(isliving(user))
 				if(iscarbon(user))
 					var/mob/living/carbon/C = user
 					if(C.get_equipped_item(SLOT_ID_LEGCUFFED))
 						to_chat(C, span_notice("You are legcuffed! You cannot run until you get [C.get_equipped_item(SLOT_ID_LEGCUFFED)] removed!"))
-						C.m_intent = I_WALK	//Just incase
+						C.set_m_intent(I_WALK)	//Just incase
 						C.hud_used.move_intent.icon_state = "walking"
 						return 1
 				var/mob/living/L = user
 				switch(L.m_intent)
 					if(I_RUN)
-						L.m_intent = I_WALK
+						L.set_m_intent(I_WALK)
 						L.hud_used.move_intent.icon_state = "walking"
 					if(I_WALK)
-						L.m_intent = I_RUN
+						L.set_m_intent(I_RUN)
 						L.hud_used.move_intent.icon_state = "running"
 		if("m_intent")
 			if(!user.m_int)
@@ -480,9 +481,6 @@ CAPABILITIES(/atom/movable/screen)
 			if(ishuman(user))
 				var/mob/living/carbon/human/u = user
 				u.pose()
-			else if (issilicon(user))
-				var/mob/living/silicon/u = user
-				u.pose()
 
 		if("move upwards")
 			user.up()
@@ -503,134 +501,6 @@ CAPABILITIES(/atom/movable/screen)
 					s.can_use(u,i)
 				else
 					to_chat(user, span_notice("You're not holding anything to use. You need to have something in your active hand to use it."))
-
-		if("module")
-			if(isrobot(user))
-				var/mob/living/silicon/robot/R = user
-				R.pick_module()
-
-		if("inventory")
-			if(isrobot(user))
-				var/mob/living/silicon/robot/R = user
-				if(R.module)
-					R.hud_used.toggle_show_robot_modules()
-					return 1
-				else
-					to_chat(R, "You haven't selected a module yet.")
-
-		if("radio")
-			if(isrobot(user))
-				var/mob/living/silicon/robot/R = user
-				R.radio_menu()
-		if("panel")
-			if(isrobot(user))
-				var/mob/living/silicon/robot/R = user
-				R.installed_modules()
-
-		if("store")
-			if(isrobot(user))
-				var/mob/living/silicon/robot/R = user
-				if(R.module)
-					R.uneq_active()
-				else
-					to_chat(R, "You haven't selected a module yet.")
-
-		if("module1")
-			if(isrobot(user))
-				var/mob/living/silicon/robot/R = user
-				R.toggle_module(1)
-
-		if("module2")
-			if(isrobot(user))
-				var/mob/living/silicon/robot/R = user
-				R.toggle_module(2)
-
-		if("module3")
-			if(isrobot(user))
-				var/mob/living/silicon/robot/R = user
-				R.toggle_module(3)
-
-		if("AI Core")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.view_core()
-
-		if("Show Camera List")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				var/camera = rerun_ask(ai_user, "k545", PROC_REF(click_with_actor), args, /datum/prompt/choice, question = "Pick Camera:", title = "Camera Choice", choices = ai_user.get_camera_list())
-				if(isnull(camera))
-					return
-				ai_user.ai_camera_list(camera)
-
-		if("Track With Camera")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				var/target_name = rerun_ask(ai_user, "k551", PROC_REF(click_with_actor), args, /datum/prompt/choice, question = "Pick Mob:", title = "Mob Choice", choices = ai_user.trackable_mobs())
-				if(isnull(target_name))
-					return
-				ai_user.ai_camera_track(target_name)
-
-		if("Toggle Camera Light")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.toggle_camera_light()
-
-		if("Crew Monitoring")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.subsystem_crew_monitor()
-
-		if("Show Crew Manifest")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.subsystem_crew_manifest()
-
-		if("Show Alerts")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.subsystem_alarm_monitor()
-
-		if("Announcement")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.ai_announcement()
-
-		if("Call Emergency Shuttle")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.ai_call_shuttle()
-
-		if("State Laws")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.ai_checklaws()
-
-		if("PDA - Messenger")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.aiPDA.start_program(ai_user.aiPDA.find_program(/datum/data/pda/app/messenger))
-				ai_user.aiPDA.cmd_pda_open_ui(user)
-
-		if("Take Image")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.take_image()
-
-		if("View Images")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.view_images()
-
-		if("Multicamera Mode")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.toggle_multicam()
-
-		if("New Camera")
-			if(isAI(user))
-				var/mob/living/silicon/ai/ai_user = user
-				ai_user.drop_new_multicam()
 
 		if("shadekin status")
 			var/turf/T = get_turf(user)
@@ -732,9 +602,7 @@ CAPABILITIES(/atom/movable/screen/inventory)
 		if("hand")
 			user.swap_hand()
 		else
-			if(user.attack_ui(slot_id))
-				user.update_inv_l_hand(0)
-				user.update_inv_r_hand(0)
+			user.attack_ui(slot_id)
 	return 1
 
 // Hand slots are special to handle the handcuffs overlay
@@ -760,6 +628,7 @@ CAPABILITIES(/atom/movable/screen/inventory)
 	var/atom/movable/screen/parent
 
 CAPABILITIES(/atom/movable/screen/component_button)
+	ref_one(nameof(parent))
 	param(nameof(parent), pos = 1)
 	click_on(PROC_REF(click_input))
 
@@ -829,6 +698,10 @@ CAPABILITIES(/atom/movable/screen/component_button)
 	var/atom/movable/screen/mapper/extras_holder/extras_holder
 
 CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
+	after_init(0, then(PROC_REF(lay_out_layers))) // its layers are stacked once Initialize() returns (relations proposal D11)
+	ref_one(nameof(owner))
+	ref_one(nameof(extras_holder))
+	setup(PROC_REF(prepare_mapper_frame))
 	owns_one(nameof(mask_full), starts = /atom/movable/screen/mapper/mask_full)
 	owns_one(nameof(mask_ping), starts = /atom/movable/screen/mapper/mask_ping)
 	owns_one(nameof(bg), starts = /atom/movable/screen/mapper/bg)
@@ -837,26 +710,21 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 	owns_one(nameof(mapbutton), starts = /atom/movable/screen/mapper/mapbutton)
 	param(nameof(owner), pos = 1)
 
-// ALLOW(init/INSTANCE_STATE): the minimap holder frames itself for its owner's HUD and lays out its layers
-/atom/movable/screen/movable/mapper_holder/Initialize(mapload)
-	. = ..()
+/atom/movable/screen/movable/mapper_holder/proc/prepare_mapper_frame()
 
-	frame.icon_state = initial(frame.icon_state)+owner().hud_frame_hint
+	frame.set_icon_state(initial(frame.icon_state)+owner().hud_frame_hint)
 
-	/**
-	 * The vis_contents layout is: this(frame,extras_holder(),mask(bg(map)))
-	 * bg is set to BLEND_MULTIPLY against the mask to crop it.
-	 */
 
-	mask_full.vis_contents.Add(bg)
-	mask_ping.vis_contents.Add(bg)
-	frame.vis_contents.Add(powbutton,mapbutton)
-	vis_contents.Add(frame)
-
+/// The vis_contents layout is: this(frame, extras_holder(), mask(bg(map))); bg is set to BLEND_MULTIPLY against the mask to crop it.
+/atom/movable/screen/movable/mapper_holder/proc/lay_out_layers(datum/act/timer/A)
+	vis_add(mask_full, bg)
+	vis_add(mask_ping, bg)
+	vis_add(frame, list(powbutton, mapbutton))
+	vis_add(src, frame)
 
 /atom/movable/screen/movable/mapper_holder/proc/update(atom/movable/screen/mapper/map, atom/movable/screen/mapper/extras_holder/extras, ping = FALSE)
 	if(!running)
-		running = TRUE
+		set_running(TRUE)
 		if(ping)
 			vis_contents.Add(mask_ping)
 		else
@@ -867,9 +735,9 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 
 	if(extras && !extras_holder())
 		rel_set(src, nameof(extras_holder), extras)
-		vis_contents += extras_holder()
+		vis_add(src, extras_holder())
 	if(!extras && extras_holder())
-		vis_contents -= extras_holder()
+		vis_remove(src, extras_holder())
 		rel_clear(src, nameof(extras_holder))
 
 /atom/movable/screen/movable/mapper_holder/proc/powerClick()
@@ -886,16 +754,16 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 		on()
 
 /atom/movable/screen/movable/mapper_holder/proc/off(inform = TRUE)
-	frame.cut_overlay("powlight")
+	frame.powered = FALSE
 	bg.vis_contents.Cut()
 	vis_contents.Remove(mask_ping, mask_full, extras_holder())
 	rel_clear(src, nameof(extras_holder))
-	running = FALSE
+	set_running(FALSE)
 	if(inform)
 		owner().stop_updates()
 
 /atom/movable/screen/movable/mapper_holder/proc/on(inform = TRUE)
-	frame.add_overlay("powlight")
+	frame.powered = TRUE
 	if(inform)
 		owner().start_updates()
 
@@ -904,6 +772,9 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 	plane = PLANE_HOLOMAP
 	mouse_opacity = 0
 	var/atom/movable/screen/movable/mapper_holder/parent
+
+CAPABILITIES(/atom/movable/screen/mapper)
+	ref_one(nameof(parent))
 
 // ALLOW(init/INSTANCE_STATE): its parent is the atom it is created inside
 /atom/movable/screen/mapper/Initialize(mapload)
@@ -943,6 +814,12 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 	pixel_y = -29
 	mouse_opacity = 1
 	vis_flags = VIS_INHERIT_ID
+	/// The power light shows while the unit runs.
+	var/powered = FALSE
+
+/atom/movable/screen/mapper/frame/draw(datum/look/look)
+	..()
+	look.overlay("powlight", when = powered)
 
 /atom/movable/screen/mapper/powbutton
 	icon = 'icons/effects/gpshud.dmi'
@@ -1016,12 +893,22 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 	icon_state = "ammo"
 	screen_loc = ui_ammo_hud1
 	var/warned = FALSE
+	/// The icon_state of the loaded-rounds light (null while the magazine is empty).
+	var/ammo_state
+	/// The icon_state of the empty-magazine light (null until the empty flash has played).
+	var/empty_state
+	/// The round count shown as digits.
+	var/rounds_text
 	var/static/list/ammo_screen_loc_list = list(ui_ammo_hud1, ui_ammo_hud2, ui_ammo_hud3 ,ui_ammo_hud4)
 	/// The gun this hud reports (a relation view)
 	var/obj/item/gun/our_gun
 
-/atom/movable/screen/ammo/Click()
-	var/mob/user = usr
+CAPABILITIES(/atom/movable/screen/ammo)
+	ref_one(nameof(our_gun))
+	click_on(PROC_REF(firemode_clicked))
+
+/atom/movable/screen/ammo/proc/firemode_clicked(datum/act/input/A)
+	var/mob/user = A.actor
 	if(!user.checkClickCooldown())
 		return TRUE
 	if(user.stat || user.has_status(STAT_PARALYZED) || user.has_status(STAT_STUNNED) || user.has_status(STAT_WEAKENED))
@@ -1049,10 +936,10 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 	if(!G.has_ammo_counter())
 		return
 
-	user.client.screen += src
+	client_screen_add(user.client, src)
 
 /atom/movable/screen/ammo/proc/remove_hud(mob/living/user)
-	user?.client?.screen -= src
+	client_screen_remove(user.client, src)
 
 /atom/movable/screen/ammo/proc/update_hud(mob/living/user, obj/item/gun/G)
 	if(!user?.client?.screen.Find(src))
@@ -1068,40 +955,47 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 	var/hud_state = ammo_type[1]
 	var/hud_state_empty = ammo_type[2]
 
-	overlays.Cut()
-
-	var/empty = image('icons/mob/screen_ammo.dmi', src, "[hud_state_empty]")
-
 	if(rounds == 0)
+		set_ammo_state(null)
 		if(warned)
-			overlays += empty
+			set_empty_state(hud_state_empty)
 		else
+			set_empty_state(null)
 			warned = TRUE
 			var/atom/movable/screen/ammo/F = new /atom/movable/screen/ammo(src)
-			F.icon_state = "frame"
-			user.client.screen += F
+			F.set_icon_state("frame")
+			client_screen_add(user.client, F)
 			flick("[hud_state_empty]_flash", F)
-			after(src, 2 SECONDS, PROC_REF(end_empty_flash), with = list(user, F, empty), keeps_dead = TRUE)
+			after(src, 2 SECONDS, PROC_REF(end_empty_flash), with = list(user, F, hud_state_empty), keeps_dead = TRUE)
 	else
 		warned = FALSE
-		overlays += image('icons/mob/screen_ammo.dmi', src, "[hud_state]")
+		set_empty_state(null)
+		set_ammo_state(hud_state)
 
-	rounds = num2text(rounds)
-	//Handle the amount of rounds
+	set_rounds_text(num2text(rounds))
+
+/// The ammo counter: the empty or loaded light, then the round digits (ones, tens, hundreds; over 999 shows 999).
+/atom/movable/screen/ammo/draw(datum/look/look)
+	..()
+	look.overlay(empty_state)
+	look.overlay(ammo_state)
+	if(isnull(rounds_text))
+		return
+	var/rounds = rounds_text
 	switch(length(rounds))
 		if(1)
-			overlays += image('icons/mob/screen_ammo.dmi', src, "o[rounds[1]]")
+			look.overlay("o[rounds[1]]")
 		if(2)
-			overlays += image('icons/mob/screen_ammo.dmi', src, "o[rounds[2]]")
-			overlays += image('icons/mob/screen_ammo.dmi', src, "t[rounds[1]]")
+			look.overlay("o[rounds[2]]")
+			look.overlay("t[rounds[1]]")
 		if(3)
-			overlays += image('icons/mob/screen_ammo.dmi', src, "o[rounds[3]]")
-			overlays += image('icons/mob/screen_ammo.dmi', src, "t[rounds[2]]")
-			overlays += image('icons/mob/screen_ammo.dmi', src, "h[rounds[1]]")
+			look.overlay("o[rounds[3]]")
+			look.overlay("t[rounds[2]]")
+			look.overlay("h[rounds[1]]")
 		else //"0" is still length 1 so this means it's over 999
-			overlays += image('icons/mob/screen_ammo.dmi', src, "o9")
-			overlays += image('icons/mob/screen_ammo.dmi', src, "t9")
-			overlays += image('icons/mob/screen_ammo.dmi', src, "h9")
+			look.overlay("o9")
+			look.overlay("t9")
+			look.overlay("h9")
 
 //Invesitgating a runtime made me discover that all simplemobs have HUD on hands set to themselves
 //Which cause this original code to die because the mob does not have a mymob var...
@@ -1126,19 +1020,18 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 		var/image/item_overlay = image(holding)
 		item_overlay.alpha = 92
 
-		if(holding.equip_refusal(user, slot_id, disable_warning = TRUE))
+		if(holding.equip_refusal(user, slot_id))
 			item_overlay.color = "#ff0000"
 		else
 			item_overlay.color = "#00ff00"
 
-		LAZYADD(object_overlays, item_overlay)
-		add_overlay(object_overlays)
+		set_hover_overlay(item_overlay)
 
-/atom/movable/screen/ammo/proc/end_empty_flash(mob/user, atom/movable/screen/ammo/F, image/empty)
+/atom/movable/screen/ammo/proc/end_empty_flash(mob/user, atom/movable/screen/ammo/F, empty_light_state)
 	if(user?.client)
-		user.client.screen -= F
+		client_screen_remove(user.client, F)
 	spent(F, user)
-	overlays += empty
+	set_empty_state(empty_light_state)
 
 /// The hud this screen object belongs to (a relation view: null once that is deleted).
 /atom/movable/screen/proc/owner_hud() as /datum/hud
@@ -1167,4 +1060,8 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 /// The mapper holder this element belongs to (a relation view: null once that is deleted).
 /atom/movable/screen/mapper/proc/parent() as /atom/movable/screen/movable/mapper_holder
 	return parent
+
+
+CAPABILITIES(/atom/movable/screen/close)
+	click_on(PROC_REF(storage_closed))
 

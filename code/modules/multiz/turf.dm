@@ -35,6 +35,8 @@
 
 GLOBAL_DATUM_INIT(openspace_backdrop_one_for_all, /atom/movable/openspace_backdrop, new)
 
+/// A global singleton made once and never deleted in a round: a reference to one pins nothing (relations proposal wave 2).
+LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/openspace_backdrop)
 /atom/movable/openspace_backdrop
 	name = "openspace_backdrop"
 
@@ -200,7 +202,7 @@ CAPABILITIES(/turf/simulated/open)
 			new_junction |= direction
 
 	if(!(new_junction & (NORTH|SOUTH)) || !(new_junction & (EAST|WEST)))
-		icon_state = "[base_icon_state]-[new_junction]"
+		set_icon_state("[base_icon_state]-[new_junction]")
 		return
 
 	if(new_junction & NORTH)
@@ -225,7 +227,7 @@ CAPABILITIES(/turf/simulated/open)
 			if(istype(T, type))
 				new_junction |= (1<<5)
 
-	icon_state = "[base_icon_state]-[new_junction]"
+	set_icon_state("[base_icon_state]-[new_junction]")
 
 /turf/simulated/floor/glass/reinforced
 	name = "reinforced glass floor"

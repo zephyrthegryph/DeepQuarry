@@ -41,12 +41,14 @@
 		)
 
 CAPABILITIES(/obj/machinery/appliance/cooker/oven)
+	click_order(BIND_HAND, "toggle_door_alt", "toggle_door_alt_no_touch")
 	configure(uses_power(active = 6 KILOWATTS, idle = 2 KILOWATTS))
 	on_change(nameof(open), ANY, then(PROC_REF(loop_sync)))
 	owns_one(nameof(oven_loop), /datum/looping_sound/oven, starts = /datum/looping_sound/oven)
 	op("part_replace", item(/obj/item), label("Use"), then(PROC_REF(appliance_interaction_part_replace)))
-	op("toggle_door_alt", hand(), ungated(), gesture(GESTURE_ALT), label("Toggle door"), then(PROC_REF(oven_interaction_toggle_door)))
-	op("toggle_door", ui_act("toggle_door"), then(PROC_REF(ui_act_toggle_door)))
+	op("toggle_door_alt", hand(), ungated(), gesture(GESTURE_ALT), label("Toggle door"), when(all_of(req(/mob/living, of = ON_ACTOR), req_actor_kind(/mob/living/silicon/ai, not = TRUE))), then(PROC_REF(oven_interaction_toggle_door)))
+	op("toggle_door_alt_no_touch", hand(), ungated(), gesture(GESTURE_ALT), label("Toggle door"), when(not(all_of(req(/mob/living, of = ON_ACTOR), req_actor_kind(/mob/living/silicon/ai, not = TRUE)))), then(PROC_REF(oven_interaction_no_touch)))
+	op("toggle_door", ui_act("toggle_door"), needs(req(/mob/living, of = ON_ACTOR, silent = TRUE), req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(req_silent))), then(PROC_REF(ui_act_toggle_door)))
 
 
 
@@ -84,9 +86,13 @@ CAPABILITIES(/obj/machinery/appliance/cooker/oven)
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	return OP_OK
 
+/// The old alt-click consumed its cooldown even when this actor could not touch the door.
+/obj/machinery/appliance/cooker/oven/proc/oven_interaction_no_touch(datum/act/op/A)
+	A.actor.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
+	return OP_OK
+
 /// Start closed just so people don't try to preheat with it open, lol.
 /obj/machinery/appliance/cooker/oven/var/open = FALSE
-TRACKED(/obj/machinery/appliance/cooker/oven, open)
 
 /// With the door open it doesn't step at all (the door's heat loss is the body's coupling).
 /obj/machinery/appliance/cooker/oven/cooker_needs_step()
@@ -95,9 +101,6 @@ TRACKED(/obj/machinery/appliance/cooker/oven, open)
 	return ..()
 
 /obj/machinery/appliance/cooker/oven/proc/try_toggle_door(mob/user)
-	if(!isliving(user) || isAI(user))
-		return
-
 	if(!user.IsAdvancedToolUser())
 		to_chat(user, span_notice("You lack the dexterity to do that."))
 		return
@@ -127,13 +130,10 @@ TRACKED(/obj/machinery/appliance/cooker/oven, open)
 	else
 		return FALSE
 
-/obj/machinery/appliance/cooker/oven/can_insert(obj/item/I, mob/user)
+/obj/machinery/appliance/cooker/oven/insert_refusal(obj/item/I)
 	if(!open && !manip(I))
-		to_chat(user, span_warning("You can't put anything in while the door is closed!"))
-		return 0
-
-	else
-		return ..()
+		return msg_reason("You can't put anything in while the door is closed!")
+	return ..()
 
 /// An open door loses heat to the room eight times faster (the body's coupling).
 /obj/machinery/appliance/cooker/oven/cooker_conductance()

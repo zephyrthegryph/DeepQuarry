@@ -56,7 +56,6 @@ SYSTEM_DEF(ticker)
 
 	EXPIRY_DECLARE(round_start_time)
 	var/list/round_start_events
-	var/list/round_end_events
 	var/mode_result = "undefined"
 	var/end_state = "undefined"
 
@@ -83,6 +82,7 @@ SYSTEM_DEF(ticker)
 /// Sets the time left and arms (or, at zero, cancels) the countdown's next announcement.
 /datum/system/ticker/proc/set_reboot_countdown_left(value)
 	reboot_countdown_left = value
+	tracked_changed(src, nameof(reboot_countdown_left))
 	if(value > 0)
 		after(src, reboot_countdown_delay(), PROC_REF(announce_countdown), key = "reboot_countdown")
 	else
@@ -167,7 +167,7 @@ SYSTEM_DEF(ticker)
 					game_finished = (SSemergency_shuttle.returned() || mode.station_was_nuked)
 					mode_finished = ((end_game_state >= END_GAME_MODE_FINISHED) || mode.check_finished()) // Short circuit if already finished.
 				else // Game ends when mode does
-					game_finished = (mode.check_finished() || (SSemergency_shuttle.returned() && SSemergency_shuttle.evac)) || GLOB.universe_has_ended
+					game_finished = (mode.check_finished() || (SSemergency_shuttle.returned() && SSemergency_shuttle.is_evacuation())) || GLOB.universe_has_ended
 					mode_finished = game_finished
 
 				if(game_finished && mode_finished)
@@ -294,13 +294,6 @@ SYSTEM_DEF(ticker)
 		return
 	after(owner, row["delay"], row["handler"], with = row["with"])
 
-//These callbacks will fire before roundend report
-/datum/system/ticker/proc/OnRoundend(datum/callback/cb)
-	if(current_state >= GAME_STATE_FINISHED)
-		cb.InvokeAsync()
-	else
-		LAZYADD(round_end_events, cb)
-
 // Formerly the first half of setup() - The part that chooses the game mode.
 // Returns 0 if failed to pick a mode, otherwise 1
 /datum/system/ticker/proc/setup_choose_gamemode()
@@ -314,14 +307,14 @@ SYSTEM_DEF(ticker)
 			to_chat(world, span_filter_system(span_bold("Unable to choose playable game mode.") + " Reverting to pregame lobby."))
 			return 0
 		if(GLOB.secret_force_mode != "secret")
-			src.mode = config.pick_mode(GLOB.secret_force_mode)
+			rel_set(src, nameof(mode), config.pick_mode(GLOB.secret_force_mode))
 		if(!src.mode)
 			var/list/weighted_modes = list()
 			for(var/datum/game_mode/GM in runnable_modes)
 				weighted_modes[GM.config_tag] = CONFIG_GET(keyed_list/probabilities)[GM.config_tag]
-			src.mode = config.gamemode_cache[pickweight(weighted_modes)]
+			rel_set(src, nameof(mode), config.gamemode_cache[pickweight(weighted_modes)])
 	else
-		src.mode = config.pick_mode(GLOB.master_mode)
+		rel_set(src, nameof(mode), config.pick_mode(GLOB.master_mode))
 
 	if(!src.mode)
 		to_chat(world, span_boldannounce("Serious error in mode setup! Reverting to pregame lobby.")) //Uses setup instead of set up due to computational context.
@@ -335,7 +328,7 @@ SYSTEM_DEF(ticker)
 	if(!src.mode.can_start())
 		to_chat(world, span_filter_system(span_bold("Unable to start [mode.name].") + " Not enough players readied, [CONFIG_GET(keyed_list/player_requirements)[mode.config_tag]] players needed. Reverting to pregame lobby."))
 		mode.fail_setup()
-		mode = null
+		rel_clear(src, nameof(mode))
 		SSjob.reset_occupations()
 		return 0
 
@@ -408,7 +401,7 @@ SYSTEM_DEF(ticker)
 /datum/system/ticker/proc/collect_minds()
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(player.mind)
-			minds += player.mind
+			rel_add(src, nameof(minds), player.mind)
 		CHECK_TICK
 
 /datum/system/ticker/proc/equip_characters()
@@ -532,3 +525,7 @@ SYSTEM_DEF(ticker)
 		cancel_after(src, "reboot_timer")
 	else
 		Reboot("World reboot after administrative delay.")
+
+CAPABILITIES(/datum/system/ticker)
+	ref_one(nameof(mode))
+	ref_many(nameof(minds), /datum/mind)

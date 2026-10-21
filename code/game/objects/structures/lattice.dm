@@ -1,8 +1,8 @@
 /obj/structure/lattice
 	name = "lattice"
 	desc = "A lightweight support lattice."
-	icon = 'icons/obj/structures.dmi'
-	icon_state = "latticefull"
+	icon = 'icons/obj/smoothlattice.dmi'
+	icon_state = "latticeblank"
 	density = FALSE
 	anchored = TRUE
 	w_class = ITEMSIZE_NORMAL
@@ -18,8 +18,6 @@
 		if(LAT != src)
 			// log_mapping("Found multiple lattices at '[log_info_line(loc)]'") // We do this on map lint level. This messes with random seed genned maps where such can happen in rare cases
 			return INITIALIZE_HINT_QDEL
-	icon = 'icons/obj/smoothlattice.dmi'
-	icon_state = "latticeblank"
 	if(mapload)
 		// Every mapped lattice exists before any initializes, and each draws itself here: no
 		// deferred redraw for it or its neighbours (that was up to five timers per lattice,
@@ -80,12 +78,10 @@ CAPABILITIES(/obj/structure/lattice)
 /obj/structure/lattice/proc/upgrade(obj/item/stack/rods/R, mob/user)
 	to_chat(user, span_notice("You start connecting \the [R.name] to \the [src.name] ..."))
 	R.use(1)
-	src.alpha = 0 // Note: I don't know why this is set, Eris did it, just trusting for now. ~Leshana
+	set_alpha(0) // Note: I don't know why this is set, Eris did it, just trusting for now. ~Leshana
 	replace_with(src, /obj/structure/catwalk)
 
 /obj/structure/lattice/proc/update_overlays_now()
-	cut_overlays()
-
 	var/dir_sum = 0
 
 	for (var/direction in GLOB.cardinal)
@@ -95,5 +91,5 @@ CAPABILITIES(/obj/structure/lattice)
 			if(!(istype(get_step(src, direction), /turf/space)))
 				dir_sum += direction
 
-	icon_state = "lattice[dir_sum]"
+	set_icon_state("lattice[dir_sum]")
 	return

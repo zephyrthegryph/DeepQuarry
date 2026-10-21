@@ -83,7 +83,7 @@
 			shadekin.ability_flags |= 0x1
 			shadekin.phase_out(get_turf(shadekin))
 			shadekin.ai_brain?.give_target(target, TRUE)
-			shadekin.ai_brain?.set_hostile(FALSE)
+			shadekin.ai_brain?.set_attack_on_sight(FALSE)
 			if(shadekin.ai_brain)
 				shadekin.ai_brain.mauling = TRUE
 			seq_run_frame_now(shadekin, /datum/sequence/life)
@@ -150,7 +150,7 @@
 			shadekin.phase_out(get_turf(shadekin)) //Homf
 			var/datum/shadekin/smite_SK = shadekin.get_shadekin_state()
 			if(smite_SK)
-				smite_SK.dark_energy = initial(smite_SK.dark_energy)
+				smite_SK.set_dark_energy(initial(smite_SK.dark_energy))
 			//For fun: a timed sequence (shadekin_smite_step), nothing sleeps.
 			shadekin_smite_step(shadekin, target, myself == "Control" ? ckey : null, 1)
 
@@ -249,7 +249,7 @@ GLOBAL_VAR(redspace_abduction_z)
 				var/turf/T = locate(x,y,z)
 				new /area/redspace_abduction(T)
 				T.ChangeTurf(/turf/unsimulated/fake_space)
-				T.plane = -100
+				T.set_plane(-100)
 				CHECK_TICK
 		GLOB.redspace_abduction_z = z
 
@@ -275,7 +275,7 @@ GLOBAL_VAR(redspace_abduction_z)
 			var/turf/T_src = locate(x,y,target.z)
 			var/turf/T_dest = locate(x,y,GLOB.redspace_abduction_z)
 			T_dest.vis_contents.Cut()
-			T_dest.vis_contents += T_src
+			vis_add(T_dest, T_src)
 			T_dest.set_density(T_src.density)
 			T_dest.set_opacity(T_src.opacity)
 			CHECK_TICK
@@ -357,10 +357,10 @@ GLOBAL_VAR(redspace_abduction_z)
 	var/atom/movable/screen/loader = new(target)
 	loader.name = "Autosaving..."
 	loader.desc = "A disc icon that represents your game autosaving. Please wait."
-	loader.icon = 'icons/obj/discs_vr.dmi'
-	loader.icon_state = "quicksave"
+	loader.set_icon('icons/obj/discs_vr.dmi')
+	loader.set_icon_state("quicksave")
 	loader.screen_loc = "NORTH-1, EAST-1"
-	target.client.screen += loader
+	client_screen_add(target.client, loader)
 
 	after(target, 10 SECONDS, GLOBAL_PROC_REF(smite_autosave_complete), with = list(target, loader))
 
@@ -370,7 +370,7 @@ GLOBAL_VAR(redspace_abduction_z)
 		return
 	to_chat(target, "<span class='notice' style='font: small-caps bold large monospace!important'>Autosave complete!</span>")
 	if(target.client)
-		target.client.screen -= loader
+		client_screen_remove(target.client, loader)
 
 #define SHADEKIN_SMITE_STEP_PAUSE (1 SECOND)
 #define SHADEKIN_SMITE_BELCH_PAUSE (2 SECONDS)
@@ -402,7 +402,7 @@ GLOBAL_VAR(redspace_abduction_z)
 			if(target)
 				target.set_transforming(FALSE) //Undo cheap hack
 			if(controller_ckey) //Put admin in mob
-				shadekin.ckey = controller_ckey
+				bind_player(shadekin, controller_ckey, as_ckey = TRUE)
 			else //Permakin'd
 				if(target)
 					to_chat(target,span_danger("You're carried off into The Dark by the [shadekin]. Who knows if you'll find your way back?"))

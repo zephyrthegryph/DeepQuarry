@@ -56,7 +56,7 @@
 	var/obj/item/mmi/mmi = allocate(/obj/item/mmi, robot)
 	rel_clear(robot, nameof(robot.mmi), OWN_DELETE)
 	rel_set(robot, nameof(robot.mmi), mmi)
-	robot.mmi_ejects = TRUE
+	robot.set_mmi_ejects(TRUE)
 	rel_take(robot, nameof(robot.mmi))
 	var/obj/item/mmi/released = allocate(/obj/item/mmi, robot)
 	rel_set(robot, nameof(robot.mmi), released)
@@ -105,7 +105,7 @@
 	rel_set(smasher, nameof(smasher.target), target)
 	rel_set(smasher, nameof(smasher.reagent_container), beaker)
 	rel_add(smasher, nameof(smasher.storage), stored)
-	smasher.successful_craft = TRUE
+	smasher.set_successful_craft(TRUE)
 	TEST_ASSERT_EQUAL(smasher.target, target, "Setup fills the real target slot")
 	TEST_ASSERT_EQUAL(smasher.reagent_container(), beaker, "Setup fills the real reagent bay")
 	TEST_ASSERT(stored in smasher.storage, "Setup fills the real fabrication storage")

@@ -48,16 +48,7 @@
 			return ITEM_INTERACT_FAILURE
 
 /obj/item/handcuffs/proc/can_place(mob/target, mob/user)
-	if(user == target)
-		return 1
-	if(isrobot(user))
-		if(user.Adjacent(target))
-			return 1
-	else
-		for(var/obj/item/grab/G in target?.grabbed_by_list())
-			if(G.loc == user && G.state >= GRAB_AGGRESSIVE)
-				return 1
-	return 0
+	return !!user.restraint_evidence(target, adjacent_required = TRUE)
 
 /// Putting them on takes `use_time`; the cuffs have to stay in hand and the wearer-to-be in the grip.
 CAPABILITIES(/obj/item/handcuffs)
@@ -294,7 +285,7 @@ CAPABILITIES(/obj/item/handcuffs/legcuffs)
 		user.drop_from_inventory(lcuffs)
 	target.equip_to_slot(lcuffs, SLOT_ID_LEGCUFFED)
 	if(target.m_intent != I_WALK)
-		target.m_intent = I_WALK
+		target.set_m_intent(I_WALK)
 		if(target.hud_used && target.hud_used.move_intent)
 			target.hud_used.move_intent.icon_state = "walking"
 	return OP_OK
@@ -303,7 +294,7 @@ CAPABILITIES(/obj/item/handcuffs/legcuffs)
 	. = ..()
 	if(slot == SLOT_ID_LEGCUFFED)
 		if(user.m_intent != I_WALK)
-			user.m_intent = I_WALK
+			user.set_m_intent(I_WALK)
 			if(user.hud_used && user.hud_used.move_intent)
 				user.hud_used.move_intent.icon_state = "walking"
 
@@ -348,7 +339,7 @@ CAPABILITIES(/obj/item/handcuffs/legcuffs/bola)
 	var/obj/item/handcuffs/legcuffs/lcuffs = src
 	target.equip_to_slot(lcuffs, SLOT_ID_LEGCUFFED)
 	if(target.m_intent != I_WALK)
-		target.m_intent = I_WALK
+		target.set_m_intent(I_WALK)
 		if(target.hud_used && target.hud_used.move_intent)
 			target.hud_used.move_intent.icon_state = "walking"
 	return 1

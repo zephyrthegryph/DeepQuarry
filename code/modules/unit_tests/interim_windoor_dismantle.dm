@@ -11,10 +11,10 @@
 	var/mob/living/carbon/human/actor = rc_actor(T)
 	var/obj/machinery/door/window/brigdoor/door = allocate(/obj/machinery/door/window/brigdoor, T)
 	door.set_dir(WEST)
-	door.base_state = "rightsecure"
+	door.set_base_state("rightsecure")
 	door.name = "Preserved windoor"
-	door.req_access = null
-	door.req_one_access = list(ACCESS_SECURITY)
+	door.set_req_access(null)
+	door.set_req_one_access(list(ACCESS_SECURITY))
 	var/obj/item/airlock_electronics/board
 	if(has_installed_board)
 		board = allocate(/obj/item/airlock_electronics, door)
@@ -31,7 +31,7 @@
 	rc_click(actor, door, null, I_HELP, FALSE)
 	test_time(2 SECONDS)
 	TEST_ASSERT(!door.density && !door.operating, "actual admitted hand input opens and settles the windoor before prying")
-	var/door_handle = entity_handle(door)
+	var/door_handle = ref_token(door)
 	var/list/before = turf_contents_of_type(T, /obj/structure/windoor_assembly)
 	var/obj/item/tool/crowbar/crowbar = allocate(/obj/item/tool/crowbar, T)
 	rc_click(actor, door, crowbar, I_HELP, FALSE)
@@ -58,6 +58,6 @@
 	TEST_ASSERT_EQUAL(board.one_access, TRUE, "The one-access mode must survive")
 	TEST_ASSERT_EQUAL(length(board.conf_access), 1, "The exact configured access count must survive")
 	TEST_ASSERT_EQUAL(board.conf_access[1], ACCESS_SECURITY, "Security access must survive")
-	TEST_ASSERT_NULL(resolve_handle(door_handle), "The machinery handle must terminate for its cross-family structure successor")
+	TEST_ASSERT_NULL(resolve_token(door_handle), "The machinery handle must terminate for its cross-family structure successor")
 	qdel(frame)
 	TEST_ASSERT(QDELETED(board), "The successor must own and delete its electronics")

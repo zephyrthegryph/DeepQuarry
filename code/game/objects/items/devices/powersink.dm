@@ -24,7 +24,6 @@
 
 /// 0 = off, 1 = clamped (off), 2 = operating
 /obj/item/powersink/var/mode = 0
-TRACKED(/obj/item/powersink, mode)
 
 /// Whether the sink drains (its every() gate, polled).
 /obj/item/powersink/proc/operating(datum/act/A)
@@ -50,7 +49,7 @@ TRACKED(/obj/item/powersink, mode)
 	act_message(A.actor, src, others = span_notice("%U% detaches %T% from the cable!"))
 	set_glow(src, GLOW(0, null, null))
 	playsound(src, sounds_of(A.held).use, 50, 1)
-	icon_state = "powersink0"
+	set_icon_state("powersink0")
 	return OP_OK
 
 
@@ -65,6 +64,7 @@ CAPABILITIES(/obj/item/powersink)
 		stage_step(0, 1, tool(TOOL_SCREWDRIVER), label("Attach to the cable"), needs(req(PROC_REF(cable_refusal))), wait(0), then(PROC_REF(attached_to_cable)), key = "attach"),
 		stage_step(1, 0, tool(TOOL_SCREWDRIVER), label("Detach"), wait(0), then(PROC_REF(detached_from_cable)), key = "detach"),
 		stage_step(2, 0, tool(TOOL_SCREWDRIVER), label("Detach"), wait(0), then(PROC_REF(detached_from_cable)), key = "detach_running"))
+	ref_one(nameof(attached), /obj/structure/cable)
 
 /obj/item/powersink/proc/interaction_hand(datum/act/op/A)
 	var/mob/user = A.actor
@@ -74,12 +74,12 @@ CAPABILITIES(/obj/item/powersink)
 		if(1)
 			act_message(user, src, others = span_notice("%U% activates %T%!"))
 			set_mode(2)
-			icon_state = "powersink1"
+			set_icon_state("powersink1")
 		if(2)  //This switch option wasn't originally included. It exists now. --NeoFite
 			act_message(user, src, others = span_notice("%U% deactivates %T%!"))
 			set_mode(1)
 			set_glow(src, GLOW(0, null, null))
-			icon_state = "powersink0"
+			set_icon_state("powersink0")
 		
 	return TRUE
 /obj/item/powersink/pwr_drain()

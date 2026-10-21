@@ -26,6 +26,7 @@
 
 
 CAPABILITIES(/obj/machinery/computer/cloning)
+	setup(PROC_REF(prepare_scan_modules))
 	configure(light_glow(color = "#315ab4"))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(autoprocess), wakes_on = list(nameof(autoprocess)))
 	owns_one(nameof(loaded_BR), /datum/transhuman/body_record)
@@ -50,23 +51,19 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	op("cloning_console_interaction_item", item(/obj/item), then(PROC_REF(cloning_console_interaction_item)))
 	op("cloning_console_interaction_hand", hand(), then(PROC_REF(cloning_console_interaction_hand)))
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(multitool_used)))
+	ref_one(nameof(scanner), /obj/machinery/dna_scannernew)
+	ref_one(nameof(active_BR), /datum/transhuman/body_record)
+	ref_one(nameof(selected_pod), /obj/machinery/clonepod)
+	owns_one(nameof(diskette), on_destroy = ON_DESTROY_CONTAINED)
 
 // Linked pods (two-sided with each pod's connected; a pod leaves when either end dies).
-/obj/machinery/computer/cloning/ownership()
-	. = ..()
-	. += owns(nameof(diskette), policy = OWN_CONTAINED)
 
-/obj/machinery/computer/cloning/relations()
-	. = ..()
-	. += rel_many(nameof(pods), back = nameof(/obj/machinery/clonepod::connected))
 
-/obj/machinery/computer/cloning/Initialize(mapload)
-	. = ..()
+/obj/machinery/computer/cloning/proc/prepare_scan_modules()
 	set_scan_temp("Scanner ready.", "good")
 	updatemodules()
 
 /obj/machinery/computer/cloning/var/autoprocess = 0
-TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SETTINGS)
 // its linked cloners are released.
 /obj/machinery/computer/cloning/on_destroy(force)
 	releasecloner()
@@ -110,7 +107,7 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
 		for(var/obj/machinery/dna_scannernew/S in get_area(src))
 			return S
 
-	return 0
+	return null
 
 /obj/machinery/computer/cloning/proc/releasecloner()
 	for(var/obj/machinery/clonepod/P in pods)
@@ -239,7 +236,7 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
 	if(!scanner() || !scanner_occupant || loading)
 		return
 	set_scan_temp("Scanner ready.", "good")
-	loading = TRUE
+	set_loading(TRUE)
 
 	after(src, 2 SECONDS, PROC_REF(delayed_scan), with = list(scanner_occupant))
 	add_fingerprint(A.actor)
@@ -266,7 +263,7 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
 	if(istype(active_BR(), /datum/transhuman/body_record))
 		if(isnull(active_BR().ckey))
 			spent(active_BR())
-			set_temp("Error: Record corrupt.", "danger")
+			show_temp("Error: Record corrupt.", "danger")
 		else
 			var/obj/item/implant/health/H = null
 			if(active_BR().mydna.implant)
@@ -281,11 +278,11 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
 			tgui_modal_message(src, "view_rec", "", null, payload)
 	else
 		rel_clear(src, nameof(/obj/machinery/computer/cloning::active_BR))
-		set_temp("Error: Record missing.", "danger")
+		show_temp("Error: Record missing.", "danger")
 	add_fingerprint(A.actor)
 
 /obj/machinery/computer/cloning/proc/has_active_record(datum/act/op/A)
-	return (!QDELETED(active_BR)) ? null : MSG(req_failed) // ALLOW(reads): the selected record is read when the button is pressed and again when it is answered, never cached
+	return active_BR ? null : MSG(req_failed)
 
 /// The record is deleted when the confirmation is answered with Delete by someone holding an ID with access.
 /obj/machinery/computer/cloning/proc/ui_act_del_rec(datum/act/op/A)
@@ -296,7 +293,7 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
 		return
 	var/obj/item/card/id/C = user.get_active_hand()
 	if(!istype(C) && !istype(C, /obj/item/pda))
-		set_temp("ID not in hand.", "danger")
+		show_temp("ID not in hand.", "danger")
 		return
 	if(check_access(C))
 		var/datum/transhuman/body_record/doomed = active_BR()
@@ -304,10 +301,10 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
 			rel_remove(src, nameof(records), doomed) // Already deletes dna in destroy()
 		else
 			spent(doomed)
-		set_temp("Record deleted.", "success")
-		menu = MENU_RECORDS
+		show_temp("Record deleted.", "success")
+		set_menu(MENU_RECORDS)
 	else
-		set_temp("Access denied.", "danger")
+		show_temp("Access denied.", "danger")
 
 /obj/machinery/computer/cloning/proc/ui_act_disk(datum/act/op/A, option)
 	. = TRUE
@@ -316,24 +313,24 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
 	switch(option)
 		if("load")
 			if(isnull(diskette) || isnull(diskette.stored)) // Traitgenes Storing the entire body record
-				set_temp("Error: The disk's data could not be read.", "danger")
+				show_temp("Error: The disk's data could not be read.", "danger")
 				return
 			else if(isnull(active_BR()))
-				set_temp("Error: No active record was found.", "danger")
-				menu = MENU_MAIN
+				show_temp("Error: No active record was found.", "danger")
+				set_menu(MENU_MAIN)
 				return
 
 			rel_set(src, nameof(/obj/machinery/computer/cloning::loaded_BR), new /datum/transhuman/body_record(diskette.stored))
 			rel_set(src, nameof(/obj/machinery/computer/cloning::active_BR), loaded_BR) // Traitgenes Storing the entire body record
-			set_temp("Successfully loaded from disk.", "success")
+			show_temp("Successfully loaded from disk.", "success")
 		if("save")
 			if(isnull(diskette) || isnull(active_BR())) // Traitgenes Removed readonly
-				set_temp("Error: The data could not be saved.", "danger")
+				show_temp("Error: The data could not be saved.", "danger")
 				return
 
 			rel_set(diskette, nameof(diskette.stored), new /datum/transhuman/body_record(active_BR())) // Traitgenes Storing the entire body record
 			diskette.name = "data disk - '[active_BR().mydna.dna.real_name]'"
-			set_temp("Successfully saved to disk.", "success")
+			show_temp("Successfully saved to disk.", "success")
 		if("eject")
 			if(!isnull(diskette))
 				diskette.forceMove(get_turf(src))
@@ -364,36 +361,36 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
 		tgui_modal_clear(src)
 		//Can't clone without someone to clone.  Or a pod.  Or if the pod is busy. Or full of gibs.
 		if(!length(pods))
-			set_temp("Error: No cloning pod detected.", "danger")
+			show_temp("Error: No cloning pod detected.", "danger")
 		else
 			var/obj/machinery/clonepod/pod = selected_pod()
 			var/cloneresult
 			if(!selected_pod())
-				set_temp("Error: No cloning pod selected.", "danger")
+				show_temp("Error: No cloning pod selected.", "danger")
 			else if(pod.get_occupant())
-				set_temp("Error: The cloning pod is currently occupied.", "danger")
+				show_temp("Error: The cloning pod is currently occupied.", "danger")
 			else if(pod.get_biomass() < CLONE_BIOMASS)
-				set_temp("Error: Not enough biomass.", "danger")
+				show_temp("Error: Not enough biomass.", "danger")
 			else if(pod.mess)
-				set_temp("Error: The cloning pod is malfunctioning.", "danger")
+				show_temp("Error: The cloning pod is malfunctioning.", "danger")
 			else if(!CONFIG_GET(flag/revival_cloning))
-				set_temp("Error: Unable to initiate cloning cycle.", "danger")
+				show_temp("Error: Unable to initiate cloning cycle.", "danger")
 			else
 				cloneresult = pod.growclone(C)
 				if(cloneresult)
-					set_temp("Initiating cloning cycle...", "success")
+					show_temp("Initiating cloning cycle...", "success")
 					play_sfx(src, SFX_MACHINES_MEDBAYSCANNER1, 2)
 					own_move(C, pod, nameof(/obj/machinery/clonepod::growing_record))
-					menu = MENU_MAIN
+					set_menu(MENU_MAIN)
 				else
-					set_temp("Error: Initialisation failure.", "danger")
+					show_temp("Error: Initialisation failure.", "danger")
 	else
-		set_temp("Error: Data corruption.", "danger")
+		show_temp("Error: Data corruption.", "danger")
 	add_fingerprint(A.actor)
 
 /obj/machinery/computer/cloning/proc/ui_act_menu(datum/act/op/A, num_arg)
 	. = TRUE
-	menu = num_arg
+	set_menu(num_arg)
 	add_fingerprint(A.actor)
 
 /obj/machinery/computer/cloning/proc/ui_act_toggle_mode(datum/act/op/A)
@@ -401,9 +398,9 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
 	if(loading)
 		return
 	if(can_brainscan())
-		scan_mode = !scan_mode
+		set_scan_mode(!scan_mode)
 	else
-		scan_mode = FALSE
+		set_scan_mode(FALSE)
 	add_fingerprint(A.actor)
 
 /obj/machinery/computer/cloning/proc/ui_act_eject(datum/act/op/A)
@@ -416,7 +413,7 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
 
 /obj/machinery/computer/cloning/proc/ui_act_cleartemp(datum/act/op/A)
 	. = TRUE
-	temp = null
+	set_temp(null)
 	add_fingerprint(A.actor)
 
 /obj/machinery/computer/cloning/proc/scan_mob(mob/living/carbon/human/subject as mob, scan_brain = 0)
@@ -511,8 +508,8 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
  * * text - Text to display, null/empty to clear the message from the UI
  * * style - The style of the message: (color name), info, success, warning, danger
  */
-/obj/machinery/computer/cloning/proc/set_temp(text = "", style = "info", update_now = FALSE)
-	temp = list(text = text, style = style)
+/obj/machinery/computer/cloning/proc/show_temp(text = "", style = "info", update_now = FALSE)
+	set_temp(list(text = text, style = style))
 	if(update_now)
 		SStgui.update_uis(src)
 
@@ -524,7 +521,7 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
  * * color - The color of the message: (color name)
  */
 /obj/machinery/computer/cloning/proc/set_scan_temp(text = "", color = "", update_now = FALSE)
-	scantemp = list(text = text, color = color)
+	set_scantemp(list(text = text, color = color))
 	if(update_now)
 		SStgui.update_uis(src)
 
@@ -536,7 +533,7 @@ TRACKED_BRIDGED(/obj/machinery/computer/cloning, autoprocess, CHANGE_MACHINE_SET
 		scan_mob(scanner_occupant, scan_brain = TRUE)
 	else
 		scan_mob(scanner_occupant)
-	loading = FALSE
+	set_loading(FALSE)
 	SStgui.update_uis(src)
 
 /// Whether its work starts at initialization (started_work(starts =)).

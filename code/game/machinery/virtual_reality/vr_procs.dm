@@ -79,7 +79,7 @@
 	//Write the appearance and whatnot out to the character
 	var/client/C = client
 	C.prefs.copy_to(avatar)
-	avatar.key = key
+	bind_player(avatar, key)
 	for(var/lang in C.prefs.read_preference(/datum/preference/alternate_languages)) // migrated
 		var/datum/language/chosen_language = GLOB.all_languages[lang]
 		if(chosen_language)
@@ -88,7 +88,6 @@
 
 	PUBLISH_LEGACY(avatar, /datum/notice/human_dna_finalized)
 
-	avatar.regenerate_icons()
 	avatar.update_transform()
 	SSjob.equip_rank(avatar,JOB_VR, 1, FALSE)
 	grant(avatar, granted_verb(/mob/living/carbon/human/proc/fake_exit_vr), avatar)

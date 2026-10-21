@@ -74,6 +74,9 @@ CAPABILITIES(/obj/item/organ/internal/appendix/horror)
 	/// The vent we're escaping into: a relation view, null once it is deleted.
 	var/obj/machinery/atmospherics/unary/vent_pump/entry_vent
 
+CAPABILITIES(/obj/item/organ/internal/intestine/horror)
+	ref_one(nameof(entry_vent), /obj/machinery/atmospherics/unary/vent_pump)
+
 /obj/item/organ/internal/intestine/horror/organ_tick(cycles)
 	..()
 	if(!owner && !escaping) return
@@ -207,7 +210,7 @@ CAPABILITIES(/obj/item/organ/internal/appendix/horror)
 			for(var/i = 0 to spiders_to_spawn)
 				var/obj/effect/spider/spiderling/non_growing/horror/spider = new /obj/effect/spider/spiderling/non_growing/horror(T)
 				spider.faction = owner.faction
-				spider.color = "[owner.species.blood_color]"
+				spider.set_color("[owner.species.blood_color]")
 				spider.name = "writhing tendril mass"
 				spider.desc = "A small, writhing mass of flesh and tendrils."
 
@@ -223,8 +226,7 @@ CAPABILITIES(/obj/item/organ/internal/appendix/horror)
 	var/datum/language/redspace
 	mute = TRUE //You can only speak the hivemind language~
 
-/obj/item/organ/internal/voicebox/horror/Initialize(mapload)
-	. = ..()
+/obj/item/organ/internal/voicebox/horror/proc/prepare_redspace_language()
 	redspace = GLOB.all_languages[LANGUAGE_REDSPACE]
 
 /obj/item/organ/internal/voicebox/horror/replaced(mob/living/carbon/human/target,obj/item/organ/external/affected)
@@ -273,3 +275,6 @@ CAPABILITIES(/obj/item/organ/internal/appendix/horror)
 /obj/item/organ/internal/voicebox/horror/life_step_idle()
 	return FALSE
 
+
+CAPABILITIES(/obj/item/organ/internal/voicebox/horror)
+	setup(PROC_REF(prepare_redspace_language))

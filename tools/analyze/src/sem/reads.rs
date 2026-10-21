@@ -7,13 +7,17 @@
 //!
 //! * the holder's own vars, and hops through declared relations (`REL/OWN/...`);
 //! * procs of the same type and of a hop's type (followed), `..()` parents;
-//! * global helpers through `READS_FROM(arg)`;
+//! * global helpers: through `READS_FROM(arg)` in the lints' targeted walk; the closed walk walks every global proc like any proc, every
+//!   parameter bound to what the call passed (`PROC_SUMMARY` only for a body that cannot be walked: `vars[]`, `call()`, a Verdigris call);
 //! * accessor procs with `READS_AS(proc, key, via = ...)` (not followed: they stand for their key);
 //! * context hops `A.actor`, `A.held`, `A.target` (typed hops from the act context).
 //!
 //! The result is a static over-approximation: every read anywhere in the body subscribes, whatever
-//! branch it sits in. `A.args`, `world.time` and `GLOB` reads never subscribe (documented, not a gap).
-//! What it cannot resolve is reported as a [`Diag`]: an unannotated global call, `vars[]`, `call()`.
+//! branch it sits in. `A.args` and `world.time` never subscribe. In the closed walk a read of global state (`GLOB.x`, `SSx.y`, a real
+//! global) is classified (`sem/globals.rs`): constant after init (written only while the world boots), a tracked var of a system (a system
+//! read, which publishes), the framework's own bookkeeping (a shared cache, engine state read by engine code), or an `untracked_global`.
+//! What it cannot resolve is reported as a [`Diag`]: `untracked_global`, `vars[]`, `call()`, a Verdigris call, a hop through a var that is
+//! not a declared relation (and, in the targeted walk, an unannotated global call).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -35,10 +39,36 @@ const MAX_HOPS: usize = 4;
 
 /// Procs whose call inside a pure body is an effect (purity check). `set_<var>` and `rel_*` are matched by prefix.
 pub const IMPURE_CALLS: &[&str] = &[
-    "hold", "hold_until", "hold_override", "release", "release_all", "grant", "revoke", "om_grant", "om_grant_for", "publish_change", "qdel", "act_done", "act_cancel",
+    "hold", "hold_until", "hold_override", "release", "release_all", "grant", "revoke", "om_grant", "om_grant_for", "publish_change", "qdel", "act_done", "act_cancel", "build_all_button_icons", "build_button_icon",
 ];
 /// Calls that talk to a player: forbidden in a pure body (the no-message guard).
 pub const MESSAGE_CALLS: &[&str] = &["to_chat", "visible_message", "audible_message", "say", "emote", "show_message", "playsound", "play_sfx"];
+
+/// Files that declare the framework's own state besides [`ENGINE_DIRS`]: the kernel (`Kernel`, its work tables) and the base datum
+/// (`gc_destroyed`, `rx`). An engine body reading a var declared in one of them is the framework reading itself.
+/// The file whose procs resolve entity handles (see `global_internal`).
+const HANDLE_RESOLUTION_FILE: &str = "code/engine/time/handles.dm";
+
+pub fn framework_file(rel: &str) -> bool {
+    ENGINE_DIRS.iter().any(|d| rel.starts_with(d)) || rel.starts_with("code/controllers/kernel/") || rel == "code/datums/datum.dm" || is_test_code(rel)
+}
+
+/// Test-only code (the unit tests and the test driver): compiled out of production, so never an input of a stat or a look.
+pub fn is_test_code(rel: &str) -> bool {
+    rel.starts_with("code/tests/") || rel.starts_with("code/modules/unit_tests/")
+}
+
+/// Calls whose body is an effect or a diagnostic: the closed walk does not follow them. What they read is not an input of the value
+/// being computed (a `qdel()` runs the destroy machinery, `to_chat()` the chat service, `set_x()` a setter), and the call itself is
+/// recorded as an effect for the purity check.
+pub fn effect_call(name: &str) -> bool {
+    IMPURE_CALLS.contains(&name)
+        || MESSAGE_CALLS.contains(&name)
+        || name.starts_with("rel_")
+        || name.starts_with("set_")
+        || name.starts_with("log_")
+        || matches!(name, "stack_trace" | "crash_with" | "WARNING" | "warning" | "notice" | "testing" | "message_admins" | "to_world" | "admin_notice" | "fx_sparks" | "after" | "every" | "world_next_tick" | "add_overlay" | "cut_overlay" | "cut_overlays")
+}
 
 /// A supported numeric lookup argument, kept in the actual caller's coordinate system.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
@@ -53,7 +83,7 @@ pub struct LookupBound {
     pub lookup: String,
     pub argument: LookupArgument,
 }
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct LookupRead {
     pub binding: LookupBound,
     pub field: String,
@@ -74,7 +104,7 @@ pub struct LookupDeclaration {
     pub result: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum ReadKind {
     /// A var on an entity.
     Var,
@@ -89,7 +119,7 @@ pub enum ReadKind {
 }
 
 /// One read: a var (or key) on the entity reached from `root` through `hops`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Read {
     /// `holder`, or the context hop (`actor`, `held`, `target`, ...).
     pub root: String,
@@ -123,7 +153,7 @@ impl Read {
 }
 
 /// Something the analysis could not resolve, or a rule violation found while walking a body.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Diag {
     /// `unannotated_global`, `dynamic_read`, `unknown_field`, `unknown_call`, `hop_not_relation`, `ffi_call`.
     pub rule: &'static str,
@@ -135,7 +165,7 @@ pub struct Diag {
 }
 
 /// A write or an observable call in a followed body (the purity check classifies these).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Effect {
     /// `assign` (a var write), `call`.
     pub kind: &'static str,
@@ -148,22 +178,96 @@ pub struct Effect {
     pub line: u32,
 }
 
-#[derive(Default, Debug)]
+/// Reading ordered collections back in bulk: the stored order is the sorted order, and building a tree from a sorted run is linear (one
+/// insert at a time is not). Same bytes as serde's own encoding.
+mod bulk {
+    use serde::{Deserialize, Deserializer};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    pub fn set<'de, D: Deserializer<'de>, T: Deserialize<'de> + Ord>(d: D) -> Result<BTreeSet<T>, D::Error> {
+        Ok(Vec::<T>::deserialize(d)?.into_iter().collect())
+    }
+
+    pub fn map<'de, D: Deserializer<'de>, K: Deserialize<'de> + Ord, V: Deserialize<'de>>(d: D) -> Result<BTreeMap<K, V>, D::Error> {
+        Ok(Vec::<(K, V)>::deserialize(d)?.into_iter().collect())
+    }
+}
+
+/// [`Diag`] as `walk_cache` reads it back (the rule name interned).
+#[derive(serde::Deserialize)]
+struct DiagStored {
+    rule: String,
+    closed_only: bool,
+    rel: String,
+    line: u32,
+    msg: String,
+}
+
+impl<'de> serde::Deserialize<'de> for Diag {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Diag, D::Error> {
+        DiagStored::deserialize(d).map(Diag::from)
+    }
+}
+
+impl From<DiagStored> for Diag {
+    fn from(d: DiagStored) -> Diag {
+        Diag { rule: super::walk_cache::intern(d.rule), closed_only: d.closed_only, rel: d.rel, line: d.line, msg: d.msg }
+    }
+}
+
+/// [`Effect`] as `walk_cache` reads it back.
+#[derive(serde::Deserialize)]
+struct EffectStored {
+    kind: String,
+    name: String,
+    owner: String,
+    proc: String,
+    rel: String,
+    line: u32,
+}
+
+impl<'de> serde::Deserialize<'de> for Effect {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Effect, D::Error> {
+        EffectStored::deserialize(d).map(Effect::from)
+    }
+}
+
+impl From<EffectStored> for Effect {
+    fn from(e: EffectStored) -> Effect {
+        Effect { kind: super::walk_cache::intern(e.kind), name: e.name, owner: e.owner, proc: e.proc, rel: e.rel, line: e.line }
+    }
+}
+
+#[derive(Default, Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ReadSet {
+    #[serde(deserialize_with = "bulk::set")]
     pub reads: BTreeSet<Read>,
     /// Context scalar/object fields read through the act (`A.dt` -> "dt"), with a line each.
+    #[serde(deserialize_with = "bulk::map")]
     pub ctx_fields: BTreeMap<String, (String, u32)>,
     /// Where each read was first seen: (file, line).
+    #[serde(deserialize_with = "bulk::map")]
     pub sites: BTreeMap<Read, (String, u32)>,
     pub diags: Vec<Diag>,
     /// Failures of declared numeric lookup contracts, also present in diags.
     pub lookup_diags: Vec<Diag>,
     pub effects: Vec<Effect>,
     /// `type::proc` bodies the walk followed (for the graph and for incremental invalidation).
+    #[serde(deserialize_with = "bulk::set")]
     pub followed: BTreeSet<String>,
     /// Procs in an opaque (engine-internal) directory the walk reached but did not enter, with the call site: what they read is
     /// invisible to the graph, so a consumer that calls one cannot prove its inputs complete (`gen deps`, `untracked_inputs`).
+    #[serde(deserialize_with = "bulk::map")]
     pub opaque: BTreeMap<String, (String, u32)>,
+    /// Reads the framework makes of its own state: an engine body reading a var an engine file declares (`holder.rx`, the stat record).
+    /// They stay in `reads` (the subscriptions are complete) but are not inputs a stat or a look can be stale on: `gen deps` and the lints
+    /// leave them out. Closed walk only; a read also made from outside the engine is not in this set.
+    #[serde(deserialize_with = "bulk::set")]
+    pub internal: BTreeSet<Read>,
+    /// Where a `read_once(...)` sample sits (file, line) in a body the walk entered. A draw or a stat input must not sample: the look or the
+    /// value is made from it once and never follows (`untracked_inputs` rule `sampled_in_look`).
+    #[serde(deserialize_with = "bulk::set")]
+    pub sampled: BTreeSet<(String, u32)>,
 }
 
 impl ReadSet {
@@ -216,7 +320,53 @@ pub struct ProcSummary {
     pub writes: Vec<String>,
 }
 
+/// What of the declarations a walk can see (see `ReadsEngine::context`).
+fn walk_decls_digest(d: &Decls) -> u128 {
+    let mut rows: Vec<String> = Vec::new();
+    for (t, vs) in &d.tracked {
+        let mut v: Vec<&String> = vs.iter().collect();
+        v.sort();
+        rows.push(format!("t|{}|{:?}", t, v));
+    }
+    for (t, vs) in &d.relations {
+        let mut v: Vec<&String> = vs.iter().collect();
+        v.sort();
+        rows.push(format!("r|{}|{:?}", t, v));
+    }
+    for m in d.markers_named("STAT") {
+        rows.push(format!("s|{:?}", m.args));
+    }
+    rows.sort();
+    let h = blake3::hash(rows.join("
+").as_bytes());
+    u128::from_le_bytes(h.as_bytes()[..16].try_into().unwrap())
+}
+
 impl Annotations {
+    /// A digest of every annotation, independent of map order (`walk_cache`).
+    pub fn digest(&self) -> u128 {
+        let mut rows: Vec<String> = Vec::new();
+        rows.extend(self.reads_as.iter().map(|(k, v)| format!("ra|{:?}|{:?}", k, v)));
+        rows.extend(self.reads_from.iter().map(|(k, v)| format!("rf|{:?}|{:?}", k, v)));
+        rows.extend(self.lookups.iter().map(|(k, v)| format!("lk|{:?}|{:?}", k, v)));
+        rows.extend(self.relations.iter().map(|(k, v)| {
+            let mut v: Vec<&String> = v.iter().collect();
+            v.sort();
+            format!("rel|{:?}|{:?}", k, v)
+        }));
+        rows.extend(self.accessors.iter().map(|(k, v)| format!("acc|{:?}|{:?}", k, v)));
+        rows.extend(self.capkey_accessors.iter().map(|(k, v)| format!("ck|{:?}|{:?}", k, v)));
+        rows.extend(self.summaries.iter().map(|(k, v)| format!("sum|{:?}|{:?}", k, v)));
+        rows.sort();
+        let h = blake3::hash(rows.join("\n").as_bytes());
+        u128::from_le_bytes(h.as_bytes()[..16].try_into().unwrap())
+    }
+
+    /// [`get`](Self::get) once per tree: every engine of a run reads the same annotations.
+    pub fn shared(tree: &crate::tree::Tree, sem: &Sem, decls: &Decls) -> std::sync::Arc<Annotations> {
+        tree.memo("sem/annotations", || Annotations::get(sem, decls))
+    }
+
     pub fn get(sem: &Sem, decls: &Decls) -> Annotations {
         let mut a = Annotations::default();
         for m in decls.markers_named("READS_AS") {
@@ -302,7 +452,7 @@ impl Annotations {
             let Some(tp) = ty.get().procs.get(proc_name) else { continue };
             let path = if ty.get().path.is_empty() { "/".to_string() } else { ty.get().path.clone() };
             for value in &tp.value {
-                let Some(code) = &value.code else { continue };
+                let Some(code) = &*value.code else { continue };
                 super::ast::walk_block(code, &mut |e, _| {
                     if let Some((n, args)) = super::ast::as_call(e) {
                         if calls.contains(&n) {
@@ -333,6 +483,10 @@ impl Annotations {
     }
 }
 
+/// The pseudo segments of the turf and area hops: not vars, resolved by `hop_step()` at run time (code/engine/refs/hops.dm).
+pub const HOP_TURF: &str = "turf";
+pub const HOP_AREA: &str = "area";
+
 /// How the engine decides a var is covered by the graph (see [`ReadsEngine::classify`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VarClass {
@@ -353,6 +507,9 @@ struct Val {
     hop_ok: bool,
     /// A list of entities (a list relation): iterating it hops `name[]`.
     list: bool,
+    /// The message of the `hop_not_relation` finding this value carries: it came through a var that is not a declared relation. The finding is
+    /// recorded when something is read or called through the value (a bare read of the var, `if(cell)`, is the var's own tracked read).
+    blame: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -367,11 +524,14 @@ enum Root {
     Local,
     Scalar(LookupArgument),
     Lookup(Box<LookupBound>),
+    /// Global state: the `GLOB` datum, a real global var, or a datum reached through one (`GLOB.x`, `SSair`). Not an entity the runtime can
+    /// subscribe to; a read through it is classified by [`super::globals::GlobalIndex`] (the closed walk only).
+    Global(String),
 }
 
 impl Val {
     fn local(ty: Option<String>) -> Val {
-        Val { ty, root: Root::Local, hops: Vec::new(), hop_ok: true, list: false }
+        Val { ty, root: Root::Local, hops: Vec::new(), hop_ok: true, list: false, blame: None }
     }
     fn tracked(&self) -> bool {
         matches!(self.root, Root::Holder | Root::Ctx(_) | Root::Lookup(_))
@@ -396,9 +556,33 @@ pub struct ReadsEngine<'a> {
     /// A call on a typed receiver also runs every override in the receiver's subtypes (the union over all of them): a virtual call reads
     /// whatever any override reads. Off for the lints, whose baselines were taken without it; on for the generated subscriptions.
     pub virtual_dispatch: bool,
+    /// What the engine learns as it walks: pure functions of the model, the declarations and the walk's settings. A closed engine made with
+    /// [`closed_shared`](ReadsEngine::closed_shared) shares one set per tree, so every generator and lint that walks handlers closed (gen/deps,
+    /// sem/handlers, gen reads) reuses the context-free walks the first one did instead of redoing them.
+    caches: std::sync::Arc<EngineCaches>,
+}
+
+#[derive(Default)]
+pub struct EngineCaches {
     overrides_cache: std::sync::Mutex<HashMap<(String, String), std::sync::Arc<Vec<String>>>>,
     definers: std::sync::OnceLock<HashMap<String, Vec<String>>>,
+    /// What a context-free walk of a proc found (closed walk only), by (owner, proc, receiver, argument shapes): see `Walk::run_proc`.
+    memo: std::sync::RwLock<HashMap<MemoKey, std::sync::Arc<MemoNode>>>,
+    /// The digest of everything a walk of this engine consults besides the bodies and var declarations it records (`walk_cache`).
+    context: std::sync::OnceLock<u128>,
 }
+
+/// One memoized context-free walk: what its own body found, and the memoized walks it calls.
+struct MemoNode {
+    own: ReadSet,
+    children: Vec<(MemoKey, bool)>,
+    /// What computing it read (`walk_cache`), its own nodes included: a walk that reaches it read all of that.
+    deps: Vec<u64>,
+    /// Neither it nor anything it calls found anything: a consumer that reaches it records nothing.
+    trivial: bool,
+}
+
+type MemoKey = (String, String, Root, Option<String>, Vec<(Root, Option<String>)>, bool);
 
 struct Frame<'a> {
     proc: ProcRef<'a>,
@@ -407,6 +591,16 @@ struct Frame<'a> {
     locals: HashMap<String, Val>,
     /// ident -> types it was narrowed to by `istype(ident, /type)` anywhere in the body.
     narrow: HashMap<String, Vec<String>>,
+    /// The first tracked value the body returns (`return x`, `. = x`): a caller that keeps it (`var/turf/T = get_turf(src)`) reads through its root.
+    ret: Option<Val>,
+}
+
+impl<'a> Frame<'a> {
+    fn note_return(&mut self, v: &Val) {
+        if self.ret.is_none() && v.tracked() {
+            self.ret = Some(v.clone());
+        }
+    }
 }
 
 struct Walk<'a, 'e> {
@@ -425,11 +619,23 @@ struct Walk<'a, 'e> {
     override_depth: u32,
     /// Greater than zero beneath a proc of an engine-internal directory ([`ENGINE_DIRS`]) a closed walk entered.
     engine_depth: u32,
+    /// Set by the caller of the next `run_proc`: an act-typed parameter that got no context stays a plain value (a global helper walked
+    /// without READS_FROM is not handed the handler's context).
+    no_act: bool,
+    /// The memoized nodes this consumer reached directly (while walking its own code or a node being computed), with whether the call sat
+    /// beneath an engine body or an override.
+    children: Vec<(MemoKey, bool)>,
+    /// Memoized nodes this thread is computing now (a recursive helper reaches itself).
+    computing: HashSet<MemoKey>,
+    /// Nodes already merged into the set.
+    merged: HashSet<MemoKey>,
+    /// (rule, file, line, message) -> position in `out.diags`: a finding is recorded once however many paths reach it.
+    diag_ix: HashMap<(&'static str, String, u32, String), usize>,
 }
 
 impl<'a> ReadsEngine<'a> {
     pub fn new(sem: &'a Sem, decls: &'a Decls, ann: &'a Annotations) -> ReadsEngine<'a> {
-        ReadsEngine { sem, decls, ann, opaque_dirs: Vec::new(), virtual_dispatch: false, overrides_cache: Default::default(), definers: Default::default() }
+        ReadsEngine { sem, decls, ann, opaque_dirs: Vec::new(), virtual_dispatch: false, caches: Default::default() }
     }
 
     /// The closed walk: nothing is skipped (engine bodies are walked, or carry a `PROC_SUMMARY`) and a virtual call is the union of its
@@ -440,18 +646,28 @@ impl<'a> ReadsEngine<'a> {
         self
     }
 
+    /// [`closed`](Self::closed), sharing what it learns with every other closed engine of `tree` (one model, one set of declarations per
+    /// tree, so the annotations and therefore every walk's result are the same). A walk's result does not depend on which walks ran before
+    /// it: the memo holds context-free walks, each computed from a fresh walk state, exactly as one engine already shares them between the
+    /// handlers it walks in parallel.
+    pub fn closed_shared(self, tree: &crate::tree::Tree) -> Self {
+        let mut s = self.closed();
+        s.caches = tree.memo("sem/closed-walk-caches", EngineCaches::default);
+        s
+    }
+
     /// The subtypes of `ty` (not `ty` itself) that define their own `name`, sorted.
     pub fn overrides(&self, ty: &str, name: &str) -> std::sync::Arc<Vec<String>> {
         let key = (ty.to_string(), name.to_string());
-        if let Some(v) = self.overrides_cache.lock().unwrap().get(&key) {
+        if let Some(v) = self.caches.overrides_cache.lock().unwrap().get(&key) {
             return v.clone();
         }
-        let definers = self.definers.get_or_init(|| {
+        let definers = self.caches.definers.get_or_init(|| {
             let mut m: HashMap<String, Vec<String>> = HashMap::new();
             for t in self.sem.objtree.iter_types() {
                 let path = if t.get().path.is_empty() { "/".to_string() } else { t.get().path.clone() };
                 for p in t.iter_self_procs() {
-                    if !p.is_builtin() && p.get().code.is_some() {
+                    if !p.is_builtin() && p.get().code.has_body() {
                         m.entry(p.name().to_string()).or_default().push(path.clone());
                     }
                 }
@@ -464,8 +680,18 @@ impl<'a> ReadsEngine<'a> {
         });
         let out: Vec<String> = definers.get(name).map(|d| d.iter().filter(|o| o.as_str() != ty && self.sem.is_subtype(o, ty)).cloned().collect()).unwrap_or_default();
         let out = std::sync::Arc::new(out);
-        self.overrides_cache.lock().unwrap().insert(key, out.clone());
+        self.caches.overrides_cache.lock().unwrap().insert(key, out.clone());
         out
+    }
+
+    /// Which global vars change after boot (built once; the closed walk classifies global reads with it).
+    pub fn globals(&self) -> &super::globals::GlobalIndex {
+        self.sem.global_index()
+    }
+
+    /// Which var names are written anywhere (built once).
+    pub fn write_index(&self) -> &WriteIndex {
+        self.sem.write_index()
     }
 
     pub fn with_opaque(mut self, dirs: &[&str]) -> Self {
@@ -475,11 +701,52 @@ impl<'a> ReadsEngine<'a> {
 
     /// The reads of `ty`'s proc `name` as a handler on an instance of `ty`.
     pub fn analyze(&self, ty: &str, name: &str) -> ReadSet {
+        std::sync::Arc::unwrap_or_clone(self.analyze_shared(ty, name))
+    }
+
+    /// [`analyze`](Self::analyze) without copying a stored result.
+    pub fn analyze_shared(&self, ty: &str, name: &str) -> std::sync::Arc<ReadSet> {
+        if !self.sem.cacheable() {
+            return std::sync::Arc::new(self.analyze_uncached(ty, name));
+        }
+        super::walk_cache::walk(|| format!("{}|a|{}|{}", self.flavor(), ty, name), || self.context(), self.sem, super::walk_cache::digests(), || self.analyze_uncached(ty, name))
+    }
+
+    /// Which engine walked: the stored results of one kind never serve another.
+    fn flavor(&self) -> String {
+        format!("{}|{}", self.opaque_dirs.join(","), self.virtual_dispatch)
+    }
+
+    /// See [`EngineCaches::context`].
+    pub fn context(&self) -> u128 {
+        *self.caches.context.get_or_init(|| {
+            let t0 = std::time::Instant::now();
+            let mut h = blake3::Hasher::new();
+            h.update(self.flavor().as_bytes());
+            h.update(&self.sem.structure_digest().to_le_bytes());
+            let t1 = t0.elapsed();
+            // Of the declarations, a walk reads the tracked vars, the relations and the STAT markers' arguments (`is_tracked`,
+            // `is_relation`, `is_stat`), never where a marker sits: a line moved by an edit above it is no change.
+            h.update(&walk_decls_digest(self.decls).to_le_bytes());
+            h.update(&self.ann.digest().to_le_bytes());
+            let t2 = t0.elapsed();
+            h.update(&self.globals().digest().to_le_bytes());
+            let t3 = t0.elapsed();
+            h.update(&self.write_index().digest().to_le_bytes());
+            if std::env::var_os("DQ_ANALYZE_TRACE").is_some() {
+                eprintln!("analyze: walk context ({}): structure {:.1?}, annotations {:.1?}, globals {:.1?}, writes {:.1?}", self.flavor(), t1, t2 - t1, t3 - t2, t0.elapsed() - t3);
+            }
+            u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap())
+        })
+    }
+
+    fn analyze_uncached(&self, ty: &str, name: &str) -> ReadSet {
         let mut out = ReadSet::default();
         let Some(p) = self.sem.proc_ref(ty, name) else { return out };
-        let mut w = Walk { eng: self, ctx_override: None, out: &mut out, visited: HashSet::new(), depth: 0, line: 0, mute: 0, rel: String::new(), override_depth: 0, engine_depth: 0 };
-        let this = Val { ty: Some(ty.to_string()), root: Root::Holder, hops: Vec::new(), hop_ok: true, list: false };
+        let mut w = Walk { eng: self, ctx_override: None, out: &mut out, visited: HashSet::new(), depth: 0, line: 0, mute: 0, rel: String::new(), override_depth: 0, engine_depth: 0, no_act: false, children: Vec::new(), computing: HashSet::new(), merged: HashSet::new(), diag_ix: HashMap::new() };
+        let this = Val { ty: Some(ty.to_string()), root: Root::Holder, hops: Vec::new(), hop_ok: true, list: false, blame: None };
         w.run_proc(p, this, &[], true);
+        w.finish();
         out
     }
 
@@ -487,12 +754,31 @@ impl<'a> ReadsEngine<'a> {
     /// (the hook form's context, section 8): `A` is bound to that type, so `A.actor` resolves
     /// against the fields that context really carries.
     pub fn analyze_handler(&self, ty: &str, name: &str, ctx_ty: &str) -> ReadSet {
+        std::sync::Arc::unwrap_or_clone(self.analyze_handler_shared(ty, name, ctx_ty))
+    }
+
+    /// [`analyze_handler`](Self::analyze_handler) without copying a stored result.
+    pub fn analyze_handler_shared(&self, ty: &str, name: &str, ctx_ty: &str) -> std::sync::Arc<ReadSet> {
+        if !self.sem.cacheable() {
+            return std::sync::Arc::new(self.analyze_handler_uncached(ty, name, ctx_ty));
+        }
+        super::walk_cache::walk(|| format!("{}|h|{}|{}|{}", self.flavor(), ty, name, ctx_ty), || self.context(), self.sem, super::walk_cache::digests(), || self.analyze_handler_uncached(ty, name, ctx_ty))
+    }
+
+    fn analyze_handler_uncached(&self, ty: &str, name: &str, ctx_ty: &str) -> ReadSet {
         let mut out = ReadSet::default();
         let Some(p) = self.sem.proc_ref(ty, name) else { return out };
-        let mut w = Walk { eng: self, ctx_override: Some(ctx_ty.to_string()), out: &mut out, visited: HashSet::new(), depth: 0, line: 0, mute: 0, rel: String::new(), override_depth: 0, engine_depth: 0 };
-        let this = Val { ty: Some(ty.to_string()), root: Root::Holder, hops: Vec::new(), hop_ok: true, list: false };
+        let mut w = Walk { eng: self, ctx_override: Some(ctx_ty.to_string()), out: &mut out, visited: HashSet::new(), depth: 0, line: 0, mute: 0, rel: String::new(), override_depth: 0, engine_depth: 0, no_act: false, children: Vec::new(), computing: HashSet::new(), merged: HashSet::new(), diag_ix: HashMap::new() };
+        let this = Val { ty: Some(ty.to_string()), root: Root::Holder, hops: Vec::new(), hop_ok: true, list: false, blame: None };
         w.run_proc(p, this, &[], true);
+        w.finish();
         out
+    }
+
+    /// A read of `x`, `y` or `z` on the turf hop (`get_turf(a).z`): a turf never moves, and which turf a thing stands on is the turf hop,
+    /// published when the thing moves, so the coordinate is a constant of the hop's target.
+    pub fn turf_coordinate(&self, r: &Read) -> bool {
+        matches!(r.var.as_str(), "x" | "y" | "z") && r.hops.last().map(|h| h == HOP_TURF).unwrap_or(false)
     }
 
     /// Whether a var read through `owner` is reactive, constant, or unknown.
@@ -500,14 +786,47 @@ impl<'a> ReadsEngine<'a> {
         if self.is_tracked(owner, var) || self.is_relation(owner, var) {
             return VarClass::Reactive;
         }
-        if self.is_stat(owner, var) || self.is_derived(owner, var) {
+        if self.is_stat(owner, var) || self.is_derived(owner, var) || self.is_published_builtin(owner, var) {
             return VarClass::Reactive;
         }
+        // `type` and `parent_type` are fixed for the life of the thing (BYOND does not let a running world change them)
+        // `gc_destroyed` is the thing's own deletion mark: what holds a thing through a relation hears its deletion as the relation clearing, and
+        // the holder itself is gone with it, so a `QDELETED(x)` is not an input that changes under a live consumer.
+        if matches!(var, "type" | "parent_type" | "gc_destroyed") {
+            return VarClass::Constant;
+        }
+        // A flyweight is built once and shared: what it holds is constant (a lazy memo on one, like a material's cache id, is a pure function of it).
+        if crate::dm::ownership_index::FLYWEIGHT_TYPES.iter().any(|f| self.sem.is_subtype(owner, f)) {
+            return VarClass::Constant;
+        }
         // a `var/const` never changes, whatever other types name a var the same
-        if !written.is_written(var) || self.sem.var_decl(owner, var).map(|v| v.is_const).unwrap_or(false) {
+        if !written.is_written_on(self.sem, owner, var) || self.sem.var_decl(owner, var).map(|v| v.is_const).unwrap_or(false) {
             return VarClass::Constant;
         }
         VarClass::Unknown
+    }
+
+    /// The hop kind a read of `name` crosses when it is followed to another entity, or `None` when the var is not one of the closed kinds
+    /// (doc/rewrite/final_api.html section 7, "Hop kinds"). A relation is a hop; so is `loc`, the container hop: the movement choke point
+    /// (`doMove()`, `Moved()`) publishes it and the container's own vars reach the contents that read them (`stat_hop_attach`, the ops'
+    /// `op_query_read_pairs`, `hooks_change_hop_published`). The other kinds (area, turf neighbour, contents) arrive with their publishers.
+    pub fn hop_kind(&self, ty_used: &str, owner: &str, name: &str) -> Option<&'static str> {
+        if self.is_relation(ty_used, name) || self.is_relation(owner, name) {
+            return Some("relation");
+        }
+        if name == "loc" && (self.sem.is_subtype(owner, "/atom") || self.sem.is_subtype(ty_used, "/atom")) {
+            return Some("container");
+        }
+        if name == HOP_TURF || name == HOP_AREA {
+            return Some(if name == HOP_TURF { "turf" } else { "area" });
+        }
+        None
+    }
+
+    /// A BYOND built-in var the engine publishes from its own choke point, so a read of it is reactive without being a TRACKED var:
+    /// `loc` from `doMove()` / `Moved()` (the container hop's publisher).
+    pub fn is_published_builtin(&self, owner: &str, var: &str) -> bool {
+        (matches!(var, "loc" | HOP_TURF | HOP_AREA) && self.sem.is_subtype(owner, "/atom")) || (matches!(var, "ckey" | "client" | "key") && self.sem.is_subtype(owner, "/mob"))
     }
 
     /// A relation declared with a macro or in a `relations()` body, on the type or an ancestor.
@@ -574,28 +893,222 @@ impl Decls {
     }
 }
 
-/// Which var names are written anywhere in a proc body (outside constructors), for the "constant"
-/// class: a var nobody writes after init is readable but not reactive. Name-based and conservative.
-#[derive(Default)]
+/// Which vars are written anywhere in a proc body (outside constructors), for the "constant" class: a var nobody writes after init is
+/// readable but not reactive.
+///
+/// A write is recorded against the type that declares the var when its receiver has a static type (`src`, a typed local or parameter,
+/// a typed var, a field chain of those): `O.print_cooldown = x` is a write of `print_cooldown` on the type that declares it for `O`, and
+/// a var of the same name on an unrelated type is not written by it. A write whose receiver cannot be typed (`usr`, a call result, an
+/// untyped local) stays conservative: it counts for every var of that name, and is listed in [`WriteIndex::untyped`].
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct WriteIndex {
+    /// Every written var name, typed or not.
     written: HashSet<String>,
+    /// var -> the types that declare a var of that name some typed write reaches.
+    typed: HashMap<String, BTreeSet<String>>,
+    /// var names some write reaches through a receiver that could not be typed.
+    untyped: BTreeSet<String>,
 }
 
+/// The receiver of a write that could not be typed.
+pub const UNTYPED_WRITE: &str = "?";
+
 impl WriteIndex {
+    /// A digest of the written vars (`walk_cache`).
+    pub fn digest(&self) -> u128 {
+        let mut v: Vec<&String> = self.written.iter().collect();
+        v.sort();
+        let mut h = blake3::Hasher::new();
+        for x in v {
+            h.update(x.as_bytes());
+            h.update(b"\n");
+        }
+        let mut t: Vec<(&String, &BTreeSet<String>)> = self.typed.iter().collect();
+        t.sort();
+        for (var, owners) in t {
+            h.update(var.as_bytes());
+            for o in owners {
+                h.update(b"@");
+                h.update(o.as_bytes());
+            }
+            h.update(b"\n");
+        }
+        for u in &self.untyped {
+            h.update(b"?");
+            h.update(u.as_bytes());
+        }
+        u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap())
+    }
+
+    /// Whether some write names `var`, on whatever type: a name test for callers that have no owner.
     pub fn is_written(&self, var: &str) -> bool {
         self.written.contains(var)
     }
 
-    pub fn build(sem: &Sem) -> WriteIndex {
-        let procs: Vec<ProcRef> = sem.objtree.iter_types().flat_map(|t| t.iter_self_procs().collect::<Vec<_>>()).filter(|p| !p.is_builtin()).collect();
-        // Plain threads, not rayon: this runs under a memo init (see `par_map`).
-        let sets: Vec<HashSet<String>> = super::par_map(&procs, |p| proc_writes(*p));
+    /// Whether `var`, as `owner` sees it, is written: by a write through a receiver typed as a type that declares it (`owner`'s declaring type,
+    /// or one related to it), or by any write whose receiver could not be typed.
+    pub fn is_written_on(&self, sem: &Sem, owner: &str, var: &str) -> bool {
+        if !self.written.contains(var) {
+            return false;
+        }
+        if self.untyped.contains(var) {
+            return true;
+        }
+        let Some(decls) = self.typed.get(var) else { return false };
+        let at = sem.var_owner(owner, var).unwrap_or_else(|| owner.to_string());
+        decls.iter().any(|d| *d == at || sem.is_subtype(d, &at) || sem.is_subtype(&at, d))
+    }
+
+    /// The var names written through a receiver that could not be typed.
+    pub fn untyped(&self) -> &BTreeSet<String> {
+        &self.untyped
+    }
+
+    /// The index of the typed writes `sets` hold (`(declaring type or UNTYPED_WRITE, var)` per proc).
+    pub fn from_facts(sets: Vec<Vec<(String, String)>>) -> WriteIndex {
         let mut w = WriteIndex::default();
-        for s in sets {
-            w.written.extend(s);
+        for (owner, var) in sets.into_iter().flatten() {
+            w.written.insert(var.clone());
+            if owner == UNTYPED_WRITE {
+                w.untyped.insert(var);
+            } else {
+                w.typed.entry(var).or_default().insert(owner);
+            }
         }
         w
     }
+
+    pub fn build(sem: &Sem) -> WriteIndex {
+        let procs: Vec<ProcRef> = sem.objtree.iter_types().flat_map(|t| t.iter_self_procs().collect::<Vec<_>>()).filter(|p| !p.is_builtin()).collect();
+        // The facts depend on the declared types of vars, so the structure is the context.
+        super::body_facts::indexed(sem, "writes-typed", sem.structure_digest(), &procs, |p| typed_writes(sem, p), WriteIndex::from_facts)
+    }
+}
+
+/// The `(declaring type, var)` pairs one proc's body writes (a constructor's writes are init and do not count); the type is [`UNTYPED_WRITE`]
+/// when the receiver has no static type. Sorted.
+pub fn typed_writes(sem: &Sem, p: ProcRef) -> Vec<(String, String)> {
+    let mut out: BTreeSet<(String, String)> = BTreeSet::new();
+    let ctor = matches!(p.name(), "New" | "Initialize" | "initialize" | "Init");
+    let Some(code) = &*p.get().code else { return Vec::new() };
+    if ctor {
+        return Vec::new();
+    }
+    let owner = if p.ty().get().path.is_empty() { "/".to_string() } else { p.ty().get().path.clone() };
+    // Every local and parameter of the proc: a write of one is no write of a var. Name -> static type.
+    let mut locals: HashMap<String, Option<String>> = HashMap::new();
+    for prm in p.get().parameters.iter() {
+        locals.insert(prm.name.clone(), type_str(&prm.var_type));
+    }
+    collect_locals(code, &mut locals);
+    let mut record = |term: &dreammaker::ast::Spanned<Term>, follow: &[dreammaker::ast::Spanned<Follow>]| {
+        let Some((recv, var)) = write_target(sem, &owner, &locals, term, follow) else { return };
+        out.insert(match recv {
+            Receiver::Local => return,
+            Receiver::Typed(t) => (t, var),
+            Receiver::Unknown => (UNTYPED_WRITE.to_string(), var),
+        });
+    };
+    super::ast::walk_block(code, &mut |e, _| {
+        if let Expression::AssignOp { lhs, .. } = e {
+            if let Expression::Base { term, follow } = &**lhs {
+                record(term, follow);
+            }
+        }
+        if let Expression::Base { term, follow } = e {
+            if let Some(Follow::Unary(op)) = follow.last().map(|f| &f.elem) {
+                if matches!(op, dreammaker::ast::UnaryOp::PreIncr | dreammaker::ast::UnaryOp::PostIncr | dreammaker::ast::UnaryOp::PreDecr | dreammaker::ast::UnaryOp::PostDecr) {
+                    record(term, &follow[..follow.len() - 1]);
+                }
+            }
+        }
+    });
+    out.into_iter().collect()
+}
+
+enum Receiver {
+    /// The write is of a local or a parameter.
+    Local,
+    /// The type that declares the var.
+    Typed(String),
+    Unknown,
+}
+
+fn collect_locals(b: &Block, out: &mut HashMap<String, Option<String>>) {
+    use dreammaker::ast::Statement;
+    for st in b.iter() {
+        match &st.elem {
+            Statement::Var(vs) => {
+                out.insert(vs.name.clone(), type_str(&vs.var_type));
+            }
+            Statement::Vars(list) => {
+                for vs in list.iter() {
+                    out.insert(vs.name.clone(), type_str(&vs.var_type));
+                }
+            }
+            Statement::ForList(fl) => {
+                out.insert(fl.name.as_str().to_string(), fl.var_type.as_ref().and_then(type_str));
+            }
+            _ => {}
+        }
+        for nb in super::ast::stmt_blocks(&st.elem) {
+            collect_locals(nb, out);
+        }
+    }
+}
+
+/// What a write to the lvalue `term` `follow` reaches: the var name and where it lives.
+fn write_target(sem: &Sem, owner: &str, locals: &HashMap<String, Option<String>>, term: &dreammaker::ast::Spanned<Term>, follow: &[dreammaker::ast::Spanned<Follow>]) -> Option<(Receiver, String)> {
+    match follow.last().map(|f| &f.elem) {
+        Some(Follow::Index(..)) => write_target(sem, owner, locals, term, &follow[..follow.len() - 1]),
+        Some(Follow::Field(_, n)) => {
+            let var = n.as_str().to_string();
+            let recv = receiver_type(sem, owner, locals, term, &follow[..follow.len() - 1]);
+            Some((declaring(sem, recv, &var), var))
+        }
+        None => match &term.elem {
+            Term::Ident(n) => {
+                if locals.contains_key(n.as_str()) {
+                    return Some((Receiver::Local, n.clone()));
+                }
+                // A bare name is a var of the proc's own type, or a global.
+                Some((declaring(sem, Some(owner.to_string()), n), n.clone()))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn declaring(sem: &Sem, recv: Option<String>, var: &str) -> Receiver {
+    match recv {
+        Some(t) => match sem.var_owner(&t, var) {
+            Some(d) => Receiver::Typed(d),
+            // The receiver's static type has no such var (declared on a subtype, a global, a built-in): it stays conservative.
+            None => Receiver::Unknown,
+        },
+        None => Receiver::Unknown,
+    }
+}
+
+/// The static type of `term` `follow` (`src`, a typed local or parameter, a typed var of the proc's type, a field chain of those).
+fn receiver_type(sem: &Sem, owner: &str, locals: &HashMap<String, Option<String>>, term: &dreammaker::ast::Spanned<Term>, follow: &[dreammaker::ast::Spanned<Follow>]) -> Option<String> {
+    let mut cur: Option<String> = match &term.elem {
+        Term::Ident(n) if n.as_str() == "src" => Some(owner.to_string()),
+        Term::Ident(n) if n.as_str() == "usr" => None,
+        Term::Ident(n) => match locals.get(n.as_str()) {
+            Some(t) => t.clone(),
+            None => sem.var_decl(owner, n).map(|v| v.declared).filter(|d| !d.is_empty()),
+        },
+        _ => None,
+    };
+    for fo in follow {
+        match &fo.elem {
+            Follow::Field(_, n) => cur = cur.and_then(|c| sem.var_decl(&c, n.as_str())).map(|v| v.declared).filter(|d| !d.is_empty()),
+            _ => cur = None,
+        }
+    }
+    cur
 }
 
 /// The var names one proc's body writes (a constructor's writes are init and do not count).
@@ -603,10 +1116,14 @@ pub fn proc_writes(p: ProcRef) -> HashSet<String> {
     let mut s = HashSet::new();
     let name = p.name();
     let ctor = matches!(name, "New" | "Initialize" | "initialize" | "Init");
-    if let Some(code) = &p.get().code {
+    if let Some(code) = &*p.get().code {
         collect_writes(code, ctor, &mut s);
     }
     s
+}
+
+pub fn collect_writes_pub(code: &Block, out: &mut HashSet<String>) {
+    collect_writes(code, false, out)
 }
 
 fn collect_writes(code: &Block, ctor: bool, out: &mut HashSet<String>) {
@@ -640,7 +1157,7 @@ pub fn lvalue_name(e: &Expression) -> Option<String> {
     }
 }
 
-fn lvalue_name_of(term: &dreammaker::ast::Spanned<Term>, follow: &[dreammaker::ast::Spanned<Follow>]) -> Option<String> {
+pub(super) fn lvalue_name_of(term: &dreammaker::ast::Spanned<Term>, follow: &[dreammaker::ast::Spanned<Follow>]) -> Option<String> {
     match follow.last().map(|f| &f.elem) {
         Some(Follow::Field(_, n)) => Some(n.as_str().to_string()),
         Some(Follow::Index(..)) => lvalue_name_of(term, &follow[..follow.len() - 1]),
@@ -685,17 +1202,52 @@ impl<'a, 'e> Walk<'a, 'e> {
         if self.mute > 0 {
             return;
         }
+        if self.eng.virtual_dispatch && r.kind == ReadKind::Var {
+            if self.internal_read(rel, &r) {
+                if !self.out.reads.contains(&r) {
+                    self.out.internal.insert(r.clone());
+                }
+            } else {
+                self.out.internal.remove(&r);
+            }
+        }
         if !self.out.sites.contains_key(&r) {
             self.out.sites.insert(r.clone(), (rel.to_string(), line));
         }
         self.out.reads.insert(r);
     }
 
+    /// Whether a var read is the framework reading its own state: the body is engine code and so is the var's declaration.
+    fn internal_read(&self, rel: &str, r: &Read) -> bool {
+        if !framework_file(rel) {
+            return false;
+        }
+        if matches!(r.var.as_str(), "contents" | "overlays" | "underlays") {
+            return true;
+        }
+        match self.eng.sem.var_decl(&r.owner, &r.var) {
+            Some(v) => framework_file(&v.file),
+            // `contents` is a BYOND built-in with no declaration: the containment ledger counting what its holder holds is the framework's
+            // own bookkeeping (a thing entering the holder publishes through doMove(), not through this count).
+            None => r.var == "contents",
+        }
+    }
+
     fn diag(&mut self, rule: &'static str, rel: &str, line: u32, msg: String) {
         let closed_only = self.override_depth > 0 || self.engine_depth > 0;
-        match self.out.diags.iter_mut().find(|d| d.rule == rule && d.rel == rel && d.line == line && d.msg == msg) {
-            Some(d) => d.closed_only &= closed_only,
-            None => self.out.diags.push(Diag { rule, closed_only, rel: rel.to_string(), line, msg }),
+        self.record_diag(Diag { rule, closed_only, rel: rel.to_string(), line, msg });
+    }
+
+    /// Records a finding once; a second sighting is closed-only only if both were.
+    fn record_diag(&mut self, d: Diag) {
+        // The index covers diags recorded since the walk began; a walk that starts with some (never today) would miss them.
+        let key = (d.rule, d.rel.clone(), d.line, d.msg.clone());
+        match self.diag_ix.get(&key) {
+            Some(&i) => self.out.diags[i].closed_only &= d.closed_only,
+            None => {
+                self.diag_ix.insert(key, self.out.diags.len());
+                self.out.diags.push(d);
+            }
         }
     }
 
@@ -708,22 +1260,137 @@ impl<'a, 'e> Walk<'a, 'e> {
     }
 
     /// Walks one proc body with `this` as src. `bind` are the evaluated args for its params.
-    fn run_proc(&mut self, p: ProcRef<'a>, this: Val, bind: &[Val], first_is_ctx: bool) {
+    fn run_proc(&mut self, p: ProcRef<'a>, this: Val, bind: &[Val], first_is_ctx: bool) -> Option<Val> {
         if p.is_builtin() || self.depth > MAX_DEPTH {
-            return;
+            return None;
         }
+        let no_act = std::mem::take(&mut self.no_act);
         let owner = {
             let o = &p.ty().get().path;
             if o.is_empty() { "/".to_string() } else { o.clone() }
         };
         let vkey = (owner.clone(), p.name().to_string(), this.root.clone(), this.hops.clone(), bind.iter().map(|v| (v.root.clone(), v.hops.clone())).collect());
         if !self.visited.insert(vkey) {
-            return;
+            return None;
         }
-        self.out.followed.insert(format!("{}::{}", owner, p.name()));
-        if let Some(summary) = self.eng.ann.summaries.get(&(owner.clone(), p.name().to_string())) {
-            self.apply_summary(&owner, p.name(), summary, &this, bind);
-            return;
+        if !self.eng.virtual_dispatch {
+            self.out.followed.insert(format!("{}::{}", owner, p.name()));
+        }
+        // A walk that starts from no entity (a helper handed untracked values, a method of a global singleton) finds the same thing wherever
+        // it is called from. It is done once per engine and kept as a node of a graph: its own findings plus the nodes it calls. A consumer
+        // records the nodes it reaches and, when its walk ends, merges each node once (`finish`).
+        let context_free = self.eng.virtual_dispatch
+            && self.mute == 0
+            && !self.eng.ann.summaries.contains_key(&(owner.clone(), p.name().to_string()))
+            && matches!(this.root, Root::Local | Root::Global(_))
+            && bind.iter().all(|v| matches!(v.root, Root::Local | Root::Global(_)));
+        if context_free {
+            let key: MemoKey = (owner.clone(), p.name().to_string(), this.root.clone(), this.ty.clone(), bind.iter().map(|v| (v.root.clone(), v.ty.clone())).collect(), no_act);
+            let outer = self.override_depth > 0 || self.engine_depth > 0;
+            let node = self.eng.caches.memo.read().unwrap().get(&key).cloned();
+            if let Some(n) = &node {
+                super::walk_cache::extend(&n.deps);
+            }
+            let known = node.map(|n| n.trivial);
+            if known == Some(true) {
+                return None;
+            }
+            if known.is_none() && !self.computing.contains(&key) {
+                self.computing.insert(key.clone());
+                let saved_out = std::mem::take(&mut *self.out);
+                let saved_visited = std::mem::take(&mut self.visited);
+                let saved_children = std::mem::take(&mut self.children);
+                let saved_ix = std::mem::take(&mut self.diag_ix);
+                let (saved_override, saved_engine, saved_depth) = (std::mem::take(&mut self.override_depth), std::mem::take(&mut self.engine_depth), std::mem::take(&mut self.depth));
+                super::walk_cache::push_frame();
+                self.enter(p, this, bind, first_is_ctx, no_act, &owner);
+                let node_deps = super::walk_cache::pop_frame();
+                super::walk_cache::extend(&node_deps);
+                self.override_depth = saved_override;
+                self.engine_depth = saved_engine;
+                self.depth = saved_depth;
+                self.visited = saved_visited;
+                let own = std::mem::replace(&mut *self.out, saved_out);
+                let children = std::mem::replace(&mut self.children, saved_children);
+                self.diag_ix = saved_ix;
+                self.computing.remove(&key);
+                let memo = self.eng.caches.memo.read().unwrap();
+                let bare = own.reads.is_empty() && own.diags.is_empty() && own.lookup_diags.is_empty() && own.opaque.is_empty() && own.ctx_fields.is_empty() && own.sampled.is_empty();
+                let trivial = bare && children.iter().all(|(c, _)| memo.get(c).map(|n| n.trivial).unwrap_or(false));
+                drop(memo);
+                self.eng.caches.memo.write().unwrap().insert(key.clone(), std::sync::Arc::new(MemoNode { own, children, deps: node_deps, trivial }));
+                if trivial {
+                    return None;
+                }
+            }
+            // (A context-free walk has no tracked root to hand back: what it returns is local.)
+            self.children.push((key, outer));
+            return None;
+        }
+        self.enter(p, this, bind, first_is_ctx, no_act, &owner)
+    }
+
+    /// Merges every memoized node the walk reached (and the nodes they call, once each) into the set. `outer` carries "found beneath an
+    /// engine body or an override" down the edges.
+    fn finish(&mut self) {
+        let mut stack: Vec<(MemoKey, bool)> = std::mem::take(&mut self.children);
+        stack.reverse();
+        while let Some((key, outer)) = stack.pop() {
+            if !self.merged.insert(key.clone()) {
+                continue;
+            }
+            let Some(node) = self.eng.caches.memo.read().unwrap().get(&key).cloned() else { continue };
+            self.merge(&node.own, outer);
+            for (child, flag) in node.children.iter().rev() {
+                if !self.merged.contains(child) {
+                    stack.push((child.clone(), outer || *flag));
+                }
+            }
+        }
+    }
+
+    /// Adds one memoized node's own findings to this walk's set.
+    fn merge(&mut self, d: &ReadSet, outer: bool) {
+        for r in &d.reads {
+            if !d.internal.contains(r) {
+                self.out.internal.remove(r);
+            }
+        }
+        for r in &d.internal {
+            if !self.out.reads.contains(r) {
+                self.out.internal.insert(r.clone());
+            }
+        }
+        for r in &d.reads {
+            self.out.reads.insert(r.clone());
+            if let Some(site) = d.sites.get(r) {
+                self.out.sites.entry(r.clone()).or_insert_with(|| site.clone());
+            }
+        }
+        for (k, v) in &d.ctx_fields {
+            self.out.ctx_fields.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+        for x in &d.diags {
+            let mut y = x.clone();
+            y.closed_only |= outer;
+            self.record_diag(y);
+        }
+        for x in &d.lookup_diags {
+            if !self.out.lookup_diags.contains(x) {
+                self.out.lookup_diags.push(x.clone());
+            }
+        }
+        for (k, v) in &d.opaque {
+            self.out.opaque.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+        self.out.sampled.extend(d.sampled.iter().cloned());
+    }
+
+    fn enter(&mut self, p: ProcRef<'a>, this: Val, bind: &[Val], first_is_ctx: bool, no_act: bool, owner: &str) -> Option<Val> {
+        super::walk_cache::record(|| super::walk_cache::Dep::Proc(owner.to_string(), p.name().to_string()));
+        if let Some(summary) = self.eng.ann.summaries.get(&(owner.to_string(), p.name().to_string())) {
+            self.apply_summary(owner, p.name(), summary, &this, bind);
+            return None;
         }
         let value = p.get();
         if !self.eng.opaque_dirs.is_empty() {
@@ -734,11 +1401,11 @@ impl<'a, 'e> Walk<'a, 'e> {
                     let site = (self.rel.clone(), self.line);
                     self.out.opaque.entry(key).or_insert(site);
                 }
-                return;
+                return None;
             }
         }
-        let Some(code) = &value.code else { return };
-        let mut fr = Frame { proc: p, rel: self.rel_of(p), this, locals: HashMap::new(), narrow: HashMap::new() };
+        let Some(code) = &*value.code else { return None };
+        let mut fr = Frame { proc: p, rel: self.rel_of(p), this, locals: HashMap::new(), narrow: HashMap::new(), ret: None };
         for (i, prm) in value.parameters.iter().enumerate() {
             let declared = type_str(&prm.var_type);
             let mut v = match bind.get(i) {
@@ -748,8 +1415,12 @@ impl<'a, 'e> Walk<'a, 'e> {
             if let Some(d) = &declared {
                 if v.ty.is_none() || v.root == Root::Local {
                     v.ty = Some(d.clone());
+                } else if v.ty.as_ref().map(|cur| cur != d && self.eng.sem.is_subtype(d, cur)).unwrap_or(false) {
+                    // The proc declares a narrower type than the argument was known as (`obj/item/stack/material/glass/G` handed a held `/obj/item`):
+                    // the declaration is what the body is written against.
+                    v.ty = Some(d.clone());
                 }
-                if self.eng.sem.is_subtype(d, "/datum/act") && (first_is_ctx || bind.get(i).is_some()) && (v.root == Root::Local) {
+                if self.eng.sem.is_subtype(d, "/datum/act") && (first_is_ctx || bind.get(i).is_some()) && !no_act && (v.root == Root::Local) {
                     v.root = Root::Act;
                     if let (Some(c), true) = (&self.ctx_override, i == 0 && first_is_ctx) {
                         v.ty = Some(c.clone());
@@ -767,6 +1438,7 @@ impl<'a, 'e> Walk<'a, 'e> {
         self.depth -= 1;
         self.engine_depth -= in_engine as u32;
         self.rel = outer_rel;
+        fr.ret
     }
 
     /// A proc with a declared `PROC_SUMMARY`: its reads and writes land on the receiver (a type proc) or on the first tracked argument
@@ -789,10 +1461,10 @@ impl<'a, 'e> Walk<'a, 'e> {
     }
 
     /// Follows `p` (the proc `name` resolves to on `ty`), and, for a closed walk, every override of it in `ty`'s subtypes.
-    fn run_virtual(&mut self, p: ProcRef<'a>, ty: &str, name: &str, this: Val, bind: &[Val]) {
-        self.run_proc(p, this.clone(), bind, false);
+    fn run_virtual(&mut self, p: ProcRef<'a>, ty: &str, name: &str, this: Val, bind: &[Val]) -> Option<Val> {
+        let ret = self.run_proc(p, this.clone(), bind, false);
         if !self.eng.virtual_dispatch || !this.tracked() {
-            return;
+            return ret;
         }
         let declaring = {
             let o = &p.ty().get().path;
@@ -809,6 +1481,7 @@ impl<'a, 'e> Walk<'a, 'e> {
             self.run_proc(op, v, bind, false);
             self.override_depth -= 1;
         }
+        ret
     }
 
     fn block(&mut self, fr: &mut Frame<'a>, b: &Block) {
@@ -857,7 +1530,7 @@ impl<'a, 'e> Walk<'a, 'e> {
                             last.push_str("[]");
                         }
                     }
-                    Val { ty: declared.clone(), root: it.root.clone(), hops, hop_ok: it.hop_ok, list: false }
+                    Val { ty: declared.clone(), root: it.root.clone(), hops, hop_ok: it.hop_ok, list: false, blame: None }
                 } else {
                     Val::local(declared.clone())
                 };
@@ -896,6 +1569,10 @@ impl<'a, 'e> Walk<'a, 'e> {
                 }
                 self.block(fr, block);
             }
+            Statement::Return(Some(e)) => {
+                let v = self.eval(fr, e);
+                fr.note_return(&v);
+            }
             _ => {
                 for e in stmt_exprs(s) {
                     self.eval(fr, e);
@@ -924,7 +1601,7 @@ impl<'a, 'e> Walk<'a, 'e> {
                             self.index(v)
                         }
                         Follow::Unary(dreammaker::ast::UnaryOp::Neg) => match &v.root {
-                            Root::Scalar(LookupArgument::Literal(n)) if n != "null" => Val { ty: None, root: Root::Scalar(LookupArgument::Literal(format!("-{n}"))), hops: Vec::new(), hop_ok: true, list: false },
+                            Root::Scalar(LookupArgument::Literal(n)) if n != "null" => Val { ty: None, root: Root::Scalar(LookupArgument::Literal(format!("-{n}"))), hops: Vec::new(), hop_ok: true, list: false, blame: None },
                             _ => Val::local(None),
                         },
                         Follow::Unary(_) => Val::local(None),
@@ -964,6 +1641,11 @@ impl<'a, 'e> Walk<'a, 'e> {
         let line = term.location.line;
         if follow.is_empty() {
             if let Term::Ident(n) = &term.elem {
+                if n == "." && matches!(op, AssignOp::Assign) {
+                    fr.note_return(&rv);
+                    fr.locals.insert(n.clone(), rv);
+                    return;
+                }
                 if fr.locals.contains_key(n) {
                     if !matches!(op, AssignOp::Assign) {
                         self.eval(fr, lhs);
@@ -981,7 +1663,7 @@ impl<'a, 'e> Walk<'a, 'e> {
                     self.eval(fr, lhs);
                 }
                 let owner = fr.this.ty.clone().unwrap_or_default();
-                self.out.effects.push(Effect { kind: "assign", name: n.clone(), owner, proc: fr.proc.name().to_string(), rel: fr.rel.clone(), line });
+                if !self.eng.virtual_dispatch { self.out.effects.push(Effect { kind: "assign", name: n.clone(), owner, proc: fr.proc.name().to_string(), rel: fr.rel.clone(), line }); }
                 return;
             }
         }
@@ -996,7 +1678,7 @@ impl<'a, 'e> Walk<'a, 'e> {
                         // compound: the old value is read.
                         let _ = self.field(fr, v.clone(), name.as_str());
                     }
-                    self.out.effects.push(Effect { kind: "assign", name: name.as_str().to_string(), owner: v.ty.clone().unwrap_or_default(), proc: fr.proc.name().to_string(), rel: fr.rel.clone(), line });
+                    if !self.eng.virtual_dispatch { self.out.effects.push(Effect { kind: "assign", name: name.as_str().to_string(), owner: v.ty.clone().unwrap_or_default(), proc: fr.proc.name().to_string(), rel: fr.rel.clone(), line }); }
                     Val::local(None)
                 }
                 Follow::Field(_, name) => self.field(fr, v, name.as_str()),
@@ -1012,9 +1694,9 @@ impl<'a, 'e> Walk<'a, 'e> {
 
     fn term(&mut self, fr: &mut Frame<'a>, t: &Term, line: u32) -> Val {
         match t {
-            Term::Int(n) => Val { ty: None, root: Root::Scalar(LookupArgument::Literal(n.to_string())), hops: Vec::new(), hop_ok: true, list: false },
-            Term::Float(n) => Val { ty: None, root: Root::Scalar(LookupArgument::Literal(n.to_string())), hops: Vec::new(), hop_ok: true, list: false },
-            Term::Null => Val { ty: None, root: Root::Scalar(LookupArgument::Literal("null".to_string())), hops: Vec::new(), hop_ok: true, list: false },
+            Term::Int(n) => Val { ty: None, root: Root::Scalar(LookupArgument::Literal(n.to_string())), hops: Vec::new(), hop_ok: true, list: false, blame: None },
+            Term::Float(n) => Val { ty: None, root: Root::Scalar(LookupArgument::Literal(n.to_string())), hops: Vec::new(), hop_ok: true, list: false, blame: None },
+            Term::Null => Val { ty: None, root: Root::Scalar(LookupArgument::Literal("null".to_string())), hops: Vec::new(), hop_ok: true, list: false, blame: None },
             Term::Ident(name) => self.ident(fr, name, line),
             Term::Expr(e) => self.eval(fr, e),
             Term::Call(name, args) => self.call(fr, name.as_str(), args, line),
@@ -1035,7 +1717,9 @@ impl<'a, 'e> Walk<'a, 'e> {
                 if let Some(parent) = fr.proc.parent_proc() {
                     let this = fr.this.clone();
                     let bind = if vals.is_empty() { self.current_params(fr) } else { vals };
-                    self.run_proc(parent, this, &bind, false);
+                    if let Some(r) = self.run_proc(parent, this, &bind, false) {
+                        return r;
+                    }
                 }
                 Val::local(None)
             }
@@ -1102,6 +1786,10 @@ impl<'a, 'e> Walk<'a, 'e> {
         if name == "." || name == ".." {
             return fr.locals.get(name).cloned().unwrap_or_else(|| Val::local(None));
         }
+        if name == "global" {
+            // `global.proc()` / `global.var`: the global scope, never a var of src.
+            return Val::local(None);
+        }
         if let Some(v) = fr.locals.get(name) {
             return v.clone();
         }
@@ -1110,9 +1798,96 @@ impl<'a, 'e> Walk<'a, 'e> {
             self.diag("dynamic_read", &rel, line, "vars[] reads are not allowed in a handler".to_string());
             return Val::local(None);
         }
+        if let Some(v) = self.global_ident(fr, name, line) {
+            return v;
+        }
         // A var of src.
         let this = fr.this.clone();
         self.field(fr, this, name)
+    }
+
+    /// Global state the framework owns and keeps value-transparent: a shared cache (its store, its counter, the cache datum: a hit is the
+    /// builder's value, invalidated by the cache's own policy, doc/rewrite/caching.md), or engine state (declared in an engine directory)
+    /// read by an engine body. The first is structural; the second is the framework's own bookkeeping, which the staleness checker
+    /// cross-checks and which is not an input of any stat or look.
+    fn global_internal(&self, fr: &Frame<'a>, var: &str, ty: &str, decl_file: &str) -> bool {
+        let sem = self.eng.sem;
+        if sem.is_subtype(ty, "/datum/shared_cache") {
+            return true;
+        }
+        for prefix in ["_scs_", "_sch_"] {
+            if let Some(cache) = var.strip_prefix(prefix) {
+                if sem.var_decl("/", &format!("_sc_{cache}")).map(|v| v.declared == "/datum/shared_cache").unwrap_or(false) {
+                    return true;
+                }
+            }
+        }
+        // Handle resolution (`resolve_token()` and its keyed fallbacks) looks a handle up in the world's registries (`GLOB.directory` for a
+        // client's handle). A handle that resolves to null is the deletion signal the lifecycle already publishes, so the lookup is bookkeeping, not an input.
+        if fr.rel == HANDLE_RESOLUTION_FILE {
+            return true;
+        }
+        framework_file(&fr.rel) && framework_file(decl_file)
+    }
+
+    /// A bare identifier that names a global var (`GLOB`, `SSair`, a `var/global`): global state, not a var of src. Closed walk only.
+    fn global_ident(&mut self, fr: &Frame<'a>, name: &str, line: u32) -> Option<Val> {
+        if !self.eng.virtual_dispatch || matches!(name, "world" | "usr" | "src" | "args" | "vars" | "global" | "null" | "client" | "." | "..") {
+            return None;
+        }
+        let sem = self.eng.sem;
+        if let Some(ty) = &fr.this.ty {
+            // A var the receiver's type declares shadows a global of the same name.
+            if sem.var_owner(ty, name).map(|o| o != "/").unwrap_or(false) {
+                return None;
+            }
+        }
+        let sig = sem.var_decl("/", name)?;
+        if sem.var_owner("/", name).as_deref() != Some("/") {
+            return None;
+        }
+        let rel = fr.rel.clone();
+        if name != "GLOB" && self.mute == 0 && !sig.is_const && !self.eng.globals().constant_after_init(name) && !self.global_internal(fr, name, &sig.declared, &sig.file) {
+            self.diag("untracked_global", &rel, line, name.to_string());
+        }
+        let ty = (!sig.declared.is_empty()).then(|| sig.declared.clone());
+        if sig.is_object() {
+            Some(Val { ty, root: Root::Global(name.to_string()), hops: Vec::new(), hop_ok: true, list: false, blame: None })
+        } else {
+            Some(Val::local(ty))
+        }
+    }
+
+    /// `g.name` where `g` is global state: classifies the read. A var of a system that is tracked is a read of that system's state (it
+    /// publishes); a var nothing writes after boot reads like a constant; anything else is an input nothing publishes.
+    fn global_field(&mut self, fr: &mut Frame<'a>, v: Val, path: &str, name: &str) -> Val {
+        let sem = self.eng.sem;
+        let rel = fr.rel.clone();
+        let line = self.line;
+        let Some(ty) = v.ty.clone() else { return Val::local(None) };
+        let Some(sig) = sem.var_decl(&ty, name) else { return Val::local(None) };
+        let owner = sem.var_owner(&ty, name).unwrap_or_else(|| ty.clone());
+        let child = if path == "GLOB" { format!("GLOB.{name}") } else { format!("{path}.{name}") };
+        let is_glob = path == "GLOB";
+        let mut tracked_system = None;
+        if !is_glob && sem.is_subtype(&ty, "/datum/system") && self.eng.is_tracked(&owner, name) {
+            let short = ty.trim_start_matches("/datum/system/").split('/').next().unwrap_or("").to_string();
+            tracked_system = Some(short);
+        }
+        if let Some(system) = tracked_system {
+            let r = Read { root: format!("system:{}", system), hops: Vec::new(), var: name.to_string(), owner: ty.clone(), kind: ReadKind::System, hop_ok: true };
+            self.add_read(r, &rel, line);
+        } else if self.mute == 0 {
+            let constant = sig.is_const || if is_glob { self.eng.globals().constant_after_init(name) } else { !self.eng.write_index().is_written_on(self.eng.sem, &ty, name) || (self.eng.globals().field_constant_after_init(name) && !self.eng.is_relation(&ty, name)) };
+            if !constant && !self.global_internal(fr, name, if is_glob { &sig.declared } else { &ty }, &sig.file) {
+                self.diag("untracked_global", &rel, line, child.clone());
+            }
+        }
+        if sig.is_object() && child.matches('.').count() < MAX_HOPS {
+            Val { ty: (!sig.declared.is_empty()).then(|| sig.declared.clone()), root: Root::Global(child), hops: Vec::new(), hop_ok: true, list: false, blame: None }
+        } else {
+            Val::local((!sig.declared.is_empty()).then(|| sig.declared))
+        }
     }
 
     /// `v.name`: a var read on the entity `v` is (when it is tracked), else nothing.
@@ -1120,23 +1895,34 @@ impl<'a, 'e> Walk<'a, 'e> {
         let sem = self.eng.sem;
         let rel = fr.rel.clone();
         let line = self.line;
+        if let Root::Global(path) = v.root.clone() {
+            return self.global_field(fr, v, &path, name);
+        }
         if name == "vars" && v.tracked() {
             self.diag("dynamic_read", &rel, line, "vars[] reads are not allowed in a handler".to_string());
             return Val::local(None);
         }
         let Some(ty) = v.ty.clone() else { return Val::local(None) };
+        // `L.len` on a list var: the length is the list's own state, so the read of the list var (recorded when it was reached) already stands for it.
+        if name == "len" && v.list {
+            return Val::local(None);
+        }
         if v.root == Root::Act {
             // Context field.
             self.out.ctx_fields.entry(name.to_string()).or_insert((rel.clone(), line));
             let sig = sem.var_decl(&ty, name);
             return match sig {
                 Some(s) if name == "holder" => {
-                    Val { ty: (!s.declared.is_empty()).then(|| s.declared), root: Root::Holder, hops: Vec::new(), hop_ok: true, list: false }
+                    Val { ty: (!s.declared.is_empty()).then(|| s.declared), root: Root::Holder, hops: Vec::new(), hop_ok: true, list: false, blame: None }
                 }
-                Some(s) if s.is_object() => Val { ty: Some(s.declared), root: Root::Ctx(name.to_string()), hops: Vec::new(), hop_ok: true, list: false },
-                Some(s) => Val { ty: (!s.declared.is_empty()).then(|| s.declared), root: Root::Scalar(LookupArgument::Path { root: "context".to_string(), path: vec![name.to_string()] }), hops: Vec::new(), hop_ok: true, list: false },
+                Some(s) if s.is_object() => Val { ty: Some(s.declared), root: Root::Ctx(name.to_string()), hops: Vec::new(), hop_ok: true, list: false, blame: None },
+                Some(s) => Val { ty: (!s.declared.is_empty()).then(|| s.declared), root: Root::Scalar(LookupArgument::Path { root: "context".to_string(), path: vec![name.to_string()] }), hops: Vec::new(), hop_ok: true, list: false, blame: None },
                 None => Val::local(None),
             };
+        }
+        // A turf's container is its area: the area hop.
+        if name == "loc" && v.tracked() && sem.is_subtype(&ty, "/turf") {
+            return self.pseudo_hop(v, HOP_AREA, &rel, line);
         }
         let mut sig = sem.var_decl(&ty, name);
         let mut ty_used = ty.clone();
@@ -1165,12 +1951,20 @@ impl<'a, 'e> Walk<'a, 'e> {
         if !v.tracked() {
             return Val::local((!sig.declared.is_empty()).then(|| sig.declared));
         }
-        let owner = sem.var_owner(&ty_used, name).unwrap_or_else(|| ty_used.clone());
+        // A turf never moves (BYOND does not let one), so its own coordinates are constants of its type and map position.
+        if matches!(name, "x" | "y" | "z") && v.hops.is_empty() && v.root == Root::Holder && sem.is_subtype(&ty_used, "/turf") {
+            return Val::local((!sig.declared.is_empty()).then(|| sig.declared));
+        }
+        let mut owner = sem.var_owner(&ty_used, name).unwrap_or_else(|| ty_used.clone());
+        // A subtype may track a var an ancestor declares (`TRACKED(/area, flags)` for `/atom/var/flags`): the read is of that subtype's tracked var.
+        if owner != ty_used && owner != "/" && !self.eng.is_tracked(&owner, name) && self.eng.is_tracked(&ty_used, name) {
+            owner = ty_used.clone();
+        }
         if owner == "/" {
             // A global var (`SSair`, `world`): never a read of the holder; not reactive by contract.
             return Val::local((!sig.declared.is_empty()).then(|| sig.declared));
         }
-        let is_rel = self.eng.is_relation(&ty_used, name) || self.eng.is_relation(&owner, name);
+        let is_rel = self.eng.hop_kind(&ty_used, &owner, name).is_some();
         let (is_static, is_const) = (sig.is_static, sig.is_const);
         if !is_static || true {
             { let r = Read { root: v.root_name(), hops: v.hops.clone(), var: name.to_string(), owner: owner.clone(), kind: ReadKind::Var, hop_ok: v.hop_ok }; self.add_read(r, &rel, line); }
@@ -1178,27 +1972,47 @@ impl<'a, 'e> Walk<'a, 'e> {
         let _ = is_const;
         if !v.hop_ok || v.hops.len() >= MAX_HOPS {
             // A read beyond a non-relation hop is kept (the reads stay complete) but never extended.
+            if let Some(msg) = v.blame.clone() {
+                // (A thing's type never changes; the framework's own bodies asking what a thing is are not content reading through a hop.)
+                if !matches!(name, "type" | "parent_type") && !framework_file(&rel) && self.mute == 0 {
+                    self.diag("hop_not_relation", &rel, line, msg);
+                }
+            }
             return Val::local((!sig.declared.is_empty()).then(|| sig.declared));
+        }
+        if sig.is_object() && !is_rel && !sig.declared.is_empty() && self.is_flyweight_type(&sig.declared) {
+            // A flyweight is a shared value built once and never written after (doc/rewrite/final_api.html section 6): the var that names it is
+            // read (and tracked) like any other, and what is read off the flyweight is a constant, so the walk does not follow it.
+            return Val::local(Some(sig.declared));
         }
         if sig.is_object() || sig.is_list() {
             let mut hops = v.hops.clone();
             hops.push(name.to_string());
-            if !is_rel && sig.is_object() && self.mute == 0 {
+            let mut blame = v.blame.clone();
+            if !is_rel && sig.is_object() && self.mute == 0 && blame.is_none() {
                 // (Inside read_once() nothing is subscribed, so a hop that does not subscribe is not a finding.)
-                // Followed anyway (the reads stay complete); flagged so classification can say why a hop does not subscribe.
-                let msg = format!("hop through `{}` ({}) which is not a declared relation", name, owner);
-                self.diag("hop_not_relation", &rel, line, msg);
+                // Followed anyway (the reads stay complete); flagged so classification can say why a hop does not subscribe. The finding is
+                // recorded where something is read or called through the value, not where the var is merely read (`if(cell)`, `return tank`).
+                let engine_hop = self.eng.virtual_dispatch && self.internal_read(&rel, &Read { root: String::new(), hops: Vec::new(), var: name.to_string(), owner: owner.clone(), kind: ReadKind::Var, hop_ok: true });
+                if !engine_hop {
+                    blame = Some(format!("hop through `{}` ({}) which is not a declared relation or another hop kind", name, owner));
+                }
             }
-            return Val { ty: (!sig.declared.is_empty()).then(|| sig.declared.clone()), root: v.root.clone(), hops, hop_ok: v.hop_ok && is_rel, list: sig.is_list() };
+            return Val { ty: (!sig.declared.is_empty()).then(|| sig.declared.clone()), root: v.root.clone(), hops, hop_ok: v.hop_ok && is_rel, list: sig.is_list(), blame };
         }
         let mut path = v.hops.clone();
         path.push(name.to_string());
         // Runtime lookup paths dereference real datum vars. Virtual stats, computed
         // aliases and accessor-only fields need a typed hop form, not raw name lookup.
         if matches!(v.root, Root::Holder | Root::Ctx(_)) && v.hop_ok && self.eng.sem.var_decl(&owner, name).is_some() && (self.eng.is_tracked(&owner, name) || sig.is_const) {
-            return Val { ty: (!sig.declared.is_empty()).then(|| sig.declared), root: Root::Scalar(LookupArgument::Path { root: v.root_name(), path }), hops: Vec::new(), hop_ok: true, list: false };
+            return Val { ty: (!sig.declared.is_empty()).then(|| sig.declared), root: Root::Scalar(LookupArgument::Path { root: v.root_name(), path }), hops: Vec::new(), hop_ok: true, list: false, blame: None };
         }
         Val::local((!sig.declared.is_empty()).then(|| sig.declared))
+    }
+
+    /// A type that is a flyweight (`FLYWEIGHT_TYPES`) or a subtype of one.
+    fn is_flyweight_type(&self, ty: &str) -> bool {
+        crate::dm::ownership_index::FLYWEIGHT_TYPES.iter().any(|f| self.eng.sem.is_subtype(ty, f))
     }
 
     fn index(&mut self, v: Val) -> Val {
@@ -1209,7 +2023,7 @@ impl<'a, 'e> Walk<'a, 'e> {
                     l.push_str("[]");
                 }
             }
-            return Val { ty: None, root: v.root, hops, hop_ok: v.hop_ok, list: false };
+            return Val { ty: None, root: v.root, hops, hop_ok: v.hop_ok, list: false, blame: None };
         }
         Val::local(None)
     }
@@ -1221,6 +2035,9 @@ impl<'a, 'e> Walk<'a, 'e> {
         let line = self.line;
         let rel = fr.rel.clone();
         self.note_call(fr, name, &v, line);
+        if self.eng.virtual_dispatch && effect_call(name) {
+            return Val::local(None);
+        }
         if v.root == Root::Act {
             // A.snapshot(), A.captured(...): context API, not a read.
             return Val::local(None);
@@ -1244,7 +2061,26 @@ impl<'a, 'e> Walk<'a, 'e> {
             }
             return Val::local(None);
         };
+        // A call on a container of unbounded type (`loc.return_air()`, `loc?.tgui_host()`): which proc runs depends on what the thing is in, so
+        // the union of every override is all of /atom. Type the container (`var/obj/x/B = loc`) and the call is followed.
+        if self.eng.virtual_dispatch && v.tracked() && v.hops.last().map(|h| h == "loc").unwrap_or(false) && matches!(ty.as_str(), "/atom" | "/atom/movable" | "/datum") && !p.is_builtin() {
+            // (The framework's own code asking a container what it is (the containment ledger, the latent contents) is not an input of a value.)
+            if self.mute == 0 && !framework_file(&rel) {
+                self.diag("hop_not_relation", &rel, line, format!("`{}()` is called on a container of unbounded type ({})", name, ty));
+            }
+            return Val::local(None);
+        }
+        if matches!(v.root, Root::Global(_)) {
+            // A proc on a global singleton (`SSair.x()`, `GLOB.thing.x()`): followed, its reads classified as global reads.
+            if self.eng.virtual_dispatch && !p.is_builtin() {
+                self.run_proc(p, v, &argv, false);
+            }
+            return Val::local(None);
+        }
         if p.is_builtin() || !v.tracked() || !v.hop_ok {
+            if let (Some(msg), false, true, false, true) = (v.blame.clone(), p.is_builtin(), v.tracked(), framework_file(&rel), self.mute == 0) {
+                self.diag("hop_not_relation", &rel, line, msg);
+            }
             return Val::local(None);
         }
         let owner = {
@@ -1261,8 +2097,25 @@ impl<'a, 'e> Walk<'a, 'e> {
             return Val::local(None);
         }
         let _ = owner;
-        self.run_virtual(p, &ty, name, v, &argv);
-        Val::local(None)
+        self.run_virtual(p, &ty, name, v, &argv).unwrap_or_else(|| Val::local(None))
+    }
+
+    /// `v`'s turf or area, as a hop that keeps v's root: a read of the pseudo var on v (what `loc_changed()` publishes when it changes) and a
+    /// value typed /turf or /area whose reads subscribe through the hop. A turf's turf is itself, an area's area is itself, and the area of a
+    /// turf hop is the area hop.
+    fn pseudo_hop(&mut self, v: Val, kind: &str, rel: &str, line: u32) -> Val {
+        let base = if kind == HOP_AREA { "/area" } else { "/turf" };
+        if v.ty.as_deref().map(|t| self.eng.sem.is_subtype(t, base)).unwrap_or(false) {
+            return v;
+        }
+        let mut hops = v.hops.clone();
+        if kind == HOP_AREA && hops.last().map(|h| h == HOP_TURF).unwrap_or(false) {
+            hops.pop();
+        }
+        let r = Read { root: v.root_name(), hops: hops.clone(), var: kind.to_string(), owner: "/atom".to_string(), kind: ReadKind::Var, hop_ok: v.hop_ok };
+        self.add_read(r, rel, line);
+        hops.push(kind.to_string());
+        Val { ty: Some(base.to_string()), root: v.root.clone(), hops, hop_ok: v.hop_ok, list: false, blame: None }
     }
 
     fn reads_as_for(&self, ty: &str, name: &str) -> Option<&'e (String, Option<String>)> {
@@ -1285,7 +2138,7 @@ impl<'a, 'e> Walk<'a, 'e> {
 
     fn note_call(&mut self, fr: &Frame<'a>, name: &str, recv: &Val, line: u32) {
         let impure = IMPURE_CALLS.contains(&name) || name.starts_with("rel_") || MESSAGE_CALLS.contains(&name) || name.starts_with("set_");
-        if impure {
+        if impure && !self.eng.virtual_dispatch {
             self.out.effects.push(Effect { kind: "call", name: name.to_string(), owner: recv.ty.clone().unwrap_or_default(), proc: fr.proc.name().to_string(), rel: fr.rel.clone(), line });
         }
     }
@@ -1297,6 +2150,7 @@ impl<'a, 'e> Walk<'a, 'e> {
         }
         if name == "read_once" {
             // A value read once when the question opens (code/engine/parts/cond.dm read_once()): never subscribed.
+            self.out.sampled.insert((fr.rel.clone(), line));
             self.mute += 1;
             for a in args {
                 self.eval(fr, a);
@@ -1309,6 +2163,9 @@ impl<'a, 'e> Walk<'a, 'e> {
         let rel = fr.rel.clone();
         let this = fr.this.clone();
         self.note_call(fr, name, &this, line);
+        if self.eng.virtual_dispatch && effect_call(name) {
+            return Val::local(None);
+        }
         if let Some(decl) = self.eng.ann.lookups.get(name) {
             let argument = argv.get(decl.argument).and_then(|v| match &v.root {
                 Root::Scalar(a) => Some(a.clone()),
@@ -1329,7 +2186,21 @@ impl<'a, 'e> Walk<'a, 'e> {
                 }
             }
             let bound = LookupBound { registry: decl.registry.clone(), identity_key: decl.identity_key.clone(), lookup: name.to_string(), argument };
-            return Val { ty: Some(decl.result.clone()), root: Root::Lookup(Box::new(bound)), hops: Vec::new(), hop_ok: true, list: false };
+            return Val { ty: Some(decl.result.clone()), root: Root::Lookup(Box::new(bound)), hops: Vec::new(), hop_ok: true, list: false, blame: None };
+        }
+        // The turf and area hops (doc/rewrite/final_api.html section 7, "Hop kinds"): `get_turf(x)` (`get_step(x, 0)`) and `get_area(x)` keep x's
+        // root. The pseudo segment is published by the movement choke point (`loc_changed()`), and walked by `hop_step()` / `hop_sources()`
+        // (code/engine/refs/hops.dm).
+        if name == "get_step" || name == "get_area" {
+            let here = name == "get_area" || matches!(args.get(1), Some(Expression::Base { term, follow }) if follow.is_empty() && matches!(term.elem, Term::Int(0)));
+            if let (true, Some(a)) = (here, argv.first()) {
+                if a.tracked() {
+                    return self.pseudo_hop(a.clone(), if name == "get_area" { HOP_AREA } else { HOP_TURF }, &rel, line);
+                }
+            }
+            if name == "get_step" {
+                return Val::local(Some("/turf".to_string()));
+            }
         }
         if name == "native" {
             if let Some(Expression::Base { term, .. }) = args.first() {
@@ -1369,7 +2240,11 @@ impl<'a, 'e> Walk<'a, 'e> {
                         { let r = Read { root: this.root_name(), hops, var: k.0.clone(), owner: String::new(), kind: ReadKind::Accessor, hop_ok: this.hop_ok }; self.add_read(r, &rel, line); }
                         return Val::local(None);
                     }
-                    self.run_virtual(p, &ty, name, this, &argv);
+                    if let Some(r) = self.run_virtual(p, &ty, name, this, &argv) {
+                        return r;
+                    }
+                } else if matches!(this.root, Root::Global(_)) && self.eng.virtual_dispatch {
+                    self.run_proc(p, this, &argv, false);
                 }
                 return Val::local(None);
             }
@@ -1377,6 +2252,10 @@ impl<'a, 'e> Walk<'a, 'e> {
         // A global proc.
         if let Some(p) = sem.global_proc(name) {
             if p.is_builtin() {
+                return Val::local(None);
+            }
+            if self.eng.virtual_dispatch && sem.rel(p.get().location).starts_with("code/_helpers/logging/") {
+                // The logging helpers write the world log; what they read is not an input of a value.
                 return Val::local(None);
             }
             if let Some(summary) = self.eng.ann.summaries.get(&("/".to_string(), name.to_string())) {
@@ -1413,7 +2292,30 @@ impl<'a, 'e> Walk<'a, 'e> {
                     }
                 }
                 let g = Val::local(None);
-                self.run_proc(p, g, &bind, false);
+                if let Some(r) = self.run_proc(p, g, &bind, false) {
+                    return r;
+                }
+            } else if self.eng.virtual_dispatch {
+                // Walked like any proc, every parameter bound to what the call passed: a tracked argument keeps its root, so what the body
+                // reads of it is a read of the caller's entity. Global state the body reads is classified in `global_field`.
+                let value = p.get();
+                // (An act context does not travel into a helper: the helper declares the context type it takes, and the handler's own
+                // context fields are checked at the handler.)
+                let bind: Vec<Val> = value
+                    .parameters
+                    .iter()
+                    .enumerate()
+                    .map(|(i, prm)| match argv.get(i) {
+                        Some(a) if a.root != Root::Act => a.clone(),
+                        _ => Val::local(type_str(&prm.var_type)),
+                    })
+                    .collect();
+                self.no_act = true;
+                let ret = self.run_proc(p, Val::local(None), &bind, false);
+                self.no_act = false;
+                if let Some(r) = ret {
+                    return r;
+                }
             } else {
                 self.diag("unannotated_global", &rel, line, format!("global proc `{}` is called without READS_FROM", name));
             }
@@ -1478,7 +2380,7 @@ pub fn prefab_path(e: &Expression) -> Option<String> {
 
 /// Builtin vars/procs that an object may have without the objtree declaring them on the static type.
 fn is_builtin_name(name: &str) -> bool {
-    matches!(name, "type" | "parent_type" | "vars" | "tag" | "Cross" | "Uncross" | "Entered" | "Exited" | "New" | "Del" | "Topic" | "Move" | "Crossed" | "Uncrossed" | "contents" | "loc" | "x" | "y" | "z")
+    matches!(name, "type" | "parent_type" | "vars" | "tag" | "Cross" | "Uncross" | "Entered" | "Exited" | "New" | "Del" | "Topic" | "Move" | "Crossed" | "Uncrossed" | "contents" | "loc" | "x" | "y" | "z" | "usr")
 }
 
 /// A one-line summary of a read set, for logs and explain output.
@@ -1654,5 +2556,384 @@ mod closed_walk_tests {
             }
             std::fs::remove_dir_all(root).unwrap();
         }
+    }
+
+    const GLOBALS: &str = "/datum/controller/global_vars
+	var/boot_table = 1
+	var/dyn = 0
+	var/list/cache_like
+var/datum/controller/global_vars/GLOB
+/datum/system
+/datum/system/boot
+	var/state = 0
+/datum/system/boot/proc/initialize()
+	GLOB.boot_table = 7
+	GLOB.boot_table++
+	setup()
+/datum/system/boot/proc/setup()
+	GLOB.cache_like = list()
+/proc/bump()
+	GLOB.dyn++
+";
+
+    #[test]
+    fn a_global_helper_is_walked_and_a_tracked_argument_keeps_its_root() {
+        let content = "/datum/thing
+	var/charge = 0
+	var/rating = 1
+TRACKED(/datum/thing, charge)
+TRACKED(/datum/thing, rating)
+/proc/helper(datum/thing/T, scale)
+	return T.charge * scale
+/datum/thing/proc/probe()
+	return helper(src, rating)
+";
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/content.dm", content)]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let legacy = ReadsEngine::new(&sem, &decls, &ann).analyze("/datum/thing", "probe");
+        assert!(legacy.diags.iter().any(|d| d.rule == "unannotated_global"), "the legacy walk reports an unannotated global");
+        let closed = ReadsEngine::new(&sem, &decls, &ann).closed().analyze("/datum/thing", "probe");
+        assert_eq!(closed.keys(), BTreeSet::from(["charge".to_string(), "rating".to_string()]), "the helper's read of its tracked argument is a read of the holder");
+        assert!(closed.diags.is_empty(), "{:?}", closed.diags);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_global_written_only_while_booting_reads_like_a_constant() {
+        let content = "/datum/thing
+	var/charge = 0
+TRACKED(/datum/thing, charge)
+/datum/thing/proc/boot_read()
+	return GLOB.boot_table + charge
+/datum/thing/proc/dyn_read()
+	return GLOB.dyn + charge
+/datum/thing/proc/via_helper()
+	return peek_dyn()
+/proc/peek_dyn()
+	return GLOB.dyn
+";
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/globals.dm", GLOBALS), ("code/content.dm", content)]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let closed = ReadsEngine::new(&sem, &decls, &ann).closed();
+        let globals = closed.globals();
+        assert!(globals.constant_after_init("boot_table"), "written only by a system's initialize()");
+        assert!(globals.constant_after_init("cache_like"), "written only by setup(), which only initialize() calls");
+        assert!(!globals.constant_after_init("dyn"), "bump() is called from nowhere that boots");
+        let boot = closed.analyze("/datum/thing", "boot_read");
+        assert!(boot.diags.iter().all(|d| d.rule != "untracked_global"), "{:?}", boot.diags);
+        let dynamic = closed.analyze("/datum/thing", "dyn_read");
+        assert!(dynamic.diags.iter().any(|d| d.rule == "untracked_global" && d.msg == "GLOB.dyn"), "{:?}", dynamic.diags);
+        let helper = closed.analyze("/datum/thing", "via_helper");
+        assert!(helper.diags.iter().any(|d| d.rule == "untracked_global" && d.msg == "GLOB.dyn"), "a global read inside a walked helper is found: {:?}", helper.diags);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_var_of_a_singleton_that_only_boot_code_fills_reads_like_a_constant() {
+        let content = "/datum/system/fill
+	var/list/boot_only
+	var/list/runtime
+/datum/system/fill/proc/initialize()
+	load()
+/datum/system/fill/proc/load()
+	boot_only = list()
+	boot_only[\"x\"] = 1
+/datum/system/fill/proc/poke()
+	runtime[\"y\"] = 1
+/datum/thing
+	var/charge = 0
+TRACKED(/datum/thing, charge)
+/datum/thing/proc/probe()
+	return charge
+";
+        let test_code = "/datum/system/fill/proc/test_write()
+	boot_only = null
+";
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/globals.dm", GLOBALS), ("code/content.dm", content), ("code/tests/probe.dm", test_code)]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let closed = ReadsEngine::new(&sem, &decls, &ann).closed();
+        let globals = closed.globals();
+        assert!(globals.field_constant_after_init("boot_only"), "written only by load(), which only initialize() calls (a unit test's write does not count)");
+        assert!(!globals.field_constant_after_init("runtime"), "poke() is not boot-only");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_handle_resolution_reads_the_registries_as_bookkeeping() {
+        let handles = "/proc/resolve_token(h)
+	return GLOB.dyn
+";
+        let content = "/datum/thing
+	var/charge = 0
+TRACKED(/datum/thing, charge)
+/datum/thing/proc/probe(h)
+	return resolve_token(h) + charge
+/datum/thing/proc/direct()
+	return GLOB.dyn + charge
+";
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/globals.dm", GLOBALS), ("code/engine/time/handles.dm", handles), ("code/content.dm", content)]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let closed = ReadsEngine::new(&sem, &decls, &ann).closed();
+        let via = closed.analyze("/datum/thing", "probe");
+        assert!(via.diags.iter().all(|d| d.rule != "untracked_global"), "resolve_token() is engine bookkeeping: {:?}", via.diags);
+        let direct = closed.analyze("/datum/thing", "direct");
+        assert!(direct.diags.iter().any(|d| d.rule == "untracked_global" && d.msg == "GLOB.dyn"), "a content read of the same global is still found: {:?}", direct.diags);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_effect_call_is_not_followed_and_a_proc_a_callback_names_is_not_boot_only() {
+        let content = "/datum/thing
+	var/charge = 0
+TRACKED(/datum/thing, charge)
+/datum/thing/proc/probe()
+	set_charge(GLOB.dyn)
+	return charge
+/datum/thing/proc/set_charge(v)
+	return GLOB.dyn
+";
+        let boot = "/datum/system/boot/proc/initialize()
+	keep()
+	later(PROC_REF(timed))
+/proc/keep()
+	GLOB.boot_table = 3
+/proc/timed()
+	GLOB.dyn = 2
+/proc/later(x)
+	return x
+";
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/globals.dm", &GLOBALS.replace("/datum/system/boot/proc/initialize()
+	GLOB.boot_table = 7
+	GLOB.boot_table++
+	setup()
+/datum/system/boot/proc/setup()
+	GLOB.cache_like = list()
+", "")), ("code/boot.dm", boot), ("code/content.dm", content)]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let closed = ReadsEngine::new(&sem, &decls, &ann).closed();
+        assert!(closed.globals().constant_after_init("boot_table"), "keep() runs only from initialize()");
+        assert!(!closed.globals().constant_after_init("dyn"), "timed() is named by a PROC_REF, so something else runs it");
+        let set = closed.analyze("/datum/thing", "probe");
+        assert!(set.diags.iter().any(|d| d.rule == "untracked_global" && d.msg == "GLOB.dyn"), "the argument is read; the setter body is not: {:?}", set.diags);
+        assert_eq!(set.diags.iter().filter(|d| d.rule == "untracked_global").count(), 1, "{:?}", set.diags);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_container_is_a_hop_kind_and_a_call_on_an_unbounded_container_is_not_followed() {
+        let content = "/atom/proc/glow()
+	return 0
+/obj/crate
+	var/lit = 0
+TRACKED(/obj/crate, lit)
+/obj/crate/glow()
+	return lit
+/obj/lamp
+	var/charge = 0
+TRACKED(/obj/lamp, charge)
+/obj/lamp/proc/typed()
+	var/obj/crate/C = loc
+	return C.lit + charge
+/obj/lamp/proc/bare()
+	return istype(loc, /obj/crate)
+/obj/lamp/proc/unbounded()
+	return loc.glow()
+";
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/content.dm", content)]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let eng = ReadsEngine::new(&sem, &decls, &ann).closed();
+        let typed = eng.analyze("/obj/lamp", "typed");
+        assert_eq!(typed.keys(), BTreeSet::from(["charge".to_string(), "loc".to_string(), "loc.lit".to_string()]), "a typed container is followed: its var is a hop read");
+        assert!(typed.diags.iter().all(|d| d.rule != "hop_not_relation"), "{:?}", typed.diags);
+        assert!(typed.reads.iter().all(|r| r.hop_ok), "the container hop is a hop kind: {:?}", typed.reads);
+        let bare = eng.analyze("/obj/lamp", "bare");
+        assert!(bare.diags.iter().all(|d| d.rule != "hop_not_relation"), "reading loc itself is not a hop finding: {:?}", bare.diags);
+        assert_eq!(eng.classify("/atom/movable", "loc", &WriteIndex::build(&sem)), VarClass::Reactive, "loc is published by the move choke point");
+        let unbounded = eng.analyze("/obj/lamp", "unbounded");
+        assert!(unbounded.diags.iter().any(|d| d.rule == "hop_not_relation"), "a call on /atom could run any override: {:?}", unbounded.diags);
+        assert!(!unbounded.keys().contains("loc.lit"), "and it is not followed");
+        // The legacy walk still calls the container a hop that is not a relation only when it is not a kind: it is one now.
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_hop_through_a_non_relation_var_is_a_finding_where_something_is_read_through_it() {
+        let content = "/obj/cell
+	var/charge = 0
+TRACKED(/obj/cell, charge)
+/obj/lamp
+	var/obj/cell/cell
+/obj/lamp/proc/bare()
+	return !!cell
+/obj/lamp/proc/through()
+	return cell.charge
+/obj/lamp/proc/sampled()
+	return read_once(cell.charge)
+";
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/content.dm", content)]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let eng = ReadsEngine::new(&sem, &decls, &ann).closed();
+        let bare = eng.analyze("/obj/lamp", "bare");
+        assert!(bare.diags.iter().all(|d| d.rule != "hop_not_relation"), "testing the var is not a hop: {:?}", bare.diags);
+        let through = eng.analyze("/obj/lamp", "through");
+        assert!(through.diags.iter().any(|d| d.rule == "hop_not_relation"), "a read through the var is: {:?}", through.diags);
+        let sampled = eng.analyze("/obj/lamp", "sampled");
+        assert!(sampled.diags.iter().all(|d| d.rule != "hop_not_relation"), "read_once samples it: {:?}", sampled.diags);
+        // The sample itself is recorded: a draw or a stat input that reaches one is `sampled_in_look`.
+        assert_eq!(sampled.sampled.len(), 1, "{:?}", sampled.sampled);
+        assert!(bare.sampled.is_empty() && through.sampled.is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_flyweight_a_list_length_and_a_turfs_own_coordinates_are_not_inputs() {
+        let content = "/datum/material
+	var/icon_colour
+/turf/wall
+	var/datum/material/material
+	var/list/pieces
+	var/damage = 0
+TRACKED(/turf/wall, material)
+TRACKED(/turf/wall, pieces)
+TRACKED(/turf/wall, damage)
+/turf/wall/proc/look()
+	return material.icon_colour
+/turf/wall/proc/count()
+	return pieces.len
+/turf/wall/proc/where()
+	return x + y + z
+/datum/material/proc/paint()
+	icon_colour = \"red\"
+";
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/content.dm", content)]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let eng = ReadsEngine::new(&sem, &decls, &ann).closed();
+        let written = WriteIndex::build(&sem);
+        let look = eng.analyze("/turf/wall", "look");
+        assert_eq!(look.keys(), BTreeSet::from(["material".to_string()]), "the var that names a flyweight is read, what is read off it is not followed: {:?}", look.keys());
+        assert_eq!(eng.classify("/datum/material", "icon_colour", &written), VarClass::Constant, "what a flyweight holds is constant");
+        let count = eng.analyze("/turf/wall", "count");
+        assert_eq!(count.keys(), BTreeSet::from(["pieces".to_string()]), "the length is the list's own read: {:?}", count.keys());
+        let wherever = eng.analyze("/turf/wall", "where");
+        assert!(wherever.keys().is_empty(), "a turf never moves: {:?}", wherever.keys());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_returned_value_keeps_its_root_and_the_turf_and_area_are_hop_kinds() {
+        let content = "#define get_turf(A) get_step(A,0)
+/area
+	var/lights = 0
+TRACKED(/area, lights)
+/turf
+	var/wet = 0
+TRACKED(/turf, wet)
+/proc/get_area(atom/A)
+	var/turf/T = get_turf(A)
+	return T ? T.loc : null
+/obj/lamp
+	var/cell
+	var/charge = 0
+TRACKED(/obj/lamp, charge)
+/obj/lamp/proc/own()
+	return src
+/obj/lamp/proc/via_return()
+	var/obj/lamp/L = own()
+	return L.charge
+/obj/lamp/proc/floor_wet()
+	var/turf/T = get_turf(src)
+	return T.wet
+/obj/lamp/proc/room_lit()
+	var/area/A = get_area(src)
+	return A.lights
+";
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/content.dm", content)]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let eng = ReadsEngine::new(&sem, &decls, &ann).closed();
+        let ret = eng.analyze("/obj/lamp", "via_return");
+        assert!(ret.keys().contains("charge"), "a value a walked proc returns keeps its root: {:?}", ret.keys());
+        let wet = eng.analyze("/obj/lamp", "floor_wet");
+        assert_eq!(wet.keys(), BTreeSet::from(["turf".to_string(), "turf.wet".to_string()]), "get_turf(src) is the turf hop");
+        assert!(wet.reads.iter().all(|r| r.hop_ok), "{:?}", wet.reads);
+        let lit = eng.analyze("/obj/lamp", "room_lit");
+        assert!(lit.keys().contains("area.lights") && lit.keys().contains("area"), "get_area(src) is the area hop: {:?}", lit.keys());
+        assert!(lit.diags.iter().all(|d| d.rule != "hop_not_relation"), "{:?}", lit.diags);
+        assert_eq!(eng.classify("/obj/lamp", "turf", &WriteIndex::build(&sem)), VarClass::Reactive, "the turf hop is published by the move choke point");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+
+    #[test]
+    fn a_turf_coordinate_and_the_ledger_contents_count_are_not_inputs() {
+        let content = "#define get_turf(A) get_step(A,0)
+/turf
+	var/z = 0
+/mob
+	var/ckey
+/obj/lamp/proc/level()
+	var/turf/T = get_turf(src)
+	return T.z
+";
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/content.dm", content), ("code/engine/ledger.dm", "/obj/lamp/proc/count()
+	return length(contents)
+")]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let eng = ReadsEngine::new(&sem, &decls, &ann).closed();
+        assert_eq!(eng.classify("/mob", "ckey", &WriteIndex::build(&sem)), VarClass::Reactive, "ckey is published from Login() and Logout()");
+        let level = eng.analyze("/obj/lamp", "level");
+        let z = level.reads.iter().find(|r| r.var == "z").expect("z read");
+        assert!(eng.turf_coordinate(z), "z through the turf hop is a constant of the hop target: {:?}", level.keys());
+        let count = eng.analyze("/obj/lamp", "count");
+        assert!(count.reads.iter().all(|r| r.var != "contents" || count.internal.contains(r)), "a framework file counting contents is bookkeeping: {:?}", count.reads);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_draw_hears_a_hop_chain_up_to_three_links() {
+        let content = "#define get_turf(A) get_step(A,0)
+/obj/cell
+	var/level = 0
+TRACKED(/obj/cell, level)
+/obj/crate
+	var/obj/cell/gauge
+REL(/obj/crate, gauge)
+/obj/reader
+	var/obj/crate/box
+/obj/reader/proc/two()
+	var/obj/crate/C = loc
+	return C.gauge.level
+/turf
+	var/obj/cell/under
+REL(/turf, under)
+/obj/reader/proc/floor()
+	var/turf/T = get_turf(src)
+	return T.under.level
+";
+        let (root, tree, sem) = model(&[("code/defines.dm", MACROS), ("code/content.dm", content)]);
+        let decls = Decls::get(&tree);
+        let ann = Annotations::get(&sem, &decls);
+        let eng = ReadsEngine::new(&sem, &decls, &ann).closed();
+        for (proc, path) in [("two", vec!["loc", "gauge"]), ("floor", vec!["turf", "under"])] {
+            let set = eng.analyze("/obj/reader", proc);
+            let far = set.reads.iter().find(|r| r.var == "level").unwrap_or_else(|| panic!("{proc}: {:?}", set.keys()));
+            assert_eq!(far.hops, path, "{proc}");
+            assert!(crate::gens::deps::draw_hop_heard(far), "{proc}: a chain of a container or turf hop and a relation is heard by the draw");
+        }
+        let mut deep = eng.analyze("/obj/reader", "two").reads.iter().find(|r| r.var == "level").cloned().unwrap();
+        deep.hops = vec!["loc".into(), "gauge".into(), "gauge".into(), "gauge".into()];
+        assert!(!crate::gens::deps::draw_hop_heard(&deep), "four links are past the depth a draw hears");
+        deep.hops = vec!["gauge".into()];
+        assert!(!crate::gens::deps::draw_hop_heard(&deep), "a chain that does not start with a container, turf or area hop is not a draw hop");
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

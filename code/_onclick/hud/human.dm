@@ -8,7 +8,7 @@
 		hud_data = new ()
 
 	if(hud_data.icon) // Species wants a specific dmi for the HUD
-		HUD.ui_style = hud_data.icon
+		HUD.set_ui_style(hud_data.icon)
 
 	var/slot_info = list()
 
@@ -25,16 +25,16 @@
 	for(var/gear_slot in hud_data.gear)
 
 		inv_box = new /atom/movable/screen/inventory()
-		inv_box.icon = HUD.ui_style
-		inv_box.color = HUD.ui_color
-		inv_box.alpha = HUD.ui_alpha
+		inv_box.set_icon(HUD.ui_style)
+		inv_box.set_color(HUD.ui_color)
+		inv_box.set_alpha(HUD.ui_alpha)
 		rel_set(inv_box, nameof(inv_box.hud), HUD)
 
 		var/list/slot_data =  hud_data.gear[gear_slot]
 		inv_box.name =        gear_slot
 		inv_box.screen_loc =  slot_data["loc"]
 		inv_box.slot_id =     slot_data["slot"]
-		inv_box.icon_state =  slot_data["state"]
+		inv_box.set_icon_state(slot_data["state"])
 		slot_info["[inv_box.slot_id]"] = inv_box.screen_loc
 
 		if(slot_data["dir"])
@@ -49,72 +49,72 @@
 	if(has_hidden_gear)
 		using = new /atom/movable/screen()
 		using.name = "toggle"
-		using.icon = HUD.ui_style
-		using.icon_state = "other"
+		using.set_icon(HUD.ui_style)
+		using.set_icon_state("other")
 		using.screen_loc = ui_inventory
 		using.hud_layerise()
-		using.color = HUD.ui_color
-		using.alpha = HUD.ui_alpha
+		using.set_color(HUD.ui_color)
+		using.set_alpha(HUD.ui_alpha)
 		rel_add(HUD, nameof(HUD.adding), using)
 
 	// The combat mode button (it replaced the intent selector).
 	if(hud_data.has_a_intent)
 		using = HUD.make_combat_mode_button(src)
-		using.icon = HUD.ui_style
-		using.color = HUD.ui_color
-		using.alpha = HUD.ui_alpha
+		using.set_icon(HUD.ui_style)
+		using.set_color(HUD.ui_color)
+		using.set_alpha(HUD.ui_alpha)
 		hud_elements |= using // owned by HUD.combat_mode_button
 
 	if(hud_data.has_m_intent)
 		using = new /atom/movable/screen()
 		using.name = "mov_intent"
-		using.icon = HUD.ui_style
-		using.icon_state = (m_intent == I_RUN ? "running" : "walking")
+		using.set_icon(HUD.ui_style)
+		using.set_icon_state((m_intent == I_RUN ? "running" : "walking"))
 		using.screen_loc = ui_movi
-		using.color = HUD.ui_color
-		using.alpha = HUD.ui_alpha
+		using.set_color(HUD.ui_color)
+		using.set_alpha(HUD.ui_alpha)
 		rel_add(HUD, nameof(HUD.adding), using)
 		rel_set(HUD, nameof(HUD.move_intent), using)
 
 	if(hud_data.has_drop)
 		using = new /atom/movable/screen()
 		using.name = "drop"
-		using.icon = HUD.ui_style
-		using.icon_state = "act_drop"
+		using.set_icon(HUD.ui_style)
+		using.set_icon_state("act_drop")
 		using.screen_loc = ui_drop_throw
-		using.color = HUD.ui_color
-		using.alpha = HUD.ui_alpha
+		using.set_color(HUD.ui_color)
+		using.set_alpha(HUD.ui_alpha)
 		rel_add(HUD, nameof(HUD.hotkeybuttons), using)
 
 	if(hud_data.has_hands)
 
 		using = new /atom/movable/screen()
 		using.name = "equip"
-		using.icon = HUD.ui_style
-		using.icon_state = "act_equip"
+		using.set_icon(HUD.ui_style)
+		using.set_icon_state("act_equip")
 		using.screen_loc = ui_equip
-		using.color = HUD.ui_color
-		using.alpha = HUD.ui_alpha
+		using.set_color(HUD.ui_color)
+		using.set_alpha(HUD.ui_alpha)
 		rel_add(HUD, nameof(HUD.adding), using)
 
 		using = new /atom/movable/screen/useself()
-		using.icon = HUD.ui_style
+		using.set_icon(HUD.ui_style)
 		using.screen_loc = ui_swaphand2
-		using.color = HUD.ui_color
-		using.alpha = HUD.ui_alpha
+		using.set_color(HUD.ui_color)
+		using.set_alpha(HUD.ui_alpha)
 		rel_add(HUD, nameof(HUD.adding), using)
 
 		inv_box = new /atom/movable/screen/inventory/hand()
 		rel_set(inv_box, nameof(inv_box.hud), HUD)
 		inv_box.name = "r_hand"
-		inv_box.icon = HUD.ui_style
-		inv_box.icon_state = "r_hand_inactive"
+		inv_box.set_icon(HUD.ui_style)
+		inv_box.set_icon_state("r_hand_inactive")
 		if(!hand)	//This being 0 or null means the right hand is in use
-			inv_box.icon_state = "r_hand_active"
+			inv_box.set_icon_state("r_hand_active")
 		inv_box.screen_loc = ui_rhand
 		inv_box.slot_id = SLOT_ID_HAND_R
-		inv_box.color = HUD.ui_color
-		inv_box.alpha = HUD.ui_alpha
+		inv_box.set_color(HUD.ui_color)
+		inv_box.set_alpha(HUD.ui_alpha)
 		rel_set(HUD, nameof(HUD.r_hand_hud_object), inv_box)
 		rel_add(HUD, nameof(HUD.adding), inv_box)
 		slot_info["[SLOT_ID_HAND_R]"] = inv_box.screen_loc
@@ -122,46 +122,46 @@
 		inv_box = new /atom/movable/screen/inventory/hand()
 		rel_set(inv_box, nameof(inv_box.hud), HUD)
 		inv_box.name = "l_hand"
-		inv_box.icon = HUD.ui_style
-		inv_box.icon_state = "l_hand_inactive"
+		inv_box.set_icon(HUD.ui_style)
+		inv_box.set_icon_state("l_hand_inactive")
 		if(hand)	//This being 1 means the left hand is in use
-			inv_box.icon_state = "l_hand_active"
+			inv_box.set_icon_state("l_hand_active")
 		inv_box.screen_loc = ui_lhand
 		inv_box.slot_id = SLOT_ID_HAND_L
-		inv_box.color = HUD.ui_color
-		inv_box.alpha = HUD.ui_alpha
+		inv_box.set_color(HUD.ui_color)
+		inv_box.set_alpha(HUD.ui_alpha)
 		rel_set(HUD, nameof(HUD.l_hand_hud_object), inv_box)
 		rel_add(HUD, nameof(HUD.adding), inv_box)
 		slot_info["[SLOT_ID_HAND_L]"] = inv_box.screen_loc
 
 		using = new /atom/movable/screen/inventory()
 		using.name = "hand"
-		using.icon = HUD.ui_style
-		using.icon_state = "hand1"
+		using.set_icon(HUD.ui_style)
+		using.set_icon_state("hand1")
 		using.screen_loc = ui_swaphand1
-		using.color = HUD.ui_color
-		using.alpha = HUD.ui_alpha
+		using.set_color(HUD.ui_color)
+		using.set_alpha(HUD.ui_alpha)
 		rel_set(using, nameof(using.hud), HUD)
 		rel_add(HUD, nameof(HUD.adding), using)
 
 		using = new /atom/movable/screen/inventory()
 		using.name = "hand"
-		using.icon = HUD.ui_style
-		using.icon_state = "hand2"
+		using.set_icon(HUD.ui_style)
+		using.set_icon_state("hand2")
 		using.screen_loc = ui_swaphand2
-		using.color = HUD.ui_color
-		using.alpha = HUD.ui_alpha
+		using.set_color(HUD.ui_color)
+		using.set_alpha(HUD.ui_alpha)
 		rel_set(using, nameof(using.hud), HUD)
 		rel_add(HUD, nameof(HUD.adding), using)
 
 	if(hud_data.has_resist)
 		using = new /atom/movable/screen()
 		using.name = "resist"
-		using.icon = HUD.ui_style
-		using.icon_state = "act_resist"
+		using.set_icon(HUD.ui_style)
+		using.set_icon_state("act_resist")
 		using.screen_loc = ui_pull_resist
-		using.color = HUD.ui_color
-		using.alpha = HUD.ui_alpha
+		using.set_color(HUD.ui_color)
+		using.set_alpha(HUD.ui_alpha)
 		rel_add(HUD, nameof(HUD.hotkeybuttons), using)
 
 	if(hud_data.has_throw)
@@ -207,52 +207,52 @@
 	hud_elements |= hud_used?.autowhisper_display
 
 	var/atom/movable/screen/aw = new /atom/movable/screen()
-	aw.icon = 'icons/mob/screen/minimalist.dmi'
-	aw.icon_state = "aw-select"
+	aw.set_icon('icons/mob/screen/minimalist.dmi')
+	aw.set_icon_state("aw-select")
 	aw.name = "autowhisper mode"
 	aw.screen_loc = ui_under_health
 	hud_elements |= aw
 	rel_add(HUD, nameof(HUD.adding), aw)
 
 	aw = new /atom/movable/screen()
-	aw.icon = 'icons/mob/screen/minimalist.dmi'
-	aw.icon_state = "lang"
+	aw.set_icon('icons/mob/screen/minimalist.dmi')
+	aw.set_icon_state("lang")
 	aw.name = "check known languages"
 	aw.screen_loc = ui_under_health
 	hud_elements |= aw
 	rel_add(HUD, nameof(HUD.adding), aw)
 
 	aw = new /atom/movable/screen()
-	aw.icon = 'icons/mob/screen/minimalist.dmi'
-	aw.icon_state = "pose"
+	aw.set_icon('icons/mob/screen/minimalist.dmi')
+	aw.set_icon_state("pose")
 	aw.name = "set pose"
 	aw.screen_loc = ui_under_health
 	hud_elements |= aw
 	rel_add(HUD, nameof(HUD.adding), aw)
 
 	aw = new /atom/movable/screen()
-	aw.icon = 'icons/mob/screen/minimalist.dmi'
-	aw.icon_state = "up"
+	aw.set_icon('icons/mob/screen/minimalist.dmi')
+	aw.set_icon_state("up")
 	aw.name = "move upwards"
 	aw.screen_loc = ui_under_health
 	hud_elements |= aw
 	rel_add(HUD, nameof(HUD.adding), aw)
 
 	aw = new /atom/movable/screen()
-	aw.icon = 'icons/mob/screen/minimalist.dmi'
-	aw.icon_state = "down"
+	aw.set_icon('icons/mob/screen/minimalist.dmi')
+	aw.set_icon_state("down")
 	aw.name = "move downwards"
 	aw.screen_loc = ui_under_health
 	hud_elements |= aw
 	rel_add(HUD, nameof(HUD.adding), aw)
 
 	aw = new /atom/movable/screen()
-	aw.icon = HUD.ui_style
-	aw.icon_state = "use"
+	aw.set_icon(HUD.ui_style)
+	aw.set_icon_state("use")
 	aw.name = "use held item on self"
 	aw.screen_loc = ui_swaphand2
-	aw.color = HUD.ui_color
-	aw.alpha = HUD.ui_alpha
+	aw.set_color(HUD.ui_color)
+	aw.set_alpha(HUD.ui_alpha)
 	rel_add(HUD, nameof(HUD.adding), aw)
 
 	//Component hud elements. Made in /mob/living/create_mob_hud
@@ -307,12 +307,12 @@
 	if(client)
 		client.screen = list()
 
-		client.screen += hud_elements
+		client_screen_add(client, hud_elements)
 		if(length(HUD.adding))
-			client.screen += HUD.adding
+			client_screen_add(client, HUD.adding)
 		if(length(HUD.hotkeybuttons))
-			client.screen += HUD.hotkeybuttons
-		client.screen += client.void
+			client_screen_add(client, HUD.hotkeybuttons)
+		client_screen_add(client, client.void)
 
 	HUD.inventory_shown = 0
 
@@ -322,10 +322,10 @@
 	set desc = "This disables or enables the user interface buttons which can be used with hotkeys."
 
 	if(hud_used.hotkey_ui_hidden)
-		client.screen += hud_used.hotkeybuttons
+		client_screen_add(client, hud_used.hotkeybuttons)
 		hud_used.hotkey_ui_hidden = 0
 	else
-		client.screen -= hud_used.hotkeybuttons
+		client_screen_remove(client, hud_used.hotkeybuttons)
 		hud_used.hotkey_ui_hidden = 1
 
 //Used for new human mobs created by cloning/goleming/etc.
@@ -333,8 +333,8 @@
 	looks.set_facial_style("Shaved")
 	if(dna.species == "Human") //no more xenos losing ears/tentacles
 		looks.set_hair_style(pick("Bedhead", "Bedhead 2", "Bedhead 3"))
-	LAZYCLEARLIST(all_underwear)
-	regenerate_icons()
+	clear_all_underwear()
+	underwear_edited()
 
 /atom/movable/screen/ling
 	invisibility = INVISIBILITY_ABSTRACT

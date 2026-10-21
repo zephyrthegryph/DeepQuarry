@@ -15,6 +15,9 @@
 	var/datum/requester
 	var/on_changed
 
+CAPABILITIES(/datum/ask_sequence/gear_tweak)
+	ref_one(nameof(requester))
+
 /// The questions a change of this tweak asks: a list of ask_sequence() steps (question_step() specs, see gear_ask_*()), or null when there is
 /// nothing to ask. `gear` is the gear datum, when known. ask_metadata() runs them and hands the answers to metadata_answered().
 /datum/gear_tweak/proc/metadata_steps(mob/user, metadata, datum/gear/gear, title = "Character Preference")
@@ -35,7 +38,7 @@
 		return FALSE
 	var/datum/ask_sequence/gear_tweak/seq = sequence || new /datum/ask_sequence/gear_tweak
 	seq.metadata = metadata
-	seq.requester = requester // ALLOW(ownership): a plain reference: the sequence lives only while one of its questions is open
+	rel_set(seq, nameof(seq.requester), requester)
 	seq.on_changed = on_changed
 	var/result = ask_sequence_begin(src, seq, user, isatom(requester) ? requester : null, steps, PROC_REF(metadata_sequence_done), null, common_fields, null)
 	return !istext(result)
@@ -124,9 +127,8 @@
 	if(istype(I))
 		I.add_atom_colour(metadata, FIXED_COLOUR_PRIORITY)
 	else
-		I.color = metadata
+		I.set_color(metadata)
 
-GLOBAL_DATUM_INIT(gear_tweak_free_matrix_recolor, /datum/gear_tweak/matrix_recolor, new)
 
 /datum/gear_tweak/matrix_recolor
 
@@ -166,7 +168,7 @@ GLOBAL_DATUM_INIT(gear_tweak_free_matrix_recolor, /datum/gear_tweak/matrix_recol
 	if(istype(I))
 		I.add_atom_colour(metadata, FIXED_COLOUR_PRIORITY)
 	else
-		I.color = metadata
+		I.set_color(metadata)
 
 /*
 * Path adjustment
@@ -282,7 +284,6 @@ GLOBAL_DATUM_INIT(gear_tweak_free_matrix_recolor, /datum/gear_tweak/matrix_recol
 Custom Name
 */
 
-GLOBAL_DATUM_INIT(gear_tweak_free_name, /datum/gear_tweak/custom_name, new)
 
 /datum/gear_tweak/custom_name
 	var/list/valid_custom_names
@@ -319,7 +320,6 @@ GLOBAL_DATUM_INIT(gear_tweak_free_name, /datum/gear_tweak/custom_name, new)
 /*
 Custom Description
 */
-GLOBAL_DATUM_INIT(gear_tweak_free_desc, /datum/gear_tweak/custom_desc, new)
 
 /datum/gear_tweak/custom_desc
 	var/list/valid_custom_desc
@@ -357,7 +357,6 @@ GLOBAL_DATUM_INIT(gear_tweak_free_desc, /datum/gear_tweak/custom_desc, new)
 Toggle Digestable
 */
 
-GLOBAL_DATUM_INIT(gear_tweak_free_digestable, /datum/gear_tweak/toggle_digestable, new)
 
 /datum/gear_tweak/toggle_digestable
 

@@ -9,7 +9,6 @@
 
 /// TRUE while the program is cycling (its memory's "processing"): work_step() writes it each step, the display shows it.
 /obj/machinery/embedded_controller/var/processing_shown = FALSE
-TRACKED(/obj/machinery/embedded_controller, processing_shown)
 
 CAPABILITIES(/obj/machinery/embedded_controller)
 	configure(uses_power(idle = 10))
@@ -91,6 +90,7 @@ CAPABILITIES(/obj/machinery/embedded_controller)
 
 CAPABILITIES(/obj/machinery/embedded_controller/radio)
 	configure(uses_power(channel = ENVIRON))
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
 /obj/machinery/embedded_controller/radio/Initialize(mapload)
 	set_frequency(frequency) // Set it before parent instantiates program

@@ -3,6 +3,7 @@
 #Ignore compiled files and other files generated during compilation.
 *.dmb
 *.rsc
+*.dmb.compiler
 *.m.dme
 *.test.dme
 *.bench.dme
@@ -109,3 +110,6 @@ define_sanity_output.txt
 /code/engine/_generated/
 /code/_generated/reads.dm
 /tgui/packages/tgui/interfaces/generated/
+# Native compiler immutable output pairs and compatibility installation receipt.
+.dmbc/
+*.dmb-pair.json

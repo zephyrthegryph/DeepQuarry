@@ -60,6 +60,7 @@ ACTION(touch_wires, mob/user, notice = /datum/notice/wires_touched)
 
 // ---- the wire definitions ----
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_def) // made once at world setup and kept for the round: a reference to one pins nothing deleted
 /// One wire, defined once (WIRE_DEF): its name and what cutting, pulsing and mending it does on the capability that brings it.
 /datum/wire_def
 	var/id
@@ -72,6 +73,7 @@ ACTION(touch_wires, mob/user, notice = /datum/notice/wires_touched)
 	var/datum/wire_hold_source/cut_source
 	var/datum/wire_hold_source/pulse_source
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setup and kept for the round: a reference to one pins nothing deleted
 /// The source of a wire's holds on a holder's stat ("the Primary Power wire, cut").
 /datum/wire_hold_source
 	var/wire
@@ -368,7 +370,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 		return
 	for(var/color in W.assemblies?.Copy())
 		W.detach(color)
-	W.owner = null // ALLOW(ownership): the record's back view of its holder, cleared as the holder goes; the activation drops the record
+	rel_set(W, nameof(W.owner), null)
 
 /// The holder's wire record, or null when it has no wires capability. Made when the holder initializes (wiring_make()).
 /proc/wiring_of(datum/holder)
@@ -399,15 +401,15 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 	var/datum/activation/act = cap_activation(holder, CAP_WIRES, null, TRUE)
 	var/record_type = def.record
 	W = new record_type
-	W.owner = holder // ALLOW(ownership): the record's back view of its holder, which owns the record through its wires activation
-	W.def = def
+	rel_set(W, nameof(W.owner), holder)
+	W.set_def(def)
 	W.bringers = bringers
-	W.colors = wires_layout_for(def.name, wires_with_duds(real, count), randomize)
+	W.set_colors(wires_layout_for(def.name, wires_with_duds(real, count), randomize))
 	act.data = W // ALLOW(ownership): the capability's typed data, owned by the activation and dropped with it
 	if(def.starts_cut)
 		for(var/wire in call(holder, def.starts_cut)())
 			if(!W.is_cut(wire))
-				LAZYADD(W.cut, wire)
+				W.add_cut(wire)
 				W.wire_effects(wire, "cut", null)
 	return W
 
@@ -432,6 +434,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 	var/datum/capability/lib/wires/def
 
 CAPABILITIES(/datum/cap_data/wires)
+	ref_one(nameof(owner)) // the record's back view of its holder, which owns the record through its wires activation
 	owns_many(nameof(assemblies))
 	interface("Wires", state = nameof(GLOB.tgui_physical_state))
 	op("cut", ui_act(arg("wire", schema_text(32))), needs(req_wires_in_reach(),
@@ -439,7 +442,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	op("pulse", ui_act(arg("wire", schema_text(32))), needs(req_wires_in_reach(),
 		req(PROC_REF(holds_multitool))), then(PROC_REF(pulse_pressed)))
 	op("attach", ui_act(arg("wire", schema_text(32))), needs(req_wires_in_reach(),
-		req(PROC_REF(can_attach))), then(PROC_REF(attach_pressed)))
+		req(PROC_REF(attach_refusal))), then(PROC_REF(attach_pressed)))
 
 /datum/cap_data/wires/proc/all_wires()
 	. = list()
@@ -461,7 +464,7 @@ CAPABILITIES(/datum/cap_data/wires)
 /// The owner's wires changed: what reads them hears it.
 /datum/cap_data/wires/proc/changed_wires()
 	if(owner && !QDELETED(owner))
-		changed(owner, 0, WIRES_KEY)
+		PUBLISH_CHANGE(owner, WIRES_KEY)
 
 /// Runs the wire's effects on each capability that brought it, for the event "cut", "mend" or "pulse".
 /datum/cap_data/wires/proc/wire_effects(wire, event, mob/user)
@@ -474,7 +477,7 @@ CAPABILITIES(/datum/cap_data/wires)
 /datum/cap_data/wires/proc/cut_wire(wire, mob/user)
 	if(isnull(wire) || is_cut(wire))
 		return FALSE
-	LAZYADD(cut, wire)
+	add_cut(wire)
 	wire_effects(wire, "cut", user)
 	wires_publish(owner, /datum/notice/wire_cut, wire, FALSE, user)
 	changed_wires()
@@ -484,7 +487,7 @@ CAPABILITIES(/datum/cap_data/wires)
 /datum/cap_data/wires/proc/mend_wire(wire, mob/user)
 	if(isnull(wire) || !is_cut(wire))
 		return FALSE
-	LAZYREMOVE(cut, wire)
+	remove_cut(wire)
 	wire_effects(wire, "mend", user)
 	wires_publish(owner, /datum/notice/wire_cut, wire, TRUE, user)
 	changed_wires()
@@ -608,7 +611,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return (istype(I) && I.has_tool_quality(TOOL_MULTITOOL)) ? null : /datum/msg/wires/need_multitool
 
 /// A signaler in hand for a free wire, or a wire with one to take off.
-/datum/cap_data/wires/proc/can_attach(datum/act/op/A)
+/datum/cap_data/wires/proc/attach_refusal(datum/act/op/A)
 	var/color = lowertext(A.args?["wire"])
 	return (!!LAZYACCESS(assemblies, color) || istype(tool_of(A.actor), /obj/item/assembly/signaler)) ? null : /datum/msg/wires/need_signaler
 
@@ -786,7 +789,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	if(!W)
 		return
 	var/list/was_cut = W.cut
-	W.cut = null
+	W.set_cut(null)
 	for(var/wire in was_cut)
 		W.wire_effects(wire, "mend", null)
 	W.changed_wires()

@@ -27,7 +27,6 @@ MRE Stuff
 	. = ..()
 	. += meal_desc
 
-TRACKED(/obj/item/storage/mre, opened)
 
 /obj/item/storage/mre/draw(datum/look/look)
 	. = ..()
@@ -231,7 +230,6 @@ CAPABILITIES(/obj/item/storage/mre)
 	special_handling = TRUE
 
 
-TRACKED(/obj/item/storage/mrebag, opened)
 
 /obj/item/storage/mrebag/draw(datum/look/look)
 	. = ..()
@@ -313,11 +311,8 @@ CAPABILITIES(/obj/item/storage/mrebag)
 
 
 CAPABILITIES(/obj/item/storage/box/tgmc_mre)
+	setup(PROC_REF(pickflavor))
 	configure(storage(max_size = 0))
-
-/obj/item/storage/box/tgmc_mre/Initialize(mapload)
-	. = ..()
-	pickflavor()
 
 /obj/item/storage/box/tgmc_mre/proc/pickflavor()
 	var/entree = pick("boneless pork ribs", "grilled chicken", "pizza square", "spaghetti", "chicken tenders")
@@ -342,7 +337,6 @@ CAPABILITIES(/obj/item/storage/box/tgmc_mre)
 		if(consume(src, user) && T)
 			new /obj/item/trash/tgmc_mre(T)
 
-TRACKED(/obj/item/storage/box/tgmc_mre, isopened)
 
 /// The first thing that moves in or out opens the wrapper.
 /obj/item/storage/box/tgmc_mre/on_slot_changed(slot_id, atom/movable/thing, inserted)
@@ -367,6 +361,7 @@ TRACKED(/obj/item/storage/box/tgmc_mre, isopened)
 	var/seasoning
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/tgmc_mre_component)
+	setup(PROC_REF(add_initial_seasoning))
 	param(nameof(flavor_at_make), pos = 1, apply = PROC_REF(pack_flavor))
 
 /// The flavour a component is made as (its constructor param).
@@ -377,11 +372,10 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/tgmc_mre_component)
 	determinetype(newflavor)
 	desc = "A packaged [flavor] from a Meal Ready-to-Eat, there is a lengthy list of [pick("obscure", "arcane", "unintelligible", "revolutionary", "sophisticated", "unspellable")] ingredients and addictives printed on the back."
 
-// ALLOW(init/INSTANCE_STATE): a component is seasoned once its parents made its reagents
-/obj/item/reagent_containers/food/snacks/tgmc_mre_component/Initialize(mapload)
-	. = ..()
+/// Declared setup: add initial seasoning, after its parents initialize.
+/obj/item/reagent_containers/food/snacks/tgmc_mre_component/proc/add_initial_seasoning()
 	if(seasoning)
-		reagents.add_reagent(seasoning, 1) // ALLOW(decl): state picked in determinetype()
+		reagents.add_reagent(seasoning, 1)
 
 /obj/item/reagent_containers/food/snacks/tgmc_mre_component/unpackage(mob/user as mob)
 	. = ..()
@@ -396,21 +390,21 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/tgmc_mre_component)
 
 	switch(newflavor)
 		if("boneless pork ribs", "grilled chicken", "pizza square", "spaghetti", "chicken tenders")
-			icon_state = "tgmcmre_entree"
+			set_icon_state("tgmcmre_entree")
 			nutriment_amt = 5
 			seasoning = REAGENT_ID_SODIUMCHLORIDE
 		if("meatballs", "cheese spread", "beef turnover", "mashed potatoes")
-			icon_state = "tgmcmre_side"
+			set_icon_state("tgmcmre_side")
 			nutriment_amt = 3
 			seasoning = REAGENT_ID_SODIUMCHLORIDE
 		if("biscuit", "pretzels", "peanuts", "cracker")
-			icon_state = "tgmcmre_snack"
+			set_icon_state("tgmcmre_snack")
 			nutriment_amt = 2
 			seasoning = REAGENT_ID_SODIUMCHLORIDE
 		if("spiced apples", "chocolate brownie", "sugar cookie", "choco bar")
-			icon_state = "tgmcmre_dessert"
+			set_icon_state("tgmcmre_dessert")
 			nutriment_amt = 2
 			seasoning = REAGENT_ID_SUGAR
 
-	package_open_state = "tgmcmre_[flavor]"
-	nutriment_desc = list("[new_taste]" = nutriment_amt)
+	set_package_open_state("tgmcmre_[flavor]")
+	set_nutriment_desc(list("[new_taste]" = nutriment_amt))

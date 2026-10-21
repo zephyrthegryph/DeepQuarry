@@ -42,6 +42,7 @@
 	var/no_masters_time = 0
 
 CAPABILITIES(/obj/item/uav)
+	setup(PROC_REF(prepare_ion_trail))
 	configure(light_glow(range = 4, power = 4))
 	ref_many(nameof(masters), /mob)
 	every(2 SECONDS, then(PROC_REF(uav_step)), when = PROC_REF(is_flying))
@@ -57,7 +58,7 @@ CAPABILITIES(/obj/item/uav)
 	// the old attackby: a pairing computer pairs it, a cell goes in
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	// a cell goes into one that has none
-	op("insert_cell", item(/obj/item/cell), label("Insert the cell"), when(cond_not(req(PROC_REF(has_cell)))), priority(OP_PRIORITY_PART), wait(3 SECONDS), then(PROC_REF(cell_inserted)))
+	op("insert_cell", item(/obj/item/cell), label("Insert the cell"), when(not(req(PROC_REF(has_cell)))), priority(OP_PRIORITY_PART), wait(3 SECONDS), then(PROC_REF(cell_inserted)))
 	// a pen writes its nickname
 	op("nickname", inputs(item(/obj/item/pen), item(/obj/item/flashlight/pen)), label("Nickname"), priority(OP_PRIORITY_PART + 1),
 		asks(/datum/prompt/text, fields = list("title" = "Nickname", "question" = computed(PROC_REF(nickname_question)), "default" = computed(PROC_REF(current_nickname)), "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0)),
@@ -66,8 +67,8 @@ CAPABILITIES(/obj/item/uav)
 /obj/item/uav/loaded
 	cell_type = /obj/item/cell/high
 
-/obj/item/uav/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare ion trail, after its parents initialize.
+/obj/item/uav/proc/prepare_ion_trail()
 
 
 	ion_trail.set_up(src)
@@ -230,7 +231,6 @@ CAPABILITIES(/obj/item/uav)
 // "2" is UAV_PAIRING.
 
 /obj/item/uav/var/state = UAV_OFF
-TRACKED(/obj/item/uav, state)
 
 /// Whether it flies (the every() gate, polled).
 /obj/item/uav/proc/is_flying(datum/act/A)

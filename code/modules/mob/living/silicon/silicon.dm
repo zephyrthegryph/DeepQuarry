@@ -40,21 +40,22 @@
 	return -0.55
 
 CAPABILITIES(/mob/living/silicon)
+	ref_one(nameof(common_radio), /obj/item/radio)
 	immune_to(STAT_DIZZY)
 	immune_to(STAT_JITTERY)
 	owns_one(nameof(aiCamera), /obj/item/camera/siliconcam)
-	owns_one(nameof(alarm_monitor), /datum/tgui_module/alarm_monitor/all/robot, starts = when(cond_not(nameof(decoy)), /datum/tgui_module/alarm_monitor/all/robot))
-	owns_one(nameof(atmos_control), /datum/tgui_module/atmos_control/robot, starts = when(cond_not(nameof(decoy)), /datum/tgui_module/atmos_control/robot))
-	owns_one(nameof(crew_manifest), /datum/tgui_module/crew_manifest/robot, starts = when(cond_not(nameof(decoy)), /datum/tgui_module/crew_manifest/robot))
-	owns_one(nameof(crew_monitor), /datum/tgui_module/crew_monitor/robot, starts = when(cond_not(nameof(decoy)), /datum/tgui_module/crew_monitor/robot))
+	owns_one(nameof(alarm_monitor), /datum/tgui_module/alarm_monitor/all/robot, starts = when(not(nameof(decoy)), /datum/tgui_module/alarm_monitor/all/robot))
+	owns_one(nameof(atmos_control), /datum/tgui_module/atmos_control/robot, starts = when(not(nameof(decoy)), /datum/tgui_module/atmos_control/robot))
+	owns_one(nameof(crew_manifest), /datum/tgui_module/crew_manifest/robot, starts = when(not(nameof(decoy)), /datum/tgui_module/crew_manifest/robot))
+	owns_one(nameof(crew_monitor), /datum/tgui_module/crew_monitor/robot, starts = when(not(nameof(decoy)), /datum/tgui_module/crew_monitor/robot))
 	owns_one(nameof(idcard), /obj/item/card/id, starts = PROC_REF(start_idcard))
-	owns_one(nameof(law_manager), /datum/tgui_module/law_manager/robot, starts = when(cond_not(nameof(decoy)), /datum/tgui_module/law_manager/robot))
+	owns_one(nameof(law_manager), /datum/tgui_module/law_manager/robot, starts = when(not(nameof(decoy)), /datum/tgui_module/law_manager/robot))
 	owns_one(nameof(laws), /datum/ai_laws)
-	owns_one(nameof(power_monitor), /datum/tgui_module/power_monitor/robot, starts = when(cond_not(nameof(decoy)), /datum/tgui_module/power_monitor/robot))
-	owns_one(nameof(rcon), /datum/tgui_module/rcon/robot, starts = when(cond_not(nameof(decoy)), /datum/tgui_module/rcon/robot))
+	owns_one(nameof(power_monitor), /datum/tgui_module/power_monitor/robot, starts = when(not(nameof(decoy)), /datum/tgui_module/power_monitor/robot))
+	owns_one(nameof(rcon), /datum/tgui_module/rcon/robot, starts = when(not(nameof(decoy)), /datum/tgui_module/rcon/robot))
 	owns_many(nameof(queued_alarms), starts = PROC_REF(start_alarm_queues))
 	// a silicon that is not a decoy speaks galactic common; its subsystems and ID are above
-	knows(LANGUAGE_GALCOM, when = cond_not(nameof(decoy)), default = TRUE)
+	knows(LANGUAGE_GALCOM, when = not(nameof(decoy)), default = TRUE)
 	per_type(nameof(silicon_subsystems), TYPE_PROC_REF(/datum, per_type_own))
 	footstep()
 	param(nameof(decoy), pos = 1)
@@ -222,7 +223,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 
 	. = ..(language)
 	if (can_speak && (added_language in languages) && !(added_language in speech_synthesizer_langs))
-		speech_synthesizer_langs += added_language
+		add_speech_synthesizer_langs(added_language)
 		return 1
 
 /// knows(LANGUAGE_X, speaks = FALSE) learns a language the speech synthesizer leaves out.
@@ -235,7 +236,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 		return
 
 	..(rem_language)
-	speech_synthesizer_langs -= removed_language
+	remove_speech_synthesizer_langs(removed_language)
 
 /mob/living/silicon/check_lang_data()
 	. = ""
@@ -320,7 +321,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 	if(!blinded)
 		flash_eyes()
 
-	var/explosion_shift = factor(BF_EXPLOSION_SHIFT)
+	var/explosion_shift = src.explosion_shift
 	if(explosion_shift)
 		severity = CLAMP(severity + explosion_shift, 1, 4)
 
@@ -425,10 +426,10 @@ CAPABILITIES(/datum/silicon_alarm_queue)
 	to_chat(src, span_filter_warning("[A.alarm_name()]! ([(cameratext)? cameratext : "No Camera"])"))
 
 /mob/living/silicon/proc/is_traitor()
-	return mind && (mind in GLOB.traitors.current_antagonists)
+	return mind && (mind in antag_traitors().current_antagonists)
 
 /mob/living/silicon/proc/is_malf()
-	return mind && (mind in GLOB.malf.current_antagonists)
+	return mind && (mind in antag_malf().current_antagonists)
 
 /mob/living/silicon/proc/is_malf_or_traitor()
 	return is_traitor() || is_malf()
@@ -484,3 +485,7 @@ CAPABILITIES(/datum/silicon_alarm_queue)
 //		if ("Disable")
 //			//Disable Medical planes
 //			plane_holder?.set_vis(VIS_CH_BACKUP,FALSE)
+
+/// Silicon bodies draw no shock energy and trigger no grid warning or damage calculation.
+/mob/living/silicon/receive_power_shock(power_source, obj/source, siemens_coeff = 1.0)
+	return 0

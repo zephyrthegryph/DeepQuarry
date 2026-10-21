@@ -82,8 +82,8 @@ MATERIAL_MIX(/obj/item/communicator, list(MAT_STEEL = 30,MAT_GLASS = 10))
 //				assign the device to the holder's name automatically in a spectacularly shitty way.
 REGISTRY_MEMBERSHIP(/obj/item/communicator, REGISTRY_COMMUNICATORS)
 
-/obj/item/communicator/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare camera connection, after its parents initialize.
+/obj/item/communicator/proc/prepare_camera_connection()
 	rel_set(src, nameof(node), get_exonet_node())
 	camera.name = "[src] #[rand(100,999)]"
 	camera.c_tag = camera.name
@@ -130,7 +130,7 @@ REGISTRY_MEMBERSHIP(/obj/item/communicator, REGISTRY_COMMUNICATORS)
 // Parameters: None
 // Description: If the communicator has an ID, and it is held by a mob, the ID is placed in the mob's hands, a chat message is sent indicating that
 //              the ID has been removed, and a sound effect is played. If the ID is not held by a mob, it is moved to the turf where the communicator
-//              is located. The "pda-id" overlay is removed, and the communicator's ID is set to null.
+//              is located. The "pda-id" overlay goes with it, and the communicator's ID is set to null.
 /obj/item/communicator/proc/remove_id()
 	if (id)
 		if (ismob(loc))
@@ -140,7 +140,6 @@ REGISTRY_MEMBERSHIP(/obj/item/communicator, REGISTRY_COMMUNICATORS)
 			play_sfx(src, SFX_MACHINES_ID_SWIPE, 2)
 		else
 			id.forceMove(get_turf(src))
-		cut_overlay("pda-id")
 		rel_take(src, nameof(id))
 
 // Proc: id_check(mob/user as mob, choice as num)
@@ -239,9 +238,9 @@ REGISTRY_MEMBERSHIP(/obj/item/communicator, REGISTRY_COMMUNICATORS)
 	if(length >= 24)
 		return
 	if(length == 4 || length == 9 || length == 14 || length == 19 || length == 24 || length == 29)
-		target_address += ":[hex]"
+		set_target_address(target_address + (":[hex]"))
 		return
-	target_address += hex
+	set_target_address(target_address + hex)
 
 // Proc: populate_known_devices()
 // Parameters: 1 (user - the person using the device)
@@ -297,13 +296,12 @@ REGISTRY_MEMBERSHIP(/obj/item/communicator, REGISTRY_COMMUNICATORS)
 		else if(!owner)
 			to_chat(user, span_notice("\The [src] rejects the ID."))
 		else if(owner == idcard.registered_name && occupation != idcard.assignment) //CHMPEDIT only edit assigment if different
-			occupation = idcard.assignment
+			set_occupation(idcard.assignment)
 			to_chat(user, span_notice(">Occupation updated."))
 		// ITION START Communicator ID slotting if we have an ID thats also already scanned
 		else if(((is_in_holder(src, user)) && (is_in_holder(C, user))) || (istype(loc, /turf) && in_range(src, user) && (is_in_holder(C, user))) )
 			if(id_check(user, 2))
 				to_chat(user, span_notice("You put the ID into \the [src]'s slot."))
-				add_overlay("pda-id")
 		// ITION END
 		return OP_OK
 	return OP_DECLINE
@@ -321,13 +319,12 @@ REGISTRY_MEMBERSHIP(/obj/item/communicator, REGISTRY_COMMUNICATORS)
 
 // Proc: MouseDrop()
 //Same thing PDAs do
-/obj/item/communicator/MouseDrop(obj/over_object as obj)
-	var/mob/M = usr
-	if (!(src.loc == M) || (src.loc && src.loc.loc == M))
+/obj/item/communicator/proc/communicator_dropped(datum/act/input/A)
+	var/mob/M = A.actor
+	if(!(src.loc == M) || (src.loc && src.loc.loc == M))
 		return
-	if(!istype(over_object, /atom/movable/screen))
+	if(!istype(A.over, /atom/movable/screen))
 		return attack_self(M)
-	return
 
 /// Old attack_ghost: recreates the known_devices list, so that the ghost looking at the device
 /// can see themselves, then falls through to the ghost's default so that the UI appears.
@@ -355,7 +352,7 @@ REGISTRY_MEMBERSHIP(/obj/item/communicator, REGISTRY_COMMUNICATORS)
 /obj/item/communicator/proc/register_device(new_name)
 	if(!new_name)
 		return
-	owner = new_name
+	set_owner(new_name)
 
 	name = "[new_name]'s [initial(name)]"
 	if(camera)
@@ -389,19 +386,19 @@ REGISTRY_MEMBERSHIP(/obj/item/communicator, REGISTRY_COMMUNICATORS)
 		return "-called"
 	return ""
 
-TRACKED(/obj/item/communicator, alert_called)
 
 /// The look (the draw sweep: from its template).
 /obj/item/communicator/draw(datum/look/look)
 	..()
 	look.state("[initial(icon_state)][appearance_comm_suffix()]")
+	look.overlay("pda-id", when = !isnull(id))
 
 // A camera preset for spawning in the communicator
 /obj/machinery/camera/communicator
 	network = list(NETWORK_COMMUNICATORS)
 
-/obj/machinery/camera/communicator/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare communicator huds, after its parents initialize.
+/obj/machinery/camera/communicator/proc/prepare_communicator_huds()
 	LAZYOR(client_huds, GLOB.global_hud.whitense)
 	LAZYOR(client_huds, GLOB.global_hud.darkMask)
 
@@ -426,3 +423,6 @@ CAPABILITIES(/obj/item/communicator/watch)
 #undef WTHRTAB
 #undef MANITAB
 #undef SETTTAB
+
+CAPABILITIES(/obj/machinery/camera/communicator)
+	setup(PROC_REF(prepare_communicator_huds))

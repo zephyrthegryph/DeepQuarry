@@ -13,8 +13,8 @@
 
 	var/apply_tape = FALSE
 
-/obj/item/taperoll/Initialize(mapload)
-	. = ..()
+/// Declared setup: apply mapped tape, after its parents initialize.
+/obj/item/taperoll/proc/apply_mapped_tape()
 	if(apply_tape)
 		var/turf/T = get_turf(src)
 		if(!T)
@@ -22,7 +22,8 @@
 		var/obj/machinery/door/door = locate_on(T, /obj/machinery/door)
 		if(istype(door, /obj/machinery/door/airlock) || istype(door, /obj/machinery/door/firedoor))
 			afterattack(door, null, TRUE)
-		return INITIALIZE_HINT_QDEL
+		spent(src)
+		return
 
 
 GLOBAL_LIST_INIT_TYPED(hazard_overlays, /image, list(
@@ -58,8 +59,6 @@ GLOBAL_LIST_EMPTY(tape_roll_applications)
 			look.state("[icon_base]_dir_[crumpled]")
 			look.set_dir(tape_dir)
 
-TRACKED(/obj/item/tape, tape_dir)
-TRACKED(/obj/item/tape, crumpled)
 
 /obj/item/taperoll/medical
 	name = "medical tape"
@@ -118,8 +117,11 @@ TRACKED(/obj/item/tape, crumpled)
 		look.overlay(look_appearance(icon, get_start() ? "stop" : "start", appearance_flags = RESET_COLOR))
 
 CAPABILITIES(/obj/item/taperoll)
+	setup(PROC_REF(apply_mapped_tape))
 	configure(item_tooling(speed = 3))
 	op("lay_tape", in_hand(), label("Lay tape"), then(PROC_REF(tape_laying_requested)))
+	ref_one(nameof(end))
+	ref_one(nameof(start))
 
 /obj/item/taperoll/proc/tape_laying_requested(datum/act/op/A)
 	var/mob/user = A.actor
@@ -248,7 +250,7 @@ CAPABILITIES(/obj/item/taperoll)
 				var/obj/item/tape/T = new tape_type(cur)
 				T.set_tape_dir(tape_dir)
 				if(tape_dir & SOUTH)
-					T.layer += 0.1 // Must always show above other tapes
+					T.set_layer(T.layer + 0.1) // Must always show above other tapes
 			if(cur == get_end())
 				break
 			cur = get_step_towards(cur,get_end())
@@ -267,7 +269,7 @@ CAPABILITIES(/obj/item/taperoll)
 			to_chat(user, "There's already tape over that door!")
 		else
 			var/obj/item/tape/P = new tape_type(T)
-			P.layer = WINDOW_LAYER
+			P.set_layer(WINDOW_LAYER)
 			to_chat(user, span_notice("You finish placing \the [src]."))
 
 	if (istype(A, /turf/simulated/floor) ||istype(A, /turf/unsimulated/floor))
@@ -279,11 +281,11 @@ CAPABILITIES(/obj/item/taperoll)
 
 		if(GLOB.tape_roll_applications[F] & direction) // hazard_overlay in F.overlays wouldn't work.
 			act_message(user, src, MSG_SELF("You use the adhesive of %T% to remove area markings from \the [F]."), MSG_OTHERS("%U% uses the adhesive of %T% to remove area markings from \the [F]."))
-			F.cut_overlay(hazard_overlay)
+			F.set_decals(F.decals - hazard_overlay) // the floor's draw shows its decals
 			GLOB.tape_roll_applications[F] &= ~direction
 		else
 			act_message(user, src, MSG_SELF("You apply %T% on \the [F] to create area markings."), MSG_OTHERS("%U% applied %T% on \the [F] to create area markings."))
-			F.add_overlay(hazard_overlay)
+			F.set_decals(F.decals ? F.decals + hazard_overlay : list(hazard_overlay))
 			GLOB.tape_roll_applications[F] |= direction
 		return
 
@@ -336,8 +338,8 @@ CAPABILITIES(/obj/item/tape)
 
 /obj/item/tape/proc/lift(time)
 	lifted = 1
-	plane = MOB_PLANE
-	layer = ABOVE_MOB_LAYER
+	set_plane(MOB_PLANE)
+	set_layer(ABOVE_MOB_LAYER)
 	after(src, time, PROC_REF(settle))
 
 // Returns a list of all tape objects connected to src, including itself.

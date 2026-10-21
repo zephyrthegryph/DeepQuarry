@@ -7,16 +7,14 @@
 
 /// Percent of visibility, 0 is visible, 1 is fully invisible.
 /obj/item/borg/cloak/var/cloak_strength = 0.5
-TRACKED(/obj/item/borg/cloak, cloak_strength)
 /// If the cloak is on.
 /obj/item/borg/cloak/var/active = FALSE
-TRACKED(/obj/item/borg/cloak, active)
 CAPABILITIES(/obj/item/borg/cloak)
 	op("set_level", in_hand(), then(PROC_REF(cloak_ask_level)))
 	op("strength", menu(), label("Toggle Cloak Strength"), needs(carried()), then(PROC_REF(cloak_ask_level)))
 	op("toggle", menu(), label("Toggle Cloak"), needs(carried()), then(PROC_REF(cloak_toggled)))
 	/// Draws power while cloaked at a non-zero strength.
-	every(2 SECONDS, then(PROC_REF(cloak_step)), when = cond_all(nameof(active), nameof(cloak_strength)))
+	every(2 SECONDS, then(PROC_REF(cloak_step)), when = all_of(nameof(active), nameof(cloak_strength)))
 
 /// Using the cloak in hand, or its menu entry: ask the strength.
 /obj/item/borg/cloak/proc/cloak_ask_level(datum/act/op/A)
@@ -121,7 +119,7 @@ CAPABILITIES(/obj/item/borg/cloak)
 	var/cloak_strength = cloak ? cloak.cloak_strength : 0.5
 	var/datum/robot_cloak_state/state = new
 	state.visibility = 255 * (1 - cloak_strength)
-	state.cloaked_factors = alist(BF_EVASION = 60 * cloak_strength) //60 at full strength, 30 at half strength.
+	state.cloaked_factors = alist(STAT_EVASION = 60 * cloak_strength) //60 at full strength, 30 at half strength.
 	L.set_body_effect_state(type, state)
 	L.set_body_effect_factors(type, state.cloaked_factors)
 	L.set_alpha_source(SRC_ALPHA_ROBOT_CLOAK, state.visibility/255, animate_time = 1 SECOND)

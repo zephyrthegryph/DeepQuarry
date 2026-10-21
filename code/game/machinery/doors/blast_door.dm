@@ -187,7 +187,7 @@ CAPABILITIES(/obj/machinery/door/blast)
 
 /// Sheets of plasteel it would take to mend it fully (one per 150 points).
 /obj/machinery/door/blast/proc/sheets_to_mend()
-	return CEILING((max_integrity - get_integrity()) / 150, 1) // ALLOW(reads): a door's max_integrity is its type's constant
+	return CEILING((max_integrity - get_integrity()) / 150, 1)
 
 /obj/machinery/door/blast/proc/needs_mending(datum/act/A)
 	return (sheets_to_mend() > 0) ? null : MSG(blast_door/already_repaired)
@@ -216,7 +216,7 @@ CAPABILITIES(/obj/machinery/door/blast)
 
 /obj/machinery/door/blast/proc/complete_force_open()
 	PRIVATE_PROC(TRUE)
-	layer = open_layer
+	set_layer(open_layer)
 	set_operating(FALSE)
 
 /// Proc: force_close()
@@ -229,7 +229,7 @@ CAPABILITIES(/obj/machinery/door/blast)
 	set_operating(TRUE)
 	autoclose_cancel()
 	playsound(src, close_sound, 100, 1)
-	layer = closed_layer
+	set_layer(closed_layer)
 	flick(icon_state_closing, src)
 	set_density(TRUE)
 	update_nearby_tiles()
@@ -401,9 +401,6 @@ CAPABILITIES(/obj/machinery/door/blast)
 /obj/machinery/door/blast/multi_tile
 	name = "large blast door"
 
-/obj/machinery/door/blast/multi_tile/Initialize(mapload)
-	. = ..()
-	apply_opacity_to_my_turfs(opacity)
 
 /obj/machinery/door/blast/multi_tile/set_opacity()
 	. = ..()
@@ -505,3 +502,9 @@ CAPABILITIES(/obj/machinery/door/blast)
 /// Shielding while shut: its plasteel slab, or RAD_EXTREME_INSULATION without one.
 /obj/machinery/door/blast/proc/closed_rad_insulation()
 	return material_rad_insulation(implicit_material?.name, RAD_BLAST_DOOR_THICKNESS_MM, RAD_EXTREME_INSULATION)
+
+CAPABILITIES(/obj/machinery/door/blast/multi_tile)
+	setup(PROC_REF(apply_initial_turf_opacity))
+
+/obj/machinery/door/blast/multi_tile/proc/apply_initial_turf_opacity()
+	apply_opacity_to_my_turfs(opacity)

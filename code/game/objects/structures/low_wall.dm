@@ -26,7 +26,6 @@
 	var/datum/material/material
 	var/grille_type
 
-TRACKED(/obj/structure/low_wall, material)
 
 /obj/structure/low_wall/draw(datum/look/look)
 	..()
@@ -63,7 +62,7 @@ CAPABILITIES(/obj/structure/low_wall)
 		spent(src)
 		return
 	set_material(get_material_by_name(materialtype))
-	max_integrity = material.integrity
+	set_max_integrity(material.integrity)
 	update_integrity(max_integrity)
 
 
@@ -178,7 +177,8 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 	return (!window_facing(A.actor)) ? null : MSG(low_wall/window_here)
 
 /obj/structure/low_wall/proc/window_built(datum/act/op/A)
-	var/window_type = get_window_build_type(A.actor, A.held)
+	var/obj/item/stack/material/glass/glass_sheet = A.held
+	var/window_type = get_window_build_type(A.actor, glass_sheet)
 	if(window_type)
 		new window_type(loc, null, TRUE)
 

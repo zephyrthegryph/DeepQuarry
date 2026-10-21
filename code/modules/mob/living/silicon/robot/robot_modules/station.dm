@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/robot_module)
 		robot.radio.recalculateChannels()
 	robot.set_default_module_icon()
 
-	robot.scrubbing = FALSE
+	robot.set_scrubbing(FALSE)
 
 	modules -= robot.idcard // ALLOW(ownership): the robot owns its idcard (robot.idcard); the module only lists it as a usable item
 	if(robot.idcard.loc != robot)
@@ -295,7 +295,7 @@ CAPABILITIES(/obj/item/robot_module)
 	var/datum/matter_synth/water = new /datum/matter_synth(500)
 	water.name = "Water reserves"
 	water.recharge_rate = 10
-	water.max_energy = 1000
+	water.set_max_energy(1000)
 	rel_set(robot, nameof(robot.water_res), water)
 	rel_add(src, nameof(synths), water)
 	var/obj/item/robot_tongue/T = new /obj/item/robot_tongue(src)
@@ -592,12 +592,12 @@ CAPABILITIES(/obj/item/robot_module)
 	var/datum/matter_synth/metal = new /datum/matter_synth/metal()
 	metal.name = "Steel reserves"
 	metal.recharge_rate = 0
-	metal.max_energy = 50000
+	metal.set_max_energy(50000)
 	metal.set_energy(0)
 	var/datum/matter_synth/glass = new /datum/matter_synth/glass()
 	glass.name = "Glass reserves"
 	glass.recharge_rate = 0
-	glass.max_energy = 50000
+	glass.set_max_energy(50000)
 	glass.set_energy(0)
 
 	rel_add(src, nameof(synths), metal)
@@ -609,17 +609,15 @@ CAPABILITIES(/obj/item/robot_module)
 	M.desc = "A device that refines recycled steel into sheets."
 	M.add_synth(metal)
 	// Shared recipe tables, like material.get_recipes(): never owned by one stack.
-	var/static/list/steel_recycler_recipes = list(new /datum/stack_recipe("steel sheet", /obj/item/stack/material/steel, 1, 1, 20))
-	var/static/list/glass_recycler_recipes = list(new /datum/stack_recipe("glass sheet", /obj/item/stack/material/glass, 1, 1, 20))
-	M.recipes = steel_recycler_recipes
+	M.set_recipes(stack_own_recipes(STACK_RECIPES_STEEL_RECYCLER))
 	rel_add(src, nameof(modules), M)
 
 	var/obj/item/stack/material/cyborg/glass/G = new (src)
 	G.name = "glass recycler"
 	G.desc = "A device that refines recycled glass into sheets."
-	G.material = get_material_by_name("placeholder") //Hacky shit but we want sheets, not windows.
+	G.set_material(get_material_by_name("placeholder")) //Hacky shit but we want sheets, not windows.
 	G.add_synth(glass)
-	G.recipes = glass_recycler_recipes
+	G.set_recipes(stack_own_recipes(STACK_RECIPES_GLASS_RECYCLER))
 	rel_add(src, nameof(modules), G)
 
 	var/obj/item/dogborg/sleeper/compactor/C = new /obj/item/dogborg/sleeper/compactor(src)

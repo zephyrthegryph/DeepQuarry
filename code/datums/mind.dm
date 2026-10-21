@@ -68,6 +68,9 @@
 	var/datum/religion/my_religion
 
 CAPABILITIES(/datum/mind)
+	ref_one(nameof(current))
+	ref_one(nameof(original_character))
+	ref_one(nameof(initial_account))
 	ref_many(nameof(shared_objectives))
 	owns_one(nameof(antag_holder), /datum/antag_holder)
 	owns_one(nameof(identity), /datum/character_identity)
@@ -75,6 +78,7 @@ CAPABILITIES(/datum/mind)
 	owns_one(nameof(tgui_edit_memory_panel), /datum/edit_memory_panel)
 	owns_many(nameof(objectives), /datum/objective)
 	op("common_crystals", topic("common=crystals"), needs(req_rights(R_FUN)), asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(crystals_question)), "default" = computed(PROC_REF(crystals_default)), "rights" = R_FUN, "timeout" = 0), step = "amount"), then(PROC_REF(topic_set_crystals)))
+	ref_many(nameof(learned_spells))
 
 /datum/mind/New(key)
 	src.key = key
@@ -104,7 +108,7 @@ CAPABILITIES(/datum/mind)
 		rel_clear(current, nameof(current.mind))
 
 	if(new_character.mind)		//remove any mind currently in our new body's mind variable
-		rel_clear(new_character.mind, nameof(/datum/forms::current))
+		rel_clear(new_character.mind, nameof(/datum/mind::current))
 
 	rel_set(src, nameof(current), new_character) //link ourself to our new body
 	rel_set(new_character, nameof(new_character.mind), src) //and link our new body to ourself
@@ -126,7 +130,7 @@ CAPABILITIES(/datum/mind)
 			new_character.add_spell(spell_to_add)
 
 	if(active || force)
-		new_character.key = key		//now transfer the key to link the client to our new body
+		bind_player(new_character, key)		//now transfer the key to link the client to our new body
 
 	if(new_character.client)
 		new_character.client.init_verbs() // re-initialize character specific verbs
@@ -134,7 +138,7 @@ CAPABILITIES(/datum/mind)
 	SSantag.update_antag_icons(src)
 
 /datum/mind/proc/store_memory(new_text)
-	memory += "[new_text]<BR>"
+	set_memory(memory + ("[new_text]<BR>"))
 
 // show_memory body relocated to code/modules/admin/misc_admin_panels.dm (structured TGUI). Stub here keeps the proc declaration parseable.
 /datum/mind/proc/show_memory(mob/recipient)
@@ -160,7 +164,7 @@ CAPABILITIES(/datum/mind)
 
 /datum/mind/proc/topic_set_crystals(datum/act/op/A)
 	var/mob/user = A.actor
-	tcrystals = A.step_value("amount")
+	set_tcrystals(A.step_value("amount"))
 	edit_memory(user)
 
 /// Starts the admin add-objective questions for this mind.
@@ -283,12 +287,12 @@ CAPABILITIES(/datum/mind)
 				new_objective = new objective_path
 				rel_set(new_objective, nameof(new_objective.owner), src)
 				new_objective:target = null
-				new_objective.explanation_text = "Free objective"
+				new_objective.set_explanation_text("Free objective")
 			else
 				new_objective = new objective_path
 				rel_set(new_objective, nameof(new_objective.owner), src)
 				new_objective:target = M.mind
-				new_objective.explanation_text = "[objective_type] [M.real_name], the [M.mind.special_role ? M.mind:special_role : M.mind:assigned_role]."
+				new_objective.set_explanation_text("[objective_type] [M.real_name], the [M.mind.special_role ? M.mind:special_role : M.mind:assigned_role].")
 
 		if ("prevent")
 			new_objective = new /datum/objective/block
@@ -328,13 +332,13 @@ CAPABILITIES(/datum/mind)
 			switch(new_obj_type)
 				if("capture")
 					new_objective = new /datum/objective/capture
-					new_objective.explanation_text = "Accumulate [target_number] capture points."
+					new_objective.set_explanation_text("Accumulate [target_number] capture points.")
 				if("absorb")
 					new_objective = new /datum/objective/absorb
-					new_objective.explanation_text = "Absorb [target_number] compatible genomes."
+					new_objective.set_explanation_text("Absorb [target_number] compatible genomes.")
 				if("vore")
 					new_objective = new /datum/objective/vore
-					new_objective.explanation_text = "Devour [target_number] [target_number == 1 ? "person" : "people"]. What happens to them after you do that is irrelevant."
+					new_objective.set_explanation_text("Devour [target_number] [target_number == 1 ? "person" : "people"]. What happens to them after you do that is irrelevant.")
 			rel_set(new_objective, nameof(new_objective.owner), src)
 			new_objective.target_amount = target_number
 
@@ -343,7 +347,7 @@ CAPABILITIES(/datum/mind)
 			if (!expl) return
 			new_objective = new /datum/objective
 			rel_set(new_objective, nameof(new_objective.owner), src)
-			new_objective.explanation_text = expl
+			new_objective.set_explanation_text(expl)
 
 	if (!new_objective) return
 
@@ -392,8 +396,8 @@ CAPABILITIES(/datum/mind)
 	return (duration <= ELAPSED(src, brigged_since, CLOCK_WORLD))
 
 /datum/mind/proc/reset()
-	assigned_role =   null
-	special_role =    null
+	set_assigned_role(null)
+	set_special_role(null)
 	role_alt_title =  null
 	//changeling =    null //TODO: Figure out where this is all used and move it from mind to mob.
 	rel_clear(src, nameof(initial_account))
@@ -441,7 +445,7 @@ CAPABILITIES(/datum/mind)
 		rel_set(src, nameof(mind), new /datum/mind(key))
 		rel_set(mind, nameof(mind.original_character), src)
 		if(SSticker)
-			SSticker.minds += mind // ALLOW(ownership): the ticker's roster of minds, appended where the mind is created; no registry for minds yet
+			SSticker.remember_mind(mind)
 		else
 			log_world("## DEBUG: mind_initialize(): No ticker ready yet! Please inform Carn")
 	if(!mind.name)	mind.name = real_name

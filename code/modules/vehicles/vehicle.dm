@@ -37,6 +37,8 @@
 
 	var/atom/movable/load		//all vehicles can take a load, since they should all be a least drivable
 	var/load_item_visible = 1	//set if the loaded item should be overlayed on the vehicle sprite
+	/// What a trolley shows of its load: a snapshot of the load, taken (and nudged by the load offsets) when it was put on. Null with no visible load.
+	var/image/load_image
 	var/load_offset_x = 0		//pixel_x offset for item overlay
 	var/load_offset_y = 0		//pixel_y offset for item overlay
 	var/mob_offset_y = 0		//pixel_y offset for mob overlay
@@ -46,9 +48,6 @@
 	/// Whether it was running when the EMP took it down (it restarts when the outage lapses).
 	var/emp_was_on = FALSE
 
-TRACKED(/obj/vehicle, on)
-TRACKED(/obj/vehicle, open)
-TRACKED(/obj/vehicle, paint_color)
 
 /// A vehicle runs unless a pulse knocked its engine out (emp_disable() holds it down).
 STAT(/obj/vehicle, operable, ALL, virtual = TRUE)
@@ -63,6 +62,8 @@ CAPABILITIES(/obj/vehicle)
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
+	owns_one(nameof(cell), on_destroy = ON_DESTROY_CONTAINED)
+	ref_one(nameof(load))
 
 //-------------------------------------------
 // Standard procs
@@ -74,16 +75,16 @@ CAPABILITIES(/obj/vehicle)
 
 //BUCKLE HOOKS
 
-/obj/vehicle/buckle_mob(mob/living/M, forced = FALSE, check_loc = TRUE)
+/obj/vehicle/buckle_mob(mob/living/M, authority = null, check_loc = TRUE)
 	. = ..()
-	M.update_water()
+	M.refresh_submersion()
 	if(riding_datum)
 		rel_set(riding_datum, nameof(riding_datum.ridden), src)
 		riding_datum.handle_vehicle_offsets()
 
 /obj/vehicle/unbuckle_mob(mob/living/buckled_mob, force = FALSE)
 	. = ..(buckled_mob, force)
-	buckled_mob?.update_water()
+	buckled_mob?.refresh_submersion()
 	if(riding_datum)
 		riding_datum.restore_position(buckled_mob)
 		riding_datum.handle_vehicle_offsets() // So the person in back goes to the front.
@@ -190,8 +191,8 @@ CAPABILITIES(/obj/vehicle)
 	emp_was_on = on
 	stat_add(EMPED)
 	var/obj/effect/overlay/pulse2 = new /obj/effect/overlay(src.loc)
-	pulse2.icon = 'icons/effects/effects.dmi'
-	pulse2.icon_state = "empdisable"
+	pulse2.set_icon('icons/effects/effects.dmi')
+	pulse2.set_icon_state("empdisable")
 	pulse2.name = "emp sparks"
 	pulse2.set_anchored(TRUE)
 	pulse2.set_dir(pick(GLOB.cardinal))
@@ -348,12 +349,12 @@ CAPABILITIES(/obj/vehicle)
 	rel_set(src, nameof(load), C)
 
 	if(load_item_visible)
-		C.pixel_x += load_offset_x
+		C.set_pixel_x(C.pixel_x + load_offset_x)
 		if(ismob(C))
-			C.pixel_y += mob_offset_y
+			C.set_pixel_y(C.pixel_y + mob_offset_y)
 		else
-			C.pixel_y += load_offset_y
-		C.layer = layer + 0.1
+			C.set_pixel_y(C.pixel_y + load_offset_y)
+		C.set_layer(layer + 0.1)
 
 	if(ismob(C) && user)
 		user_buckle_mob(C, user)
@@ -395,8 +396,8 @@ CAPABILITIES(/obj/vehicle)
 	load.set_anchored(FALSE) //we can only load non-anchored items, so it makes sense to set this to false
 	if(ismob(load))
 		var/mob/L = load
-		L.pixel_x = L.default_pixel_x
-		L.pixel_y = L.default_pixel_y
+		L.set_pixel_x(L.default_pixel_x)
+		L.set_pixel_y(L.default_pixel_y)
 	else
 		load.pixel_x = initial(load.pixel_x)
 		load.pixel_y = initial(load.pixel_y)
@@ -443,6 +444,3 @@ CAPABILITIES(/obj/vehicle)
 	volume_chan = VOLUME_CHANNEL_AMBIENCE
 
 
-/obj/vehicle/ownership()
-	. = ..()
-	. += owns(nameof(cell), policy = OWN_CONTAINED)

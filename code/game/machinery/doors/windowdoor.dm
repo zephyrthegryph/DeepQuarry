@@ -44,7 +44,7 @@
 		rel_take(src, nameof(electronics))
 		ae.forceMove(src.loc)
 	if(operating == -1)
-		ae.icon_state = "door_electronics_smoked"
+		ae.set_icon_state("door_electronics_smoked")
 		set_operating(0)
 	set_density(FALSE)
 	play_sfx(src, SFX_SHATTER)
@@ -175,7 +175,7 @@ CAPABILITIES(/obj/machinery/door/window)
 	op("weld_repair", tool(TOOL_WELDER), stance(I_HELP), label("Repair"), when(PROC_REF(not_swinging)), priority(OP_PRIORITY_PART), wait(4 SECONDS), costs(RES_FUEL, 1),
 		needs(req(PROC_REF(damaged_now), because = MSG(windoor/good_condition))), then(PROC_REF(repaired)), says(MSG(windoor/repaired)))
 	op("crowbar_shut", tool(TOOL_CROWBAR), when(nameof(density)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(nothing_done)))
-	op("pry_out", tool(TOOL_CROWBAR), label("Pry out of the frame"), when(cond_not(nameof(density))), when(PROC_REF(not_swinging)), priority(OP_PRIORITY_PART), wait(4 SECONDS),
+	op("pry_out", tool(TOOL_CROWBAR), label("Pry out of the frame"), when(not(nameof(density))), when(PROC_REF(not_swinging)), priority(OP_PRIORITY_PART), wait(4 SECONDS),
 		then(PROC_REF(pried_out)))
 
 /// A crowbar does nothing to a shut windoor (it neither opens it as a touch nor pries it out).
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/machinery/door/window)
 
 /// It has taken damage a welder can mend.
 /obj/machinery/door/window/proc/damaged_now(datum/act/A)
-	return (get_integrity() < max_integrity) ? null : MSG(windoor/good_condition) // ALLOW(reads): a door's max_integrity is its type's constant
+	return (get_integrity() < max_integrity) ? null : MSG(windoor/good_condition)
 
 /// An energy blade slices through the glass: the door gives way as to an emag (it stays open for good).
 /obj/machinery/door/window/proc/sliced_open(datum/act/op/A)
@@ -247,7 +247,7 @@ CAPABILITIES(/obj/machinery/door/window)
 		assembly.set_facing("r")
 	assembly.set_dir(dir)
 	assembly.set_anchored(TRUE)
-	assembly.created_name = name
+	assembly.set_created_name(name)
 	graph_place(assembly, STAGE_WINDOOR_ASSEMBLY_BOARDED)
 	if(operating == -1)
 		rel_set(assembly, nameof(assembly.electronics), new /obj/item/circuitboard/broken(assembly))

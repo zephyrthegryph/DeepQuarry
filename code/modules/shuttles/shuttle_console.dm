@@ -200,13 +200,14 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control)
 	if(shuttle_tag == new_shuttle_tag)
 		return FALSE
 	shuttle_tag = new_shuttle_tag
+	tracked_changed(src, nameof(shuttle_tag))
 	return TRUE
 
 /obj/machinery/computer/shuttle_control/proc/on_emag(datum/act/op/A)
 	var/mob/user = A.actor
 	if (!hacked)
-		req_access = list()
-		req_one_access = list()
+		set_req_access(list())
+		set_req_one_access(list())
 		hacked = 1
 		to_chat(user, "You short out the console's ID checking system. It's now available to everyone!")
 		return OP_OK
@@ -240,4 +241,4 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control)
 	else
 		set_info("<center><h2>Daily Docking Codes</h2></center><br>The docking codes for this shift are '[dockingcodes]'.<br>These codes are secret, as they will allow hostile shuttles to dock with impunity if discovered.<br>")
 	info_links = info
-	icon_state = "paper_words"
+	set_icon_state("paper_words")

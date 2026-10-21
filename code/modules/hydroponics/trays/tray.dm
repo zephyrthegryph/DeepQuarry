@@ -47,7 +47,6 @@
 	// Seed details/line data.
 	var/datum/seed/seed = null // The currently planted seed
 
-
 	// Reagent information for process(), consider moving this to a controller along
 	// with cycle information under 'mechanical concerns' at some point.
 	var/static/list/toxic_reagents = list(
@@ -139,12 +138,14 @@ MSG_DEF_SELF(hydroponics/not_by_this, "You can't do that.")
 // A tray grows while it is not cryogenically frozen: started work whose step runs each machine interval while there is something to grow or
 // soak in, and parks on its growth timer between cycles (schedule_growth_wake()); planting, reagents and the freezer start it again.
 CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
+	passable(pass_flags = PASSTABLE) // movers with PASSTABLE go through (admission.md D7: the old CanPass override)
+	setup(PROC_REF(prepare_tray_scratch_and_connection))
 	reagents(200)
 	owns_one(nameof(seed), on_destroy = ON_DESTROY_PRIVATE_COPY)
 	owns_one(nameof(temp_chem_holder), /obj, starts = /obj, starts_args = NO_LOC)
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(has_seed), gate = PROC_REF(not_frozen), wakes_on = list(nameof(frozen)))
 	op("use_item", item(/obj/item), label("Use"), then(PROC_REF(interaction_attackby)))
-	op("tend", hand(), ungated(), label("Use"), then(PROC_REF(interaction_hand)))
+	op("tend", hand(), ungated(), label("Use"), needs(req_actor_kind(/mob/living/silicon, not = TRUE, because = MSG(req_silent))), then(PROC_REF(interaction_hand)))
 	op("tk_harvest", tk(), label("Harvest"), then(PROC_REF(hydroponics_tk_harvest)))
 	// a ghost may become the living plant product of a ripe tray (the old attack_ghost: never fell through to the default)
 	op("ghost_harvest", observer(), label("Harvest"), needs(req(PROC_REF(can_ghost_harvest))),
@@ -173,15 +174,13 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 /obj/machinery/portable_atmospherics/hydroponics/proc/actor_can_act(datum/act/op/A)
 	return (dq_actor_can_act(A.actor, src, A.held)) ? null : /datum/msg/hydroponics/not_by_this
 
-
 /// A ghost may become the living plant product of a ripe tray (the old attack_ghost). Silent unless the ghost itself may not.
 /obj/machinery/portable_atmospherics/hydroponics/proc/can_ghost_harvest(datum/act/op/A)
 	READS_FROM() // the ripeness and the candidate's bans are read when the ghost clicks, never cached
-	if(!(harvest && seed && seed.has_mob_product)) // ALLOW(reads): ripeness and the plant's kind are read when the ghost clicks, never cached
+	if(!(harvest && seed && seed.has_mob_product))
 		return /datum/msg/req_silent
 	var/datum/ghosttrap/plant/G = get_ghost_trap("living plant")
 	return G?.candidate_refusal(A.actor)
-
 
 /// The question the ghost is asked, naming the planted line.
 /obj/machinery/portable_atmospherics/hydroponics/proc/ghost_harvest_question(datum/act/A)
@@ -219,21 +218,8 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 				MSG_OTHERS(span_notice(span_bold("%U%") + " rolls around in %T% for a bit.")))
 		return
 
-
 /// Is the plant frozen? -1 is used to define trays that can't be frozen. 0 is unfrozen and 1 is frozen.
 /obj/machinery/portable_atmospherics/hydroponics/var/frozen = 0
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, frozen)
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, waterlevel)
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, nutrilevel)
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, pestlevel)
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, weedlevel)
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, toxins)
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, dead)
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, harvest)
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, age)
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, health)
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, closed_system)
-TRACKED(/obj/machinery/portable_atmospherics/hydroponics, labelled)
 
 /// Everything but cryogenically frozen (frozen == 1) grows.
 /obj/machinery/portable_atmospherics/hydroponics/proc/not_frozen()
@@ -243,12 +229,10 @@ TRACKED(/obj/machinery/portable_atmospherics/hydroponics, labelled)
 /obj/machinery/portable_atmospherics/hydroponics/proc/has_seed(datum/act/A)
 	return !!seed
 
-/obj/machinery/portable_atmospherics/hydroponics/Initialize(mapload)
-	. = ..()
-	temp_chem_holder.create_reagents(10) // ALLOW(decl): holder on a bare scratch /obj child, not on src
+/obj/machinery/portable_atmospherics/hydroponics/proc/prepare_tray_scratch_and_connection()
+	temp_chem_holder.create_reagents(10)
 	if(mechanical)
 		connect()
-
 
 /obj/machinery/portable_atmospherics/hydroponics/on_reagent_change()
 	work_start(src)
@@ -328,11 +312,6 @@ TRACKED(/obj/machinery/portable_atmospherics/hydroponics, labelled)
 			return
 
 	..()
-
-/obj/machinery/portable_atmospherics/hydroponics/CanPass(atom/movable/mover, turf/target)
-	if(istype(mover) && mover.checkpass(PASSTABLE))
-		return TRUE
-	return FALSE
 
 /obj/machinery/portable_atmospherics/hydroponics/proc/check_health()
 	if(seed && !dead && health <= 0)
@@ -681,7 +660,7 @@ TRACKED(/obj/machinery/portable_atmospherics/hydroponics, labelled)
 
 /// A mechanical tray with no port under it is bolted down by its own wrench, not connected.
 /obj/machinery/portable_atmospherics/hydroponics/proc/boltable(datum/act/op/A)
-	return (mechanical && !locate_within(loc, /obj/machinery/atmospherics/portables_connector)) ? null : /datum/msg/req_failed // ALLOW(reads): the port under the tray is looked for when the wrench is used
+	return (mechanical && !locate_within(loc, /obj/machinery/atmospherics/portables_connector)) ? null : /datum/msg/req_failed
 
 /obj/machinery/portable_atmospherics/hydroponics/proc/bolted(datum/act/op/A)
 	var/obj/item/tool = A.held
@@ -692,10 +671,8 @@ TRACKED(/obj/machinery/portable_atmospherics/hydroponics, labelled)
 /obj/machinery/portable_atmospherics/hydroponics/proc/is_anchored(datum/act/op/A)
 	return (anchored) ? null : /datum/msg/hydroponics/anchor_first
 
-
 /obj/machinery/portable_atmospherics/hydroponics/proc/can_freeze(datum/act/op/A)
 	return (frozen != -1) ? null : /datum/msg/hydroponics/no_freezer
-
 
 /obj/machinery/portable_atmospherics/hydroponics/proc/freezer_toggled(datum/act/op/A)
 	to_chat(A.actor, span_notice("You [frozen ? "disable" : "enable"] the cryogenic freezing."))
@@ -709,8 +686,6 @@ TRACKED(/obj/machinery/portable_atmospherics/hydroponics, labelled)
 
 /obj/machinery/portable_atmospherics/hydroponics/proc/interaction_hand(datum/act/op/A)
 	var/mob/user = A.actor
-	if(istype(user,/mob/living/silicon))
-		return
 	if(frozen == 1)
 		to_chat(user, span_warning("Disable the cryogenic freezing first!"))
 	if(harvest)

@@ -37,7 +37,6 @@
 		else if(det_time == null)
 			. += "\The [src] is set for instant detonation."
 
-TRACKED(/obj/item/grenade, det_time)
 
 MSG_DEF_SELF(grenade/timer_1s, "You set %T% for 1 second detonation time.")
 MSG_DEF_SELF(grenade/timer_3s, "You set %T% for 3 second detonation time.")
@@ -47,7 +46,7 @@ MSG_DEF_SELF(grenade/timer_instant, "You set %T% for instant detonation.")
 CAPABILITIES(/obj/item/grenade)
 	configure(item_worn(slots = SLOT_MASK|SLOT_BELT))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
-	op("prime", in_hand(), when(cond_not(nameof(special_handling))), label("Prime"), then(PROC_REF(grenade_primed)))
+	op("prime", in_hand(), when(not(nameof(special_handling))), label("Prime"), then(PROC_REF(grenade_primed)))
 	op("grenade_interaction_hand", hand(), ungated(), then(PROC_REF(grenade_interaction_hand)))
 	// the screwdriver turns the timer round: instant, 1 s, 3 s, 5 s; a grenade with another fuse only takes the prints
 	stages(nameof(det_time),
@@ -77,7 +76,7 @@ CAPABILITIES(/obj/item/grenade)
 	if(user)
 		msg_admin_attack("[key_name_admin(user)] primed \a [src.name]")
 
-	icon_state = initial(icon_state) + "_active"
+	set_icon_state(initial(icon_state) + "_active")
 	active = 1
 	playsound(src, arm_sound, 75, 1, -3)
 

@@ -68,7 +68,7 @@ ADMIN_VERB(PlayerNotes, R_ADMIN|R_MOD|R_EVENT|R_DEBUG, "Player Notes", "Access t
 		note_keys = sortList(note_keys)
 
 	var/datum/tgui_module/player_notes/A = new(src)
-	A.ckeys = note_keys
+	A.set_ckeys(note_keys)
 	A.tgui_interact(user)
 
 
@@ -440,7 +440,7 @@ ADMIN_VERB(startnow, R_SERVER|R_EVENT, "Start Now", "Start the round ASAP.", ADM
 		to_chat(user, span_warning("Error: Start Now: Game has already started."))
 		return
 	if(!ticker_start_immediately())
-		SSticker.start_immediately = TRUE
+		SSticker.request_immediate_start(TRUE)
 		var/msg = ""
 		if(ticker_current_state() == GAME_STATE_STARTUP)
 			msg = " (The server is still setting up, but the round will be started as soon as possible.)"
@@ -449,7 +449,7 @@ ADMIN_VERB(startnow, R_SERVER|R_EVENT, "Start Now", "Start the round ASAP.", ADM
 		message_admins(span_notice("[key_name_admin(user)] has started the game.[msg]"))
 		feedback_add_details("admin_verb","SN") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 		return
-	SSticker.start_immediately = FALSE
+	SSticker.request_immediate_start(FALSE)
 	to_chat(world, span_filter_system(span_blue("Immediate game start canceled. Normal startup resumed.")))
 	log_and_message_admins("cancelled immediate game start.", user.mob)
 
@@ -584,12 +584,8 @@ ADMIN_VERB(adrev, R_SERVER, "Toggle Revive", "Toggle admin revives.", ADMIN_CATE
 		if(M.special_role)
 			return 1
 
-	if(isrobot(character))
-		var/mob/living/silicon/robot/R = character
-		if(R.emagged)
-			return 1
-
-	return 0
+	var/mob/actor = character
+	return istype(actor) ? actor.antagonist_override_rank() : 0
 
 ADMIN_VERB(spawn_fruit, R_SPAWN, "Spawn Fruit", "Spawn the product of a seed.", ADMIN_CATEGORY_DEBUG_GAME)
 	return seed_spawn_stage(user, list())
@@ -767,7 +763,7 @@ ADMIN_VERB(toggleguests, R_HOST, "Toggle guests", "Guests can't enter.", ADMIN_C
 		return
 
 	if(istype(H))
-		H.regenerate_icons()
+		draw_now(H) // draws the mob again from its state
 
 /proc/get_options_bar(whom, detail = 2, name = 0, link = 1, highlight_special = 1)
 	if(!whom)
@@ -873,7 +869,7 @@ ADMIN_VERB(toggleguests, R_HOST, "Toggle guests", "Guests can't enter.", ADMIN_C
 	message_admins(span_adminnotice("[key_name_admin(admin)] has put [frommob.ckey] in control of [tomob.name]."))
 	log_admin("[key_name(admin)] stuffed [frommob.ckey] into [tomob.name].")
 	feedback_add_details("admin_verb","CGD")
-	tomob.ckey = frommob.ckey
+	bind_player(tomob, frommob.ckey, as_ckey = TRUE)
 	spent(frommob)
 	return 1
 
@@ -1010,7 +1006,7 @@ ADMIN_VERB(sendFax, R_ADMIN|R_MOD|R_EVENT, "Send Fax", "Sends a fax to this mach
 
 			rel_set(P, nameof(/obj/item/paper/admin::admindatum), user.admin_datum())
 			P.origin = replyorigin
-			rel_set(P, nameof(/datum/ai_brain::destination), sendto)
+			rel_set(P, nameof(/obj/item/paper/admin::destination), sendto)
 
 			P.adminbrowse(user.mob)
 
@@ -1112,7 +1108,7 @@ CAPABILITIES(/datum/prompt/choice/fax_stamp)
 	var/shouldStamp = P.sender() || stamp // admin initiated faxes are stamped when asked
 
 	if(shouldStamp)
-		P.stamps += "<hr>" + span_italics("This paper has been stamped by the [P.origin] Quantum Relay.")
+		P.set_stamps(P.stamps + ("<hr>" + span_italics("This paper has been stamped by the [P.origin] Quantum Relay.")))
 
 		P.add_stamp_mark("paper_stamp-cent", rand(-2, 0), rand(-1, 2))
 
@@ -1123,7 +1119,7 @@ CAPABILITIES(/datum/prompt/choice/fax_stamp)
 	var/obj/item/rcvdcopy
 	rcvdcopy = destination.copy(P)
 	rcvdcopy.moveToNullspace() //hopefully this shouldn't cause trouble
-	GLOB.adminfaxes += rcvdcopy
+	admin_fax_keep(rcvdcopy)
 
 
 
@@ -1166,7 +1162,7 @@ ADMIN_VERB(set_uplink, R_ADMIN|R_DEBUG, "Set Uplink", "Allows admins to set up a
 /datum/admin_verb/set_uplink/proc/give_selected_uplink(datum/act/request/A)
 	var/mob/living/carbon/human/traitor_human = A.request.value
 	var/client/user = A.request.answerer.client
-	GLOB.traitors.spawn_uplink(traitor_human)
+	antag_traitors().spawn_uplink(traitor_human)
 	traitor_human.mind.tcrystals = DEFAULT_TELECRYSTAL_AMOUNT
 	traitor_human.mind.accept_tcrystals = 1
 	message_admins("[key_name(user)] has given [traitor_human.ckey] an uplink.")

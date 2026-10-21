@@ -21,10 +21,6 @@
 	var/obj/item/card/id/card // Inserted Id card
 	var/obj/item/radio/intercom/announce	// Integreated announcer
 
-/obj/machinery/computer/timeclock/ownership()
-	. = ..()
-	. += owns(nameof(card), policy = OWN_SPILL)
-	. += owns(nameof(announce), policy = OWN_CONTAINED, starts = /obj/item/radio/intercom)
 
 /obj/machinery/computer/timeclock/draw(datum/look/look)
 	..()
@@ -60,6 +56,8 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 	op("switch-to-offduty", ui_act("switch-to-offduty"), then(PROC_REF(ui_act_switch_to_offduty)))
 	extend(TAG_UI, then(PROC_REF(ui_touched), early = TRUE))
 	op("insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT - 1), label("Insert ID"), then(PROC_REF(interaction_insert_id)))
+	owns_one(nameof(card), on_destroy = ON_DESTROY_SPILL)
+	owns_one(nameof(announce), starts = /obj/item/radio/intercom, on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/computer/timeclock/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
@@ -133,7 +131,7 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 
 /obj/machinery/computer/timeclock/proc/getOpenOnDutyJobs(mob/user, department)
 	var/list/available_jobs = list()
-	for(var/datum/job/job in SSjob.occupations)
+	for(var/datum/job/job in SSjob.occupation_snapshot())
 		if(isOpenOnDutyJob(user, department, job))
 			available_jobs[job.title] = list(job.title)
 			if(job.alt_titles)
@@ -161,9 +159,8 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 	if(newassignment != newjob.title && !(newassignment in newjob.alt_titles))
 		return
 	if(newjob.camp_protection && round_duration_in_ds < CONFIG_GET(number/job_camp_time_limit))
-		if(length(SSjob.restricted_keys))
-			var/list/check = LAZYACCESS(SSjob.restricted_keys, newjob.title)
-			if(user.client.ckey in check)
+		if(SSjob.has_restricted_keys())
+			if(SSjob.is_restricted_key(newjob.title, user.client.ckey))
 				to_chat(user,span_danger("[newjob.title] is not presently selectable because you played as it last round. It will become available to you in [round((CONFIG_GET(number/job_camp_time_limit) - round_duration_in_ds) / 600)] minutes, if slots remain open."))
 				return
 
@@ -188,7 +185,7 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 		return
 	var/new_dept = foundjob.pto_type || PTO_CIVILIAN
 	var/datum/job/ptojob = null
-	for(var/datum/job/job in SSjob.occupations)
+	for(var/datum/job/job in SSjob.occupation_snapshot())
 		if(job.pto_type == new_dept && job.timeoff_factor < 0)
 			ptojob = job
 			break

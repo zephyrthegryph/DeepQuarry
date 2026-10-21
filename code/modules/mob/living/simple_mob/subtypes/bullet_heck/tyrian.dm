@@ -248,12 +248,12 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 		if(istype(P, /obj/item/projectile/ion))
 			fullshield -= 300
 			visible_message(span_boldwarning(span_orange("[P] breaks the shield!!.")))
-			icon_state = "shield_boss"
+			set_icon_state("shield_boss")
 		if(fullshield > 0)
 			visible_message(span_boldwarning(span_orange("[P] is absorbed by the shield!.")))
 		else
 			visible_message(span_boldwarning(span_orange("[P] breaks the shield!!.")))
-			icon_state = "shield_boss"
+			set_icon_state("shield_boss")
 	else
 		..()
 		shieldrage -= P.damage
@@ -261,7 +261,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 			shieldrage = 300
 			fullshield = 300
 			visible_message(span_boldwarning(span_orange("The shield reactivates!!.")))
-			icon_state = "UPshield_boss"
+			set_icon_state("UPshield_boss")
 
 /mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirments/barrier/do_special_attack(atom/A, stance)
 	rng_cycle = rand(1,4)
@@ -298,11 +298,11 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 	var/obj/belly/B = vore_selected_of(src)
 	B.name = "flora gut"
 	B.desc = "You have been devoured by the crystaline vulpine. A mix of flesh and flora surrond you, purple bubbling fluid soaking into your body. The beast effortlessly carrying your body, it's motions seemingly exaggerated, alien words spoken, the beast trying to taunt you."
-	B.digest_brute = 1
-	B.digest_burn = 1
-	B.digestchance = 0
-	B.absorbchance = 0
-	B.escapechance = 15
+	B.set_digest_brute(1)
+	B.set_digest_burn(1)
+	B.set_digestchance(0)
+	B.set_absorbchance(0)
+	B.set_escapechance(15)
 
 CAPABILITY(/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss, reflects(list(/obj/item/projectile), PROC_REF(current_parry_chance)))
 

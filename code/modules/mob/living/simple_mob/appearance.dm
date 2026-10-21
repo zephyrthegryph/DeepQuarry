@@ -3,6 +3,7 @@
 /// vore_fullness(_ex), pouncing and spitting, so a change redraws it with no call.
 /mob/living/simple_mob/draw(datum/look/look)
 	..()
+	look_hud_images(look)
 	if(!draws_life_state)
 		return
 	var/state = look.life_state(src, icon_living, icon_rest, icon_dead)
@@ -10,8 +11,8 @@
 	var/eye_state = (has_eye_glow && awake) ? state : null
 
 	if(has_hands)
-		look.overlay(r_hand_sprite)
-		look.overlay(l_hand_sprite)
+		look.overlay(hand_look(look, SLOT_ID_HAND_R))
+		look.overlay(hand_look(look, SLOT_ID_HAND_L))
 	for(var/image/effect as anything in body_effect_overlays(TRUE))
 		look.overlay(effect)
 

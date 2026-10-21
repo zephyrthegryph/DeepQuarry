@@ -74,7 +74,6 @@ CAPABILITIES(/obj/item/arrow/quill)
 	///Var for attack_self chain
 	var/is_bow = FALSE
 	special_handling = TRUE
-TRACKED(/obj/item/gun/launcher/crossbow, tension)
 
 // Drawing the string is one op that waits a notch at a time, 2.5 seconds each, until the string is at its maximum tension; leaving, firing or
 // losing the bolt ends it with the notches drawn so far, and the string relaxes.
@@ -82,6 +81,8 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow)
 	configure(item_worn(slots = SLOT_BACK))
 	op("screwdriver_work", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_PART + 2), wait(0), then(PROC_REF(screwdriver_worked)))
 	op("draw_string", ai(), needs(req(PROC_REF(draw_holds), because = MSG(req_silent))), wait(2.5 SECONDS, repeats = PROC_REF(draw_more), after_step = PROC_REF(draw_notch)), on_interrupt(PROC_REF(draw_relaxed)))
+	owns_one(nameof(bolt), on_destroy = ON_DESTROY_CONTAINED)
+	ref_one(nameof(cell))
 
 /obj/item/gun/launcher/crossbow/update_release_force()
 	release_force = tension*release_speed
@@ -250,7 +251,6 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow)
 
 	var/buildstate = 0
 
-TRACKED(/obj/item/crossbowframe, buildstate)
 
 /// The look (the draw sweep: from its template).
 /obj/item/crossbowframe/draw(datum/look/look)
@@ -302,6 +302,3 @@ CAPABILITIES(/obj/item/crossbowframe)
 /obj/item/gun/launcher/crossbow/proc/cell() as /obj/item/cell
 	return cell
 
-/obj/item/gun/launcher/crossbow/ownership()
-	. = ..()
-	. += owns(nameof(bolt), policy = OWN_CONTAINED)

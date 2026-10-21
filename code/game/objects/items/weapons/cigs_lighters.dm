@@ -16,7 +16,6 @@ CIGARETTE PACKETS ARE IN FANCY.DM
 
 /// Burns (flame_step) every 2 s while lit.
 /obj/item/flame/var/lit = 0
-TRACKED(/obj/item/flame, lit)
 
 CAPABILITIES(/obj/item/flame)
 	every(2 SECONDS, then(PROC_REF(flame_step)), when = nameof(lit))
@@ -71,7 +70,7 @@ CAPABILITIES(/obj/item/flame/match)
 	play_sfx(src, SFX_ITEMS_CIGS_LIGHTERS_MATCHSTICK_LIT)
 	set_lit(1)
 	injury_kind = INJURY_BURN
-	icon_state = "match_lit"
+	set_icon_state("match_lit")
 	name = "burning match"
 	desc = "A match. This one is presently on fire."
 
@@ -79,8 +78,8 @@ CAPABILITIES(/obj/item/flame/match)
 	set_lit(0)
 	burnt = 1
 	injury_kind = INJURY_BLUNT
-	icon_state = "match_burnt"
-	item_state = "cigoff"
+	set_icon_state("match_burnt")
+	set_item_state("cigoff")
 	name = "burnt match"
 	desc = "A match. This one has seen better days."
 
@@ -108,7 +107,6 @@ CAPABILITIES(/obj/item/flame/match)
 
 /// Smokes (smokable_step) every 2 s while lit.
 /obj/item/clothing/mask/smokable/var/lit = 0
-TRACKED(/obj/item/clothing/mask/smokable, max_smoketime)
 
 /// Lighting or putting it out changes what it looks like worn and held: the in-hand and worn state follow it (a draw never writes them).
 /obj/item/clothing/mask/smokable/proc/set_lit(value)
@@ -157,12 +155,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable)
 	var/wanted = "[initial(item_state)][state_suffix()]"
 	if(item_state == wanted)
 		return
-	item_state = wanted
-	if(ismob(loc))
-		var/mob/living/M = loc
-		M.update_inv_wear_mask(0)
-		M.update_inv_l_hand(0)
-		M.update_inv_r_hand(1)
+	set_item_state(wanted)
 
 /// What it starts smoking down from (derives(), at init): a type that sets none starts full.
 /obj/item/clothing/mask/smokable/proc/full_smoketime()
@@ -218,7 +211,9 @@ CAPABILITIES(/obj/item/clothing/mask/smokable)
 			else
 				. += "[src] is nearly burnt out!"
 
-/obj/item/clothing/mask/smokable/proc/light(flavor_text = "[usr] lights the [name].")
+/obj/item/clothing/mask/smokable/proc/light(flavor_text, mob/user)
+	if(isnull(flavor_text))
+		flavor_text = "[user] lights the [name]."
 	if(!src.lit)
 		set_lit(1)
 		play_sfx(src, SFX_ITEMS_CIGS_LIGHTERS_CIG_LIGHT)
@@ -263,7 +258,6 @@ CAPABILITIES(/obj/item/clothing/mask/smokable)
 			if (!nomessage)
 				to_chat(M, span_notice("Your [name] goes out."))
 			M.remove_from_mob(src) //un-equip it so the overlays can update
-			M.update_inv_wear_mask(0)
 		// Turn mind bound cigs into butts
 		if(src.possessed_voice && src.possessed_voice.len)
 			var/mob/living/voice/V = src.possessed_voice[1]
@@ -278,7 +272,6 @@ CAPABILITIES(/obj/item/clothing/mask/smokable)
 				to_chat(M, span_notice("Your [name] goes out, and you empty the ash."))
 				play_sfx(src, SFX_ITEMS_CIGS_LIGHTERS_CIG_SNUFF)
 			set_lit(0)
-			M.update_inv_wear_mask(0)
 			set_smoketime(0)
 			reagents.clear_reagents()
 			name = "empty [initial(name)]"
@@ -299,7 +292,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable)
 		return ITEM_INTERACT_SUCCESS
 	if(istype(M) && stat_value(M, STAT_ON_FIRE))
 		user.do_attack_animation(M)
-		light(span_notice("[user] coldly lights the [name] with the burning body of [M]."))
+		light(span_notice("[user] coldly lights the [name] with the burning body of [M]."), user)
 		return ITEM_INTERACT_SUCCESS
 	return ..()
 
@@ -322,7 +315,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable)
 		text = replacetext(text, "USER", "[user]")
 		text = replacetext(text, "NAME", "[name]")
 		text = replacetext(text, "FLAME", "[W.name]")
-		light(text)
+		light(text, user)
 	return OP_OK
 
 /obj/item/clothing/mask/smokable/water_act(amount)
@@ -371,7 +364,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/cigarette)
 	if(istype(W, /obj/item/melee/energy/sword))
 		var/obj/item/melee/energy/sword/S = W
 		if(S.active)
-			light(span_warning("[user] swings their [W], barely missing their nose. They light their [name] in the process."))
+			light(span_warning("[user] swings their [W], barely missing their nose. They light their [name] in the process."), user)
 
 	return OP_OK
 
@@ -477,10 +470,6 @@ CAPABILITIES(/obj/item/trash/cigbutt)
 /// A cigar redraws the user's mask and hands after the cigarette handling.
 /obj/item/clothing/mask/smokable/cigarette/cigar/item_applied(datum/act/op/A)
 	..()
-	var/mob/user = A.actor
-	user.update_inv_wear_mask(0)
-	user.update_inv_l_hand(0)
-	user.update_inv_r_hand(1)
 	return OP_OK
 
 /////////////////
@@ -553,19 +542,16 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/pipe)
 	else if(istype(W, /obj/item/flame/lighter))
 		var/obj/item/flame/lighter/L = W
 		if(L.lit)
-			light(span_notice("[user] manages to light their [name] with [W]."))
+			light(span_notice("[user] manages to light their [name] with [W]."), user)
 
 	else if(istype(W, /obj/item/flame/match))
 		var/obj/item/flame/match/M = W
 		if(M.lit)
-			light(span_notice("[user] lights their [name] with their [W]."))
+			light(span_notice("[user] lights their [name] with their [W]."), user)
 
 	else if(istype(W, /obj/item/assembly/igniter))
-		light(span_notice("[user] fiddles with [W], and manages to light their [name] with the power of science."))
+		light(span_notice("[user] fiddles with [W], and manages to light their [name] with the power of science."), user)
 
-	user.update_inv_wear_mask(0)
-	user.update_inv_l_hand(0)
-	user.update_inv_r_hand(1)
 	return OP_OK
 
 /obj/item/clothing/mask/smokable/pipe/cobpipe
@@ -615,7 +601,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/pipe)
 	icon = 'icons/obj/cigarettes.dmi'
 	icon_state = "cig paper"
 	volume = 25
-	var/obj/item/clothing/mask/smokable/cigarette/crafted_type = /obj/item/clothing/mask/smokable/cigarette/joint
+	var/crafted_type = /obj/item/clothing/mask/smokable/cigarette/joint
 
 /obj/item/reagent_containers/rollingpaper/blunt
 	name = "blunt wrap"
@@ -647,9 +633,9 @@ CAPABILITIES(/obj/item/reagent_containers/rollingpaper)
 		return OP_REFUSED
 	if (src.reagents.total_volume == 0)
 		if (istype(src, /obj/item/reagent_containers/rollingpaper/blunt))                         //update the icon if this is the first thing we're adding to the paper
-			src.icon_state = "blunt_full"
+			set_icon_state("blunt_full")
 		else
-			src.icon_state = "paper_full"
+			set_icon_state("paper_full")
 	to_chat(user, span_notice("You add the [G.name] to the [src.name]."))
 	src.add_fingerprint(user)
 	if(G.reagents)
@@ -713,23 +699,38 @@ CAPABILITIES(/obj/item/reagent_containers/rollingpaper)
 
 /// Var used for detonator zippos
 /obj/item/flame/lighter/var/detonator_mode = 0
-TRACKED(/obj/item/flame/lighter, detonator_mode)
 
 CAPABILITIES(/obj/item/flame/lighter)
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 4))
 	configure(item_combat(attack_verbs = list("burnt", "singed")))
 	op("toggle", in_hand(), then(PROC_REF(toggled)))
+	rolls(nameof(cheap_pattern), PROC_REF(roll_cheap_pattern))
+	rolls(nameof(cheap_color), PROC_REF(roll_cheap_color))
 
 // TODO: Remove this path from POIs and loose maps (it's no longer needed)
 /obj/item/flame/lighter/random
 
-// Randomizes Cheap Lighters on Spawn
-/obj/item/flame/lighter/Initialize(mapload)
-	. = ..()
-	var/image/I = image(icon, "lighter-[pick("trans","tall","matte")]")
-	I.color = pick(available_colors)
-	add_overlay(I) // ALLOW(decl): Initialize rolls a random pick per instance; a declaration has no random form
+/// A cheap lighter wears a random pattern and colour, rolled when it spawns (a zippo does not).
+/obj/item/flame/lighter/var/cheap_look = TRUE
+/obj/item/flame/lighter/var/cheap_pattern
+/obj/item/flame/lighter/var/cheap_color
+
+/// Rolled before init (rolls()): a cheap lighter's pattern; a zippo has none.
+/obj/item/flame/lighter/proc/roll_cheap_pattern(datum/roller/R)
+	if(!cheap_look)
+		return null
+	return "lighter-[R.choose(list("trans", "tall", "matte"))]"
+
+/// Rolled before init (rolls()): a cheap lighter's colour; a zippo has none.
+/obj/item/flame/lighter/proc/roll_cheap_color(datum/roller/R)
+	if(!cheap_look)
+		return null
+	return R.choose(available_colors)
+
+/obj/item/flame/lighter/draw(datum/look/look)
+	..()
+	look.overlay(look_overlay_image(icon, cheap_pattern, color = cheap_color), when = !isnull(cheap_pattern))
 
 /// Using the lighter in the hand lights it or puts it out. Each kind of lighter overrides this; one that does not handle the use declines it, and the click goes on to the item's own use.
 /obj/item/flame/lighter/proc/toggled(datum/act/op/A)
@@ -740,14 +741,14 @@ CAPABILITIES(/obj/item/flame/lighter)
 		return OP_DECLINE
 	if(!lit)
 		set_lit(TRUE)
-		icon_state = "lighteron"
+		set_icon_state("lighteron")
 		playsound(src, activation_sound, 75, 1)
 		act_message(user, src, others = span_notice("After a few attempts, %U% manages to light %T%."))
 
 		set_glow(src, GLOW(2, 0.5, "#FF9933"))
 	else
 		set_lit(FALSE)
-		icon_state = "lighter"
+		set_icon_state("lighter")
 		playsound(src, deactivation_sound, 75, 1)
 		act_message(user, src, others = span_notice("%U% quietly shuts off %T%."))
 
@@ -768,9 +769,9 @@ CAPABILITIES(/obj/item/flame/lighter)
 
 		else
 			if(istype(src, /obj/item/flame/lighter/zippo))
-				cig.light(span_notice(span_rose("[user] whips the [name] out and holds it for [M].")))
+				cig.light(span_notice(span_rose("[user] whips the [name] out and holds it for [M].")), user)
 			else
-				cig.light(span_notice("[user] holds the [name] out for [M], and lights the [cig.name]."))
+				cig.light(span_notice("[user] holds the [name] out for [M], and lights the [cig.name]."), user)
 			return ITEM_INTERACT_SUCCESS
 	else
 		..()
@@ -787,10 +788,7 @@ CAPABILITIES(/obj/item/flame/lighter)
 	activation_sound = SFX_ITEMS_ZIPPO_ON
 	deactivation_sound = SFX_ITEMS_ZIPPO_OFF
 	special_variant = TRUE
-
-/obj/item/flame/lighter/zippo/Initialize(mapload)
-	. = ..()
-	cut_overlays() // ALLOW(decl): removes the parent's random overlay. Prevents the Cheap Lighter overlay from appearing on this
+	cheap_look = FALSE
 
 /// A zippo flips open and shut with its own states.
 /obj/item/flame/lighter/zippo/toggled(datum/act/op/A)
@@ -801,16 +799,16 @@ CAPABILITIES(/obj/item/flame/lighter)
 		base_state = icon_state
 	if(!lit)
 		set_lit(TRUE)
-		icon_state = "[base_state]on"
-		item_state = "[base_state]on"
+		set_icon_state("[base_state]on")
+		set_item_state("[base_state]on")
 		playsound(src, activation_sound, 75, 1)
 		act_message(user, src, others = span_notice(span_rose("Without even breaking stride, %U% flips open and lights %T% in one smooth movement.")))
 
 		set_glow(src, GLOW(2, 0.5, "#FF9933"))
 	else
 		set_lit(FALSE)
-		icon_state = "[base_state]"
-		item_state = "[base_state]"
+		set_icon_state("[base_state]")
+		set_item_state("[base_state]")
 		playsound(src, deactivation_sound, 75, 1)
 		act_message(user, src, others = span_notice(span_rose("You hear a quiet click, as %U% shuts off %T% without even looking at what they're doing.")))
 
@@ -922,8 +920,8 @@ CAPABILITIES(/obj/item/flame/lighter)
 		base_state = icon_state
 	if(!lit)
 		set_lit(1)
-		icon_state = "[base_state]on"
-		item_state = "[base_state]on"
+		set_icon_state("[base_state]on")
+		set_item_state("[base_state]on")
 		playsound(src, activation_sound, 75, 1)
 		if(prob(50))
 			act_message(user, src, others = span_notice(span_rose("%U% safely activates %T% with a push of a button!")))
@@ -949,8 +947,8 @@ CAPABILITIES(/obj/item/flame/lighter)
 		set_glow(src, GLOW(2, null, null))
 	else
 		set_lit(0)
-		icon_state = "[base_state]"
-		item_state = "[base_state]"
+		set_icon_state("[base_state]")
+		set_item_state("[base_state]")
 		playsound(src, deactivation_sound, 75, 1)
 		if(istype(src, /obj/item/flame/lighter/supermatter) )
 			act_message(user, src, others = span_notice(span_rose("You hear a quiet click, as %U% shuts %T% without even looking at what they're doing.")))
@@ -973,9 +971,9 @@ CAPABILITIES(/obj/item/flame/lighter)
 			cig.attackby(src, user)
 		else
 			if(istype(src, /obj/item/flame/lighter/supermatter))
-				cig.light(span_notice(span_rose("[user] whips the [name] out and holds it for [M].")))
+				cig.light(span_notice(span_rose("[user] whips the [name] out and holds it for [M].")), user)
 			else
-				cig.light(span_notice("[user] holds the [name] out for [M], and lights the [cig.name]."))
+				cig.light(span_notice("[user] holds the [name] out for [M], and lights the [cig.name]."), user)
 		return ITEM_INTERACT_SUCCESS
 	else
 		..()
@@ -988,8 +986,8 @@ CAPABILITIES(/obj/item/flame/lighter)
 		base_state = icon_state
 	if(!lit)
 		set_lit(1)
-		icon_state = "[base_state]on"
-		item_state = "[base_state]on"
+		set_icon_state("[base_state]on")
+		set_item_state("[base_state]on")
 		playsound(src, activation_sound, 75, 1)
 		if(prob(50))
 			act_message(user, src, others = span_notice(span_rose("%U% safely activates %T% with a push of a button!")))
@@ -1013,8 +1011,8 @@ CAPABILITIES(/obj/item/flame/lighter)
 		set_glow(src, GLOW(2, null, null))
 	else
 		set_lit(0)
-		icon_state = "[base_state]"
-		item_state = "[base_state]"
+		set_icon_state("[base_state]")
+		set_item_state("[base_state]")
 		playsound(src, deactivation_sound, 75, 1)
 		if(istype(src, /obj/item/flame/lighter/supermatter/syndismzippo) )
 			act_message(user, src, others = span_notice(span_rose("You hear a quiet click, as %U% shuts %T% without even looking at what they're doing.")))
@@ -1038,9 +1036,9 @@ CAPABILITIES(/obj/item/flame/lighter)
 			return ITEM_INTERACT_SUCCESS
 		else
 			if(istype(src, /obj/item/flame/lighter/supermatter/syndismzippo))
-				cig.light(span_notice(span_rose("[user] whips the [name] out and holds it for [M].")))
+				cig.light(span_notice(span_rose("[user] whips the [name] out and holds it for [M].")), user)
 			else
-				cig.light(span_notice("[user] holds the [name] out for [M], and lights the [cig.name]."))
+				cig.light(span_notice("[user] holds the [name] out for [M], and lights the [cig.name]."), user)
 			return ITEM_INTERACT_SUCCESS
 	else
 		..()
@@ -1059,8 +1057,8 @@ CAPABILITIES(/obj/item/flame/lighter)
 		base_state = icon_state
 	if (!lit)
 		set_lit(1)
-		icon_state = "[base_state]on"
-		item_state = "[base_state]on"
+		set_icon_state("[base_state]on")
+		set_item_state("[base_state]on")
 		playsound(src, activation_sound, 75, 1)
 		var/i = rand(1, 100)
 		switch(i)
@@ -1178,8 +1176,8 @@ CAPABILITIES(/obj/item/flame/lighter)
 		set_glow(src, GLOW(5, null, null))
 	else
 		set_lit(0)
-		icon_state = "[base_state]"
-		item_state = "[base_state]"
+		set_icon_state("[base_state]")
+		set_item_state("[base_state]")
 		playsound(src, deactivation_sound, 75, 1)
 		if (istype(src, /obj/item/flame/lighter/supermatter/expsmzippo))
 			act_message(user, src, others = span_notice(span_rose("You hear a quiet click, as %U% closes %T%.")))
@@ -1200,9 +1198,9 @@ CAPABILITIES(/obj/item/flame/lighter)
 			cig.attackby(src, user)
 		else
 			if (istype(src, /obj/item/flame/lighter/supermatter/expsmzippo))
-				cig.light(span_notice(span_rose("[user] whips the [name] out and holds it for [M].")))
+				cig.light(span_notice(span_rose("[user] whips the [name] out and holds it for [M].")), user)
 			else
-				cig.light(span_notice("[user] holds the [name] out for [M], and lights the [cig.name]."))
+				cig.light(span_notice("[user] holds the [name] out for [M], and lights the [cig.name]."), user)
 	else
 		..()
 

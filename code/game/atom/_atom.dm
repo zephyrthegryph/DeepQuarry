@@ -88,7 +88,7 @@
 	if (islist(priority_overlays))
 		var/list/prio = priority_overlays
 		prio.Cut()
-	priority_overlays = null
+	set_priority_overlays(null)
 	if (length(managed_vis_overlays))
 		rel_clear(src, nameof(managed_vis_overlays))
 	return ..()
@@ -124,7 +124,23 @@
 	var/datum/capability/lib/reagent_container/C = cap_of(src, CAP_REAGENT_CONTAINER)
 	if(C)
 		return !C.sealed && (!C.lid || reagent_container_lid_open(src))
-	return !!(flags & OPENCONTAINER) // ALLOW(reads): a container without the capability is open by its flag; a condition that asks reads it when it is asked
+	return open_by_flag()
+
+/// Whether a container without the reagent_container capability is open: its OPENCONTAINER flag. The flag bits of an atom are not tracked (lifecycle
+/// bits change inside a draw), so a flag that changes while the thing lives goes through set_open_by_flag(), which publishes this key.
+/atom/proc/open_by_flag()
+	return !!(flags & OPENCONTAINER)
+READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
+
+/// Opens or closes a container that is open by its flag and tells what draws it.
+/atom/proc/set_open_by_flag(open)
+	var/was = open_by_flag()
+	if(open)
+		flags |= OPENCONTAINER
+	else
+		flags &= ~OPENCONTAINER
+	if(was != open_by_flag())
+		PUBLISH_CHANGE(src, REAGENT_OPEN_FLAG_KEY)
 
 /*//Convenience proc to see whether a container can be accessed in a certain way.
 
@@ -177,8 +193,8 @@
 		return
 	// Listeners add what they shield (adjusts_with writes the act's protection): the flags of every one combine with the atom's own.
 	var/protection = emp_protection_flags & EMP_PROTECT_ALL
-	var/datum/act/emp/pulse = ACT_TRY(src, emp, severity, protection)
-	if(!pulse)
+	var/datum/act/emp/pulse = ACT_ATTEMPT(src, emp, severity, protection)
+	if(ACT_REFUSED_BY(pulse))
 		return protection
 	protection = ACT_FINAL(pulse, protection, protection)
 	act_done(pulse)
@@ -193,8 +209,8 @@
 	return protection
 
 /atom/proc/bullet_act(obj/item/projectile/P, def_zone)
-	var/datum/act/shoot/round = ACT_TRY(src, shoot, P, def_zone)
-	if(!round)
+	var/datum/act/shoot/round = ACT_ATTEMPT(src, shoot, P, def_zone)
+	if(ACT_REFUSED_BY(round))
 		return
 	act_done(round)
 	if(reflect_projectile(P)) // REFLECTS (systems.md section 12)
@@ -301,8 +317,9 @@
 	PUBLISH_LEGACY(src, /datum/notice/atom_dir_change, dir, new_dir)
 	var/old_dir = dir
 	dir = new_dir
-	// A drawn type that reads dir redraws, and so does a look that watches this atom (dir is a tracked read of every look); an atom nothing draws or watches pays one var read.
-	if((rx?.look_key || rel_watchers) && old_dir != new_dir)
+	// A drawn type that reads dir redraws, and so does a look that watches this atom (dir is a tracked read of every look), and so does a stat, an
+	// on_change() hook or a pending operation that reads it; an atom nothing draws, watches or reads pays one var read and the demand test.
+	if(old_dir != new_dir && (rx?.look_key || rel_watchers || GLOB.stat_input_keys?[nameof(dir)] || GLOB.derived_read_vars?[nameof(dir)] || (length(GLOB.generated_reads_table) && READERS(src, nameof(dir))) || draw_hop_reads_var(nameof(dir))))
 		tracked_changed(src, nameof(dir))
 SETTER(/atom, dir)
 
@@ -310,14 +327,25 @@ SETTER(/atom, dir)
 /atom/look_set_dir(new_dir)
 	set_dir(new_dir)
 
-/// Density is a tracked base var (G8): this is its only writer. A change publishes nameof(density) to its readers
-/// and, as a bridge, raises the channel the type's declared field names (machinery_fields.dm).
+/// The engine's look applies a base icon_state through this: set_icon_state() publishes it.
+/atom/look_set_icon_state(new_state)
+	set_icon_state(new_state)
+
+/// The engine's look applies a base icon file through this: set_icon() publishes it.
+/atom/look_set_icon(new_icon)
+	set_icon(new_icon)
+
+/// The engine's look applies an invisibility level through this: set_invisibility() publishes it.
+/atom/look_set_invisibility(new_invisibility)
+	set_invisibility(new_invisibility)
+
+/// Density is a tracked base var (G8): this is its only writer. A change publishes nameof(density) to its readers.
 /atom/proc/set_density(new_density)
 	new_density = !!new_density // Sanitize to be strictly 0 or 1
 	if(density == new_density)
 		return FALSE
 	density = new_density
-	tracked_bridged_changed(src, nameof(density))
+	tracked_changed(src, nameof(density))
 	return TRUE
 SETTER(/atom, density)
 
@@ -326,11 +354,14 @@ SETTER(/atom, density)
 	if(invisibility == new_invisibility)
 		return FALSE
 	invisibility = new_invisibility
+	if(GLOB.stat_input_keys?[nameof(invisibility)] || GLOB.derived_read_vars?[nameof(invisibility)] || (length(GLOB.generated_reads_table) && READERS(src, nameof(invisibility))) || draw_hop_reads_var(nameof(invisibility)))
+		tracked_changed(src, nameof(invisibility))
 	return TRUE
+SETTER(/atom, invisibility)
 
 /atom/proc/ex_act(strength = 3)
-	var/datum/act/explode/blast = ACT_TRY(src, explode, strength)
-	if(!blast)
+	var/datum/act/explode/blast = ACT_ATTEMPT(src, explode, strength)
+	if(ACT_REFUSED_BY(blast))
 		return COMPONENT_IGNORE_EXPLOSION
 	act_done(blast)
 	return NONE
@@ -509,7 +540,7 @@ SETTER(/atom, density)
 	var/atom/L = loc
 	if(!L)
 		return null
-	return L.AllowDrop() ? L : L.drop_location()
+	return read_once(L.AllowDrop() ? L : L.drop_location()) // where a thing may be dropped is asked of the containers when it is dropped
 
 /atom/proc/AllowDrop()
 	return FALSE
@@ -567,8 +598,45 @@ SETTER(/atom, density)
 // Inputs: The moving atom, target turf.
 // Outputs: Boolean if can pass.
 // Airflow and ZAS zones now uses CanZASPass() instead of this proc.
+// ---- the movement fast path: the passable() type trait (admission.md D7; doc/rewrite/proposals/base_vars.md) ----
+//
+//	CAPABILITIES(/obj/structure/barricade)
+//		passable(pass_flags = PASSTABLE)   // a mover with PASSTABLE goes through, dense or not
+//
+// A CanPass override that only tested a pass flag is this declaration instead; read with passable_of(A).pass_flags.
+
+STATIC_ENTRY(passable)
+
+/proc/passable(pass_flags = null)
+	RETURN_TYPE(/datum/entry)
+	return entry_make(ENTRY_PASSABLE, null, list("pass_flags" = pass_flags))
+
+/datum/type_trait/passable
+	/// PASS* bits a mover needs one of to go through (barricades, tables, beds: PASSTABLE; glass: PASSGLASS). NONE: density decides.
+	var/pass_flags = NONE
+
+/datum/type_trait/passable/copy_values(datum/type_trait/passable/into)
+	into.pass_flags = pass_flags
+
+/datum/entry_engine/type_trait/passable
+	kind = ENTRY_PASSABLE
+	trait_type = /datum/type_trait/passable
+	publish_key = PASSABLE_KEY
+	base_type = /atom
+	var_names = list()
+
+/// Which movers go through `A` whatever its density (its own values once one was set at run time). Read only.
+READS_AS(/proc/passable_of, PASSABLE_KEY)
+/proc/passable_of(atom/A) as /datum/type_trait/passable
+	READS_FROM(A)
+	return type_trait_of(A, ENTRY_PASSABLE)
+
+/// A mover whose pass_flags share a bit with the atom's passable() pass flags goes through it, dense or not.
 /atom/proc/CanPass(atom/movable/mover, turf/target)
-	return !density
+	if(!density)
+		return TRUE
+	var/needs = passable_of(src)?.pass_flags
+	return needs && istype(mover) && (mover.pass_flags & needs)
 
 
 //! ## Atom Colour Priority System
@@ -609,15 +677,15 @@ SETTER(/atom, density)
 
 /// Resets the atom's color to null, and then sets it to the highest priority colour available
 /atom/proc/update_atom_colour()
-	color = null
+	set_color(null)
 	for(var/C in atom_colours)
 		if(islist(C))
 			var/list/L = C
 			if(L.len)
-				color = L
+				set_color(L)
 				return
 		else if(C)
-			color = C
+			set_color(C)
 			return
 
 ///Passes Stat Browser Panel clicks to the game and calls client click on an atom
@@ -645,11 +713,10 @@ SETTER(/atom, density)
 	user.client.Click(src, loc, null, list2params(paramslist))
 	return TRUE
 
-GLOBAL_LIST_EMPTY(icon_dimensions)
-
 /// get_oversized_icon_offsets() for an unshifted atom (shared; callers only read it).
 GLOBAL_LIST_INIT(zero_icon_offsets, list("x" = 0, "y" = 0))
 
+PROC_SUMMARY(/atom/proc/get_oversized_icon_offsets) // sampled: where a message is placed over a shifted atom when it is placed, not a value that follows the atom's pixel offset
 /atom/proc/get_oversized_icon_offsets()
 	if (pixel_x == 0 && pixel_y == 0)
 		return GLOB.zero_icon_offsets
@@ -721,8 +788,21 @@ GLOBAL_LIST_INIT(zero_icon_offsets, list("x" = 0, "y" = 0))
 
 /// Its icon state (after() target for a state that reverts, like a flash of a sprite).
 /atom/proc/set_icon_state(new_state)
+	if(icon_state == new_state)
+		return
 	icon_state = new_state
+	if(GLOB.stat_input_keys?[nameof(icon_state)] || GLOB.derived_read_vars?[nameof(icon_state)] || (length(GLOB.generated_reads_table) && READERS(src, nameof(icon_state))) || draw_hop_reads_var(nameof(icon_state)))
+		tracked_changed(src, nameof(icon_state))
+SETTER(/atom, icon_state)
+
+/atom/proc/set_icon(new_icon)
+	if(icon == new_icon)
+		return
+	icon = new_icon
+	if(GLOB.stat_input_keys?[nameof(icon)] || GLOB.derived_read_vars?[nameof(icon)] || (length(GLOB.generated_reads_table) && READERS(src, nameof(icon))) || draw_hop_reads_var(nameof(icon)))
+		tracked_changed(src, nameof(icon))
+SETTER(/atom, icon)
 
 /// Its base colour, under any colour layers (a debug or effect tint that reverts later).
 /atom/proc/set_base_color(new_color)
-	color = new_color
+	set_color(new_color)

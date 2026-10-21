@@ -4,12 +4,13 @@
 	if(!istype(user))
 		return
 	var/key = "[REF(src)]"
-	var/datum/flavor_panel/panel = LAZYACCESS(GLOB.dq_flavor_panels, key)
+	var/datum/flavor_panel/panel = resolve_token(LAZYACCESS(GLOB.dq_flavor_panels, key))
 	if(!panel)
 		panel = new(src)
-		GLOB.dq_flavor_panels[key] = panel
+		GLOB.dq_flavor_panels[key] = ref_token(panel)
 	panel.tgui_interact(user)
 
+/// Open panels: host key -> the panel's ref_token (a deleted panel stops resolving).
 GLOBAL_LIST_EMPTY(dq_flavor_panels)
 
 /datum/flavor_panel
@@ -25,6 +26,7 @@ GLOBAL_LIST_EMPTY(dq_flavor_panels)
 		GLOB.dq_flavor_panels -= "[REF(host)]"
 
 CAPABILITIES(/datum/flavor_panel)
+	ref_one(nameof(host), /mob/living/carbon/human)
 	interface("FlavorText", title = "Update Flavour Text", state = nameof(GLOB.tgui_default_state))
 	op("edit", ui_act("edit", arg("key", schema_text(4096))), then(PROC_REF(ui_act_edit)))
 	op("done", ui_act("done"), then(PROC_REF(ui_act_done)))

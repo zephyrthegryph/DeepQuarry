@@ -28,6 +28,7 @@
 	var/tmp/datum/language/default_language_static
 
 CAPABILITIES(/mob/observer/blob)
+	ref_one(nameof(blob_core), /obj/structure/blob/core)
 	owns_one(nameof(blob_type), /datum/blob_type, starts = PROC_REF(make_blob_type))
 	param(nameof(placed), pos = 1)
 	param(nameof(blob_points), pos = 2, default = 60)
@@ -103,7 +104,7 @@ REGISTRY_MEMBERSHIP(/mob/observer/blob, REGISTRY_OVERMINDS)
 		return TRUE
 
 /mob/observer/blob/proc/add_points(points)
-	blob_points = between(0, blob_points + points, max_blob_points)
+	set_blob_points(between(0, blob_points + points, max_blob_points))
 
 /mob/observer/blob/upkeep()
 	..()

@@ -8,7 +8,6 @@
 	var/my_vehicle_type
 	var/paint_color = "#666666"
 
-TRACKED(/obj/structure/vehiclecage, paint_color)
 
 // C11: one slot for the caged vehicle. No custom Destroy() overrides the
 // base /atom/movable one, so the default spill policy (not SLOT_DROP_HOLDER)
@@ -26,8 +25,7 @@ TRACKED(/obj/structure/vehiclecage, paint_color)
 	if(my_vehicle())
 		. += span_notice("It seems to contain \the [my_vehicle()].")
 
-/obj/structure/vehiclecage/Initialize(mapload)
-	. = ..()
+/obj/structure/vehiclecage/proc/gather_mapped_vehicle()
 	if(my_vehicle_type)
 		for(var/obj/I in get_turf(src))
 			if(I.density || I.anchored || I == src || !I.simulated || !istype(I, my_vehicle_type))
@@ -38,6 +36,7 @@ MSG_DEF(vehiclecage/unbolting, "You begin loosening %T%'s bolts.", "%U% begins l
 MSG_DEF(vehiclecage/cutting, "You begin cutting %T%'s bolts.", "%U% begins cutting %T%'s bolts.")
 
 CAPABILITIES(/obj/structure/vehiclecage)
+	setup(PROC_REF(gather_mapped_vehicle))
 	owns_one(nameof(my_vehicle), /obj/vehicle, starts = nameof(my_vehicle_type), on_destroy = ON_DESTROY_SPILL) // a cage destroyed any other way than taken apart puts its vehicle out
 	op("unbolt", tool(TOOL_WRENCH), label("Take apart"), wait(6 SECONDS), begins(MSG(vehiclecage/unbolting)), then(PROC_REF(taken_apart)))
 	op("cut_bolts", tool(TOOL_WIRECUTTER), label("Cut apart"), wait(7 SECONDS), begins(MSG(vehiclecage/cutting)), then(PROC_REF(taken_apart)))
@@ -59,7 +58,7 @@ CAPABILITIES(/obj/structure/vehiclecage)
 	..()
 	look.overlay(look_overlay_image('icons/obj/storage.dmi', "[initial(icon_state)]_a", layer = MOB_LAYER + 1.1, plane = MOB_PLANE, color = paint_color))
 	for(var/obj/vehicle/V as anything in look.things_in(src, CONTAINER_SLOT_VEHICLE_CAGE, /obj/vehicle))
-		look.show_copy_of(V, layer = layer - 0.1)
+		look.show_copy_of(V, layer = initial(layer) - 0.1)
 
 /obj/structure/vehiclecage/proc/interaction_drag(datum/act/op/A)
 	var/mob/user = A.actor

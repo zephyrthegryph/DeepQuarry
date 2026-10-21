@@ -148,8 +148,8 @@
 
 /mob/living/proc/life_radiation(datum/seq_frame/life/F)
 	SHOULD_CALL_PARENT(TRUE)
-	var/datum/act/live_radiation/tick = ACT_TRY(src, live_radiation)
-	if(!tick)
+	var/datum/act/live_radiation/tick = ACT_ATTEMPT(src, live_radiation)
+	if(ACT_REFUSED_BY(tick))
 		return COMPONENT_BLOCK_LIVING_RADIATION
 	act_cancel(tick)
 
@@ -287,7 +287,7 @@
 /// TRUE when life_tick() has nothing to do: no afflictions, no factor effects, nothing
 /// stale. Plans that evaluate every tick (humanoids) never settle.
 /datum/body/proc/life_settled()
-	return !always_evaluate && !LAZYLEN(afflictions) && !factors && !(dirty & BODY_DIRTY_VITALS) && !factors_stale()
+	return !always_evaluate && !LAZYLEN(afflictions) && !factor_effects_due() && !(dirty & BODY_DIRTY_VITALS)
 
 /// The simple plan's life_tick() ignores factors: it works only on afflictions and vitals.
 /datum/body/simple/life_settled()
@@ -341,12 +341,11 @@
 // --- Output -----------------------------------------------------------------------------------
 
 // --- Reactive output: canmove, HUD and sight (doc/rewrite/life_sequences.md S2) -------------------
-// Three on_change() reactions on /mob/living, not Life steps: each runs when one of its keys is published
-// (the mob's tracked stat, or a MOB_KEY_* fact its producer publishes: PUBLISH_CHANGE), coalesced per drain.
-// HUD and sight run at most every
-// LIFE_PRESENT_MIN_INTERVAL (a walking player raises a location change most ticks and the HUD needs only
-// the latest state). The HUD reaction's `when` is life_hud_wanted(): a mob without a client queues
-// nothing. Rewakes (darksight re-adapting, a fading overlay, a remote-view listener) are keyed after()
+// Three on_change(cond_published(...)) entries in CAPABILITIES(/mob/living) (combat_ai/integration/mob_living.dm), not Life steps:
+// each runs when one of its keys is published (the mob's tracked stat, or a MOB_KEY_* fact its producer publishes:
+// PUBLISH_CHANGE), once per drain. HUD and sight are coalesce(leading = TRUE): the first change runs at once, the rest
+// inside one LIFE_PRESENT_MIN_INTERVAL are held for one trailing run (a walking player raises a location change most ticks and the HUD needs only
+// the latest state). The HUD entry's `when` is life_hud_wanted(): a mob without a client opens no window. Rewakes (darksight re-adapting, a fading overlay, a remote-view listener) are keyed after()
 // timers. There is no manual refresh: each reaction declares the facts below by hand (published keys), and
 // tools/ci/derived_reads_lint.py generates the rest from what its procs and their helpers read
 // (reaction_reads() in code/_generated/reads.dm: every such var is tracked, a relation, or PUBLISHED_BY a key).
@@ -355,38 +354,28 @@
 #define LIFE_CANMOVE_SETS (LIFE_SET_LIVING | LIFE_SET_ROBOT)
 #define LIFE_PRESENT_SETS (LIFE_SET_LIVING | LIFE_SET_ROBOT | LIFE_SET_AI | LIFE_SET_PAI)
 // What each reaction reads: the facts its old stages woke on (their wake_on channels plus their pipeline's
-// wake_all), as change keys. The catch-all CHANGE_EXPLICIT is gone: a hand change that should redraw writes its
+// wake_all), as change keys. The catch-all channel is gone: a hand change that should redraw writes its
 // var through a setter or publishes the fact (MOB_KEY_VIEW for what the client looks through).
 /// after() keys of the rewakes.
 #define LIFE_HUD_REWAKE "life_hud"
 #define LIFE_VISION_REWAKE "life_vision"
 
-/mob/living/reactions()
-	. = ..()
-	. += on_change(list(MOB_KEY_STATUS, nameof(stat)), PROC_REF(life_canmove_changed), when = PROC_REF(life_canmove_wanted))
-	. += on_change(list(MOB_KEY_HEALTH, MOB_KEY_STATUS, MOB_KEY_LOC, MOB_KEY_EQUIPMENT, MOB_KEY_CLIENT, MOB_KEY_VIEW, \
-		MOB_KEY_HUD_FLAGS, MOB_KEY_NUTRITION, "stat:[STAT_ON_FIRE]", nameof(stat), nameof(sdisabilities), nameof(ear_damage)), \
-		PROC_REF(life_hud_changed), at_most = LIFE_PRESENT_MIN_INTERVAL, when = PROC_REF(life_hud_wanted))
-	. += on_change(list(MOB_KEY_STATUS, MOB_KEY_EQUIPMENT, MOB_KEY_CONDITIONS, MOB_KEY_HEALTH, MOB_KEY_CLIENT, MOB_KEY_VIEW, nameof(stat), \
-		nameof(sdisabilities), nameof(cameraFollow), nameof(tf_mob_holder), nameof(virtual_reality_mob)), \
-		PROC_REF(life_vision_changed), at_most = LIFE_PRESENT_MIN_INTERVAL, when = PROC_REF(life_vision_wanted))
-
 /// Not transforming and somewhere (the Life frame's "placed").
 /mob/living/proc/life_placed()
 	return loc && !transforming
 
-/mob/living/proc/life_canmove_wanted()
+/mob/living/proc/life_canmove_wanted(datum/act/A)
 	return life_set & LIFE_CANMOVE_SETS
 
 /// The HUD reaction's gate: only a mob with a client draws one.
-/mob/living/proc/life_hud_wanted()
+/mob/living/proc/life_hud_wanted(datum/act/A)
 	return client && (life_set & LIFE_PRESENT_SETS)
 
 /// Sight flags matter for every living mob, client or not.
-/mob/living/proc/life_vision_wanted()
+/mob/living/proc/life_vision_wanted(datum/act/A)
 	return life_set & LIFE_PRESENT_SETS
 
-/mob/living/proc/life_canmove_changed(list/keys)
+/mob/living/proc/life_canmove_changed(datum/act/A)
 	if(QDELETED(src) || !life_canmove_wanted())
 		return
 	life_canmove()
@@ -397,7 +386,7 @@
 	if(life_placed())
 		update_canmove()
 
-/mob/living/proc/life_hud_changed(list/keys)
+/mob/living/proc/life_hud_changed(datum/act/A)
 	if(QDELETED(src) || !life_hud_wanted())
 		return
 	life_hud_pass()
@@ -417,7 +406,7 @@
 		return
 	life_hud_pass()
 
-/mob/living/proc/life_vision_changed(list/keys)
+/mob/living/proc/life_vision_changed(datum/act/A)
 	if(QDELETED(src) || !life_vision_wanted())
 		return
 	life_vision_pass()
@@ -473,7 +462,7 @@
 			if(!shown)
 				client.screen |= overlay
 		else if(shown)
-			client.screen -= overlay
+			client_screen_remove(client, overlay)
 	for(var/overlay in claims)
 		if(!(overlay in owned))
 			client.screen |= overlay
@@ -489,8 +478,8 @@
 /// Health doll / health icon. Returns FALSE when a component draws it instead.
 /mob/living/proc/life_hud_health_icons()
 	SHOULD_CALL_PARENT(TRUE)
-	var/datum/act/draw_health_icon/draw = ACT_TRY(src, draw_health_icon)
-	if(!draw)
+	var/datum/act/draw_health_icon/draw = ACT_ATTEMPT(src, draw_health_icon)
+	if(ACT_REFUSED_BY(draw))
 		return FALSE
 	act_cancel(draw)
 	return TRUE
@@ -550,34 +539,23 @@
 
 /// Technomancer instability.
 /mob/living/var/instability = 0 // ALLOW(base_vars): was a declared field on this type; moved, not added
-TRACKED(/mob/living, instability)
 /// Gross boolean for keeping VR mobs in VR.
 /mob/living/var/virtual_reality_mob = FALSE // ALLOW(base_vars): was a declared field on this type; moved, not added
-TRACKED(/mob/living, virtual_reality_mob)
 /// If they're glowing!
 /mob/living/var/glow_toggle = FALSE // ALLOW(base_vars): was a declared field on this type; moved, not added
-TRACKED(/mob/living, glow_toggle)
 /// Ignore the manual toggle.
 /mob/living/var/glow_override = FALSE // ALLOW(base_vars): was a declared field on this type; moved, not added
-TRACKED(/mob/living, glow_override)
 /mob/living/var/glow_range = 2 // ALLOW(base_vars): was a declared field on this type; moved, not added
-TRACKED(/mob/living, glow_range)
 /mob/living/var/glow_intensity = null // ALLOW(base_vars): was a declared field on this type; moved, not added
-TRACKED(/mob/living, glow_intensity)
 /// The color they're glowing!
 /mob/living/var/glow_color = "#FFFFFF" // ALLOW(base_vars): was a declared field on this type; moved, not added
-TRACKED(/mob/living, glow_color)
 /// The mob this one was transformed from (vore/mob_tf.dm).
 /mob/living/var/mob/living/tf_mob_holder = null // ALLOW(base_vars): was a declared field on this type; moved, not added
-TRACKED(/mob/living, tf_mob_holder)
 /// sdisabilities and ear_damage are /mob vars (every mob type writes them); Life reads them.
 /mob/var/sdisabilities = 0 // ALLOW(base_vars): was a declared field on this type; moved, not added
-TRACKED(/mob, sdisabilities)
 /mob/var/ear_damage = 0 // ALLOW(base_vars): was a declared field on this type; moved, not added
-TRACKED(/mob, ear_damage)
 /// Cult stuff.
 /mob/living/simple_mob/var/purge = 0
-TRACKED(/mob/living/simple_mob, purge)
 
 // ---------------------------------------------------------------- identity
 

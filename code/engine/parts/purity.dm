@@ -21,12 +21,23 @@ GLOBAL_VAR_INIT(op_pure_expected, FALSE)
 
 // OP_PURE_ACTIVE and OP_PURE_GUARD are in code/__defines/engine/parts.dm (every file that writes uses them).
 
+/// Brings the state a condition or requirement is about to read up to date: caches that refresh themselves on first read (a body's cached vitals) write
+/// when they do, which a pure evaluation may not. The engine calls this before op_pure_begin() for the op's holder, actor and target; a type whose
+/// answers sit behind such a cache overrides it (a mob settles its body; a pod settles whoever is inside). Writes here are allowed: it runs outside the guard.
+/datum/proc/settle_for_reads()
+	return
+
 /// Condition and requirement evaluation starts: writes, publications and messages are reported until the matching op_pure_end().
 /proc/op_pure_begin()
 	GLOB.op_pure_depth++
 
 /proc/op_pure_end()
 	GLOB.op_pure_depth = max(0, GLOB.op_pure_depth - 1)
+
+/// OP_PURE_GUARD() as a proc, for a content file that must not read the engine's depth counters itself.
+/proc/op_pure_guard(what)
+	if(OP_PURE_ACTIVE)
+		op_pure_violation(what)
 
 /// Reports that `what` was done inside a condition, a requirement or an output.
 /proc/op_pure_violation(what)
@@ -44,6 +55,7 @@ GLOBAL_VAR_INIT(op_pure_expected, FALSE)
 
 /// Evaluates `cond` of `holder` as a pure condition: a proc of the holder answering TRUE or FALSE. The one place the engine calls a condition proc by name
 /// outside an op context.
+PROC_SUMMARY(/proc/op_pure_call) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/op_pure_call(datum/holder, proc_name, datum/act/A)
 	lookup_reads_prepare(holder, A)
 	op_pure_begin()

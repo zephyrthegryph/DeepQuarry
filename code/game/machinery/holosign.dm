@@ -19,7 +19,7 @@ CAPABILITIES(/obj/machinery/holosign)
 /obj/machinery/holosign/proc/toggle()
 	if(!operable())
 		return
-	lit = !lit
+	set_lit(!lit)
 	set_use_power(lit ? USE_POWER_ACTIVE : USE_POWER_IDLE)
 
 /obj/machinery/holosign/draw(datum/look/look)
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/machinery/holosign)
 /obj/machinery/holosign/power_change()
 	. = ..()
 	if(power_lost())
-		lit = 0
+		set_lit(0)
 		set_use_power(USE_POWER_OFF)
 
 
@@ -65,16 +65,11 @@ CAPABILITIES(/obj/machinery/holosign)
 	icon_state = "crema_switch"
 
 CAPABILITIES(/obj/machinery/button/holosign)
+	ref_many(nameof(controlled_signs), /obj/machinery/holosign, by = nameof(id))
 	op("toggle", hand(), priority(OP_PRIORITY_DEFAULT), label("Toggle"), then(PROC_REF(interaction_toggle)))
 
 /// Holosigns sharing our id (keyed).
 /obj/machinery/button/holosign/var/list/obj/machinery/holosign/controlled_signs
-/obj/machinery/button/holosign/relations()
-	. = ..()
-	. += rel_many(nameof(controlled_signs), keyed = nameof(id), keyed_target = /obj/machinery/holosign)
-/obj/machinery/holosign/relations()
-	. = ..()
-	. += rel_key(nameof(id))
 
 /obj/machinery/button/holosign/proc/interaction_toggle(datum/act/op/A)
 	var/mob/user = A.actor
@@ -83,7 +78,7 @@ CAPABILITIES(/obj/machinery/button/holosign)
 	use_power(5)
 
 	set_active(!active)
-	icon_state = "light[active]"
+	set_icon_state("light[active]")
 
 	for(var/obj/machinery/holosign/M as anything in controlled_signs)
 		M.toggle()

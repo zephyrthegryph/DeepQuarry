@@ -100,8 +100,8 @@
 
 /datum/point/proc/move_atom_to_src(atom/movable/AM)
 	AM.forceMove(return_turf())
-	AM.pixel_x = return_px()
-	AM.pixel_y = return_py()
+	AM.set_pixel_x(return_px())
+	AM.set_pixel_y(return_py())
 
 /datum/point/proc/return_turf()
 	return locate(CEILING(x / world.icon_size, 1), CEILING(y / world.icon_size, 1), z)
@@ -161,6 +161,7 @@
 	if(isnull(new_angle))
 		return
 	angle = new_angle
+	tracked_changed(src, nameof(angle))
 	update_offsets()
 
 /datum/point/vector/proc/update_offsets()
@@ -171,6 +172,7 @@
 	if(isnull(new_speed) || speed == new_speed)
 		return
 	speed = new_speed
+	tracked_changed(src, nameof(speed))
 	update_offsets()
 
 /datum/point/vector/proc/increment(multiplier = 1)

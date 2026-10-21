@@ -16,12 +16,8 @@
 
 	var/hatch_open = FALSE
 	var/wires_intact = TRUE
-	var/list/areas_added
 	var/field_type = /obj/structure/atmospheric_retention_field
 	circuit = /obj/item/circuitboard/arf_generator
-TRACKED(/obj/machinery/atmospheric_field_generator, isactive)
-TRACKED(/obj/machinery/atmospheric_field_generator, wires_intact)
-TRACKED(/obj/machinery/atmospheric_field_generator, hatch_open)
 
 /obj/machinery/atmospheric_field_generator/impassable
 	desc = "An older model of ARF-G that generates an impassable retention field. Works just as well as the modern variety, but is slightly more energy-efficient.<br><br>Note: prolonged immersion in active atmospheric retention fields may have negative long-term health consequences."
@@ -36,6 +32,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator/impassable)
 	alwaysactive = TRUE
 
 CAPABILITIES(/obj/machinery/atmospheric_field_generator/perma)
+	setup(PROC_REF(generate_field))
 	configure(uses_power(active = 2000))
 
 /obj/machinery/atmospheric_field_generator/perma/impassable
@@ -85,10 +82,6 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator/perma/impassable)
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You fully disassemble \the [src]. There were no salvageable parts."))
 	destroyed(src, user, "deconstructed")
-
-/obj/machinery/atmospheric_field_generator/perma/Initialize(mapload)
-	. = ..()
-	generate_field()
 
 /obj/machinery/atmospheric_field_generator/proc/appearance_state()
 	if(broken_now())
@@ -148,7 +141,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 		return
 	else
 		set_isactive(TRUE)
-		icon_state = "arfg_on"
+		set_icon_state("arfg_on")
 		new field_type (src.loc)
 		src.visible_message(span_warning("The ARF-G crackles to life!"),span_warning("You hear an ARF-G coming online!"))
 		set_use_power(USE_POWER_ACTIVE)
@@ -159,7 +152,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 		if(alwaysactive == TRUE && operable()) //If we're not damaged, don't turn off if we're always on.
 			return
 		else
-			icon_state = "arfg_off"
+			set_icon_state("arfg_off")
 			for(var/obj/structure/atmospheric_retention_field/F in contents_of(loc))
 				spent(F)
 			src.visible_message("The ARF-G shuts down with a low hum.","You hear an ARF-G powering down.")
@@ -175,17 +168,6 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 			log_mapping("Duplicate ARFGS at [x],[y],[z]")
 			return INITIALIZE_HINT_QDEL
 
-	var/area/A = get_area(src)
-	ASSERT(istype(A))
-
-	LAZYADD(A.all_arfgs, src)
-	areas_added = list(A)
-
-	for(var/direction in GLOB.cardinal)
-		A = get_area(get_step(src,direction))
-		if(istype(A) && !(A in areas_added))
-			LAZYADD(A.all_arfgs, src)
-			areas_added += A
 
 /obj/structure/atmospheric_retention_field
 	resistance_flags = BOMB_PROOF
@@ -217,13 +199,11 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 		var/image/I = image(icon, "[basestate][connections[i]]", dir = 1<<(i-1))
 		look.overlay(I)
 
-/obj/structure/atmospheric_retention_field/Initialize(mapload)
-	. = ..()
-	update_nearby_tiles() //Force ZAS update
 
 DESTROY_EFFECTS(/obj/structure/atmospheric_retention_field, new /datum/destroy_effects_data(neighbor_type = /obj/structure/atmospheric_retention_field))
 
 CAPABILITIES(/obj/structure/atmospheric_retention_field)
+	setup(PROC_REF(refresh_initial_atmos))
 	configure(light_glow(range = 3, power = 1, color = "#FFFFFF"))
 	smoothing()
 	op("hand", hand(), ungated(), label("Use"), then(PROC_REF(interaction_hand)))
@@ -249,3 +229,6 @@ CAPABILITIES(/obj/structure/atmospheric_retention_field)
 	plane = OBJ_PLANE
 	layer = UNDER_JUNK_LAYER
 
+
+/obj/structure/atmospheric_retention_field/proc/refresh_initial_atmos()
+	update_nearby_tiles()

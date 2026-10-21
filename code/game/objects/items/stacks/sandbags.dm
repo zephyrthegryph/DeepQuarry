@@ -28,6 +28,7 @@
 	bag_material = MAT_SYNCLOTH
 
 CAPABILITIES(/obj/item/stack/sandbags)
+	setup(PROC_REF(prepare_sandbag_recipes))
 	configure(item_thrown(force = 20.0))
 	configure(item_combat(force = 10.0, attack_verbs = list("hit", "bludgeoned", "pillowed")))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_CLOTHING, pickup = SFX_ITEMS_PICKUP_CLOTHING))
@@ -44,10 +45,9 @@ CAPABILITIES(/obj/item/stack/sandbags)
 	var/datum/material/M = get_material_by_name("[bag_material]")
 	return M ? M.icon_colour : color
 
-// ALLOW(init/INSTANCE_STATE): sandbags take their recipes and slowdown
-/obj/item/stack/sandbags/Initialize(mapload)
-	. = ..()
-	recipes = GLOB.sandbag_recipes
+/// Declared setup: prepare sandbag recipes, after its parents initialize.
+/obj/item/stack/sandbags/proc/prepare_sandbag_recipes()
+	set_recipes(stack_own_recipes(STACK_RECIPES_SANDBAGS))
 	update_slowdown()
 
 /// A bigger pile slows its carrier more.
@@ -59,9 +59,9 @@ CAPABILITIES(/obj/item/stack/sandbags)
 	if(!QDELETED(src))
 		update_slowdown()
 
-/obj/item/stack/sandbags/produce_recipe(datum/stack_recipe/recipe, quantity, mob/user)
-	var/required = quantity*recipe.req_amount
-	var/produced = min(quantity*recipe.res_amount, recipe.max_res_amount)
+/obj/item/stack/sandbags/produce_recipe(datum/xform/recipe, quantity, mob/user)
+	var/required = quantity*recipe.cost
+	var/produced = min(quantity*recipe.result_amount, recipe.max_made)
 
 	if (!can_use(required))
 		if (produced>1)
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/item/stack/sandbags)
 			to_chat(user, span_warning("You haven't got enough [src] to build \the [recipe.title]!"))
 		return
 
-	if (recipe.one_per_turf && (locate_within(user.loc, recipe.result_type)))
+	if (recipe.one_per_turf && (locate_within(user.loc, recipe.result)))
 		to_chat(user, span_warning("There is another [recipe.title] here!"))
 		return
 
@@ -78,17 +78,17 @@ CAPABILITIES(/obj/item/stack/sandbags)
 		to_chat(user, span_warning("\The [recipe.title] must be constructed on the floor!"))
 		return
 
-	if (recipe.time)
+	if (recipe.build_time)
 		to_chat(user, span_notice("Building [recipe.title] ..."))
 	start_build(user, recipe, required, produced)
 
 /obj/item/stack/sandbags/produce_recipe_done(datum/act/op/A)
-	var/datum/stack_recipe/recipe = A.arg("recipe")
+	var/datum/xform/recipe = A.arg("recipe")
 	var/mob/user = A.actor
 	var/required = A.arg("required")
 	var/produced = A.arg("produced")
 	if (use(required))
-		var/atom/O = new recipe.result_type(user.loc, bag_material)
+		var/atom/O = new recipe.result(user.loc, bag_material)
 
 		if(istype(O, /obj/item))
 			var/obj/item/Ob = O
@@ -114,11 +114,11 @@ CAPABILITIES(/obj/item/stack/sandbags)
 				if(recipe.use_material)
 					var/datum/material/MAT = get_material_by_name(recipe.use_material)
 					if(MAT.icon_colour)
-						O.color = MAT.icon_colour
+						O.set_color(MAT.icon_colour)
 				else
 					return OP_OK
 			else
-				O.color = color
+				O.set_color(color)
 		return OP_OK
 	return OP_FAILED
 
@@ -168,6 +168,7 @@ CAPABILITIES(/obj/item/stack/emptysandbag)
 	var/mob/user = A.actor
 	use(1)
 	var/obj/item/stack/sandbags/SB = new (get_turf(src), 1, bag_material)
-	SB.color = color
+	SB.set_color(color)
 	if(user)
 		to_chat(user, span_notice("You fill a sandbag."))
+

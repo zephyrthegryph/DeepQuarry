@@ -11,16 +11,16 @@
 
 /obj/structure/lift/set_dir(newdir)
 	. = ..()
-	pixel_x = 0
-	pixel_y = 0
+	set_pixel_x(0)
+	set_pixel_y(0)
 	if(dir & NORTH)
-		pixel_y = -32
+		set_pixel_y(-32)
 	else if(dir & SOUTH)
-		pixel_y = 32
+		set_pixel_y(32)
 	else if(dir & EAST)
-		pixel_x = -32
+		set_pixel_x(-32)
 	else if(dir & WEST)
-		pixel_x = 32
+		set_pixel_x(32)
 
 /// `stance`: the touch's stance (a tgui button press is a plain press).
 /obj/structure/lift/proc/pressed(mob/user, stance = I_HELP)
@@ -33,7 +33,7 @@
 CAPABILITIES(/obj/structure/lift)
 	silicon_hand()
 	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))
-	param(nameof(lift), pos = 1)
+	ref_one(nameof(lift), /datum/turbolift)
 	op("hammer", hand(), ungated(), stance(I_HURT), priority(OP_PRIORITY_DEFAULT - 1), label("Hammer on it"), then(PROC_REF(interaction_hammer)))
 	op("hand", hand(), label("Use"), ungated(), stance(I_HELP, I_DISARM, I_GRAB), priority(OP_PRIORITY_DEFAULT - 2), then(PROC_REF(interaction_hand)))
 
@@ -68,7 +68,6 @@ CAPABILITIES(/obj/structure/lift)
 	var/light_up = FALSE
 	req_access = list(ACCESS_EVA)
 	var/datum/turbolift_floor/floor
-TRACKED(/obj/structure/lift/button, light_up)
 
 
 /obj/structure/lift/button/proc/reset()
@@ -117,9 +116,12 @@ CAPABILITIES(/obj/structure/lift/button)
 
 /obj/structure/lift/button/draw(datum/look/look)
 	..()
-	if(lift().fire_mode)
+	var/datum/turbolift/L = lift()
+	if(!L) // a button not wired to a lift (made on its own) draws its mapped state
+		return
+	if(L.fire_mode)
 		look.state("button_fire")
-	else if(lift().priority_mode)
+	else if(L.priority_mode)
 		look.state("button_pri")
 	else if(light_up)
 		look.state("button_lit")
@@ -223,7 +225,10 @@ CAPABILITIES(/obj/structure/lift/panel)
 
 /obj/structure/lift/panel/draw(datum/look/look)
 	..()
-	if(lift().fire_mode)
+	var/datum/turbolift/L = lift()
+	if(!L) // a panel not wired to a lift draws its mapped state
+		return
+	if(L.fire_mode)
 		look.state("panel_fire")
 	else
 		look.state(initial(icon_state))

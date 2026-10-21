@@ -16,7 +16,7 @@
 		..() //Updates force.
 		set_throwforce(max(3,combat_of(src).force-3))
 		set_hitsound(SFX_WEAPONS_BLADESLICE)
-		icon_state += "_open"
+		set_icon_state(icon_state + ("_open"))
 		set_w_class(ITEMSIZE_NORMAL)
 		set_attack_verb(list("attacked", "slashed", "stabbed", "sliced", "torn", "ripped", "diced", "cut"))
 	else
@@ -24,7 +24,7 @@
 		set_edge(FALSE)
 		set_sharp(FALSE)
 		set_hitsound(sounds_of_type(type).hit)
-		icon_state = initial(icon_state)
+		set_icon_state(initial(icon_state))
 		set_w_class(initial(w_class))
 		set_attack_verb(combat_of_type(type).attack_verbs)
 
@@ -40,7 +40,6 @@
 	force_divisor = 0.1 // 6 when wielded with hardness 60 (steel)
 	thrown_force_divisor = 0.2 // 4 when thrown with weight 20 (steel)
 
-TRACKED(/obj/item/material/butterfly, active)
 
 CAPABILITIES(/obj/item/material/butterfly)
 	configure(item_combat(attack_verbs = list("patted", "tapped")))

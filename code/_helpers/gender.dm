@@ -98,7 +98,7 @@
 
 /client/p_they(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = read_once(gender)
 	switch(temp_gender)
 		if(FEMALE)
 			return "she"
@@ -113,7 +113,7 @@
 
 /client/p_their(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = read_once(gender)
 	switch(temp_gender)
 		if(FEMALE)
 			return "her"
@@ -128,7 +128,7 @@
 
 /client/p_theirs(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = read_once(gender)
 	switch(temp_gender)
 		if(FEMALE)
 			return "hers"
@@ -143,7 +143,7 @@
 
 /client/p_them(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = read_once(gender)
 	switch(temp_gender)
 		if(FEMALE)
 			return "her"
@@ -158,47 +158,47 @@
 
 /client/p_have(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = read_once(gender)
 	if(temp_gender == PLURAL)
 		return "have"
 	return "has"
 
 /client/p_are(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = read_once(gender)
 	if(temp_gender == PLURAL)
 		return "are"
 	return "is"
 
 /client/p_were(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = read_once(gender)
 	if(temp_gender == PLURAL)
 		return "were"
 	return "was"
 
 /client/p_do(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = read_once(gender)
 	if(temp_gender == PLURAL)
 		return "do"
 	return "does"
 
 /client/p_s(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = read_once(gender)
 	if(temp_gender != PLURAL)
 		return "s"
 
 /client/p_es(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = read_once(gender)
 	if(temp_gender != PLURAL && temp_gender != NEUTER)
 		return "es"
 
 /client/p_themselves(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = read_once(gender)
 	switch(temp_gender)
 		if(FEMALE)
 			return "herself"
@@ -215,7 +215,7 @@
 
 /mob/p_they(temp_gender)
 	if(!temp_gender)
-		temp_gender = gender
+		temp_gender = gender // a pronoun is the gender the mob has when it is said
 	switch(temp_gender)
 		if(FEMALE)
 			return "she"

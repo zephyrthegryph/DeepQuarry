@@ -13,11 +13,11 @@
 	var/mob/my_mob	// The mob that possesses this hud object.
 
 CAPABILITIES(/atom/movable/screen/movable/ability_master)
+	ref_one(nameof(my_mob))
+	setup(PROC_REF(prepare_ability_buttons))
 	owns_many(nameof(ability_objects), /atom/movable/screen/ability)
 
-// ALLOW(init/INSTANCE_STATE): binds to the mob it is created inside and draws that mob's abilities
-/atom/movable/screen/movable/ability_master/Initialize(mapload)
-	. = ..()
+/atom/movable/screen/movable/ability_master/proc/prepare_ability_buttons()
 	if(ismob(loc))
 		rel_set(src, nameof(my_mob), loc)
 		update_abilities(0, loc)
@@ -75,14 +75,13 @@ CAPABILITIES(/atom/movable/screen/movable/ability_master)
 /atom/movable/screen/movable/ability_master/proc/update_abilities(forced = 0, mob/user)
 	if(user && user.client)
 		if(!(src in user.client.screen))
-			user.client.screen += src
+			client_screen_add(user.client, src)
 	var/i = 1
 	for(var/atom/movable/screen/ability/ability in ability_objects)
 		ability.index = i
 		ability.maptext = "[ability.index]" // Slot number
 		i++
 
-TRACKED(/atom/movable/screen/movable/ability_master, showing)
 
 /// The master shows the open or closed button, and is hidden while it holds no abilities.
 /atom/movable/screen/movable/ability_master/draw(datum/look/look)
@@ -153,8 +152,6 @@ TRACKED(/atom/movable/screen/movable/ability_master, showing)
 	var/atom/movable/screen/movable/ability_master/ability_master
 
 
-TRACKED(/atom/movable/screen/ability, background_base_state)
-TRACKED(/atom/movable/screen/ability, ability_icon_state)
 
 /atom/movable/screen/ability/draw(datum/look/look)
 	..()
@@ -163,6 +160,7 @@ TRACKED(/atom/movable/screen/ability, ability_icon_state)
 
 
 CAPABILITIES(/atom/movable/screen/ability)
+	ref_one(nameof(ability_master))
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
@@ -271,6 +269,9 @@ CAPABILITIES(/atom/movable/screen/ability)
 
 /atom/movable/screen/ability/obj_based
 	var/obj/object
+
+CAPABILITIES(/atom/movable/screen/ability/obj_based)
+	ref_one(nameof(object))
 
 /atom/movable/screen/ability/obj_based/activate()
 	if(object())

@@ -78,9 +78,9 @@
 	if(ELAPSED(src, last_activation, CLOCK_WORLD) > 1 SECOND)
 		EXPIRY_STAMP(src, last_activation, CLOCK_WORLD)
 		if(activated)
-			activated = FALSE
+			set_activated(FALSE)
 		else
-			activated = TRUE
+			set_activated(TRUE)
 		if(reveal_toggle && target)
 			var/display_msg
 			if(activated)
@@ -236,3 +236,6 @@
 /// This code is handled in effect_master.dm
 /datum/artifact_effect/proc/master() as /datum/artifact_master
 	return master
+
+CAPABILITIES(/datum/artifact_effect)
+	ref_one(nameof(master))

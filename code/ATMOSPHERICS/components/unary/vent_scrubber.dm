@@ -27,13 +27,9 @@
 	/// Siphoning the room in a panic.
 	var/panic = 0
 
-TRACKED(/obj/machinery/atmospherics/unary/vent_scrubber, id_tag)
-TRACKED(/obj/machinery/atmospherics/unary/vent_scrubber, frequency)
-TRACKED(/obj/machinery/atmospherics/unary/vent_scrubber, scrubbing)
-TRACKED(/obj/machinery/atmospherics/unary/vent_scrubber, panic)
-TRACKED(/obj/machinery/atmospherics/unary/vent_scrubber, scrubbing_gas)
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
+	setup(PROC_REF(prepare_scrubber_renderer))
 	configure(uses_power(idle = 150))
 	area_air_device(AREA_AIR_SCRUBBER, status = PROC_REF(status_fields), commands = list(
 		"power" = PROC_REF(cmd_power),
@@ -58,12 +54,11 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	use_power = USE_POWER_IDLE
 	icon_state = "map_scrubber_on"
 
-/obj/machinery/atmospherics/unary/vent_scrubber/Initialize(mapload)
-	. = ..()
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/prepare_scrubber_renderer()
 	var/static/list/default_scrubbing_gas = list(GAS_CO2, GAS_PHORON, GAS_CH4)
 	if(isnull(scrubbing_gas))
 		set_scrubbing_gas(default_scrubbing_gas)
-	icon = null
+	set_icon(null)
 
 /obj/machinery/atmospherics/unary/vent_scrubber/receive_signal(datum/signal/signal, receive_method, receive_param)
 	area_air_receive(src, signal)
@@ -90,7 +85,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	rust_set_device_flow(scrubbing ? mask : 0, RUST_FLOW_VOLUME, rate, RUST_DIR_FORCED, RUST_SIDE_A, RUST_STOP_NONE, 0)
 
 /obj/machinery/atmospherics/unary/vent_scrubber/rust_device_stepped(moles, power_w, target_reached)
-	last_flow_rate = abs(moles)
+	set_last_flow_rate(abs(moles))
 
 /// The Rust law is pushed (once per frame) when any of these change: rust_device_rev is bumped by a power change, a port bind, a disconnect and the weld.
 /obj/machinery/atmospherics/unary/vent_scrubber/derived()
@@ -214,3 +209,19 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	var/gas = filter_gas(key)
 	if(gas)
 		set_scrubbing_gas(scrubbing_gas ^ list(gas))
+
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/set_id_tag(value)
+	if(TRACKED_UNCHANGED(id_tag, value))
+		return FALSE
+	id_tag = value
+	tracked_changed(src, nameof(id_tag))
+	return TRUE
+SETTER(/obj/machinery/atmospherics/unary/vent_scrubber, id_tag)
+
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/set_frequency(value)
+	if(TRACKED_UNCHANGED(frequency, value))
+		return FALSE
+	frequency = value
+	tracked_changed(src, nameof(frequency))
+	return TRUE
+SETTER(/obj/machinery/atmospherics/unary/vent_scrubber, frequency)

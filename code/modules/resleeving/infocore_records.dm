@@ -100,6 +100,7 @@
 
 CAPABILITIES(/datum/transhuman/body_record)
 	owns_one(nameof(mydna), /datum/dna2/record)
+	ref_one(nameof(mind_ref))
 
 /datum/transhuman/body_record/New(copyfrom, add_to_db = 0, ckeylock = 0)
 	..()
@@ -124,7 +125,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 	ASSERT(istype(M))
 
 	//Person OOCly doesn't want people impersonating them
-	locked = ckeylock
+	set_locked(ckeylock)
 
 	//The mob is a changeling, don't allow anyone to possess them. Not using locked as locked gives OOC notices.
 	if(is_changeling(M))
@@ -134,12 +135,12 @@ CAPABILITIES(/datum/transhuman/body_record)
 	if(S)
 		// Force ckey locking if species is whitelisted
 		if((S.spawn_flags & SPECIES_IS_WHITELISTED) || (S.spawn_flags & SPECIES_IS_RESTRICTED))
-			locked = TRUE
+			set_locked(TRUE)
 
 	//General stuff about them
-	synthetic = HAS_SYNTHETIC_BIOLOGY(M)
-	speciesname = M.custom_species ? M.custom_species : null
-	bodygender = M.gender
+	set_synthetic(HAS_SYNTHETIC_BIOLOGY(M))
+	set_speciesname(M.custom_species ? M.custom_species : null)
+	set_bodygender(M.gender)
 	sizemult = M.size_multiplier
 	weight = M.weight
 	aflags = M.appearance_flags
@@ -330,14 +331,13 @@ CAPABILITIES(/datum/transhuman/body_record)
 	H.UpdateAppearance()
 	H.sync_dna_traits(FALSE) // Traitgenes Sync traits to genetics if needed
 	H.sync_organ_dna()
-	H.regenerate_icons()
 	H.initialize_vessel()
 
 /datum/transhuman/body_record/proc/internal_producebody_misc(mob/living/carbon/human/H)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	H.resize(sizemult, FALSE)
-	H.appearance_flags = aflags
+	H.set_appearance_flags(aflags)
 	H.weight = weight
 	if(speciesname)
 		H.custom_species = speciesname
@@ -386,11 +386,14 @@ CAPABILITIES(/datum/transhuman/body_record)
 	if(from_save_slot)
 		H.client.prefs.vanity_copy_to(H,FALSE,TRUE,TRUE,FALSE,TRUE)
 		for(var/category in H.all_underwear) // No undies
-			H.hide_underwear[category] = TRUE
-		H.update_underwear()
+			H.set_hide_underwear_at(category, TRUE)
+		H.underwear_edited()
 
 	return H
 
 /datum/transhuman/body_record/proc/revive_promethean(mob/living/carbon/human/H)
 	// TODO - See note in code\modules\organs\internal\brain.dm for slime brains
 	return
+
+CAPABILITIES(/datum/transhuman/mind_record)
+	ref_one(nameof(mind_ref))

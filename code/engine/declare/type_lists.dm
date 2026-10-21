@@ -32,6 +32,22 @@
 		result = call(post)(result)
 	return result
 
+/// The names of the vars of D's type that count toward its signature (saved vars, not "vars" or "tag"), built once per type: whether a
+/// var is saved depends on the type alone, so the per-var issaved() test need not run again for every datum signed.
+/proc/signature_vars_of(datum/D)
+	RETURN_TYPE(/list)
+	var/static/list/by_type = list()
+	var/list/names = by_type[D.type]
+	if(names)
+		return names
+	names = list()
+	for(var/name in D.vars)
+		if(name == "vars" || name == "tag" || !issaved(D.vars[name]))
+			continue
+		names += name
+	by_type[D.type] = names
+	return names
+
 /**
  * A stable text signature of a value, for interning shared declaration data: numbers, text, paths,
  * lists (keys and values) and non-atom datums (their type and every saved var that differs from its
@@ -64,9 +80,7 @@
 	if(isdatum(value))
 		var/datum/D = value
 		var/list/parts = list()
-		for(var/name in D.vars)
-			if(name == "vars" || name == "tag" || !issaved(D.vars[name]))
-				continue
+		for(var/name in signature_vars_of(D))
 			var/v = D.vars[name]
 			if(v == initial(D.vars[name]))
 				continue
@@ -88,7 +102,7 @@ GLOBAL_VAR_INIT(type_list_expect_impure, FALSE)
 /// instance and compare: a per-type list that reads instance state fails the run.
 /proc/type_list_purity_check(datum/D, proc_ref, list/cached, post)
 	// A table built during global init (a GLOB datum's New() writing an owned var reads its type's
-	// ownership() list) runs before these globals exist: that type is checked on a later instance.
+	// declared entries) runs before these globals exist: that type is checked on a later instance.
 	if(!islist(GLOB.type_list_purity))
 		return
 	var/key = "[D.type]|[proc_ref]"

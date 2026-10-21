@@ -18,14 +18,15 @@
 
 CAPABILITIES(/obj/item/projectile/spell_projectile)
 	owns_many(nameof(trails))
+	ref_one(nameof(carried))
 
 
 /obj/item/projectile/spell_projectile/before_move()
 	if(proj_trail && src && src.loc) //pretty trails
 		var/obj/effect/overlay/trail = new /obj/effect/overlay(src.loc)
 		rel_add(src, nameof(trails), trail)
-		trail.icon = proj_trail_icon
-		trail.icon_state = proj_trail_icon_state
+		trail.set_icon(proj_trail_icon)
+		trail.set_icon_state(proj_trail_icon_state)
 		trail.set_density(FALSE)
 		after(src, proj_trail_lifespan, PROC_REF(expire_trail), with = list(trail)) // our Destroy() takes the trails with us
 

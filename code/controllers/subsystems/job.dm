@@ -22,6 +22,10 @@ SYSTEM_DEF(job)
 	var/list/shift_keys = list()
 	var/list/restricted_keys = list()
 
+
+CAPABILITIES(/datum/system/job)
+	ref_many(nameof(unassigned), /mob/new_player)
+
 /datum/system/job/proc/get_all_job_icons() //For all existing HUD icons
 	return occupation_with_excludes + GLOB.alt_titles_with_icons + list("Prisoner")
 
@@ -47,8 +51,8 @@ SYSTEM_DEF(job)
 		occupations += job
 		if(!(is_type_in_list(job, GLOB.exclude_jobs)))
 			occupation_with_excludes += job
-		occupations_by_name[job.title] = job
-		type_occupations[job_path] = job
+		set_occupations_by_name_at(job.title, job)
+		set_type_occupations_at(job_path, job)
 		if(LAZYLEN(job.departments))
 			add_to_departments(job)
 
@@ -172,7 +176,7 @@ SYSTEM_DEF(job)
 			return FALSE
 		if(!job.player_has_enough_playtime(player.client))
 			return FALSE
-		if(!is_job_whitelisted(player, rank))
+		if(job_whitelist_refusal(player, rank))
 			return FALSE
 
 		var/position_limit = job.total_positions
@@ -182,7 +186,7 @@ SYSTEM_DEF(job)
 			job_debug_message("Player: [player] is now Rank: [rank], JCP:[job.current_positions], JPL:[position_limit]")
 			player.mind.assigned_role = rank
 			player.mind.role_alt_title = get_player_alt_title(player, rank)
-			unassigned -= player
+			rel_remove(src, nameof(unassigned), player)
 			job.current_positions++
 			if(job.camp_protection && round_duration_in_ds < SStransfer.get_hard_end() - 30 MINUTES)
 				job.register_shift_key(player.client.ckey)
@@ -221,8 +225,8 @@ SYSTEM_DEF(job)
 		if(!job.player_has_enough_playtime(player.client))
 			job_debug_message("FOC character not enough playtime, Player: [player]")
 			continue
-		if(!is_job_whitelisted(player, job.title))
-			job_debug_message("FOC is_job_whitelisted failed, Player: [player]")
+		if(job_whitelist_refusal(player, job.title))
+			job_debug_message("FOC job_whitelist_refusal refused, Player: [player]")
 			continue
 		// Code End
 		if(flag && !(player.client.prefs.read_preference(/datum/preference/numeric/human/be_special) & flag))
@@ -260,14 +264,14 @@ SYSTEM_DEF(job)
 		if(!job.player_has_enough_playtime(player.client))
 			job_debug_message("GRJ player not enough playtime, Player: [player]")
 			continue
-		if(!is_job_whitelisted(player, job.title))
+		if(job_whitelist_refusal(player, job.title))
 			job_debug_message("GRJ player not whitelisted for this job, Player: [player], Job: [job.title]")
 			continue
 
 		if((job.current_positions < job.spawn_positions) || job.spawn_positions == -1)
 			job_debug_message("GRJ Random job given, Player: [player], Job: [job]")
 			assign_role(player, job.title)
-			unassigned -= player
+			rel_remove(src, nameof(unassigned), player)
 			break
 
 /datum/system/job/proc/reset_occupations()
@@ -276,7 +280,7 @@ SYSTEM_DEF(job)
 			player.mind.assigned_role = null
 			player.mind.special_role = null
 	setup_occupations()
-	unassigned = list()
+	rel_clear(src, nameof(unassigned))
 	return
 
 ///This proc is called before the level loop of DivideOccupations() and will try to select a head, ignoring ALL non-head preferences for every level until it locates a head or runs out of levels to check
@@ -352,14 +356,14 @@ SYSTEM_DEF(job)
 	//Get the players who are ready
 	for(var/mob/new_player/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(player.ready && player.mind && !player.mind.assigned_role)
-			unassigned += player
+			rel_add(src, nameof(unassigned), player)
 
 	job_debug_message("DO, Len: [length(unassigned)]")
 	if(!length(unassigned))
 		return FALSE
 
 	//Shuffle players and jobs
-	unassigned = shuffle(unassigned)
+	shuffle_inplace(unassigned)
 
 	handle_feedback_gathering()
 
@@ -421,7 +425,7 @@ SYSTEM_DEF(job)
 					if((job.current_positions < job.spawn_positions) || job.spawn_positions == -1)
 						job_debug_message("DO pass, Player: [player], Level:[level], Job:[job.title]")
 						assign_role(player, job.title)
-						unassigned -= player
+						rel_remove(src, nameof(unassigned), player)
 						break
 
 	// Hand out random jobs to the people who didn't get any in the last check
@@ -443,8 +447,8 @@ SYSTEM_DEF(job)
 	//For ones returning to lobby
 	for(var/mob/new_player/player in unassigned)
 		if(player.client.prefs.read_preference(/datum/preference/numeric/human/alternate_option) == RETURN_TO_LOBBY)
-			player.ready = PLAYER_NOT_READY
-			unassigned -= player
+			player.set_ready(PLAYER_NOT_READY)
+			rel_remove(src, nameof(unassigned), player)
 	return TRUE
 
 /datum/system/job/proc/equip_rank(mob/living/carbon/human/human_mob, rank, joined_late = 0, announce = TRUE)
@@ -504,7 +508,7 @@ SYSTEM_DEF(job)
 					permitted = TRUE
 
 				// Check if they're whitelisted for this gear (in alien whitelist? seriously?)
-				if(gaar_thing.whitelisted && !is_alien_whitelisted(human_mob.client, GLOB.all_species[gaar_thing.whitelisted]))
+				if(gaar_thing.whitelisted && alien_whitelist_refusal(human_mob.client, GLOB.all_species[gaar_thing.whitelisted]))
 					permitted = FALSE
 
 				// If they aren't, tell them
@@ -515,7 +519,7 @@ SYSTEM_DEF(job)
 				// Implants get special treatment
 				if(gaar_thing.slot == "implant")
 					var/obj/item/implant/gear_implant = gaar_thing.spawn_item(human_mob, active_gear_list[gaar_thing.display_name])
-					gear_implant.invisibility = INVISIBILITY_MAXIMUM
+					gear_implant.set_invisibility(INVISIBILITY_MAXIMUM)
 					gear_implant.implant_loadout(human_mob)
 					continue
 
@@ -583,7 +587,7 @@ SYSTEM_DEF(job)
 	else
 		to_chat(human_mob, span_filter_notice("Your job is [rank] and the game just can't handle it! Please report this bug to an administrator."))
 
-	human_mob.job = rank
+	human_mob.set_job(rank)
 	log_game("JOINED [key_name(human_mob)] as \"[rank]\"")
 	log_game("SPECIES [key_name(human_mob)] is a: \"[human_mob.species.name]\"")
 
@@ -648,7 +652,7 @@ SYSTEM_DEF(job)
 			active_wheelchair.set_dir(human_mob.dir)
 			active_wheelchair.add_fingerprint(human_mob)
 			if(used_wheelchair)
-				active_wheelchair.color = used_wheelchair.color
+				active_wheelchair.set_color(used_wheelchair.color)
 				spent(used_wheelchair)
 
 	to_chat(human_mob, span_filter_notice(span_bold("You are [job.total_positions == 1 ? "the" : "a"] [alt_title ? alt_title : rank].")))
@@ -736,11 +740,138 @@ SYSTEM_DEF(job)
 		tmp_str += "HIGH=[level1]|MEDIUM=[level2]|LOW=[level3]|NEVER=[level4]|BANNED=[level5]|YOUNG=[level6]|-"
 		feedback_add_details("job_preferences",tmp_str)
 
-/// Where a late joiner spawns. The vore and item spawnpoints ask the joiner (and the pred, prey
-/// or carrier) first: `joiner` is the new player whose do_late_spawn() each answer re-runs, and
-/// until the last answer this returns null. Without a joiner those spawnpoints fall back to the
-/// usual ones.
-/datum/system/job/proc/late_spawn(client/spawn_client, rank, mob/new_player/joiner)
+/// The living players a late joiner may spawn into as prey (willing, awake, on the vorespawn levels).
+/datum/system/job/proc/vorespawn_preds()
+	RETURN_TYPE(/list)
+	var/list/preds = list()
+	for(var/client/current_client in GLOB.clients)
+		if(!isliving(current_client.mob))
+			continue
+		var/mob/living/current_mob = current_client.mob
+		if(current_mob.stat == UNCONSCIOUS || current_mob.stat == DEAD || (current_mob.client.is_afk(10 MINUTES) && !current_mob.vore_prefs.no_latejoin_vore_warning))
+			continue
+		if(!current_mob.vore_prefs.latejoin_vore)
+			continue
+		if(!(current_mob.z in using_map.vorespawn_levels))
+			continue
+		preds += current_mob
+	return preds
+
+/// The living players a late joiner may spawn onto as a pred (willing, awake, on the vorespawn levels).
+/datum/system/job/proc/vorespawn_preys()
+	RETURN_TYPE(/list)
+	var/list/preys = list()
+	for(var/client/current_client in GLOB.clients)
+		if(!isliving(current_client.mob))
+			continue
+		var/mob/living/current_mob = current_client.mob
+		if(current_mob.stat == UNCONSCIOUS || current_mob.stat == DEAD || (current_mob.client.is_afk(10 MINUTES) && !current_mob.vore_prefs.no_latejoin_prey_warning))
+			continue
+		if(!current_mob.vore_prefs.latejoin_prey)
+			continue
+		if(!(current_mob.z in using_map.vorespawn_levels))
+			continue
+		preys += current_mob
+	return preys
+
+/// The names the join questions show for `mobs` (the answer is found again by its place in the list).
+/datum/system/job/proc/vorespawn_names(list/mobs)
+	RETURN_TYPE(/list)
+	var/list/names = list()
+	for(var/mob/living/current_mob as anything in mobs)
+		names += current_mob.real_name
+	return names
+
+/// The bellies of `pred` that the player `joiner_ckey` may spawn into.
+/datum/system/job/proc/vorespawn_bellies(mob/living/pred, joiner_ckey)
+	var/list/available_bellies = list()
+	for(var/obj/belly/current_belly in pred.vore_organs)
+		if(current_belly.vorespawn_blacklist)
+			continue
+		if(LAZYLEN(current_belly.vorespawn_whitelist) && !(joiner_ckey in current_belly.vorespawn_whitelist))
+			continue
+		available_bellies += current_belly
+	return available_bellies
+
+/// The names of the bellies in the joiner's own vore prefs (the pred spawn's belly question).
+/datum/system/job/proc/vorespawn_own_belly_names(client/spawn_client)
+	var/list/available_bellies = list()
+	var/datum/vore_preferences/spawn_preferences = spawn_client.prefs_vr
+	for(var/preference in spawn_preferences.belly_prefs)
+		available_bellies += preference["name"]
+	return available_bellies
+
+/// The item spawnpoints a joiner may spawn as: list("items" = the items, "names" = how each is shown, "carriers" = who holds each, or null).
+/datum/system/job/proc/itemspawn_options(client/spawn_client)
+	var/list/items = list()
+	var/list/item_names = list()
+	var/list/carriers = list()
+	for(var/obj/item/item_spawnpoint in REGISTRY_MEMBERS(REGISTRY_ITEM_TF_SPAWNPOINTS))
+		if(LAZYLEN(item_spawnpoint.ckeys_allowed_itemspawn))
+			if(!(spawn_client.ckey in item_spawnpoint.ckeys_allowed_itemspawn))
+				continue
+		var/atom/item_loc = item_spawnpoint.loc
+		var/mob/living/carrier
+		while(!isturf(item_loc))
+			if(isliving(item_loc))
+				carrier = item_loc
+				break
+			else
+				item_loc = item_loc.loc
+		if(istype(carrier))
+			if(!(carrier.z in using_map.vorespawn_levels))
+				continue
+			if(carrier.stat == UNCONSCIOUS || carrier.stat == DEAD || carrier.client.is_afk(10 MINUTES))
+				continue
+			carriers += carrier
+		else
+			if(!(item_loc.z in using_map.vorespawn_levels))
+				continue
+			carriers += null
+
+		if(istype(item_spawnpoint, /obj/item/capture_crystal))
+			if(carrier)
+				items += item_spawnpoint
+				var/obj/item/capture_crystal/cryst = item_spawnpoint
+				if(cryst.spawn_mob_type)
+					item_names += "\a [cryst.spawn_mob_name] inside of [carrier]'s [item_spawnpoint.name] ([item_spawnpoint.loc.name])"
+				else
+					item_names += "Inside of [carrier]'s [item_spawnpoint.name] ([item_spawnpoint.loc.name])"
+		else if(item_spawnpoint.name == initial(item_spawnpoint.name))
+			items += item_spawnpoint
+			if(carrier)
+				item_names += "[carrier]'s [item_spawnpoint.name] ([item_spawnpoint.loc.name])"
+			else
+				item_names += "[item_spawnpoint.name] ([item_spawnpoint.loc.name])"
+		else
+			items += item_spawnpoint
+			if(carrier)
+				item_names += "[carrier]'s [item_spawnpoint.name] (\a [initial(item_spawnpoint.name)] at [item_spawnpoint.loc.name])"
+			else
+				item_names += "[item_spawnpoint.name] (\a [initial(item_spawnpoint.name)] at [item_spawnpoint.loc.name])"
+	return list("items" = items, "names" = item_names, "carriers" = carriers)
+
+/// The confirmation a pred, prey or carrier gives a late joiner. Its answer (or `cancel_answer` when it is closed or times out) runs the
+/// joiner's do_late_spawn() again with the joiner's own answers kept in `answers`.
+/datum/prompt/choice/late_spawn_consent
+	title = "Confirm"
+	buttons = TRUE
+	/// The job being joined.
+	var/rank
+	/// The joiner's answers to the join op's questions (step name -> answer), as late_spawn() reads them.
+	var/list/answers
+	/// What a close or a timeout answers instead (null: the request is dropped).
+	var/cancel_answer
+
+/// Asks `answerer` (the pred, prey or carrier) to let `joiner` in; the joiner's do_late_spawn() runs again with the answer.
+/datum/system/job/proc/late_spawn_ask_consent(mob/new_player/joiner, mob/living/answerer, rank, list/answers, question, cancel_answer = null, timeout = 0)
+	open_request(joiner, /datum/prompt/choice/late_spawn_consent, TYPE_PROC_REF(/mob/new_player, late_spawn_consented), answerer = answerer, question = question, choices = list("No", "Yes"), rank = rank, answers = answers, cancel_answer = cancel_answer, timeout = timeout)
+
+/// Where a late joiner spawns. The vore and item spawnpoints ask the joiner first (the join op's questions, code/modules/tgui/modules/late_choices.dm,
+/// handed in as `answers`: step name -> answer) and then the pred, prey or carrier: that request is owned by the joiner, and its answer comes back
+/// as `consent` when the joiner's do_late_spawn() runs again. Until the last answer this returns null. Without a joiner those spawnpoints fall back
+/// to the usual ones.
+/datum/system/job/proc/late_spawn(client/spawn_client, rank, mob/new_player/joiner, list/answers = null, consent = null)
 
 	var/datum/spawnpoint/spawnpos
 	var/fail_deadly = FALSE
@@ -759,63 +890,49 @@ SYSTEM_DEF(job)
 		preferred_spawn = null
 	if(preferred_spawn)
 		if(preferred_spawn == "Vorespawn - Prey")
-			var/list/preds = list()
-			var/list/pred_names = list() //This is cringe
-			for(var/client/current_client in GLOB.clients)
-				if(!isliving(current_client.mob))
-					continue
-				var/mob/living/current_mob = current_client.mob
-				if(current_mob.stat == UNCONSCIOUS || current_mob.stat == DEAD || (current_mob.client.is_afk(10 MINUTES) && !current_mob.vore_prefs.no_latejoin_vore_warning))
-					continue
-				if(!current_mob.vore_prefs.latejoin_vore)
-					continue
-				if(!(current_mob.z in using_map.vorespawn_levels))
-					continue
-				preds += current_mob
-				pred_names += current_mob.real_name //very cringe
-
+			var/list/preds = vorespawn_preds()
 			if(length(preds))
-				var/pred_name = rerun_ask_on(joiner, spawn_client, "pred", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "Choose a Predator.", title = "Pred Spawnpoint", choices = pred_names)
+				var/pred_name = LAZYACCESS(answers, "pred")
 				if(!pred_name)
 					return
+				var/list/pred_names = vorespawn_names(preds)
 				var/index = pred_names.Find(pred_name)
 				if(!index)
 					return
 				var/mob/living/pred = preds[index]
-				var/list/available_bellies = list()
-				for(var/obj/belly/current_belly in pred.vore_organs)
-					if(current_belly.vorespawn_blacklist)
-						continue
-					if(LAZYLEN(current_belly.vorespawn_whitelist) && !(spawn_client.ckey in current_belly.vorespawn_whitelist))
-						continue
-					available_bellies += current_belly
-				var/backup = rerun_ask_on(joiner, spawn_client, "backup", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "Do you want a mind backup?", title = "Confirm", choices = list("Yes", "No"), buttons = TRUE)
+				var/list/available_bellies = vorespawn_bellies(pred, spawn_client.ckey)
+				var/backup = LAZYACCESS(answers, "backup_vore")
 				if(isnull(backup))
 					return
 				backup = (backup == "Yes")
-				vore_spawn_gut = rerun_ask_on(joiner, spawn_client, "belly", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "Choose a Belly.", title = "Belly Spawnpoint", choices = available_bellies)
-				if(!vore_spawn_gut || !(vore_spawn_gut in available_bellies))
+				var/belly_name = LAZYACCESS(answers, "belly")
+				for(var/obj/belly/candidate in available_bellies)
+					if(candidate.name == belly_name)
+						vore_spawn_gut = candidate
+						break
+				if(!vore_spawn_gut)
 					return
 				if(vore_spawn_gut.vorespawn_absorbed & VS_FLAG_ABSORB_YES)
 					absorb_choice = TRUE
 					if(vore_spawn_gut.vorespawn_absorbed & VS_FLAG_ABSORB_PREY)
-						var/start_absorbed = rerun_ask_on(joiner, spawn_client, "absorbed", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "Do you want to start absorbed into [pred]'s [vore_spawn_gut]?", title = "Confirm", choices = list("Yes", "No"), buttons = TRUE)
+						var/start_absorbed = LAZYACCESS(answers, "absorbed")
 						if(isnull(start_absorbed))
 							return
 						if(start_absorbed != "Yes")
 							absorb_choice = FALSE
 					else
-						var/go_on = rerun_ask_on(joiner, spawn_client, "absorbed", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "[pred]'s [vore_spawn_gut] will start with you absorbed. Continue?", title = "Confirm", choices = list("Yes", "No"), buttons = TRUE)
+						var/go_on = LAZYACCESS(answers, "go_on")
 						if(go_on != "Yes")
 							return
 
 				var/spawner_name = spawn_client.prefs.read_preference(/datum/preference/name/real_name)
 				// The pred is asked; with the no-warning pref, not answering in time lets them in.
-				var/confirm = rerun_ask_on(joiner, pred, "pred_ok", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = absorb_choice ? "[spawner_name] is attempting to spawn absorbed as your [vore_spawn_gut]. Let them?" : "[spawner_name] is attempting to spawn into your [vore_spawn_gut]. Let them?", title = "Confirm", choices = list("No", "Yes"), cancel_answer = pred.vore_prefs.no_latejoin_vore_warning ? "Yes" : null, timeout = (pred.vore_prefs.no_latejoin_vore_warning && pred.vore_prefs.no_latejoin_vore_warning_time > 0) ? pred.vore_prefs.no_latejoin_vore_warning_time SECONDS : 0, buttons = TRUE)
+				var/confirm = consent
 				if(isnull(confirm))
 					to_chat(spawn_client, span_boldwarning("[pred] has received your spawn request. Please wait."))
 					log_admin("[key_name(spawn_client)] has requested to vore spawn into [key_name(pred)]")
 					message_admins("[key_name(spawn_client)] has requested to vore spawn into [key_name(pred)]")
+					late_spawn_ask_consent(joiner, pred, rank, answers, absorb_choice ? "[spawner_name] is attempting to spawn absorbed as your [vore_spawn_gut]. Let them?" : "[spawner_name] is attempting to spawn into your [vore_spawn_gut]. Let them?", pred.vore_prefs.no_latejoin_vore_warning ? "Yes" : null, (pred.vore_prefs.no_latejoin_vore_warning && pred.vore_prefs.no_latejoin_vore_warning_time > 0) ? pred.vore_prefs.no_latejoin_vore_warning_time SECONDS : 0)
 					return
 				if(confirm != "Yes")
 					late_spawn_declined(spawn_client, pred, "Notify Prey")
@@ -843,37 +960,20 @@ SYSTEM_DEF(job)
 				return
 			spawnpos = GLOB.spawntypes[spawn_client.prefs.read_preference(/datum/preference/choiced/living/spawnpoint)]
 		if(preferred_spawn == "Vorespawn - Pred") //Same as above, but in reverse!
-			var/list/preys = list()
-			var/list/prey_names = list() //This is still cringe
-			for(var/client/current_client in GLOB.clients)
-				if(!isliving(current_client.mob))
-					continue
-				var/mob/living/current_mob = current_client.mob
-				if(current_mob.stat == UNCONSCIOUS || current_mob.stat == DEAD || (current_mob.client.is_afk(10 MINUTES) && !current_mob.vore_prefs.no_latejoin_prey_warning))
-					continue
-				if(!current_mob.vore_prefs.latejoin_prey)
-					continue
-				if(!(current_mob.z in using_map.vorespawn_levels))
-					continue
-				preys += current_mob
-				prey_names += current_mob.real_name
+			var/list/preys = vorespawn_preys()
 			if(length(preys))
-				var/prey_name = rerun_ask_on(joiner, spawn_client, "prey", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "Choose a Prey to spawn nom.", title = "Prey Spawnpoint", choices = prey_names)
+				var/prey_name = LAZYACCESS(answers, "prey")
 				if(!prey_name)
 					return
+				var/list/prey_names = vorespawn_names(preys)
 				var/index = prey_names.Find(prey_name)
 				if(!index)
 					return
 				var/mob/living/prey = preys[index]
-				var/list/available_bellies = list()
-
-				var/datum/vore_preferences/spawn_preferences = spawn_client.prefs_vr
-				for(var/preference in spawn_preferences.belly_prefs)
-					available_bellies += preference["name"]
-				vore_spawn_gut = rerun_ask_on(joiner, spawn_client, "belly", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "Choose your Belly.", title = "Belly Spawnpoint", choices = available_bellies)
+				vore_spawn_gut = LAZYACCESS(answers, "belly_pred")
 				if(!vore_spawn_gut)
 					return
-				var/absorb_them = rerun_ask_on(joiner, spawn_client, "absorb", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "Do you want to instantly absorb them?", title = "Confirm", choices = list("Yes", "No"), buttons = TRUE)
+				var/absorb_them = LAZYACCESS(answers, "absorb")
 				if(isnull(absorb_them))
 					return
 				if(absorb_them == "Yes")
@@ -881,11 +981,12 @@ SYSTEM_DEF(job)
 
 				var/spawner_name = spawn_client.prefs.read_preference(/datum/preference/name/real_name)
 				// The prey is asked; with the no-warning pref, not answering in time lets it happen.
-				var/confirm = rerun_ask_on(joiner, prey, "prey_ok", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = absorb_choice ? "[spawner_name] is attempting to televore and instantly absorb you with their [vore_spawn_gut]. Let them?" : "[spawner_name] is attempting to televore you into their [vore_spawn_gut]. Let them?", title = "Confirm", choices = list("No", "Yes"), cancel_answer = prey.vore_prefs.no_latejoin_prey_warning ? "Yes" : null, timeout = (prey.vore_prefs.no_latejoin_prey_warning && prey.vore_prefs.no_latejoin_prey_warning_time > 0) ? prey.vore_prefs.no_latejoin_prey_warning_time SECONDS : 0, buttons = TRUE)
+				var/confirm = consent
 				if(isnull(confirm))
 					to_chat(spawn_client, span_boldwarning("[prey] has received your spawn request. Please wait."))
 					log_admin("[key_name(spawn_client)] has requested to pred spawn onto [key_name(prey)]")
 					message_admins("[key_name(spawn_client)] has requested to pred spawn onto [key_name(prey)]")
+					late_spawn_ask_consent(joiner, prey, rank, answers, absorb_choice ? "[spawner_name] is attempting to televore and instantly absorb you with their [vore_spawn_gut]. Let them?" : "[spawner_name] is attempting to televore you into their [vore_spawn_gut]. Let them?", prey.vore_prefs.no_latejoin_prey_warning ? "Yes" : null, (prey.vore_prefs.no_latejoin_prey_warning && prey.vore_prefs.no_latejoin_prey_warning_time > 0) ? prey.vore_prefs.no_latejoin_prey_warning_time SECONDS : 0)
 					return
 				if(confirm != "Yes")
 					late_spawn_declined(spawn_client, prey, "Notify Pred")
@@ -906,58 +1007,16 @@ SYSTEM_DEF(job)
 				return
 		// Item TF spawnpoints!
 		else if(preferred_spawn == "Item TF spawn")
-			var/list/items = list()
-			var/list/item_names = list()
-			var/list/carriers = list()
-			for(var/obj/item/item_spawnpoint in REGISTRY_MEMBERS(REGISTRY_ITEM_TF_SPAWNPOINTS))
-				if(LAZYLEN(item_spawnpoint.ckeys_allowed_itemspawn))
-					if(!(spawn_client.ckey in item_spawnpoint.ckeys_allowed_itemspawn))
-						continue
-				var/atom/item_loc = item_spawnpoint.loc
-				var/mob/living/carrier
-				while(!isturf(item_loc))
-					if(isliving(item_loc))
-						carrier = item_loc
-						break
-					else
-						item_loc = item_loc.loc
-				if(istype(carrier))
-					if(!(carrier.z in using_map.vorespawn_levels))
-						continue
-					if(carrier.stat == UNCONSCIOUS || carrier.stat == DEAD || carrier.client.is_afk(10 MINUTES))
-						continue
-					carriers += carrier
-				else
-					if(!(item_loc.z in using_map.vorespawn_levels))
-						continue
-					carriers += null
-
-				if(istype(item_spawnpoint, /obj/item/capture_crystal))
-					if(carrier)
-						items += item_spawnpoint
-						var/obj/item/capture_crystal/cryst = item_spawnpoint
-						if(cryst.spawn_mob_type)
-							item_names += "\a [cryst.spawn_mob_name] inside of [carrier]'s [item_spawnpoint.name] ([item_spawnpoint.loc.name])"
-						else
-							item_names += "Inside of [carrier]'s [item_spawnpoint.name] ([item_spawnpoint.loc.name])"
-				else if(item_spawnpoint.name == initial(item_spawnpoint.name))
-					items += item_spawnpoint
-					if(carrier)
-						item_names += "[carrier]'s [item_spawnpoint.name] ([item_spawnpoint.loc.name])"
-					else
-						item_names += "[item_spawnpoint.name] ([item_spawnpoint.loc.name])"
-				else
-					items += item_spawnpoint
-					if(carrier)
-						item_names += "[carrier]'s [item_spawnpoint.name] (\a [initial(item_spawnpoint.name)] at [item_spawnpoint.loc.name])"
-					else
-						item_names += "[item_spawnpoint.name] (\a [initial(item_spawnpoint.name)] at [item_spawnpoint.loc.name])"
+			var/list/options = itemspawn_options(spawn_client)
+			var/list/items = options["items"]
+			var/list/item_names = options["names"]
+			var/list/carriers = options["carriers"]
 			if(LAZYLEN(items))
-				var/backup = rerun_ask_on(joiner, spawn_client, "backup", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "Do you want a mind backup?", title = "Confirm", choices = list("Yes", "No"), buttons = TRUE)
+				var/backup = LAZYACCESS(answers, "backup_item")
 				if(isnull(backup))
 					return
 				backup = (backup == "Yes")
-				var/item_name = rerun_ask_on(joiner, spawn_client, "item", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "Choose an Item to spawn as.", title = "Item TF Spawnpoint", choices = item_names)
+				var/item_name = LAZYACCESS(answers, "item")
 				if(!item_name)
 					return
 				var/index = item_names.Find(item_name)
@@ -967,10 +1026,11 @@ SYSTEM_DEF(job)
 
 				var/mob/living/carrier = carriers[index]
 				if(istype(carrier))
-					var/confirm = rerun_ask_on(joiner, carrier, "carrier_ok", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "[spawn_client.prefs.read_preference(/datum/preference/name/real_name)] is attempting to join as the [item_name] in your possession.", title = "Confirm", choices = list("No", "Yes"), buttons = TRUE)
+					var/confirm = consent
 					if(isnull(confirm))
 						to_chat(spawn_client, span_boldwarning("[carrier] has received your spawn request. Please wait."))
 						log_and_message_admins("[key_name(spawn_client)] has requested to item spawn into [key_name(carrier)]'s possession")
+						late_spawn_ask_consent(joiner, carrier, rank, answers, "[spawn_client.prefs.read_preference(/datum/preference/name/real_name)] is attempting to join as the [item_name] in your possession.")
 						return
 					if(confirm != "Yes")
 						late_spawn_declined(spawn_client, carrier, "Notify Spawner")
@@ -989,7 +1049,7 @@ SYSTEM_DEF(job)
 					if(backup)
 						after(src, 5 SECONDS, PROC_REF(m_backup_client), with = list(spawn_client))
 				else
-					var/confirm = rerun_ask_on(joiner, spawn_client, "unheld_ok", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "\The [item.name] is currently not in any character's possession! Do you still want to spawn as it?", title = "Confirm", choices = list("No", "Yes"), buttons = TRUE)
+					var/confirm = LAZYACCESS(answers, "unheld")
 					if(confirm != "Yes")
 						return
 					log_and_message_admins("[key_name(spawn_client)] has item spawned into \a [item.name] that was not held by anyone")
@@ -999,7 +1059,7 @@ SYSTEM_DEF(job)
 				if(istype(item, /obj/item/capture_crystal))
 					var/obj/item/capture_crystal/cryst = item
 					if(cryst.spawn_mob_type)
-						var/confirm = rerun_ask_on(joiner, spawn_client, "vorgans", TYPE_PROC_REF(/mob/new_player, do_late_spawn), list(rank), /datum/prompt/choice, question = "Do you want to spawn with your slot's vore organs and prefs?", title = "Confirm", choices = list("No", "Yes"), buttons = TRUE)
+						var/confirm = LAZYACCESS(answers, "vorgans")
 						if(isnull(confirm))
 							return
 						if(confirm == "Yes")

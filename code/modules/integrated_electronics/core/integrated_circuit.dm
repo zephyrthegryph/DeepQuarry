@@ -88,7 +88,7 @@ a creative player the means to solve many problems.  Circuits are held inside an
 	var/input = sanitizeSafe(_answer_k80, MAX_NAME_LEN)
 	if(src && input && assembly().check_interactivity(M))
 		to_chat(M, span_notice("The circuit '[src.name]' is now labeled '[input]'."))
-		displayed_name = input
+		set_displayed_name(input)
 
 /datum/prompt/text/electronics_rename
 	title = "Rename"
@@ -122,7 +122,8 @@ CAPABILITIES(/datum/prompt/text/electronics_rename)
 
 /obj/item/integrated_circuit/tgui_host(mob/user)
 	if(istype(loc, /obj/item/electronic_assembly))
-		return loc.tgui_host()
+		var/obj/item/electronic_assembly/host = loc
+		return host.tgui_host()
 	return ..()
 
 /obj/item/integrated_circuit/ui_data(datum/act/eval/A)

@@ -44,7 +44,7 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(shield_generator_emp)))
 	drag_onto(PROC_REF(drop_input))
 	// the screwdriver takes the cell out; a built-in shield cell asks first, because taking it out destroys it
-	op("remove_cell", tool(TOOL_SCREWDRIVER), wait(0), label("Remove cell"), when(cond_not(req(PROC_REF(cell_builtin)))), then(PROC_REF(screwdriver_used)))
+	op("remove_cell", tool(TOOL_SCREWDRIVER), wait(0), label("Remove cell"), when(not(req(PROC_REF(cell_builtin)))), then(PROC_REF(screwdriver_used)))
 	op("destroy_cell", tool(TOOL_SCREWDRIVER), wait(0), label("Remove cell"), when(req(PROC_REF(cell_builtin))), needs(req(PROC_REF(cell_builtin), because = MSG(shield_generator/no_cell))),
 		asks(/datum/prompt/choice, fields = list("title" = "Selection List", "question" = "A popup appears on the device 'REMOVING THE INTERNAL CELL WILL DESTROY THE BATTERY. DO YOU WISH TO CONTINUE?'...Well, do you?", "choices" = list("Cancel", "Remove"), "buttons" = TRUE, "timeout" = 0)),
 		then(PROC_REF(destroy_cell_answered)))
@@ -72,7 +72,6 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 
 /// If the shield gen is active; it drains power while it is.
 /obj/item/personal_shield_generator/var/shield_active = 0
-TRACKED(/obj/item/personal_shield_generator, shield_active)
 
 /obj/item/personal_shield_generator/loaded //starts with a cell
 	bcell = /obj/item/cell/device/shield_generator/backpack
@@ -265,7 +264,6 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 			to_chat(user, span_warning("You activate the shield!"))
 			user.remove_body_effect(/datum/body_effect/shield_projection) //Just to make sure they aren't using two at once!
 			user.apply_body_effect(modifier_type)
-			user.update_modifier_visuals() //Forces coloration to WORK.
 			play_sfx(src, SFX_WEAPONS_SABERON) //Shield turning off! PLACEHOLDER
 
 /obj/item/personal_shield_generator/proc/weapon_toggle_effect(mob/living/carbon/human/user, obj/item/held) //Make this work on Alt-Click
@@ -609,6 +607,7 @@ CAPABILITIES(/obj/item/personal_shield_generator/belt/mining)
 CAPABILITIES(/obj/item/gun/energy/gun/generator)
 	ref_one(nameof(power_supply))
 	param(nameof(linked_generator), pos = 1)
+	ref_one(nameof(linked_generator), /obj/item/personal_shield_generator)
 
 /// Old object verbs.
 

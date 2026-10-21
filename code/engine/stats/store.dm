@@ -20,6 +20,9 @@
 /datum/stat_record
 	/// The hold rows, oldest first.
 	var/list/holds
+	/// "[stat id]" -> the rows of that stat, oldest first: the same row lists `holds` keeps, so a recompute or a lookup of one stat visits only its
+	/// own rows. Kept by stat_rows_add() and stat_hold_remove() alone.
+	var/list/by_stat
 	/// stat id ("[id]") -> the value of a virtual stat (a stat with no var of its own).
 	var/list/virtual
 	/// stat id ("[id]") -> TRUE while the stat waits in the marked queue.
@@ -83,7 +86,7 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 			return "a SUM_PER_KEY stat has no override: hold or release a key"
 	else if(!isnull(key))
 		return "key = is for a SUM_PER_KEY stat; [def.name] is [def.rule]"
-	if(stat_rule_is_boolean(def.rule) && !isnull(value))
+	if(stat_rule_is_boolean(def.rule) && !isnull(value) && !override)
 		var/forcing = stat_forcing_value(def)
 		if(!!value != !!forcing)
 			return "a hold on the [def.rule] stat [def.name] forces [forcing ? "TRUE" : "FALSE"]; holding the other way can never change anything"
@@ -106,9 +109,9 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 /proc/hold_until(datum/E, stat, value, source, until, priority = PRIORITY_DEFAULT, clock, reason, outlives_source = FALSE)
 	return stat_hold_place(E, stat, value, source, null, until, priority, clock, reason, outlives_source, FALSE, TRUE)
 
-/// Replaces the composed value of a stat until released (not on a SET stat). An admin's VV edit of a stat is one of these, sourced SRC_VV.
+/// Replaces the composed value of a stat until released (not on a SET stat). An admin's VV edit of a stat is one of these, sourced SRC_VV. Placing it again from the same source replaces the value, up or down (exact), whatever the stat's reapply rule.
 /proc/hold_override(datum/E, stat, value, source, priority = PRIORITY_ADMIN)
-	return stat_hold_place(E, stat, value, source, null, null, priority, HOLD_CLOCK_OWN, null, FALSE, TRUE, FALSE)
+	return stat_hold_place(E, stat, value, source, null, null, priority, HOLD_CLOCK_OWN, null, FALSE, TRUE, TRUE)
 
 /// The one place a hold is placed. `exact` is hold_until's replace-and-may-shorten; `override` the replace-the-composed-value flag.
 /proc/stat_hold_place(datum/E, stat, value, source, lasts, until, priority, clock, reason, outlives_source, override, exact, key = null)
@@ -150,7 +153,7 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 		row[H_REASON] = reason || row[H_REASON]
 	else
 		row = list(def.id, source, value, expires, priority, flags, clock, reason, ++GLOB.stat_hold_serial, key, null)
-		rec.holds += list(row)
+		stat_rows_add(rec, row)
 		if(isdatum(source))
 			var/datum/stat_record/src_rec = stat_record_of(source)
 			LAZYOR(src_rec.held_on, E)
@@ -197,10 +200,27 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 
 /// The row of (stat, source, key) in the record, or null.
 /proc/stat_hold_find(datum/stat_record/rec, stat_id, source, key)
-	for(var/list/row as anything in rec.holds)
-		if(row[H_STAT] == stat_id && row[H_SOURCE] == source && row[H_KEY] == key)
+	for(var/list/row as anything in rec.by_stat?["[stat_id]"])
+		if(row[H_SOURCE] == source && row[H_KEY] == key)
 			return row
 	return null
+
+/// Adds a row to the record: the one list of every row and the index of its stat.
+/proc/stat_rows_add(datum/stat_record/rec, list/row)
+	rec.holds += list(row)
+	if(!rec.by_stat)
+		rec.by_stat = list()
+	var/skey = "[row[H_STAT]]"
+	var/list/mine = rec.by_stat[skey]
+	if(!mine)
+		mine = list()
+		rec.by_stat[skey] = mine
+	mine += list(row)
+
+/// The hold row of (stat, source, key) on `E`, or null when `E` holds none. The record is the engine's own state: callers outside the engine ask here.
+/proc/stat_hold_row_of(datum/E, stat_id, source, key = null)
+	var/datum/stat_record/rec = isdatum(E) ? E.rx?.stats : null
+	return rec ? stat_hold_find(rec, stat_id, source, key) : null
 
 /// Releases `source`'s hold on a stat (SRC_ALL drops every source's); on a SUM_PER_KEY stat `key` limits it to that key (null: every key of the source). TRUE when something was released.
 /proc/release(datum/E, stat, source, key = null)
@@ -212,8 +232,9 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 	if(!rec?.holds)
 		return FALSE
 	var/removed = FALSE
-	for(var/list/row as anything in rec.holds.Copy())
-		if(row[H_STAT] != def.id || (def.keyed ? (!isnull(key) && row[H_KEY] != key) : row[H_KEY]))
+	var/list/mine = rec.by_stat?[def.skey]
+	for(var/list/row as anything in mine?.Copy())
+		if(def.keyed ? (!isnull(key) && row[H_KEY] != key) : row[H_KEY])
 			continue
 		if(source == SRC_ALL || row[H_SOURCE] == source)
 			stat_hold_remove(E, rec, row)
@@ -302,8 +323,15 @@ GLOBAL_LIST_EMPTY(stat_release_queue) // list(entity, source) rows waiting for t
 /// Takes one row out of the record, and its source's index of where it holds.
 /proc/stat_hold_remove(datum/E, datum/stat_record/rec, list/row)
 	rec.holds -= list(row)
+	var/skey = "[row[H_STAT]]"
+	var/list/mine = rec.by_stat?[skey]
+	if(mine)
+		mine -= list(row)
+		if(!length(mine))
+			rec.by_stat -= skey
 	if(!length(rec.holds))
 		rec.holds = null
+		rec.by_stat = null
 	var/source = row[H_SOURCE]
 	if(isdatum(source))
 		var/datum/src_datum = source
@@ -439,5 +467,6 @@ GLOBAL_LIST_EMPTY(stat_release_queue) // list(entity, source) rows waiting for t
 			if(src_rec?.held_on)
 				src_rec.held_on -= D
 	rec.holds = null
+	rec.by_stat = null
 	// The contributes_to rows this entity placed on other entities leave with it (their source is this datum, released above); forget the targets.
 	rec.ct_targets = null

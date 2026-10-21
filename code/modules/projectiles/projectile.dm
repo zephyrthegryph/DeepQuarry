@@ -162,6 +162,15 @@ CAPABILITIES(/obj/item/projectile)
 	configure(item_sounds(hit = SFX_WEAPONS_PIERCE))
 	owns_one(nameof(trajectory), /datum/point/vector)
 	owns_many(nameof(beam_segments))
+	ref_many(nameof(permutated)) // the atoms passed through: a deleted one leaves the list
+	ref_one(nameof(beam_index))
+	ref_one(nameof(firer))
+	ref_one(nameof(hitscan_last))
+	ref_one(nameof(homing_target))
+	ref_many(nameof(impacted_mobs))
+	ref_one(nameof(my_case))
+	ref_one(nameof(original))
+	ref_one(nameof(starting))
 
 // ALLOW(init/INSTANCE_STATE): binds to the casing it is made inside
 /obj/item/projectile/Initialize(mapload)
@@ -241,8 +250,8 @@ CAPABILITIES(/obj/item/projectile)
 			trajectory_ignore_forcemove = FALSE
 			after_z_change(old, loc)
 			if(!hitscanning)
-				pixel_x = trajectory.return_px()
-				pixel_y = trajectory.return_py()
+				set_pixel_x(trajectory.return_px())
+				set_pixel_y(trajectory.return_py())
 			forcemoved = TRUE
 			rel_set(src, nameof(hitscan_last), loc)
 		else if(T != loc)
@@ -253,8 +262,8 @@ CAPABILITIES(/obj/item/projectile)
 		if(can_hit_target(original(), permutated))
 			Bump(original())
 	if(!hitscanning && !forcemoved && trajectory)
-		pixel_x = trajectory.return_px() - trajectory.mpx * trajectory_multiplier * GLOB.projectile_iterations_per_move
-		pixel_y = trajectory.return_py() - trajectory.mpy * trajectory_multiplier * GLOB.projectile_iterations_per_move
+		set_pixel_x(trajectory.return_px() - trajectory.mpx * trajectory_multiplier * GLOB.projectile_iterations_per_move)
+		set_pixel_y(trajectory.return_py() - trajectory.mpy * trajectory_multiplier * GLOB.projectile_iterations_per_move)
 		animate(src, pixel_x = trajectory.return_px(), pixel_y = trajectory.return_py(), time = 1, flags = ANIMATION_END_NOW)
 	Range()
 
@@ -381,7 +390,7 @@ CAPABILITIES(/obj/item/projectile)
 	trajectory_ignore_forcemove = FALSE
 	rel_set(src, nameof(trajectory), new /datum/point/vector(starting.x, starting.y, starting.z, pixel_x, pixel_y, Angle, GLOB.projectile_pixel_speed))
 	EXPIRY_STAMP(src, last_projectile_move, CLOCK_WORLD)
-	permutated = list()
+	rel_clear(src, nameof(permutated))
 	originalRange = range
 	fired = TRUE
 	if(hitscan)
@@ -537,7 +546,7 @@ CAPABILITIES(/obj/item/projectile)
 		var/matrix/M = new
 		M.Turn(original_angle)
 		thing.transform = M
-		thing.color = color
+		thing.set_color(color)
 		set_glow(thing, GLOW(muzzle_flash_range, muzzle_flash_intensity, muzzle_flash_color_override? muzzle_flash_color_override : color))
 		rel_add(drawn, nameof(drawn.beam_components), thing)
 	if(impacting && impact_type && duration > 0)
@@ -547,7 +556,7 @@ CAPABILITIES(/obj/item/projectile)
 		var/matrix/M = new
 		M.Turn(Angle)
 		thing.transform = M
-		thing.color = color
+		thing.set_color(color)
 		set_glow(thing, GLOW(impact_light_range, impact_light_intensity, impact_light_color_override? impact_light_color_override : color))
 		rel_add(drawn, nameof(drawn.beam_components), thing)
 	drawn.expire(duration)
@@ -655,7 +664,7 @@ CAPABILITIES(/obj/item/projectile)
 	if(passthrough)
 		trajectory_ignore_forcemove = TRUE
 		forceMove(target_turf)
-		permutated.Add(A)
+		rel_add(src, nameof(permutated), A)
 		trajectory_ignore_forcemove = FALSE
 		return FALSE
 

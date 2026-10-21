@@ -45,10 +45,6 @@
 	/// The band of the pressure gauge (1 under 10 kPa, 2 under one atmosphere, 3 under fifteen, 4 above).
 	var/gauge_band = 1
 
-TRACKED(/obj/machinery/portable_atmospherics/canister, valve_open)
-TRACKED(/obj/machinery/portable_atmospherics/canister, working)
-TRACKED(/obj/machinery/portable_atmospherics/canister, gauge_band)
-TRACKED(/obj/machinery/portable_atmospherics/canister, canister_color)
 
 MSG_DEF_SELF(canister/has_liner, "It already has an engineered pressure liner.")
 MSG_DEF_SELF(canister/drain_first, "Drain and restore it before installing a pressure liner.")
@@ -67,7 +63,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 		then(PROC_REF(install_liner)))
 	op("refill_jetpack", item(/obj/item/tank/jetpack), label("Pulse-pressurize jetpack"), wait(0), when(PROC_REF(actor_is_robot)),
 		says(MSG(canister/jetpack)), then(PROC_REF(refill_jetpack)))
-	extend("melee_hit", when(cond_not(req(/obj/item/tank))), when(cond_not(req(/obj/item/analyzer))), when(cond_not(req(/obj/item/pda))))
+	extend("melee_hit", when(not(req(/obj/item/tank))), when(not(req(/obj/item/analyzer))), when(not(req(/obj/item/pda))))
 	op("weld_apart", tool(TOOL_WELDER), label("Deconstruct"), wait(2 SECONDS), needs(req(PROC_REF(empty_or_wrecked), because = MSG(canister/pressurized))),
 		says(MSG(canister/deconstructed)), then(PROC_REF(welded_apart)))
 
@@ -309,7 +305,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 // ---- ops ----
 
 /obj/machinery/portable_atmospherics/canister/proc/no_liner(datum/act/A)
-	return (!pressure_liner_material_id) ? null : MSG(canister/has_liner) // ALLOW(reads): asked when the sheets are used, never from a cached menu
+	return (!pressure_liner_material_id) ? null : MSG(canister/has_liner)
 
 /obj/machinery/portable_atmospherics/canister/proc/drained_for_liner(datum/act/A)
 	return (!destroyed && gas_pressure_of(air_contents) <= ONE_ATMOSPHERE * 0.1) ? null : MSG(canister/drain_first)
@@ -317,12 +313,12 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 /obj/machinery/portable_atmospherics/canister/proc/install_liner(datum/act/op/A)
 	var/obj/item/stack/material/stock = A.held
 	var/datum/material/liner = stock.material
-	pressure_liner_material_id = liner.name
+	set_pressure_liner_material_id(liner.name)
 	set_construction_material(MATERIAL_ROLE_LINER, liner.name)
 	material_liner_integrity = 100
 	material_assembly(src).liner_integrity = 100
 	name = "[liner.display_name]-lined [initial(name)]"
-	color = liner.icon_colour
+	set_color(liner.icon_colour)
 	to_chat(A.actor, span_notice("You install a [liner.display_name] pressure liner in [src]."))
 	return OP_OK
 
@@ -396,7 +392,7 @@ GLOBAL_LIST_INIT(canister_label_colors, list(
 	return OP_OK
 
 /obj/machinery/portable_atmospherics/canister/proc/ui_set_release_pressure(datum/act/op/A, pressure)
-	release_pressure = clamp(round(pressure), ONE_ATMOSPHERE/10, 10*ONE_ATMOSPHERE)
+	set_release_pressure(clamp(round(pressure), ONE_ATMOSPHERE/10, 10*ONE_ATMOSPHERE))
 	add_fingerprint(A.actor)
 	return OP_OK
 

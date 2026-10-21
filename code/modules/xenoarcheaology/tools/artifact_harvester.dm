@@ -16,10 +16,12 @@
 	circuit = /obj/item/circuitboard/artifact_harvester
 
 CAPABILITIES(/obj/machinery/artifact_harvester)
+	setup(PROC_REF(find_initial_scanpad))
 	default_parts()
 	configure(uses_power(idle = 50, active = 750))
 	started_work(step = PROC_REF(work_step))
 	ref_one(nameof(owned_scanner), /obj/machinery/artifact_scanpad)
+	ref_one(nameof(inserted_battery), /obj/item/anobattery)
 	ref_one(nameof(cur_artifact), /obj)
 	interface("XenoarchArtifactHarvester")
 	op("harvest", ui_act("harvest"), then(PROC_REF(ui_act_harvest)))
@@ -35,8 +37,7 @@ CAPABILITIES(/obj/machinery/artifact_harvester)
 	op("open_ui_powered_fingerprint", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(TYPE_PROC_REF(/obj/machinery, op_open_ui_powered_fingerprint)))
 
 /// If you want it to load smoothly, set it's dir to wherever the scanpad is!
-/obj/machinery/artifact_harvester/Initialize(mapload)
-	. = ..()
+/obj/machinery/artifact_harvester/proc/find_initial_scanpad()
 	rel_set(src, nameof(owned_scanner), locate_within(get_step(src, dir), /obj/machinery/artifact_scanpad))
 	if(!owned_scanner())
 		rel_set(src, nameof(owned_scanner), locate_in_list(orange(1, src), /obj/machinery/artifact_scanpad))
@@ -126,12 +127,12 @@ CAPABILITIES(/obj/machinery/artifact_harvester)
 	if(harvesting)
 		if(harvesting < 0 && inserted_battery().battery_effect && inserted_battery().battery_effect.activated)
 			inserted_battery().battery_effect.ToggleActivate()
-		harvesting = 0
+		set_harvesting(0)
 		cur_artifact().anchored = FALSE
 		cur_artifact().in_use = 0
 		rel_clear(src, nameof(/obj/machinery/artifact_harvester::cur_artifact))
 		atom_say("Energy harvesting interrupted.")
-		icon_state = "incubator"
+		set_icon_state("incubator")
 	return TRUE
 
 /obj/machinery/artifact_harvester/proc/ui_act_ejectbattery(datum/act/op/A)
@@ -143,7 +144,7 @@ CAPABILITIES(/obj/machinery/artifact_harvester)
 
 /// The drain question is asked only of a battery with an effect and charge in it.
 /obj/machinery/artifact_harvester/proc/battery_has_charge(datum/act/op/A)
-	var/obj/item/anobattery/B = QDELETED(inserted_battery) ? null : inserted_battery // ALLOW(reads): the battery is read when the button is pressed, never cached
+	var/obj/item/anobattery/B = inserted_battery
 	return B?.battery_effect && B.stored_charge > 0
 
 /obj/machinery/artifact_harvester/proc/ui_act_drainbattery(datum/act/op/A)
@@ -154,9 +155,9 @@ CAPABILITIES(/obj/machinery/artifact_harvester)
 			if(_answer_k162 == "Continue")
 				if(!inserted_battery().battery_effect.activated)
 					inserted_battery().battery_effect.ToggleActivate(1)
-				harvesting = -1
+				set_harvesting(-1)
 				set_use_power(USE_POWER_ACTIVE)
-				icon_state = "incubator_on"
+				set_icon_state("incubator_on")
 				atom_say("Warning, battery charge dump commencing.")
 		else
 			atom_say("Cannot dump energy. Battery is drained of charge already.")
@@ -252,11 +253,11 @@ CAPABILITIES(/obj/machinery/artifact_harvester)
 			source_effect = selected_effect
 
 		if(source_effect)
-			harvesting = 1
+			set_harvesting(1)
 			set_use_power(USE_POWER_ACTIVE)
 			cur_artifact().anchored = TRUE
 			cur_artifact().in_use = 1
-			icon_state = "incubator_on"
+			set_icon_state("incubator_on")
 			atom_say("Beginning energy harvesting.")
 
 			//duplicate the artifact's effect datum
@@ -307,12 +308,12 @@ CAPABILITIES(/obj/machinery/artifact_harvester)
 		//check if we've finished
 		if(inserted_battery().stored_charge >= inserted_battery().capacity)
 			set_use_power(USE_POWER_IDLE)
-			harvesting = 0
+			set_harvesting(0)
 			cur_artifact().anchored = FALSE
 			cur_artifact().in_use = 0
 			rel_clear(src, nameof(cur_artifact))
 			src.visible_message(span_bold("[name]") + " states, \"Battery is full.\"")
-			icon_state = "incubator"
+			set_icon_state("incubator")
 
 	else if(harvesting < 0)
 		//dump some charge
@@ -333,11 +334,11 @@ CAPABILITIES(/obj/machinery/artifact_harvester)
 		if(inserted_battery().stored_charge <= 0)
 			set_use_power(USE_POWER_IDLE)
 			inserted_battery().stored_charge = 0
-			harvesting = 0
+			set_harvesting(0)
 			if(inserted_battery().battery_effect && inserted_battery().battery_effect.activated)
 				inserted_battery().battery_effect.ToggleActivate()
 			src.visible_message(span_bold("[name]") + " states, \"Battery dump completed.\"")
-			icon_state = "incubator"
+			set_icon_state("incubator")
 
 /// Accessor for the inserted_battery var.
 /obj/machinery/artifact_harvester/proc/inserted_battery() as /obj/item/anobattery

@@ -52,8 +52,7 @@
 	TEST_ASSERT(is_abstract(tracks), "the actual test system is abstract for kernel boot discovery")
 	TEST_ASSERT_NULL(system_table()[tracks.type], "the inherited system constructor does not register this abstract test fixture")
 	var/datum/track/retained = allocate(/datum/track, "interim://local", "Retained test track", 30 SECONDS)
-	var/list/catalog = tracks.all_tracks
-	catalog += retained
+	rel_add(tracks, nameof(tracks.all_tracks), retained)
 	TEST_ASSERT_EQUAL(tracks.all_tracks[1], retained, "the actual test catalog contains its exact track before denial")
 	TEST_ASSERT_EQUAL(test_op_handler(tracks, "vv_topic_add_track", actor), TRUE, "the actual VV add wrapper preserves its handled return")
 	TEST_ASSERT_EQUAL(tracks.add_actor, actor, "the actual VV add wrapper forwards its explicit actor to the real guarded helper")
@@ -122,3 +121,15 @@
 	TEST_ASSERT_NULL(jukebox.remove_actor, "the actual native remove keeps an absent actor absent")
 	TEST_ASSERT_EQUAL(length(GLOB.test_prompts), 0, "an absent jukebox actor opens no prompt")
 	TEST_ASSERT_EQUAL(jukebox.custom_tracks[1], retained, "absent actor refusal preserves actual jukebox ownership")
+
+CAPABILITIES(/datum/system/media_tracks/interim_actor_probe)
+	ref_one(nameof(add_actor))
+	ref_one(nameof(remove_actor))
+
+CAPABILITIES(/obj/interim_jukebox_actor_click)
+	ref_one(nameof(actor))
+	ref_one(nameof(jukebox))
+
+CAPABILITIES(/obj/machinery/media/jukebox/ghost/interim_actor_probe)
+	ref_one(nameof(add_actor))
+	ref_one(nameof(remove_actor))

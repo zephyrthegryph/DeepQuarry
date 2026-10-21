@@ -31,7 +31,6 @@ CAPABILITIES(/datum/generated_room_placement)
 	var/wall_placements = 0
 	var/largest_empty_region = 0
 	var/list/placements
-	var/list/fragments
 	var/list/circulation
 	var/list/door_circulation
 	var/list/occupied
@@ -56,15 +55,6 @@ CAPABILITIES(/datum/generated_room_solution)
 	var/key = tile_key(x, y)
 	circulation[key] = TRUE
 	door_circulation[key] = TRUE
-
-/// One authored fragment footprint selected for a generated room.
-/datum/generated_room_fragment_placement
-	var/datum/generated_room_fragment/fragment
-	var/x
-	var/y
-	var/rotation = 0
-	var/mirrored = FALSE
-
 
 /// Area types owned by a materialized station. Separate instances are created
 /// for every department so APC and alarm state cannot bleed between rooms.
@@ -126,7 +116,7 @@ CAPABILITIES(/obj/item/card/id/generated_station_master)
 	after_init(0, then(PROC_REF(grant_station_access)))
 
 /obj/item/card/id/generated_station_master/proc/grant_station_access(datum/act/timer/A)
-	access |= SSaccess.get_all_station_access()
+	include_access(SSaccess.get_all_station_access())
 
 /// Shared baseline area used when generated geometry releases turf ownership.
 /// Creates a generated-station area without letting it claim the global
@@ -264,7 +254,6 @@ CAPABILITIES(/datum/generated_station_materialization)
 	var/area/generated_station/transit/transit_area
 	var/tmp/area/generated_station/maintenance/maintenance_area
 	var/datum/generated_station_materialization/result
-	var/datum/generated_station_validation_result/last_architecture_validation
 	var/datum/generated_station_tile_plan/tile_plan
 	var/datum/generated_station_materialization_job/active_job
 	/// Synthesis lookups, kept between its slices.
@@ -284,6 +273,7 @@ CAPABILITIES(/datum/generated_station_materializer)
 	owns_one(nameof(active_job), /datum/generated_station_materialization_job)
 	owns_one(nameof(result), /datum/generated_station_materialization)
 	owns_one(nameof(tile_plan), /datum/generated_station_tile_plan)
+	ref_one(nameof(spec), /datum/generated_station_spec)
 
 
 /datum/generated_station_materializer/proc/materialize(datum/generated_station_spec/new_spec, new_z, origin_x = 1, origin_y = 1, datum/flight_plan/flight_plan = null, fast_mode = FALSE)
@@ -1002,13 +992,13 @@ TYPE_TABLE_DECLARE(/datum/generated_station_materializer, materialize_phases, li
 			var/wall_offset = 24
 			switch(fixture.direction)
 				if(NORTH)
-					created.pixel_y = wall_offset
+					created.set_pixel_y(wall_offset)
 				if(SOUTH)
-					created.pixel_y = -wall_offset
+					created.set_pixel_y(-wall_offset)
 				if(EAST)
-					created.pixel_x = wall_offset
+					created.set_pixel_x(wall_offset)
 				if(WEST)
-					created.pixel_x = -wall_offset
+					created.set_pixel_x(-wall_offset)
 		result.register_furnishing(created)
 		var/datum/generated_room_solution/solution = solutions_by_native_id["[fixture.room_numeric_id]"]
 		if(solution)
@@ -1158,7 +1148,7 @@ TYPE_TABLE_DECLARE(/datum/generated_station_materializer, materialize_phases, li
 			)
 			// Closet contents are created by the budgeted late-initialization pass.
 			// Instantiating this equipment inline can monopolize several game ticks.
-			fire_closet.starts_with = emergency_supply_types.Copy()
+			fire_closet.set_starts_with(emergency_supply_types.Copy())
 			result.register_furnishing(fire_closet)
 		generation_checkpoint("Installing emergency equipment", 55)
 	return TRUE
@@ -1405,15 +1395,15 @@ TYPE_TABLE_DECLARE(/datum/generated_station_materializer, materialize_phases, li
 	if(spec().security_tier > 1)
 		switch(department_id)
 			if("command", "ai")
-				airlock.req_access = list(ACCESS_HEADS)
+				airlock.set_req_access(list(ACCESS_HEADS))
 			if("security")
-				airlock.req_access = list(ACCESS_SECURITY)
+				airlock.set_req_access(list(ACCESS_SECURITY))
 			if("medical")
-				airlock.req_access = list(ACCESS_MEDICAL)
+				airlock.set_req_access(list(ACCESS_MEDICAL))
 			if("engineering")
-				airlock.req_access = list(ACCESS_ENGINE)
+				airlock.set_req_access(list(ACCESS_ENGINE))
 			if("logistics")
-				airlock.req_access = list(ACCESS_CARGO)
+				airlock.set_req_access(list(ACCESS_CARGO))
 
 /// Turns unavoidable short route termini into deliberate rest alcoves.
 /datum/generated_station_materializer/proc/furnish_transit_alcoves()
@@ -1540,10 +1530,10 @@ TYPE_TABLE_DECLARE(/datum/generated_station_materializer, materialize_phases, li
 			ChangeArea(side_turf, A)
 		var/obj/machinery/door/airlock/maintenance/inner = new(hull_turf)
 		inner.set_dir(outward in list(EAST, WEST) ? EAST : NORTH)
-		inner.req_access = list(ACCESS_MAINT_TUNNELS)
+		inner.set_req_access(list(ACCESS_MAINT_TUNNELS))
 		var/obj/machinery/door/airlock/generated_station_exterior/exterior = new(outer)
 		exterior.set_dir(outward in list(EAST, WEST) ? EAST : NORTH)
-		exterior.req_access = list(ACCESS_MAINT_TUNNELS)
+		exterior.set_req_access(list(ACCESS_MAINT_TUNNELS))
 		rel_add(result, nameof(result.doors), inner)
 		rel_add(result, nameof(result.doors), exterior)
 		result.door_count += 2

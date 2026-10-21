@@ -42,7 +42,7 @@
 	if(identity().get_dna())
 		rel_set(src, nameof(dna), identity().get_dna().Clone())
 	if(identity().languages)
-		languages = identity().languages
+		set_languages(identity().languages)
 	else
 		identity().languages = languages
 	sync_language_state()
@@ -81,10 +81,10 @@
 
 /mob/living/carbon/brain/update_canmove()
 	if(in_contents_of(/obj/mecha) || istype(loc, /obj/item/mmi))
-		canmove = 1
+		set_canmove(1)
 		set_use_me(1)
 	else
-		canmove = 0
+		set_canmove(0)
 	return canmove
 
 /// A brain in a man-machine interface is housed in a machine: its systemic
@@ -116,7 +116,7 @@
 		return FALSE
 	if(!(record.dead_state == MR_DEAD))
 		if((world.time - identity().time_of_death) > 5 MINUTES)	//Allows notify transcore to be used if you have an entry but for some reason weren't marked as dead
-			record.dead_state = MR_DEAD				//Such as if you got scanned but didn't take an implant. It's a little funky, but I mean, you got scanned
+			record.set_dead_state(MR_DEAD)				//Such as if you got scanned but didn't take an implant. It's a little funky, but I mean, you got scanned
 			db.notify(record)						//So you probably will want to let someone know if you die.
 			EXPIRY_STAMP(record, last_notification, CLOCK_WORLD)
 			to_chat(src, span_notice("New notification has been sent."))
@@ -130,6 +130,7 @@
 		to_chat(src, span_notice("New notification has been sent."))
 
 CAPABILITIES(/mob/living/carbon/brain)
+	ref_one(nameof(host), /datum/mind_host)
 	configure(mob_kind(use_me = 0))
 	knows(LANGUAGE_GALCOM, default = TRUE)
 	ref_one(nameof(container)) // back reference to what holds us (an MMI, a soulcatcher); never owned by the brainmob

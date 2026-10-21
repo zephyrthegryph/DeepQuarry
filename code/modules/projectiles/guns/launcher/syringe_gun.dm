@@ -10,7 +10,6 @@ MATERIAL_MIX(/obj/item/syringe_cartridge, list(MAT_STEEL = 125, MAT_GLASS = 375)
 	/// Flying after being fired from a syringe gun: shows the flight sprite and no syringe, until it lands.
 	var/in_flight = FALSE
 
-TRACKED(/obj/item/syringe_cartridge, in_flight)
 
 /// The loaded syringe and its filling, drawn with the cartridge (the legacy look put them under the cartridge sprite; the look has no underlays).
 /obj/item/syringe_cartridge/draw(datum/look/look)
@@ -43,6 +42,7 @@ TRACKED(/obj/item/syringe_cartridge, in_flight)
 	return OP_PASS
 
 CAPABILITIES(/obj/item/syringe_cartridge)
+	ref_one(nameof(syringe), /obj/item/reagent_containers/syringe)
 	configure(item_worn(slots = SLOT_BELT | SLOT_EARS))
 	configure(item_thrown(force = 3))
 	configure(item_combat(force = 3))
@@ -105,9 +105,6 @@ CAPABILITIES(/obj/item/syringe_cartridge)
 	special_handling = TRUE
 
 // Loaded cartridges sit in the gun's contents; next is a view of the one on the bolt.
-/obj/item/gun/launcher/syringe/ownership()
-	. = ..()
-	. += owns(nameof(darts), policy = OWN_CONTAINED, is_list = TRUE)
 
 /obj/item/gun/launcher/syringe/consume_next_projectile()
 	if(next())
@@ -141,6 +138,8 @@ CAPABILITIES(/obj/item/gun/launcher/syringe)
 	configure(item_worn(slots = SLOT_BELT | SLOT_HOLSTER))
 	configure(item_combat(force = 7))
 	op("interaction_hand", hand(), then(PROC_REF(interaction_hand)))
+	owns_many(nameof(darts), on_destroy = ON_DESTROY_CONTAINED)
+	ref_one(nameof(next))
 
 /// Old attack_hand.
 /obj/item/gun/launcher/syringe/proc/interaction_hand(datum/act/op/A)

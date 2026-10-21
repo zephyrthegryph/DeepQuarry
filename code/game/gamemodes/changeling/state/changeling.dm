@@ -16,6 +16,7 @@ GLOBAL_LIST_EMPTY_TYPED(powerinstances, /datum/power/changeling)
 	var/make_hud_button = TRUE // Is this ability significant enough to dedicate screen space for a HUD button?
 	var/ability_icon_state = null // icon_state for icons for the ability HUD.  Must be in screen_spells.dmi.
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/power/changeling)
 /datum/power/changeling
 	var/allowduringlesserform = FALSE
 	var/genomecost = 500000 // Cost for the changeling to evolve this power.
@@ -57,12 +58,14 @@ GLOBAL_LIST_EMPTY_TYPED(powerinstances, /datum/power/changeling)
 	)
 
 CAPABILITIES(/datum/changeling)
+	ref_one(nameof(owner))
 	owns_one(nameof(power_panel), /datum/changeling_panel)
 	owns_many(nameof(absorbed_dna), /datum/absorbed_dna)
 	every(4 SECONDS, then(PROC_REF(mimic_drain)), when = nameof(mimicing))
 	every(4 SECONDS, then(PROC_REF(camo_drain)), when = nameof(camo_draining))
 	// One stage of absorbing a victim: 15 seconds holding it in a kill grab (changeling_absorb_stage).
 	op("absorb_stage", ai(), takes("victim", "stage"), wait(15 SECONDS, keeps = HELD | ALIVE | STAY), on_interrupt(PROC_REF(absorb_interrupted)), then(PROC_REF(absorb_stage_done)))
+	ref_many(nameof(purchased_powers))
 
 ///Checks if a mind or a mob is a changeling.
 ///Checks to see if the thing fed to it is a changeling first, then does some deeper searching.
@@ -91,6 +94,7 @@ CAPABILITIES(/datum/changeling)
 
 /datum/changeling/proc/set_sting_cooldown()
 	COOLDOWN_START(src, sting_cooldown, cooldown_time)
+	tracked_changed(src, nameof(sting_cooldown))
 
 /datum/changeling/proc/get_cooldown(id)
 	return changeling_cooldowns[id]
@@ -104,10 +108,8 @@ CAPABILITIES(/datum/changeling)
 
 /// The voice we mimic, or "". Costs a chemical every 4 seconds while set (mimic_voice.dm, every()).
 /datum/changeling/var/mimicing = ""
-TRACKED(/datum/changeling, mimicing)
 /// Digital camouflage we turned on. Costs a chemical every 4 seconds while set (digital_camo.dm, every()).
 /datum/changeling/var/camo_draining = FALSE
-TRACKED(/datum/changeling, camo_draining)
 
 /datum/changeling/New(mob/living/new_owner)
 	..()
@@ -256,9 +258,9 @@ TRACKED(/datum/changeling, camo_draining)
 
 //Used to dump the languages from the changeling datum into the actual mob.
 /mob/proc/changeling_update_languages(updated_languages)
-	languages = list()
+	set_languages(list())
 	for(var/language in updated_languages)
-		languages += language
+		add_languages(language)
 	sync_language_state()
 
 	//This isn't strictly necessary but just to be safe...
@@ -461,6 +463,7 @@ CAPABILITIES(/obj/item/changeling_debug)
 	return ..()
 
 CAPABILITIES(/datum/changeling_panel)
+	ref_one(nameof(comp))
 	interface("ChangelingPanel", title = "Changeling Evolution Panel", state = nameof(GLOB.tgui_always_state))
 	op("evolve_power", ui_act("evolve_power", arg("val", schema_text(4096))), then(PROC_REF(ui_act_evolve_power)))
 

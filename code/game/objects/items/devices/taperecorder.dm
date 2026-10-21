@@ -44,10 +44,6 @@ CAPABILITIES(/obj/item/taperecorder)
 	mytape = null
 
 /obj/item/taperecorder/var/recording = 0
-TRACKED(/obj/item/taperecorder, recording)
-TRACKED(/obj/item/taperecorder, emagged)
-TRACKED(/obj/item/taperecorder, playing)
-TRACKED(/obj/item/rectape, ruined)
 // The requirements as op parts: each old check is TRUE or why not.
 
 /obj/item/taperecorder/proc/has_no_tape(datum/act/op/A)
@@ -474,12 +470,12 @@ CAPABILITIES(/obj/item/rectape)
 	set_ruined(0)
 
 /obj/item/rectape/proc/record_speech(text)
-	timestamp += used_capacity
+	add_timestamp(used_capacity)
 	LAZYADD(storedinfo, "\[[time2text(used_capacity*10,"mm:ss")]\] [text]")
 
 //shows up on the printed transcript as (Unrecognized sound)
 /obj/item/rectape/proc/record_noise(text)
-	timestamp += used_capacity
+	add_timestamp(used_capacity)
 	LAZYADD(storedinfo, "*\[[time2text(used_capacity*10,"mm:ss")]\] [text]")
 
 

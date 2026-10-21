@@ -1,3 +1,12 @@
+MSG_DEF_SELF(custom_clothes/your_face_and_whoever_is, "your face and whoever is meant for this helmet are too different")
+MSG_DEF_SELF(custom_clothes/it_only_has_three_fingers, "it only has three fingers, and room for extra limbs")
+MSG_DEF_SELF(custom_clothes/wrapping_vines_around_yourself_is, "wrapping vines around yourself is an odd idea")
+MSG_DEF_SELF(custom_clothes/it_doesnt_fit, "it doesn't fit")
+MSG_DEF_SELF(custom_clothes/the_faceplate_is_not_made, "the faceplate is not made for your anatomy")
+MSG_DEF_SELF(custom_clothes/they_dont_fit, "they don't fit")
+MSG_DEF_SELF(custom_clothes/this_suit_is_not_designed, "this suit is not designed for you")
+MSG_DEF_SELF(custom_clothes/you_need_a_wolf_taur, "you need a wolf-taur half to wear this")
+
 /obj/item/clothing/under/sec_flight_suit
 	name = "flight suit"
 	desc = "It's made of a slightly sturdier material than standard jumpsuits, to allow for robust protection."
@@ -351,7 +360,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/vest/hoscoat/ancient_greatcoat)
 	armor_spec = ""
 
 CAPABILITIES(/obj/item/clothing/suit/storage/vest/hoscoat/russofurcoat)
-	acceptance("suit_storage", req_acceptance_type(list(POCKET_GENERIC, POCKET_EMERGENCY), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 
 	configure(item_worn(worn_icon = 'icons/inventory/suit/mob.dmi', hides = HIDETIE|HIDEHOLSTER))
 
@@ -372,7 +381,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/vest/hoscoat/russofurcoat)
 
 
 CAPABILITIES(/obj/item/clothing/suit/storage/fluff/fedcoat)
-	acceptance("suit_storage", req_acceptance_type(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SECURITY, POCKET_DETECTIVE), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SECURITY, POCKET_DETECTIVE))
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi', covers = CHEST|ARMS))
 	op("fedcoat_toggle_verb", menu(), label("Toggle coat buttons"), needs(carried()), then(PROC_REF(fedcoat_toggle_verb)))
 
@@ -383,16 +392,15 @@ CAPABILITIES(/obj/item/clothing/suit/storage/fluff/fedcoat)
 		return FALSE
 
 	if(unbuttoned)
-		icon_state = "[initial(icon_state)]"
-		item_state = "[initial(item_state)]"
+		set_icon_state("[initial(icon_state)]")
+		set_item_state("[initial(item_state)]")
 		unbuttoned = FALSE
 		to_chat(user, "You button up the coat.")
 	else
-		icon_state = "[initial(icon_state)]_open"
-		item_state = "[initial(item_state)]_open"
+		set_icon_state("[initial(icon_state)]_open")
+		set_item_state("[initial(item_state)]_open")
 		unbuttoned = TRUE
 		to_chat(user, "You unbutton the coat.")
-	user.update_inv_wear_suit()
 
 	//Variants
 /obj/item/clothing/suit/storage/fluff/fedcoat/fedblue
@@ -427,7 +435,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/fluff/fedcoat)
 	//Variants
 
 CAPABILITIES(/obj/item/clothing/suit/storage/fluff/modernfedcoat)
-	acceptance("suit_storage", req_acceptance_type(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SECURITY, POCKET_DETECTIVE), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SECURITY, POCKET_DETECTIVE))
 
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi', covers = CHEST|ARMS))
 
@@ -685,7 +693,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/fluff/freddy)
 	//Bonnie Suit
 
 CAPABILITIES(/obj/item/clothing/suit/fluff/freddy)
-	acceptance("suit_storage", req_acceptance_type(list(POCKET_GENERIC, POCKET_ALL_TANKS), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	suit_storage(list(POCKET_GENERIC, POCKET_ALL_TANKS))
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi', covers = CHEST|LEGS|FEET|ARMS|HANDS, hides = HIDEGLOVES|HIDESHOES|HIDEJUMPSUIT))
 	configure(item_protection(gas_transfer = 0.01, permeability = 0.02, cold_parts = UPPER_TORSO | LOWER_TORSO | LEGS | FEET | ARMS | HANDS, siemens = 0.9))
 
@@ -721,17 +729,16 @@ CAPABILITIES(/obj/item/clothing/suit/fluff/freddy)
 	light_overlay = "helmet_light_dual"
 
 CAPABILITIES(/obj/item/clothing/head/helmet/space/void/engineering/hazmat/fluff/screehelm)
-	acceptance("fit", mode = ACCEPTANCE_EMPTY)
+	extend(/datum/act/equip, needs(req_wearer_ckey("scree", because = MSG(custom_clothes/your_face_and_whoever_is))))
+	fits_anyone()
 
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 
 
 
-TYPE_TABLE(/obj/item/clothing/head/helmet/space/void/engineering/hazmat/fluff/screehelm, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/head/helmet/space/void/engineering/hazmat/fluff/screehelm/proc/owner_fit, "your face and whoever is meant for this helmet are too different"))))
 
-/obj/item/clothing/head/helmet/space/void/engineering/hazmat/fluff/screehelm/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "scree"
+
 
 //scree:Scree
 /obj/item/clothing/suit/space/void/engineering/hazmat/fluff/screespess
@@ -745,17 +752,16 @@ TYPE_TABLE(/obj/item/clothing/head/helmet/space/void/engineering/hazmat/fluff/sc
 	item_state_slots = list(slot_r_hand_str = "eng_voidsuit", slot_l_hand_str = "eng_voidsuit")
 
 CAPABILITIES(/obj/item/clothing/suit/space/void/engineering/hazmat/fluff/screespess)
-	acceptance("fit", mode = ACCEPTANCE_EMPTY)
+	extend(/datum/act/equip, needs(req_wearer_ckey("scree", because = MSG(custom_clothes/it_only_has_three_fingers))))
+	fits_anyone()
 
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 
 
 
-TYPE_TABLE(/obj/item/clothing/suit/space/void/engineering/hazmat/fluff/screespess, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/suit/space/void/engineering/hazmat/fluff/screespess/proc/owner_fit, "it only has three fingers, and room for extra limbs"))))
 
-/obj/item/clothing/suit/space/void/engineering/hazmat/fluff/screespess/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "scree"
+
 
 //scree:Avida
 /obj/item/clothing/under/skirt/outfit/fluff/avida
@@ -782,16 +788,9 @@ TYPE_TABLE(/obj/item/clothing/suit/space/void/engineering/hazmat/fluff/screespes
 		)
 
 
-TYPE_TABLE(/obj/item/clothing/head/fluff/avida, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/head/fluff/avida/proc/match_ears, null))))
 
 /// Always fits; picks the trimmed sprite when the wearer's ears suit it.
-/obj/item/clothing/head/fluff/avida/proc/match_ears(mob/living/carbon/human/H)
-	var/static/list/allowed_ear_names = list("Bnnuy Ears", "Bnnuy Ears 2")
-	if(istype(H) && ((H.ear_style?.name in allowed_ear_names) || (H.ear_secondary_style?.name in allowed_ear_names)))
-		item_state = initial(src.item_state)
-	else //if not, just use a generic icon
-		item_state = "avidahatnoears"
-	return TRUE
+
 
 //natje:Pumila
 /obj/item/clothing/under/fluff/aluranevines
@@ -804,13 +803,12 @@ TYPE_TABLE(/obj/item/clothing/head/fluff/avida, equip_spec, dq_spec_join(..(), l
 	item_state_slots = list(slot_r_hand_str = "alurane-vines_r", slot_l_hand_str = "alurane-vines_l")
 
 CAPABILITIES(/obj/item/clothing/under/fluff/aluranevines)
+	extend(/datum/act/equip, needs(req_wearer_ckey("natje", because = MSG(custom_clothes/wrapping_vines_around_yourself_is))))
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 
-TYPE_TABLE(/obj/item/clothing/under/fluff/aluranevines, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/under/fluff/aluranevines/proc/owner_fit, "wrapping vines around yourself is an odd idea"))))
 
-/obj/item/clothing/under/fluff/aluranevines/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "natje"
+
 
 //HOS Hardsuit
 /obj/item/clothing/suit/space/void/security/fluff/hos // ToDo: Rig version.
@@ -821,7 +819,7 @@ TYPE_TABLE(/obj/item/clothing/under/fluff/aluranevines, equip_spec, dq_spec_join
 	icon_state = "rig-hos"
 
 CAPABILITIES(/obj/item/clothing/suit/space/void/security/fluff/hos)
-	acceptance("fit", mode = ACCEPTANCE_EMPTY)
+	fits_anyone()
 
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
@@ -837,7 +835,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/security/fluff/hos)
 	icon_state = "rig0-hos"
 
 CAPABILITIES(/obj/item/clothing/head/helmet/space/void/security/fluff/hos)
-	acceptance("fit", mode = ACCEPTANCE_EMPTY)
+	fits_anyone()
 
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
@@ -928,18 +926,14 @@ CAPABILITIES(/obj/item/clothing/head/fluff/pompom)
 
 	if(light_on)
 		to_chat(user, "You dim your pom-pom.")
-		icon_state = "pom"
+		set_icon_state("pom")
 	else
 		to_chat(user, "You light up your pom-pom.")
-		icon_state = "pom-on"
+		set_icon_state("pom-on")
 
 	//update_light(user) -- old code
 	update_flashlight(user)
 
-	if(ishuman(user))
-		var/mob/living/carbon/human/H = user
-		if(H.get_equipped_item(SLOT_ID_HEAD) == src)
-			H.update_inv_head()
 	return OP_OK
 //Viveret:Keturah
 /obj/item/clothing/under/dress/maid
@@ -960,13 +954,12 @@ CAPABILITIES(/obj/item/clothing/head/fluff/pompom)
 	light_overlay = "helmet_light"
 
 CAPABILITIES(/obj/item/clothing/head/helmet/space/fluff/joan)
+	extend(/datum/act/equip, needs(req_wearer_ckey("joanrisu", because = MSG(custom_clothes/it_doesnt_fit))))
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 
-TYPE_TABLE(/obj/item/clothing/head/helmet/space/fluff/joan, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/head/helmet/space/fluff/joan/proc/owner_fit, "it doesn't fit"))))
 
-/obj/item/clothing/head/helmet/space/fluff/joan/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "joanrisu"
+
 
 //JoanRisu:Joan Risu
 /obj/item/clothing/suit/space/fluff/joan
@@ -984,7 +977,8 @@ TYPE_TABLE(/obj/item/clothing/head/helmet/space/fluff/joan, equip_spec, dq_spec_
 	icon_state = "joansuit"
 
 CAPABILITIES(/obj/item/clothing/suit/space/fluff/joan)
-	acceptance("suit_storage", req_acceptance_type(list(POCKET_GENERIC, POCKET_ALL_TANKS, POCKET_SECURITY, POCKET_SUIT_REGULATORS), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	extend(/datum/act/equip, needs(req_wearer_ckey("joanrisu", because = MSG(custom_clothes/it_doesnt_fit))))
+	suit_storage(list(POCKET_GENERIC, POCKET_ALL_TANKS, POCKET_SECURITY, POCKET_SUIT_REGULATORS))
 
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
@@ -992,10 +986,8 @@ CAPABILITIES(/obj/item/clothing/suit/space/fluff/joan)
 
 
 
-TYPE_TABLE(/obj/item/clothing/suit/space/fluff/joan, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/suit/space/fluff/joan/proc/owner_fit, "it doesn't fit"))))
 
-/obj/item/clothing/suit/space/fluff/joan/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "joanrisu"
+
 
 
 /obj/item/clothing/under/rank/internalaffairs/fluff/joan
@@ -1100,7 +1092,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/hairflowerpin)
 	blood_overlay_type = "coat"
 
 CAPABILITIES(/obj/item/clothing/suit/storage/trench/fluff/octaviouscoat)
-	acceptance("suit_storage", req_acceptance_type(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SECURITY, POCKET_DETECTIVE), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SECURITY, POCKET_DETECTIVE))
 
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
@@ -1231,19 +1223,15 @@ CAPABILITIES(/obj/item/clothing/head/welding/fluff/vinjj)
 			up = !up
 			set_body_parts_covered(worn_of(src).covers | ((EYES)))
 			set_flags_inv(worn_of(src).hides | ((HIDEEYES)))
-			icon_state = "vinjjdana"
+			set_icon_state("vinjjdana")
 			to_chat(user, "You flip the goggles down to protect your eyes.")
 		else
 			up = !up
 			set_body_parts_covered(worn_of(src).covers & (~(EYES)))
 			set_flags_inv(worn_of(src).hides & (~(HIDEEYES)))
-			icon_state = "vinjjdanaup"
+			set_icon_state("vinjjdanaup")
 
 			to_chat(user, "You push the goggles up out of your face.")
-		update_clothing_icon()	//so our mob-overlays
-		if (ismob(loc)) //should allow masks to update when it is opened/closed
-			var/mob/M = loc
-			M.update_inv_wear_mask()
 		user.update_mob_action_buttons()
 
 //Vorrarkul: Theodora Lindt
@@ -1255,7 +1243,7 @@ CAPABILITIES(/obj/item/clothing/head/welding/fluff/vinjj)
 	icon_state = "chococoat"
 
 CAPABILITIES(/obj/item/clothing/suit/chococoat)
-	acceptance("suit_storage", req_acceptance_type(list (/obj/item/material/knife), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	suit_storage(list (/obj/item/material/knife))
 
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi', covers = CHEST|ARMS))
 
@@ -1385,7 +1373,7 @@ CAPABILITIES(/obj/item/clothing/under/rank/trek/medsci)
 	armor_spec = ""
 
 CAPABILITIES(/obj/item/clothing/suit/storage/trek/ds9)
-	acceptance("suit_storage", req_acceptance_type(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SUIT_REGULATORS, POCKET_ENGINEERING, POCKET_MEDICAL), because = "it doesn't take that"), mode = ACCEPTANCE_REPLACE)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SUIT_REGULATORS, POCKET_ENGINEERING, POCKET_MEDICAL))
 	configure(item_worn(worn_icon = 'icons/inventory/suit/mob.dmi', covers = CHEST|ARMS))
 	configure(item_protection(permeability = 0.50))
 
@@ -1429,10 +1417,8 @@ CAPABILITIES(/obj/item/clothing/under/batter)
 	icon_state = "jessiecoat"
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/hooded/wintercoat/jessie, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/suit/storage/hooded/wintercoat/jessie/proc/taur_fit, "you need a wolf-taur half to wear this"))))
 
-/obj/item/clothing/suit/storage/hooded/wintercoat/jessie/proc/taur_fit(mob/living/carbon/human/H)
-	return istype(H) && istype(H.tail_style, /datum/sprite_accessory/tail/taur/wolf)
+
 
 //samanthafyre:Kateryna Petrovitch
 /obj/item/clothing/suit/armor/vest/wolftaur/kate
@@ -1456,7 +1442,6 @@ TYPE_TABLE(/obj/item/clothing/suit/storage/hooded/wintercoat/jessie, equip_spec,
 
 //samanthafyre:Kateryna Petrovitch
 
-TYPE_TABLE(/obj/item/clothing/suit/space/void/engineering/kate, fit_spec, null)
 
 /obj/item/clothing/head/helmet/space/fluff/kate
 	name = "Kat's Navy Engineer Helmet"
@@ -1467,16 +1452,15 @@ TYPE_TABLE(/obj/item/clothing/suit/space/void/engineering/kate, fit_spec, null)
 	light_overlay = "helmet_light"
 
 CAPABILITIES(/obj/item/clothing/head/helmet/space/fluff/kate)
+	extend(/datum/act/equip, needs(req_wearer_ckey("samanthafyre", because = MSG(custom_clothes/it_doesnt_fit))))
+	fits_anyone()
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 
 
-TYPE_TABLE(/obj/item/clothing/head/helmet/space/fluff/kate, fit_spec, null)
 
-TYPE_TABLE(/obj/item/clothing/head/helmet/space/fluff/kate, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/head/helmet/space/fluff/kate/proc/owner_fit, "it doesn't fit"))))
 
-/obj/item/clothing/head/helmet/space/fluff/kate/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "samanthafyre"
+
 
 //Seiga: Alfonso Oak Telanor
 /obj/item/clothing/glasses/sunglasses/fluff/alfonso
@@ -1539,14 +1523,13 @@ CAPABILITIES(/obj/item/clothing/suit/storage/fluff/jacket)
 		return FALSE
 
 	if(unbuttoned)
-		icon_state = "[initial(icon_state)]"
+		set_icon_state("[initial(icon_state)]")
 		unbuttoned = FALSE
 		to_chat(user, "You button up the coat.")
 	else
-		icon_state = "[initial(icon_state)]_open"
+		set_icon_state("[initial(icon_state)]_open")
 		unbuttoned = TRUE
 		to_chat(user, "You unbutton the coat.")
-	user.update_inv_wear_suit()
 
 /obj/item/clothing/suit/storage/fluff/jacket/field //Just here so it can be seen and easily recognized under /spawn.
 	name = "Field Jacket"
@@ -1689,7 +1672,6 @@ CAPABILITIES(/obj/item/storage/belt/security/fluff/kilano)
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 //BeyondMyLife: Ne'tra Ky'ram
-TYPE_TABLE(/obj/item/clothing/under/dress/fluff/kilano, fit_spec, null)
 
 /obj/item/clothing/gloves/fluff/kilano/netra
 	name = "black and gold dress gloves"
@@ -1698,11 +1680,11 @@ TYPE_TABLE(/obj/item/clothing/under/dress/fluff/kilano, fit_spec, null)
 	icon_state = "kilanogloves" //TODO: White sprite.
 
 CAPABILITIES(/obj/item/clothing/gloves/fluff/kilano/netra)
+	fits_anyone()
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 //BeyondMyLife: Ne'tra Ky'ram
 
-TYPE_TABLE(/obj/item/clothing/gloves/fluff/kilano/netra, fit_spec, null)
 
 /obj/item/clothing/shoes/boots/fluff/kilano
 	name = "black and gold winter boots"
@@ -1712,12 +1694,12 @@ TYPE_TABLE(/obj/item/clothing/gloves/fluff/kilano/netra, fit_spec, null)
 	armor_spec = "melee=30;bullet=10;laser=10;energy=15;bomb=20"
 
 CAPABILITIES(/obj/item/clothing/shoes/boots/fluff/kilano)
+	fits_anyone()
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 	configure(item_protection(cold_parts = FEET|LEGS, min_cold = SHOE_MIN_COLD_PROTECTION_TEMPERATURE, heat_parts = FEET|LEGS, max_heat = SHOE_MAX_HEAT_PROTECTION_TEMPERATURE))
 
 //BeyondMyLife: Ne'tra Ky'ram
 
-TYPE_TABLE(/obj/item/clothing/shoes/boots/fluff/kilano, fit_spec, null)
 
 /obj/item/clothing/accessory/storage/black_vest/fluff/kilano
 	name = "black and gold webbing vest"
@@ -1737,6 +1719,7 @@ CAPABILITIES(/obj/item/clothing/accessory/storage/black_vest/fluff/kilano)
 	icon_state = "kilanodress"
 
 CAPABILITIES(/obj/item/clothing/under/dress/fluff/kilano)
+	fits_anyone()
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi', covers = CHEST|ARMS))
 
 
@@ -1751,12 +1734,12 @@ CAPABILITIES(/obj/item/clothing/under/dress/fluff/kilano)
 	icon_state = "kilanogloves"
 
 CAPABILITIES(/obj/item/clothing/gloves/fluff/kilano)
+	fits_anyone()
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 
 //BeyondMyLife: Cassandra Selones
 
-TYPE_TABLE(/obj/item/clothing/gloves/fluff/kilano, fit_spec, null)
 
 /obj/item/clothing/shoes/boots/fluff/kilano/purple
 	name = "purple and silver winter boots"
@@ -1845,17 +1828,16 @@ CAPABILITIES(/obj/item/clothing/shoes/boots/fluff/siren)
 	icon_state = "hasd_helm"
 
 CAPABILITIES(/obj/item/clothing/head/helmet/space/void/security/hasd)
+	extend(/datum/act/equip, needs(req_wearer_ckey("silencedmp5a5", because = MSG(custom_clothes/the_faceplate_is_not_made))))
+	fits_anyone()
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 
 
 
-TYPE_TABLE(/obj/item/clothing/head/helmet/space/void/security/hasd, fit_spec, null)
 
-TYPE_TABLE(/obj/item/clothing/head/helmet/space/void/security/hasd, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/head/helmet/space/void/security/hasd/proc/owner_fit, "the faceplate is not made for your anatomy"))))
 
-/obj/item/clothing/head/helmet/space/void/security/hasd/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "silencedmp5a5"
+
 
 /obj/item/clothing/suit/space/void/security/hasd
 	name = "HASD EVA bodyplates"
@@ -1867,12 +1849,9 @@ TYPE_TABLE(/obj/item/clothing/head/helmet/space/void/security/hasd, equip_spec, 
 
 
 
-TYPE_TABLE(/obj/item/clothing/suit/space/void/security/hasd, fit_spec, null)
 
-TYPE_TABLE(/obj/item/clothing/suit/space/void/security/hasd, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/suit/space/void/security/hasd/proc/owner_fit, "this suit is not designed for you"))))
 
-/obj/item/clothing/suit/space/void/security/hasd/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "silencedmp5a5"
+
 
 //Zigfe:Zaoozaoo Xrimxuqmqixzix
 /obj/item/clothing/head/fluff/zao
@@ -1984,19 +1963,20 @@ CAPABILITIES(/obj/item/clothing/under/solgov/utility/sifguard/medical/fluff)
 	icon_state = "melanie_skeleton"
 
 CAPABILITIES(/obj/item/clothing/under/fluff/slime_skeleton)
+	extend(/datum/act/equip, needs(req(PROC_REF(slime_fit))))
+	fits_as(FIT_NO_TESHARI)
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi', covers = 0))
 
 
 
 
 
-TYPE_TABLE(/obj/item/clothing/under/fluff/slime_skeleton, fit_spec, list(REQ_FITS_BODYTYPES(list("exclude", SPECIES_TESHARI))))
 
-TYPE_TABLE(/obj/item/clothing/under/fluff/slime_skeleton, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/under/fluff/slime_skeleton/proc/slime_fit, "only slimes can wear this"))))
 
 /// Promethean species, not body type: other species share the slime body type.
-/obj/item/clothing/under/fluff/slime_skeleton/proc/slime_fit(mob/living/carbon/human/H)
-	return !ishuman(H) || H.get_species() == SPECIES_PROMETHEAN
+/obj/item/clothing/under/fluff/slime_skeleton/proc/slime_fit(datum/act/op/query)
+	var/mob/living/carbon/human/H = query.wearer
+	return !ishuman(H) || H.species?.name == SPECIES_PROMETHEAN ? null : "only slimes can wear this"
 
 /obj/item/clothing/under/fluff/slime_skeleton/digest_act(atom/movable/item_storage = null)
 	return FALSE	//Indigestible
@@ -2044,12 +2024,11 @@ CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/cloak/hop/fluff/pip)
 	..()
 	var/mob/living/carbon/human/H = loc
 	if(istype(H) && H.get_equipped_item(SLOT_ID_SUIT) == src)
-		icon_override = 'icons/vore/custom_clothes_mob.dmi'
-	update_clothing_icon()
+		set_icon_override('icons/vore/custom_clothes_mob.dmi')
 
 /obj/item/clothing/accessory/poncho/roles/cloak/hop/fluff/pip/dropped(mob/user, equipping, slot)
 	..()
-	icon_override = 'icons/vore/custom_clothes_mob.dmi'
+	set_icon_override('icons/vore/custom_clothes_mob.dmi')
 
 //CappyCat:Cappy Fuzzlyfeathers
 /obj/item/clothing/accessory/watch/custom
@@ -2088,13 +2067,13 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/azura)
 	icon_state = "zenahelmet"
 
 CAPABILITIES(/obj/item/clothing/head/helmet/space/void/engineering/zena)
+	fits_anyone()
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 
 
 
 
-TYPE_TABLE(/obj/item/clothing/head/helmet/space/void/engineering/zena, fit_spec, null)
 
 /obj/item/clothing/suit/space/void/engineering/zena
 	name = "custom shroud suit"
@@ -2103,12 +2082,12 @@ TYPE_TABLE(/obj/item/clothing/head/helmet/space/void/engineering/zena, fit_spec,
 	icon_state = "zenasuit"
 
 CAPABILITIES(/obj/item/clothing/suit/space/void/engineering/zena)
+	fits_anyone()
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 
 
 
-TYPE_TABLE(/obj/item/clothing/suit/space/void/engineering/zena, fit_spec, null)
 
 /obj/item/clothing/suit/storage/flintlock
 	name = "green jacket"
@@ -2136,13 +2115,12 @@ CAPABILITIES(/obj/item/clothing/suit/storage/flintlock)
 	sensor_mode = 3 // I'm a dumbass and forget these all the time please understand :(
 
 CAPABILITIES(/obj/item/clothing/under/skirt/outfit/fluff/nikki)
+	extend(/datum/act/equip, needs(req_wearer_ckey("ryumi", because = MSG(custom_clothes/it_doesnt_fit))))
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 
-TYPE_TABLE(/obj/item/clothing/under/skirt/outfit/fluff/nikki, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/under/skirt/outfit/fluff/nikki/proc/owner_fit, "it doesn't fit"))))
 
-/obj/item/clothing/under/skirt/outfit/fluff/nikki/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "ryumi"
+
 
 /obj/item/clothing/shoes/fluff/nikki
 	name = "non-magical boots"
@@ -2151,13 +2129,12 @@ TYPE_TABLE(/obj/item/clothing/under/skirt/outfit/fluff/nikki, equip_spec, dq_spe
 	icon_state = "nikki_boots"
 
 CAPABILITIES(/obj/item/clothing/shoes/fluff/nikki)
+	extend(/datum/act/equip, needs(req_wearer_ckey("ryumi", because = MSG(custom_clothes/they_dont_fit))))
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 
-TYPE_TABLE(/obj/item/clothing/shoes/fluff/nikki, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/shoes/fluff/nikki/proc/owner_fit, "they don't fit"))))
 
-/obj/item/clothing/shoes/fluff/nikki/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "ryumi"
+
 
 /obj/item/clothing/suit/fluff/nikki //see /obj/item/rig/nikki
 	name = "cape"
@@ -2290,8 +2267,8 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 		return OP_OK
 	return OP_DECLINE
 
-/obj/item/clothing/head/fluff/nikki/get_description_interaction()
-	. = ..()
+/obj/item/clothing/head/fluff/nikki/get_description_interaction(mob/viewer)
+	. = ..(viewer)
 	if (translocator)
 		. += "It has \a [translocator] inside of it. Alt-click while holding it on your inactive hand to remove it."
 		. += "Otherwise, this hat functions exactly as the translocator it has inside while still being a sweet head accessory."
@@ -2450,9 +2427,9 @@ CAPABILITIES(/obj/item/clothing/head/fluff/memory_crown)
 	COOLDOWN_DECLARE(toggle_cooldown)
 
 
-TYPE_TABLE(/obj/item/clothing/suit/storage/hooded/purple_robes, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY))))
 
 CAPABILITIES(/obj/item/clothing/suit/storage/hooded/purple_robes)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(worn_icon = 'icons/vore/fluff_clothing/eyerobes/custom_clothes_robe_mob.dmi', covers = CHEST|ARMS|LEGS))
 	op("purple_robes_toggle_verb", menu(), label("Toggle Eyes"), needs(carried()), then(PROC_REF(purple_robes_toggle_verb)))
 
@@ -2484,11 +2461,10 @@ CAPABILITIES(/obj/item/clothing/suit/storage/hooded/purple_robes)
 		if(reactive_icon)
 			spent(reactive_icon, user)
 		toggled = FALSE
-		icon_state = initial(icon_state)
-		item_state = initial(item_state)
+		set_icon_state(initial(icon_state))
+		set_item_state(initial(item_state))
 		to_chat(user, span_info("The coat's eyes close."))
 	COOLDOWN_START(src, toggle_cooldown, 6 SECONDS)
-	user.update_inv_wear_suit()
 
 /obj/item/clothing/head/hood/purple_robes
 	name = "purple hood"
@@ -2497,3 +2473,30 @@ CAPABILITIES(/obj/item/clothing/suit/storage/hooded/purple_robes)
 
 CAPABILITIES(/obj/item/clothing/head/hood/purple_robes)
 	configure(item_worn(worn_icon = 'icons/vore/fluff_clothing/eyerobes/custom_clothes_robe_mob.dmi'))
+
+
+CAPABILITIES(/obj/item/clothing/suit/space/void/engineering/kate)
+	fits_anyone()
+
+
+CAPABILITIES(/obj/item/clothing/suit/space/void/security/hasd)
+	extend(/datum/act/equip, needs(req_wearer_ckey("silencedmp5a5", because = MSG(custom_clothes/this_suit_is_not_designed))))
+	fits_anyone()
+
+
+CAPABILITIES(/obj/item/clothing/head/fluff/avida)
+	on_notice(/datum/notice/item_equipped, then(PROC_REF(apply_equipped_ears)))
+
+
+CAPABILITIES(/obj/item/clothing/suit/storage/hooded/wintercoat/jessie)
+	extend(/datum/act/equip, needs(req_taur_shape(/datum/sprite_accessory/tail/taur/wolf, because = MSG(custom_clothes/you_need_a_wolf_taur))))
+
+
+/obj/item/clothing/head/fluff/avida/proc/apply_equipped_ears(datum/act/notice/A)
+	var/datum/notice/item_equipped/event = A
+	var/mob/living/carbon/human/H = event.equipper
+	var/static/list/allowed_ear_names = list("Bnnuy Ears", "Bnnuy Ears 2")
+	if(istype(H) && ((H.ear_style?.name in allowed_ear_names) || (H.ear_secondary_style?.name in allowed_ear_names)))
+		set_item_state(initial(src.item_state))
+	else //if not, just use a generic icon
+		set_item_state("avidahatnoears")

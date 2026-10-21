@@ -123,7 +123,7 @@ CAPABILITIES(/turf/simulated/mineral)
 		return FALSE
 	set_density(FALSE)
 	set_opacity(0)
-	blocks_air = 0
+	set_blocks_air(0)
 	can_build_into_floor = TRUE
 	// under LINDA, a turf with blocks_air=0 but air=null trips
 	// process_cell guards on every neighbor share. Mineral walls start with
@@ -142,7 +142,7 @@ CAPABILITIES(/turf/simulated/mineral)
 		return FALSE
 	set_density(TRUE)
 	set_opacity(1)
-	blocks_air = 1
+	set_blocks_air(1)
 	can_build_into_floor = FALSE
 	// re-walling a carved mineral: drop the air mixture so we don't
 	// leave a stale gas pocket inside a solid wall. air_update_turf below
@@ -214,7 +214,6 @@ CAPABILITIES(/turf/simulated/mineral)
 /// The sides of this tile that are open (a neighbour that is not dense), that face open space (not the cracked asteroid) and that face rock, written by
 /// the adjacency index.
 /turf/simulated/mineral/var/rock_edges = 0
-TRACKED(/turf/simulated/mineral, rock_edges)
 
 /turf/simulated/mineral/edges_changed(mask)
 	..()
@@ -232,11 +231,6 @@ TRACKED(/turf/simulated/mineral, rock_edges)
 	set_rock_edges(edges)
 	log_edge_trace("[type] at [x],[y],[z]: rock edges [rock_edges]")
 
-TRACKED(/turf/simulated/mineral, sand_dug)
-TRACKED(/turf/simulated/mineral, overlay_detail)
-TRACKED(/turf/simulated/mineral, archaeo_overlay)
-TRACKED(/turf/simulated/mineral, excav_overlay)
-TRACKED(/turf/simulated/mineral, mineral_static)
 
 /// Rock is drilled out by a blast rather than losing integrity.
 // ALLOW(sys_entry_override): the blast sink of rock: it is drilled out (GetDrilled) instead of losing integrity (damage.md D-turf), so this is where the hit lands, not a reaction to it
@@ -282,7 +276,7 @@ TRACKED(/turf/simulated/mineral, mineral_static)
 				if(prob(50))
 					artifact_debris()
 
-		excavation_level += Proj.excavation_amount
+		set_excavation_level(excavation_level + Proj.excavation_amount)
 		update_archeo_overlays(Proj.excavation_amount)
 
 /turf/simulated/mineral/Bumped(AM)
@@ -451,7 +445,7 @@ MSG_DEF_SELF(mineral/clumsy, "you don't have the dexterity to do this")
 					excavate_turf()
 				return OP_PASS
 
-			excavation_level += S.excavation_amount
+			set_excavation_level(excavation_level + S.excavation_amount)
 			update_archeo_overlays(S.excavation_amount)
 			rel_set(src, nameof(geologic_data), new /datum/geosample(src))
 			//drop some rocks
@@ -535,7 +529,7 @@ MSG_DEF_SELF(mineral/clumsy, "you don't have the dexterity to do this")
 			excavate_turf()
 		return
 
-	excavation_level += P.excavation_amount
+	set_excavation_level(excavation_level + P.excavation_amount)
 	update_archeo_overlays(P.excavation_amount)
 	rel_set(src, nameof(geologic_data), new /datum/geosample(src))
 	//drop some rocks

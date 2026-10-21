@@ -28,6 +28,7 @@ GLOBAL_LIST_EMPTY(stat_read_compute_by) // BENCHMARK builds: "type:stat" -> unca
 GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the value because nothing was cached (the bench's idle stat metric)
 
 /// Calls holder proc `proc_name` (a contribution's or a formula's handler) with the shared evaluation context.
+PROC_SUMMARY(/proc/stat_call) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_call(datum/holder, proc_name)
 	lookup_reads_prepare(holder)
 	// One context for every contribution handler: a handler may not keep it, and a recompute inside a handler puts the outer holder back.
@@ -42,6 +43,7 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 	ctx.holder = outer
 
 /// The value of stat `stat_id` on E: its var, or (a virtual stat) what the record holds, or what it composes to now.
+PROC_SUMMARY(/proc/stat_value) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_value(datum/E, stat_id)
 	READS_FROM(E)
 	var/datum/stat_def/def = stat_def_of(stat_id)
@@ -49,13 +51,19 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 		return null
 	var/datum/stat_type_info/I = stat_type_of(E)
 	if(I ? I.has_var[def.skey] : (def.name in E.vars))
-		return E.vars[def.name]
+		. = E.vars[def.name]
+		if(GLOB.staleness_on)
+			staleness_check_stat(E, def, I || null, ., "stat_value")
+		return .
 	var/datum/stat_record/rec = E.rx?.stats
 	// A stat whose inputs all publish keeps its value until one does (stat_recompute() rewrites it then); one that reads something nobody publishes
 	// (code/engine/_generated/deps.dm, the untracked_inputs lint) is composed on every read, so it is never stale.
 	var/tracked = stat_inputs_tracked(I || null, def)
 	if(tracked && rec?.virtual && (def.skey in rec.virtual))
-		return rec.virtual[def.skey]
+		. = rec.virtual[def.skey]
+		if(GLOB.staleness_on)
+			staleness_check_stat(E, def, I || null, ., "stat_value")
+		return .
 	GLOB.stat_read_computes++
 #if defined(BENCHMARK)
 	GLOB.stat_read_compute_by["[E.type]:[def.name]"]++
@@ -73,8 +81,16 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 		stat_inputs_changed(E, key)
 	if(READERS(E, key))
 		publish_change(E, key)
+	// A draw that reads the key through a READS_AS accessor redraws (code/engine/_generated/deps.dm, generated_draw_keys).
+	if(isatom(E) && draw_reads_key(E, key))
+		// As state_changed() does: the look that watches E hears it on E's first mark of the frame, and marking E first would swallow that.
+		var/first_mark = E.rel_watchers && !E.refresh_queued
+		refresh_mark(E, DEP_DRAW)
+		if(first_mark)
+			rel_notify_watchers(E)
 
 /// Writes a stat's settled value where it lives.
+PROC_SUMMARY(/proc/stat_store) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_store(datum/E, datum/stat_def/def, value, datum/stat_type_info/I)
 	if(I ? I.has_var[def.skey] : (def.name in E.vars))
 		E.vars[def.name] = value // ALLOW(api): the stat layer is the one writer of a stat's var
@@ -90,6 +106,7 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
  * The composed value of `def` on E now: the stat's base, the type's constant (the var's initial value, or the map's edit of it) as a contribution at
  * default priority, the type's contributes() entries whose gates hold, and the holds, combined by the rule. A status reads 0 while its immunity holds.
  */
+PROC_SUMMARY(/proc/stat_compute) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_compute(datum/E, datum/stat_def/def, datum/stat_type_info/I, datum/stat_record/rec)
 	var/value
 	var/override_set = FALSE
@@ -98,8 +115,10 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 		value = isnull(def.formula) ? def.base : stat_call(E, def.formula)
 	else if(def.keyed)
 		value = stat_compute_keyed(def, rec)
-	else if(I && def.fast && !rec?.holds)
+	else if(I && def.fast && !rec?.by_stat?[def.skey])
 		value = stat_compute_fast(E, def, I, rec)
+		if(def.clamps)
+			value = stat_clamp(def, value)
 	else
 		var/list/rows = list()
 		var/has_var = I ? I.has_var[def.skey] : (def.name in E.vars)
@@ -117,9 +136,7 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 				rows.Add(stat_contrib_value(E, def, C), C.priority, C.serial)
 		var/override_priority = null
 		var/override_serial = 0
-		for(var/list/row as anything in rec?.holds)
-			if(row[H_STAT] != def.id)
-				continue
+		for(var/list/row as anything in rec?.by_stat?[def.skey])
 			var/row_value = row[H_VALUE]
 			var/list/spec = row[H_SPEC]
 			if(spec)
@@ -138,6 +155,8 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 				continue
 			rows.Add(row_value, row[H_PRIORITY], row[H_SERIAL])
 		value = stat_combine(def, rows)
+		if(def.clamps)
+			value = stat_clamp(def, value)
 		if(override_set)
 			value = override_value
 	if(def.units && E)
@@ -148,13 +167,22 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 /// A SUM_PER_KEY stat: key -> the sum of the holds naming that key (a fresh list, empty with none).
 /proc/stat_compute_keyed(datum/stat_def/def, datum/stat_record/rec)
 	. = list()
-	for(var/list/row as anything in rec?.holds)
-		if(row[H_STAT] != def.id)
-			continue
+	for(var/list/row as anything in rec?.by_stat?[def.skey])
 		var/key = row[H_KEY]
 		.[key] = (.[key] || 0) + row[H_VALUE]
 
-/// stat_compute() for the rules whose result needs no ordering (ALL, ANY, SUM) on an entity with no holds: no row list, no combine call.
+/// A numeric stat's composed value held to its declared bounds (bounds = list(lo, hi)); anything that is not a number is left as it is.
+/proc/stat_clamp(datum/stat_def/def, value)
+	if(!isnum(value))
+		return value
+	if(!isnull(def.bound_lo) && value < def.bound_lo)
+		return def.bound_lo
+	if(!isnull(def.bound_hi) && value > def.bound_hi)
+		return def.bound_hi
+	return value
+
+/// stat_compute() for the rules a row list adds nothing to (ALL, ANY, SUM, PRODUCT, MAX, MIN, MASK_OR) on a stat none of whose rows exist: no row
+/// list, no combine call. The constant comes first and the contributions follow in order, as in the general path, so the value is the same.
 /proc/stat_compute_fast(datum/E, datum/stat_def/def, datum/stat_type_info/I, datum/stat_record/rec)
 	var/rule = def.rule
 	var/has_const = FALSE
@@ -180,6 +208,31 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 				if(stat_contrib_active(E, C) && stat_contrib_value(E, def, C))
 					return TRUE
 			return FALSE
+		if(STAT_RULE_PRODUCT)
+			. = has_const ? constant : 1
+			for(var/datum/stat_contrib/C as anything in I.contribs[def.skey])
+				if(stat_contrib_active(E, C))
+					. *= stat_contrib_value(E, def, C)
+		if(STAT_RULE_MASK_OR)
+			var/any_member = has_const
+			. = has_const ? constant : 0
+			for(var/datum/stat_contrib/C as anything in I.contribs[def.skey])
+				if(stat_contrib_active(E, C))
+					. |= stat_contrib_value(E, def, C)
+					any_member = TRUE
+			if(!any_member)
+				return def.base
+		if(STAT_RULE_MAX, STAT_RULE_MIN)
+			. = has_const ? constant : null
+			var/is_max = (rule == STAT_RULE_MAX)
+			for(var/datum/stat_contrib/C as anything in I.contribs[def.skey])
+				if(!stat_contrib_active(E, C))
+					continue
+				var/v = stat_contrib_value(E, def, C)
+				if(isnull(.) || (is_max ? (v > .) : (v < .)))
+					. = v
+			if(isnull(.))
+				return def.base
 		else
 			. = has_const ? constant : 0
 			for(var/datum/stat_contrib/C as anything in I.contribs[def.skey])
@@ -200,6 +253,7 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 	return TRUE
 
 /// What one contribution contributes: its constant, a var read, another stat, a capability key, a holder proc, or a condition tree.
+PROC_SUMMARY(/proc/stat_contrib_value) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_contrib_value(datum/E, datum/stat_def/def, datum/stat_contrib/C)
 	var/value
 	switch(C.value_kind)
@@ -218,6 +272,7 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 	return stat_boolean_normal(def, value)
 
 /// Recomputes one stat on E and writes it when it changed. TRUE when it changed.
+PROC_SUMMARY(/proc/stat_recompute) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_recompute(datum/E, datum/stat_def/def, silent = FALSE, datum/stat_type_info/I = null)
 	if(isnull(I))
 		I = stat_type_of(E)
@@ -269,6 +324,7 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 	return TRUE
 
 /// The value a stat holds now, without computing it.
+PROC_SUMMARY(/proc/stat_value_now) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_value_now(datum/E, datum/stat_def/def, has_var)
 	if(isnull(has_var))
 		has_var = (def.name in E.vars)
@@ -283,11 +339,13 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 
 /// Captures a map's edit of each stat var as the stat's constant. Only the engine writes a stat var, so until the first recompute the var still holds
 /// what the map set. Runs before an entity's first computation, from init or from the first hold.
+PROC_SUMMARY(/proc/stat_ensure_inited) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_ensure_inited(datum/E, datum/stat_type_info/I)
 	var/datum/stat_record/rec = stat_record_of(E)
 	if(rec.inited)
 		return rec
 	rec.inited = TRUE
+	staleness_track(E)
 	if(!I)
 		return rec
 	for(var/datum/stat_def/def as anything in I.defs)
@@ -438,7 +496,10 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 
 /// E's var/stat `key` changed: recompute what reads it on E, then tell the entities that read it through a relation or a system.
 /proc/stat_inputs_changed(datum/E, key)
+	GLOB.stat_input_queries++
 	var/datum/stat_type_info/I = stat_type_of(E)
+	if(!(I && I.inputs[key]) && !GLOB.stat_hop_index[key] && !length(GLOB.stat_sys_index))
+		GLOB.stat_input_noops++
 	if(I)
 		var/list/deps = I.inputs[key]
 		if(deps)
@@ -475,9 +536,8 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 			var/segment = hop.path[i]
 			var/list/next_frontier = list()
 			for(var/datum/at as anything in frontier)
-				for(var/list/pair as anything in rel_sources(at))
-					var/datum/source = pair[1]
-					if(pair[2] == segment && !QDELETED(source))
+				for(var/datum/source as anything in hop_sources(at, segment))
+					if(!QDELETED(source))
 						next_frontier |= list(source)
 			frontier = next_frontier
 			if(!length(frontier))
@@ -546,6 +606,7 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
  * Re-evaluates one contributes_to entry of E: what it contributes to the stat of the entity its relation names, now. The row on the target is E's
  * (source E, untimed, so E's deletion releases it); it moves when the relation changes and goes when the gate stops holding.
  */
+PROC_SUMMARY(/proc/stat_ct_update) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_ct_update(datum/E, datum/stat_contrib/ct)
 	if(QDELETED(E))
 		return
@@ -558,6 +619,9 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 		if(rec.ct_targets)
 			rec.ct_targets -= ct_key
 	if(!isdatum(target) || QDELETED(target))
+		return
+	if(ct.table_kind)
+		stat_ct_hold_table(E, target, rec, ct_key, ct)
 		return
 	var/datum/stat_def/def = stat_def_of(ct.stat_id)
 	if(!def || !stat_declared_on(target.type, def))
@@ -575,9 +639,77 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 	rec.ct_targets[ct_key] = target
 	stat_row_set(target, def, E, value, ct.priority, "ct:[ct.serial]")
 
+/// A factors() entry of E: the table it names, at its scale and stacks now, held on `target` as rows of E (part = the entry's), or released while its
+/// when() conditions do not hold. The exact current values every time: nothing is banded. The target hears which of its stats moved (factors_held()).
+PROC_SUMMARY(/proc/stat_ct_hold_table) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
+/proc/stat_ct_hold_table(datum/E, datum/target, datum/stat_record/rec, ct_key, datum/stat_contrib/ct)
+	var/alist/table = null
+	var/scale = 0
+	var/stacks = 1
+	if(stat_contrib_active(E, ct))
+		table = stat_factors_arg(E, ct.table_kind, ct.table_spec)
+		scale = stat_factors_arg(E, ct.scale_kind, ct.scale_spec)
+		stacks = stat_factors_arg(E, ct.stacks_kind, ct.stacks_spec)
+		if(!isnum(scale) || !isnum(stacks))
+			declare_report("[ct.origin]: [declare_rule(RULE_STAT)] [E.type]: factors() scale [scale] and stacks [stacks] must be numbers")
+			return
+	if(!rec.ct_targets)
+		rec.ct_targets = list()
+	rec.ct_targets[ct_key] = target
+	var/list/before = stat_table_snapshot(target, E, ct.part, table)
+	if(length(table))
+		hold_table(target, E, table, scale, stacks, ct.part, ct.priority, TRUE)
+	else
+		release_table(target, E, ct.part)
+	stat_table_moved(target, before)
+
+/// The value now of each stat a table call for (source, part) on `target` can change: those the table names and those the source's rows already hold.
+/// Pure. "[stat id]" -> value.
+/proc/stat_table_snapshot(datum/target, datum/source, part, alist/table)
+	var/list/ids = list()
+	for(var/id in table)
+		ids |= list(id)
+	var/key = TABLE_KEY(part)
+	for(var/list/row as anything in target.rx?.stats?.holds)
+		if((row[H_FLAGS] & HF_TABLE) && row[H_SOURCE] == source && row[H_KEY] == key)
+			ids |= list(row[H_STAT])
+	var/list/snapshot = list()
+	for(var/id in ids)
+		var/datum/stat_def/def = stat_def_of(id)
+		if(def)
+			snapshot["[id]"] = stat_value_now(target, def, null)
+	return snapshot
+
+/// Tells `target` which of the stats in `before` (a stat_table_snapshot()) ended with another value, through factors_held().
+/proc/stat_table_moved(datum/target, list/before)
+	if(QDELETED(target) || !length(before))
+		return
+	var/list/moved = list()
+	for(var/id_key in before)
+		var/datum/stat_def/def = stat_def_of(text2num(id_key))
+		if(def && !stat_values_equal(before[id_key], stat_value_now(target, def, null)))
+			moved += text2num(id_key)
+	if(length(moved))
+		target.factors_held(moved)
+
+/// One argument of a factors() entry now: its constant, the var it names, or what its holder proc returns.
+PROC_SUMMARY(/proc/stat_factors_arg) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
+/proc/stat_factors_arg(datum/E, kind, spec)
+	switch(kind)
+		if(CV_VAR)
+			return E.vars[spec]
+		if(CV_PROC)
+			return stat_call(E, spec)
+	return spec
+
 /// Takes E's contributes_to row for `ct` off `target` and settles the stat.
 /proc/stat_ct_release(datum/target, datum/E, datum/stat_contrib/ct)
 	if(QDELETED(target))
+		return
+	if(ct.table_kind)
+		var/list/before = stat_table_snapshot(target, E, ct.part, null)
+		release_table(target, E, ct.part)
+		stat_table_moved(target, before)
 		return
 	var/datum/stat_record/trec = target.rx?.stats
 	if(!trec?.holds)
@@ -600,7 +732,7 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 		row[H_PRIORITY] = priority
 	else
 		row = list(def.id, source, value, 0, priority, 0, HOLD_CLOCK_OWN, null, ++GLOB.stat_hold_serial, key, null)
-		rec.holds += list(row)
+		stat_rows_add(rec, row)
 		if(isdatum(source))
 			var/datum/stat_record/src_rec = stat_record_of(source)
 			LAZYOR(src_rec.held_on, target)
@@ -764,10 +896,11 @@ GLOBAL_VAR_INIT(stat_read_computes, 0) // stat_value() calls that composed the v
 // ---- the reverse index of one-relation hops ----
 
 /// Records that reader E's relation var `rel_var` names what it names now: E joins the new target's hop_in[rel_var] and leaves the old one's.
+PROC_SUMMARY(/proc/stat_hop_attach) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
 /proc/stat_hop_attach(datum/E, rel_var)
 	var/datum/stat_record/rec = stat_record_of(E)
 	var/datum/old = rec.hop_targets?[rel_var]
-	var/datum/target = E.vars[rel_var]
+	var/datum/target = hop_step(E, rel_var)
 	if(!isdatum(target) || QDELETED(target))
 		target = null
 	if(old == target)

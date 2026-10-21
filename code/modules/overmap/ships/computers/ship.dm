@@ -82,7 +82,6 @@ somewhere on that shuttle. Subtypes of these can be then used to perform ship ov
 MSG_DEF_SELF(ship/ai_denied, "Access Denied.")
 MSG_DEF_SELF(ship/access_denied, "access denied")
 
-TRACKED(/obj/machinery/computer/ship, ai_control)
 
 /// Requirement (old attack_hand): ID access.
 /obj/machinery/computer/ship/proc/ship_access_holds(datum/act/op/A)
@@ -117,12 +116,12 @@ TRACKED(/obj/machinery/computer/ship, ai_control)
 
 /obj/machinery/computer/ship/look(mob/user)
 	if(linked() && linked().real_appearance)
-		user.client?.images += linked().real_appearance
+		client_images_add(user.client, linked().real_appearance)
 	user.set_viewsize(world.view + extra_view)
 
 /obj/machinery/computer/ship/unlook(mob/user)
 	if(linked() && linked().real_appearance && user.client)
-		user.client.images -= linked().real_appearance
+		client_images_remove(user.client, linked().real_appearance)
 	user.set_viewsize() // reset to default
 
 /obj/machinery/computer/ship/proc/viewing_overmap(mob/user)
@@ -141,8 +140,8 @@ Ships can now be hijacked!
 /obj/machinery/computer/ship/proc/on_emag(datum/act/op/A)
 	var/mob/user = A.actor
 	if (!hacked)
-		req_access = list()
-		req_one_access = list()
+		set_req_access(list())
+		set_req_one_access(list())
 		hacked = 1
 		to_chat(user, "You short out the console's ID checking system. It's now available to everyone!")
 		return OP_OK

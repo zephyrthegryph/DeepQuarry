@@ -71,6 +71,8 @@ SYSTEM_DEF(tgui)
 	var/list/autoupdating = list()
 	/// A list of all open UIs
 	var/list/all_uis = list()
+	/// The current modal of each host datum, keyed by REF(host) (code/modules/tgui/modal.dm): owned here, a deleted modal leaves it.
+	var/list/modals
 	/// The HTML base used for all UIs.
 	var/basehtml
 	/// interface name -> list of code-split chunk files (`*.chunk.js`/`.css`) that
@@ -96,6 +98,12 @@ SYSTEM_DEF(tgui)
 	/// URLs and browse_rsc resources cannot disappear beneath an open shell.
 	var/list/asset_generations = list()
 	var/asset_generation_sequence = 0
+
+CAPABILITIES(/datum/system/tgui)
+	ref_one(nameof(current_asset_generation))
+	owns_many(nameof(modals), /datum/tgui_modal)
+	ref_many(nameof(autoupdating), /datum/tgui)
+	ref_many(nameof(all_uis), /datum/tgui)
 
 /datum/system/tgui/preinit()
 	basehtml = file2text('tgui/public/tgui.html')
@@ -159,7 +167,7 @@ SYSTEM_DEF(tgui)
 	generation.chunk_files = chunk_files
 	generation.window_geometry_manifest = window_geometry_manifest
 	asset_generations += generation
-	current_asset_generation = generation
+	rel_set(src, nameof(current_asset_generation), generation)
 	return generation
 
 /// Validates and atomically publishes a complete live TGUI generation. Nothing
@@ -204,7 +212,7 @@ SYSTEM_DEF(tgui)
 	asset_generations += generation
 	// The single assignment is the publication point. A window sees the complete
 	// old generation or the complete new one, never partially-updated state.
-	current_asset_generation = generation
+	rel_set(src, nameof(current_asset_generation), generation)
 	for(var/client/client in GLOB.clients)
 		client.tgui_chunk_warm_started = FALSE
 	log_tgui(null, "Published immutable TGUI asset generation [generation_id] with [length(new_chunk_files)] chunks.", context = "SStgui/reload_development_chunks")
@@ -218,10 +226,8 @@ SYSTEM_DEF(tgui)
 		return
 
 	if(CONFIG_GET(string/asset_transport) == "webroot")
-		var/datum/asset_transport/webroot/webroot = SSassets.transport
-
-		var/datum/asset_cache_item/item = webroot.register_asset("iframe.html", file("tgui/public/iframe.html"))
-		basehtml = replacetextEx(basehtml, "\[tgui:storagecdn]", webroot.get_asset_url("iframe.html", item))
+		var/datum/asset_cache_item/item = SSassets.register_asset("iframe.html", file("tgui/public/iframe.html"))
+		basehtml = replacetextEx(basehtml, "\[tgui:storagecdn]", SSassets.get_asset_url("iframe.html", item))
 		return
 
 	if(!storage_iframe)
@@ -248,7 +254,7 @@ SYSTEM_DEF(tgui)
 		return STEP_PARK
 	for(var/datum/tgui/ui as anything in autoupdating.Copy())
 		if(QDELETED(ui) || ui.closing)
-			autoupdating -= ui
+			rel_remove(src, nameof(autoupdating), ui)
 			continue
 		ui.process()
 	return STEP_DONE
@@ -259,11 +265,11 @@ SYSTEM_DEF(tgui)
 		return
 	if(ui.autoupdate && !QDELETED(ui) && !ui.closing)
 		if(!(ui in autoupdating))
-			autoupdating += ui
+			rel_add(src, nameof(autoupdating), ui)
 			log_tgui(ui.user, "autoupdate on", context = "SStgui/sync_autoupdate")
 		kernel_wake_work("[type]:refresh_autoupdating")
 	else
-		autoupdating -= ui
+		rel_remove(src, nameof(autoupdating), ui)
 
 /**
  * public
@@ -495,7 +501,7 @@ SYSTEM_DEF(tgui)
 		return null
 	for(var/datum/tgui/ui in src_object.open_tguis)
 		// Make sure we have the right user
-		if(ui.user == user)
+		if(read_once(ui.user) == user)
 			return ui
 	return null
 
@@ -614,7 +620,7 @@ SYSTEM_DEF(tgui)
 /datum/system/tgui/proc/on_open(datum/tgui/ui)
 	ui.user?.tgui_open_uis |= ui
 	LAZYOR(ui.src_object().open_tguis, ui)
-	all_uis |= ui
+	rel_add(src, nameof(all_uis), ui)
 	sync_autoupdate(ui)
 
 /**
@@ -628,8 +634,8 @@ SYSTEM_DEF(tgui)
  */
 /datum/system/tgui/proc/on_close(datum/tgui/ui)
 	// Remove it from the list of processing UIs.
-	all_uis -= ui
-	autoupdating -= ui
+	rel_remove(src, nameof(all_uis), ui)
+	rel_remove(src, nameof(autoupdating), ui)
 	// If the user exists, remove it from them too.
 	if(ui.user)
 		ui.user.tgui_open_uis -= ui
@@ -686,12 +692,8 @@ SYSTEM_DEF(tgui)
 	var/mob/source = ui.user
 	if(source == target)
 		return FALSE
-	if(source && islist(source.tgui_open_uis))
-		source.tgui_open_uis -= ui
-	ui.user = target
-	if(!islist(target.tgui_open_uis))
-		target.tgui_open_uis = list()
-	target.tgui_open_uis |= ui
+	// One write: the declared link (/datum/tgui::user <-> /mob::tgui_open_uis) leaves the old user's list and joins the new one's.
+	rel_set(ui, nameof(ui.user), target)
 	ui.status_watch()
 	return TRUE
 
@@ -724,3 +726,18 @@ SYSTEM_DEF(tgui)
 /// The chunk asset bundle of this generation: its own for a live build, else the registry singleton.
 /datum/tgui_asset_generation/proc/chunk_assets() as /datum/asset/simple/namespaced
 	return live_chunk_assets || get_asset_datum(/datum/asset/simple/namespaced/tgui_chunks)
+
+// ---- Modals of host datums (code/modules/tgui/modal.dm): the one place that touches `modals` ----
+
+/// The modal `host` shows now, or null.
+/proc/tgui_modal_current(datum/host)
+	RETURN_TYPE(/datum/tgui_modal)
+	return LAZYACCESS(SStgui.modals, REF(host))
+
+/// Takes `host`'s modal out of SStgui without disposing of it.
+/proc/tgui_modal_detach(datum/host)
+	return rel_take(SStgui, nameof(SStgui.modals), key = REF(host))
+
+/// Makes `modal` the one `host` shows; SStgui owns it from here.
+/proc/tgui_modal_attach(datum/host, datum/tgui_modal/modal)
+	return rel_add(SStgui, nameof(SStgui.modals), modal, REF(host))

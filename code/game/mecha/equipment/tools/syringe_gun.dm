@@ -16,6 +16,7 @@
 	required_type = list(/obj/mecha/medical)
 
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun)
+	setup(PROC_REF(configure_initial_synthesizer))
 	reagents(nameof(max_volume))
 	owns_many(nameof(syringes), /obj/item/reagent_containers/syringe)
 	interface("MechaSyringeGun")
@@ -31,12 +32,10 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun)
 
 /// Reagent ids selected for synthesis. Replaced whole (never mutated in place) so the setter raises.
 /obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/var/list/processed_reagents = null
-TRACKED(/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun, processed_reagents)
 
 /// Mounted with reagents selected for synthesis: the every() runs while it holds. Refreshed when the mounting or the selection changes, and
 /// cleared when a step stops the processing (the old sweep dropped the gun until one of those changed).
 /obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/var/synthesizing = FALSE
-TRACKED(/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun, synthesizing)
 
 /obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/proc/synthesis_wanted()
 	return (chassis && length(processed_reagents)) ? TRUE : FALSE
@@ -49,11 +48,10 @@ TRACKED(/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun, synthesizing)
 	. = ..()
 	set_synthesizing(synthesis_wanted())
 
-/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/Initialize(mapload)
-	. = ..()
+/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/proc/configure_initial_synthesizer()
 	flags |= NOREACT
 	rel_take_all(src, nameof(syringes))
-	known_reagents = list(REAGENT_ID_INAPROVALINE=REAGENT_INAPROVALINE,REAGENT_ID_ANTITOXIN=REAGENT_ANTITOXIN)
+	set_known_reagents(list(REAGENT_ID_INAPROVALINE=REAGENT_INAPROVALINE,REAGENT_ID_ANTITOXIN=REAGENT_ANTITOXIN))
 	set_processed_reagents(list())
 
 /obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/critfail()
@@ -92,8 +90,8 @@ TRACKED(/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun, synthesizing)
 	S.forceMove(get_turf(chassis))
 	reagents.trans_to_obj(S, min(S.volume, reagents.total_volume))
 	own_take_member(src, nameof(syringes), S)
-	S.icon = 'icons/obj/chemical.dmi'
-	S.icon_state = "syringeproj"
+	S.set_icon('icons/obj/chemical.dmi')
+	S.set_icon_state("syringeproj")
 	play_sfx(src, SFX_ITEMS_SYRINGEPROJ)
 	src.mecha_log_message("Launched [S] from [src], targeting [target].")
 	S.mech_syringe_flight(trg, 6) // the syringe's own clock: it flies on if the gun is deleted
@@ -293,8 +291,8 @@ TRACKED(/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun, synthesizing)
 	set_ready_state(FALSE)
 	do_after_cooldown()
 	if(!(r_id in known_reagents))
-		known_reagents += r_id
-		known_reagents[r_id] = r_name
+		add_known_reagents(r_id)
+		set_known_reagents_at(r_id, r_name)
 		return 1
 	return 0
 
@@ -355,13 +353,12 @@ TRACKED(/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun, synthesizing)
 
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/crisis_drone)
 	owns_one(nameof(MyBeam), /datum/beam)
+	ref_one(nameof(Target))
 	op("toggle_drone", topic("toggle_drone"), then(PROC_REF(topic_toggle_drone)))
-	every(2 SECONDS, then(PROC_REF(crisis_drone_step)), when = cond_not(nameof(jammed)))
+	every(2 SECONDS, then(PROC_REF(crisis_drone_step)), when = not(nameof(jammed)))
 
 /// Jammed by a critical failure: the drone stays down until it is detached (and so reset).
 /obj/item/mecha_parts/mecha_equipment/crisis_drone/var/jammed = FALSE
-TRACKED(/obj/item/mecha_parts/mecha_equipment/crisis_drone, jammed)
-TRACKED(/obj/item/mecha_parts/mecha_equipment/crisis_drone, enabled)
 
 /obj/item/mecha_parts/mecha_equipment/crisis_drone/detach(atom/moveto=null)
 	shut_down()
@@ -546,23 +543,23 @@ TYPE_TABLE(/obj/item/mecha_parts/mecha_equipment/crisis_drone/rad, drone_treatme
 	if(steps_left <= 0)
 		return
 	if(!step_towards(src, trg))
-		icon_state = initial(icon_state)
-		icon = initial(icon)
+		set_icon_state(initial(icon_state))
+		set_icon(initial(icon))
 		return
 	var/list/mobs = list()
 	for(var/mob/living/carbon/M in contents_of(loc))
 		mobs += M
 	var/mob/living/carbon/M = safepick(mobs)
 	if(M)
-		icon_state = initial(icon_state)
-		icon = initial(icon)
+		set_icon_state(initial(icon_state))
+		set_icon(initial(icon))
 		reagents.trans_to_mob(M, reagents.total_volume, CHEM_BLOOD)
 		M.injure(INJURY_PIERCE, 2, null, src)
 		visible_message(span_attack("[M] was hit by the syringe!"))
 		return
 	if(loc == trg)
-		icon_state = initial(icon_state)
-		icon = initial(icon)
+		set_icon_state(initial(icon_state))
+		set_icon(initial(icon))
 		return
 	after(src, 0.1 SECONDS, PROC_REF(mech_syringe_flight), with = list(trg, steps_left - 1))
 

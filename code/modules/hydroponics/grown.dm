@@ -21,6 +21,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
 	op("grown_squash", in_hand(), stance(I_HURT), priority(OP_PRIORITY_DEFAULT - 1), label("Squash"), then(PROC_REF(grown_squash)))
 	op("grown_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 2), label("Grown self"), then(PROC_REF(grown_self)))
 	op("grown_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Grown item"), then(PROC_REF(grown_item)))
+	owns_one(nameof(seed_static), on_destroy = ON_DESTROY_PRIVATE_COPY, copy_on_write = TRUE)
 
 // ALLOW(init/INSTANCE_STATE): produce takes its seed's name, trash, look and chemicals
 /obj/item/reagent_containers/food/snacks/grown/Initialize(mapload)
@@ -139,27 +140,31 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
 /// The fruit of its seed: the shape in the colour of the product, and the leaves in the colour of the plant.
 /obj/item/reagent_containers/food/snacks/grown/draw(datum/look/look)
 	..()
-	if(!seed() || !SSplants?.plant_icon_cache)
+	if(!seed())
 		return
 	look.overlay(fruit_icon())
 
 /// The drawn fruit of its seed, shared by every fruit of the same product and colours.
 /obj/item/reagent_containers/food/snacks/grown/proc/fruit_icon()
-	var/image/plant_icon
-	var/icon_key = "fruit-[seed().get_trait(TRAIT_PRODUCT_ICON)]-[seed().get_trait(TRAIT_PRODUCT_COLOUR)]-[seed().get_trait(TRAIT_PLANT_COLOUR)]"
-	if(SSplants.plant_icon_cache[icon_key])
-		plant_icon = SSplants.plant_icon_cache[icon_key]
-	else
-		plant_icon = image('icons/obj/hydroponics_products.dmi',"blank")
-		var/image/fruit_base = image('icons/obj/hydroponics_products.dmi',"[seed().get_trait(TRAIT_PRODUCT_ICON)]-product")
-		fruit_base.color = "[seed().get_trait(TRAIT_PRODUCT_COLOUR)]"
-		plant_icon.add_overlay(fruit_base)
-		if(icon_exists('icons/obj/hydroponics_products.dmi', "[seed().get_trait(TRAIT_PRODUCT_ICON)]-leaf"))
-			var/image/fruit_leaves = image('icons/obj/hydroponics_products.dmi',"[seed().get_trait(TRAIT_PRODUCT_ICON)]-leaf")
-			fruit_leaves.color = "[seed().get_trait(TRAIT_PLANT_COLOUR)]"
-			plant_icon.add_overlay(fruit_leaves)
-		SSplants.plant_icon_cache[icon_key] = plant_icon
-	return plant_icon
+	var/datum/seed/S = seed()
+	var/product_icon = S.get_trait(TRAIT_PRODUCT_ICON)
+	var/product_colour = S.get_trait(TRAIT_PRODUCT_COLOUR)
+	var/plant_colour = S.get_trait(TRAIT_PLANT_COLOUR)
+	return CACHED_KEY(fruit_icons, "fruit-[product_icon]-[product_colour]-[plant_colour]", product_icon, product_colour, plant_colour)
+
+DECLARE_SHARED_CACHE(fruit_icons, GLOBAL_PROC_REF(build_fruit_composite), SC_NEVER)
+
+/// Builder for fruit_icons: the shape in the colour of the product, and the leaves in the colour of the plant.
+/proc/build_fruit_composite(product_icon, product_colour, plant_colour)
+	var/image/plant_icon = image('icons/obj/hydroponics_products.dmi', "blank")
+	var/image/fruit_base = image('icons/obj/hydroponics_products.dmi', "[product_icon]-product")
+	fruit_base.color = "[product_colour]"
+	var/list/parts = list(fruit_base)
+	if(icon_exists('icons/obj/hydroponics_products.dmi', "[product_icon]-leaf"))
+		var/image/fruit_leaves = image('icons/obj/hydroponics_products.dmi', "[product_icon]-leaf")
+		fruit_leaves.color = "[plant_colour]"
+		parts += fruit_leaves
+	return look_composed_image(plant_icon, parts)
 
 /obj/item/reagent_containers/food/snacks/grown/Crossed(mob/living/M)
 	if(M.is_incorporeal())
@@ -224,7 +229,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
 					if(!flesh_colour) flesh_colour = seed().get_trait(TRAIT_PRODUCT_COLOUR)
 					for(var/i=0,i<2,i++)
 						var/obj/item/stack/material/wood/NG = new (user.loc)
-						if(flesh_colour) NG.color = flesh_colour
+						if(flesh_colour) NG.set_color(flesh_colour)
 						for (var/obj/item/stack/material/wood/G in user.loc)
 							if(G == NG)
 								continue
@@ -335,7 +340,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
 		if(!flesh_colour) flesh_colour = seed().get_trait(TRAIT_PRODUCT_COLOUR)
 		for(var/i=0,i<2,i++)
 			var/obj/item/stack/tile/grass/G = new (user.loc)
-			if(flesh_colour) G.color = flesh_colour
+			if(flesh_colour) G.set_color(flesh_colour)
 			for (var/obj/item/stack/tile/grass/NG in user.loc)
 				if(G == NG)
 					continue
@@ -410,6 +415,9 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/fruit_slice)
 
 /// The seed of the fruit the slice was cut from (its constructor param).
 /obj/item/reagent_containers/food/snacks/fruit_slice/var/datum/seed/slice_seed
+/// The colours the slice draws: the rind (the fruit's product colour) and the flesh.
+/obj/item/reagent_containers/food/snacks/fruit_slice/var/rind_colour
+/obj/item/reagent_containers/food/snacks/fruit_slice/var/flesh_colour
 
 // ALLOW(init/INSTANCE_STATE): a slice takes its fruit's name and colours
 /obj/item/reagent_containers/food/snacks/fruit_slice/Initialize(mapload)
@@ -424,18 +432,19 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/fruit_slice)
 	set_drop_sound(SFX_ITEMS_DROP_HERB)
 	set_pickup_sound(SFX_ITEMS_PICKUP_HERB)
 
-	var/rind_colour = S.get_trait(TRAIT_PRODUCT_COLOUR)
-	var/flesh_colour = S.get_trait(TRAIT_FLESH_COLOUR)
+	rind_colour = S.get_trait(TRAIT_PRODUCT_COLOUR)
+	flesh_colour = S.get_trait(TRAIT_FLESH_COLOUR)
 	if(!flesh_colour) flesh_colour = rind_colour
-	// ALLOW(decl): the colours are the seed's traits, per instance, not a declarable state var
-	add_overlay(CACHED_KEY(fruit_icon, "rind-[rind_colour]", icon, "fruit_rind", rind_colour))
-	// ALLOW(decl): the colours are the seed's traits, per instance, like the overlay above
-	add_overlay(CACHED_KEY(fruit_icon, "slice-[rind_colour]", icon, "fruit_slice", flesh_colour))
+
+/// The rind and the flesh of the slice, in the colours of the fruit it was cut from.
+/obj/item/reagent_containers/food/snacks/fruit_slice/draw(datum/look/look)
+	..()
+	if(isnull(rind_colour))
+		return
+	look.overlay(look_cached_image("rind-[rind_colour]", icon, "fruit_rind", rind_colour))
+	look.overlay(look_cached_image("slice-[rind_colour]-[flesh_colour]", icon, "fruit_slice", flesh_colour))
 
 /// The seed (PROTO): a registered line, or this holder's own private copy.
 /obj/item/reagent_containers/food/snacks/grown/proc/seed() as /datum/seed
 	return seed_static
 
-/obj/item/reagent_containers/food/snacks/grown/ownership()
-	. = ..()
-	. += rel_one(nameof(seed_static), kind = RELK_OWNED, policy = OWN_PRIVATE_COPY)

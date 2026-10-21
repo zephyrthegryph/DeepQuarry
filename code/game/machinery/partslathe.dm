@@ -45,17 +45,12 @@
 	// type -> /datum/category_item/partslathe/
 	var/static/list/partslathe_recipies
 
-// ALLOW(init/INSTANCE_STATE): takes its built parts and lists what they can make
-/obj/machinery/partslathe/Initialize(mapload)
-	. = ..()
-	update_recipe_list()
-
 /obj/machinery/partslathe/RefreshParts()
 	var/mb_rating = get_part_rating(/obj/item/stock_parts/matter_bin)
 	storage_capacity[MAT_STEEL] = mb_rating  * 16000
 	storage_capacity[MAT_GLASS] = mb_rating  * 8000
 	var/T = get_part_rating(/obj/item/stock_parts/manipulator)
-	mat_efficiency = 6 / T // Ranges from 3.0 to 1.0
+	set_mat_efficiency(6 / T) // Ranges from 3.0 to 1.0
 	speed = T / 2 // Ranges from 1.0 to 3.0
 
 /obj/machinery/partslathe/dismantle()
@@ -121,7 +116,7 @@
 	if(materials[S.material.name] + S.perunit <= max_res_amount)
 		var/count = 0
 		while(materials[S.material.name] + S.perunit <= max_res_amount && S.get_amount() >= 1)
-			materials[S.material.name] += S.perunit
+			set_materials_at(S.material.name, materials[S.material.name] + (S.perunit))
 			S.use(1)
 			count++
 		act_message(user, src, MSG_SELF(span_notice("You insert [count] [S.name] into %T%.")), MSG_OTHERS("%U% inserts [S.name] into %T%."))
@@ -136,31 +131,31 @@
 	if(queue.len == 0)
 		if (busy)
 			ping() // Job's done!
-		busy = 0
+		set_busy(0)
 		return
 	var/datum/category_item/partslathe/D = queue[1]
 	if(canBuild(D))
-		busy = 1
+		set_busy(1)
 		set_use_power(USE_POWER_ACTIVE)
-		progress += speed
+		set_progress(progress + speed)
 		if(progress >= D.time)
 			build(D, queue_producer_accounts[1])
-			progress = 0
+			set_progress(0)
 			removeFromQueue(1)
 	else if(busy)
 		visible_message(span_notice("[icon2html(src,viewers(src))] flashes: insufficient materials: [getLackingMaterials(D)]."))
-		busy = 0
+		set_busy(0)
 		set_use_power(USE_POWER_IDLE)
 		play_sfx(src, SFX_MACHINES_CHIME, vary = FALSE)
 
 /obj/machinery/partslathe/proc/addToQueue(datum/category_item/partslathe/D, producer_account = 0)
-	queue += D
+	add_queue(D)
 	queue_producer_accounts += producer_account
 	return
 
 /obj/machinery/partslathe/proc/removeFromQueue(index)
 	if(queue.len >= index)
-		queue.Cut(index, index + 1)
+		cut_queue(index, index + 1)
 		queue_producer_accounts.Cut(index, index + 1)
 		return
 
@@ -181,7 +176,7 @@
 
 /obj/machinery/partslathe/proc/build(datum/category_item/partslathe/D, producer_account = 0)
 	for(var/M in D.resources)
-		materials[M] = max(0, materials[M] - CEILING((D.resources[M] * mat_efficiency), 1))
+		set_materials_at(M, max(0, materials[M] - CEILING((D.resources[M] * mat_efficiency), 1)))
 	var/obj/item/new_item = D.build(loc);
 	if(new_item)
 		new_item.set_economic_provenance(DEPARTMENT_RESEARCH, 15, producer_account)
@@ -208,7 +203,7 @@
 	var/ejected = min(round(materials[material] / S.perunit), amount)
 	if(!S.set_amount(min(ejected, amount)))
 		return
-	materials[material] -= ejected * S.perunit
+	set_materials_at(material, materials[material] - (ejected * S.perunit))
 	if(recursive && materials[material] >= S.perunit)
 		eject_materials(material, -1)
 
@@ -218,6 +213,7 @@
 	)
 
 CAPABILITIES(/obj/machinery/partslathe)
+	setup(PROC_REF(update_recipe_list))
 	configure(uses_power(idle = 30, active = 5000))
 	default_parts()
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
@@ -229,6 +225,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 	op("remove_mat", ui_act("remove_mat", arg("amount", num()), arg("id", schema_text(4096))), then(PROC_REF(ui_act_remove_mat)))
 	extend(TAG_UI, then(PROC_REF(ui_fingerprint), early = TRUE))
 	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use item"), needs(req(PROC_REF(can_load_item))), then(PROC_REF(interaction_attackby)))
+	owns_one(nameof(copy_board), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Whoever presses a button leaves their prints on the lathe.
 /obj/machinery/partslathe/proc/ui_fingerprint(datum/act/op/A)
@@ -355,11 +352,11 @@ CAPABILITIES(/obj/machinery/partslathe)
 				continue // Ignore parts we can't build
 
 			var/datum/category_item/partslathe/recipie = new()
-			recipie.name = I.name
+			recipie.set_name(I.name)
 			recipie.path = type
-			recipie.resources = list()
+			recipie.set_resources(list())
 			for(var/material in part_matter)
-				recipie.resources[material] = part_matter[material]*1.25 // More expensive to produce than they are to recycle.
+				recipie.set_resources_at(material, part_matter[material]*1.25) // More expensive to produce than they are to recycle.
 			partslathe_recipies[type] = recipie
 			spent(I)
 
@@ -382,6 +379,3 @@ CAPABILITIES(/obj/machinery/partslathe)
 /obj/machinery/partslathe/step_start_condition()
 	return busy
 
-/obj/machinery/partslathe/ownership()
-	. = ..()
-	. += owns(nameof(copy_board), policy = OWN_CONTAINED)

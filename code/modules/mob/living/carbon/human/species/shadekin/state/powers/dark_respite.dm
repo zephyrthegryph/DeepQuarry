@@ -31,11 +31,11 @@ MSG_DEF_SELF(shadekin_ability/respite_forced, "you cannot manually end a Dark Re
 		return OP_FAILED
 	if(has_body_effect(/datum/body_effect/dark_respite))
 		to_chat(src, span_notice("You stop focusing the Dark on healing yourself."))
-		SK.manual_respite = FALSE
+		SK.set_manual_respite(FALSE)
 		remove_body_effect_stack(/datum/body_effect/dark_respite)
 		return OP_OK
 	to_chat(src, span_notice("You start focusing the Dark on healing yourself. (Leave the dark or trigger the ability again to end this.)"))
-	SK.manual_respite = TRUE
+	SK.set_manual_respite(TRUE)
 	apply_body_effect(/datum/body_effect/dark_respite)
 	return OP_OK
 
@@ -83,14 +83,14 @@ MSG_DEF_SELF(shadekin_ability/respite_forced, "you cannot manually end a Dark Re
 	else
 		if(SK.manual_respite)
 			to_chat(L, span_notice("As you leave the Dark, you stop focusing the Dark on healing yourself."))
-			SK.manual_respite = FALSE
+			SK.set_manual_respite(FALSE)
 			L.end_body_effect(type)
 
 /// The Dark numbs pain and fights infection; a fed body rebuilds blood.
 /// Swaps between static tables, so the factors only recompute on a change.
 /datum/body_effect/dark_respite/proc/update_respite_factors(mob/living/L, in_dark, fed)
-	var/static/alist/dark_fed = alist(BF_PAIN_IMMUNITY = 1, BF_ANTIMICROBIAL = ANTIBIO_SUPER, BF_BLOOD_REGEN = 5)
-	var/static/alist/dark_hungry = alist(BF_PAIN_IMMUNITY = 1, BF_ANTIMICROBIAL = ANTIBIO_SUPER)
-	var/static/alist/light_fed = alist(BF_BLOOD_REGEN = 5)
+	var/static/alist/dark_fed = alist(STAT_PAIN_IMMUNITY = 1, STAT_ANTIMICROBIAL = ANTIBIO_SUPER, STAT_BLOOD_REGEN = 5)
+	var/static/alist/dark_hungry = alist(STAT_PAIN_IMMUNITY = 1, STAT_ANTIMICROBIAL = ANTIBIO_SUPER)
+	var/static/alist/light_fed = alist(STAT_BLOOD_REGEN = 5)
 	var/alist/wanted = in_dark ? (fed ? dark_fed : dark_hungry) : (fed ? light_fed : null)
 	L.set_body_effect_factors(type, wanted)

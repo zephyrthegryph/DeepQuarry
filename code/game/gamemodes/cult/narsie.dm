@@ -32,6 +32,7 @@ REGISTRY_MEMBERSHIP(/obj/singularity/narsie, REGISTRY_NARSIE)
 	var/cause_hell = 1
 
 CAPABILITIES(/obj/singularity/narsie/large)
+	setup(PROC_REF(announce_arrival))
 	configure(light_glow(range = 1, color = "#3e0000"))
 	when(nameof(calls_evac), after_init(10 SECONDS, then(PROC_REF(call_evac_after_init))))
 
@@ -41,8 +42,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 /obj/singularity/narsie/large/proc/call_evac_after_init(datum/act/A)
 	narsie_call_evac()
 
-/obj/singularity/narsie/large/Initialize(mapload)
-	. = ..()
+/obj/singularity/narsie/large/proc/announce_arrival()
 	if(announce)
 		to_chat(world, span_world(span_narsie(span_red("[uppertext(name)] HAS RISEN"))))
 		world << sound('sound/effects/weather/old_wind/wind_5_1.ogg') // For some reason different wind sound path
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 			SetUniversalState(/datum/universal_state/hell)
 		GLOB.narsie_cometh = 1
 
-		calls_evac = TRUE // the first Nar-Sie calls the evacuation ten seconds on (after_init())
+		set_calls_evac(TRUE) // the first Nar-Sie calls the evacuation ten seconds on (after_init())
 
 /// Nar-Sie's step (the singularity's every()): it eats, hunts a cultist and moves.
 /obj/singularity/narsie/singularity_frame(datum/act/timer/A)
@@ -140,14 +140,14 @@ CAPABILITIES(/obj/singularity/narsie/large)
 	if(!(istype(T, /turf/simulated/wall/cult)||istype(T, /turf/space)))
 		if(T.icon_state != "cult-narsie")
 			T.desc = "something that goes beyond your understanding went this way."
-			T.icon = 'icons/turf/flooring/cult.dmi'
-			T.icon_state = "cult-narsie"
+			T.set_icon('icons/turf/flooring/cult.dmi')
+			T.set_icon_state("cult-narsie")
 			set_glow(T, GLOW(1, null, null))
 
 /obj/singularity/narsie/proc/narsiewall(turf/T)
 	T.desc = "An opening has been made on that wall, but who can say if what you seek truly lies on the other side?"
-	T.icon = 'icons/turf/walls.dmi'
-	T.icon_state = "cult-narsie"
+	T.set_icon('icons/turf/walls.dmi')
+	T.set_icon_state("cult-narsie")
 	T.set_opacity(0)
 	T.set_density(FALSE)
 	set_glow(src, GLOW(1, null, null))
@@ -266,7 +266,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 
 /obj/singularity/narsie/proc/pickcultist() //Narsie rewards his cultists with being devoured first, then picks a ghost to follow. --NEO
 	var/list/cultists = list()
-	for(var/datum/mind/cult_nh_mind in GLOB.cult.current_antagonists)
+	for(var/datum/mind/cult_nh_mind in antag_cult().current_antagonists)
 		if(!cult_nh_mind.current)
 			continue
 		if(cult_nh_mind.current.stat)
@@ -314,27 +314,27 @@ CAPABILITIES(/obj/singularity/narsie/large)
 		to_chat(target, span_danger("[capname] HAS CHOSEN YOU TO LEAD HIM TO HIS NEXT MEAL."))
 
 /obj/singularity/narsie/on_capture()
-	chained = 1
+	set_chained(1)
 	move_self = 0
-	icon_state ="narsie-small-chains"
+	set_icon_state("narsie-small-chains")
 
 /obj/singularity/narsie/on_release()
-	chained = 0
+	set_chained(0)
 	move_self = 1
-	icon_state ="narsie-small"
+	set_icon_state("narsie-small")
 
 /obj/singularity/narsie/large/on_capture()
-	chained = 1
+	set_chained(1)
 	move_self = 0
-	icon_state ="narsie-chains"
+	set_icon_state("narsie-chains")
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))//removing the client image of nar-sie while it is chained
 		if(M.client)
 			M.see_narsie(src)
 
 /obj/singularity/narsie/large/on_release()
-	chained = 0
+	set_chained(0)
 	move_self = 1
-	icon_state ="narsie"
+	set_icon_state("narsie")
 
 /obj/singularity/narsie/cultify()
 	return
@@ -350,18 +350,18 @@ CAPABILITIES(/obj/singularity/narsie/large)
 		consume(T)
 
 /obj/singularity/narsie/proc/narsie_spawn_animation()
-	icon = 'icons/obj/narsie_spawn_anim.dmi'
-	dir = SOUTH
+	set_icon('icons/obj/narsie_spawn_anim.dmi')
+	set_dir(SOUTH)
 	move_self = 0
 	flick("narsie_spawn_anim",src)
 	after(src, 1.1 SECONDS, PROC_REF(after_animation))
 
 /obj/singularity/narsie/proc/after_animation()
 	move_self = 1
-	icon = initial(icon)
+	set_icon(initial(icon))
 
 /// Nar-Sie has come: the evacuation shuttle is called and cannot be recalled.
 /proc/narsie_call_evac()
 	if(SSemergency_shuttle)
 		SSemergency_shuttle.call_evac()
-		SSemergency_shuttle.launch_time = 0	// Cannot recall
+		SSemergency_shuttle.make_launch_irrevocable()	// Cannot recall

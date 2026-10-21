@@ -20,8 +20,7 @@
 	var/legacy_zone = 0 //Disable scanning and whatnot.
 	var/tmp/obj/machinery/computer/shuttle_control/belter/shuttle_control
 
-/obj/machinery/computer/roguezones/Initialize(mapload)
-	. = ..()
+/obj/machinery/computer/roguezones/proc/link_shuttle_console()
 	rel_set(src, nameof(shuttle_control), locate(/obj/machinery/computer/shuttle_control/belter))
 
 /// Makes the rogue controller the first console needs.
@@ -38,6 +37,7 @@
 	return TRUE
 
 CAPABILITIES(/obj/machinery/computer/roguezones)
+	setup(PROC_REF(link_shuttle_console))
 	configure(light_glow(color = "#315ab4"))
 	configure(uses_power(idle = 250, active = 500))
 	after_init(0, then(PROC_REF(make_controller)))
@@ -45,6 +45,7 @@ CAPABILITIES(/obj/machinery/computer/roguezones)
 	op("scan_for_new", ui_act("scan_for_new"), then(PROC_REF(ui_act_scan_for_new)))
 	op("recall_shuttle", ui_act("recall_shuttle"), then(PROC_REF(ui_act_recall_shuttle)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
+	ref_one(nameof(shuttle_control))
 
 /obj/machinery/computer/roguezones/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -113,7 +114,7 @@ CAPABILITIES(/obj/machinery/computer/roguezones)
 
 	//Set some kinda scanning var to pause UI input on console
 	EXPIRY_STAMP(GLOB.rm_controller, last_scan, CLOCK_WORLD)
-	scanning = 1
+	set_scanning(1)
 	after(src, 6 SECONDS, PROC_REF(finish_scan))
 
 /obj/machinery/computer/roguezones/proc/finish_scan()
@@ -140,7 +141,7 @@ CAPABILITIES(/obj/machinery/computer/roguezones)
 	rel_set(GLOB.rm_controller, nameof(/datum/controller/rogue::current_zone), ZM_target)
 
 	//Unset scanning
-	scanning = 0
+	set_scanning(0)
 
 	return
 

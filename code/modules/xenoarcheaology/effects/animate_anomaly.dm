@@ -80,12 +80,12 @@
 	if(!target() || !istype(O))
 		return
 
-	O.dir = get_dir(O, target())
+	O.set_dir(get_dir(O, target()))
 
 	if(!target() || !istype(O))
 		return
 
-	O.dir = get_dir(O, target())
+	O.set_dir(get_dir(O, target()))
 
 	if(isturf(O.loc))
 		if(get_dist(O.loc, target().loc) > 1)
@@ -100,3 +100,6 @@
 /// Accessor for the target var.
 /datum/artifact_effect/animate_anomaly/proc/target() as /mob/living
 	return target
+
+CAPABILITIES(/datum/artifact_effect/animate_anomaly)
+	ref_one(nameof(target))

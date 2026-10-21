@@ -10,9 +10,6 @@
 		if(medigun == src)
 			medigun = null
 			medigun_base_unit().replace_icon()
-			if(ismob(loc))
-				var/mob/user = loc
-				user.update_inv_back()
 
 /obj/item/bork_medigun/linked/forceMove(atom/destination, direction, movetime) //Forcemove override, ugh
 	if(destination == medigun_base_unit() || destination == medigun_base_unit().loc || isturf(destination))
@@ -32,6 +29,7 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 	op("cancel_healing", in_hand(), then(PROC_REF(healing_cancelled)))
 	// One beam cycle a second; each cycle asks process_medigun() for the next. The user may walk while it runs; the wait draws nothing (the old task was hidden).
 	op("medigun_cycle", ai(), takes("patient", "filter", "ishealing"), silent_wait(), wait(1 SECOND, keeps = HELD | ALIVE), then(PROC_REF(process_medigun_timed_done)))
+	ref_one(nameof(medigun_base_unit), /obj/item/medigun_backpack)
 
 /// Preserve the linked device's existing two-hand update and cancellation state.
 /obj/item/bork_medigun/linked/proc/healing_cancelled(datum/act/op/A)
@@ -199,7 +197,7 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 	if(lastier >= 5)
 		if(H.vessel.get_reagent_amount("blood") < H.species.blood_volume)
 			var/datum/reagent/blood/B = locate_in_list(H.vessel.reagent_list, /datum/reagent/blood) //Grab some blood
-			B.volume += min(5, (H.species.blood_volume - H.vessel.get_reagent_amount("blood")))// regenerate blood
+			B.set_volume(B.volume + (min(5, (H.species.blood_volume - H.vessel.get_reagent_amount("blood")))))// regenerate blood
 
 	if(ishealing != washealing) // Either we stopped or started healing this cycle
 		if(ishealing)

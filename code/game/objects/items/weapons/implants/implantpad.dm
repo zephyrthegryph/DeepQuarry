@@ -14,18 +14,19 @@
 	var/listening = 1.0
 /obj/item/implantpad/proc/update()
 	if (src.case)
-		src.icon_state = "implantpad-1"
+		set_icon_state("implantpad-1")
 	else
-		src.icon_state = "implantpad-0"
+		set_icon_state("implantpad-0")
 	return
 
 
 CAPABILITIES(/obj/item/implantpad)
 	interface("ImplantPad", title = "Implant Mini-Computer", input = in_hand())
-	op("take_case", hand(), when(cond_all(PROC_REF(has_case), carried())), then(PROC_REF(case_taken)))
+	op("take_case", hand(), when(all_of(PROC_REF(has_case), carried())), then(PROC_REF(case_taken)))
 	op("insert_case", item(/obj/item/implantcase), passes(), when(req(PROC_REF(has_no_case))), then(PROC_REF(case_inserted)))
 	op("tracking_id", ui_act("tracking_id", arg("delta", num())), then(PROC_REF(ui_act_tracking_id)))
 	extend(TAG_UI, needs(req(PROC_REF(user_conscious), because = MSG(implantpad/unconscious))))
+	owns_one(nameof(case), on_destroy = ON_DESTROY_CONTAINED)
 
 /// An empty hand takes the case out of a pad it carries; a pad that is not carried, or holds none, is picked up as any item.
 /obj/item/implantpad/proc/has_case(datum/act/A)
@@ -79,10 +80,7 @@ MSG_DEF_SELF(implantpad/unconscious, "You can't do that right now.")
 	if(!istype(case?.imp, /obj/item/implant/tracking))
 		return OP_OK
 	var/obj/item/implant/tracking/T = case.imp
-	T.id += delta
-	T.id = clamp(T.id, 1, 1000)
+	T.set_id(T.id + delta)
+	T.set_id(clamp(T.id, 1, 1000))
 	return OP_OK
 
-/obj/item/implantpad/ownership()
-	. = ..()
-	. += owns(nameof(case), policy = OWN_CONTAINED)

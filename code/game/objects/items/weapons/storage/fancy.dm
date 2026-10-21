@@ -29,7 +29,6 @@
 CAPABILITIES(/obj/item/storage/fancy)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_CARDBOARDBOX, pickup = SFX_ITEMS_PICKUP_CARDBOARDBOX))
 
-TRACKED(/obj/item/storage/fancy, open)
 
 /obj/item/storage/fancy/draw(datum/look/look)
 	. = ..()
@@ -160,7 +159,7 @@ CAPABILITIES(/obj/item/storage/fancy/blackcandle_box)
 	. = list()
 	for(var/v in list("red", "orange", "yellow", "green", "blue", "purple"))
 		var/obj/item/pen/crayon/C = new
-		C.variant = v
+		C.set_variant(v)
 		C.apply_variant()
 		C.name = "[C.colourName] [initial(C.name)]"
 		. += C
@@ -199,7 +198,7 @@ CAPABILITIES(/obj/item/storage/fancy/crayons)
 	. = list()
 	for(var/v in list("black", "red", "orange", "yellow", "green", "blue", "purple"))
 		var/obj/item/pen/crayon/marker/C = new
-		C.variant = v
+		C.set_variant(v)
 		C.apply_variant()
 		C.name = "[C.colourName] [initial(C.name)]"
 		. += C
@@ -257,6 +256,7 @@ CAPABILITIES(/obj/item/storage/fancy/crackers)
 
 
 CAPABILITIES(/obj/item/storage/fancy/cigarettes)
+	setup(PROC_REF(brand_initial_cigarettes))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 2))
 	reagents(PROC_REF(pack_volume)) // so people can inject the whole packet without opening it
@@ -269,8 +269,8 @@ CAPABILITIES(/obj/item/storage/fancy/cigarettes)
 /obj/item/storage/fancy/proc/pack_volume()
 	return 15 * storage_slots
 
-/obj/item/storage/fancy/cigarettes/Initialize(mapload)
-	. = ..()
+/// Declared setup: brand initial cigarettes, after its parents initialize.
+/obj/item/storage/fancy/cigarettes/proc/brand_initial_cigarettes()
 	if(brand)
 		for(var/obj/item/clothing/mask/smokable/cigarette/C in slot_contents(CONTAINER_SLOT_STORAGE))
 			C.brand = brand
@@ -316,7 +316,9 @@ CAPABILITIES(/obj/item/storage/fancy/cigarettes)
 
 		// Instead of running equip_to_slot_if_possible() we check here first,
 		// to avoid dousing cig with reagents if we're not going to equip it
-		if(cig.equip_refusal(user, SLOT_ID_MASK))
+		var/refused = cig.equip_refusal(user, SLOT_ID_MASK)
+		if(refused)
+			cig.equip_feedback(user, refused)
 			return ITEM_INTERACT_FAILURE
 
 		// We call remove_from_storage first to manage the reagent transfer and

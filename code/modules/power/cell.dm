@@ -55,11 +55,6 @@
 	/// gradual_charge(): one-second charge steps still to run.
 	var/tmp/gradual_charge_left = 0
 
-TRACKED(/obj/item/cell, charge)
-TRACKED(/obj/item/cell, maxcharge)
-TRACKED(/obj/item/cell, self_recharge)
-TRACKED(/obj/item/cell, recharging)
-TRACKED(/obj/item/cell, gradual_charge_left)
 
 // A self-charging cell steps every two seconds while it is below full; a gradual charge steps every second while it has steps left.
 MSG_DEF_SELF(cell/needs_item, "needs an item")
@@ -74,8 +69,9 @@ CAPABILITIES(/obj/item/cell)
 	op("electrovore_drain", inputs(in_hand(), menu()), needs(req(PROC_REF(electrovore_in_hand))), priority(OP_PRIORITY_DEFAULT - 1), stance(I_HURT), label("Drain its charge"), then(PROC_REF(electrovore_drain)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(cell_emp_drain)))
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(cell_blast_corrupt)))
-	every(2 SECONDS, then(PROC_REF(recharge_step)), when = cond_all(nameof(self_recharge), nameof(recharging)))
+	every(2 SECONDS, then(PROC_REF(recharge_step)), when = all_of(nameof(self_recharge), nameof(recharging)))
 	every(1 SECOND, then(PROC_REF(gradual_charge_tick)), when = nameof(gradual_charge_left))
+	ref_one(nameof(gradual_user))
 
 /obj/item/cell/Initialize(mapload)
 	. = ..()
@@ -129,6 +125,11 @@ CAPABILITIES(/obj/item/cell)
 
 /obj/item/cell/proc/fully_charged()
 	return (charge == maxcharge)
+
+/// Whether the stored charge alone reaches `amount`: a pure read for an indicator (a look). A use asks check_charge(), which also settles the
+/// material delivery losses and the discharge credit.
+/obj/item/cell/proc/charge_reaches(amount)
+	return amount >= 0 && charge >= amount
 
 // checks if the power cell is able to provide the specified amount of charge
 /obj/item/cell/proc/check_charge(amount)
@@ -244,7 +245,7 @@ CAPABILITIES(/obj/item/cell)
 	else
 		service.add_heat(-moved_heat, HEAT_SOURCE_MATERIAL)
 	service.input_joules += work_charge / CELLRATE
-	service.loss_joules += work_charge / CELLRATE
+	service.set_loss_joules(service.loss_joules + (work_charge / CELLRATE))
 	return moved_heat
 
 /// A conservative preflight budget for consumers that perform physical work
@@ -295,7 +296,7 @@ CAPABILITIES(/obj/item/cell)
 	if(service)
 		service.input_joules += debited / CELLRATE
 		service.output_joules += used / CELLRATE
-		service.loss_joules += (debited - used) / CELLRATE
+		service.set_loss_joules(service.loss_joules + ((debited - used) / CELLRATE))
 		service.add_heat((debited - used) / CELLRATE)
 		run_material_heat_pump(used)
 	update_superconducting_state(amount / span)

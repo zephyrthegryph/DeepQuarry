@@ -20,6 +20,7 @@
 
 
 CAPABILITIES(/obj/item/radio/headset)
+	setup(PROC_REF(prepare_key_channels))
 	configure(item_worn(slots = SLOT_EARS))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_COMPONENT, pickup = SFX_ITEMS_PICKUP_COMPONENT))
 	owns_one(nameof(keyslot2), /obj/item/encryptionkey, starts = nameof(ks2type))
@@ -32,8 +33,8 @@ CAPABILITIES(/obj/item/radio/headset)
 /obj/item/radio/headset/starting_channels()
 	return list()
 
-/obj/item/radio/headset/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare key channels, after its parents initialize.
+/obj/item/radio/headset/proc/prepare_key_channels()
 	// Compute channels but don't register with SSradio yet (C5): on_materialize()
 	// (inherited from /obj/item/radio) does that, from the channels computed here.
 	recalculateChannels(TRUE, register = FALSE)
@@ -132,17 +133,17 @@ CAPABILITIES(/obj/item/radio/headset)
 	return OP_OK
 
 /obj/item/radio/headset/recalculateChannels(setDescription = FALSE, register = TRUE)
-	src.channels = list()
+	set_channels(list())
 	src.translate_binary = FALSE
 	src.translate_hive = FALSE
-	src.syndie = FALSE
+	set_syndie(FALSE)
 
 	if(keyslot1)
 		for(var/ch_name in keyslot1.channels)
 			if(ch_name in src.channels)
 				continue
-			src.channels += ch_name
-			src.channels[ch_name] = keyslot1.channels[ch_name]
+			add_channels(ch_name)
+			set_channels_at(ch_name, keyslot1.channels[ch_name])
 
 		if(keyslot1.translate_binary)
 			src.translate_binary = TRUE
@@ -151,14 +152,14 @@ CAPABILITIES(/obj/item/radio/headset)
 			src.translate_hive = TRUE
 
 		if(keyslot1.syndie)
-			src.syndie = TRUE
+			set_syndie(TRUE)
 
 	if(keyslot2)
 		for(var/ch_name in keyslot2.channels)
 			if(ch_name in src.channels)
 				continue
-			src.channels += ch_name
-			src.channels[ch_name] = keyslot2.channels[ch_name]
+			add_channels(ch_name)
+			set_channels_at(ch_name, keyslot2.channels[ch_name])
 
 		if(keyslot2.translate_binary)
 			src.translate_binary = TRUE
@@ -167,7 +168,7 @@ CAPABILITIES(/obj/item/radio/headset)
 			src.translate_hive = TRUE
 
 		if(keyslot2.syndie)
-			src.syndie = TRUE
+			set_syndie(TRUE)
 
 	handle_finalize_recalculatechannels(setDescription, register)
 
@@ -695,6 +696,9 @@ CAPABILITIES(/obj/item/radio/headset)
 /obj/item/radio/headset/heads/ai_integrated/default_child_backref()
 	return nameof(myAi)
 
+CAPABILITIES(/obj/item/radio/headset/heads/ai_integrated)
+	ref_one(nameof(myAi), /mob/living/silicon/ai)
+
 /obj/item/radio/headset/heads/ai_integrated/receive_range(freq, level)
 	if (disabledAi)
 		return -1 //Transciever Disabled.
@@ -725,9 +729,11 @@ CAPABILITIES(/obj/item/radio/headset)
 CAPABILITIES(/obj/item/radio/headset/event)
 	configure(light_glow(range = 6, power = 0, color = "#ffaaaa"))
 	owns_many(nameof(remove_spells))
+	ref_one(nameof(wearer), /mob/living/carbon/human)
 
 /obj/item/radio/headset/event/equipped(mob/living/carbon/human/H, slot)
-	worn_factors = slowdown_to_set ? alist(BF_SLOWDOWN = slowdown_to_set) : null
+	worn_factors = slowdown_to_set ? alist(STAT_SLOWDOWN = slowdown_to_set) : null
+	H?.body?.sync_worn_factors() // the table was written after the slot change that would have asked for it
 	. = ..()
 	if(H && ((H.get_equipped_item(SLOT_ID_EAR_L) == src) || (H.get_equipped_item(SLOT_ID_EAR_R) == src)))
 		rel_set(src, nameof(wearer), H)
@@ -738,7 +744,7 @@ CAPABILITIES(/obj/item/radio/headset/event)
 			effect_overlay.appearance_flags |= (RESET_COLOR|PIXEL_SCALE)
 			effect_overlay.plane = PLANE_LIGHTING_ABOVE
 			effect_overlay.layer = MOB_LAYER
-			H.add_overlay(effect_overlay)
+			H.add_attached_overlays(effect_overlay)
 		if(spells.len)
 			for(var/thing in spells)
 				var/datum/spell/SP = new thing(H)
@@ -750,9 +756,9 @@ CAPABILITIES(/obj/item/radio/headset/event)
 	if(wearer())
 		rel_clear(src, nameof(wearer))
 		if(glow_of(src).power)
-			light_on = 0
+			set_light_on(0)
 		if(effect_icon)
-			H.cut_overlay(effect_overlay)
+			H.remove_attached_overlays(effect_overlay)
 		if(length(remove_spells))
 			for(var/datum/spell/SP in remove_spells.Copy())
 				H.remove_spell(SP)

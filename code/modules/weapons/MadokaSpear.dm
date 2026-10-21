@@ -1,3 +1,5 @@
+MSG_DEF_SELF(madokaspear/unwield_it_first, "unwield it first")
+
 /* Two-handed Weapons
  * Contains:
  * 		Twohanded
@@ -23,7 +25,6 @@
 	var/unwieldsound = null
 	var/base_icon
 
-TRACKED(/obj/item/oldtwohanded, wielded)
 
 /obj/item/oldtwohanded/proc/unwield()
 	set_wielded(0)
@@ -35,10 +36,8 @@ TRACKED(/obj/item/oldtwohanded, wielded)
 	set_force(force_wielded)
 	name = "[initial(name)] (Wielded)"
 
-TYPE_TABLE(/obj/item/oldtwohanded, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/oldtwohanded/proc/not_wielded, "unwield it first"))))
 
-/obj/item/oldtwohanded/proc/not_wielded()
-	return !wielded
+
 
 /obj/item/oldtwohanded/dropped(mob/user, equipping, slot)
 	//handles unwielding a twohanded weapon when dropped as well as clearing up the offhand
@@ -59,6 +58,7 @@ TYPE_TABLE(/obj/item/oldtwohanded, equip_spec, dq_spec_join(..(), list(REQ_ON(PR
 	unwield()
 
 CAPABILITIES(/obj/item/oldtwohanded)
+	extend(/datum/act/equip, needs(req_is(nameof(wielded), FALSE, because = MSG(madokaspear/unwield_it_first))))
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
@@ -88,11 +88,6 @@ CAPABILITIES(/obj/item/oldtwohanded)
 		O.name = "[initial(name)] - offhand"
 		O.desc = "Your second grip on the [initial(name)]"
 		user.put_in_inactive_hand(O)
-
-	if(istype(user,/mob/living/carbon/human))
-		var/mob/living/carbon/human/H = user
-		H.update_inv_l_hand()
-		H.update_inv_r_hand()
 
 	return TRUE
 

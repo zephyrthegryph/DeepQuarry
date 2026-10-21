@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/bodybag)
 
 /// Unfolding must leave a refused folded bag and its owned injector intact: where it is carried must let it go.
 /obj/item/bodybag/proc/can_unfold(datum/act/op/A)
-	var/reason = loc?.release_refusal(src, A.actor) // ALLOW(reads): where the bag is carried and whether that lets it go are read when it is unfolded
+	var/reason = read_once(loc?.release_refusal(src, A.actor)) // where the bag is carried and whether that lets it go are sampled when it is unfolded
 	return isnull(reason) ? null : (reason || /datum/msg/op/not_available)
 
 /// The floor structure this folded bag makes.
@@ -64,7 +64,6 @@ CAPABILITIES(/obj/item/bodybag)
 	var/contains_body = FALSE
 	var/has_label = FALSE
 
-TRACKED(/obj/structure/closet/body_bag, has_label)
 
 /obj/item/bodybag/large
 	name = "mass grave body bag"
@@ -171,7 +170,7 @@ CAPABILITIES(/obj/structure/closet/body_bag)
 /obj/item/bodybag/cryobag
 	name = "stasis bag"
 	desc = "A non-reusable plastic bag designed to slow down bodily functions such as circulation and breathing, \
-	especially useful if short on time or in a hostile environment."		// CHOMPEDIT : purdev (spelling fix)
+	especially useful if short on time or in a hostile environment."
 	icon = 'icons/obj/closets/cryobag.dmi'
 	icon_state = "bodybag_folded"
 	item_state = "bodybag_cryo_folded"
@@ -192,7 +191,6 @@ CAPABILITIES(/obj/structure/closet/body_bag)
 	var/stasis_level = /datum/body_effect/stasis/deep
 	var/obj/item/reagent_containers/syringe/syringe
 
-TRACKED(/obj/structure/closet/body_bag/cryobag, used)
 
 MSG_DEF_SELF(cryobag/has_injector, "It already has an injector! Remove it first.")
 MSG_DEF_SELF(cryobag/no_injector, "It has no injector in it.")
@@ -205,14 +203,14 @@ MSG_DEF(cryobag/injector_out, "You pry the injector out of %T%.", "%U% pries the
 CAPABILITIES(/obj/structure/closet/body_bag/cryobag)
 	owns_one(nameof(tank), /obj/item/tank, starts = nameof(tank_type), starts_args = NO_LOC) // in nullspace, so opening the bag does not eject it
 	owns_one(nameof(syringe), /obj/item/reagent_containers/syringe)
-	extend("door", when(cond_not(nameof(used))))
+	extend("door", when(not(nameof(used))))
 	op("door_used", inputs(hand(), menu()), answers(INTENT_USE), label("Toggle Open"), when(nameof(used)), when(req(PROC_REF(bare_hand_or_menu))),
 		confirms("Are you sure you want to open it? It will expire upon opening it."),
 		needs(req(PROC_REF(door_ready))), then(PROC_REF(door_toggled)))
-	op("scan", item(/obj/item/healthanalyzer), label("Scan"), when(cond_not(nameof(opened))), priority(OP_PRIORITY_PART), then(PROC_REF(analyser_used)))
-	op("insert_injector", item(/obj/item/reagent_containers/syringe), label("Insert injector"), when(cond_not(nameof(opened))), priority(OP_PRIORITY_PART),
+	op("scan", item(/obj/item/healthanalyzer), label("Scan"), when(not(nameof(opened))), priority(OP_PRIORITY_PART), then(PROC_REF(analyser_used)))
+	op("insert_injector", item(/obj/item/reagent_containers/syringe), label("Insert injector"), when(not(nameof(opened))), priority(OP_PRIORITY_PART),
 		needs(req(PROC_REF(can_insert_injector))), then(PROC_REF(injector_inserted)), says(MSG(cryobag/injector_in)))
-	op("remove_injector", tool(TOOL_SCREWDRIVER), label("Remove injector"), when(cond_not(nameof(opened))), priority(OP_PRIORITY_PART), wait(0),
+	op("remove_injector", tool(TOOL_SCREWDRIVER), label("Remove injector"), when(not(nameof(opened))), priority(OP_PRIORITY_PART), wait(0),
 		needs(req(PROC_REF(injector_removable))), then(PROC_REF(injector_removed)), says(MSG(cryobag/injector_out)))
 
 
@@ -284,7 +282,7 @@ CAPABILITIES(/obj/structure/closet/body_bag/cryobag)
 /obj/structure/closet/body_bag/cryobag/proc/can_insert_injector(datum/act/op/A)
 	if(syringe)
 		return /datum/msg/cryobag/has_injector
-	var/reason = A.held.loc?.release_refusal(A.held, A.actor) // ALLOW(reads): where the injector is carried and whether that lets it go are read when it is put in
+	var/reason = read_once(A.held.loc?.release_refusal(A.held, A.actor)) // where the injector is carried and whether that lets it go are sampled when it is put in
 	return isnull(reason) ? null : (reason || /datum/msg/op/not_available)
 
 /// A shut stasis bag is scanned through its skin: every one inside is read by the analyzer.

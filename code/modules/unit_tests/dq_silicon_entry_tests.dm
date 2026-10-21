@@ -219,7 +219,7 @@
 /datum/unit_test/dq_p2_door/silicon/ai_gestures_work_the_turret_control/run_gate()
 	var/obj/machinery/turretid/T = allocate(/obj/machinery/turretid, tile(2, 4))
 	var/mob/living/silicon/ai/AI = placed_ai()
-	T.lethal_is_configurable = TRUE
+	T.set_lethal_is_configurable(TRUE)
 	var/was_on = T.enabled
 	var/was_lethal = T.lethal
 	gesture(AI, T, "left=1;ctrl=1")
@@ -262,7 +262,7 @@
 	var/mob/living/silicon/robot/R = make_borg(list(ACCESS_ENGINE), tile(2, 2))
 	var/obj/item/gripper/G = give_module(R, /obj/item/gripper/engineering)
 	var/mob/living/carbon/human/H = make_person(null, tile(3, 3))
-	A.coverlocked = FALSE
+	A.set_coverlocked(FALSE)
 	click(H, A, give_tool(H, /obj/item/tool/crowbar)) // a person pries the cover open
 	H.drop_item()
 	TEST_ASSERT(p2_apc_cover_open(A), "the APC's cover is open")

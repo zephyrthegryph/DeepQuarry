@@ -1,4 +1,3 @@
-TRACKED(/obj/structure/AIcore, state)
 MSG_DEF(ai_core/unbolt_start, null, "<span class='bold'>%U%</span> starts to unbolt %T% from the plating...")
 MSG_DEF(ai_core/bolt_start, null, "<span class='bold'>%U%</span> starts to bolt %T% to the plating...")
 MSG_DEF_SELF(ai_core/board_unfastened, "the circuit board must be fastened before wiring")
@@ -36,6 +35,8 @@ CAPABILITIES(/obj/structure/AIcore)
 	op("connect_monitor", tool(TOOL_SCREWDRIVER), label("Connect the monitor"), when(req_stage(nameof(state), 4)), wait(0), then(PROC_REF(monitor_connected)))
 	op("ai_core_install", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_item)))
 	owns_one(nameof(laws), /datum/ai_laws, starts = PROC_REF(make_laws))
+	owns_one(nameof(circuit), on_destroy = ON_DESTROY_CONTAINED)
+	owns_one(nameof(brain), on_destroy = ON_DESTROY_CONTAINED)
 
 /// A map-placed core starts with the map's default law set (owns_one(starts =)); a built one gets its laws from its board.
 /obj/structure/AIcore/proc/make_laws(current, mapload)
@@ -54,7 +55,7 @@ CAPABILITIES(/obj/structure/AIcore)
 			if(istype(P, /obj/item/circuitboard/aicore) && !circuit)
 				play_sfx(src, SFX_ITEMS_DECONSTRUCT)
 				to_chat(user, span_notice("You place the circuit board inside the frame."))
-				icon_state = "1"
+				set_icon_state("1")
 				move_into(src, nameof(src.circuit), P, user)
 		if(3)
 
@@ -100,20 +101,20 @@ CAPABILITIES(/obj/structure/AIcore)
 				if(!move_into(src, nameof(src.brain), P, user))
 					return OP_PASS
 				to_chat(user, "Added [P].")
-				icon_state = "3b"
+				set_icon_state("3b")
 	return OP_PASS
 
 /obj/structure/AIcore/proc/reinforced_panel(datum/act/op/A)
 	return (read_once(A.held.get_material_name()) == MAT_RGLASS) ? null : MSG(ai_core/reinforced_glass)
 
 /obj/structure/AIcore/proc/attackby_timed_done(datum/act/op/A)
-	icon_state = "3"
+	set_icon_state("3")
 	to_chat(A.actor, span_notice("You add cables to the frame."))
 	return OP_OK
 
 /obj/structure/AIcore/proc/attackby_timed_done2(datum/act/op/A)
 	to_chat(A.actor, span_notice("You put in the glass panel."))
-	icon_state = "4"
+	set_icon_state("4")
 	return OP_OK
 
 /obj/structure/AIcore/proc/frame_wrench_duration(datum/act/op/A)
@@ -160,21 +161,21 @@ CAPABILITIES(/obj/structure/AIcore)
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
 	to_chat(A.actor, span_notice("You screw the circuit board into place."))
-	icon_state = "2"
+	set_icon_state("2")
 	return OP_OK
 
 /obj/structure/AIcore/proc/board_unfastened(datum/act/op/A)
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
 	to_chat(A.actor, span_notice("You unfasten the circuit board."))
-	icon_state = "1"
+	set_icon_state("1")
 	return OP_OK
 
 /obj/structure/AIcore/proc/board_removed(datum/act/op/A)
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
 	to_chat(A.actor, span_notice("You remove the circuit board."))
-	icon_state = "0"
+	set_icon_state("0")
 	circuit.forceMove(loc)
 	rel_take(src, nameof(circuit))
 	return OP_OK
@@ -185,14 +186,14 @@ CAPABILITIES(/obj/structure/AIcore)
 	to_chat(A.actor, span_notice("You remove the brain."))
 	brain.forceMove(loc)
 	rel_take(src, nameof(brain))
-	icon_state = "3"
+	set_icon_state("3")
 	return OP_OK
 
 /obj/structure/AIcore/proc/panel_removed(datum/act/op/A)
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
 	to_chat(A.actor, span_notice("You remove the glass panel."))
-	icon_state = brain ? "3b" : "3"
+	set_icon_state(brain ? "3b" : "3")
 	new /obj/item/stack/material/glass/reinforced(loc, 2)
 	return OP_OK
 
@@ -200,7 +201,7 @@ CAPABILITIES(/obj/structure/AIcore)
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
 	to_chat(A.actor, span_notice("You remove the cables."))
-	icon_state = "2"
+	set_icon_state("2")
 	new /obj/item/stack/cable_coil(loc, 5)
 	return OP_OK
 REGISTRY_MEMBERSHIP(/obj/structure/AIcore, REGISTRY_EMPTY_AI_CORES)
@@ -267,7 +268,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/AIcore/deactivated, REGISTRY_AI_CORES_DEACTIV
 /obj/structure/AIcore/deactivated/proc/check_malf(mob/living/silicon/ai/ai)
 	if(!ai)
 		return
-	for (var/datum/mind/malfai in GLOB.malf.current_antagonists)
+	for (var/datum/mind/malfai in antag_malf().current_antagonists)
 		if (ai.mind == malfai)
 			return 1
 
@@ -345,10 +346,6 @@ ADMIN_VERB(empty_ai_core_toggle_latejoin, R_ADMIN|R_SERVER|R_EVENT, "Toggle AI C
 	act_message(user, src, others = span_bold("%U%") + " decides not to unbolt %T%.")
 
 // The core owns its laws until it builds an AI, which adopts them (own_take() in the build step).
-/obj/structure/AIcore/ownership()
-	. = ..()
-	. += owns(nameof(circuit), policy = OWN_CONTAINED)
-	. += owns(nameof(brain), policy = OWN_CONTAINED)
 
 /datum/admins/proc/empty_ai_core_options(datum/act/op/A)
 	return assoc_to_keys(empty_ai_core_choices())

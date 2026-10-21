@@ -32,7 +32,7 @@
 		return FALSE
 	if(user.restrained() || user.buckled_to())
 		return FALSE
-	if(user.stat || user.has_status(STAT_PARALYZED) || user.has_status(STAT_SLEEPING) || user.lying || user.has_status(STAT_WEAKENED)) // ALLOW(reads): posture is read when the touch is tried; a cached menu entry is advisory
+	if(user.stat || user.has_status(STAT_PARALYZED) || user.has_status(STAT_SLEEPING) || user.lying || user.has_status(STAT_WEAKENED))
 		return FALSE
 	return TRUE
 
@@ -105,8 +105,8 @@
 
 	set_dir(direction)
 	if(dir != NORTH)
-		plane = MOB_PLANE
-		layer = ABOVE_MOB_LAYER
+		set_plane(MOB_PLANE)
+		set_layer(ABOVE_MOB_LAYER)
 	//climbable = FALSE //flipping tables allows them to be used as makeshift barriers
 	set_flipped(1)
 	flags |= ON_BORDER

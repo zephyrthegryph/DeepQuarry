@@ -55,7 +55,9 @@
 		)
 
 CAPABILITIES(/mob/living/simple_mob/mechanical/technomancer_golem)
+	ref_one(nameof(master), /mob/living)
 	owns_one(nameof(core), starts = /obj/item/technomancer_core/golem)
+	owns_one(nameof(active_spell), on_destroy = ON_DESTROY_CONTAINED)
 
 
 /mob/living/simple_mob/mechanical/technomancer_golem
@@ -116,7 +118,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/technomancer_golem)
 
 	flick("golem_pre_melee", src) // To force the animation to restart.
 	set_icon_living("golem_pre_melee") // The animation will hold after this point until melee_post_animation() gets called.
-	icon_state = "golem_pre_melee"
+	set_icon_state("golem_pre_melee")
 	setClickCooldown(2)
 
 /mob/living/simple_mob/mechanical/technomancer_golem/melee_post_animation(atom/A)
@@ -126,19 +128,19 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/technomancer_golem)
 
 	flick("golem_post_melee", src)
 	set_icon_living("golem")
-	icon_state = "golem"
+	set_icon_state("golem")
 	setClickCooldown(6)
 
 /mob/living/simple_mob/mechanical/technomancer_golem/ranged_pre_animation(atom/A)
 	flick("golem_pre_ranged", src)
 	set_icon_living("golem_pre_ranged")
-	icon_state = "golem_pre_ranged"
+	set_icon_state("golem_pre_ranged")
 	setClickCooldown(5)
 
 /mob/living/simple_mob/mechanical/technomancer_golem/ranged_post_animation(atom/A)
 	flick("golem_post_ranged", src)
 	set_icon_living("golem")
-	icon_state = "golem"
+	set_icon_state("golem")
 	setClickCooldown(5)
 
 /mob/living/simple_mob/mechanical/technomancer_golem/special_pre_animation(atom/A)
@@ -164,6 +166,3 @@ TYPE_TABLE(/datum/decl/mob_organ_names/golem, mob_organ_hit_zones, list("helmet"
 	no traces of paint visible and any 'writing' visible is uncomprehendable, short term scan unable to translate."
 	value = CATALOGUER_REWARD_MEDIUM
 
-/mob/living/simple_mob/mechanical/technomancer_golem/ownership()
-	. = ..()
-	. += owns(nameof(active_spell), policy = OWN_CONTAINED)

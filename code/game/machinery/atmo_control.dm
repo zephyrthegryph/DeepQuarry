@@ -41,7 +41,6 @@
 	..()
 	look.state("gsensor[on]")
 
-TRACKED(/obj/machinery/air_sensor, output)
 
 /// What the sensor reports from `air_sample`, at the resolution it broadcasts.
 /obj/machinery/air_sensor/proc/sensor_readings(datum/gas_mixture/air_sample)
@@ -88,6 +87,7 @@ CAPABILITIES(/obj/machinery/air_sensor)
 		asks(/datum/prompt/choice, fields = list("title" = "Options!", "question" = computed(PROC_REF(options_question)), "choices" = computed(PROC_REF(option_names)), "timeout" = 0), step = "option"),
 		asks(/datum/prompt/text, fields = list("title" = "Set ID Tag", "question" = computed(PROC_REF(tag_question)), "default" = computed(PROC_REF(tag_default)), "max_len" = MAX_NAME_LEN, "timeout" = 0), step = "tag", when = PROC_REF(saving_to_buffer)),
 		then(PROC_REF(option_chosen)))
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
 /obj/machinery/air_sensor
 	/// The readings of the last broadcast (list2params), so an unchanged reading is not sent again.
@@ -212,7 +212,7 @@ CAPABILITIES(/obj/machinery/air_sensor)
 	var/id_tag = signal.data["tag"]
 	if(!id_tag || !LAZYFIND(sensors, id_tag)) return
 
-	LAZYSET(sensor_information, id_tag, signal.data)
+	set_sensor_information_at(id_tag, signal.data)
 
 CAPABILITIES(/obj/machinery/computer/general_air_control)
 	radio_listen(freq = nameof(frequency), via = PROC_REF(set_frequency)) // its radio follows its frequency from init
@@ -227,6 +227,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control)
 		asks(/datum/prompt/number, fields = list("title" = computed(PROC_REF(frequency_title)), "question" = computed(PROC_REF(frequency_question)), "default" = computed(PROC_REF(frequency_default)), "max_value" = RADIO_HIGH_FREQ, "min_value" = RADIO_LOW_FREQ, "subject" = computed(PROC_REF(control_holder)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "frequency", keeps = ADJACENT | ALIVE, when = PROC_REF(frequency_requested)),
 		then(PROC_REF(control_option_op)))
 	ui_shape(sensors = list_of(row()))
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
 /obj/machinery/computer/general_air_control/ui_data(datum/act/eval/A)
 	var/list/data = list()
@@ -373,14 +374,14 @@ CAPABILITIES(/datum/prompt/text/air_control_sensor_name)
 					return OP_OK
 				if(istype(device, /obj/machinery/air_sensor))
 					var/obj/machinery/air_sensor/AS = device
-					LAZYSET(sensors, AS.id_tag, device_name)
+					set_sensors_at(AS.id_tag, device_name)
 				else
 					var/obj/machinery/meter/M = device
-					LAZYSET(sensors, M.id, device_name)
+					set_sensors_at(M.id, device_name)
 				to_chat(user, span_notice("You have added the [device] to the [src] under the name [device_name]!"))
 			else if(A.step_value("sensor_confirm"))
 				var/datum/prompt/yes_no/air_control_sensor_remove/R = A.step_answer("sensor_confirm")
-				LAZYREMOVE(sensors, R.sensor_names[R.to_remove])
+				remove_sensors(R.sensor_names[R.to_remove])
 				to_chat(user, span_notice("Successfully removed sensor/meter with name [R.to_remove]"))
 	return OP_OK
 
@@ -435,22 +436,22 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 	var/id_tag = signal.data["tag"]
 
 	if(input_tag == id_tag)
-		input_info = signal.data
+		set_input_info(signal.data)
 	else if(output_tag == id_tag)
-		output_info = signal.data
+		set_output_info(signal.data)
 	else
 		..(signal)
 
 /obj/machinery/computer/general_air_control/large_tank_control/proc/ui_act_adj_pressure(datum/act/op/A, adj_pressure)
 	if(isnull(adj_pressure))
 		return FALSE
-	pressure_setting = adj_pressure
+	set_pressure_setting(adj_pressure)
 	return TRUE
 
 /obj/machinery/computer/general_air_control/large_tank_control/proc/ui_act_adj_input_flow_rate(datum/act/op/A, adj_input_flow_rate)
 	if(isnull(adj_input_flow_rate))
 		return FALSE
-	input_flow_setting = adj_input_flow_rate //default flow rate limit for air injectors
+	set_input_flow_setting(adj_input_flow_rate) //default flow rate limit for air injectors
 	return TRUE
 
 /// The injector / vent commands: one radio signal each (the op's key says which).
@@ -459,25 +460,25 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 		return FALSE
 	var/datum/signal/signal = new
 	signal.transmission_method = TRANSMISSION_RADIO //radio signal
-	rel_set(signal, nameof(/datum/admin_rank::source), src)
+	rel_set(signal, nameof(/datum/signal::source), src)
 	switch(A.key)
 		if("in_refresh_status")
-			input_info = null
+			set_input_info(null)
 			signal.data = list ("tag" = input_tag, "status" = 1)
 		if("in_toggle_injector")
-			input_info = null
+			set_input_info(null)
 			signal.data = list ("tag" = input_tag, "power_toggle" = 1)
 		if("in_set_flowrate")
-			input_info = null
+			set_input_info(null)
 			signal.data = list ("tag" = input_tag, "set_volume_rate" = "[input_flow_setting]")
 		if("out_refresh_status")
-			output_info = null
+			set_output_info(null)
 			signal.data = list ("tag" = output_tag, "status" = 1)
 		if("out_toggle_power")
-			output_info = null
+			set_output_info(null)
 			signal.data = list ("tag" = output_tag, "power_toggle" = 1)
 		if("out_set_pressure")
-			output_info = null
+			set_output_info(null)
 			signal.data = list ("tag" = output_tag, "set_internal_pressure" = "[pressure_setting]")
 	signal.data["sigtype"]="command"
 	radio_connection().post_signal(src, signal, radio_filter = RADIO_ATMOSIA)
@@ -578,22 +579,22 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 	var/id_tag = signal.data["tag"]
 
 	if(input_tag == id_tag)
-		input_info = signal.data
+		set_input_info(signal.data)
 	else if(output_tag == id_tag)
-		output_info = signal.data
+		set_output_info(signal.data)
 	else
 		..(signal)
 
 /obj/machinery/computer/general_air_control/supermatter_core/proc/ui_act_adj_pressure(datum/act/op/A, adj_pressure)
 	if(isnull(adj_pressure))
 		return FALSE
-	pressure_setting = adj_pressure
+	set_pressure_setting(adj_pressure)
 	return TRUE
 
 /obj/machinery/computer/general_air_control/supermatter_core/proc/ui_act_adj_input_flow_rate(datum/act/op/A, adj_input_flow_rate)
 	if(isnull(adj_input_flow_rate))
 		return FALSE
-	input_flow_setting = adj_input_flow_rate //default flow rate limit for air injectors
+	set_input_flow_setting(adj_input_flow_rate) //default flow rate limit for air injectors
 	return TRUE
 
 /// The injector / vent commands: one radio signal each (the op's key says which).
@@ -602,25 +603,25 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 		return FALSE
 	var/datum/signal/signal = new
 	signal.transmission_method = TRANSMISSION_RADIO //radio signal
-	rel_set(signal, nameof(/datum/admin_rank::source), src)
+	rel_set(signal, nameof(/datum/signal::source), src)
 	switch(A.key)
 		if("in_refresh_status")
-			input_info = null
+			set_input_info(null)
 			signal.data = list ("tag" = input_tag, "status" = 1)
 		if("in_toggle_injector")
-			input_info = null
+			set_input_info(null)
 			signal.data = list ("tag" = input_tag, "power_toggle" = 1)
 		if("in_set_flowrate")
-			input_info = null
+			set_input_info(null)
 			signal.data = list ("tag" = input_tag, "set_volume_rate" = "[input_flow_setting]")
 		if("out_refresh_status")
-			output_info = null
+			set_output_info(null)
 			signal.data = list ("tag" = output_tag, "status" = 1)
 		if("out_toggle_power")
-			output_info = null
+			set_output_info(null)
 			signal.data = list ("tag" = output_tag, "power_toggle" = 1)
 		if("out_set_pressure")
-			output_info = null
+			set_output_info(null)
 			signal.data = list ("tag" = output_tag, "set_external_pressure" = "[pressure_setting]", "checks" = 1)
 	signal.data["sigtype"]="command"
 	radio_connection().post_signal(src, signal, radio_filter = RADIO_ATMOSIA)
@@ -681,7 +682,6 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 
 /// Automation: each step re-reads the latest sensor broadcasts and commands the injectors.
 /obj/machinery/computer/general_air_control/fuel_injection/var/automation = 0
-TRACKED(/obj/machinery/computer/general_air_control/fuel_injection, automation)
 
 /// While its automation is on, every machine service interval; without a radio the work stops until automation is switched again.
 /obj/machinery/computer/general_air_control/fuel_injection/proc/work_step(datum/act/timer/A)
@@ -736,18 +736,18 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/fuel_injection)
 	var/id_tag = signal.data["tag"]
 
 	if(device_tag == id_tag)
-		device_info = signal.data
+		set_device_info(signal.data)
 	else
 		..(signal)
 
 /obj/machinery/computer/general_air_control/fuel_injection/proc/ui_act_refresh_status(datum/act/op/A)
-	device_info = null
+	set_device_info(null)
 	if(!radio_connection())
 		return FALSE
 
 	var/datum/signal/signal = new
 	signal.transmission_method = TRANSMISSION_RADIO //radio signal
-	rel_set(signal, nameof(/datum/admin_rank::source), src)
+	rel_set(signal, nameof(/datum/signal::source), src)
 	signal.data = list(
 		"tag" = device_tag,
 		"status" = 1,
@@ -761,13 +761,13 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/fuel_injection)
 	return OP_OK
 
 /obj/machinery/computer/general_air_control/fuel_injection/proc/ui_act_toggle_injector(datum/act/op/A)
-	device_info = null
+	set_device_info(null)
 	if(!radio_connection())
 		return FALSE
 
 	var/datum/signal/signal = new
 	signal.transmission_method = TRANSMISSION_RADIO //radio signal
-	rel_set(signal, nameof(/datum/admin_rank::source), src)
+	rel_set(signal, nameof(/datum/signal::source), src)
 	signal.data = list(
 		"tag" = device_tag,
 		"power_toggle" = 1,
@@ -783,7 +783,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/fuel_injection)
 
 	var/datum/signal/signal = new
 	signal.transmission_method = TRANSMISSION_RADIO //radio signal
-	rel_set(signal, nameof(/datum/admin_rank::source), src)
+	rel_set(signal, nameof(/datum/signal::source), src)
 	signal.data = list(
 		"tag" = device_tag,
 		"inject" = 1,

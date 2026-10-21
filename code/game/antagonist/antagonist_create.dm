@@ -27,7 +27,7 @@
 	M.name = M.real_name
 	if(!isnull(source.mind))
 		source.mind.transfer_to(M)
-	M.ckey = source.ckey
+	bind_player(M, source.ckey, as_ckey = TRUE)
 	add_antagonist(M.mind, 1, 0, 1) // Equip them and move them to spawn.
 	return M
 
@@ -36,8 +36,8 @@
 	var/obj/item/card/id/W = new id_type(player)
 	if(!W) return
 	if(LAZYLEN(default_access))
-		W.access |= default_access
-	W.assignment = "[assignment]"
+		W.include_access(default_access)
+	W.set_assignment("[assignment]")
 	player.set_id_info(W)
 	if(equip) player.equip_to_slot_or_del(W, SLOT_ID_ID)
 	return W
@@ -66,7 +66,7 @@
 	if(nuke_spawn)
 		var/obj/machinery/nuclearbomb/nuke = new(get_turf(nuke_spawn))
 		code = "[rand(10000, 99999)]"
-		nuke.r_code = code
+		nuke.set_r_code(code)
 
 	if(code)
 		if(!paper_spawn_loc)

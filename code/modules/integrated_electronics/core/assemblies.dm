@@ -23,6 +23,8 @@
 	var/list/component_positions // Stores circuit positions as list of lists: list("ref" = ref, "x" = x, "y" = y)
 
 CAPABILITIES(/obj/item/electronic_assembly)
+	ref_one(nameof(access_card), /obj/item/card/id)
+	ref_one(nameof(locked_by), /obj/item/card/id)
 	owns_one(nameof(export_view), /datum/ic_export_view)
 	every(2 SECONDS, then(PROC_REF(assembly_power_step)), when = nameof(power_relevant))
 	op("assembly_self", in_hand(), label("Use"),
@@ -44,14 +46,12 @@ CAPABILITIES(/obj/item/electronic_assembly)
 	op("remove_circuit", ui_act("remove_circuit", arg("ref", schema_ref(/obj/item/integrated_circuit))), then(PROC_REF(ui_act_remove_circuit)))
 	op("update_component_position", ui_act("update_component_position", arg("ref", schema_ref(/obj/item/integrated_circuit)), arg("x", num()), arg("y", num())), then(PROC_REF(ui_act_update_component_position)))
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
+	owns_one(nameof(battery), starts = /obj/item/cell/device, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Cached flag: TRUE when this assembly has at least one circuit that draws or makes power (so
 /// handle_idle_power() actually has work to do). Recomputed on circuit/cell add/remove via
 /// Entered()/Exited(); null until first computed.
 /obj/item/electronic_assembly/var/tmp/power_relevant = null
-TRACKED(/obj/item/electronic_assembly, power_relevant)
-TRACKED(/obj/item/electronic_assembly, opened)
-TRACKED(/obj/item/electronic_assembly, detail_color)
 
 /// Idle power every 2 s while there is power-relevant work (a battery plus a circuit that makes or draws idle power).
 /obj/item/electronic_assembly/proc/assembly_power_step(datum/act/timer/A)
@@ -82,7 +82,7 @@ TRACKED(/obj/item/electronic_assembly, detail_color)
 	set_power_relevant(relevant)
 
 /obj/item/electronic_assembly/proc/handle_idle_power(seconds_per_tick)
-	net_power = 0 // Reset this. This gets increased/decreased with [give/draw]_power() outside of this loop.
+	set_net_power(0) // Reset this. This gets increased/decreased with [give/draw]_power() outside of this loop.
 
 	// Early-out: no battery / nothing power-relevant means double-iterating
 	// contents every SSobj tick is pure waste. Cache the verdict, recompute only
@@ -186,6 +186,7 @@ TRACKED(/obj/item/electronic_assembly, detail_color)
 	return host_assembly
 
 CAPABILITIES(/datum/ic_export_view)
+	ref_one(nameof(host_assembly), /obj/item/electronic_assembly)
 	interface("ICExport", title = "Circuit Export")
 	ui_shape(export_data = schema_text(), assembly_name = schema_text())
 
@@ -591,7 +592,7 @@ CAPABILITIES(/datum/ic_export_view)
 /obj/item/electronic_assembly/proc/draw_power(amount)
 	if(battery)
 		var/lost = battery.use(amount * CELLRATE)
-		net_power -= lost
+		set_net_power(net_power - lost)
 		return lost
 	return FALSE
 
@@ -599,7 +600,7 @@ CAPABILITIES(/datum/ic_export_view)
 /obj/item/electronic_assembly/proc/give_power(amount)
 	if(battery)
 		var/gained = battery.give(amount * CELLRATE)
-		net_power += gained
+		set_net_power(net_power + gained)
 		return TRUE
 	return FALSE
 
@@ -631,9 +632,6 @@ CAPABILITIES(/datum/ic_export_view)
 /obj/item/electronic_assembly/proc/is_valid_tool(obj/item/I)
 	return I.has_tool_quality(TOOL_CROWBAR) || I.has_tool_quality(TOOL_SCREWDRIVER) || istype(I, /obj/item/integrated_circuit) || istype(I, /obj/item/cell/device) || istype(I, /obj/item/integrated_electronics)
 
-/obj/item/electronic_assembly/ownership()
-	. = ..()
-	. += owns(nameof(battery), policy = OWN_CONTAINED, starts = /obj/item/cell/device)
 
 /// ID card for door access (a relation view: null once that is deleted).
 /obj/item/electronic_assembly/proc/access_card() as /obj/item/card/id

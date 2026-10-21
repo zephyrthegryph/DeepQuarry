@@ -27,10 +27,10 @@ CAPABILITIES(/obj/structure/bed/chair)
 
 /obj/structure/bed/chair/proc/kit_ready(datum/act/op/A)
 	var/obj/item/assembly/shock_kit/SK = A.held
-	return (!!SK.status) ? null : MSG(chair/kit_unready) // ALLOW(reads): a kit's secured switch is read when it is clicked on; the click asks again
+	return (!!SK.status) ? null : MSG(chair/kit_unready)
 
 /obj/structure/bed/chair/proc/unpadded_chair(datum/act/A)
-	return (!padding_material) ? null : MSG(chair/padded) // ALLOW(reads): the padding is a material set when the seat is made or padded; a menu entry that asks is advisory, the click asks again
+	return (!padding_material) ? null : MSG(chair/padded)
 
 /// A secured shock kit turns the chair into an electric chair, with the kit inside.
 /obj/structure/bed/chair/proc/electrified(datum/act/op/A)
@@ -54,7 +54,6 @@ CAPABILITIES(/obj/structure/bed/chair)
 	return TRUE
 
 /// Tracked, set from post_buckle_mob() on every buckle and unbuckle: the armrests are drawn over the rider.
-TRACKED(/obj/structure/bed/chair, occupied)
 
 /obj/structure/bed/chair/post_buckle_mob()
 	set_occupied(has_buckled_mobs())
@@ -66,8 +65,8 @@ TRACKED(/obj/structure/bed/chair, occupied)
 
 /obj/structure/bed/chair/proc/update_layer()
 	if(src.dir == NORTH)
-		plane = MOB_PLANE
-		layer = MOB_LAYER + 0.1
+		set_plane(MOB_PLANE)
+		set_layer(MOB_LAYER + 0.1)
 	else
 		reset_plane_and_layer()
 
@@ -306,8 +305,8 @@ TRACKED(/obj/structure/bed/chair, occupied)
 /obj/structure/bed/chair/sofa/update_layer()
 	// Corner east/west should be on top of mobs, any other state's north should be.
 	if(!corner_piece && (dir & NORTH))
-		plane = MOB_PLANE
-		layer = MOB_LAYER + 0.1
+		set_plane(MOB_PLANE)
+		set_layer(MOB_LAYER + 0.1)
 	else
 		reset_plane_and_layer()
 

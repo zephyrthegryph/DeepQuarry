@@ -38,6 +38,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	op("insert_toner", item(/obj/item/toner), priority(OP_PRIORITY_DEFAULT - 2), label("Insert toner"), then(PROC_REF(interaction_insert_toner)))
 	default_parts()
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(photocopier_blast_spill)))
+	owns_one(nameof(copyitem), on_destroy = ON_DESTROY_CONTAINED)
 
 /// The window data.
 /obj/machinery/photocopier/ui_data(datum/act/eval/A)
@@ -55,7 +56,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	var/list/data = list()
 
 	data["has_item"] = copyitem || has_buckled_mobs() // Ass copying
-	data["isAI"] = issilicon(user)
+	data["isAI"] = ui_viewer_fact(user, "silicon")
 	data["can_AI_print"] = (toner >= 5)
 	data["has_toner"] =	!!toner
 	data["max_toner"] = 40
@@ -78,7 +79,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	return TRUE
 
 /obj/machinery/photocopier/proc/ui_act_set_copies(datum/act/op/A, num_copies)
-	copies = clamp(num_copies, 1, maxcopies)
+	set_copies(clamp(num_copies, 1, maxcopies))
 	return TRUE
 
 /// The camera album of the AI working the copier, or null (anyone else, or a silicon with no camera).
@@ -91,7 +92,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 /// The AI's photo print asks for a picture when the copier can print one and the album has one.
 /obj/machinery/photocopier/proc/album_ready(datum/act/op/A)
 	var/mob/living/silicon/tempAI = A.actor
-	return istype(tempAI) && toner >= 5 && length(tempAI.aiCamera?.aipictures) // ALLOW(reads): asked once, when the button is pressed, to decide whether its question opens
+	return istype(tempAI) && toner >= 5 && length(tempAI.aiCamera?.aipictures)
 
 /obj/machinery/photocopier/proc/album_names(datum/act/op/A)
 	. = list()
@@ -120,7 +121,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 		p.desc += "Copied by [tempAI.name]"
 	else
 		p.desc += " - Copied by [tempAI.name]"
-	toner -= 5
+	set_toner(toner - 5)
 	return TRUE
 
 /// Makes `copies` copies, one after another (each a few steps on the machine's timers).
@@ -198,7 +199,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 		to_chat(user, span_notice("You insert the toner cartridge into \the [src]."))
 		flick("photocopier_toner", src)
 		play_sfx(loc, SFX_MACHINES_CLICK)
-		toner += refill_amount
+		set_toner(toner + refill_amount)
 	else
 		to_chat(user, span_notice("This cartridge is not yet ready for replacement! Use up the rest of the toner."))
 		flick("photocopier_notoner", src)
@@ -226,7 +227,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	var/datum/damage_packet/packet = N.packet
 	if(packet.severity >= 2 && prob(50) && toner > 0)
 		new /obj/effect/decal/cleanable/blood/oil(get_turf(src))
-		toner = 0
+		set_toner(0)
 
 /obj/machinery/photocopier/proc/copy(obj/item/paper/copy, need_toner=1)
 	var/obj/item/paper/c = new /obj/item/paper (loc)
@@ -241,7 +242,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	c.set_info(c.info + ("</font>"))//</font>
 	c.name = copy.name // -- Doohl
 	c.fields = copy.fields
-	c.stamps = copy.stamps
+	c.set_stamps(copy.stamps)
 	c.stamped = copy.stamped
 	var/evidence_id = copy.medical_scan_evidence?["evidence_id"]
 	if(evidence_id)
@@ -261,7 +262,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	c.set_stamp_marks(grey_marks)
 	c.updateinfolinks()
 	if(need_toner)
-		toner--
+		set_toner(toner - 1)
 	if(toner == 0)
 		playsound(src, "sound/machines/buzz-sigh.ogg", 100)
 		visible_message(span_notice("A [span_red("red")] light on \the [src] flashes, indicating that it is out of toner."))
@@ -280,11 +281,11 @@ CAPABILITIES(/obj/machinery/photocopier)
 		I.MapColors(rgb(77,77,77), rgb(150,150,150), rgb(28,28,28), rgb(100,100,100))
 		p.img.MapColors(rgb(77,77,77), rgb(150,150,150), rgb(28,28,28), rgb(100,100,100))
 		p.tiny.MapColors(rgb(77,77,77), rgb(150,150,150), rgb(28,28,28), rgb(100,100,100))
-	p.icon = I
+	p.set_icon(I)
 	if(need_toner)
-		toner -= 5	//photos use a lot of ink!
+		set_toner(toner - 5)	//photos use a lot of ink!
 	if(toner < 0)
-		toner = 0
+		set_toner(0)
 		playsound(src, "sound/machines/buzz-sigh.ogg", 100)
 		visible_message(span_notice("A red light on \the [src] flashes, indicating that it is out of toner."))
 
@@ -348,18 +349,18 @@ CAPABILITIES(/obj/machinery/photocopier)
 		return
 	var/obj/item/photo/p = new /obj/item/photo (loc)
 	p.desc = "You see [sitter]'s ass on the photo."
-	p.pixel_x = rand(-10, 10)
-	p.pixel_y = rand(-10, 10)
-	p.img = temp_img
+	p.set_pixel_x(rand(-10, 10))
+	p.set_pixel_y(rand(-10, 10))
+	p.set_img(temp_img)
 	p.set_drop_sound('sound/items/drop/paper.ogg')
 	var/icon/small_img = icon(temp_img) // Icon() is needed or else temp_img will be rescaled too >.>
 	var/icon/ic = icon('icons/obj/items.dmi',"photo")
 	small_img.Scale(8, 8)
 	ic.Blend(small_img,ICON_OVERLAY, 10, 13)
-	p.icon = ic
-	toner -= 10 // PHOTOCOPYING YOUR ASS IS EXPENSIVE (And so you can't just spam it a bunch).
+	p.set_icon(ic)
+	set_toner(toner - 10) // PHOTOCOPYING YOUR ASS IS EXPENSIVE (And so you can't just spam it a bunch).
 	if(toner < 0)
-		toner = 0
+		set_toner(0)
 		playsound(src, "sound/machines/buzz-sigh.ogg", 100)
 		visible_message(span_notice("A red light on \the [src] flashes, indicating that it is out of toner."))
 	return p
@@ -371,7 +372,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	var/obj/item/paper_bundle/p = new /obj/item/paper_bundle (src)
 	for(var/obj/item/W in bundle.pages)
 		if(toner <= 0 && need_toner)
-			toner = 0
+			set_toner(0)
 			playsound(src, "sound/machines/buzz-sigh.ogg", 100)
 			visible_message(span_notice("A red light on \the [src] flashes, indicating that it is out of toner."))
 			break
@@ -385,22 +386,22 @@ CAPABILITIES(/obj/machinery/photocopier)
 
 	p.forceMove(src.loc)
 	p.name = bundle.name
-	p.pixel_y = rand(-8, 8)
-	p.pixel_x = rand(-9, 9)
+	p.set_pixel_y(rand(-8, 8))
+	p.set_pixel_x(rand(-9, 9))
 	return p
 
 // Rykka
 
-/obj/machinery/photocopier/can_buckle_check(mob/living/M, forced = FALSE)
-	if(!..())
-		return FALSE
+/obj/machinery/photocopier/buckle_refusal(mob/living/M, authority = null, can_do_spont_vore = FALSE)
+	. = ..()
+	if(.)
+		return .
 	for(var/obj/item/clothing/C in contents_of(M))
 		if(M.item_is_in_hands(C))
 			continue
 		if((worn_of(C).covers & LOWER_TORSO) && !istype(C,/obj/item/clothing/under/permit))
-			to_chat(M, span_warning("One needs to not be wearing pants to photocopy one's ass..."))
-			return FALSE
-	return TRUE
+			return msg_reason(span_warning("One needs to not be wearing pants to photocopy one's ass..."))
+	return null
 
 // Stop - Rykka
 
@@ -413,6 +414,3 @@ CAPABILITIES(/obj/machinery/photocopier)
 CAPABILITIES(/obj/item/toner)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 
-/obj/machinery/photocopier/ownership()
-	. = ..()
-	. += owns(nameof(copyitem), policy = OWN_CONTAINED)

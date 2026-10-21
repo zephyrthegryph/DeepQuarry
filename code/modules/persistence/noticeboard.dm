@@ -12,6 +12,7 @@
 	var/const/max_notices = 5
 
 CAPABILITIES(/obj/structure/noticeboard)
+	setup(PROC_REF(collect_initial_notices))
 	owns_many(nameof(notices))
 	interface("NoticeBoard")
 	without("ui_open")
@@ -26,9 +27,7 @@ CAPABILITIES(/obj/structure/noticeboard)
 	op("use_wrench", tool(TOOL_WRENCH), starts(PROC_REF(wrench_started)), begins(PROC_REF(wrench_begins)), wait(5 SECONDS), then(PROC_REF(wrench_act_tool_done)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), label("Offset"), wait(0), asks(/datum/prompt/choice/noticeboard_offset, step = "offset"), then(PROC_REF(offset_chosen)))
 
-// ALLOW(init/INSTANCE_STATE): takes the notices the map placed on its tile
-/obj/structure/noticeboard/Initialize(mapload)
-	. = ..()
+/obj/structure/noticeboard/proc/collect_initial_notices()
 	for(var/obj/item/paper/note in get_turf(src))
 		if(LAZYLEN(notices) >= max_notices)
 			break
@@ -102,20 +101,20 @@ CAPABILITIES(/obj/structure/noticeboard)
 	playsound(loc, sounds_of(tool).use, 50, TRUE)
 	switch(choice)
 		if("North")
-			pixel_x = 0
-			pixel_y = 32
+			set_pixel_x(0)
+			set_pixel_y(32)
 		if("South")
-			pixel_x = 0
-			pixel_y = -32
+			set_pixel_x(0)
+			set_pixel_y(-32)
 		if("East")
-			pixel_x = 32
-			pixel_y = 0
+			set_pixel_x(32)
+			set_pixel_y(0)
 		if("West")
-			pixel_x = -32
-			pixel_y = 0
+			set_pixel_x(-32)
+			set_pixel_y(0)
 		if("No Offset")
-			pixel_x = 0
-			pixel_y = 0
+			set_pixel_x(0)
+			set_pixel_y(0)
 	return ITEM_INTERACT_SUCCESS
 
 /obj/structure/noticeboard/proc/wrench_started(datum/act/op/A)

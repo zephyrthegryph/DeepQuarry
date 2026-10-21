@@ -81,7 +81,6 @@
 		post_change_callbacks = list()
 		PUBLISH_LEGACY(src, /datum/notice/turf_change, N, null, NONE, post_change_callbacks)
 
-	cut_overlays(TRUE)
 	unmake_z_transparent()
 	changing_turf = TRUE
 	replaced_by(src)
@@ -112,7 +111,7 @@
 	else
 		if(old_shandler) // the new turf can't hold one
 			ended_with(old_shandler, src)
-		if(istype(W_sim) && (SSplanets.initialized && SSplanets.z_to_planet.len >= z && SSplanets.z_to_planet[z]) && has_dynamic_lighting())
+		if(istype(W_sim) && (SSplanets.is_initialized() && SSplanets.planet_at_z(z)) && has_dynamic_lighting())
 			rel_set(W_sim, nameof(W_sim.shandler), new /datum/sunlight_handler(src))
 			W_sim.shandler.manualInit()
 	// old_fire was ZAS-only; no-op under LINDA (no old fire to remove).
@@ -151,7 +150,7 @@
 
 	dynamic_lumcount = old_dynamic_lumcount
 
-	if(SSlighting.initialized)
+	if(SSlighting.is_initialized())
 		rel_set(src, nameof(lighting_object), old_lighting_object)
 
 		directional_opacity = old_directional_opacity
@@ -174,9 +173,9 @@
 	if(lighting_object && istype(sim_self) && sim_self.shandler) //sanity check, but this should never be null for either of the switch cases (lighting_object will be null during initializations sometimes)
 		switch(lighting_object.sunlight_only)
 			if(SUNLIGHT_ONLY)
-				vis_contents += sim_self.shandler.pshandler().vis_overhead
+				vis_add(src, sim_self.shandler.pshandler().vis_overhead)
 			if(SUNLIGHT_ONLY_SHADE)
-				vis_contents += sim_self.shandler.pshandler().vis_shade
+				vis_add(src, sim_self.shandler.pshandler().vis_shade)
 
 	var/is_open = isopenturf(W)
 
@@ -201,12 +200,12 @@
 
 	if(old_shandler) old_shandler.holder_change()
 	if(preserve_outdoors)
-		outdoors = old_outdoors
+		set_outdoors(old_outdoors)
 
 /turf/proc/finalize_explosion_deferred_change(update_appearance = TRUE)
 	levelupdate()
 	post_change()
-	if(SSlighting.initialized)
+	if(SSlighting.is_initialized())
 		recalculate_directional_opacity()
 		if(lighting_object && !lighting_object.needs_update)
 			lighting_object.update()

@@ -49,6 +49,7 @@
 
 /datum/shuttle/autodock/proc/set_docking_codes(code)
 	docking_codes = code
+	tracked_changed(src, nameof(docking_codes))
 	if(shuttle_docking_controller)
 		shuttle_docking_controller.docking_codes = code
 
@@ -63,7 +64,7 @@
 		current_dock_target = location.special_dock_targets[name]
 	else
 		current_dock_target = docking_controller_tag
-	set_shuttle_docking_controller(shuttles_docking_registry()[current_dock_target])
+	set_shuttle_docking_controller(SSshuttles.docking_program(current_dock_target))
 	if(current_dock_target && !shuttle_docking_controller)
 		log_shuttle(span_danger("warning: shuttle [src] can't find its controller with tag [current_dock_target]!")) // No toggle because this is an error message that needs to be seen
 
@@ -75,6 +76,7 @@
 	rel_set(src, nameof(shuttle_docking_controller), controller)
 	if(shuttle_docking_controller)
 		observe(shuttle_docking_controller, /datum/notice/qdeleting, src, then(PROC_REF(docking_controller_deleted)))
+SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 
 /// The active controller is a relation view: it reads null once the controller is deleted, so it
 /// needs no qdeleting hook.
@@ -209,7 +211,7 @@
 /datum/shuttle/autodock/cancel_launch(user, mob/actor)
 	if (!can_cancel()) return
 
-	moving_status = SHUTTLE_IDLE
+	set_moving_status(SHUTTLE_IDLE)
 	set_process_state(WAIT_FINISH)
 	rel_clear(src, nameof(in_use))
 
@@ -250,3 +252,10 @@
 	return landmark_transition
 
 // Owned by its docking console elsewhere; set_shuttle_docking_controller() tracks its deletion.
+
+CAPABILITIES(/datum/shuttle/autodock)
+	ref_one(nameof(active_docking_controller))
+	ref_one(nameof(in_use))
+	ref_one(nameof(landmark_transition))
+	ref_one(nameof(next_location))
+	ref_one(nameof(shuttle_docking_controller))

@@ -31,6 +31,8 @@
 	/// The entity that asked. A plain reference: the registry's sweep ends the request cancelled once the owner is deleted,
 	/// and ending it deletes the request, so the reference is held a second past the owner's death at most.
 	var/datum/owner
+	/// TRUE once an op adopted this answered prompt (pending_op/request_done): request_end() leaves it alive, and the op deletes it when it ends.
+	var/kept_by_op = FALSE
 	/// Who answers a prompt: a mob. Null for a backend request.
 	var/mob/answerer
 	/// TRUE when the request was opened with an answerer: its death ends the request (REQ_CANCELLED).
@@ -125,13 +127,16 @@ SYSTEM_DEF(requests)
 	latency_class = LATENCY_L1
 	init_stage = INITSTAGE_FIRST
 	/// Every open request, oldest first.
-	var/list/open = list()
+	var/list/open
 	/// Counters since boot: opened, ended by each outcome.
 	var/opened = 0
 	var/answered = 0
 	var/cancelled = 0
 	var/timed_out = 0
 	var/transport_failed = 0
+
+CAPABILITIES(/datum/system/requests)
+	ref_many(nameof(open), /datum/request)
 
 /datum/system/requests/reactions()
 	. = ..()
@@ -142,9 +147,9 @@ SYSTEM_DEF(requests)
 	return length(open) > 0
 
 /datum/system/requests/proc/sweep(dt)
-	for(var/datum/request/R as anything in open.Copy())
+	for(var/datum/request/R as anything in open?.Copy())
 		if(!R.is_open())
-			open -= R
+			rel_remove(src, nameof(open), R)
 			continue
 		if(QDELETED(R.owner) || (R.answerer_expected && QDELETED(R.answerer)))
 			request_end(R, REQ_CANCELLED, null)
@@ -200,7 +205,10 @@ SYSTEM_DEF(requests)
 			CRASH("open_request(): [request_type] has no field [name]")
 		if(name == "outcome")
 			CRASH("open_request(): outcome is the engine's to set")
-		R.vars[name] = value // ALLOW(api): open_request() named arguments: typed request fields by name
+		if(own_table_of(R).entries?[name])
+			rel_set(R, name, value) // a declared relation field goes through the relation, or the target keeps no back-edge to the prompt
+		else
+			R.vars[name] = value // ALLOW(api): open_request() named arguments: typed request fields by name
 	// A question an op asks is about the op's holder unless its fields name another subject (the rechecks of ASK_ADJACENT and ASK_NEAR_SUBJECT read it).
 	if(isnull(R.subject) && istype(owner, /datum/pending_op) && istype(context, /datum/act/op))
 		var/datum/act/op/asking = context
@@ -225,7 +233,7 @@ SYSTEM_DEF(requests)
 		GLOB.test_prompts += R
 #endif
 	var/datum/system/requests/registry = SSrequests
-	registry.open += R
+	rel_add(registry, nameof(registry.open), R)
 	registry.opened++
 	if(R.timeout > 0)
 		after(R, R.timeout, TYPE_PROC_REF(/datum/request, timed_out), key = "request_timeout")
@@ -241,7 +249,7 @@ SYSTEM_DEF(requests)
 		if(why)
 			op_tell(request_payer(R), why)
 			log_game("request: [R.type] not opened: its costs cannot be paid ([reason_text(why)])")
-			registry.open -= R
+			rel_remove(registry, nameof(registry.open), R)
 			cancel_after(R, "request_timeout")
 			unobserve(owner, /datum/notice/qdeleting, R)
 			qdel(R) // ALLOW(lifecycle): a request is a plain datum with no lifecycle verb: one that never opened is deleted at once
@@ -261,7 +269,7 @@ SYSTEM_DEF(requests)
 	A.holder = payer // ALLOW(ownership): a pooled transient: reset on release
 	A.actor = ismob(payer) ? payer : null
 	A.target = R.owner
-	A.key = "request:[R.type]"
+	A.set_key("request:[R.type]")
 	return A
 
 /// null when every cost of `R` could be reserved now, else the first refusal (the require half of costs: nothing is set aside). Reads only.
@@ -352,7 +360,7 @@ SYSTEM_DEF(requests)
 	if(!istype(R) || !R.is_open())
 		return FALSE
 	var/datum/system/requests/registry = SSrequests
-	registry.open -= R
+	rel_remove(registry, nameof(registry.open), R)
 	if(outcome == REQ_ANSWERED && QDELETED(R.owner))
 		log_game("request: [R.type] answer dropped: its owner was deleted")
 		outcome = REQ_CANCELLED
@@ -406,6 +414,8 @@ SYSTEM_DEF(requests)
 		request_costs_settle(R, FALSE)
 	request_op_resume(R)
 	// Ended: the request and its timer are done with; what a caller kept (R.outcome, R.value) stays readable.
+	if(R.kept_by_op)
+		return TRUE // an op owns it now (its handlers read the answer's fields at later steps)
 	qdel(R) // ALLOW(lifecycle): a request is a plain datum with no lifecycle verb: ending it is its deletion
 	return TRUE
 

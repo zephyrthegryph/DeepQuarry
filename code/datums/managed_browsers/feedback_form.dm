@@ -2,6 +2,22 @@
 	var/datum/managed_browser/feedback_form/feedback_form = null
 
 CAPABILITIES(/client)
+	// The connection-scoped datums the session owns, and the skybox screen: the client names them (relations proposal wave 5).
+	ref_one(nameof(volume_panel))
+	ref_one(nameof(loot_panel))
+	ref_one(nameof(tgui_shocker))
+	ref_one(nameof(stat_panel))
+	ref_one(nameof(keybind_editor))
+	ref_one(nameof(media))
+	ref_one(nameof(tgui_say))
+	ref_one(nameof(tgui_panel))
+	ref_one(nameof(prefs_vr))
+	ref_one(nameof(dq_vv_panel))
+	ref_one(nameof(skybox))
+	ref_one(nameof(session))
+	ref_one(nameof(fakeConversations))
+	ref_one(nameof(tooltips))
+	ref_one(nameof(screentip))
 	owns_one(nameof(verb_store), /datum/client_verbs)
 	owns_one(nameof(feedback_form), /datum/managed_browser/feedback_form)
 	owns_one(nameof(feedback_viewer), /datum/managed_browser/feedback_viewer)
@@ -93,9 +109,9 @@ CAPABILITIES(/datum/managed_browser/feedback_form)
 	if(!ui_gate(A))
 		return FALSE
 	if(!can_be_private())
-		feedback_hide_author = FALSE
+		set_feedback_hide_author(FALSE)
 	else
-		feedback_hide_author = !!hide
+		set_feedback_hide_author(!!hide)
 	return TRUE
 
 /datum/managed_browser/feedback_form/proc/ui_act_choose_topic(datum/act/op/A)
@@ -127,7 +143,7 @@ CAPABILITIES(/datum/managed_browser/feedback_form)
 
 /// The submission is confirmed only for a body that fits and says something (the handler tells the writer otherwise).
 /datum/managed_browser/feedback_form/proc/feedback_submittable(datum/act/op/A)
-	return length(feedback_body) && length(feedback_body) <= MAX_FEEDBACK_LENGTH // ALLOW(reads): asked once, when the button is pressed, to decide whether its question opens
+	return length(feedback_body) && length(feedback_body) <= MAX_FEEDBACK_LENGTH
 
 /datum/managed_browser/feedback_form/proc/apply_feedback_submission(selected)
 	if(selected != "Yes")
@@ -149,11 +165,11 @@ CAPABILITIES(/datum/managed_browser/feedback_form)
 
 
 /datum/managed_browser/feedback_form/proc/apply_feedback_body(value)
-	feedback_body = value
+	set_feedback_body(value)
 
 /datum/managed_browser/feedback_form/proc/apply_feedback_topic(value)
 	if(value)
-		feedback_topic = value
+		set_feedback_topic(value)
 
 /datum/prompt/text/feedback_body
 	question = "Please write your feedback here."

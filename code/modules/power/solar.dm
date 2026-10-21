@@ -29,7 +29,6 @@ GLOBAL_VAR_INIT(solar_gen_rate, 1500)
 	var/tmp/obj/machinery/power/solar_control/control
 	var/glass_type = /obj/item/stack/material/glass
 	var/SOLAR_MAX_DIST = 60 // ours are >40 away
-TRACKED(/obj/machinery/power/solar, adir)
 
 /obj/machinery/power/solar/drain_power()
 	return -1
@@ -40,17 +39,17 @@ MSG_DEF(solar/glass_off, "You take the glass off the solar panel.", "%U% takes t
 // its exposure (cos^2 of its angle off the sun, 0 past 90 degrees, 0 obscured), summed by the controller into one persistent supply. A crowbar
 // takes the glass off; a hostile swing with anything strikes it.
 CAPABILITIES(/obj/machinery/power/solar)
+	setup(PROC_REF(prepare_reinforced_integrity))
 	configure(uses_power(idle = 0, active = 0))
 	climb()
 	ref_one(nameof(control), /obj/machinery/power/solar_control)
 	op("remove_glass", tool(TOOL_CROWBAR), label("Take the glass off"), wait(2 SECONDS), says(MSG(solar/glass_off)), then(PROC_REF(glass_removed)))
 	param(nameof(glass_type), pos = 1, overrides = TRUE)
 
-// ALLOW(init/INSTANCE_STATE): a panel in reinforced glass is twice as tough
-/obj/machinery/power/solar/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare reinforced integrity, after the complete parent chain.
+/obj/machinery/power/solar/proc/prepare_reinforced_integrity()
 	if(glass_type == /obj/item/stack/material/glass/reinforced) //if the panel is in reinforced glass
-		max_integrity *= 2
+		set_max_integrity(max_integrity * 2)
 		update_integrity(max_integrity)
 
 /// `connect_to_network()` needs `vg_entity` bound, which only happens once
@@ -145,7 +144,7 @@ CAPABILITIES(/obj/machinery/power/solar)
 /obj/machinery/power/solar/proc/occlusion()
 	var/turf/our_t = get_turf(src)
 	var/datum/planet/our_planet
-	if(!our_t || our_t.z > length(SSplanets.z_to_planet) || !SSplanets.z_to_planet[our_t.z])
+	if(!our_t || !SSplanets.planet_at_z(our_t.z))
 		// If we are NOT on a planet, we check toward the edge of the map, otherwise we're going to assume the sun is above us on a planet
 		var/ax = x		// start at the solar panel
 		var/ay = y
@@ -165,7 +164,7 @@ CAPABILITIES(/obj/machinery/power/solar)
 				return
 	else
 		// If we are on a planet, get it for later so we can change the intensity of the light we recieve
-		our_planet = SSplanets.z_to_planet[our_t.z]
+		our_planet = SSplanets.planet_at_z(our_t.z)
 
 	obscured = 0		// if hit the edge or stepped 20 times, not obscured
 	update_solar_exposure()
@@ -220,19 +219,18 @@ CAPABILITIES(/obj/item/solar_assembly)
 	op("glass", stack(/obj/item/stack/material, 2), label("Add glass"), wait(0), when(req(PROC_REF(held_is_glass))),
 		needs(req(PROC_REF(on_floor)), req_is(nameof(anchored), TRUE, because = MSG(solar_assembly/unanchored))),
 		says(MSG(solar_assembly/glassed)), then(PROC_REF(glassed)))
-	op("electronics", item(/obj/item/tracker_electronics), label("Insert electronics"), wait(0), when(cond_not(nameof(tracker))),
+	op("electronics", item(/obj/item/tracker_electronics), label("Insert electronics"), wait(0), when(not(nameof(tracker))),
 		says(MSG(solar_assembly/electronics_in)), then(PROC_REF(electronics_in)))
 	op("take_electronics", tool(TOOL_CROWBAR), label("Take out the electronics"), wait(0), when(nameof(tracker)),
 		says(MSG(solar_assembly/electronics_out)), then(PROC_REF(electronics_out)))
 
-TRACKED(/obj/item/solar_assembly, tracker)
 
 /// Wrenched down it stays put (an empty hand does nothing to it).
 /obj/item/solar_assembly/proc/touched(datum/act/op/A)
 	return OP_OK
 
 /obj/item/solar_assembly/proc/on_floor(datum/act/A)
-	return (isturf(loc)) ? null : MSG(solar_assembly/not_placed) // ALLOW(reads): where an assembly lies is engine state, read only when a tool is applied to it
+	return (isturf(loc)) ? null : MSG(solar_assembly/not_placed)
 
 /obj/item/solar_assembly/proc/held_is_glass(datum/act/op/A)
 	var/obj/item/stack/material/S = A.held
@@ -290,7 +288,6 @@ TRACKED(/obj/item/solar_assembly, tracker)
 	/// Running power sum for the solar service's current pass.
 	var/solar_pending_sum = 0
 	var/auto_start = SOLAR_AUTO_START_NO
-TRACKED(/obj/machinery/power/solar_control, cdir)
 
 // Used for mapping in solar arrays which automatically start itself.
 // Generally intended for far away and remote locations, where player intervention is rare.
@@ -303,8 +300,8 @@ TRACKED(/obj/machinery/power/solar_control, cdir)
 /obj/machinery/power/solar_control/config_start
 	auto_start = SOLAR_AUTO_START_CONFIG
 
-/obj/machinery/power/solar_control/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare panel direction, after the complete parent chain.
+/obj/machinery/power/solar_control/proc/prepare_panel_direction()
 	set_panels(cdir)
 
 // its panels and tracker lose their controller.
@@ -318,7 +315,7 @@ TRACKED(/obj/machinery/power/solar_control, cdir)
 /obj/machinery/power/solar_control/proc/auto_start(forced = FALSE)
 	// Automatically sets the solars, if allowed.
 	if(forced || auto_start == SOLAR_AUTO_START_YES || (auto_start == SOLAR_AUTO_START_CONFIG && CONFIG_GET(flag/autostart_solars)) )
-		track = 2 // Auto tracking mode.
+		set_track(2) // Auto tracking mode.
 		search_for_connected()
 		if(connected_tracker())
 			connected_tracker().set_angle(SSsolars.get_solar_angle(get_turf(src)))
@@ -327,14 +324,14 @@ TRACKED(/obj/machinery/power/solar_control, cdir)
 /obj/machinery/power/solar_control/proc/add_panel(obj/machinery/power/solar/P)
 	var/sgen = P.get_power_supplied()
 	if(P in connected_panels) // Just in case it was already in there
-		connected_power -= P.controller_supply
+		set_connected_power(connected_power - P.controller_supply)
 	P.controller_supply = sgen
 	rel_add(src, nameof(connected_panels), P)
-	connected_power += sgen
+	set_connected_power(connected_power + sgen)
 
 /obj/machinery/power/solar_control/proc/remove_panel(obj/machinery/power/solar/P)
 	if(P in connected_panels)
-		connected_power -= P.controller_supply
+		set_connected_power(connected_power - P.controller_supply)
 		P.controller_supply = 0
 	rel_remove(src, nameof(connected_panels), P)
 	rel_remove(src, nameof(solar_pending), P) // leave the solar service's current pass
@@ -411,6 +408,7 @@ TRACKED(/obj/machinery/power/solar_control, cdir)
 // every machine service interval the controller keeps its links honest and steps a manual rotation (control_step()). A screwdriver takes it
 // apart into its frame.
 CAPABILITIES(/obj/machinery/power/solar_control)
+	setup(PROC_REF(prepare_panel_direction))
 	configure(uses_power(idle = 250))
 	membership(joins = REGISTRY_SOLAR_CONTROLS)
 	ref_one(nameof(connected_tracker), /obj/machinery/power/tracker)
@@ -508,7 +506,7 @@ CAPABILITIES(/obj/machinery/power/solar_control)
 	if(adjust)
 		value = trackrate + adjust
 	if(value != null)
-		trackrate = round(clamp(value, -7200, 7200), 0.01)
+		set_trackrate(round(clamp(value, -7200, 7200), 0.01))
 		if(trackrate)
 			EXPIRY_SET(src, nexttime, 36000 / abs(trackrate), CLOCK_WORLD)
 		return TRUE
@@ -516,7 +514,7 @@ CAPABILITIES(/obj/machinery/power/solar_control)
 
 /obj/machinery/power/solar_control/proc/ui_act_tracking(datum/act/op/A, mode_arg)
 	var/mode = mode_arg
-	track = mode
+	set_track(mode)
 	if(track == 2)
 		if(connected_tracker())
 			connected_tracker().set_angle(SSsolars.get_solar_angle(get_turf(src)))
@@ -537,7 +535,7 @@ CAPABILITIES(/obj/machinery/power/solar_control)
 	var/sum = 0
 	for(var/obj/machinery/power/solar/S in connected_panels)
 		sum += S.update_power_generation(src)
-	connected_power = sum
+	set_connected_power(sum)
 	set_power_supply(connected_power)
 
 //

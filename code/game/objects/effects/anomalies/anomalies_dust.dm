@@ -13,11 +13,9 @@
 	COOLDOWN_DECLARE(pulse_cooldown)
 	var/pulse_delay = 5 SECONDS
 
-/obj/effect/anomaly/dust/Initialize(mapload)
-	. = ..()
-
-	animate(src, transform = matrix()*0.85, time = 3, loop = -1)
-	animate(transform = matrix(), time = 3, loop = -1)
+/obj/effect/anomaly/dust/proc/start_dust_animation()
+	animate(src, transform = matrix()*0.85, time = 0.3 SECONDS, loop = -1)
+	animate(transform = matrix(), time = 0.3 SECONDS, loop = -1)
 
 /obj/effect/anomaly/dust/Crossed(atom/movable/AM, oldloc)
 	. = ..()
@@ -50,7 +48,7 @@
 			continue
 		person.emote(prob(50) ? "cough" : "sneeze")
 		person.status_at_least(STAT_STUNNED, 2)
-		person.body?.add_restriction(src, BF_GAS_EXCHANGE, 0.4, 10 SECONDS) // dust coats the lungs
+		person.body?.add_restriction(src, STAT_GAS_EXCHANGE, 0.4, 10 SECONDS) // dust coats the lungs
 		if(prob(15))
 			person.status_at_least(STAT_STUNNED, 2)
 			to_chat(person, span_danger(pick("You have a coughing fit!", "You can't stop coughing!")))
@@ -86,3 +84,6 @@
 			fx_sparks(src, 3)
 		else
 			anomalyEffect()
+
+CAPABILITIES(/obj/effect/anomaly/dust)
+	setup(PROC_REF(start_dust_animation))

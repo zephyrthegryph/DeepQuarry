@@ -38,6 +38,8 @@ GLOBAL_LIST_INIT(all_technomancer_assistance, subtypesof(/datum/technomancer/ass
 	var/universal = FALSE // Allows non-technomancers to use this catalog
 
 CAPABILITIES(/obj/item/technomancer_catalog)
+	setup(PROC_REF(set_up))
+	ref_one(nameof(owner))
 	configure(item_worn(slots = SLOT_BELT))
 	owns_many(nameof(assistance_instances))
 	owns_many(nameof(consumable_instances))
@@ -76,16 +78,12 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 // Parameters: 1 (new_owner - mob that the book is trying to bind to)
 // Description: Links the catalog to hopefully the technomancer, so that only they can access it.
 /obj/item/technomancer_catalog/proc/bind_to_owner(mob/living/carbon/human/new_owner)
-	if(!owner && (GLOB.technomancers.is_antagonist(new_owner.mind) || universal)) // Universal catalogs
+	if(!owner && (antag_technomancers().is_antagonist(new_owner.mind) || universal)) // Universal catalogs
 		rel_set(src, nameof(owner), new_owner)
 
 // Proc: New()
 // Parameters: 0
 // Description: Sets up the catalog, as shown below.
-/obj/item/technomancer_catalog/Initialize(mapload)
-	. = ..()
-	set_up()
-
 // Proc: set_up()
 // Parameters: 0
 // Description: Instantiates all the catalog datums for everything that can be bought.
@@ -196,13 +194,13 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 /obj/item/technomancer_catalog/proc/ui_act_tab_choice(datum/act/op/A, tab_arg)
 	if(!ui_gate(A))
 		return FALSE
-	tab = tab_arg
+	set_tab(tab_arg)
 	return TRUE
 
 /obj/item/technomancer_catalog/proc/ui_act_spell_category(datum/act/op/A, category)
 	if(!ui_gate(A))
 		return FALSE
-	spell_tab = category
+	set_spell_tab(category)
 	return TRUE
 
 /obj/item/technomancer_catalog/proc/ui_act_spell_choice(datum/act/op/A, name)
@@ -222,7 +220,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	if(new_spell && core)
 		if(new_spell.cost <= budget)
 			if(!core.has_spell(new_spell))
-				budget -= new_spell.cost
+				set_budget(budget - new_spell.cost)
 				to_chat(H, span_notice("You have just bought [new_spell.name]."))
 				core.add_spell(new_spell.obj_path, new_spell.name, new_spell.ability_icon_state)
 			else
@@ -244,7 +242,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 			break
 	if(desired)
 		if(desired.cost <= budget)
-			budget -= desired.cost
+			set_budget(budget - desired.cost)
 			to_chat(H, span_notice("You have just bought \a [desired.name]."))
 			var/obj/O = new desired.obj_path(get_turf(H))
 			registry_join(REGISTRY_TECHNOMANCER_BELONGINGS, O)
@@ -259,7 +257,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	var/mob/living/carbon/human/H = user
 	H.set_machine(src)
 	var/turf/T = get_turf(H)
-	if(T && (T.z in using_map.player_levels))
+	if(T && isPlayerLevel(T.z))
 		to_chat(H, span_danger("You can only refund at your base, it's too late now!"))
 		return TRUE
 	var/obj/item/technomancer_core/core = null
@@ -269,7 +267,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 		for(var/obj/spellbutton/spell in core.spells)
 			for(var/datum/technomancer/spell/spell_datum in spell_instances)
 				if(spell_datum.obj_path == spell.spellpath)
-					budget += spell_datum.cost
+					set_budget(budget + spell_datum.cost)
 					core.remove_spell(spell)
 					break
 	return TRUE
@@ -277,7 +275,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 /// Requirement: refunds only happen at the base.
 /obj/item/technomancer_catalog/proc/can_refund(mob/user, atom/target, obj/item/held)
 	var/turf/T = get_turf(user)
-	if(T && (T.z in using_map.player_levels))
+	if(T && isPlayerLevel(T.z))
 		return "you can only refund at your base, it's too late now"
 	return TRUE
 
@@ -299,7 +297,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 				to_chat(user, span_warning("\The [src] will not allow you to overflow your maximum budget by refunding that."))
 				return OP_PASS
 			else
-				budget = budget + E.cost
+				set_budget(budget + E.cost)
 				to_chat(user, span_notice("You've refunded \the [AM]."))
 
 				// We sadly need to do special stuff here or else people who refund cores with spells will lose points permanently.
@@ -308,7 +306,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 					for(var/obj/spellbutton/spell in core.spells)
 						for(var/datum/technomancer/spell/spell_datum in spell_instances)
 							if(spell_datum.obj_path == spell.spellpath)
-								budget += spell_datum.cost
+								set_budget(budget + spell_datum.cost)
 								to_chat(user, span_notice("[spell.name] was inside \the [core], and was refunded."))
 								core.remove_spell(spell)
 								break

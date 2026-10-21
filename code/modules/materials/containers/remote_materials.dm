@@ -29,6 +29,9 @@ handles linking back and forth.
 	var/datum/material_container/local_container
 
 CAPABILITIES(/datum/remote_materials)
+	ref_one(nameof(silo), /obj/machinery/ore_silo)
+	ref_one(nameof(mat_container), /datum/material_container)
+	ref_one(nameof(owner), /atom)
 	owns_one(nameof(local_container), /datum/material_container)
 
 
@@ -44,7 +47,7 @@ CAPABILITIES(/datum/remote_materials)
 	if (!isatom(new_owner))
 		log_world("remote_materials: created without an atom owner ([new_owner])")
 		return
-	rel_set(src, nameof(/datum/action_group::owner), new_owner)
+	rel_set(src, nameof(/datum/remote_materials::owner), new_owner)
 
 	src.allow_standalone = allow_standalone
 	src.mat_container_flags = mat_container_flags
@@ -122,6 +125,7 @@ CAPABILITIES(/datum/remote_materials)
  */
 /datum/remote_materials/proc/set_local_size(size)
 	local_size = size
+	tracked_changed(src, nameof(local_size))
 	if (!silo() && mat_container())
 		mat_container().max_amount = size
 
@@ -161,7 +165,7 @@ CAPABILITIES(/datum/remote_materials)
 					var/mat_amount = mat_container().materials[mat]
 					if(!mat_amount || !new_container.has_space(mat_amount) || !new_container.can_hold_material(mat))
 						continue
-					new_container.materials[mat] += mat_amount
+					new_container.set_materials_at(mat, new_container.materials[mat] + (mat_amount))
 					mat_container().materials[mat] = 0
 			if(mat_container() == local_container)
 				rel_clear(src, nameof(local_container)) // mat_container's view clears with it

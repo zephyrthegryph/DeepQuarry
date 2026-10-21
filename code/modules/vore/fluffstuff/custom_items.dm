@@ -1,3 +1,7 @@
+MSG_DEF_SELF(custom_items/the_necklace_never_quite_gets, "the necklace never quite gets past your head")
+MSG_DEF_SELF(custom_items/the_collar_doesnt_fit_you, "the collar doesn't fit you")
+MSG_DEF_SELF(custom_items/these_dont_look_like_they, "these don't look like they were made to fit you")
+
 /* TUTORIAL
 	"icon" is the file with the HUD/ground icon for the item
 	"icon_state" is the iconstate in this file for the item
@@ -417,7 +421,7 @@ CAPABILITIES(/obj/item/melee/fluff/holochain/mass)
 /obj/item/fluff/id_kit_mime/afterattack(obj/O, mob/user as mob)
 	var/new_icon = "mime"
 	if(istype(O,/obj/item/card/id) && O.icon_state != new_icon)
-		O.icon_state = new_icon // Changes the icon without changing the access.
+		O.set_icon_state(new_icon) // Changes the icon without changing the access.
 		play_sfx(src, SFX_ITEMS_POLAROID2, 2)
 		act_message(user, null, others = span_warning(" %U% reprints their ID."))
 		consume(src, user)
@@ -449,7 +453,7 @@ CAPABILITIES(/obj/item/card/id/centcom/station/fluff/aronai)
 
 	user.set_id_info(src)
 	if(user.mind && user.mind.initial_account())
-		associated_account_number = user.mind.initial_account().account_number
+		set_associated_account_number(user.mind.initial_account().account_number)
 	configured = TRUE
 	to_chat(user, span_notice("Card settings set."))
 
@@ -481,9 +485,9 @@ CAPABILITIES(/obj/item/card/id/centcom/station/fluff/aronai)
 	item_state = "serdy_armor"
 
 CAPABILITIES(/obj/item/clothing/suit/armor/vest/wolftaur/serdy)
+	fits_anyone()
 	configure(item_worn(covers = CHEST|LEGS|ARMS))
 
-TYPE_TABLE(/obj/item/clothing/suit/armor/vest/wolftaur/serdy, fit_spec, null)
 
 /obj/item/clothing/head/serdyhelmet //SilencedMP5A5's specialty helmet.
 	name = "custom security helmet"
@@ -534,14 +538,13 @@ CAPABILITIES(/obj/item/clothing/suit/fluff/purp_robes)
 
 	switch(unbuttoned)
 		if(0)
-			icon_state = "[initial(icon_state)]_open"
+			set_icon_state("[initial(icon_state)]_open")
 			unbuttoned = TRUE
 			to_chat(user, "You unbutton the coat.")
 		if(1)
-			icon_state = "[initial(icon_state)]"
+			set_icon_state("[initial(icon_state)]")
 			unbuttoned = FALSE
 			to_chat(user, "You button up the coat.")
-	user.update_inv_wear_suit()
 
 /obj/item/clothing/head/fluff/pink_tiara
 	name = "pink tourmaline tiara"
@@ -571,8 +574,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/pink_tiara)
 	var/state = 0 //0 - New, 1 - Paired, 2 - Breaking, 3 - Broken (same as iconstates)
 	special_collar = TRUE
 
-/obj/item/clothing/accessory/collar/khcrystal/Initialize(mapload)
-	. = ..()
+/obj/item/clothing/accessory/collar/khcrystal/proc/show_initial_state()
 	update_state(0)
 
 // an active crystal finishes its step.
@@ -582,13 +584,14 @@ CAPABILITIES(/obj/item/clothing/head/fluff/pink_tiara)
 	..()
 
 CAPABILITIES(/obj/item/clothing/accessory/collar/khcrystal)
+	setup(PROC_REF(show_initial_state))
 	configure(item_worn(slots = SLOT_TIE))
 	every(2 SECONDS, then(PROC_REF(crystal_step)), when = nameof(watching))
 	op("khcrystal_pair_self", in_hand(), priority(OP_PRIORITY_DEFAULT), label("Pair"), then(PROC_REF(khcrystal_pair_self)))
+	ref_one(nameof(owner))
 
 /// TRUE once the crystal is paired and until it breaks or loses its owner.
 /obj/item/clothing/accessory/collar/khcrystal/var/tmp/watching = FALSE
-TRACKED(/obj/item/clothing/accessory/collar/khcrystal, watching)
 
 /// Watches its owner every 2 s once paired; a broken crystal or a lost owner stops it.
 /obj/item/clothing/accessory/collar/khcrystal/proc/crystal_step(datum/act/A)
@@ -629,7 +632,7 @@ TRACKED(/obj/item/clothing/accessory/collar/khcrystal, watching)
 
 /obj/item/clothing/accessory/collar/khcrystal/proc/update_state(tostate)
 	state = tostate
-	icon_state = "[initial(icon_state)][tostate]"
+	set_icon_state("[initial(icon_state)][tostate]")
 
 /obj/item/paper/khcrystal_manual
 	name = "VM-LC91-1 manual"
@@ -713,8 +716,8 @@ CAPABILITIES(/obj/item/cane/fluff)
 	var/new_icon = 'icons/vore/custom_items_vr.dmi'
 	var/new_desc = "Its a thin screen showing ID information, but it seems to be flickering."
 	if(istype(O,/obj/item/card/id) && O.icon_state != new_icon)
-		O.icon = new_icon
-		O.icon_state = new_icon_state // Changes the icon without changing the access.
+		O.set_icon(new_icon)
+		O.set_icon_state(new_icon_state) // Changes the icon without changing the access.
 		O.desc = new_desc
 		play_sfx(src, SFX_ITEMS_POLAROID2, 2)
 		act_message(user, null, others = span_warning(" %U% reprints their ID."))
@@ -734,66 +737,6 @@ CAPABILITIES(/obj/item/cane/fluff)
 	item_state = "temphypo"
 	icon_state = "temphypo"
 
-/* //ChompREMOVE - disabled CKEY locked items
-//WickedTempest: Chakat Tempest
-/obj/item/storage/backpack/saddlebag/tempest
-	name = "Tempest's Saddlebags"
-	desc = "A custom-made set of saddlebags, tailored to Chakat Tempest's exact dimensions, and taste in color! One one side, there's small print stitched in: ...to carry the weight of any responsibility, burden or task."
-	icon = 'icons/vore/custom_items_vr.dmi'
-	icon_override = 'icons/vore/custom_items_vr.dmi'
-	item_state = "tempestsaddlebag"
-	icon_state = "tempestbag"
-	max_storage_space = INVENTORY_DUFFLEBAG_SPACE //Since they play a macro character, no reason to put custom slowdown code on here.
-	slowdown = 0
-	taurtype = /datum/sprite_accessory/tail/taur/feline/tempest
-	no_message = "These saddlebags seem to be fitted for someone else, and keep slipping off!"
-	actions_types = list(/datum/action/item_action/toggle_mlembulance)
-	var/datum/looping_sound/ambulance/soundloop
-	var/ambulance_state = FALSE
-	EXPIRY_DECLARE(ambulance_last_switch)
-
-/obj/item/storage/backpack/saddlebag/tempest/var/ambulance = FALSE
-TRACKED(/obj/item/storage/backpack/saddlebag/tempest, ambulance)
-CAPABILITIES(/obj/item/storage/backpack/saddlebag/tempest)
-	every(2 SECONDS, then(PROC_REF(tempest_step)), when = nameof(ambulance))
-
-/obj/item/storage/backpack/saddlebag/tempest/Initialize(mapload)
-	soundloop = new(list(src), FALSE)
-	return ..()
-
-
-/obj/item/storage/backpack/saddlebag/tempest/ui_action_click(mob/user, actiontype)
-	set_ambulance(!ambulance)
-	if(ambulance)
-		item_state = "tempestsaddlebag-amb"
-		icon_state = "tempestbag-amb"
-		if (ismob(loc))
-			var/mob/M = loc
-			M.update_inv_back()
-		ambulance_state = FALSE
-		set_glow(src, GLOW(2, 1, "#FF0000"))
-		soundloop.start()
-	else
-		item_state = "tempestsaddlebag"
-		icon_state = "tempestbag"
-		if (ismob(loc))
-			var/mob/M = loc
-			M.update_inv_back()
-		set_glow(src, GLOW(0, null, null))
-		soundloop.stop()
-
-/obj/item/storage/backpack/saddlebag/tempest/proc/tempest_step(datum/act/timer/A)
-	if(ELAPSED(src, ambulance_last_switch, CLOCK_WORLD) > 1.5 SECONDS)
-		ambulance_state = !(ambulance_state)
-		var/newlight = "#FF0000"
-		if(ambulance_state)
-			newlight = "#0000FF"
-		if (ismob(loc))
-			var/mob/M = loc
-			M.update_inv_back()
-		set_glow(src, GLOW(2, 1, newlight))
-		EXPIRY_STAMP(src, ambulance_last_switch, CLOCK_WORLD)
-*/ //ChompREMOVE End
 
 /datum/looping_sound/ambulance
 	mid_sounds = list('sound/items/amulanceweeoo.ogg'=1)
@@ -1009,7 +952,6 @@ TYPE_TABLE(/obj/item/material/twohanded/fluff, weapon_forced_material, " ") //Se
 	var/base_name = "stunstaff"
 	special_handling = TRUE
 
-TRACKED(/obj/item/melee/baton/fluff/stunstaff, wielded)
 
 CAPABILITIES(/obj/item/melee/baton/fluff/stunstaff)
 	configure(item_thrown(force = 7))
@@ -1139,10 +1081,6 @@ CAPABILITIES(/obj/item/melee/fluffstuff)
 	else
 		activate(user)
 
-	if(ishuman(user))
-		var/mob/living/carbon/human/H = user
-		H.update_inv_l_hand()
-		H.update_inv_r_hand()
 
 	add_fingerprint(user)
 	return
@@ -1163,11 +1101,11 @@ CAPABILITIES(/obj/item/melee/fluffstuff)
 	injury_kind = INJURY_PAIN
 
 CAPABILITIES(/obj/item/melee/fluffstuff/wolfgirlsword)
+	suit_storage(list(/obj/item/shield/fluff/wolfgirlshield))
 	configure(item_worn(slots = SLOT_BACK | SLOT_OCLOTHING))
 	configure(item_thrown(force = 1))
 	configure(item_combat(force = 1))
 
-TYPE_TABLE(/obj/item/melee/fluffstuff/wolfgirlsword, suit_storage_spec, list(HOLD_ONLY(list(/obj/item/shield/fluff/wolfgirlshield))))
 
 /obj/item/melee/fluffstuff/wolfgirlsword/dropped(mob/user, equipping, slot)
 	..()
@@ -1182,7 +1120,7 @@ TYPE_TABLE(/obj/item/melee/fluffstuff/wolfgirlsword, suit_storage_spec, list(HOL
 	set_attack_verb(list("attacked", "slashed", "stabbed", "sliced", "torn", "ripped", "diced", "cut"))
 	set_sharp(TRUE)
 	set_edge(TRUE)
-	icon_state = "[active_state]_sharp"
+	set_icon_state("[active_state]_sharp")
 	injury_kind = INJURY_CUT
 
 /obj/item/melee/fluffstuff/wolfgirlsword/deactivate(mob/living/user)
@@ -1190,7 +1128,7 @@ TYPE_TABLE(/obj/item/melee/fluffstuff/wolfgirlsword, suit_storage_spec, list(HOL
 		to_chat(user, span_notice("The [src] grows dull!"))
 	..()
 	set_attack_verb(list("bapped", "thwapped", "bonked", "whacked"))
-	icon_state = initial(icon_state)
+	set_icon_state(initial(icon_state))
 	injury_kind = initial(injury_kind)
 
 //SilencedMP5A5 - Serdykov Antoz
@@ -1218,11 +1156,11 @@ TYPE_TABLE(/obj/item/melee/fluffstuff/wolfgirlsword, suit_storage_spec, list(HOL
 
 /obj/item/borg/upgrade/modkit/chassis_mod/kai/install(obj/item/gun/energy/kinetic_accelerator/KA, mob/user)
 	KA.desc = chassis_desc
-	KA.icon = chassis_icon_file
+	KA.set_icon(chassis_icon_file)
 	..()
 /obj/item/borg/upgrade/modkit/chassis_mod/kai/uninstall(obj/item/gun/energy/kinetic_accelerator/KA)
 	KA.desc = initial(KA.desc)
-	KA.icon = initial(KA.icon)
+	KA.set_icon(initial(KA.icon))
 	..()
 
 //ArgobargSoup:Lynn Shady
@@ -1264,10 +1202,8 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/flask/vacuumflask/fluff/vi
 	icon_override = 'icons/vore/custom_clothes_vr.dmi'
 	icon_state = "tiemgogs"
 
-TYPE_TABLE(/obj/item/clothing/glasses/welding/tiemgogs, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/clothing/glasses/welding/tiemgogs/proc/owner_fit, "these don't look like they were made to fit you"))))
 
-/obj/item/clothing/glasses/welding/tiemgogs/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "radiantaurora"
+
 
 //Ryumi - Nikki Yumeno
 /obj/item/rig/nikki
@@ -1290,9 +1226,10 @@ TYPE_TABLE(/obj/item/clothing/glasses/welding/tiemgogs, equip_spec, dq_spec_join
 	glove_type = null
 	boot_type = null
 
-TYPE_TABLE(/obj/item/rig/nikki, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SUIT_REGULATORS, POCKET_STORAGE))))
 
 CAPABILITIES(/obj/item/rig/nikki)
+	extend(/datum/act/equip, needs(req_wearer_ckey("ryumi", because = MSG(custom_items/the_necklace_never_quite_gets))))
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SUIT_REGULATORS, POCKET_STORAGE))
 	owns_one(nameof(chest), /obj/item/clothing/suit/fluff/nikki)
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 	configure(item_protection(siemens = 0.9))
@@ -1314,10 +1251,8 @@ CAPABILITIES(/obj/item/rig/nikki)
 		return OP_DECLINE
 	return OP_DECLINE
 
-TYPE_TABLE(/obj/item/rig/nikki, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/rig/nikki/proc/owner_fit, "the necklace never quite gets past your head"))))
 
-/obj/item/rig/nikki/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "ryumi"
+
 
 //Nickcrazy - Damon Bones Xrim
 /obj/item/clothing/suit/storage/toggle/bomber/bombersec
@@ -1606,17 +1541,17 @@ CAPABILITIES(/obj/item/toy/plushie/fluff/seona_mofuorb)
 		return OP_OK
 	if(stance == I_HELP)
 		act_message(user, src, MSG_SELF(span_notice("You hug %T%!")), MSG_OTHERS(span_notice(span_bold("%U%") + " hugs %T%!")))
-		icon_state = "pandorba"
+		set_icon_state("pandorba")
 	else if (stance == I_HURT)
 		act_message(user, src, MSG_SELF(span_warning("You punch %T%!")), MSG_OTHERS(span_warning(span_bold("%U%") + " punches %T%!")))
-		icon_state = "pandorba_h"
+		set_icon_state("pandorba_h")
 	else if (stance == I_GRAB)
 		act_message(user, src, MSG_SELF(span_warning("You attempt to strangle %T%!")), \
 			MSG_OTHERS(span_warning(span_bold("%U%") + " attempts to strangle %T%!")))
-		icon_state = "pandorba_g"
+		set_icon_state("pandorba_g")
 	else
 		act_message(user, src, MSG_SELF(span_notice("You poke %T%.")), MSG_OTHERS(span_notice(span_bold("%U%") + " pokes %T%.")))
-		icon_state = "pandorba_d"
+		set_icon_state("pandorba_d")
 		play_sfx(src, SFX_ITEMS_DROP_PLUSHIE, 0.5, vary = FALSE)
 		visible_message("[src] says, \"[pokephrase]\"")
 	EXPIRY_STAMP(src, last_message, CLOCK_WORLD)
@@ -1631,7 +1566,7 @@ CAPABILITIES(/obj/item/toy/plushie/fluff/seona_mofuorb)
 
 /obj/item/dice/loaded/ceph/rollDice(mob/user, silent)
 	..()
-	icon_state = "ceph_d6[result]"
+	set_icon_state("ceph_d6[result]")
 
 CAPABILITIES(/obj/item/dice/loaded/ceph)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
@@ -1676,12 +1611,11 @@ CAPABILITIES(/obj/item/dice/loaded/ceph)
 	replacementType = /obj/item/remote_scene_tool/tally_doll
 
 CAPABILITIES(/obj/item/remote_scene_tool/tally_necklace)
+	extend(/datum/act/equip, needs(req_wearer_ckey("bricker98", because = MSG(custom_items/the_collar_doesnt_fit_you))))
 	configure(item_worn(slots = SLOT_MASK | SLOT_OCLOTHING))
 
-TYPE_TABLE(/obj/item/remote_scene_tool/tally_necklace, equip_spec, dq_spec_join(..(), list(REQ_ON(PRED_TARGET, /obj/item/remote_scene_tool/tally_necklace/proc/owner_fit, "the collar doesn't fit you"))))
 
-/obj/item/remote_scene_tool/tally_necklace/proc/owner_fit(mob/living/carbon/human/H)
-	return H?.ckey == "bricker98"
+
 
 /obj/item/remote_scene_tool/tally_doll  //A reskinned sticker for the doll, using a custom sprite
 	name = "Talenya's voodoo doll"
@@ -1694,3 +1628,4 @@ TYPE_TABLE(/obj/item/remote_scene_tool/tally_necklace, equip_spec, dq_spec_join(
 
 CAPABILITIES(/obj/item/remote_scene_tool/tally_doll)
 	configure(item_worn(slots = NONE))
+

@@ -22,7 +22,7 @@
 
 	var/failed_last_breath = 0 //This is used to determine if the mob failed a breath. If they did fail a brath, they will attempt to breathe each tick, otherwise just once per 4 ticks.
 
-	var/evasion = 0 // Makes attacks harder to land. Negative numbers increase hit chance.
+	var/evasion = 0 // Makes attacks harder to land. Negative numbers increase hit chance. The evasion stat (code/contracts/ids/body_stats.dm): the type's own value here, plus body factors.
 	var/force_max_speed = 0 // If 1, the mob runs extremely fast and cannot be slowed.
 
 
@@ -92,8 +92,6 @@
 /mob/living/var/mob/living/cameraFollow = null // ALLOW(base_vars): was an OM_FIELD_VIEW on this type; moved, not added
 
 // Tracked inputs of the Life presentation reactions (HUD, sight, canmove; living_systems.dm): their setters publish.
-TRACKED(/mob/living, hand)
-TRACKED(/mob/living, see_invisible_default)
 /// The HUD-list bits (who sees what above this mob's head): flag_hud_update() sets them and publishes MOB_KEY_HUD_FLAGS.
 PUBLISHED_BY(/mob/living, hud_updateflag, MOB_KEY_HUD_FLAGS)
 /// The body's derived state (injury, pain, factors) changes through body.invalidate(), which publishes MOB_KEY_HEALTH.

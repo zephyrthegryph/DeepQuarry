@@ -33,7 +33,7 @@
 	var/obj/machinery/computer/general_air_control/C = mach(/obj/machinery/computer/general_air_control, tile(3, 2))
 	var/obj/item/multitool/T = allocate(/obj/item/multitool, H.loc)
 	TEST_ASSERT(H.put_in_active_hand(T), "the operator holds the multitool")
-	C.sensors = list("original-tag" = "Shared name")
+	C.set_sensors(list("original-tag" = "Shared name"))
 	test_click(H, C, T)
 	request_answer(H, "Sensors")
 	request_answer(H, "Remove")
@@ -41,7 +41,7 @@
 	var/datum/prompt/yes_no/air_control_sensor_remove/Q = SSrequests.open_for(H)
 	TEST_ASSERT(istype(Q), "removal opens the confirmation step")
 	TEST_ASSERT_EQUAL(Q.sensor_names["Shared name"], "original-tag", "confirmation holds the originally selected tag")
-	C.sensors = list("original-tag" = "Renamed", "replacement-tag" = "Shared name")
+	C.set_sensors(list("original-tag" = "Renamed", "replacement-tag" = "Shared name"))
 	request_answer(H, TRUE)
 	TEST_ASSERT_NULL(C.sensors?["original-tag"], "confirmation removes the captured tag despite renaming")
 	TEST_ASSERT_EQUAL(C.sensors?["replacement-tag"], "Shared name", "it preserves a replacement with the old display name")
@@ -54,8 +54,8 @@
 	TEST_ASSERT(H.put_in_active_hand(T), "the operator holds the multitool")
 	var/obj/machinery/atmospherics/unary/vent_pump/first = mach(/obj/machinery/atmospherics/unary/vent_pump, tile(3, 3))
 	var/obj/machinery/atmospherics/unary/vent_pump/second = mach(/obj/machinery/atmospherics/unary/vent_pump, tile(4, 3))
-	first.id_tag = "round3-old-outlet"
-	second.id_tag = "round3-new-outlet"
+	first.set_id_tag("round3-old-outlet")
+	second.set_id_tag("round3-new-outlet")
 	rel_set(T, nameof(T.connectable), first)
 	test_click(H, C, T)
 	request_answer(H, "Outlet")

@@ -42,7 +42,6 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 	var/lights_emergency_off = FALSE
 	var/no_air = null
 	var/list/all_doors = null		//Added by Strumpetplaya - Alarm Change - Contains a list of doors adjacent to this area
-	var/list/all_arfgs = null		//Similar, but a list of all arfgs adjacent to this area
 	var/firedoors_closed = 0
 	var/arfgs_active = 0
 	var/list/ambience
@@ -50,9 +49,6 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 	var/sound_env = STANDARD_STATION
 	var/base_turf //The base turf type of the area, which can be used to override the z-level's base turf
 	VAR_PROTECTED/color_grading = null // Color blending for clients that enter this area
-TRACKED(/area, eject)
-TRACKED(/area, fire)
-TRACKED(/area, party)
 
 /area/New()
 	// Used by the maploader, this must be done in New, not init
@@ -78,8 +74,6 @@ TRACKED(/area, party)
 	if(!requires_power || !apc)
 		set_channels(FALSE, FALSE, FALSE, notify = FALSE)
 	power_change()		// all machines set to current power level, also updates lighting icon
-	if(flag_check(AREA_NO_SPOILERS))
-		set_spoiler_obfuscation(TRUE)
 
 /// The one place a turf is moved between areas. Areas aren't ledger holders:
 /// a turf's area is the engine's own area membership, so this is a raw
@@ -102,7 +96,7 @@ TRACKED(/area, party)
 	T.reactor_area_changed()
 	if(old_area)
 		// Handle dynamic lighting update if
-		if(SSlighting.initialized && T.dynamic_lighting && old_area.dynamic_lighting != A.dynamic_lighting)
+		if(SSlighting.is_initialized() && T.dynamic_lighting && old_area.dynamic_lighting != A.dynamic_lighting)
 			if(A.dynamic_lighting)
 				T.lighting_build_overlay()
 			else
@@ -134,7 +128,7 @@ TRACKED(/area, party)
 		GLOB.atmosphere_alarm.triggerAlarm(src, alarm_source, severity = danger_level)
 
 	if(danger_level != atmosalm)
-		atmosalm = danger_level
+		set_atmosalm(danger_level)
 		//closing the doors on red and opening on green provides a bit of hysteresis that will hopefully prevent fire doors from opening and closing repeatedly due to noise
 		if (danger_level < 1 || danger_level >= 2)
 			firedoors_update()
@@ -164,7 +158,7 @@ TRACKED(/area, party)
 // Close all firedoors in the area
 /area/proc/firedoors_close()
 	if(!firedoors_closed)
-		firedoors_closed = TRUE
+		set_firedoors_closed(TRUE)
 		if(!all_doors)
 			return
 		for(var/obj/machinery/door/firedoor/E in all_doors)
@@ -177,7 +171,7 @@ TRACKED(/area, party)
 // Open all firedoors in the area
 /area/proc/firedoors_open()
 	if(firedoors_closed)
-		firedoors_closed = FALSE
+		set_firedoors_closed(FALSE)
 		if(!all_doors)
 			return
 		for(var/obj/machinery/door/firedoor/E in all_doors)
@@ -246,12 +240,8 @@ TRACKED(/area, party)
 	else
 	//	new lighting behaviour with obj lights
 		look.state("") // a blank state: state(null) would leave the map sprite ("unknown", the editor colours) showing in game
+	look.overlay(look_cached_image("spoiler_obfuscation", 'icons/misc/static.dmi', null, null, PLANE_MESONS), when = flag_check(AREA_NO_SPOILERS))
 
-TRACKED(/area, power_equip)
-TRACKED(/area, power_light)
-TRACKED(/area, power_environ)
-TRACKED(/area, requires_power)
-TRACKED(/area, always_unpowered)
 
 /// The one writer of the area's channel state (is each channel energized): its APC, an event that darkens the area, the area's own setup. The
 /// vars are tracked: every machine's has_power reads them (generated deps), so a flip reaches the machines through that stat's on_change hook,
@@ -359,18 +349,18 @@ TRACKED(/area, always_unpowered)
 		return
 
 	if(!isliving(M))
-		M.lastarea = src
+		M.set_lastarea(src)
 		return
 
 	var/mob/living/L = M
 	if(!L.lastarea)
-		L.lastarea = src
+		L.set_lastarea(src)
 	var/area/oldarea = L.lastarea
 	if((oldarea.get_gravity() == 0) && (get_gravity() == 1) && (L.m_intent == I_RUN)) // Being ready when you change areas gives you a chance to avoid falling all together.
 		thunk(L)
 		L.update_floating( L.Check_Dense_Object() )
 
-	L.lastarea = src
+	L.set_lastarea(src)
 	EXPIRY_STAMP(L, lastareachange, CLOCK_WORLD)
 	play_ambience(L, initial = TRUE)
 	if(flag_check(AREA_NO_SPOILERS))
@@ -531,17 +521,13 @@ GLOBAL_LIST_EMPTY(ghostteleportlocs)
 		return "Unknown Area"
 	return name
 
-GLOBAL_DATUM(spoiler_obfuscation_image, /image)
-
-/area/proc/set_spoiler_obfuscation(should_obfuscate)
-	if(!GLOB.spoiler_obfuscation_image)
-		GLOB.spoiler_obfuscation_image = image(icon = 'icons/misc/static.dmi')
-		GLOB.spoiler_obfuscation_image.plane = PLANE_MESONS
-
-	if(should_obfuscate)
-		add_overlay(GLOB.spoiler_obfuscation_image)
-	else
-		cut_overlay(GLOB.spoiler_obfuscation_image)
+/area/proc/set_flags(value)
+	if(TRACKED_UNCHANGED(flags, value))
+		return FALSE
+	flags = value
+	tracked_changed(src, nameof(flags))
+	return TRUE
+SETTER(/area, flags)
 
 /area/proc/flag_check(flag, match_all = FALSE)
 	if(match_all)
@@ -632,8 +618,6 @@ GLOBAL_DATUM(spoiler_obfuscation_image, /image)
 	if(!requires_power || !apc)
 		set_channels(FALSE, FALSE, FALSE, notify = FALSE)
 	power_change()		// all machines set to current power level, also updates lighting icon
-	if(flag_check(AREA_NO_SPOILERS))
-		set_spoiler_obfuscation(TRUE)
 
 /// The area's APC is the other end of the APC's `area` link (links() in the APC's CAPABILITIES): rel_set() on either end writes both, and a
 /// dying APC lets go. The APC also feeds the area's lights_nightshift and lights_emergency_off (its contributes_to entries).
@@ -645,6 +629,8 @@ CAPABILITIES(/area)
 	on_change(STAT_DEMAND_EQUIP, ANY, then(PROC_REF(demand_changed)))
 	on_change(STAT_DEMAND_LIGHT, ANY, then(PROC_REF(demand_changed)))
 	on_change(STAT_DEMAND_ENVIRON, ANY, then(PROC_REF(demand_changed)))
+	ref_many(nameof(valid_spawn_turfs))
+	ref_one(nameof(media_source))
 
 /area/proc/apc_changed(datum/act/A)
 	power_loads_changed()

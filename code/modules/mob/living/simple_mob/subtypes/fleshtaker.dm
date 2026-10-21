@@ -19,8 +19,6 @@ Only physical attributes are copied.
 	var/flesh_mimic = FALSE //are we currently posing as something else?
 	var/mimic_icon = null //the icon file of what we pose as (null while we look like ourselves)
 
-TRACKED(/mob/living/simple_mob/fleshtaker, flesh_mimic)
-TRACKED(/mob/living/simple_mob/fleshtaker, mimic_icon)
 
 /// Our own look, or the icon file of what we are posing as (its living, dead and rest states are our tracked icon_living/icon_dead).
 /mob/living/simple_mob/fleshtaker/draw(datum/look/look)
@@ -53,11 +51,11 @@ CAPABILITIES(/mob/living/simple_mob/fleshtaker)
 	set_mimic_icon(target.icon)
 	set_icon_living(target.icon_living)
 	set_icon_dead(target.icon_dead)
-	pixel_x = target.pixel_x
-	pixel_y = target.pixel_y
-	melee_damage_lower = target.melee_damage_lower
-	melee_damage_upper = target.melee_damage_upper
-	endurance = target.endurance
+	set_pixel_x(target.pixel_x)
+	set_pixel_y(target.pixel_y)
+	set_melee_damage_lower(target.melee_damage_lower)
+	set_melee_damage_upper(target.melee_damage_upper)
+	set_endurance(target.endurance)
 	fully_heal()
 	set_armor(target.get_armor())
 	//steal base stats
@@ -71,11 +69,11 @@ CAPABILITIES(/mob/living/simple_mob/fleshtaker)
 	set_mimic_icon(null)
 	set_icon_living(base_values["icon_living"])
 	set_icon_dead(base_values["icon_dead"])
-	pixel_x = base_values["pixel_x"]
-	pixel_y = base_values["pixel_y"]
-	melee_damage_lower = base_values["melee_damage_lower"]
-	melee_damage_upper = base_values["melee_damage_upper"]
-	endurance = base_values["endurance"]
+	set_pixel_x(base_values["pixel_x"])
+	set_pixel_y(base_values["pixel_y"])
+	set_melee_damage_lower(base_values["melee_damage_lower"])
+	set_melee_damage_upper(base_values["melee_damage_upper"])
+	set_endurance(base_values["endurance"])
 	fully_heal()
 	set_armor(base_values["armor"])
 

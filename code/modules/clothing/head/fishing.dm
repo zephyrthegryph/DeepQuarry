@@ -19,14 +19,12 @@
 	var/colourtype
 
 CAPABILITIES(/obj/item/clothing/head/fishing)
+	setup(PROC_REF(roll_slogan))
+	setup(PROC_REF(apply_look))
 	configure(item_worn(covers = 0))
 	configure(item_protection(siemens = 0.9))
 
-// ALLOW(init/INSTANCE_STATE): rolls its slogan and draws it
-/obj/item/clothing/head/fishing/Initialize(mapload)
-	. = ..()
-	roll_slogan()
-	apply_look()
+
 
 /// Restored state brings the text (name, desc) itself; only the worn and in-hand icons, a list
 /// Initialize() rebuilt from its own roll, have to follow the restored size and hue.
@@ -42,8 +40,8 @@ CAPABILITIES(/obj/item/clothing/head/fishing)
 
 /// Worn and in-hand icons from the size and hue.
 /obj/item/clothing/head/fishing/proc/apply_icons()
-	icon_state = "[colourtype]soft[hatsize]"
-	item_state_slots = list(slot_r_hand_str = "[colourtype]soft", slot_l_hand_str = "[colourtype]soft", slot_head_str = "[colourtype]soft[hatsize]")
+	set_icon_state("[colourtype]soft[hatsize]")
+	set_item_state_slots(list(slot_r_hand_str = "[colourtype]soft", slot_l_hand_str = "[colourtype]soft", slot_head_str = "[colourtype]soft[hatsize]"))
 
 /obj/item/clothing/head/fishing/proc/roll_slogan()
 	hatsize = 0

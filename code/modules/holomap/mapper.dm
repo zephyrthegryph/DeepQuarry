@@ -42,11 +42,13 @@
 
 
 CAPABILITIES(/obj/item/mapping_unit)
+	setup(PROC_REF(prepare_mapper_images))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	every(2 SECONDS, then(PROC_REF(mapping_unit_step)), when = nameof(updating))
 	owns_one(nameof(cell), /obj/item/cell, starts = PROC_REF(make_cell))
 	owns_one(nameof(extras_holder), /atom/movable/screen/mapper/extras_holder, starts = /atom/movable/screen/mapper/extras_holder, starts_args = NO_LOC)
 	owns_one(nameof(hud_datum), /datum/mini_hud/mapper)
+	ref_one(nameof(hud_item), /atom/movable/screen/movable/mapper_holder)
 	owns_many(nameof(icon_image_cache))
 	owns_many(nameof(map_image_cache))
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
@@ -88,8 +90,7 @@ CAPABILITIES(/obj/item/mapping_unit)
 		"/obj/item/rig/ert/medical" = "ertm"
 	)
 
-/obj/item/mapping_unit/Initialize(mapload)
-	. = ..()
+/obj/item/mapping_unit/proc/prepare_mapper_images()
 	base_prefix = marker_prefix
 
 	if(!mask_icon)
@@ -97,16 +98,16 @@ CAPABILITIES(/obj/item/mapping_unit)
 
 
 	var/atom/movable/screen/mapper/marker/mark = new()
-	mark.icon = 'icons/effects/64x64.dmi'
-	mark.icon_state = "mapper_none"
-	mark.layer = 10
+	mark.set_icon('icons/effects/64x64.dmi')
+	mark.set_icon_state("mapper_none")
+	mark.set_layer(10)
 	rel_add(src, nameof(icon_image_cache), mark, "bad")
 
 	var/atom/movable/screen/mapper/map/tmp = new()
 	var/icon/canvas = icon(HOLOMAP_ICON, "blank")
 	canvas.Crop(1,1,world.maxx,world.maxy)
 	canvas.DrawBox("#A7BE97",1,1,world.maxx,world.maxy)
-	tmp.icon = canvas
+	tmp.set_icon(canvas)
 	rel_add(src, nameof(map_image_cache), tmp, "bad")
 
 
@@ -196,7 +197,6 @@ REGISTRY_MEMBERSHIP(/obj/item/mapping_unit, REGISTRY_MAPPING_UNITS)
 
 /// Showing and refreshing its map (start_updates()/stop_updates()).
 /obj/item/mapping_unit/var/updating = FALSE
-TRACKED(/obj/item/mapping_unit, updating)
 
 /obj/item/mapping_unit/proc/start_updates()
 	registry_join(REGISTRY_MAPPING_UNITS, src)
@@ -282,6 +282,7 @@ TRACKED(/obj/item/mapping_unit, updating)
 			map_app.icon = icon(holomaps_holoMiniMaps()[T.z])
 
 			// Apply markers
+			var/list/marker_images = list()
 			for(var/marker in GLOB.holomap_markers)
 				var/datum/holomap_marker/holomarker = GLOB.holomap_markers[marker]
 				if(holomarker.z == T_z && holomarker.filter & mapper_filter)
@@ -291,7 +292,8 @@ TRACKED(/obj/item/mapping_unit, updating)
 					markerImage.appearance_flags = RESET_COLOR|PIXEL_SCALE
 					markerImage.pixel_x = holomarker.x+holomarker.offset_x
 					markerImage.pixel_y = holomarker.y+holomarker.offset_y
-					map_app.add_overlay(markerImage)
+					marker_images += markerImage
+			look_composed_image(map_app, marker_images)
 
 			var/atom/movable/screen/mapper/map/tmp = new()
 			tmp.appearance = map_app
@@ -302,8 +304,10 @@ TRACKED(/obj/item/mapping_unit, updating)
 	// The holomap moves around, the user is always in the center. This slides the holomap.
 	var/offset_x = bgmap.offset_x
 	var/offset_y = bgmap.offset_y
-	extras_holder.pixel_x = bgmap.pixel_x = -1*T_x + offset_x
-	extras_holder.pixel_y = bgmap.pixel_y = -1*T_y + offset_y
+	var/slide_x = -1*T_x + offset_x
+	var/slide_y = -1*T_y + offset_y
+	extras_holder.set_pixel_offset(slide_x, slide_y)
+	bgmap.set_pixel_offset(slide_x, slide_y)
 
 	// Populate other mapper icons
 	for(var/obj/item/mapping_unit/HC as anything in REGISTRY_MEMBERS(REGISTRY_MAPPING_UNITS))
@@ -350,15 +354,15 @@ TRACKED(/obj/item/mapping_unit, updating)
 
 			if(!(marker_cache_key in icon_image_cache))
 				var/atom/movable/screen/mapper/marker/mark = new()
-				mark.icon_state = "[HC.marker_prefix][mob_indicator]"
+				mark.set_icon_state("[HC.marker_prefix][mob_indicator]")
 				rel_add(src, nameof(icon_image_cache), mark, marker_cache_key)
 				switch(mob_indicator)
 					if(HOLOMAP_YOU)
-						mark.layer = 3 // Above the other markers
+						mark.set_layer(3) // Above the other markers
 					if(HOLOMAP_DEAD)
-						mark.layer = 2
+						mark.set_layer(2)
 					else
-						mark.layer = 1
+						mark.set_layer(1)
 
 			var/atom/movable/screen/mapper/marker/mark = LAZYACCESS(icon_image_cache, marker_cache_key)
 			handle_marker(mark,TU.x,TU.y)
@@ -377,8 +381,8 @@ TRACKED(/obj/item/mapping_unit, updating)
 		var/marker_cache_key = "\ref[HB]_marker"
 		if(!(marker_cache_key in icon_image_cache))
 			var/atom/movable/screen/mapper/marker/mark = new()
-			mark.icon_state = "beacon"
-			mark.layer = 1
+			mark.set_icon_state("beacon")
+			mark.set_layer(1)
 			rel_add(src, nameof(icon_image_cache), mark, marker_cache_key)
 
 		var/atom/movable/screen/mapper/marker/mark = LAZYACCESS(icon_image_cache, marker_cache_key)
@@ -387,8 +391,8 @@ TRACKED(/obj/item/mapping_unit, updating)
 
 	if(badmap)
 		var/obj/O = LAZYACCESS(icon_image_cache, "bad")
-		O.pixel_x = T_x - offset_x
-		O.pixel_y = T_y - offset_y
+		O.set_pixel_x(T_x - offset_x)
+		O.set_pixel_y(T_y - offset_y)
 		extras += O
 
 	extras_holder.filters = filter(type = "alpha", icon = mask_icon, x = T_x-(offset_x*0.5), y = T_y-(offset_y*0.5))
@@ -414,8 +418,8 @@ TRACKED(/obj/item/mapping_unit, updating)
 				return
 
 /obj/item/mapping_unit/proc/handle_marker(atom/movable/marker,TU_x,TU_y)
-	marker.pixel_x = TU_x - 8 //16x16 icons, so to center.
-	marker.pixel_y = TU_y - 8
+	marker.set_pixel_x(TU_x - 8) //16x16 icons, so to center.
+	marker.set_pixel_y(TU_y - 8)
 	animate(marker, alpha = 0, time = 5, easing = SINE_EASING)
 	animate(alpha = 255, time = 2, easing = SINE_EASING)
 
@@ -433,7 +437,7 @@ REGISTRY_MEMBERSHIP(/obj/item/holomap_beacon, REGISTRY_MAPPING_BEACONS)
 	if(in_list) // mapped in turned on
 		in_list = TRUE
 		registry_join(REGISTRY_MAPPING_BEACONS, src)
-		icon_state = initial(icon_state) + (in_list ? "_on" : "")
+		set_icon_state(initial(icon_state) + (in_list ? "_on" : ""))
 
 CAPABILITIES(/obj/item/holomap_beacon)
 	after_init(0, then(PROC_REF(join_mapped_beacon)))
@@ -448,7 +452,7 @@ CAPABILITIES(/obj/item/holomap_beacon)
 	else
 		in_list = FALSE
 		registry_leave(REGISTRY_MAPPING_BEACONS, src)
-	icon_state = "[initial(icon_state)][in_list ? "_on" : ""]"
+	set_icon_state("[initial(icon_state)][in_list ? "_on" : ""]")
 	to_chat(user,span_notice("The [src] is now [in_list ? "broadcasting" : "disabled"]."))
 	return TRUE
 

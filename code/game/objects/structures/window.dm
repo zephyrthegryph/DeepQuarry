@@ -232,9 +232,9 @@ MSG_DEF(window/wiring, span_notice("You begin to wire %T% for electrochromic tin
 	play_sfx(src, SFX_ITEMS_DECONSTRUCT)
 	var/obj/structure/window/reinforced/polarized/P = new(loc, dir)
 	if(is_fulltile())
-		P.fulltile = TRUE
-		P.icon_state = "fwindow"
-	P.max_integrity = max_integrity
+		P.set_fulltile(TRUE)
+		P.set_icon_state("fwindow")
+	P.set_max_integrity(max_integrity)
 	P.update_integrity(get_integrity())
 	P.state = state
 	P.set_anchored(anchored)
@@ -258,6 +258,8 @@ MSG_DEF(window/wiring, span_notice("You begin to wire %T% for electrochromic tin
 		update_nearby_tiles(need_rebuild=1)
 
 CAPABILITIES(/obj/structure/window)
+	setup(PROC_REF(register_window_controls))
+	setup(PROC_REF(refresh_window_tiles))
 	smoothing()
 	rolls(nameof(tilt_sign), pick_one(list(-1, 1)))
 	param(nameof(dir), pos = 1)
@@ -286,12 +288,9 @@ CAPABILITIES(/obj/structure/window)
 		state = 0
 
 	// If we started anchored we'll need to disable rotation
-	make_rotatable()
-	update_verbs()
 
 	ini_dir = dir
 
-	update_nearby_tiles(need_rebuild=1)
 
 // neighbouring windows and tables re-smooth without it.
 /obj/structure/window/on_destroy(force)
@@ -327,8 +326,6 @@ CAPABILITIES(/obj/structure/window)
 		grant(src, granted_verb(/atom/movable/proc/rotate_clockwise), src)
 		grant(src, granted_verb(/atom/movable/proc/turn_around), src)
 
-TRACKED(/obj/structure/window, silicate)
-TRACKED(/obj/structure/window, tilt_sign)
 
 /// Which way the sprite of a slim window leans as it takes damage, rolled once (1 or -1).
 /obj/structure/window/var/tilt_sign = 1
@@ -369,7 +366,7 @@ TRACKED(/obj/structure/window, tilt_sign)
 /obj/structure/window/proc/window_overlay_images(list/connections)
 	var/ratio = CEILING(((max_integrity - get_integrity_damage()) / max_integrity) * 4, 1) * 25
 	var/step = ratio > 75 ? 100 : ratio
-	return CACHED_KEY(window_overlay_sets, "[icon]|[basestate]|[connections.Join(",")]|[step]|[layer]", icon, basestate, connections, step, layer)
+	return CACHED_KEY(window_overlay_sets, "[icon]|[basestate]|[connections.Join(",")]|[step]|[initial(layer)]", icon, basestate, connections, step, initial(layer))
 
 DECLARE_SHARED_CACHE(window_overlay_sets, GLOBAL_PROC_REF(build_window_overlay_sets), SC_NEVER)
 
@@ -525,7 +522,7 @@ DECLARE_SHARED_CACHE(window_overlay_sets, GLOBAL_PROC_REF(build_window_overlay_s
 
 CAPABILITIES(/obj/structure/window/reinforced/polarized)
 	// a multitool programs the tint id while the window is loose: from a buffered tint button, else as asked
-	op("program", tool(TOOL_MULTITOOL), wait(0), label("Program"), when(cond_not(nameof(anchored))),
+	op("program", tool(TOOL_MULTITOOL), wait(0), label("Program"), when(not(nameof(anchored))),
 		asks(/datum/prompt/text, fields = list("title" = "name", "question" = computed(PROC_REF(id_question)), "default" = "id", "encode" = FALSE, "timeout" = 0), when = PROC_REF(asks_id)),
 		then(PROC_REF(window_id_entered)))
 
@@ -605,7 +602,7 @@ MSG_DEF(windowtint/wires_cut, "You have cut the wires inside %T%.", "%U% has cut
 CAPABILITIES(/obj/machinery/button/windowtint)
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), label("Cut the wires"), wait(0), says(MSG(windowtint/wires_cut)), then(PROC_REF(wires_cut)))
 	op("toggle", hand(), label("Toggle"), then(PROC_REF(interaction_toggle)))
-	op("set_id", tool(TOOL_MULTITOOL), wait(0), label("Set ID"), when(cond_not(nameof(id))),
+	op("set_id", tool(TOOL_MULTITOOL), wait(0), label("Set ID"), when(not(nameof(id))),
 		asks(/datum/prompt/text, fields = list("title" = "name", "question" = computed(PROC_REF(id_question)), "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "encode" = FALSE, "timeout" = 0)),
 		needs(req_is(nameof(id), FALSE, because = /datum/msg/req_silent)), then(PROC_REF(button_id_entered)))
 	op("store_id", tool(TOOL_MULTITOOL), wait(0), label("Store ID"), when(nameof(id)), then(PROC_REF(id_stored)))
@@ -683,3 +680,10 @@ CAPABILITIES(/obj/machinery/button/windowtint)
 	var/obj/item/stack/material/stack_type = glasstype
 	var/material_id = stack_type ? initial(stack_type.default_type) : MAT_GLASS
 	set_rad_insulation(material_rad_insulation(material_id, is_fulltile() ? RAD_FULLTILE_WINDOW_THICKNESS_MM : RAD_WINDOW_THICKNESS_MM, RAD_VERY_LIGHT_INSULATION))
+
+/obj/structure/window/proc/register_window_controls()
+	make_rotatable()
+	update_verbs()
+
+/obj/structure/window/proc/refresh_window_tiles()
+	update_nearby_tiles(need_rebuild=1)

@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/bag_valve_mask)
 /obj/item/bag_valve_mask/proc/apply_ventilation(mob/living/carbon/human/H)
 	if(!H.body)
 		return FALSE
-	H.body.add_support(src, BF_RESP_DRIVE, SUPPORT_BVM_DRIVE, BVM_BREATH_SECONDS SECONDS)
+	H.body.add_support(src, STAT_RESP_DRIVE, SUPPORT_BVM_DRIVE, BVM_BREATH_SECONDS SECONDS)
 	return !H.airway_obstructed()
 
 // --- Airway kit ---------------------------------------------------------------------------
@@ -114,7 +114,6 @@ CAPABILITIES(/obj/item/decompression_needle)
 		needs(req(PROC_REF(unused)), req(PROC_REF(aimed_at_chest))),
 		begins(MSG(decompression_needle/lining_up)), wait(3 SECONDS), then(PROC_REF(needle_done)))
 
-TRACKED(/obj/item/decompression_needle, used)
 
 /// Requirement: the needle has not been used.
 /obj/item/decompression_needle/proc/unused(datum/act/op/A)

@@ -63,7 +63,7 @@
 		B.immutable = TRUE
 		B.name = "Stomach"
 		B.desc = "It appears to be rather warm and wet. Makes sense, considering it's inside \the [name]."
-		B.can_taste = TRUE
+		B.set_can_taste(TRUE)
 		if(ishuman(src))
 			var/mob/living/carbon/human/H = src
 			if(istype(H.species,/datum/species/monkey))
@@ -387,7 +387,7 @@
 			B.immutable = TRUE
 			B.name = "Stomach"
 			B.desc = "It appears to be rather warm and wet. Makes sense, considering it's inside \the [name]."
-			B.can_taste = TRUE
+			B.set_can_taste(TRUE)
 		else
 			set_vore_selected(src, vore_organs[1])
 
@@ -729,7 +729,7 @@
 					log_and_message_admins("[key_name(src)] used the OOC escape button to revert back to their original form from being TFed into an object.")
 					return
 				to_chat(src,span_notice("You have no body."))
-				src.set_tf_mob_holder(null)
+				rel_set(src, nameof(tf_mob_holder), null)
 				return
 			if(ourmob.ckey)
 				to_chat(src,span_notice("Your body appears to be in someone else's control."))
@@ -760,7 +760,7 @@
 
 	else if(istype(loc, /obj/structure/gargoyle) && loc:was_rayed)
 		var/obj/structure/gargoyle/G = loc
-		G.can_revert = TRUE
+		G.set_can_revert(TRUE)
 		spent(G)
 		log_and_message_admins("used the OOC escape button to revert back from being petrified.", src)
 
@@ -1200,15 +1200,15 @@
 	set name = "Switch scaling mode"
 	set category = VERB_CAT_PREFERENCES_GAME
 	set desc = "Switch sharp/fuzzy scaling for current mob."
-	appearance_flags ^= PIXEL_SCALE
-	fuzzy = !fuzzy
+	set_appearance_flags(appearance_flags ^ PIXEL_SCALE)
+	set_fuzzy(!fuzzy)
 	update_transform()
 
 /mob/living/proc/center_offset()
 	set name = "Switch center offset mode"
 	set category = VERB_CAT_PREFERENCES_GAME
 	set desc = "Switch sprite center offset to fix even/odd symmetry."
-	offset_override = !offset_override
+	set_offset_override(!offset_override)
 	update_transform()
 
 /mob/living/examine(mob/user, infix, suffix)
@@ -1514,7 +1514,7 @@
 		screen_icon.screen_loc = ui_ai_pda_send
 	if(owner_of(screen_icon) != HUD)
 		own_move(screen_icon, HUD, nameof(HUD.other_important))
-	user.client?.screen += screen_icon
+	client_screen_add(user.client, screen_icon)
 
 /datum/vore_panel_button/proc/vore_panel_click(datum/act/notice/A)
 	SHOULD_NOT_SLEEP(TRUE)
@@ -2143,3 +2143,7 @@ CAPABILITIES(/datum/prompt/choice/vore_feed_review)
 		var/obj/belly/selected = value
 		if(!istype(selected) || QDELETED(selected))
 			return "gone"
+
+CAPABILITIES(/datum/vore_panel_button)
+	ref_one(nameof(owner))
+	ref_one(nameof(screen_icon))

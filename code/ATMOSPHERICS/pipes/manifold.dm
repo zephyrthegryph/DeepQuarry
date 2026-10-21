@@ -19,10 +19,13 @@
 
 	level = 1
 
-/obj/machinery/atmospherics/pipe/manifold/Initialize(mapload)
-	. = ..()
-	alpha = 255
-	icon = null
+CAPABILITIES(/obj/machinery/atmospherics/pipe/manifold)
+	setup(PROC_REF(prepare_pipe_renderer))
+	ref_one(nameof(node3))
+
+/obj/machinery/atmospherics/pipe/manifold/proc/prepare_pipe_renderer()
+	set_alpha(255)
+	set_icon(null)
 
 /obj/machinery/atmospherics/pipe/manifold/init_dir()
 	switch(dir)
@@ -285,5 +288,6 @@
 
 /obj/machinery/atmospherics/pipe/manifold/hidden/purple
 	color = PIPE_COLOR_PURPLE
+
 
 

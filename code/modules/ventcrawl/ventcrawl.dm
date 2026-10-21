@@ -33,7 +33,7 @@
 	if(is_ventcrawling && istype(loc, /obj/machinery/atmospherics)) //attach us back into the pipes
 		remove_ventcrawl()
 		add_ventcrawl(loc)
-		client.screen += GLOB.global_hud.centermarker
+		client_screen_add(client, GLOB.global_hud.centermarker)
 
 /mob/living/simple_mob/slime/xenobio/can_ventcrawl()
 	if(victim)
@@ -93,24 +93,38 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 		VENTCRAWL_SMALLITEM_WHITELIST \
 		))
 
-/// The pipe to crawl into; picking one of several re-runs `caller_verb` (null meanwhile).
-/mob/proc/start_ventcrawl(caller_verb)
-	var/atom/pipe
+/// The pipes within reach to crawl into.
+/mob/proc/ventcrawl_pipes_in_range()
 	var/list/pipes = list()
 	for(var/obj/machinery/atmospherics/unary/U in range(1))
 		if(is_type_in_list(U, GLOB.ventcrawl_machinery) && Adjacent(U) && !is_welded(U))
 			pipes |= U
+	return pipes
+
+/// The pipe to crawl into; with several to pick from it asks, and the answer goes on through ventcrawl_pipe_answered() (null meanwhile).
+/mob/proc/start_ventcrawl()
+	var/atom/pipe
+	var/list/pipes = ventcrawl_pipes_in_range()
 	if(!pipes || !pipes.len)
 		to_chat(src, "There are no pipes that you can ventcrawl into within range!")
 		return
 	if(pipes.len == 1)
 		pipe = pipes[1]
 	else
-		pipe = rerun_ask(src, "pipe", caller_verb, list(), /datum/prompt/choice, question = "Crawl Through Vent", title = "Pick a pipe", choices = pipes)
-		if(!(pipe in pipes))
-			return
+		open_request(src, /datum/prompt/choice, TYPE_PROC_REF(/mob/living, ventcrawl_pipe_answered), answerer = src, question = "Crawl Through Vent", title = "Pick a pipe", choices = pipes, timeout = 0)
+		return
 	if(canmove && pipe)
 		return pipe
+
+/// The mob picked one of several pipes to crawl into.
+/mob/living/proc/ventcrawl_pipe_answered(datum/act/request/A)
+	if(!A.answer)
+		return
+	var/atom/pipe = A.answer.value
+	if(!(pipe in ventcrawl_pipes_in_range()))
+		return
+	if(canmove && pipe)
+		handle_ventcrawl(pipe)
 
 /mob/living/carbon/alien/ventcrawl_carry()
 	return TRUE
@@ -202,16 +216,16 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 				A.pipe_image.plane = PLANE_LIGHTING_ABOVE
 			pipes_shown += A.pipe_image
 			if(client)
-				client.images += A.pipe_image
+				client_images_add(client, A.pipe_image)
 	if(client)
-		client.screen += GLOB.global_hud.centermarker
+		client_screen_add(client, GLOB.global_hud.centermarker)
 
 /mob/living/proc/remove_ventcrawl()
 	is_ventcrawling = FALSE
 	if(client)
 		for(var/image/current_image in pipes_shown)
-			client.images -= current_image
-		client.screen -= GLOB.global_hud.centermarker
+			client_images_remove(client, current_image)
+		client_screen_remove(client, GLOB.global_hud.centermarker)
 		reset_perspective(src)
 
 	pipes_shown.len = 0

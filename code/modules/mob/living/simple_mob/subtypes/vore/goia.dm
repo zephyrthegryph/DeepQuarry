@@ -225,9 +225,9 @@
 		if("Belly")
 			open_request(src, /datum/prompt/color/goia_overlay, PROC_REF(overlay_color_picked), answerer = src, question = "Pick belly color:", title = "Belly Color", default = goia_overlays["zorgoia_belly"], overlay = "zorgoia_belly", style_key = "belly", style = choice)
 
-TRACKED(/mob/living/simple_mob/vore/zorgoia, goia_overlays)
 
 CAPABILITIES(/mob/living/simple_mob/vore/zorgoia)
+	ref_one(nameof(friend), /mob/living/carbon/human)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("can_be_drop_prey" = FALSE, "allow_mind_transfer" = TRUE))
 	verb_entry(/mob/living/simple_mob/vore/zorgoia/proc/appearance_switch)
 	verb_entry(/mob/living/simple_mob/vore/zorgoia/proc/recolor)
@@ -314,7 +314,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/zorgoia)
 					var/datum/ai_brain/AI = ai_brain
 					AI.lose_target()  // sleep-style state — drop current target
 					if(prob(tame_chance))
-						AI.set_hostile(FALSE)
+						AI.set_attack_on_sight(FALSE)
 						rel_set(src, nameof(friend), M)
 						AI.set_follow(friend)
 						if(tamed != 1)
@@ -343,7 +343,6 @@ CAPABILITIES(/mob/living/simple_mob/vore/zorgoia)
 
 /mob/living/simple_mob/vore/zorgoia/on_death(gibbed) //are they going to be ok?
 	. = ..()
-	cut_overlays()
 
 /mob/living/simple_mob/vore/zorgoia/tamed
 	tamed = TRUE

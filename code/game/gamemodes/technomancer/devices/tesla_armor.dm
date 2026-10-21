@@ -56,11 +56,8 @@ CAPABILITIES(/obj/item/clothing/suit/armor/tesla)
 	var/mob/user = A.actor
 	set_active(!active)
 	to_chat(user, span_notice("You [active ? "" : "de"]activate \the [src]."))
-	user.update_inv_wear_suit()
 	user.update_mob_action_buttons()
 
-TRACKED(/obj/item/clothing/suit/armor/tesla, active)
-TRACKED(/obj/item/clothing/suit/armor/tesla, ready)
 
 /// Lit while it is active and ready to block; the worn suit and the wearer's action buttons follow (effects of the look).
 /obj/item/clothing/suit/armor/tesla/draw(datum/look/look)
@@ -77,7 +74,6 @@ TRACKED(/obj/item/clothing/suit/armor/tesla, ready)
 /obj/item/clothing/suit/armor/tesla/proc/look_effect_wearer_buttons()
 	var/mob/living/carbon/human/H = loc
 	if(istype(H))
-		H.update_inv_wear_suit(0)
 		H.update_mob_action_buttons()
 
 /obj/item/clothing/suit/armor/tesla/proc/recharge_ready(mob/user)

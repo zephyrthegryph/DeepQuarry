@@ -71,7 +71,6 @@ CAPABILITIES(/obj/item/flash)
 /obj/item/flash/proc/screwdriver_act_tool_failed(datum/act/op/A)
 	act_message(A.actor, src, others = span_infoplain(span_bold("%U%") + " fails to repair %T%."))
 
-TRACKED(/obj/item/flash, broken)
 
 /obj/item/flash/draw(datum/look/look)
 	..()
@@ -124,7 +123,7 @@ TRACKED(/obj/item/flash, broken)
 		else if(!power_supply || !power_supply.checked_use(charge_cost))
 			break
 
-		use_cooldown += 10 SECONDS
+		set_use_cooldown(use_cooldown + (10 SECONDS))
 		times_used--
 
 	COOLDOWN_START(src, use_cooldown, 10 SECONDS)
@@ -188,9 +187,9 @@ TRACKED(/obj/item/flash, broken)
 
 	if(isrobot(user))
 		var/atom/movable/overlay/animation = new(user.loc)
-		animation.layer = user.layer + 1
-		animation.icon_state = "blank"
-		animation.icon = 'icons/mob/mob.dmi'
+		animation.set_layer(user.layer + 1)
+		animation.set_icon_state("blank")
+		animation.set_icon('icons/mob/mob.dmi')
 		rel_set(animation, nameof(animation.master), user)
 		flick("blspell", animation)
 		animation.expire(5)
@@ -276,14 +275,7 @@ TRACKED(/obj/item/flash, broken)
 
 	play_sfx(src, SFX_WEAPONS_FLASH)
 	flick("flash2", src)
-	if(istype(user, /mob/living/silicon/robot))
-		var/atom/movable/overlay/animation = new(user.loc)
-		animation.layer = user.layer + 1
-		animation.icon_state = "blank"
-		animation.icon = 'icons/mob/mob.dmi'
-		rel_set(animation, nameof(animation.master), user)
-		flick("blspell", animation)
-		animation.expire(5)
+
 
 	for(var/mob/living/carbon/C in oviewers(3, null))
 		var/safety = C.eyecheck()

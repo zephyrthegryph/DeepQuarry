@@ -7,9 +7,11 @@
 	icon_state = "dark"
 	can_dirty = FALSE
 
-// ALLOW(init/INSTANCE_STATE): rolls whether this tile glows
-/turf/simulated/floor/weird_things/dark/Initialize(mapload)
-	. = ..()
+CAPABILITIES(/turf/simulated/floor/weird_things/dark)
+	setup(PROC_REF(prepare_initial_glow))
+
+/// Finish the original post-parent glow decision before the newly made tile is returned.
+/turf/simulated/floor/weird_things/dark/proc/prepare_initial_glow()
 	if(prob(5))
 		add_glow()
 
@@ -17,7 +19,7 @@
 	. = ..()
 	if(!isliving(O))
 		return
-	cut_overlays()
+	set_glow_state(null)
 	if(prob(5))
 		add_glow()
 	if(ishuman(O))
@@ -30,16 +32,19 @@
 				act_message(L, null, MSG_SELF("Your body gives off a faint, sparking, haze..."), MSG_OTHERS("%U%'s body gives off a faint, sparking, haze..."), runemessage = "gives off a faint, sparking haze")
 		var/datum/shadekin/comp = L.get_shadekin_state()
 		if(comp)
-			comp.dark_energy += 10
+			comp.set_dark_energy(comp.dark_energy + 10)
 			if(prob(10))
 				to_chat(L, span_notice("You can feel the energy flowing into you!"))
 		else if(prob(0.25))
 			to_chat(L, span_danger("The darkness seethes under your feet..."))
 			L.status_adjust(STAT_HALLUCINATING, 50)
 
-/turf/simulated/floor/weird_things/dark/proc/add_glow()
-	var/choice = "overlay-[rand(1,6)]"
-	var/image/i = image('icons/turf/flooring/weird_vr.dmi', choice)
-	i.plane = PLANE_LIGHTING_ABOVE
-	add_overlay(i)
+/// The glowing overlay state this tile shows (null: none).
+/turf/simulated/floor/weird_things/dark/var/glow_state
 
+/turf/simulated/floor/weird_things/dark/proc/add_glow()
+	set_glow_state("overlay-[rand(1,6)]")
+
+/turf/simulated/floor/weird_things/dark/draw(datum/look/look)
+	..()
+	look.overlay(look_overlay_image('icons/turf/flooring/weird_vr.dmi', glow_state, plane = PLANE_LIGHTING_ABOVE), when = !isnull(glow_state))

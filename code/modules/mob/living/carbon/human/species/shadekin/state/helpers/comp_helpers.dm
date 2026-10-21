@@ -135,13 +135,13 @@
 /datum/shadekin/proc/shadekin_set_energy(new_energy)
 	if(!isnum(new_energy))
 		return
-	dark_energy = CLAMP(new_energy, 0, max_dark_energy)
+	set_dark_energy(CLAMP(new_energy, 0, max_dark_energy))
 
 ///Sets the shadekin's maximum energy.
 /datum/shadekin/proc/shadekin_set_max_energy(new_max_energy)
 	if(!isnum(new_max_energy))
 		return //No.
-	max_dark_energy = new_max_energy
+	set_max_dark_energy(new_max_energy)
 
 ///Adjusts the shadekin's energy by the given amount.
 /datum/shadekin/proc/shadekin_adjust_energy(amount)
@@ -199,10 +199,10 @@
 ///Gets late-load preferences for the shadekin datum. Used when it is applied post-spawn (manual add).
 /datum/shadekin/proc/lateload_pref_data()
 	if(owner.client)
-		flicker_color = owner.read_preference(/datum/preference/color/living/flicker_color)
-		flicker_time = owner.read_preference(/datum/preference/numeric/living/flicker_time)
-		flicker_break_chance = owner.read_preference(/datum/preference/numeric/living/flicker_break_chance)
-		flicker_distance = owner.read_preference(/datum/preference/numeric/living/flicker_distance)
-		no_retreat = owner.read_preference(/datum/preference/toggle/living/dark_retreat_toggle)
-		nutrition_energy_conversion = owner.read_preference(/datum/preference/toggle/living/shadekin_nutrition_conversion)
+		set_flicker_color(owner.read_preference(/datum/preference/color/living/flicker_color))
+		set_flicker_time(owner.read_preference(/datum/preference/numeric/living/flicker_time))
+		set_flicker_break_chance(owner.read_preference(/datum/preference/numeric/living/flicker_break_chance))
+		set_flicker_distance(owner.read_preference(/datum/preference/numeric/living/flicker_distance))
+		set_no_retreat(owner.read_preference(/datum/preference/toggle/living/dark_retreat_toggle))
+		set_nutrition_energy_conversion(owner.read_preference(/datum/preference/toggle/living/shadekin_nutrition_conversion))
 		set_hide_voice_in_phase(owner.read_preference(/datum/preference/toggle/living/shadekin_hide_voice_in_phase))

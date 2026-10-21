@@ -165,7 +165,6 @@ MSG_DEF_SELF(food_replicator/container, "There is already a reagent container in
 /// Reconciles its power draw with its state on every power or break change; printing sets its
 /// own draw while it runs.
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
-TRACKED(/obj/machinery/food_replicator, printing)
 
 CAPABILITIES(/obj/machinery/food_replicator)
 	configure(uses_power(idle = 20, active = 200))
@@ -176,6 +175,7 @@ CAPABILITIES(/obj/machinery/food_replicator)
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
 	op("eject_beaker", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Beaker"), needs(req_adjacent(), req_capable(), req(PROC_REF(dq_actor_can_act))), then(PROC_REF(interaction_eject_beaker)))
 	default_parts()
+	owns_one(nameof(container), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/food_replicator/proc/work_step(datum/act/timer/A)
 	if(!operable())
@@ -233,9 +233,6 @@ CAPABILITIES(/obj/machinery/food_replicator)
 	atom_break()
 	explosion(src, 0, 0, 2)
 
-/obj/machinery/food_replicator/ownership()
-	. = ..()
-	. += owns(nameof(container), policy = OWN_CONTAINED)
 
 /obj/machinery/food_replicator/proc/dq_actor_can_act(datum/act/op/A)
 	var/mob/actor = A.actor

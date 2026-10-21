@@ -15,7 +15,6 @@
 
 	closet_appearance = /datum/decl/closet_appearance/secure_closet
 
-TRACKED(/obj/structure/closet/secure_closet, broken)
 
 MSG_DEF_SELF(secure_closet/close_first, "Close the locker first.")
 MSG_DEF_SELF(secure_closet/broken, "The locker appears to be broken.")
@@ -25,21 +24,22 @@ MSG_DEF_SELF(secure_closet/inside, "You can't reach the lock from inside.")
 // ID has the access) and a lock that can be broken for good (an emag, a blade, a break-out): a broken lock stays open. The hand opens a locker that is unlocked,
 // and works the lock of one that is locked; only a shut locker has a lock to reach, and not from inside.
 CAPABILITIES(/obj/structure/closet/secure_closet)
+	click_order(BIND_HAND, "door", "lock.toggle_worn")
 	lock(starts_locked = nameof(locked))
 	extend(CAP_LOCK, needs(req_is(nameof(opened), FALSE, because = MSG(secure_closet/close_first)), req_is(nameof(broken), FALSE, because = MSG(secure_closet/broken)), req(PROC_REF(actor_outside), because = MSG(secure_closet/inside))), plays(SFX_MACHINES_CLICK))
 	extend("lock.toggle_worn", binds(menu()), label("Toggle Lock"))
-	extend("door", when(cond_not(LOCK_LOCKED)), priority(above("lock.toggle_worn")))
+	extend("door", when(not(LOCK_LOCKED)))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE)
 	extend("emag.use", needs(req_is(nameof(broken), FALSE, because = MSG(emag/already))))
 	extend("emag.subvert", needs(req_is(nameof(broken), FALSE, because = MSG(emag/already))))
-	op("slice", item(/obj/item/melee/energy/blade), label("Slice open"), when(cond_not(nameof(opened))), priority(OP_PRIORITY_PART), then(PROC_REF(blade_sliced)))
-	op("lock_with_item", item(/obj/item), label("Toggle Lock"), when(cond_not(nameof(opened))), when(req_credential_worn(null)), priority(OP_PRIORITY_DEFAULT + 1),
+	op("slice", item(/obj/item/melee/energy/blade), label("Slice open"), when(not(nameof(opened))), priority(OP_PRIORITY_PART), then(PROC_REF(blade_sliced)))
+	op("lock_with_item", item(/obj/item), label("Toggle Lock"), when(not(nameof(opened))), when(req_credential_worn(null)), priority(OP_PRIORITY_DEFAULT + 1),
 		needs(req_is(nameof(broken), FALSE, because = MSG(secure_closet/broken)), req(PROC_REF(actor_outside), because = MSG(secure_closet/inside))), toggles(LOCK_LOCKED), says(PROC_REF(lock_toggled_message)), plays(SFX_MACHINES_CLICK))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(secure_closet_emp)))
 
 /// Whoever works the lock is not shut in with it.
 /obj/structure/closet/secure_closet/proc/actor_outside(datum/act/op/A)
-	return (A.actor?.loc != src) ? null : /datum/msg/req_failed // ALLOW(reads): where the one at the lock is, read when the entry is offered and again at the click
+	return (A.actor?.loc != src) ? null : /datum/msg/req_failed
 
 /// A locked locker is shut for good until unlocked: it opens only unlocked.
 /obj/structure/closet/secure_closet/can_open()
@@ -62,8 +62,8 @@ CAPABILITIES(/obj/structure/closet/secure_closet)
 			if(!lock_locked(src))
 				open()
 			else
-				req_access = list()
-				req_access += pick(SSaccess.get_all_station_access())
+				set_req_access(list())
+				add_req_access(pick(SSaccess.get_all_station_access()))
 
 /// An energy blade slices the lock of a shut locker open.
 /obj/structure/closet/secure_closet/proc/blade_sliced(datum/act/op/A)
@@ -130,6 +130,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/mind)
 	extend("lock_with_item", needs(req(PROC_REF(owner_present))))
 	param(nameof(owner), pos = 1)
 	param(nameof(self_del), pos = 2)
+	ref_one(nameof(owner))
 
 /obj/structure/closet/secure_closet/mind/proc/owner_present(datum/act/op/A)
 	return (allowed(A.actor)) ? null : MSG(lock/denied)
@@ -149,7 +150,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/mind)
 	look.overlay(owner_picture, when = !isnull(owner_picture))
 
 /obj/structure/closet/secure_closet/mind/allowed(mob/user)
-	if(user.mind == owner_ref()) // ALLOW(reads): whose mind it is is read at the click; the locker is made for one mind and never changes it
+	if(user.mind == owner_ref())
 		return TRUE
 	else
 		return FALSE
@@ -165,4 +166,4 @@ CAPABILITIES(/obj/structure/closet/secure_closet/mind)
 
 /// Relation view: owner (reads null once it is gone).
 /obj/structure/closet/secure_closet/mind/proc/owner_ref() as /datum/mind
-	return owner // ALLOW(reads): the owner is set once when the locker is made
+	return owner

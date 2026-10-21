@@ -45,6 +45,7 @@ CAPABILITIES(/datum/nifsoft/commlink)
 
 CAPABILITIES(/obj/item/communicator/commlink)
 	param(nameof(nifsoft), pos = 1, apply = PROC_REF(join_nif))
+	ref_one(nameof(nif))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The commlink belongs to the NIF it is made in.
 /obj/item/communicator/commlink/proc/join_nif(soft)
@@ -54,7 +55,7 @@ CAPABILITIES(/obj/item/communicator/commlink)
 // is a plain back relation.
 
 /obj/item/communicator/commlink/register_device(new_name)
-	owner = new_name
+	set_owner(new_name)
 	name = "[owner]'s [initial(name)]"
 	nif.save_data["commlink_name"] = owner
 
@@ -105,7 +106,7 @@ CAPABILITIES(/obj/item/communicator/commlink)
 	if(!who)
 		return
 
-	LAZYOR(voice_requests, candidate)
+	rel_add(src, nameof(voice_requests), candidate)
 
 	if(ringer && nif.human)
 		nif.notify("New commlink call from [who]. (<a href='byond://?src=\ref[nifsoft()];open=1'>Open</a>)")
@@ -116,12 +117,12 @@ CAPABILITIES(/obj/item/communicator/commlink)
 	if(isobserver(candidate))
 		var/mob/observer/dead/ghost = candidate
 		who = ghost
-		LAZYADD(im_list, list(list("address" = origin_address, "to_address" = exonet.address, "im" = text)))
+		add_im_list(list(list("address" = origin_address, "to_address" = exonet.address, "im" = text)))
 	else if(istype(candidate, /obj/item/communicator))
 		var/obj/item/communicator/comm = candidate
 		who = comm.owner
 		rel_add(comm, nameof(comm.im_contacts), src)
-		LAZYADD(im_list, list(list("address" = origin_address, "to_address" = exonet.address, "im" = text)))
+		add_im_list(list(list("address" = origin_address, "to_address" = exonet.address, "im" = text)))
 	else return
 
 	rel_add(src, nameof(im_contacts), candidate)

@@ -11,7 +11,6 @@
 	var/showing_name
 	/// The camera streams: what the drone shows (its camera's status, which publishes nothing, mirrored here when it is toggled).
 	var/streaming = FALSE
-TRACKED(/obj/item/tvcamera, streaming)
 
 /// Relation view: the atom being broadcast; the feed follows it while set.
 /obj/item/tvcamera/var/atom/showing
@@ -56,7 +55,7 @@ DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
 	var/mob/user = A.request.answerer
 	var/nc = A.answer.value
 	if(nc)
-		channel = nc
+		set_channel(nc)
 		camera.c_tag = channel
 		to_chat(user, span_notice("New channel name - '[channel]' is set"))
 
@@ -66,7 +65,7 @@ DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
 		hide_tvs(showing)
 
 	rel_set(src, nameof(showing), thing)
-	showing_name = "[thing]"
+	set_showing_name("[thing]")
 	for(var/obj/machinery/computer/security/telescreen/entertainment/ES as anything in REGISTRY_MEMBERS(REGISTRY_ENTERTAINMENT_SCREENS))
 		ES.show_thing(thing)
 
@@ -76,7 +75,7 @@ DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
 	for(var/obj/machinery/computer/security/telescreen/entertainment/ES as anything in REGISTRY_MEMBERS(REGISTRY_ENTERTAINMENT_SCREENS))
 		ES.maybe_stop_showing(showing)
 	rel_clear(src, nameof(showing))
-	showing_name = null
+	set_showing_name(null)
 
 /obj/item/tvcamera/Moved(atom/old_loc, direction, forced = FALSE, movetime)
 	. = ..()
@@ -102,7 +101,7 @@ DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
 		show_tvs(loc)
 		update_feed()
 
-/// The look: lit while it streams; the hand or belt that carries it redraws with it (look_redraw_worn()).
+/// The look: lit while it streams; the hand or belt that carries it watches its look and redraws with it.
 /obj/item/tvcamera/draw(datum/look/look)
 	..()
 	look.state(streaming ? "camcorder_on" : "camcorder")
@@ -141,6 +140,7 @@ CAPABILITIES(/obj/item/clothing/accessory/bodycam)
 	op("toggle_audio", ui_act(), then(PROC_REF(ui_act_toggle_audio)))
 	interface("EyeBuddy", title = "Eye Buddy", state = nameof(GLOB.tgui_default_state))
 	op("set_channel", ui_act("set_channel"), then(PROC_REF(ui_act_set_channel)))
+	ref_one(nameof(showing), /atom)
 
 DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECTS)
 
@@ -168,7 +168,7 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 	var/mob/user = A.request.answerer
 	var/nc = sanitize(A.answer.value, MAX_NAME_LEN)
 	if(nc)
-		channel = nc
+		set_channel(nc)
 		bcamera.c_tag = channel
 		to_chat(user, span_notice("New channel name - '[channel]' is set"))
 
@@ -178,7 +178,7 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 		hide_bodycamera_tvs(showing)
 
 	rel_set(src, nameof(showing), thing)
-	showing_name = "[thing]"
+	set_showing_name("[thing]")
 	for(var/obj/machinery/computer/security/telescreen/bodycamera/ES as anything in REGISTRY_MEMBERS(REGISTRY_BODYCAMERA_SCREENS))
 		ES.show_thing(thing, src)
 
@@ -188,7 +188,7 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 	for(var/obj/machinery/computer/security/telescreen/bodycamera/ES as anything in REGISTRY_MEMBERS(REGISTRY_BODYCAMERA_SCREENS))
 		ES.maybe_stop_showing(showing)
 	rel_clear(src, nameof(showing))
-	showing_name = null
+	set_showing_name(null)
 
 /obj/item/clothing/accessory/bodycam/Moved(atom/old_loc, direction, forced = FALSE, movetime)
 	. = ..()
@@ -232,7 +232,6 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 	var/buildstep = 0
 	w_class = ITEMSIZE_LARGE
 
-TRACKED(/obj/item/TVAssembly, buildstep)
 
 CAPABILITIES(/obj/item/TVAssembly)
 	// the old attackby: the construction steps (a camera module or tape recorder must be free to take)

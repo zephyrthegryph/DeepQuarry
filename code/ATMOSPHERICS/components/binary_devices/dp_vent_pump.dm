@@ -41,10 +41,9 @@
 	//2: Do not pass input_pressure_min
 	//4: Do not pass output_pressure_max
 
-/obj/machinery/atmospherics/binary/dp_vent_pump/Initialize(mapload)
-	. = ..()
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/prepare_vent_renderer()
 
-	icon = null
+	set_icon(null)
 
 /obj/machinery/atmospherics/binary/dp_vent_pump/disconnect(obj/machinery/atmospherics/reference)
 	rust_device_dirty()
@@ -66,7 +65,6 @@
 	if(!istype(T))
 		return
 	var/vent_icon = "vent"
-	// ALLOW(sys_dx_untracked_read): a pipe's level and a floor's plating are fixed while the vent stands on them; a change of either rebuilds the pipes
 	if(!T.is_plating() && node1 && node2 && node1.level == 1 && node2.level == 1 && istype(node1, /obj/machinery/atmospherics/pipe) && istype(node2, /obj/machinery/atmospherics/pipe)) // ALLOW(derived_reads): atmos_init() and disconnect() redraw it when its pipes come or go
 		vent_icon += "h"
 	if(!operable() || !use_power)
@@ -154,16 +152,11 @@
 
 /// A step's result: the flow and the power it drew, billed.
 /obj/machinery/atmospherics/binary/dp_vent_pump/rust_device_stepped(moles, power_w, target_reached)
-	last_flow_rate = abs(moles)
-	last_power_draw = power_w
+	set_last_flow_rate(abs(moles))
+	set_last_power_draw(power_w)
 	if(power_w > 0)
 		use_power(power_w)
 
-TRACKED(/obj/machinery/atmospherics/binary/dp_vent_pump, pump_direction)
-TRACKED(/obj/machinery/atmospherics/binary/dp_vent_pump, external_pressure_bound)
-TRACKED(/obj/machinery/atmospherics/binary/dp_vent_pump, input_pressure_min)
-TRACKED(/obj/machinery/atmospherics/binary/dp_vent_pump, output_pressure_max)
-TRACKED(/obj/machinery/atmospherics/binary/dp_vent_pump, pressure_checks)
 
 /// The Rust device law is pushed (once per frame) when any of these change.
 /obj/machinery/atmospherics/binary/dp_vent_pump/derived()
@@ -203,6 +196,8 @@ TRACKED(/obj/machinery/atmospherics/binary/dp_vent_pump, pressure_checks)
 	return 1
 
 CAPABILITIES(/obj/machinery/atmospherics/binary/dp_vent_pump)
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
+	setup(PROC_REF(prepare_vent_renderer))
 	radio_listen(freq = nameof(frequency), via = PROC_REF(set_frequency)) // its radio follows its frequency from init
 	configure(uses_power(idle = 150))
 	examine_line(PROC_REF(gauge_text))

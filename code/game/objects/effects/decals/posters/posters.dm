@@ -99,7 +99,6 @@ MSG_DEF_SELF(poster/placing, span_notice("You start placing the poster on the wa
 	VAR_PROTECTED/datum/decl/poster/poster_decl = null // Assigned by Initialize() to a random poster decl. If this is mapset to a path, it will be used to locate the decl specified by that path.
 	VAR_PROTECTED/roll_type = /obj/item/poster
 	VAR_PRIVATE/ruined = FALSE
-TRACKED(/obj/structure/sign/poster, ruined)
 
 /// The rolled poster a hung one is made from (its constructor param).
 /obj/structure/sign/poster/var/tmp/obj/item/poster/hung_from
@@ -119,22 +118,22 @@ TRACKED(/obj/structure/sign/poster, ruined)
 	name = "[initial(name)] - [poster_decl.name]"
 	desc = "[initial(desc)] [poster_decl.desc]"
 	if(poster_decl.icon_override)
-		icon = poster_decl.icon_override
-	icon_state = poster_decl.icon_state
+		set_icon(poster_decl.icon_override)
+	set_icon_state(poster_decl.icon_state)
 
 	switch (dir)
 		if (NORTH)
-			pixel_x = 0
-			pixel_y = 32
+			set_pixel_x(0)
+			set_pixel_y(32)
 		if (SOUTH)
-			pixel_x = 0
-			pixel_y = -32
+			set_pixel_x(0)
+			set_pixel_y(-32)
 		if (EAST)
-			pixel_x = 32
-			pixel_y = 0
+			set_pixel_x(32)
+			set_pixel_y(0)
 		if (WEST)
-			pixel_x = -32
-			pixel_y = 0
+			set_pixel_x(-32)
+			set_pixel_y(0)
 
 	flick("poster_being_set", src) // If you don't see this animation, check that the decl/poster's icon_override dmi file has the icon states for posters being set.
 
@@ -142,7 +141,7 @@ CAPABILITIES(/obj/structure/sign/poster)
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), wait(0), then(PROC_REF(wirecutter_used)))
 	param(nameof(dir), pos = 1)
 	param(nameof(hung_from), pos = 2, apply = PROC_REF(hang), keep = FALSE)
-	op("hand", hand(), label("Use"), ungated(), priority(OP_PRIORITY_DEFAULT - 1), when(cond_not(nameof(ruined))), asks(/datum/prompt/yes_no/rip_poster, fields = list("timeout" = 0), step = "rip"), then(PROC_REF(interaction_hand)))
+	op("hand", hand(), label("Use"), ungated(), priority(OP_PRIORITY_DEFAULT - 1), when(not(nameof(ruined))), asks(/datum/prompt/yes_no/rip_poster, fields = list("timeout" = 0), step = "rip"), then(PROC_REF(interaction_hand)))
 
 /obj/structure/sign/poster/proc/wirecutter_used(datum/act/op/A)
 	var/mob/user = A.actor
@@ -164,7 +163,7 @@ CAPABILITIES(/obj/structure/sign/poster)
 	act_message(user, src, others = span_warning("%U% rips %T% in a single, decisive motion!"))
 	play_sfx(src, SFX_ITEMS_POSTER_RIPPED)
 	set_ruined(TRUE)
-	icon_state = "poster_ripped"
+	set_icon_state("poster_ripped")
 	name = "ripped poster"
 	desc = "You can't make out anything from the poster's original print. It's ruined."
 	add_fingerprint(user)

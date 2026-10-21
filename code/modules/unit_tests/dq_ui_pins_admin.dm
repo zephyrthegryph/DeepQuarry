@@ -46,7 +46,7 @@
 	holder.admincaster_screen = 2 // create_channel
 	snap("create_channel_screen")
 	var/datum/feed_channel/draft = holder.admincaster_feed_channel()
-	draft.channel_name = "Dq Pin Channel" // set_channel_name
+	draft.set_channel_name("Dq Pin Channel") // set_channel_name
 	draft.locked = TRUE // set_channel_lock
 	holder.admincaster_resync()
 	snap("channel_draft")
@@ -67,7 +67,7 @@
 	var/datum/feed_message/story
 	if(made)
 		for(var/datum/feed_message/posted in made.messages)
-			posted.time_stamp = "00:00" // the story stamps the station clock
+			posted.set_time_stamp("00:00") // the story stamps the station clock
 			story = posted
 	snap("story_posted")
 	if(made)
@@ -75,14 +75,14 @@
 	holder.admincaster_screen = 9
 	snap("channel_shown")
 	if(made)
-		made.censored = TRUE // toggle_d_notice
+		made.set_censored(TRUE) // toggle_d_notice
 	if(story)
 		story.backup_author = story.author // censor_story_author
-		story.author = "REDACTED"
+		story.set_author("REDACTED")
 	snap("censored")
 	var/datum/feed_message/wanted = new /datum/feed_message
-	wanted.author = "Pin Fugitive" // set_wanted_name
-	wanted.body = "Wanted for pinning." // set_wanted_desc
+	wanted.set_author("Pin Fugitive") // set_wanted_name
+	wanted.set_body("Wanted for pinning.") // set_wanted_desc
 	wanted.backup_author = holder.admincaster_signature
 	wanted.is_admin_message = 1
 	rel_set(GLOB.news_network, nameof(/datum/feed_network::wanted_issue_owned), wanted) // submit_wanted
@@ -146,10 +146,10 @@
 	first.name = "pin paper one"
 	var/obj/item/paper/second = test.allocate(/obj/item/paper, T)
 	second.name = "pin paper two"
-	LAZYADD(holder.tagged_datums, first) // tagging happens through Topic (rights check), so the list is edited the way it does
+	rel_add(holder, nameof(holder.tagged_datums), first) // tagging happens through Topic (rights check), so the list is edited the way it does
 	snap("one_tagged")
-	LAZYADD(holder.tagged_datums, second)
-	LAZYADD(holder.tagged_datums, user)
+	rel_add(holder, nameof(holder.tagged_datums), second)
+	rel_add(holder, nameof(holder.tagged_datums), user)
 	snap("three_tagged")
 	rel_set(holder, nameof(/datum/admins::marked_datum), second) // mark
 	snap("marked")
@@ -157,10 +157,10 @@
 	var/datum/tag_menu_panel/panel = host
 	panel.ui_act_refresh(A)
 	snap("refreshed")
-	LAZYREMOVE(holder.tagged_datums, first) // untag
+	rel_remove(holder, nameof(holder.tagged_datums), first) // untag
 	snap("untagged")
 	rel_clear(holder, nameof(/datum/admins::marked_datum))
-	holder.tagged_datums = null
+	rel_clear(holder, nameof(holder.tagged_datums))
 	cleanup_admin()
 
 // ---- Unban ----------------------------------------------------------------------------------------------------------------
@@ -181,13 +181,13 @@
 	// The ban savefile is a shared cursor the test must not write, so the snapshot a savefile read leaves is set the way it would be.
 	var/list/ban_one = list("key_id" = "pinkeyone1", "key" = "pinkeyone", "id" = "1", "ip" = "10.0.0.1", "reason" = "Pin reason one", "by" = "PinAdmin", "expiry" = "Permaban")
 	var/list/ban_two = list("key_id" = "pinkeytwo2", "key" = "pinkeytwo", "id" = "2", "ip" = "10.0.0.2", "reason" = "Pin reason two", "by" = "PinAdmin", "expiry" = "2.0 Hours")
-	panel.shown_rows = list(ban_one)
+	panel.set_shown_rows(list(ban_one))
 	snap("one_ban")
-	panel.shown_rows = list(ban_one, ban_two)
+	panel.set_shown_rows(list(ban_one, ban_two))
 	snap("two_bans")
-	panel.shown_rows = list(ban_two) // unban
+	panel.set_shown_rows(list(ban_two)) // unban
 	snap("one_unbanned")
-	panel.shown_rows = null
+	panel.set_shown_rows(null)
 	cleanup_admin()
 
 // ---- Job-ban panel --------------------------------------------------------------------------------------------------------
@@ -235,16 +235,16 @@
 	snap("initial")
 	var/datum/dq_delete_book_panel/panel = host
 	// The sort / order / delete buttons call the library computer's tgui_act with the open window, which needs a client; they change these.
-	comp.sortby = "title" // sort
+	comp.set_sortby("title") // sort
 	snap("sorted_by_title")
-	panel.books = list(book_two, book_one) // order_by_id
+	panel.set_books(list(book_two, book_one)) // order_by_id
 	snap("ordered_by_id")
-	panel.books = list(book_two) // delete
+	panel.set_books(list(book_two)) // delete
 	snap("book_deleted")
-	panel.error_msg = "Pin query failed"
+	panel.set_error_msg("Pin query failed")
 	snap("error_shown")
-	panel.error_msg = ""
-	panel.books = list()
+	panel.set_error_msg("")
+	panel.set_books(list())
 	snap("empty")
 
 // ---- Syndicate beacon (the other window host in misc_admin_panels.dm) -----------------------------------------------------
@@ -258,12 +258,12 @@
 	host = beacon
 	watch_host()
 	snap("initial")
-	beacon.temptext = "Pin greeting" // the beacon's own dialogue text
+	beacon.set_temptext("Pin greeting") // the beacon's own dialogue text
 	snap("text_set")
-	beacon.selfdestructing = TRUE
+	beacon.set_selfdestructing(TRUE)
 	snap("selfdestructing")
-	beacon.selfdestructing = FALSE
-	beacon.charges = 0 // transfer_supplies spends the charge
+	beacon.set_selfdestructing(FALSE)
+	beacon.set_charges(0) // transfer_supplies spends the charge
 	snap("charges_spent")
 
 // ---- Magnetic control console ---------------------------------------------------------------------------------------------
@@ -288,7 +288,7 @@
 	console.ui_act_speed_minus(A)
 	console.ui_act_speed_minus(A)
 	snap("speed_minus_twice")
-	console.path = "NSEW" // set_path: the path is asked for with a prompt, whose answer sets these (magnet_path_entered)
+	console.set_path("NSEW") // set_path: the path is asked for with a prompt, whose answer sets these (magnet_path_entered)
 	console.pathpos = 1
 	console.filter_path()
 	snap("path_set")
@@ -301,7 +301,7 @@
 	console.ui_act_elec_plus(A)
 	console.ui_act_mag_plus(A)
 	snap("levels_raised")
-	console.autolink = FALSE
+	console.set_autolink(FALSE)
 	snap("autolink_off")
 	cleanup_admin()
 
@@ -313,12 +313,12 @@
 /datum/ui_pin/admin_host/telecomms_traffic/script(turf/T)
 	make_user(T)
 	var/obj/machinery/computer/telecomms/traffic/console = test.allocate(/obj/machinery/computer/telecomms/traffic, T)
-	console.req_access = null // the access gate is not what is pinned
-	console.network = "dqpin_net"
+	console.set_req_access(null) // the access gate is not what is pinned
+	console.set_network("dqpin_net")
 	var/turf/beside = locate(T.x + 1, T.y, T.z)
 	var/obj/machinery/telecomms/server/box = test.allocate(/obj/machinery/telecomms/server, beside)
-	box.id = "dqpin_server"
-	box.network = "dqpin_net"
+	box.set_id("dqpin_server")
+	box.set_network("dqpin_net")
 	host = console
 	watch_host()
 	snap("initial")
@@ -349,25 +349,25 @@
 /datum/ui_pin/admin_host/edit_memory_panel/script(turf/T)
 	make_user(T)
 	var/datum/mind/subject = test.allocate(/datum/mind, "dqpinkey")
-	subject.name = "Pin Mind"
-	subject.assigned_role = "Assistant"
+	subject.set_name("Pin Mind")
+	subject.set_assigned_role("Assistant")
 	var/datum/edit_memory_panel/panel = test.allocate(/datum/edit_memory_panel, subject, user)
 	host = panel
 	watch_host()
 	snap("initial")
 	// The buttons check the admin's client for rights first and ask with prompts, so the mind is changed the way their handlers change it.
-	subject.assigned_role = "Captain" // edit_role
+	subject.set_assigned_role("Captain") // edit_role
 	snap("role_set")
-	subject.memory = "Pin memory text" // edit_memory
+	subject.set_memory("Pin memory text") // edit_memory
 	snap("memory_set")
-	subject.ambitions = "Pin ambition" // edit_ambitions
+	subject.set_ambitions("Pin ambition") // edit_ambitions
 	snap("ambitions_set")
 	var/datum/objective/first = test.allocate(/datum/objective, "Pin objective one")
 	rel_add(subject, nameof(/datum/mind::objectives), first) // obj_add
 	snap("objective_added")
 	var/datum/objective/second = test.allocate(/datum/objective, "Pin objective two")
 	rel_add(subject, nameof(/datum/mind::objectives), second)
-	first.completed = TRUE // obj_toggle_complete
+	first.set_completed(TRUE) // obj_toggle_complete
 	snap("objective_completed")
 	rel_remove(subject, nameof(/datum/mind::objectives), first) // obj_delete
 	snap("objective_deleted")

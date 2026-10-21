@@ -32,9 +32,9 @@
 	/// The print run under way (fabricator()), owned while it runs.
 	var/datum/fab_run/print_run
 
-TRACKED(/obj/machinery/rnd/production, stripe_color)
 
 CAPABILITIES(/obj/machinery/rnd/production)
+	setup(PROC_REF(configure_initial_parts))
 	configure(uses_power(active = 5000))
 	owns_one(nameof(materials), /datum/remote_materials)
 	owns_one(nameof(print_sound), /datum/looping_sound/lathe_print, starts = PROC_REF(make_print_sound))
@@ -51,6 +51,8 @@ CAPABILITIES(/obj/machinery/rnd/production)
 	rel_set(src, nameof(materials), new /datum/remote_materials(src, mapload, mat_container_events = list((/datum/notice/matcontainer_item_consumed) = TYPE_PROC_REF(/obj/machinery/rnd/production, local_material_insert))))
 	available_designs = list()
 	. = ..()
+
+/obj/machinery/rnd/production/proc/configure_initial_parts()
 	default_apply_parts()
 	RefreshParts()
 
@@ -189,7 +191,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
 	. = ..()
 	var/total_storage = get_part_rating(/obj/item/stock_parts/matter_bin) * 37.5 * SHEET_MATERIAL_AMOUNT
 	materials.set_local_size(total_storage)
-	efficiency_coeff = compute_efficiency()
+	set_efficiency_coeff(compute_efficiency())
 	update_static_data_for_all_viewers()
 
 ///Computes this machines cost efficiency based on the available parts

@@ -43,6 +43,7 @@
 			set_dir(start_dir)
 		else //If the user is facing northeast. northwest, southeast, southwest or north, default to north
 			set_dir(NORTH)
+/obj/structure/windoor_assembly/proc/prepare_assembly_controls()
 	update_state()
 
 	update_nearby_tiles(need_rebuild=1)
@@ -87,6 +88,7 @@ MSG_DEF_SELF(windoor_assembly/bolted_down, "Unbolt it from the floor first.")
 MSG_DEF_SELF(windoor_assembly/broken_board, "The assembly has broken airlock electronics.")
 
 CAPABILITIES(/obj/structure/windoor_assembly)
+	setup(PROC_REF(prepare_assembly_controls))
 	construction(start(STAGE_WINDOOR_ASSEMBLY_FRAME),
 		stage(STAGE_WINDOOR_ASSEMBLY_SECURED, tool(TOOL_WRENCH), wait(4 SECONDS), then(PROC_REF(secured_down)), undone(PROC_REF(unsecured)), undo = list(tool(TOOL_WRENCH), wait(4 SECONDS))),
 		stage(STAGE_WINDOOR_ASSEMBLY_WIRED, stack(/obj/item/stack/cable_coil, 1), wait(4 SECONDS), then(PROC_REF(wired_up)), undone(PROC_REF(unwired)), undo = list(tool(TOOL_WIRECUTTER), wait(4 SECONDS))),
@@ -104,7 +106,7 @@ CAPABILITIES(/obj/structure/windoor_assembly)
 /obj/structure/windoor_assembly/proc/renamed(datum/act/op/A)
 	var/datum/prompt/R = A.answer
 	if(!isnull(R?.value))
-		created_name = sanitizeSafe(R.value, MAX_NAME_LEN)
+		set_created_name(sanitizeSafe(R.value, MAX_NAME_LEN))
 		update_state()
 	return OP_OK
 
@@ -173,18 +175,18 @@ CAPABILITIES(/obj/structure/windoor_assembly)
 	var/obj/machinery/door/window/windoor = secure ? new /obj/machinery/door/window/brigdoor(loc) : new /obj/machinery/door/window(loc)
 	var/side = facing == "l" ? "left" : "right"
 	var/open_state = secure ? "[side]secure" : side
-	windoor.icon_state = "[open_state]open"
-	windoor.base_state = open_state
+	windoor.set_icon_state("[open_state]open")
+	windoor.set_base_state(open_state)
 	windoor.set_dir(dir)
 	windoor.set_density(FALSE)
 	if(created_name)
 		windoor.name = created_name
 	after(windoor, 0, TYPE_PROC_REF(/obj/machinery/door, close), key = "autoclose", clock = CLOCK_WORLD)
 	if(electronics.one_access)
-		windoor.req_access = null
-		windoor.req_one_access = electronics.conf_access
+		windoor.set_req_access(null)
+		windoor.set_req_one_access(electronics.conf_access)
 	else
-		windoor.req_access = electronics.conf_access
+		windoor.set_req_access(electronics.conf_access)
 	electronics.forceMove(windoor)
 	rel_move(src, nameof(electronics), windoor, nameof(windoor.electronics))
 	replace_with(src, windoor)
@@ -205,8 +207,6 @@ CAPABILITIES(/obj/structure/windoor_assembly)
 		name = "anchored "
 	name += "[secure ? "secure " : ""]windoor assembly[created_name ? " ([created_name])" : ""]"
 
-TRACKED(/obj/structure/windoor_assembly, facing)
-TRACKED(/obj/structure/windoor_assembly, secure)
 
 /obj/structure/windoor_assembly/draw(datum/look/look)
 	..()

@@ -236,6 +236,7 @@
 	icon_rest = "hotiesc_rest"
 
 CAPABILITIES(/mob/living/simple_mob/vore/otie)
+	ref_one(nameof(friend), /mob/living/carbon/human)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("allow_mind_transfer" = TRUE, "can_be_drop_prey" = FALSE))
 	configure(mob_kind(death_message = "dies!"))
 	op("otie_feed", item(/obj/item/reagent_containers/food), label("Feed"), then(PROC_REF(otie_interaction_feed)))
@@ -304,7 +305,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/otie)
 					var/datum/ai_brain/AI = ai_brain
 					AI.lose_target()
 					if(prob(tame_chance))
-						AI.set_hostile(FALSE)
+						AI.set_attack_on_sight(FALSE)
 						rel_set(src, nameof(friend), M)
 						AI.set_follow(friend)
 						if(tamed != 1)
@@ -330,7 +331,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/otie)
 /mob/living/simple_mob/vore/otie/on_death(gibbed)
 	.=..()
 	set_resting(0)
-	icon_state = icon_dead
+	set_icon_state(icon_dead)
 
 /mob/living/simple_mob/vore/otie/Login()
 	. = ..()

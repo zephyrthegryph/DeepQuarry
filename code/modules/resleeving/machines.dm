@@ -146,7 +146,6 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 // into latent entries in CONTAINER_SLOT_INTERNALS, not eager objects.
 /// Print progress (percent); 0 while idle.
 /obj/machinery/transhuman/synthprinter/var/busy = 0
-TRACKED(/obj/machinery/transhuman/synthprinter, busy)
 /obj/machinery/transhuman/synthprinter/latent_generator()
 	// `list(circuit = 1, ...)` would use the literal identifier "circuit" as
 	// the key (DM's named-argument list syntax), not circuit's value -- the
@@ -160,8 +159,7 @@ TRACKED(/obj/machinery/transhuman/synthprinter, busy)
 	gen[circuit] = 1
 	return gen
 
-/obj/machinery/transhuman/synthprinter/Initialize(mapload)
-	. = ..()
+/obj/machinery/transhuman/synthprinter/proc/prepare_empty_parts()
 	rel_clear(src, nameof(component_parts)) // this machine runs without stock parts
 	RefreshParts()
 
@@ -191,9 +189,11 @@ TRACKED(/obj/machinery/transhuman/synthprinter, busy)
 /// Prints while busy with a body; idle, it sleeps until one is queued.
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/transhuman/synthprinter)
+	setup(PROC_REF(prepare_empty_parts))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(busy), wakes_on = list(nameof(busy)))
 	op("synthprinter_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(synthprinter_interaction_hand)))
 	op("synthprinter_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(synthprinter_interaction_item)))
+	ref_one(nameof(current_br))
 
 /obj/machinery/transhuman/synthprinter/proc/work_step(datum/act/timer/A)
 	if(power_lost())
@@ -240,8 +240,8 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	H.forceMove(get_turf(src))
 
 	//Machine specific stuff at the end
-	stored_material[MAT_STEEL] -= body_cost
-	stored_material[MAT_GLASS] -= body_cost
+	set_stored_material_at(MAT_STEEL, stored_material[MAT_STEEL] - (body_cost))
+	set_stored_material_at(MAT_GLASS, stored_material[MAT_GLASS] - (body_cost))
 	set_busy(0)
 
 	return 1
@@ -282,7 +282,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 		if(S && S.get_amount() >= 1)
 			var/count = 0
 			while(stored_material[S.material.name] + amnt <= max_res_amount && S.get_amount() >= 1)
-				stored_material[S.material.name] += amnt
+				set_stored_material_at(S.material.name, stored_material[S.material.name] + (amnt))
 				S.use(1)
 				count++
 			to_chat(user, "You insert [count] [S.name] into \the [src].")
@@ -338,8 +338,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	gen[circuit] = 1
 	return gen
 
-/obj/machinery/transhuman/resleever/Initialize(mapload)
-	. = ..()
+/obj/machinery/transhuman/resleever/proc/prepare_empty_parts()
 	rel_clear(src, nameof(component_parts)) // this machine runs without stock parts
 	RefreshParts()
 
@@ -372,6 +371,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	return istext(answer) ? answer : (answer ? null : /datum/msg/req_failed)
 
 CAPABILITIES(/obj/machinery/transhuman/resleever)
+	setup(PROC_REF(prepare_empty_parts))
 	interface("ResleevingPod", title = "Resleever")
 	without("ui_open")
 	ui_shape(occupied = bool(), name = schema_text(), health = num(), stat = num(), mindStatus = bool(), mindName = schema_text())
@@ -379,6 +379,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	op("resleever_interaction_drag", item(/mob/living/carbon), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Put inside"), when(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), needs(req(PROC_REF(maintenance_panel_shut), because = /datum/msg/req_failed), req(PROC_REF(can_take_dragged_refusal))), then(PROC_REF(resleever_interaction_drag)))
 	op("resleever_verb_eject", menu(), label("EJECT Occupant"), needs(req_adjacent(), req_capable()), then(PROC_REF(resleever_verb_eject)))
 	op("resleever_verb_move_inside", menu(), label("Move INSIDE"), needs(req_adjacent(), req_capable()), then(PROC_REF(resleever_verb_move_inside)))
+	ref_one(nameof(sleever_occupant))
 
 /obj/machinery/transhuman/resleever/ui_prepare(mob/user, datum/tgui/ui)
 	if(!operable())
@@ -484,7 +485,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	// The mind brings its identity (languages, OOC notes) by reference.
 	MR.mind_ref.active = 1 //Well, it's about to be.
 	transfer_mind(MR.mind_ref, occupant, "resleeved") //Does mind+ckey+client.
-	occupant.identifying_gender = MR.id_gender
+	occupant.set_identifying_gender(MR.id_gender)
 
 	occupant.apply_vore_prefs() //Cheap hack for now to give them SOME bellies.
 	if(MR.one_time)
@@ -544,7 +545,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 		return
 	slot_remove(occupant, get_turf(src))
 	set_occupant(null)
-	icon_state = "implantchair"
+	set_icon_state("implantchair")
 	return
 
 /obj/machinery/transhuman/resleever/proc/put_mob(mob/living/carbon/human/M, mob/user)
@@ -560,7 +561,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 		return
 	set_occupant(M)
 	src.add_fingerprint(user)
-	icon_state = "implantchair_on"
+	set_icon_state("implantchair_on")
 	return 1
 
 /// Old EJECT Occupant verb.

@@ -34,11 +34,11 @@
 
 REGISTRY_MEMBERSHIP(/obj/effect/map_effect/beam_point, REGISTRY_BEAM_POINTS)
 
-TRACKED(/obj/effect/map_effect/beam_point, use_timer)
 
 /// The timer runs while a client is near (STAT_RELEVANCE); with nobody around it parks.
 CAPABILITIES(/obj/effect/map_effect/beam_point)
-	every(PROC_REF(beam_delay), then(PROC_REF(handle_beam_timer)), when = cond_all(nameof(use_timer), STAT_RELEVANCE))
+	every(PROC_REF(beam_delay), then(PROC_REF(handle_beam_timer)), when = all_of(nameof(use_timer), STAT_RELEVANCE))
+	ref_many(nameof(my_beams))
 
 /// The deciseconds to the next beam change.
 /obj/effect/map_effect/beam_point/proc/beam_delay(datum/act/A)
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/effect/map_effect/beam_point)
 
 	if(length(my_beams)) // Currently on.
 		destroy_all_beams()
-		color = "#FF0000"
+		set_color("#FF0000")
 
 		timer_off_index++
 		if(timer_off_index > off_duration.len)
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/effect/map_effect/beam_point)
 
 	else // Currently off.
 		create_beams()
-		color = "#00FF00"
+		set_color("#00FF00")
 
 		timer_on_index++
 		if(timer_on_index > on_duration.len)

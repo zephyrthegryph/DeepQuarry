@@ -13,7 +13,6 @@ jittery_shaking, and the shake runs as an every() on /mob while it holds.
 
 /// Set while STAT_JITTERY is in effect: jittery_shake_tick() runs every decisecond (its every() in CAPABILITIES(/mob)), parked otherwise.
 /mob/var/tmp/jittery_shaking = FALSE // ALLOW(base_vars): was a declared field on this type; moved, not added
-TRACKED(/mob, jittery_shaking)
 
 /mob/proc/jittery_shake_tick(datum/act/A)
 	// The dead stop shaking: the status ends (its on_end hook parks this).
@@ -30,5 +29,5 @@ TRACKED(/mob, jittery_shaking)
 	var/jitteriness = status_units(STAT_JITTERY)
 	if(jitteriness > 100)
 		var/amplitude = min(4, jitteriness / 100)
-		pixel_x = old_x + rand(-amplitude, amplitude)
-		pixel_y = old_y + rand(-amplitude/3, amplitude/3)
+		set_pixel_x(old_x + rand(-amplitude, amplitude))
+		set_pixel_y(old_y + rand(-amplitude/3, amplitude/3))

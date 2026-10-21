@@ -15,11 +15,21 @@
 # It never runs checkout, reset, restore, stash or cherry-pick.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
+. "$(dirname "${BASH_SOURCE[0]}")/dq_git_safe.sh"
+# In the shared merge worktree only the batch that holds the merge lock may merge; and a merge never starts on a tree with staged or
+# modified tracked files (another batch's half-finished merge, or work a merge would have to set aside).
+. "$(dirname "${BASH_SOURCE[0]}")/dq_machine_slots.sh"
+merge_lock_require || exit 1
+git update-index -q --refresh >/dev/null 2>&1
+if ! git diff --quiet || ! git diff --cached --quiet; then
+	echo "dq_merge_master: REFUSED: the tree has staged or modified tracked files (a merge in progress, or unfinished work); commit or finish it first. Nothing was merged:" >&2
+	git status --short --untracked-files=no | head -10 >&2
+	exit 1
+fi
 
 GEN_RE='^(code/engine/_generated/|code/_generated/reads\.dm$|tgui/packages/tgui/interfaces/generated/)'
 GEN_PATHS=(code/engine/_generated code/_generated/reads.dm tgui/packages/tgui/interfaces/generated)
 
-LOOK_KEYS=code/modules/unit_tests/snapshots/look_keys.txt
 ref="${1:-}"
 if [ -z "$ref" ]; then
 	git fetch -q origin || { echo "dq_merge_master: git fetch failed" >&2; exit 1; }
@@ -27,8 +37,8 @@ if [ -z "$ref" ]; then
 fi
 
 merge_rc=0
-# --no-commit: a real merge is committed below, with the regenerated look keys in it (no separate "Regenerate" commit).
-git merge --no-edit --no-commit "$ref" || merge_rc=$?
+# --no-commit: a real merge is committed below (no separate commit).
+git merge --no-edit --no-commit --no-autostash "$ref" || merge_rc=$?
 
 if [ "$merge_rc" -ne 0 ]; then
 	mapfile -t conflicted < <(git diff --name-only --diff-filter=U)
@@ -36,12 +46,15 @@ if [ "$merge_rc" -ne 0 ]; then
 		echo "dq_merge_master: git merge failed without conflicts (see above)" >&2
 		exit "$merge_rc"
 	fi
-	if printf '%s
-' "${conflicted[@]}" | grep -qxF "$LOOK_KEYS"; then
-		echo "dq_merge_master: $LOOK_KEYS conflicted; taking our side for now, regenerating it after the merge"
-		git show ":2:$LOOK_KEYS" >"$LOOK_KEYS" && git add -- "$LOOK_KEYS"
+	# The look pins are deleted: a lane that still edits their snapshot files conflicts with the deletion. Take the deletion.
+	mapfile -t dead < <(printf '%s
+' "${conflicted[@]}" | grep -E '^code/modules/unit_tests/snapshots/(look_keys\.txt|looks/|look_states/|look_trees/)' || true)
+	if [ ${#dead[@]} -gt 0 ]; then
+		echo "dq_merge_master: dropping ${#dead[@]} look-pin snapshot file(s) the lane edited (the look pins are deleted)"
+		git rm -q --cached -- "${dead[@]}" 2>/dev/null || true
+		rm -f -- "${dead[@]}"
 		mapfile -t conflicted < <(printf '%s
-' "${conflicted[@]}" | grep -vxF "$LOOK_KEYS")
+' "${conflicted[@]}" | grep -vE '^code/modules/unit_tests/snapshots/(look_keys\.txt|looks/|look_states/|look_trees/)' || true)
 	fi
 	gen=()
 	for f in "${conflicted[@]}"; do
@@ -72,9 +85,6 @@ fi
 if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
 	echo "dq_merge_master: merged $ref; regenerating"
 	tools/build/build.sh gen || exit 1
-	# look_keys.txt is a pure function of the tree: never hand-merged, regenerated into the merge commit itself.
-	bash tools/ci/check_look_keys_format.sh --regen || exit 1
-	git add -- "$LOOK_KEYS"
 	git commit -q --no-edit || { echo "dq_merge_master: commit failed" >&2; exit 1; }
 	exit 0
 fi
@@ -84,5 +94,3 @@ fi
 
 echo "dq_merge_master: merged $ref (fast-forward or up to date); regenerating"
 tools/build/build.sh gen || exit 1
-# No merge commit to carry them: a tree whose keys are stale still gets one commit (rare: only a branch that committed stale keys).
-bash tools/ci/check_look_keys_format.sh --commit

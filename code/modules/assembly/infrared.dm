@@ -21,10 +21,9 @@ CAPABILITIES(/obj/item/assembly/infra)
 	op("visible", ui_act("visible"), then(PROC_REF(ui_act_visible)))
 	rotatable()
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
-	every(2 SECONDS, then(PROC_REF(infra_step)), when = cond_all(nameof(secured), nameof(on)))
+	every(2 SECONDS, then(PROC_REF(infra_step)), when = all_of(nameof(secured), nameof(on)))
 
 /obj/item/assembly/infra/var/on = FALSE
-TRACKED(/obj/item/assembly/infra, on)
 
 /obj/item/assembly/infra/activate()
 	if(!..())
@@ -115,7 +114,7 @@ TRACKED(/obj/item/assembly/infra, on)
 	return TRUE
 
 /obj/item/assembly/infra/proc/ui_act_visible(datum/act/op/A)
-	visible = !visible
+	set_visible(!visible)
 	for(var/obj/effect/beam/i_beam/I as anything in i_beams)
 		I.visible = visible
 		CHECK_TICK
@@ -144,6 +143,7 @@ TRACKED(/obj/item/assembly/infra, on)
 	consume(src)
 
 CAPABILITIES(/obj/effect/beam/i_beam)
+	ref_one(nameof(master), /obj/item/assembly/infra)
 	on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))
 	every(2 SECONDS, then(PROC_REF(i_beam_step)))
 

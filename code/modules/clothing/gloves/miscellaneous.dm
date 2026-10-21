@@ -116,7 +116,7 @@ CAPABILITIES(/obj/item/clothing/gloves/tactical)
 	resistance_flags = FIRE_PROOF
 
 CAPABILITIES(/obj/item/clothing/gloves/vox)
-	acceptance("fit", fits(list("Vox")), mode = ACCEPTANCE_REPLACE)
+	fits_as(FIT_VOX)
 	configure(item_protection(siemens = 0, permeability = 0.05, min_cold = GLOVES_MIN_COLD_PROTECTION_TEMPERATURE, max_heat = GLOVES_MAX_HEAT_PROTECTION_TEMPERATURE))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_METALBOOTS, pickup = SFX_ITEMS_PICKUP_TOOLBOX))
 
@@ -130,9 +130,7 @@ CAPABILITIES(/obj/item/clothing/gloves/vox)
 	icon = 'icons/obj/clothing/ranger.dmi'
 	icon_state = "ranger_gloves"
 
-// ALLOW(init/INSTANCE_STATE): its name and sprite follow the glove colour it was given
-/obj/item/clothing/gloves/ranger/Initialize(mapload)
-	. = ..()
+/obj/item/clothing/gloves/ranger/proc/apply_ranger_glove_name()
 	if(icon_state == "ranger_gloves")
 		name = "[glovecolor] ranger gloves"
 
@@ -168,7 +166,6 @@ CAPABILITIES(/obj/item/clothing/gloves/vox)
 	var/partnername = ""
 	special_handling = TRUE
 
-TRACKED(/obj/item/clothing/gloves/weddingring, partnername)
 
 CAPABILITIES(/obj/item/clothing/gloves/weddingring)
 	configure(item_worn(covers = TRAIT_NONE))
@@ -252,3 +249,6 @@ CAPABILITIES(/obj/item/clothing/gloves/heavy_engineer)
 	..()
 	if(look.state_so_far(src) == "ranger_gloves")
 		look.state("[glovecolor]_ranger_gloves")
+
+CAPABILITIES(/obj/item/clothing/gloves/ranger)
+	setup(PROC_REF(apply_ranger_glove_name))

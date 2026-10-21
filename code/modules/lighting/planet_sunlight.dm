@@ -1,4 +1,6 @@
 
+/// One per planet, made by SSlighting and kept for the round (relations proposal wave 2).
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/planet_sunlight_handler)
 /datum/planet_sunlight_handler
 	var/redint = 0
 	var/greenint = 0
@@ -28,6 +30,7 @@
 	var/list/shandlers
 
 CAPABILITIES(/datum/planet_sunlight_handler)
+	ref_one(nameof(sun), /datum/simple_sun)
 	ref_many(nameof(shandlers))
 	owns_one(nameof(owned_sun), /datum/simple_sun)
 	owns_one(nameof(vis_overhead), /atom/movable/sun_vis_simple)
@@ -49,7 +52,7 @@ CAPABILITIES(/datum/planet_sunlight_handler)
 
 /datum/planet_sunlight_handler/proc/update_sun()
 	sun().update()
-	var/brightness = sun().brightness * SSlighting.sun_mult
+	var/brightness = sun().brightness * SSlighting.sunlight_scale()
 	var/list/color = hex2rgb(sun().color)
 	red = brightness * (color[1] / 255.0)
 	green = brightness * (color[2] / 255.0)
@@ -128,12 +131,15 @@ CAPABILITIES(/datum/planet_sunlight_handler)
 /datum/simple_sun/planetary
 	var/tmp/datum/sun_holder/sun
 
+CAPABILITIES(/datum/simple_sun/planetary)
+	ref_one(nameof(sun), /datum/sun_holder)
+
 /datum/simple_sun/planetary/New(datum/planet/planet)
 	rel_set(src, nameof(sun), planet.sun_holder)
 
 /datum/simple_sun/planetary/update()
 	. = ..()
-	brightness = CLAMP01(sun().our_brightness)
+	set_brightness(CLAMP01(sun().our_brightness))
 	color = sun().our_color
 
 

@@ -16,9 +16,6 @@
 	/// The axe it starts with (a declared default child), or null for an empty cabinet.
 	var/fireaxe_type = /obj/item/material/twohanded/fireaxe
 
-TRACKED(/obj/structure/fireaxecabinet, open)
-TRACKED(/obj/structure/fireaxecabinet, hitstaken)
-TRACKED(/obj/structure/fireaxecabinet, smashed)
 
 MSG_DEF_SELF(fireaxecabinet/locked, "The cabinet won't budge.")
 
@@ -34,6 +31,7 @@ CAPABILITIES(/obj/structure/fireaxecabinet)
 	op("tk", tk(), label("Interaction tk"), then(PROC_REF(interaction_tk)))
 	op("toggle_openness_effect", menu(), label("Open/Close"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), needs(req_adjacent(), req_capable()), then(PROC_REF(toggle_openness_effect)))
 	op("remove_fire_axe_effect", menu(), label("Remove Fire Axe"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), needs(req_adjacent(), req_capable()), then(PROC_REF(remove_fire_axe_effect)))
+	owns_one(nameof(fireaxe), starts = nameof(fireaxe_type), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/structure/fireaxecabinet/proc/interaction_item(datum/act/op/A)
 	var/mob/user = A.actor
@@ -91,7 +89,7 @@ CAPABILITIES(/obj/structure/fireaxecabinet)
 			if(hitstaken == 4)
 				play_sfx(src, SFX_EFFECTS_GLASSBR3) //Break cabinet, receive goodies. Cabinet's fucked for life after that.
 				set_smashed(1)
-				locked = 0
+				set_locked(0)
 				set_open(1)
 
 	return OP_OK
@@ -115,12 +113,12 @@ MSG_DEF_SELF(fireaxecabinet/resetting, span_warning("Resetting circuitry..."))
 	play_sfx(src, SFX_MACHINES_LOCKENABLE)
 
 /obj/structure/fireaxecabinet/proc/attackby_tool_done(datum/act/op/A)
-	locked = 0
+	set_locked(0)
 	to_chat(A.actor, span_warning("You disable the locking modules."))
 	return OP_OK
 
 /obj/structure/fireaxecabinet/proc/attackby_tool_done2(datum/act/op/A)
-	locked = 1
+	set_locked(1)
 	to_chat(A.actor, span_warning("You re-enable the locking modules."))
 	return OP_OK
 
@@ -192,7 +190,7 @@ MSG_DEF_SELF(fireaxecabinet/resetting, span_warning("Resetting circuitry..."))
 	if(smashed)
 		to_chat(user, span_warning("The security of the cabinet is compromised."))
 		return OP_OK
-	locked = !locked
+	set_locked(!locked)
 	if(locked)
 		to_chat(user, span_warning("Cabinet locked."))
 	else
@@ -215,6 +213,3 @@ MSG_DEF_SELF(fireaxecabinet/resetting, span_warning("Resetting circuitry..."))
 /obj/structure/fireaxecabinet/empty
 	fireaxe_type = null
 
-/obj/structure/fireaxecabinet/ownership()
-	. = ..()
-	. += owns(nameof(fireaxe), policy = OWN_CONTAINED, starts = nameof(fireaxe_type))

@@ -24,20 +24,20 @@
 
 /mob/living/bot/floorbot/update_icons()
 	if(bot_busy())
-		icon_state = "floorbot-c"
+		set_icon_state("floorbot-c")
 	else if(amount > 0)
-		icon_state = "floorbot[on]"
+		set_icon_state("floorbot[on]")
 	else
-		icon_state = "floorbot[on]e"
+		set_icon_state("floorbot[on]e")
 
 CAPABILITIES(/mob/living/bot/floorbot)
 	interface("Floorbot")
 	op("start", ui_act("start"), then(PROC_REF(ui_act_start)))
-	op("vocal", ui_act("vocal"), when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_vocal)))
-	op("improve", ui_act("improve"), when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_improve)))
-	op("tiles", ui_act("tiles"), when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_tiles)))
-	op("make", ui_act("make"), when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_make)))
-	op("bridgemode", ui_act("bridgemode", arg("dir")), when(cond_any(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_bridgemode)))
+	op("vocal", ui_act("vocal"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_vocal)))
+	op("improve", ui_act("improve"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_improve)))
+	op("tiles", ui_act("tiles"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_tiles)))
+	op("make", ui_act("make"), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_make)))
+	op("bridgemode", ui_act("bridgemode", arg("dir")), when(any_of(req_on_authority(AUTH_REMOTE_ACCESS), req_is(nameof(locked), FALSE))), then(PROC_REF(ui_act_bridgemode)))
 
 /// The window's data: the bot's state, and the settings for whoever may see them (a silicon, or anyone while the panel is unlocked).
 /mob/living/bot/floorbot/ui_data(datum/act/eval/A)
@@ -79,23 +79,23 @@ CAPABILITIES(/mob/living/bot/floorbot)
 	. = TRUE
 
 /mob/living/bot/floorbot/proc/ui_act_vocal(datum/act/op/A)
-	vocal = !vocal
+	set_vocal(!vocal)
 	. = TRUE
 
 /mob/living/bot/floorbot/proc/ui_act_improve(datum/act/op/A)
-	improvefloors = !improvefloors
+	set_improvefloors(!improvefloors)
 	. = TRUE
 
 /mob/living/bot/floorbot/proc/ui_act_tiles(datum/act/op/A)
-	eattiles = !eattiles
+	set_eattiles(!eattiles)
 	. = TRUE
 
 /mob/living/bot/floorbot/proc/ui_act_make(datum/act/op/A)
-	maketiles = !maketiles
+	set_maketiles(!maketiles)
 	. = TRUE
 
 /mob/living/bot/floorbot/proc/ui_act_bridgemode(datum/act/op/A, dir)
-	targetdirection = text2dir(dir)
+	set_targetdirection(text2dir(dir))
 	. = TRUE
 
 /mob/living/bot/floorbot/handleRegular()
@@ -132,24 +132,24 @@ CAPABILITIES(/mob/living/bot/floorbot)
 #ifdef FLOORBOT_PATCHES_HOLES
 		for(var/turf/space/T in view(src)) // Breaches are of higher priority
 			if(confirmTarget(T))
-				target = T
+				rel_set(src, nameof(target), T)
 				return
 
 		for(var/turf/simulated/mineral/floor/T in view(src)) // Asteroids are of smaller priority
 			if(confirmTarget(T))
-				target = T
+				rel_set(src, nameof(target), T)
 				return
 #endif
 		// Look for broken floors even if we aren't improvefloors
 		for(var/turf/simulated/floor/T in view(src))
 			if(confirmTarget(T))
-				target = T
+				rel_set(src, nameof(target), T)
 				return
 
 	if(amount < maxAmount && (eattiles || maketiles))
 		for(var/obj/item/stack/S in view(src))
 			if(confirmTarget(S))
-				target = S
+				rel_set(src, nameof(target), S)
 				return
 
 /mob/living/bot/floorbot/confirmTarget(atom/A) // The fact that we do some checks twice may seem confusing but remember that the bot's settings may be toggled while it's moving and we want them to stop in that case
@@ -290,11 +290,11 @@ CAPABILITIES(/mob/living/bot/floorbot)
 	return ..()
 
 /mob/living/bot/floorbot/proc/addTiles(am)
-	amount += am
+	set_amount(amount + am)
 	if(amount < 0)
-		amount = 0
+		set_amount(0)
 	else if(amount > maxAmount)
-		amount = maxAmount
+		set_amount(maxAmount)
 
 /mob/living/bot/floorbot/handlePanic()	// Speed modification based on alert level.
 	. = 0
@@ -364,7 +364,7 @@ CAPABILITIES(/obj/item/toolbox_tiles)
 	if(isprox(W))
 		consume(W, user)
 		var/obj/item/toolbox_tiles_sensor/B = new /obj/item/toolbox_tiles_sensor()
-		B.created_name = created_name
+		B.set_created_name(created_name)
 		user.put_in_hands(B)
 		to_chat(user, span_notice("You add the sensor to the toolbox and tiles!"))
 		consume(src, user)

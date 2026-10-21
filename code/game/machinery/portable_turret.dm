@@ -103,24 +103,7 @@
 	/// How many machine frames the cover stays up after the turret last had a target.
 	var/timeout = 10
 	var/can_salvage = TRUE	// If false, salvaging doesn't give you anything.
-TRACKED(/obj/machinery/porta_turret, icon_color)
-TRACKED(/obj/machinery/porta_turret, lethal_icon_color)
 
-TRACKED(/obj/machinery/porta_turret, enabled)
-TRACKED(/obj/machinery/porta_turret, power_held)
-TRACKED(/obj/machinery/porta_turret, lethal)
-TRACKED(/obj/machinery/porta_turret, check_arrest)
-TRACKED(/obj/machinery/porta_turret, check_records)
-TRACKED(/obj/machinery/porta_turret, check_weapons)
-TRACKED(/obj/machinery/porta_turret, check_access)
-TRACKED(/obj/machinery/porta_turret, check_anomalies)
-TRACKED(/obj/machinery/porta_turret, check_synth)
-TRACKED(/obj/machinery/porta_turret, check_all)
-TRACKED(/obj/machinery/porta_turret, check_down)
-TRACKED(/obj/machinery/porta_turret, controllock)
-TRACKED(/obj/machinery/porta_turret, attacked)
-TRACKED(/obj/machinery/porta_turret, engaging)
-TRACKED(/obj/machinery/porta_turret, auto_repair)
 
 /// Whether the turret fires now: switched on and working.
 STAT(/obj/machinery/porta_turret, armed, ALL)
@@ -186,10 +169,9 @@ CAPABILITIES(/obj/machinery/porta_turret)
 
 /// The turret's area has a control panel.
 /obj/machinery/porta_turret/proc/has_controller()
-	var/area/here = isturf(loc) ? loc.loc : null // ALLOW(reads): the turret's area is asked when a button is pressed; a bolted turret does not move
+	var/area/here = isturf(loc) ? loc.loc : null
 	return !!length(here?.turret_controls)
 
-TRACKED(/obj/machinery/porta_turret, ailock)
 
 /// The firewall (ailock) is down: a silicon over its link may work the window (req_window_usable() asks this only of a remote user).
 /obj/machinery/porta_turret/proc/firewall_open(datum/act/op/A)
@@ -264,7 +246,7 @@ TRACKED(/obj/machinery/porta_turret, ailock)
 
 /// A loose turret cannot be bolted down in space.
 /obj/machinery/porta_turret/proc/not_anchoring_in_space(datum/act/op/A)
-	return (anchored || !istype(loc, /turf/space)) ? null : MSG(porta_turret/in_space) // ALLOW(reads): the floor under it is asked when the wrench turns, never cached
+	return (anchored || !istype(loc, /turf/space)) ? null : MSG(porta_turret/in_space)
 
 /// A wreck pried apart: with luck, its gun and parts come out.
 /obj/machinery/porta_turret/proc/salvaged(datum/act/op/A)
@@ -373,7 +355,7 @@ TRACKED(/obj/machinery/porta_turret, ailock)
 /obj/machinery/porta_turret/draw(datum/look/look)
 	..()
 	look.state("[appearance_prefix()][turret_type]")
-	look.overlay(turret_opening_image(icon, turret_type, layer))
+	look.overlay(turret_opening_image(icon, turret_type, initial(layer)))
 
 /// The opening the turret sits in, drawn under it: one shared image per icon, turret type and layer.
 /proc/turret_opening_image(icon_file, turret_type, base_layer)
@@ -395,7 +377,7 @@ TRACKED(/obj/machinery/porta_turret, ailock)
 /// The cover starts to move: the animation plays on a stand-in over the turret, and the mechanism sounds.
 /obj/machinery/porta_turret/proc/cover_moves(datum/act/A, raising)
 	var/atom/movable/flick_holder = new /atom/movable/porta_turret_cover(loc)
-	flick_holder.layer = layer + 0.1
+	flick_holder.set_layer(layer + 0.1)
 	flick("[raising ? "popup" : "popdown"]_[turret_type]", flick_holder)
 	play_sfx(src, raising ? SFX_MACHINES_TURRETS_TURRET_DEPLOY : SFX_MACHINES_TURRETS_TURRET_RETRACT)
 	after(src, 1 SECOND, PROC_REF(cover_flick_done), with = list(flick_holder))
@@ -928,7 +910,7 @@ MSG_DEF_SELF(turret_frame/stuck_gun, "It is stuck to your hand, you cannot put i
 		stage(STAGE_TURRET_FRAME_SHUT, tool(TOOL_SCREWDRIVER), wait(0), undo = list(tool(TOOL_SCREWDRIVER), wait(0))),
 		stage(STAGE_TURRET_FRAME_ARMOURED, stack(/obj/item/stack/material/steel, 2), wait(0), undo = list(tool(TOOL_CROWBAR), wait(0), when(nameof(/atom/movable::anchored)))),
 		stage(STAGE_TURRET_FRAME_DONE, tool(TOOL_WELDER), wait(3 SECONDS), then(TYPE_PROC_REF(/obj/machinery/porta_turret_construct, finished))),
-		dismantle(tool(TOOL_CROWBAR), wait(0), when(cond_not(nameof(/atom/movable::anchored))),
+		dismantle(tool(TOOL_CROWBAR), wait(0), when(not(nameof(/atom/movable::anchored))),
 			spawns(/obj/item/stack/material/steel, 5)))
 
 /obj/machinery/porta_turret_construct
@@ -1033,13 +1015,12 @@ CAPABILITIES(/obj/machinery/porta_turret_construct)
 
 
 // Printed pre-stressed: starts at a sliver of integrity ("extremely brittle").
-// ALLOW(init/INSTANCE_STATE): an RCD-printed turret starts at a sliver of its integrity
-/obj/machinery/porta_turret/rcd/Initialize(mapload)
-	. = ..()
+/obj/machinery/porta_turret/rcd/proc/restore_rcd_integrity()
 	update_integrity(5)
 
 /// Runs on its own supply: only BROKEN and EMPED stop it, never its area's power (neither the grid's reading nor the capacitors' delay applies).
 CAPABILITIES(/obj/machinery/porta_turret/rcd)
+	setup(PROC_REF(restore_rcd_integrity))
 	configure(uses_power(idle = 0, active = 0))
 	without("turret_power") // ALLOW(keys): without() drops an inherited contributes() entry by its key, not an op
 	configure(machine_basics(repair = NONE, powered = FALSE))

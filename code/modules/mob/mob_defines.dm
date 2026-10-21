@@ -132,7 +132,7 @@
 	var/manual_afk = FALSE			//did we set afk manually or was it automatic?
 
 //The last mob/living/carbon to push/drag/grab this mob (mostly used by slimes friend recognition)
-	var/tmp/mob/living/carbon/LAssailant = null
+	var/tmp/mob/living/LAssailant = null
 
 //Wizard mode, but can be used in other modes thanks to the brand new "Give Spell" badmin button
 	// Spells migrate between mobs on mind/ghost swaps (spellbook.dm, mind_transfer.dm): a relation list.
@@ -214,6 +214,11 @@
 	var/is_slipping = FALSE
 
 CAPABILITIES(/mob)
+	ref_one(nameof(LAssailant), /mob/living) // the last living mob to push, drag or grab this mob
+	ref_one(nameof(click_intercept), /datum)
+	ref_one(nameof(hovered_atom_view), /atom)
+	ref_one(nameof(focus), /datum) // what receives the mob's keyboard input (itself by default)
+	ref_one(nameof(mind), /datum/mind)
 	// Who the character says they are (profile_records.dm).
 	profile(nameof(bio), /datum/record/identity)
 	// The player's vore preferences (code/modules/vore/eating/vore_profile.dm).
@@ -232,6 +237,8 @@ CAPABILITIES(/mob)
 	ref_many(nameof(spell_list))
 	ref_many(nameof(actions))
 	ref_many(nameof(pinned), /obj/item) // Borrowed objects pinning the mob to a wall.
+	owns_many(nameof(mapobjs), /atom/movable/screen) // the camera-overview map screens this mob is shown: disposed of when cleared
+	ref_many(nameof(embedded), /obj/item) // Items embedded in a mob with no organs to hold them: a deleted item leaves the list.
 	on_notice(/datum/notice/belly_changed, then(PROC_REF(belly_changed)))
 	// Pulling an embedded object out (mob.dm): the one pulling stays next to the body for three seconds.
 	op("yank_out", ai(), needs(req_capable()), takes("selection", "self"), wait(3 SECONDS), then(PROC_REF(yank_out_done)))
@@ -309,6 +316,7 @@ CAPABILITIES(/mob)
 	op("vv_dropall", topic_in(VV_TOPIC, VV_HK_DROP_ALL), then(PROC_REF(vv_topic_drop_all)))
 	op("vv_direct_control", topic_in(VV_TOPIC, VV_HK_DIRECT_CONTROL), then(PROC_REF(vv_topic_direct_control)))
 	op("vv_give_ai", topic_in(VV_TOPIC, VV_HK_GIVE_AI), needs(req(/mob/living, of = ON_HOLDER, silent = TRUE), req_rights(R_HOLDER), req_is(MOB_STATE_PLAYED, FALSE, because = MSG(vv/player_mob)), req(PROC_REF(vv_not_remote_driven), because = MSG(vv/player_mob))), asks(/datum/prompt/text/vv_ai_faction, step = "faction"), asks(/datum/prompt/choice/vv_ai_stance, step = "stance"), asks(/datum/prompt/choice/vv_ai_wake, step = "wake"), then(TYPE_PROC_REF(/mob/living, vv_topic_give_ai)))
+	owns_one(nameof(soulgem), on_destroy = ON_DESTROY_CONTAINED)
 
 
 /mob
@@ -324,13 +332,13 @@ CAPABILITIES(/mob)
 
 // Tracked inputs of the Life presentation reactions (HUD, sight, canmove; living_systems.dm): their setters publish.
 /// A mob's stat: set_stat() is its setter (always use it, never write the var) and publishes the stat key on a real change.
-TRACKED(/mob, stat)
-TRACKED(/mob, blinded)
-TRACKED(/mob, seedarkness)
-TRACKED(/mob, transforming)
-TRACKED(/mob, resting)
-TRACKED(/mob, status_flags)
-TRACKED(/mob, real_name)
+/mob/proc/set_stat(value)
+	if(TRACKED_UNCHANGED(stat, value))
+		return FALSE
+	stat = value
+	tracked_changed(src, nameof(stat))
+	return TRUE
+SETTER(/mob, stat)
 
 
 /mob/proc/set_mob_size(value)

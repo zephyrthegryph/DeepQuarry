@@ -51,7 +51,6 @@ CAPABILITIES(/obj/item/anomaly_neutralizer)
 
 CAPABILITIES(/obj/item/anomaly_releaser)
 	configure(item_thrown(force = 0))
-TRACKED(/obj/item/anomaly_releaser, used)
 
 /obj/item/anomaly_releaser/science
 	icon = 'icons/obj/devices/tool.dmi'
@@ -85,6 +84,7 @@ TRACKED(/obj/item/anomaly_releaser, used)
 	var/obj/effect/anomaly/buffered_anomaly
 
 CAPABILITIES(/obj/item/anomaly_scanner)
+	ref_one(nameof(buffered_anomaly), /obj/effect/anomaly)
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/item/gun/energy/anomaly)
 		M.hud_used.update_ammo_hud(M, src)
 	var/obj/item/projectile/energy/anomaly/projectile = new
 	if(particle)
-		projectile.particle_type = particle
+		projectile.set_particle_type(particle)
 	return projectile
 
 /obj/item/storage/box/anomaly
@@ -196,7 +196,6 @@ CAPABILITIES(/obj/item/gun/energy/anomaly)
 	var/picked = FALSE
 	anomaly_type = /obj/effect/anomaly/flux // Default
 
-TRACKED(/obj/item/assembly/signaler/anomaly/choice, picked)
 CAPABILITIES(/obj/item/assembly/signaler/anomaly/choice)
 	extend("use", asks(/datum/prompt/choice, fields = list("question" = "Choose an anomaly core.", "title" = "Anomaly Core Selection", "choices" = computed(PROC_REF(core_choices)), "timeout" = 0), step = "core", when = PROC_REF(core_wanted)))
 

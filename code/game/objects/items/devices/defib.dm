@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/defib_kit)
 	if(paddles && paddles.loc == src)
 		look.overlay("[stem]-paddles")
 	if(bcell && paddles)
-		if(bcell.check_charge(paddles.chargecost))
+		if(bcell.charge_reaches(paddles.chargecost))
 			if(paddles.combat)
 				look.overlay("[stem]-combat")
 			else if(!paddles.safety)
@@ -184,11 +184,6 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	var/wielded = 0
 	var/cooldown = 0
 
-TRACKED(/obj/item/shockpaddles, safety)
-TRACKED(/obj/item/shockpaddles, cooldown)
-TRACKED(/obj/item/shockpaddles, wielded)
-TRACKED(/obj/item/shockpaddles, combat)
-TRACKED(/obj/item/shockpaddles, chargecost)
 
 /obj/item/shockpaddles/proc/start_cooldown(delay)
 	set_cooldown(1)
@@ -320,7 +315,7 @@ TRACKED(/obj/item/shockpaddles, chargecost)
 	else if(heart.is_bruised())
 		blood_volume *= 0.7
 	else if(heart.damage > 5) // so ONE heart damage isnt 20% of blood missing, now its 5
-		blood_volume *= 0.9 //chompedit, 90% instead of 80%
+		blood_volume *= 0.9
 	return blood_volume < H.species.blood_volume*H.species.blood_level_fatal
 
 /obj/item/shockpaddles/proc/check_charge(charge_amt)
@@ -528,7 +523,7 @@ TRACKED(/obj/item/shockpaddles, chargecost)
 	var/datum/xenochimera/xc = M.get_xenochimera_state()
 	if(xc) // Only do the following to Xenochimera. Handwave this however you want, this is to balance defibs on an alien race.
 		M.injure(INJURY_PAIN, 220, BP_TORSO, src) // This hurts a LOT, stacks on top of the previous halloss.
-		xc.feral += 100 // If they somehow weren't already feral, force them feral by increasing ferality var directly, to avoid any messy checks. handle_feralness() will immediately set our feral properly according to halloss anyhow.
+		xc.set_feral(xc.feral + 100) // If they somehow weren't already feral, force them feral by increasing ferality var directly, to avoid any messy checks. handle_feralness() will immediately set our feral properly according to halloss anyhow.
 	// s End
 	// SSgame_master.adjust_danger(-20) // We don't use SSgame_master yet.
 
@@ -646,7 +641,6 @@ CAPABILITIES(/obj/item/shockpaddles)
 
 /// Reactor overload ticks left after an EMP; it irradiates the area while nonzero.
 /obj/item/shockpaddles/standalone/var/fail_counter = 0
-TRACKED(/obj/item/shockpaddles/standalone, fail_counter)
 CAPABILITIES(/obj/item/shockpaddles/standalone)
 	every(2 SECONDS, then(PROC_REF(standalone_step)), when = nameof(fail_counter))
 

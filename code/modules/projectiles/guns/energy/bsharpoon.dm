@@ -18,10 +18,6 @@
 	var/obj/item/stock_parts/scanning_module/scanmod
 	var/dropnoms_active = TRUE
 
-/obj/item/bluespace_harpoon/Initialize(mapload)
-	. = ..()
-	update_fail_chance()
-
 /obj/item/bluespace_harpoon/examine(mob/user)
 	. = ..()
 	. += "It is currently in [mode ? "transmitting" : "receiving"] mode."
@@ -53,11 +49,13 @@
 	return OP_OK
 
 CAPABILITIES(/obj/item/bluespace_harpoon)
+	setup(PROC_REF(update_fail_chance))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("fire_mode", in_hand(), label("Change fire mode"), then(PROC_REF(interaction_fire_mode)))
 	op("harpoon_verb_fire_mode", menu(), label("Change Fire Mode"), needs(carried()), then(PROC_REF(harpoon_verb_fire_mode_op)))
 	op("harpoon_verb_dropnom_mode", menu(), label("Toggle Spatial Rearrangement"), needs(carried()), then(PROC_REF(harpoon_verb_dropnom_mode)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
+	owns_one(nameof(scanmod), starts = /obj/item/stock_parts/scanning_module, on_destroy = ON_DESTROY_CONTAINED)
 
 /// The harpoon_verb_fire_mode op: the verb's effect, as the old resolver ran it.
 /obj/item/bluespace_harpoon/proc/harpoon_verb_fire_mode_op(datum/act/op/A)
@@ -228,7 +226,6 @@ CAPABILITIES(/obj/item/bluespace_harpoon)
 	dropnoms_active = !dropnoms_active
 	to_chat(user,span_info("You switch \the [src]'s spatial rearrangement [dropnoms_active ? "on" : "off"]. (Telenoms [dropnoms_active ? "enabled" : "disabled"])"))
 
-TRACKED(/obj/item/bluespace_harpoon, mode)
 
 /// The look: the mode's sprite, and the change animation of the mode it switched to.
 /obj/item/bluespace_harpoon/draw(datum/look/look)
@@ -236,6 +233,3 @@ TRACKED(/obj/item/bluespace_harpoon, mode)
 	look.state(mode ? "harpoon-2" : "harpoon-1")
 	look.play_flick(mode ? "harpoon-1-change" : "harpoon-2-change")
 
-/obj/item/bluespace_harpoon/ownership()
-	. = ..()
-	. += owns(nameof(scanmod), policy = OWN_CONTAINED, starts = /obj/item/stock_parts/scanning_module)

@@ -73,7 +73,6 @@
 	var/edges = 0
 	var/ticks = 0
 
-TRACKED(/obj/dq_lookup_grid_fixture, grid_id)
 
 CAPABILITIES(/obj/dq_lookup_grid_fixture)
 	op("lookup_grid", menu(button = "Use grid"), needs(req(PROC_REF(grid_ready))), then(PROC_REF(use_grid)))
@@ -123,7 +122,7 @@ CAPABILITIES(/obj/dq_lookup_grid_fixture)
 		if(!istype(binding))
 			log_test("LOOKUP BINDING: invalid real scope entry [entry]")
 			continue
-		log_test("LOOKUP BINDING: key=[entry] reader=[binding.reader_ref] root=[binding.root_ref] rebinding=[binding.rebinding] spec=[json_encode(binding.spec)] watches=[json_encode(binding.watching)] resolved_reader=[REF(resolve_handle(binding.reader_ref))] resolved_root=[REF(resolve_handle(binding.root_ref))]")
+		log_test("LOOKUP BINDING: key=[entry] reader=[binding.reader_ref] root=[binding.root_ref] rebinding=[binding.rebinding] spec=[json_encode(binding.spec)] watches=[json_encode(binding.watching)] resolved_reader=[REF(resolve_token(binding.reader_ref))] resolved_root=[REF(resolve_token(binding.root_ref))]")
 	TEST_ASSERT(grid.rx?.observed?[nameof(grid.avail)] > 0, "holder lifecycle did not bind its actual selected grid field")
 	lifeform_end(holder, END_SCOPE)
 	TEST_ASSERT(!(grid.rx?.observed?[nameof(grid.avail)]), "ending the holder leaked its selected grid-field watcher")
@@ -254,7 +253,6 @@ CAPABILITIES(/obj/dq_lookup_grid_fixture)
 /mob/living/carbon/human/dq_lookup_actor
 	var/grid_id = 0
 
-TRACKED(/mob/living/carbon/human/dq_lookup_actor, grid_id)
 
 /obj/dq_lookup_grid_fixture/contextual
 
@@ -355,7 +353,6 @@ CAPABILITIES(/obj/dq_lookup_grid_fixture/contextual)
 /obj/item/dq_lookup_probe
 	var/grid_id = 0
 
-TRACKED(/obj/item/dq_lookup_probe, grid_id)
 
 CAPABILITIES(/obj/item/dq_lookup_probe)
 	op("target_grid", at_target(/obj/dq_lookup_grid_fixture), label("Use target grid"), needs(req(PROC_REF(target_ready))), then(PROC_REF(used)))

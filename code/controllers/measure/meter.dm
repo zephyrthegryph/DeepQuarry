@@ -31,9 +31,12 @@
 	/// The OM per-behaviour counters rolled up per system when the set opened; reports subtract it (km_rollup()).
 	var/list/rollup_base
 
+CAPABILITIES(/datum/km_stats_set)
+	owns_one(nameof(input), /datum/input_stats)
+
 /datum/km_stats_set/New()
 	systems = new /list(KM_MAX_SYSTEMS)
-	input = new
+	rel_set(src, nameof(input), new /datum/input_stats)
 
 /// Stamps the moment the set started recording.
 /datum/km_stats_set/proc/mark_start()
@@ -50,7 +53,6 @@
 	for(var/datum/system_stats/S as anything in systems)
 		ended_with(S, src)
 	systems = null
-	QDEL_NULL(input)
 	rollup_base = null
 	..()
 
@@ -93,18 +95,17 @@
 	var/verbs_run = 0
 	var/queue_hwm = 0
 
-/datum/input_stats/New()
-	wait = new
-	click_wait = new
-	verb_wait = new
-	depth = new
+CAPABILITIES(/datum/input_stats)
+	owns_one(nameof(wait), /datum/km_hist)
+	owns_one(nameof(click_wait), /datum/km_hist)
+	owns_one(nameof(verb_wait), /datum/km_hist)
+	owns_one(nameof(depth), /datum/km_depth_hist)
 
-/datum/input_stats/on_destroy(force)
-	QDEL_NULL(wait)
-	QDEL_NULL(click_wait)
-	QDEL_NULL(verb_wait)
-	QDEL_NULL(depth)
-	..()
+/datum/input_stats/New()
+	rel_set(src, nameof(wait), new /datum/km_hist)
+	rel_set(src, nameof(click_wait), new /datum/km_hist)
+	rel_set(src, nameof(verb_wait), new /datum/km_hist)
+	rel_set(src, nameof(depth), new /datum/km_depth_hist)
 
 /datum/input_stats/proc/reset()
 	wait.reset()
@@ -141,7 +142,7 @@
 	/// ms of input work (clicks handled outside the MC, plus the input subsystems) since the last end_tick().
 	var/input_ms = 0
 	/// Active stats sets; sets[1] is the live one.
-	var/list/sets
+	var/list/datum/km_stats_set/sets
 	var/datum/km_stats_set/live
 
 	// The flight recorder: flat fixed lists of ring_len entries (top systems: KM_TOP_N per entry).
@@ -179,6 +180,10 @@
 	var/list/last_overrun_top
 	var/last_overrun_usage = 0
 
+CAPABILITIES(/datum/tick_meter)
+	ref_one(nameof(live))
+	ref_many(nameof(sets), /datum/km_stats_set)
+
 /datum/tick_meter/New(ring_len = KM_RING_LEN)
 	src.ring_len = ring_len
 	tick_ms = new /list(KM_MAX_SYSTEMS)
@@ -195,14 +200,12 @@
 	fr_streak = new /list(ring_len)
 	fr_top_sys = new /list(ring_len * KM_TOP_N)
 	fr_top_ms = new /list(ring_len * KM_TOP_N)
-	live = new
-	sets = list(live)
+	rel_set(src, nameof(live), new /datum/km_stats_set)
+	rel_add(src, nameof(sets), live)
 
 /datum/tick_meter/on_destroy(force)
 	for(var/datum/km_stats_set/S as anything in sets)
 		ended_with(S, src)
-	sets = null
-	live = null
 	..()
 
 /// Opens a stats set that records alongside the live one until close_set().
@@ -211,13 +214,13 @@
 	S.mark_start()
 	if(sched)
 		S.rollup_base = km_rollup(sched)
-	sets += S
+	rel_add(src, nameof(sets), S)
 	return S
 
 /// Stops feeding `S` (its numbers stay readable). The caller qdels it when done.
 /datum/tick_meter/proc/close_set(datum/km_stats_set/S)
 	if(S != live)
-		sets -= S
+		rel_remove(src, nameof(sets), S)
 
 /// The measured BYOND reserve: how much of a tick SendMaps has recently taken, in percent (see TICK_BYOND_RESERVE).
 /datum/tick_meter/proc/byond_reserve()
@@ -233,7 +236,7 @@
 		ms = KM_MIN_CHARGE_MS
 	var/cur = tick_ms[idx]
 	if(!cur)
-		touched[++n_touched] = idx
+		set_touched_at(++n_touched, idx)
 	tick_ms[idx] = cur + ms
 	tick_charged += ms
 
@@ -328,7 +331,7 @@
 				hist.min_seen = ms
 			if(ms > hist.max_seen)
 				hist.max_seen = ms
-			hist.count++
+			hist.set_count(hist.count + 1)
 			stats.ticks++
 			stats.ms_lo += ms
 			if(stats.ms_lo >= KM_FLUSH_MS)

@@ -16,9 +16,6 @@
 	var/should_run_calls = 0
 	var/draw_calls = 0
 
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_laser, energy, CHANGE_DATUM_A)
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_laser, pointing, CHANGE_DATUM_A)
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_laser, spare, CHANGE_DATUM_A)
 
 /obj/cap_fixture/dx_deps_laser/derived()
 	. = ..()
@@ -41,7 +38,6 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_laser, spare, CHANGE_DATUM_A)
 	var/tier = 0
 	var/draw_calls = 0
 
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_legacy, tier, CHANGE_DATUM_A)
 
 /obj/cap_fixture/dx_deps_legacy/draw(datum/look/look)
 	..()
@@ -53,8 +49,13 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_legacy, tier, CHANGE_DATUM_A)
 	var/glow = FALSE
 	var/other = 0
 
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_source, glow, CHANGE_DATUM_A)
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_source, other, CHANGE_DATUM_A)
+/obj/cap_fixture/dx_deps_source/proc/set_glow(value)
+	if(TRACKED_UNCHANGED(glow, value))
+		return FALSE
+	glow = value
+	tracked_changed(src, nameof(glow))
+	return TRUE
+SETTER(/obj/cap_fixture/dx_deps_source, glow)
 
 /// draw() reads the source's glow through the declared REL view `source`.
 /obj/cap_fixture/dx_deps_watcher
@@ -62,9 +63,6 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_source, other, CHANGE_DATUM_A)
 	var/obj/cap_fixture/dx_deps_source/source
 	var/draw_calls = 0
 
-/obj/cap_fixture/dx_deps_watcher/relations()
-	. = ..()
-	. += rel_one(nameof(source))
 
 /obj/cap_fixture/dx_deps_watcher/derived()
 	. = ..()
@@ -79,9 +77,6 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_source, other, CHANGE_DATUM_A)
 /datum/dx_deps_panel
 	var/list/members
 
-/datum/dx_deps_panel/relations()
-	. = ..()
-	. += rel_many(nameof(members))
 
 /datum/dx_deps_panel/New()
 	..()
@@ -104,11 +99,6 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_source, other, CHANGE_DATUM_A)
 	var/derive_calls = 0
 	var/draw_calls = 0
 
-/obj/cap_fixture/dx_deps_derive/relations()
-	. = ..()
-	. += rel_one(nameof(feed))
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_derive, a, CHANGE_DATUM_A)
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_derive, b, CHANGE_DATUM_A)
 
 /obj/cap_fixture/dx_deps_derive/derived()
 	. = ..()
@@ -140,13 +130,16 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_derive, b, CHANGE_DATUM_A)
 	. = ..()
 	. += drawn_from(rel(nameof(plain), nameof(/obj/cap_fixture/dx_deps_source::glow)))
 
-/// A factor read.
+/// A stat read: the stat's var publishes like a tracked var (a body factor is read this way).
 /obj/cap_fixture/dx_deps_factor
 	periodic_cadence = PERIODIC_SLOW
 
+STAT(/obj/cap_fixture/dx_deps_factor, dx_level, SUM)
+STAT(/obj/cap_fixture/dx_deps_factor, dx_other, SUM)
+
 /obj/cap_fixture/dx_deps_factor/derived()
 	. = ..()
-	. += runs_while(factor_dep(BF_SLOWDOWN))
+	. += runs_while(nameof(dx_level))
 
 /obj/cap_fixture/dx_deps_factor/should_run()
 	return TRUE
@@ -157,8 +150,6 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_derive, b, CHANGE_DATUM_A)
 	var/tier = 0
 	var/lie = 0
 
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_writer, tier, CHANGE_DATUM_A)
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_writer, lie, CHANGE_DATUM_A)
 
 /obj/cap_fixture/dx_deps_writer/derived()
 	. = ..()
@@ -167,7 +158,7 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_writer, lie, CHANGE_DATUM_A)
 /obj/cap_fixture/dx_deps_writer/draw(datum/look/look)
 	..()
 	look.state("written")
-	set_lie(lie + 1)
+	set_lie(vars[nameof(lie)] + 1) // read by name: the generated draw reads must not see it, so the write is a plain output write
 
 /// draw() reads `shade`, which derived() forgot.
 /obj/cap_fixture/dx_deps_sloppy
@@ -175,8 +166,6 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_writer, lie, CHANGE_DATUM_A)
 	var/shade = 0
 	var/other = 0
 
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_sloppy, shade, CHANGE_DATUM_A)
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_sloppy, other, CHANGE_DATUM_A)
 
 /obj/cap_fixture/dx_deps_sloppy/derived()
 	. = ..()
@@ -184,7 +173,7 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_sloppy, other, CHANGE_DATUM_A)
 
 /obj/cap_fixture/dx_deps_sloppy/draw(datum/look/look)
 	..()
-	look.state(shade ? "shaded" : "plain")
+	look.state(vars[nameof(shade)] ? "shaded" : "plain") // read by name: the generated draw reads must not see it (the undeclared read this fixture is for)
 
 /// push_to_rust() reads target and mode.
 /obj/cap_fixture/dx_deps_pusher
@@ -193,9 +182,6 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_sloppy, other, CHANGE_DATUM_A)
 	var/noise = 0
 	var/pushes = 0
 
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_pusher, target, CHANGE_DATUM_A)
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_pusher, mode, CHANGE_DATUM_A)
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_pusher, noise, CHANGE_DATUM_A)
 
 /obj/cap_fixture/dx_deps_pusher/derived()
 	. = ..()
@@ -218,8 +204,6 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_pusher, noise, CHANGE_DATUM_A)
 	var/gadget = FALSE
 	var/spare = 0
 
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_cap, gadget, CHANGE_DATUM_A)
-TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_cap, spare, CHANGE_DATUM_A)
 
 /obj/cap_fixture/dx_deps_cap/declared_capabilities(list/into)
 	..()
@@ -269,8 +253,8 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_cap, spare, CHANGE_DATUM_A)
 	refresh_flush()
 	TEST_ASSERT_EQUAL(F.draw_calls, draws, "no draw")
 	TEST_ASSERT_EQUAL(F.should_run_calls, checks, "no should_run()")
-	changed(F)
-	TEST_ASSERT_EQUAL(F.refresh_queued, DEP_ALL, "a plain changed() still re-derives everything")
+	state_changed(F)
+	TEST_ASSERT_EQUAL(F.refresh_queued, DEP_ALL, "a plain state_changed() still re-derives everything")
 	refresh_flush()
 	var/legacy_draws = L.draw_calls
 	L.set_tier(2)
@@ -380,26 +364,18 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_cap, spare, CHANGE_DATUM_A)
 	TEST_ASSERT(findtext(GLOB.derived_errors[1], "not a declared relation"), "and says why: [GLOB.derived_errors[1]]")
 	GLOB.derived_errors.Cut()
 
-/// factor_dep(): a recomputed body factor that changed re-checks the reader; one it doesn't read doesn't.
+/// A stat var it reads: a hold that moves it re-checks the reader; one on a stat it doesn't read doesn't, and neither does a hold that changes nothing.
 /datum/unit_test/dx_deps_factor_dep/Run()
 	var/obj/cap_fixture/dx_deps_factor/F = allocate(/obj/cap_fixture/dx_deps_factor)
+	var/obj/e3_source/source = allocate(/obj/e3_source)
 	refresh_flush()
-	var/list/same = new /list(BF_COUNT)
-	for(var/id in 1 to BF_COUNT)
-		same[id] = body_factor_baseline(id)
-	derived_factors_recomputed(F, null, same)
-	TEST_ASSERT_EQUAL(F.refresh_queued, 0, "baseline to baseline changes nothing")
-	var/list/other = same.Copy()
-	other[BF_VISION] = 0.5
-	derived_factors_recomputed(F, null, other)
-	TEST_ASSERT_EQUAL(F.refresh_queued, 0, "a factor it does not read")
-	var/list/slowed = same.Copy()
-	slowed[BF_SLOWDOWN] = 2
-	derived_factors_recomputed(F, null, slowed)
-	TEST_ASSERT_EQUAL(F.refresh_queued, DEP_RUN, "the factor it reads re-checks should_run()")
+	hold(F, STAT_DX_OTHER, 3, source)
+	TEST_ASSERT_EQUAL(F.refresh_queued, 0, "a stat it does not read")
+	hold(F, STAT_DX_LEVEL, 2, source)
+	TEST_ASSERT_EQUAL(F.refresh_queued, DEP_RUN, "the stat it reads re-checks should_run()")
 	refresh_flush()
-	derived_factors_recomputed(F, slowed, slowed)
-	TEST_ASSERT_EQUAL(F.refresh_queued, 0, "an unchanged factor")
+	hold(F, STAT_DX_LEVEL, 2, source)
+	TEST_ASSERT_EQUAL(F.refresh_queued, 0, "an unchanged stat")
 
 /// push_to_rust() runs once per frame however many of its reads changed, and not for other changes.
 /datum/unit_test/dx_deps_rust_push/Run()
@@ -429,14 +405,18 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_cap, spare, CHANGE_DATUM_A)
 	set_global("derived_write_expected", TRUE)
 	set_global("refresh_self_mark_expected", TRUE)
 	GLOB.derived_write_violations.Cut()
-	allocate(/obj/cap_fixture/dx_deps_writer)
-	refresh_flush()
+	var/obj/cap_fixture/dx_deps_writer/F = allocate(/obj/cap_fixture/dx_deps_writer)
+	// One drain, not refresh_flush(): draw() reads and writes lie, so the fixture re-marks itself on every pass, which flush reports as a
+	// runaway after its pass cap. One pass is enough for the write detector, and the re-mark waits for the next drain (as in dx_review_self_mark).
+	refresh_drain(null)
 	set_global("derived_write_expected", FALSE)
 	set_global("refresh_self_mark_expected", FALSE)
 	TEST_ASSERT(length(GLOB.derived_write_violations) > 0, "the write was reported")
 	TEST_ASSERT(findtext(GLOB.derived_write_violations[1], "lie"), "and names the var: [GLOB.derived_write_violations[1]]")
 	GLOB.derived_write_violations.Cut()
 	GLOB.refresh_self_marks.Cut()
+	F.refresh_queued = FALSE
+	GLOB.refresh_queue -= F
 
 /// The drift audit finds a look that no longer matches and names the undeclared read behind it.
 /datum/unit_test/dx_deps_drift_names_read/Run()
@@ -452,3 +432,28 @@ TRACKED_BRIDGED(/obj/cap_fixture/dx_deps_cap, spare, CHANGE_DATUM_A)
 	TEST_ASSERT(found, "the audit saw the stale look")
 	TEST_ASSERT(length(GLOB.refresh_drift) > 0 && findtext(GLOB.refresh_drift[1], "shade"), "and named the likely undeclared read: [length(GLOB.refresh_drift) ? GLOB.refresh_drift[1] : "no report"]")
 	GLOB.refresh_drift.Cut()
+
+/obj/cap_fixture/dx_deps_writer/proc/set_tier(value)
+	if(TRACKED_UNCHANGED(tier, value))
+		return FALSE
+	tier = value
+	tracked_changed(src, nameof(tier))
+	return TRUE
+SETTER(/obj/cap_fixture/dx_deps_writer, tier)
+
+/obj/cap_fixture/dx_deps_sloppy/proc/set_other(value)
+	if(TRACKED_UNCHANGED(other, value))
+		return FALSE
+	other = value
+	tracked_changed(src, nameof(other))
+	return TRUE
+SETTER(/obj/cap_fixture/dx_deps_sloppy, other)
+
+CAPABILITIES(/obj/cap_fixture/dx_deps_watcher)
+	ref_one(nameof(source))
+
+CAPABILITIES(/datum/dx_deps_panel)
+	ref_many(nameof(members))
+
+CAPABILITIES(/obj/cap_fixture/dx_deps_derive)
+	ref_one(nameof(feed))

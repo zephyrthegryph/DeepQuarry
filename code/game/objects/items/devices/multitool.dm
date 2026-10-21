@@ -27,7 +27,6 @@ MATERIAL_MIX(/obj/item/multitool, list(MAT_STEEL = 50,MAT_GLASS = 20))
 
 	var/uplink = FALSE
 
-TRACKED(/obj/item/multitool, uplink)
 
 CAPABILITIES(/obj/item/multitool)
 	configure(item_tooling(speed = 1))
@@ -36,13 +35,16 @@ CAPABILITIES(/obj/item/multitool)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_MULTITOOL, pickup = SFX_ITEMS_PICKUP_MULTITOOL))
 	ref_one(nameof(selected_io), /datum/integrated_io)
 	// the old attack_self: a wired connection is cleared; otherwise the multitool's menu
-	op("menu", in_hand(), when(cond_not(nameof(uplink))),
+	op("menu", in_hand(), when(not(nameof(uplink))),
 		asks(/datum/prompt/choice, fields = list("title" = "Multitool Menu", "question" = computed(PROC_REF(menu_question)), "choices" = list("Switch Mode", "Clear Buffers", "Cancel"), "buttons" = TRUE, "timeout" = 0), when = PROC_REF(no_wired_connection)),
 		then(PROC_REF(menu_chosen)))
 	// an uplink multitool opens its hidden uplink instead
 	op("uplink", in_hand(), when(nameof(uplink)), then(PROC_REF(open_uplink)))
 	op("recalibrate", at_target(/mob/living/carbon/human), stance(I_HELP), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Recalibrate"),
 		needs(req_adjacent(), req(PROC_REF(calibratable), silent = TRUE)), begins(PROC_REF(recalibrate_text)), wait(4 SECONDS), then(PROC_REF(attack_timed_done)))
+	ref_one(nameof(buffer), /obj/machinery/telecomms)
+	ref_one(nameof(connecting), /obj/machinery/clonepod)
+	ref_one(nameof(connectable), /obj/machinery)
 
 /obj/item/multitool/proc/open_uplink(datum/act/op/A)
 	item_hidden_uplink(src)?.trigger(A.actor)
@@ -71,10 +73,10 @@ CAPABILITIES(/obj/item/multitool)
 			rel_clear(src, nameof(buffer))
 			rel_clear(src, nameof(connecting))
 			rel_clear(src, nameof(connectable))
-			ref_wiring = null
-			accepting_refs = 0
+			set_ref_wiring(null)
+			set_accepting_refs(0)
 			if(toolmode == MULTITOOL_MODE_INTCIRCUITS)
-				accepting_refs = 1
+				set_accepting_refs(1)
 		if("Switch Mode")
 			mode_switch(user)
 		else
@@ -92,7 +94,7 @@ CAPABILITIES(/obj/item/multitool)
 	toolmode = modes[mode_index]
 	to_chat(user,span_notice("\The [src] is now set to [toolmode]."))
 
-	accepting_refs = (toolmode == MULTITOOL_MODE_INTCIRCUITS)
+	set_accepting_refs((toolmode == MULTITOOL_MODE_INTCIRCUITS))
 
 	return
 

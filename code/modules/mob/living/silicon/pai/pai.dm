@@ -98,6 +98,14 @@
 	vore_capacity_ex = list("stomach" = 1)
 
 CAPABILITIES(/mob/living/silicon/pai)
+	ref_one(nameof(current), /obj/machinery/camera)
+	ref_one(nameof(card), /obj/item/paicard)
+	ref_one(nameof(radio), /obj/item/radio/borg/pai)
+	ref_one(nameof(cable), /obj/item/pai_cable)
+	ref_one(nameof(medicalActive1), /datum/data/record)
+	ref_one(nameof(medicalActive2), /datum/data/record)
+	ref_one(nameof(securityActive1), /datum/data/record)
+	ref_one(nameof(securityActive2), /datum/data/record)
 	configure(mob_movement(softfall = TRUE))
 	configure(mob_kind(death_message = "fizzles out and clatters to the floor...", emote_type = 2))
 	configure(mob_movement(pull_size = ITEMSIZE_SMALL, pull_mobs = MOB_PULL_SMALLER))
@@ -143,7 +151,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 /// Its PDA: the personal assistant's, in its name, messenger on (owns_one(starts =)).
 /mob/living/silicon/pai/proc/start_pda(current, mapload)
 	var/obj/item/pda/ai/pai/P = new /obj/item/pda/ai/pai(src)
-	P.ownjob = "Personal Assistant"
+	P.set_ownjob("Personal Assistant")
 	P.set_owner("[src]")
 	P.name = P.owner + " (" + P.ownjob + ")"
 	var/datum/data/pda/app/messenger/M = P.find_program(/datum/data/pda/app/messenger)
@@ -182,7 +190,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 		identity().ooc_notes_favs = read_preference(/datum/preference/text/living/ooc_notes_favs)
 		identity().ooc_notes_maybes = read_preference(/datum/preference/text/living/ooc_notes_maybes)
 		identity().ooc_notes_style = read_preference(/datum/preference/toggle/living/ooc_notes_style)
-		private_notes = client.prefs.read_preference(/datum/preference/text/living/private_notes)
+		set_private_notes(client.prefs.read_preference(/datum/preference/text/living/private_notes))
 
 	src << sound('sound/effects/pai_login.ogg', volume = 75)
 
@@ -195,7 +203,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 	SetName(pref.read_preference(/datum/preference/text/pai_name))
 	bio.flavor_text = pref.read_preference(/datum/preference/text/pai_description)
 	change_chassis(pref.read_preference(/datum/preference/text/pai_chassis))
-	gender = pref.read_preference(/datum/preference/choiced/gender/biological) // Cannot use identifying yet due to byond limits
+	set_gender(pref.read_preference(/datum/preference/choiced/gender/biological)) // Cannot use identifying yet due to byond limits
 	set_eye_color(pref.read_preference(/datum/preference/color/pai_eye_color))
 	card.screen_color = eye_color
 	card.setEmotion(GLOB.pai_emotions[pref.read_preference(/datum/preference/text/pai_emotion)])
@@ -276,11 +284,11 @@ CAPABILITIES(/mob/living/silicon/pai)
 	var/oursize = size_multiplier
 	resize(1, FALSE, TRUE, TRUE, FALSE)
 
-	pixel_x = chassis_data.pixel_x
-	default_pixel_x = pixel_x
-	pixel_y = chassis_data.pixel_y
-	default_pixel_y = pixel_y
-	vis_height = chassis_data.vis_height
+	set_pixel_x(chassis_data.pixel_x)
+	set_default_pixel_x(pixel_x)
+	set_pixel_y(chassis_data.pixel_y)
+	set_default_pixel_y(pixel_y)
+	set_vis_height(chassis_data.vis_height)
 
 	resize(oursize, FALSE, TRUE, TRUE, FALSE)	//And then back again now that we're sure the vis_height is correct.
 	post_chassis_change(chassis_data)
@@ -432,9 +440,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 	if(!istype(H))
 		return
 
-	H.icon_state = SSpai.chassis_data(chassis_name).sprite_icon_state
-	grabber.update_inv_l_hand()
-	grabber.update_inv_r_hand()
+	H.set_icon_state(SSpai.chassis_data(chassis_name).sprite_icon_state)
 	return H
 
 /mob/living/silicon/pai/Moved(atom/oldloc, direct, forced, movetime)
@@ -490,8 +496,8 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 		card.damage_random_component(TRUE)
 	switch(pick(1,2,3))
 		if(1)
-			src.master = null
-			src.master_dna = null
+			set_master(null)
+			set_master_dna(null)
 			to_chat(src, span_infoplain(span_green("You feel unbound.")))
 		if(2)
 			var/command
@@ -499,7 +505,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 				command = pick("Serve", "Love", "Fool", "Entice", "Observe", "Judge", "Respect", "Educate", "Amuse", "Entertain", "Glorify", "Memorialize", "Analyze")
 			else
 				command = pick("Serve", "Kill", "Love", "Hate", "Disobey", "Devour", "Fool", "Enrage", "Entice", "Observe", "Judge", "Respect", "Disrespect", "Consume", "Educate", "Destroy", "Disgrace", "Amuse", "Entertain", "Ignite", "Glorify", "Memorialize", "Analyze")
-			src.pai_law0 = "[command] your master."
+			set_pai_law0("[command] your master.")
 			to_chat(src, span_infoplain(span_green("Pr1m3 d1r3c71v3 uPd473D.")))
 		if(3)
 			to_chat(src, span_infoplain(span_green("You feel an electric surge run through your circuitry and become acutely aware at how lucky you are that you can still feel at all.")))
@@ -530,7 +536,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 	var/mob/observer/dead/ghost = get_ghost()
 	if(ghost)
 		ghost.notify_revive("Someone is trying to revive you. Re-enter your body if you want to be revived!", 'sound/effects/pai-restore.ogg', source = card)
-	canmove = TRUE
+	set_canmove(TRUE)
 	card.setEmotion(15)
 	play_sfx(card, SFX_EFFECTS_PAI_RESTORE)
 	card.visible_message(span_filter_notice("\The [card] chimes."), runemessage = "chime")
@@ -550,7 +556,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 		set_resting(!resting)
 	to_chat(src, span_notice("You are now [resting ? "resting" : "getting up"]."))
 
-	canmove = !resting
+	set_canmove(!resting)
 
 /mob/living/silicon/pai/proc/check_retract_cable()
 	if(!cable)
@@ -569,11 +575,6 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 // Update icons
 //////////////////////////////////////////////////////////////////////////////////////////////////
 
-TRACKED(/mob/living/silicon/pai, chassis_name)
-TRACKED(/mob/living/silicon/pai, eye_glow)
-TRACKED(/mob/living/silicon/pai, hide_glow)
-TRACKED(/mob/living/silicon/pai, eye_color)
-TRACKED(/mob/living/silicon/pai, holo_icon_south)
 
 /mob/living/silicon/pai/draw(datum/look/look)
 	..()
@@ -618,10 +619,10 @@ TRACKED(/mob/living/silicon/pai, holo_icon_south)
 	if(!holo_icon_south || !SSpai.chassis_data(chassis_name).holo_projector)
 		return
 	if(holo_icon_south.Width() > 32)
-		pixel_x = -16
-		default_pixel_x = -16
+		set_pixel_x(-16)
+		set_default_pixel_x(-16)
 	if(holo_icon_south.Height() > 32)
-		vis_height = 64
+		set_vis_height(64)
 
 /// Gets icons for all four directions based on the character slot currently loaded
 /mob/living/silicon/pai/proc/get_character_icon()
@@ -633,15 +634,18 @@ TRACKED(/mob/living/silicon/pai, holo_icon_south)
 	return TRUE
 
 /mob/living/silicon/pai/proc/character_icon_from_dummy(mob/living/carbon/human/dummy/dummy)
-	dummy.regenerate_icons()
+	draw_now(dummy)
 
 	var/icon/new_holo = getCompoundIcon(dummy)
 
 	dummy.set_dir(NORTH)
+	draw_now(dummy)
 	var/icon/new_holo_north = getCompoundIcon(dummy)
 	dummy.set_dir(EAST)
+	draw_now(dummy)
 	var/icon/new_holo_east = getCompoundIcon(dummy)
 	dummy.set_dir(WEST)
+	draw_now(dummy)
 	var/icon/new_holo_west = getCompoundIcon(dummy)
 
 	spent(holo_icon_south)
@@ -660,18 +664,17 @@ TRACKED(/mob/living/silicon/pai, holo_icon_south)
 	if(. && SSpai.chassis_data(chassis_name).holo_projector)
 		switch(dir)
 			if(SOUTH)
-				icon = holo_icon_south
+				set_icon(holo_icon_south)
 			if(NORTH)
-				icon = holo_icon_north
+				set_icon(holo_icon_north)
 			if(EAST)
-				icon = holo_icon_east
+				set_icon(holo_icon_east)
 			if(WEST)
-				icon = holo_icon_west
+				set_icon(holo_icon_west)
 			else
-				icon = holo_icon_north
+				set_icon(holo_icon_north)
 
 /mob/living/silicon/pai/proc/close_up_unless_dead()
 	if(stat != DEAD)
 		close_up()
 
-TRACKED(/mob/living/silicon/pai, idaccessible)

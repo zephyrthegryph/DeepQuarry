@@ -127,6 +127,7 @@
 
 /// A lazy system (boots_in_dag() FALSE) initializes on first use: `SSx.ready()` returns the system, initializing it when
 /// it is not yet. initialize() sets `initialized` first, so a re-entrant call does not recurse.
+PROC_SUMMARY(/datum/system/proc/ready) // a lazy system initializes once, on first use (the timing in its log is not an input); what a draw reads off it is its built data
 /datum/system/proc/ready()
 	RETURN_TYPE(/datum/system)
 	if(!initialized)
@@ -180,7 +181,7 @@
 	var/datum/work_item/W = kernel().work_by_key["[type]:[handler]"]
 	if(!W || W.interval == interval)
 		return
-	W.interval = interval
+	W.set_interval(interval)
 	W.next_run = min(W.next_run, world.time + interval)
 	kernel().work_due_reset()
 
@@ -198,7 +199,7 @@
 	run_ms = ms
 	if(yielded)
 		return
-	times_fired++
+	set_times_fired(times_fired + 1)
 	// ALLOW(sys_world_time_write): the kernel clock: a per-run timestamp of the scheduler itself, not a per-entity expiry
 	last_fire = world.time
 	fire_cost = fire_cost ? KERNEL_AVERAGE_FAST(fire_cost, ms) : ms
@@ -280,6 +281,7 @@
 /// Steps a system's members on its member_cadence: every member that member_should_run() accepts gets
 /// member_step(), in join order, and a pass that runs out of budget yields and resumes where it stopped. A
 /// member leaving mid-pass (swap-remove) can be skipped once; membership never blocks the pass.
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/system_member_driver)
 /datum/system_member_driver
 	var/datum/system/system
 	var/cursor = 1

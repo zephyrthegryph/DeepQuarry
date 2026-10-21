@@ -226,7 +226,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/skills, skills_field_choices, list(
 //Someone needs to break down the dat += into chunks instead of long ass lines.
 /// Requirement clause: no message (like the old check) beyond the reason text.
 /obj/machinery/computer/skills/proc/within_contact_range(datum/act/op/A)
-	if(!using_map || (read_once(z) in using_map.contact_levels))
+	if(!using_map || isContactLevel(read_once(z)))
 		return null
 	return "you're too far away from the station!"
 
@@ -282,6 +282,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	op("add_c", ui_act("modal:add_c", arg("arguments")), asks(/datum/prompt/text, fields = list("question" = "Please enter your message:", "inline" = TRUE, "timeout" = 0), step = "comment"), then(PROC_REF(modal_add_comment)))
 	op("insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT), label("Insert ID"), then(PROC_REF(interaction_insert_id)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(skills_emp)))
+	owns_one(nameof(scan), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/computer/skills/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
@@ -302,9 +303,9 @@ CAPABILITIES(/obj/machinery/computer/skills)
 		data["station_monthly_income"] = can_allocate_station_budget() ? GLOB.station_account.monthly_income : null
 		data["station_monthly_expenses"] = can_allocate_station_budget() ? GLOB.station_account.monthly_expenses : null
 		data["station_income_sources"] = can_allocate_station_budget() ? finance_income_source_rows(GLOB.station_account) : list()
-		data["nt_salary_support"] = can_allocate_station_budget() ? SSsupply.nt_salary_support : null
-		data["allocation_policy"] = can_allocate_station_budget() ? SSsupply.allocation_policy : null
-		data["next_budget_cycle"] = DisplayTimeText(max(0, SSsupply.next_payroll - world.time), 1)
+		data["nt_salary_support"] = can_allocate_station_budget() ? SSsupply.salary_support_ratio() : null
+		data["allocation_policy"] = can_allocate_station_budget() ? SSsupply.allocation_policy_name() : null
+		data["next_budget_cycle"] = DisplayTimeText(SSsupply.time_until_payroll(), 1)
 		data["budget_plan"] = can_allocate_station_budget() ? list(
 			"projected_payroll" = budget_plan["projected_payroll"],
 			"nt_grant" = budget_plan["nt_grant"],
@@ -385,8 +386,8 @@ CAPABILITIES(/obj/machinery/computer/skills)
 			)))
 		data["contract_faction_standings"] = contract_faction_standings
 		var/list/contracts = list()
-		for(var/id in SScontracts.contracts_by_id)
-			var/datum/contract/contract = SScontracts.contracts_by_id[id]
+		for(var/id in SScontracts.contract_ids())
+			var/datum/contract/contract = SScontracts.contract_by_id(id)
 			if(contract.scope == CONTRACT_SCOPE_PERSONAL)
 				continue
 			if(contract.scope == CONTRACT_SCOPE_STATION && !can_allocate_station_budget())
@@ -503,21 +504,21 @@ CAPABILITIES(/obj/machinery/computer/skills)
 
 /obj/machinery/computer/skills/proc/ui_act_cleartemp(datum/act/op/A)
 	. = TRUE
-	temp = null
+	set_temp(null)
 
 /obj/machinery/computer/skills/proc/ui_act_login(datum/act/op/A, login_type_arg)
 	. = TRUE
 	var/login_type = login_type_arg
 	if(login_type == LOGIN_TYPE_NORMAL && istype(scan))
 		if(check_access(scan))
-			authenticated = scan.registered_name
-			rank = scan.assignment
+			set_authenticated(scan.registered_name)
+			set_rank(scan.assignment)
 	else if(login_type != LOGIN_TYPE_NORMAL && login_type == A.actor.records_login_kind())
-		authenticated = A.actor.name
-		rank = A.actor.records_login_rank()
+		set_authenticated(A.actor.name)
+		set_rank(A.actor.records_login_rank())
 	if(authenticated)
 		rel_clear(src, nameof(src.active1))
-		screen = GENERAL_RECORD_LIST
+		set_screen(GENERAL_RECORD_LIST)
 
 /obj/machinery/computer/skills/proc/ui_act_logout(datum/act/op/A)
 	. = TRUE
@@ -529,8 +530,8 @@ CAPABILITIES(/obj/machinery/computer/skills)
 		if(ishuman(A.actor) && !A.actor.get_active_hand())
 			A.actor.put_in_hands(scan)
 		rel_take(src, nameof(src.scan))
-	authenticated = null
-	screen = null
+	set_authenticated(null)
+	set_screen(null)
 	rel_clear(src, nameof(src.active1))
 
 /obj/machinery/computer/skills/proc/ui_act_screen(datum/act/op/A, screen_arg)
@@ -540,9 +541,9 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	. = TRUE
 	var/requested_screen = screen_arg
 	if(requested_screen in list(GENERAL_RECORD_FINANCES, GENERAL_RECORD_CONTRACTS))
-		screen = requested_screen
+		set_screen(requested_screen)
 	else
-		screen = clamp(requested_screen || 0, GENERAL_RECORD_LIST, GENERAL_RECORD_MAINT)
+		set_screen(clamp(requested_screen || 0, GENERAL_RECORD_LIST, GENERAL_RECORD_MAINT))
 	rel_clear(src, nameof(src.active1))
 
 /obj/machinery/computer/skills/proc/ui_act_contract_accept(datum/act/op/A, id_arg)
@@ -550,7 +551,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/datum/contract/contract = SScontracts.contracts_by_id[id_arg]
+	var/datum/contract/contract = SScontracts.contract_by_id(id_arg)
 	return accept_management_contract(contract, A.actor)
 
 /obj/machinery/computer/skills/proc/ui_act_contract_decline(datum/act/op/A, id_arg)
@@ -558,7 +559,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/datum/contract/contract = SScontracts.contracts_by_id[id_arg]
+	var/datum/contract/contract = SScontracts.contract_by_id(id_arg)
 	return decline_management_contract(contract, A.actor)
 
 /obj/machinery/computer/skills/proc/ui_act_contract_negotiate(datum/act/op/A, clause, id_arg, option)
@@ -566,7 +567,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/datum/contract/contract = SScontracts.contracts_by_id[id_arg]
+	var/datum/contract/contract = SScontracts.contract_by_id(id_arg)
 	return negotiate_management_contract(contract, clause, option, A.actor)
 
 /obj/machinery/computer/skills/proc/ui_act_contract_finalize_outcome(datum/act/op/A, id_arg)
@@ -574,7 +575,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/datum/contract/social/contract = SScontracts.contracts_by_id[id_arg]
+	var/datum/contract/social/contract = SScontracts.contract_by_id(id_arg)
 	return finalize_social_contract(contract, A.actor)
 
 /obj/machinery/computer/skills/proc/ui_act_contract_print_trial_packet(datum/act/op/A, id_arg)
@@ -582,7 +583,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/datum/contract/medical_trial/trial = SScontracts.contracts_by_id[id_arg]
+	var/datum/contract/medical_trial/trial = SScontracts.contract_by_id(id_arg)
 	if(!istype(trial) || !can_view_department(trial.department))
 		return FALSE
 	var/datum/money_account/account = scan ? get_account(scan.associated_account_number) : null
@@ -593,7 +594,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/datum/contract/medical_trial/trial = SScontracts.contracts_by_id[id_arg]
+	var/datum/contract/medical_trial/trial = SScontracts.contract_by_id(id_arg)
 	if(!istype(trial) || !can_view_department(trial.department))
 		return FALSE
 	return trial.print_final_report(get_turf(src), adverse)
@@ -603,7 +604,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/datum/contract/medical_trial/trial = SScontracts.contracts_by_id[id_arg]
+	var/datum/contract/medical_trial/trial = SScontracts.contract_by_id(id_arg)
 	if(!istype(trial) || !can_view_department(trial.department))
 		return FALSE
 	return trial.request_resupply(get_turf(src))
@@ -613,7 +614,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/datum/contract/medical_trial/trial = SScontracts.contracts_by_id[id_arg]
+	var/datum/contract/medical_trial/trial = SScontracts.contract_by_id(id_arg)
 	if(!istype(trial) || !can_view_department(trial.department))
 		return FALSE
 	var/datum/money_account/account = scan ? get_account(scan.associated_account_number) : null
@@ -624,7 +625,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/datum/contract/medical_trial/trial = SScontracts.contracts_by_id[id_arg]
+	var/datum/contract/medical_trial/trial = SScontracts.contract_by_id(id_arg)
 	if(!istype(trial) || !can_view_department(trial.department))
 		return FALSE
 	var/datum/money_account/account = scan ? get_account(scan.associated_account_number) : null
@@ -635,7 +636,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/datum/contract/medical_case_report/report = SScontracts.contracts_by_id[id_arg]
+	var/datum/contract/medical_case_report/report = SScontracts.contract_by_id(id_arg)
 	if(!istype(report) || !can_view_department(report.department))
 		return FALSE
 	var/datum/money_account/account = scan ? get_account(scan.associated_account_number) : null
@@ -646,7 +647,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/datum/contract/medical_case_report/report = SScontracts.contracts_by_id[id_arg]
+	var/datum/contract/medical_case_report/report = SScontracts.contract_by_id(id_arg)
 	if(!istype(report) || !can_view_department(report.department))
 		return FALSE
 	var/datum/money_account/account = scan ? get_account(scan.associated_account_number) : null
@@ -722,7 +723,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 		GLOB.PDA_Manifest.Cut()
 	for(var/datum/data/record/R in GLOB.data_core.general)
 		spent(R)
-	set_temp("All employment records deleted.")
+	show_temp("All employment records deleted.")
 
 /obj/machinery/computer/skills/proc/ui_act_sync_r(datum/act/op/A)
 	. = TRUE
@@ -730,7 +731,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 		return FALSE
 	. = TRUE
 	if(active1())
-		set_temp(client_update_record(src,A.actor))
+		show_temp(client_update_record(src,A.actor))
 
 /obj/machinery/computer/skills/proc/ui_act_edit_notes(datum/act/op/A)
 	if(!active1())
@@ -754,7 +755,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 
 /// The operator is logged in (the old handlers each refused without it).
 /obj/machinery/computer/skills/proc/records_authenticated(datum/act/op/A)
-	return (!!authenticated) ? null : MSG(records/not_authenticated) // ALLOW(reads): who is logged in is asked when the button is pressed and again when the answer arrives, never cached
+	return (!!authenticated) ? null : MSG(records/not_authenticated)
 
 /obj/machinery/computer/skills/proc/ui_act_del_r(datum/act/op/A)
 	. = TRUE
@@ -767,7 +768,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 		for(var/datum/data/record/R in GLOB.data_core.medical)
 			if ((R.fields["name"] == active1().fields["name"] || R.fields["id"] == active1().fields["id"]))
 				spent(R)
-		set_temp("Employment record deleted.")
+		show_temp("Employment record deleted.")
 		var/datum/data/record/deleted_record = active1()
 		rel_clear(src, nameof(src.active1))
 		QDEL_NULL(deleted_record)
@@ -779,11 +780,11 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	. = TRUE
 	var/datum/data/record/general_record = ui_ref(d_rec, null, /datum/data/record)
 	if(!(general_record in GLOB.data_core.general))
-		set_temp("Record not found.", "danger")
+		show_temp("Record not found.", "danger")
 		return
 
 	rel_set(src, nameof(src.active1), general_record)
-	screen = GENERAL_RECORD_DATA
+	set_screen(GENERAL_RECORD_DATA)
 
 /obj/machinery/computer/skills/proc/ui_act_new(datum/act/op/A)
 	. = TRUE
@@ -793,8 +794,8 @@ CAPABILITIES(/obj/machinery/computer/skills)
 	if(GLOB.PDA_Manifest)
 		GLOB.PDA_Manifest.Cut()
 	rel_set(src, nameof(src.active1), GLOB.data_core.CreateGeneralRecord())
-	screen = GENERAL_RECORD_DATA
-	set_temp("Employment record created.", "success")
+	set_screen(GENERAL_RECORD_DATA)
+	show_temp("Employment record created.", "success")
 
 /obj/machinery/computer/skills/proc/ui_act_del_c(datum/act/op/A, del_c)
 	. = TRUE
@@ -816,7 +817,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 		return FALSE
 	. = TRUE
 	if(!printing)
-		printing = TRUE
+		set_printing(TRUE)
 		SStgui.update_uis(src)
 		after(src, 5 SECONDS, PROC_REF(print_finish))
 
@@ -922,7 +923,7 @@ CAPABILITIES(/obj/machinery/computer/skills)
 		P.set_info(P.info + (span_bold("General Record Lost!") + "<br>"))
 	P.set_info(P.info + ("</tt>"))
 	P.name = "paper - 'Employment Record: [active1().fields["name"]]'"
-	printing = FALSE
+	set_printing(FALSE)
 	SStgui.update_uis(src)
 
 /**
@@ -932,8 +933,8 @@ CAPABILITIES(/obj/machinery/computer/skills)
  * * text - Text to display, null/empty to clear the message from the UI
  * * style - The style of the message: (color name), info, success, warning, danger, virus
  */
-/obj/machinery/computer/skills/proc/set_temp(text = "", style = "info", update_now = FALSE)
-	temp = list(text = text, style = style)
+/obj/machinery/computer/skills/proc/show_temp(text = "", style = "info", update_now = FALSE)
+	set_temp(list(text = text, style = style))
 	if(update_now)
 		SStgui.update_uis(src)
 
@@ -948,19 +949,19 @@ CAPABILITIES(/obj/machinery/computer/skills)
 		if(prob(10/packet.severity))
 			switch(rand(1,6))
 				if(1)
-					R.fields["name"] = "[pick(pick(GLOB.first_names_male), pick(GLOB.first_names_female))] [pick(GLOB.last_names)]"
+					R.set_fields_at("name", "[pick(pick(GLOB.first_names_male), pick(GLOB.first_names_female))] [pick(GLOB.last_names)]")
 				if(2)
-					R.fields["sex"]	= pick("Male", "Female")
+					R.set_fields_at("sex", pick("Male", "Female"))
 				if(3)
-					R.fields["age"] = rand(5, 85)
+					R.set_fields_at("age", rand(5, 85))
 				if(4)
-					R.fields["criminal"] = pick("None", "*Arrest*", "Incarcerated", "Parolled", "Released")
+					R.set_fields_at("criminal", pick("None", "*Arrest*", "Incarcerated", "Parolled", "Released"))
 				if(5)
-					R.fields["p_stat"] = pick("*Unconcious*", "Active", "Physically Unfit")
+					R.set_fields_at("p_stat", pick("*Unconcious*", "Active", "Physically Unfit"))
 					if(GLOB.PDA_Manifest.len)
 						GLOB.PDA_Manifest.Cut()
 				if(6)
-					R.fields["m_stat"] = pick("*Insane*", "*Unstable*", "*Watch*", "Stable")
+					R.set_fields_at("m_stat", pick("*Insane*", "*Unstable*", "*Watch*", "Stable"))
 			continue
 
 		else if(prob(1))
@@ -973,9 +974,6 @@ CAPABILITIES(/obj/machinery/computer/skills)
 
 #undef FIELD
 
-/obj/machinery/computer/skills/ownership()
-	. = ..()
-	. += owns(nameof(scan), policy = OWN_CONTAINED)
 
 /// The selected record (a relation view).
 /obj/machinery/computer/skills/proc/active1() as /datum/data/record

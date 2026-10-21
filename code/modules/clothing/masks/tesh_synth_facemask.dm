@@ -10,13 +10,12 @@
 	var/visor_state = "Neutral" //Separating this from lstat so that it could potentially be used for an override system or something
 	resistance_flags = FIRE_PROOF | ACID_PROOF | INDESTRUCTIBLE | BOMB_PROOF |FREEZE_PROOF
 
-TRACKED(/obj/item/clothing/mask/synthfacemask, visor_state)
 
 /// The wearer it is installed on (a relation view); the visor follows their state while set.
 /obj/item/clothing/mask/synthfacemask/var/mob/living/carbon/maskmaster
 
 CAPABILITIES(/obj/item/clothing/mask/synthfacemask)
-	acceptance("equip", req_acceptance_robotic_head(), mode = ACCEPTANCE_APPEND)
+	extend(/datum/act/equip, needs(req_robotic_head()))
 	configure(item_worn(flags = AIRTIGHT | FLEXIBLEMATERIAL | BLOCK_GAS_SMOKE_EFFECT))
 	ref_one(nameof(maskmaster))
 	every(1 SECOND, then(PROC_REF(synthfacemask_step)), when = nameof(maskmaster))
@@ -49,7 +48,6 @@ CAPABILITIES(/obj/item/clothing/mask/synthfacemask)
 			look.state("synth_facemask_dead")
 		else
 			look.state("synth_facemask")
-	look.effect(PROC_REF(look_effect_redraw_worn)) // the wearer's mask slot follows the visor
 
 /obj/item/clothing/mask/synthfacemask/proc/synthfacemask_step(datum/act/timer/A)
 	if(maskmaster() && lstat != maskmaster().stat)
@@ -75,12 +73,12 @@ CAPABILITIES(/obj/item/clothing/mask/synthfacemask)
 /obj/item/clothing/mask/synthfacemask/proc/maskmaster() as /mob/living/carbon
 	return maskmaster
 
-/proc/req_acceptance_robotic_head()
+/proc/req_robotic_head()
 	return part_make(/datum/entry/part/req/acceptance_leaf/robotic_head, list())
 
 
 /datum/entry/part/req/acceptance_leaf/robotic_head/acceptance_reason(datum/act/op/A)
-	var/obj/item/clothing/mask/synthfacemask/I = A.target
+	var/obj/item/clothing/mask/synthfacemask/I = A.holder // the equip act runs on the item (admission.md wave 8)
 	return I.robotic_head(A)
 
 

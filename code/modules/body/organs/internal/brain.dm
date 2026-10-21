@@ -23,6 +23,7 @@ REGISTRY_MEMBERSHIP(/obj/item/organ/internal/brain, REGISTRY_BRAIN_ORGANS)
 	var/tmp/defib_decaying = FALSE
 
 CAPABILITIES(/obj/item/organ/internal/brain)
+	setup(PROC_REF(prepare_brain_host))
 	configure(item_thrown(force = 1.0))
 	configure(item_combat(force = 1.0, attack_verbs = list("attacked", "slapped", "whacked")))
 
@@ -96,11 +97,11 @@ CAPABILITIES(/obj/item/organ/internal/brain)
 /obj/item/organ/internal/brain/proc/implant_assist(targ_icon_state = null)
 	name = "[owner.real_name]'s assisted [initial(name)]"
 	if(targ_icon_state)
-		icon_state = targ_icon_state
+		set_icon_state(targ_icon_state)
 		if(dead_icon)
 			dead_icon = "[targ_icon_state]_dead"
 	else
-		icon_state = "[initial(icon_state)]_assisted"
+		set_icon_state("[initial(icon_state)]_assisted")
 	if(dead_icon)
 		dead_icon = "[initial(dead_icon)]_assisted"
 
@@ -133,8 +134,7 @@ CAPABILITIES(/obj/item/organ/internal/brain)
 		new replace_path(tmp_owner, 1) // takes the freed brain slot
 		tmp_owner = null
 
-/obj/item/organ/internal/brain/Initialize(mapload)
-	. = ..()
+/obj/item/organ/internal/brain/proc/prepare_brain_host()
 	sync_defib_window()
 	make_mind_host(src)
 
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/item/organ/internal/brain/slime)
 	if(ishuman(owner)) // placed in its limb by now
 		var/mob/living/carbon/human/H = owner
 		var/list/skin = hex2rgb(H.looks.skin_color)
-		color = rgb(min(skin[1] + 40, 255), min(skin[2] + 40, 255), min(skin[3] + 40, 255))
+		set_color(rgb(min(skin[1] + 40, 255), min(skin[2] + 40, 255), min(skin[3] + 40, 255)))
 
 /obj/item/organ/internal/brain/slime/proc/reviveBody()
 	// The core hosts the promethean's mind; the new body is grown from the
@@ -274,7 +274,6 @@ CAPABILITIES(/obj/item/organ/internal/brain/slime)
 			E.removed()
 			dissolved(E) // the limb melts away to regrow
 			E = null
-	H.regenerate_icons()
 	host.release_mind(H, "promethean core revival")
 	for(var/effect_type in identity.genetic_effects)
 		H.apply_body_effect(effect_type)
@@ -284,19 +283,14 @@ CAPABILITIES(/obj/item/organ/internal/brain/slime)
 	spent(src)
 	return 1
 
-/datum/decl/chemical_reaction/instant/promethean_brain_revival
-	name = "Promethean Revival"
-	id = "prom_revival"
-	result = null
-	required_reagents = list(REAGENT_ID_PHORON = 40)
-	result_amount = 1
+/transformation/chem/instant/promethean_brain_revival
 
-/datum/decl/chemical_reaction/instant/promethean_brain_revival/can_happen(datum/reagents/holder)
-	if(holder.my_atom && istype(holder.my_atom, /obj/item/organ/internal/brain/slime))
-		return ..()
-	return FALSE
+CAPABILITIES(/transformation/chem/instant/promethean_brain_revival)
+	configure(transformation(name = "Promethean Revival", id = "prom_revival", takes = list(reagent(REAGENT_ID_PHORON, 40)), made = 1,
+		holds = subject_is(/obj/item/organ/internal/brain/slime),
+		then = TYPE_PROC_REF(/transformation/chem/instant/promethean_brain_revival, on_reaction)))
 
-/datum/decl/chemical_reaction/instant/promethean_brain_revival/on_reaction(datum/reagents/holder)
+/transformation/chem/instant/promethean_brain_revival/proc/on_reaction(datum/reagents/holder)
 	var/obj/item/organ/internal/brain/slime/brain = holder.my_atom
 	if(brain.reviveBody())
 		brain.visible_message(span_notice("[brain] bubbles, surrounding itself with a rapidly expanding mass of slime!"))
@@ -321,7 +315,7 @@ CAPABILITIES(/obj/item/organ/internal/brain/grey/colormatch)
 /obj/item/organ/internal/brain/grey/colormatch/proc/match_blood_color(datum/act/timer/A)
 	if(ishuman(owner)) // placed in its limb by now
 		var/mob/living/carbon/human/H = owner
-		color = H.species.blood_color
+		set_color(H.species.blood_color)
 
 
 // --- The brain view reads its tissue ---------------------------------------------------

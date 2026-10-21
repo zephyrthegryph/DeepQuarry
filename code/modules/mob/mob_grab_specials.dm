@@ -2,7 +2,6 @@
 	/// The limb a hands-on inspection is working on: inspect_organ() sets it before the chain of "inspect_*" ops starts.
 	var/inspect_zone = null
 
-TRACKED(/obj/item/grab, inspect_zone)
 
 /obj/item/grab/proc/inspect_organ_text(datum/act/op/A)
 	var/mob/living/carbon/human/H = src?.grab_target()
@@ -133,7 +132,7 @@ TRACKED(/obj/item/grab, inspect_zone)
 		H.custom_pain("Your [E.name] hurts where it's poked.", bad_organs*20)
 
 	if(appendicitis)
-		var/pain_check = (H.stat && (H.can_feel_pain() || H.synth_cosmetic_pain) && H.factor(BF_ANALGESIA) < 60)
+		var/pain_check = (H.stat && (H.can_feel_pain() || H.synth_cosmetic_pain) && H.analgesia < 60)
 		if(pain_check) //They can feel pain.
 			to_chat(user, span_danger("[H] jolts when you let go of their [E.name], indicating appendicitis!"))
 			H.custom_pain("You feel pure agony as [user] pushes down on your [E.name]!", 200)
@@ -302,7 +301,7 @@ TRACKED(/obj/item/grab, inspect_zone)
 /obj/item/grab/proc/apply_pinning(mob/target, mob/attacker)
 	force_down = 1
 	target.status_at_least(STAT_WEAKENED, 3)
-	target.lying = 1
+	target.set_lying(1)
 	step_to(attacker, target)
 	attacker.set_dir(EAST) //face the victim
 	target.set_dir(SOUTH) //face up

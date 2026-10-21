@@ -4,7 +4,6 @@
 /datum/game_mode/var/process_count = 0
 /// The round is playing: the mode's every() (mode_step) runs while this holds. SSticker sets it at round start and clears it when the round ends.
 /datum/game_mode/var/mode_running = FALSE
-TRACKED(/datum/game_mode, mode_running)
 
 /datum/game_mode/proc/get_usable_templates(list/supplied_templates)
 	var/list/usable_templates = list()
@@ -33,7 +32,7 @@ TRACKED(/datum/game_mode, mode_running)
 	if(emergency_shuttle_departed() || !round_autoantag)
 		return
 
-	if(SSemergency_shuttle.shuttle && (SSemergency_shuttle.shuttle.moving_status == SHUTTLE_WARMUP || SSemergency_shuttle.shuttle.moving_status == SHUTTLE_INTRANSIT))
+	if(SSemergency_shuttle.is_moving_or_warming_up())
 		return // Don't do anything if the shuttle's coming.
 
 	var/mills = round_duration_in_ds
@@ -55,7 +54,7 @@ TRACKED(/datum/game_mode, mode_running)
 		usable_templates = get_usable_templates(antag_templates)
 	else
 		message_admins("[uppertext(name)]: Failed to find configured mode spawn templates, please disable auto-antagonists until one is added.")
-		round_autoantag = 0
+		set_round_autoantag(0)
 		return
 
 	while(usable_templates.len)

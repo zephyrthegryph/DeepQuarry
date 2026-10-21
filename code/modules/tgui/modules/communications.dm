@@ -66,7 +66,7 @@ CAPABILITIES(/datum/tgui_module/communications)
 
 /// The console reaches the person: they are on a level the station's contact range covers.
 /datum/tgui_module/communications/proc/ui_in_contact(datum/act/op/A)
-	return (!using_map || (get_z(A.actor) in using_map.contact_levels)) ? null : MSG(communications/out_of_range)
+	return (!using_map || isContactLevel(get_z(A.actor))) ? null : MSG(communications/out_of_range)
 
 MSG_DEF_SELF(communications/out_of_range, "Unable to establish a connection: You're too far away from the station!")
 MSG_DEF_SELF(communications/access_denied, "Access denied.")
@@ -96,9 +96,9 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 /// Logs `user` in at `level` (COMM_AUTHENTICATION_NONE logs them out).
 /datum/tgui_module/communications/proc/set_login(mob/user, level)
 	if(level)
-		LAZYSET(logins, REF(user), level)
+		set_logins_at(REF(user), level)
 	else
-		LAZYREMOVE(logins, REF(user))
+		remove_logins(REF(user))
 
 /// needs: the message named is one this console may delete (a modular program's own copy; the station's list is kept).
 /datum/tgui_module/communications/proc/message_deletable(datum/act/op/A)
@@ -255,18 +255,18 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 	return data
 
 /datum/tgui_module/communications/proc/setCurrentMessage(mob/user, value)
-	current_viewing_message_id = value
+	set_current_viewing_message_id(value)
 
 	var/datum/comm_message_listener/l = obtain_message_listener()
 	for(var/list/m in l.messages)
 		if(m["id"] == current_viewing_message_id)
-			current_viewing_message = m
+			set_current_viewing_message(m)
 
 /datum/tgui_module/communications/proc/setMenuState(mob/user, value)
-	if(isAI(user) || isrobot(user))
-		ai_menu_state = value
+	if(user)
+		user.select_communications_menu(src, value)
 	else
-		menu_state = value
+		set_menu_state(value)
 
 /datum/tgui_module/communications/proc/obtain_message_listener()
 	if(istype(host(), /datum/computer_file/program/comm))
@@ -369,8 +369,8 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 /datum/tgui_module/communications/proc/ui_act_messagelist(datum/act/op/A, msgid)
 	var/mob/user = A.actor
 	. = TRUE
-	current_viewing_message = null
-	current_viewing_message_id = null
+	set_current_viewing_message(null)
+	set_current_viewing_message_id(null)
 	if(msgid)
 		setCurrentMessage(user, msgid)
 	setMenuState(user, COMM_SCREEN_MESSAGES)
@@ -389,7 +389,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 	if(m)
 		l.Remove(m)
 	if(current_viewing_message_id == msgid)
-		current_viewing_message = null
+		set_current_viewing_message(null)
 	setMenuState(A.actor, COMM_SCREEN_MESSAGES)
 	return TRUE
 
@@ -402,7 +402,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 
 /// The status displays show one of the presets: blank, the time, the shuttle's ETA, or the console's two lines.
 /datum/tgui_module/communications/proc/ui_act_setstat(datum/act/op/A, statdisp)
-	display_type = statdisp
+	set_display_type(statdisp)
 	if(statdisp == "message")
 		post_status(src, "message", stat_msg1, stat_msg2, user = A.actor)
 	else
@@ -411,13 +411,13 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 
 /datum/tgui_module/communications/proc/ui_act_setmsg1(datum/act/op/A)
 	var/datum/prompt/P = A.answer
-	stat_msg1 = reject_bad_text(P?.value, 40)
+	set_stat_msg1(reject_bad_text(P?.value, 40))
 	setMenuState(A.actor, COMM_SCREEN_STAT)
 	return TRUE
 
 /datum/tgui_module/communications/proc/ui_act_setmsg2(datum/act/op/A)
 	var/datum/prompt/P = A.answer
-	stat_msg2 = reject_bad_text(P?.value, 40)
+	set_stat_msg2(reject_bad_text(P?.value, 40))
 	setMenuState(A.actor, COMM_SCREEN_STAT)
 	return TRUE
 
@@ -480,7 +480,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 		to_chat(user, span_notice("Cannot establish a bluespace connection."))
 		return
 
-	if(GLOB.deathsquad.deployed)
+	if(antag_deathsquad().deployed)
 		to_chat(user, "[using_map.boss_short] will not allow the shuttle to be called. Consider all contracts terminated.")
 		return
 
@@ -530,7 +530,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 			to_chat(user, "[using_map.boss_short] does not currently have a shuttle available in your sector. Please try again later.")
 			return
 
-		if(GLOB.deathsquad.deployed == 1)
+		if(antag_deathsquad().deployed == 1)
 			to_chat(user, "[using_map.boss_short] will not allow the shuttle to be called. Consider all contracts terminated.")
 			return
 
@@ -541,7 +541,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 
 		if(ticker_mode().auto_recall_shuttle)
 			//New version pretends to call the shuttle but cause the shuttle to return after a random duration.
-			SSemergency_shuttle.auto_recall = TRUE
+			SSemergency_shuttle.set_auto_recall(TRUE)
 
 		if(ticker_mode().name == "blob" || ticker_mode().name == "epidemic")
 			to_chat(user, "Under directive 7-10, [station_name()] is quarantined until further notice.")
@@ -590,3 +590,13 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 #undef COMM_CCMSGLEN_MINIMUM
 #undef SHUTTLE_CALL_GRACE
 #undef SHIFT_CHANGE_GRACE
+
+/// The actor writes the state channel its communications interface historically owns.
+/mob/proc/select_communications_menu(datum/tgui_module/communications/console, value)
+	console.set_menu_state(value)
+
+/mob/living/silicon/ai/select_communications_menu(datum/tgui_module/communications/console, value)
+	console.set_ai_menu_state(value)
+
+/mob/living/silicon/robot/select_communications_menu(datum/tgui_module/communications/console, value)
+	console.set_ai_menu_state(value)

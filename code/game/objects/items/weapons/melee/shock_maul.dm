@@ -56,10 +56,6 @@
 		name = "[initial(name)]"
 	..()
 
-/obj/item/melee/shock_maul/Initialize(mapload)
-	. = ..()
-	update_held_icon()
-
 /obj/item/melee/shock_maul/get_cell()
 	return bcell
 
@@ -99,9 +95,8 @@
 		src.add_fingerprint(user)
 	return TRUE
 
-/obj/item/melee/shock_maul/loaded/ownership()
-	. = ..()
-	. += owns(nameof(bcell), policy = OWN_CONTAINED, starts = /obj/item/cell/device/weapon)
+CAPABILITIES(/obj/item/melee/shock_maul/loaded)
+	owns_one(nameof(bcell), starts = /obj/item/cell/device/weapon, on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/item/melee/shock_maul/proc/deductcharge()
 	if(status == 1)		//Only deducts charge when it's on
@@ -173,10 +168,9 @@
 
 MSG_DEF_SELF(shock_maul/out_of_charge, span_warning("%T% is out of charge."))
 
-TRACKED(/obj/item/melee/shock_maul, status)
-TRACKED(/obj/item/melee/shock_maul, wielded)
 
 CAPABILITIES(/obj/item/melee/shock_maul)
+	setup(PROC_REF(update_held_icon))
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_thrown(force = 25))
 	configure(item_combat(force = 35, armor_penetration = 20, can_cleave = TRUE, attack_speed = 12, sharp = FALSE, edge = FALSE, attack_verbs = list("beaten","slammed","smashed","mauled","hammered","bludgeoned")))
@@ -187,6 +181,7 @@ CAPABILITIES(/obj/item/melee/shock_maul)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(shock_maul_emp)))
 	drag_onto(PROC_REF(mousedrop_input))
+	owns_one(nameof(bcell), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand.
 /obj/item/melee/shock_maul/proc/interaction_hand(datum/act/op/A)
@@ -308,15 +303,15 @@ CAPABILITIES(/obj/item/melee/shock_maul)
 	visible_message(span_warning("\The [src]'s power field hisses and sputters out."))
 	update_held_icon()
 
-/obj/item/melee/shock_maul/get_description_interaction()
+/obj/item/melee/shock_maul/get_description_interaction(mob/viewer)
 	var/list/results = list()
 
 	if(bcell)
-		results += "[desc_panel_image("offhand")]to remove the weapon cell."
+		results += "[desc_panel_image("offhand", viewer)]to remove the weapon cell."
 	else
-		results += "[desc_panel_image("weapon cell")]to add a new weapon cell."
+		results += "[desc_panel_image("weapon cell", viewer)]to add a new weapon cell."
 
-	results += ..()
+	results += ..(viewer)
 
 	return results
 
@@ -327,6 +322,3 @@ CAPABILITIES(/obj/item/melee/shock_maul)
 	injury_kind = INJURY_PAIN
 	launch_force = 0
 
-/obj/item/melee/shock_maul/ownership()
-	. = ..()
-	. += owns(nameof(bcell), policy = OWN_CONTAINED)

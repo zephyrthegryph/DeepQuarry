@@ -25,7 +25,6 @@
 	var/lock_difficulty = 1	//multiplier to picking/bypassing time
 	var/keysound = SFX_ITEMS_TOOLBELT_EQUIP
 
-TRACKED(/obj/structure/simple_door, state)
 
 /// Heat behaviour rule: a flammable material door burns.
 /obj/structure/simple_door/proc/rule_burn(datum/rule/rule)
@@ -41,21 +40,21 @@ TRACKED(/obj/structure/simple_door, state)
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A door of no known material is not made.
 /obj/structure/simple_door/proc/make_of(material_key)
-	set_material(material_key)
+	apply_material(material_key)
 	if(!material)
 		spent(src)
 
-/obj/structure/simple_door/proc/set_material(material_name)
+/obj/structure/simple_door/proc/apply_material(material_name)
 	if(!material_name)
-		material_name = MAT_STEEL
-	material = get_material_by_name(material_name)
+		set_material_name(MAT_STEEL)
+	set_material(get_material_by_name(material_name))
 	if(!material)
 		return
-	max_integrity = max(1,round(material.integrity/10)) * 10
+	set_max_integrity(max(1,round(material.integrity/10)) * 10)
 	update_integrity(max_integrity)
-	icon_state = material.door_icon_base
+	set_icon_state(material.door_icon_base)
 	name = "[material.display_name] door"
-	color = material.icon_colour
+	set_color(material.icon_colour)
 	set_rad_insulation(material.radiation_transmission(RAD_DOOR_THICKNESS_MM))
 	if(material.opacity < 0.5)
 		set_opacity(0)
@@ -69,7 +68,6 @@ TRACKED(/obj/structure/simple_door, state)
 
 /// A door of a radioactive material gives off its radiation every few seconds.
 /obj/structure/simple_door/var/tmp/radiating = FALSE
-TRACKED(/obj/structure/simple_door, radiating)
 
 CAPABILITIES(/obj/structure/simple_door)
 	every(2 SECONDS, then(PROC_REF(radiate_step)), when = nameof(radiating))

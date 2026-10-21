@@ -1,4 +1,3 @@
-GLOBAL_DATUM(deathsquad, /datum/antagonist/deathsquad)
 
 /datum/antagonist/deathsquad
 	id = MODE_DEATHSQUAD
@@ -21,8 +20,6 @@ GLOBAL_DATUM(deathsquad, /datum/antagonist/deathsquad)
 
 /datum/antagonist/deathsquad/New(no_reference)
 	..()
-	if(!no_reference)
-		GLOB.deathsquad = src
 
 /datum/antagonist/deathsquad/attempt_spawn()
 	if(..())
@@ -53,8 +50,8 @@ GLOBAL_DATUM(deathsquad, /datum/antagonist/deathsquad)
 
 	var/obj/item/card/id/id = create_id("Asset Protection", player)
 	if(id)
-		id.access |= SSaccess.get_all_station_access()
-		id.icon_state = "centcom"
+		id.include_access(SSaccess.get_all_station_access())
+		id.set_icon_state("centcom")
 	create_radio(DTH_FREQ, player)
 
 /datum/antagonist/deathsquad/update_antag_mob(datum/mind/player)
@@ -69,13 +66,13 @@ GLOBAL_DATUM(deathsquad, /datum/antagonist/deathsquad)
 
 	var/syndicate_commando_name = pick(GLOB.last_names)
 
-	player.name = "[syndicate_commando_rank] [syndicate_commando_name]"
+	player.set_name("[syndicate_commando_rank] [syndicate_commando_name]")
 	player.current.name = player.name
 	player.current.set_real_name(player.current.name)
 
 	var/mob/living/carbon/human/H = player.current
 	if(istype(H))
-		H.gender = pick(MALE, FEMALE)
+		H.set_gender(pick(MALE, FEMALE))
 		H.bio.age = rand(25,45)
 		H.dna.ready_dna(H)
 
@@ -84,3 +81,7 @@ GLOBAL_DATUM(deathsquad, /datum/antagonist/deathsquad)
 /datum/antagonist/deathsquad/create_antagonist()
 	if(..() && !deployed)
 		deployed = 1
+
+/// The /datum/antagonist/deathsquad template, from the antag system (relations proposal wave 4: a lookup, not a stored global).
+/proc/antag_deathsquad() as /datum/antagonist/deathsquad
+	return SSantag?.all_antag_types[MODE_DEATHSQUAD]

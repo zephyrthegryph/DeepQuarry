@@ -18,6 +18,7 @@
 	return ..()
 
 CAPABILITIES(/obj/machinery/computer/drone_control)
+	ref_one(nameof(dronefab), /obj/machinery/drone_fabricator)
 	interface("DroneConsole")
 	// An empty hand (or a silicon's interface) opens the console for a credential that fits its req_access, so a refused click says why.
 	extend("ui_open", needs(req_access()), then(PROC_REF(console_fingerprinted)))
@@ -80,7 +81,7 @@ CAPABILITIES(/obj/machinery/computer/drone_control)
 	if(!t_area || !(t_area in GLOB.tagger_locations))
 		return
 
-	drone_call_area = t_area
+	set_drone_call_area(t_area)
 	to_chat(user, span_notice("You set the area selector to [drone_call_area]."))
 
 /obj/machinery/computer/drone_control/proc/ui_act_ping(datum/act/op/A)

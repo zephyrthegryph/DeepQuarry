@@ -93,10 +93,6 @@
 	if(printing == 1)
 		look.overlay("bioprinter_working")
 
-TRACKED(/obj/machinery/organ_printer, printing)
-TRACKED(/obj/machinery/organ_printer, complex_organs)
-TRACKED(/obj/machinery/organ_printer, anomalous_organs)
-TRACKED(/obj/machinery/organ_printer, engineered_organs)
 
 CAPABILITIES(/obj/machinery/organ_printer)
 	configure(uses_power(idle = 40, active = 300))
@@ -105,6 +101,7 @@ CAPABILITIES(/obj/machinery/organ_printer)
 	op("printer_eject", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Eject Beaker"), needs(req_adjacent(), req_capable()), then(PROC_REF(organ_printer_eject_beaker)))
 	climb()
 	default_parts()
+	owns_one(nameof(container), on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/organ_printer/examine(mob/user)
 	. = ..()
@@ -269,8 +266,8 @@ CAPABILITIES(/obj/machinery/organ_printer)
 		var/obj/item/organ/external/E = O
 		E.sync_colour_to_human(C)
 
-	O.pixel_x = rand(-6.0, 6)
-	O.pixel_y = rand(-6.0, 6)
+	O.set_pixel_x(rand(-6.0, 6))
+	O.set_pixel_y(rand(-6.0, 6))
 
 	if(O.data)
 		// This is a very hacky way of doing of what organ/New() does if it has an owner
@@ -296,9 +293,8 @@ CAPABILITIES(/obj/machinery/organ_printer)
 	icon_state = "bioprinter"
 	circuit = /obj/item/circuitboard/bioprinter
 
-/obj/machinery/organ_printer/flesh/full/ownership()
-	. = ..()
-	. += owns(nameof(container), policy = OWN_CONTAINED, starts = /obj/item/reagent_containers/glass/bottle/biomass)
+CAPABILITIES(/obj/machinery/organ_printer/flesh/full)
+	owns_one(nameof(container), starts = /obj/item/reagent_containers/glass/bottle/biomass, on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/machinery/organ_printer/flesh/dismantle()
 	var/turf/T = get_turf(src)
@@ -348,9 +344,6 @@ CAPABILITIES(/obj/machinery/organ_printer/flesh)
 	return OP_DECLINE
 // END FLESH ORGAN PRINTER
 
-/obj/machinery/organ_printer/ownership()
-	. = ..()
-	. += owns(nameof(container), policy = OWN_CONTAINED)
 
 /obj/machinery/organ_printer/proc/printer_has_reservoir(datum/act/op/A)
 	return operable() && !!container

@@ -23,7 +23,6 @@
 	var/list/affecting	// the list of all items that will be moved this ptick
 	var/id = ""			// the control ID	- must match controller ID
 
-TRACKED(/obj/machinery/conveyor, operating)
 /// Moves what sits on it while running and operable (the declaration also picks the machine
 /// pipeline or the fast lane on speed_process); with nothing to move it sleeps until cargo arrives.
 /obj/machinery/conveyor/centcom_auto
@@ -31,6 +30,7 @@ TRACKED(/obj/machinery/conveyor, operating)
 
 	// create a conveyor
 CAPABILITIES(/obj/machinery/conveyor)
+	setup(PROC_REF(prepare_conveyor_belt))
 	configure(uses_power(active = 100))
 	on_change(nameof(operating), ANY, then(PROC_REF(operating_changed)))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(operating), gate = PROC_REF(operable), wakes_on = list(nameof(operating), STAT_OPERABLE))
@@ -48,9 +48,7 @@ CAPABILITIES(/obj/machinery/conveyor)
 /// A conveyor that starts running (its constructor param).
 /obj/machinery/conveyor/var/starts_on = FALSE
 
-// ALLOW(init/INSTANCE_STATE): a conveyor watches what enters its turf, sets its belt direction and parts, and may start running
-/obj/machinery/conveyor/Initialize(mapload)
-	. = ..()
+/obj/machinery/conveyor/proc/prepare_conveyor_belt()
 	if(loc)
 		observe(loc, /datum/notice/atom_entered, src, then(PROC_REF(on_turf_entered)))
 	update_dir()
@@ -103,7 +101,7 @@ CAPABILITIES(/obj/machinery/conveyor)
 
 /obj/machinery/conveyor/proc/update()
 	if(broken_now())
-		icon_state = "conveyor-broken"
+		set_icon_state("conveyor-broken")
 		set_operating(OFF)
 		set_use_power(USE_POWER_OFF)
 		return
@@ -114,10 +112,10 @@ CAPABILITIES(/obj/machinery/conveyor)
 		// kills itself on NOPOWER, and power_change() re-enters here to restart
 		// the belt. Clearing `operating` left belts (and their cargo) stalled
 		// until someone re-toggled the switch.
-		icon_state = "conveyor[OFF]"
+		set_icon_state("conveyor[OFF]")
 		set_use_power(USE_POWER_OFF)
 		return
-	icon_state = "conveyor[operating]"
+	set_icon_state("conveyor[operating]")
 
 	if(!operating)
 		set_use_power(USE_POWER_OFF)
@@ -214,7 +212,7 @@ CAPABILITIES(/obj/machinery/conveyor)
 	icon_state = "switch-off"
 	var/position = 0			// 0 off, -1 reverse, 1 forward
 	var/last_pos = -1			// last direction setting
-	var/oneway = 0				// Voreadd: One way levels mid-round!
+	var/oneway = 0
 
 	var/id = "" 				// must match conveyor IDs to control them
 
@@ -227,7 +225,6 @@ CAPABILITIES(/obj/machinery/conveyor)
 
 /// TRUE when just operated: one step pushes the position to the linked conveyors.
 /obj/machinery/conveyor_switch/var/operated = FALSE
-TRACKED_BRIDGED(/obj/machinery/conveyor_switch, operated, CHANGE_MACHINE_SETTINGS)
 CAPABILITIES(/obj/machinery/conveyor_switch)
 	after_init(0, then(PROC_REF(init_update)))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(operated), wakes_on = list(nameof(operated)))
@@ -259,11 +256,11 @@ CAPABILITIES(/obj/machinery/conveyor_switch)
 
 /obj/machinery/conveyor_switch/proc/update()
 	if(position<0)
-		icon_state = "switch-rev"
+		set_icon_state("switch-rev")
 	else if(position>0)
-		icon_state = "switch-fwd"
+		set_icon_state("switch-fwd")
 	else
-		icon_state = "switch-off"
+		set_icon_state("switch-off")
 
 // timed process
 // if the switch changed, update the linked conveyors

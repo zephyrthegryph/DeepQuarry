@@ -21,7 +21,7 @@
 
 /// Requirement: the dispenser offers transfer amounts (the old Initialize dropped the set_APTFT verb without them).
 /obj/structure/reagent_dispensers/proc/has_transfer_amounts(datum/act/op/A)
-	return !!possible_transfer_amounts // ALLOW(reads): the amounts are a type constant no code changes at run time
+	return !!possible_transfer_amounts
 
 /// Old attackby: an item is not used on the tank itself; the click goes on (a container fills from the tank in its own afterattack).
 /obj/structure/reagent_dispensers/proc/interaction_item(datum/act/op/A)
@@ -29,8 +29,7 @@
 
 /// The tank's reagents: 5000 units (reagents() in its CAPABILITIES block); each kind of tank adds to or replaces the contents with configure(reagents(add = | starts =)).
 
-/obj/structure/reagent_dispensers/Initialize(mapload)
-	. = ..()
+/obj/structure/reagent_dispensers/proc/prepare_tank_sockets()
 	if(has_sockets)
 		add_hose_connector(/datum/hose_connector/input)
 		add_hose_connector(/datum/hose_connector/output)
@@ -55,9 +54,10 @@
 	return "[src]"
 
 CAPABILITIES(/obj/structure/reagent_dispensers)
+	setup(PROC_REF(prepare_tank_sockets))
 	reagents(5000)
 	op("interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT), then(PROC_REF(interaction_item)))
-	extend("melee_hit", when(cond_not(req(/obj/item/reagent_containers)))) // a container click on a tank taps it, hostile or not, instead of hitting it
+	extend("melee_hit", when(not(req(/obj/item/reagent_containers)))) // a container click on a tank taps it, hostile or not, instead of hitting it
 	op("interaction_alt", hand(), ungated(), gesture(GESTURE_ALT), then(PROC_REF(interaction_alt)))
 	op("reagent_dispenser_set_aptft", menu(), label("Set transfer amount"), when(PROC_REF(has_transfer_amounts)), asks(/datum/prompt/choice, fields = list("question" = "Amount per transfer from this:", "title" = computed(PROC_REF(reagent_dispenser_set_aptft_a1_title)), "choices" = nameof(possible_transfer_amounts), "timeout" = 0), step = "a1"), then(PROC_REF(reagent_dispenser_set_aptft)))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(dispenser_blob_burst))))
@@ -75,11 +75,11 @@ CAPABILITIES(/obj/structure/reagent_dispensers)
 
 	if(flags & OPENCONTAINER)
 		to_chat(user, span_notice("You close the input on \the [src]"))
-		flags -= OPENCONTAINER
+		set_open_by_flag(FALSE)
 		open_top = FALSE
 	else
 		to_chat(user, span_notice("You open the input on \the [src], allowing you to pour reagents in."))
-		flags |= OPENCONTAINER
+		set_open_by_flag(TRUE)
 		open_top = TRUE
 	return TRUE
 
@@ -216,7 +216,14 @@ MSG_DEF_SELF(fueltank/in_the_way, span_warning("There is another device in the w
 	act_message(user, src, MSG_SELF(span_notice("You detach [rig] from %T%")), MSG_OTHERS(span_notice("%U% detaches [rig] from %T%.")))
 	rig.forceMove(get_turf(user))
 	rel_take(src, nameof(rig))
-	overlays = new/list()
+	set_rig_look(null)
+
+/// What a rigged tank shows of the assembly on it: a flat snapshot, nudged onto the tank.
+/obj/structure/reagent_dispensers/fueltank/var/icon/rig_look
+
+/obj/structure/reagent_dispensers/fueltank/draw(datum/look/look)
+	..()
+	look.overlay(rig_look, when = !!rig_look)
 
 /obj/structure/reagent_dispensers/fueltank/proc/rig_assembly_done(datum/act/op/A)
 	var/mob/user = A.actor
@@ -236,7 +243,7 @@ MSG_DEF_SELF(fueltank/in_the_way, span_warning("There is another device in the w
 	var/icon/test = getFlatIcon(H)
 	test.Shift(NORTH,1)
 	test.Shift(EAST,6)
-	add_overlay(test)
+	set_rig_look(test)
 
 /obj/structure/reagent_dispensers/fueltank/proc/wrench_used(datum/act/op/A)
 	var/mob/user = A.actor
@@ -349,8 +356,6 @@ CAPABILITIES(/obj/structure/reagent_dispensers/acid)
 	var/bottle = 0
 	var/cups = 0
 	var/cupholder = 0
-TRACKED(/obj/structure/reagent_dispensers/water_cooler, cupholder)
-TRACKED(/obj/structure/reagent_dispensers/water_cooler, bottle)
 
 /obj/structure/reagent_dispensers/water_cooler/full
 	bottle = 1
@@ -369,7 +374,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers/water_cooler)
 		begins(MSG(water_cooler/attaching)), plays(SFX_ITEMS_DECONSTRUCT, at_start = TRUE), wait(2 SECONDS), then(PROC_REF(cupholder_done)))
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_NORMAL), label("Fasten or unfasten"), starts(PROC_REF(fingerprinted)), wait(2 SECONDS), then(PROC_REF(wrench_act_tool_done)))
 	op("remove_cupholder", tool(TOOL_SCREWDRIVER), label("Take the cup dispenser off"), when(nameof(cupholder)), wait(0), then(PROC_REF(cupholder_removed)))
-	op("use_screwdriver", tool(TOOL_SCREWDRIVER), label("Take apart"), when(cond_not(nameof(cupholder))), needs(req(PROC_REF(bottle_refusal), silent = TRUE)), starts(PROC_REF(dismantle_started)), begins(PROC_REF(dismantle_begins)), wait(2 SECONDS), then(PROC_REF(screwdriver_act_tool_done)))
+	op("use_screwdriver", tool(TOOL_SCREWDRIVER), label("Take apart"), when(not(nameof(cupholder))), needs(req(PROC_REF(bottle_refusal), silent = TRUE)), starts(PROC_REF(dismantle_started)), begins(PROC_REF(dismantle_begins)), wait(2 SECONDS), then(PROC_REF(screwdriver_act_tool_done)))
 
 /// A cooler with its bottle starts full (reagents()).
 /obj/structure/reagent_dispensers/water_cooler/proc/bottle_water()

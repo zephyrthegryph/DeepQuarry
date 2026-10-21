@@ -6,11 +6,6 @@
 	max_integrity = 10
 	explosion_resistance = 1
 
-/*	if(overlays) // Fucking god damnit why do we have to have an entire different subsystem for this shit from other codebases.
-		overlays.add_overlay(src, icon, icon_state, ABOVE_MOB_LAYER, plane, dir, alpha, RESET_ALPHA) //you see mobs under it, but you hit them like they are above it
-		alpha = 0
-*/
-
 CAPABILITIES(/obj/structure/holosign)
 	links(/obj/structure/holosign::projector, /obj/item/holosign_creator::signs, b_many = TRUE)
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
@@ -50,10 +45,6 @@ CAPABILITIES(/obj/structure/holosign)
 	rad_insulation = RAD_LIGHT_INSULATION
 	alpha = 150
 
-/obj/structure/holosign/barrier/combifan/Initialize(mapload)
-	.=..()
-	update_nearby_tiles()
-
 /obj/structure/holosign/barrier/medical
 	name = "\improper Vey-Med holobarrier"
 	desc = "A holobarrier that uses biometrics to detect viruses. Denies passing to personnel with easily-detected, malicious viruses. Good for quarantines."
@@ -85,11 +76,11 @@ CAPABILITIES(/obj/structure/holosign/barrier/medical)
 			play_sfx(get_turf(src), SFX_MACHINES_BUZZ_SIGH, vary = TRUE)
 			EXPIRY_SET(src, buzzed, 6 SECONDS, CLOCK_WORLD)
 
-		icon_state = "holo_medical-deny"
+		set_icon_state("holo_medical-deny")
 		after(src, 10 SECONDS, PROC_REF(reset_deny_icon), key = "medical_holosign_deny_reset")
 
 /obj/structure/holosign/barrier/medical/proc/reset_deny_icon()
-	icon_state = "holo_medical"
+	set_icon_state("holo_medical")
 
 /obj/structure/holosign/barrier/medical/proc/CheckHuman(mob/living/carbon/human/H)
 	if(H.get_species() == SPECIES_XENOCHIMERA)
@@ -98,3 +89,6 @@ CAPABILITIES(/obj/structure/holosign/barrier/medical)
 	if(get_disease_danger_value(threat) > get_disease_danger_value(DISEASE_MINOR))
 		return FALSE
 	return TRUE
+
+CAPABILITIES(/obj/structure/holosign/barrier/combifan)
+	setup(TYPE_PROC_REF(/atom/movable, update_nearby_tiles))

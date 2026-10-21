@@ -48,7 +48,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 		drop_point = pick(REGISTRY_MEMBERS(REGISTRY_LATEJOIN)) //Can be changed to whatever exit list you want. By default, uses REGISTRY_MEMBERS(REGISTRY_LATEJOIN)
 		if(drop_point)
 			unfortunate_soul.forceMove(get_turf(drop_point))
-			unfortunate_soul.endurance = max(50, unfortunate_soul.endurance) //If they died, send them back with 50 endurance or their current endurance. Whatever's higher. We're evil, but not mean.
+			unfortunate_soul.set_endurance(max(50, unfortunate_soul.endurance)) //If they died, send them back with 50 endurance or their current endurance. Whatever's higher. We're evil, but not mean.
 		else
 			message_admins("Redspace Drain expired, but no drop point was found, leaving [unfortunate_soul] in limbo. This is a bug. Please report it with this info: redspace_drain/on_end")
 
@@ -80,7 +80,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 		if(unfortunate_soul.bloodstr.get_reagent_amount(REAGENT_ID_NUMBENZYME) < 2) //We lose all feeling in our body. We can't tell how injured we are.
 			unfortunate_soul.bloodstr.add_reagent(REAGENT_ID_NUMBENZYME,1)
 	if(unfortunate_soul.life_tick % 20 == 0) //Once every 20 ticks, we permanetly cripple them.
-		unfortunate_soul.endurance = max(10, unfortunate_soul.endurance - 1) //Endurance is reduced by 1, but never below 10. This is PERMANENT for the rest of the round or until resleeving.
+		unfortunate_soul.set_endurance(max(10, unfortunate_soul.endurance - 1)) //Endurance is reduced by 1, but never below 10. This is PERMANENT for the rest of the round or until resleeving.
 
 	//The mental effects.
 	unfortunate_soul.status_set(STAT_FEAR, min(100, unfortunate_soul.status_units(STAT_FEAR) + 2)) //Fear is increased by 1, but never above 100. You're in a scary place.
@@ -406,11 +406,11 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 		eyes.place_into(torso, SLOT_ID_PART_ORGANS)
 	for(var/obj/item/organ/external/head/ex_organ in unfortunate_soul.organs)
 		ex_organ.cannot_break = TRUE
-		ex_organ.dislocated = -1
+		ex_organ.set_dislocated(-1)
 		ex_organ.nonsolid = TRUE
 		ex_organ.spread_dam = TRUE
 		ex_organ.set_max_damage(5) //VERY fragile, now.
-		ex_organ.vital = FALSE
+		ex_organ.set_vital(FALSE)
 		ex_organ.encased = FALSE
 		ex_organ.cannot_gib = FALSE
 
@@ -632,11 +632,6 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 			M.slot_clear(SLOT_ID_SHOES)
 		if(istype(M.get_equipped_item(SLOT_ID_GLOVES), glove_type))
 			M.slot_clear(SLOT_ID_GLOVES)
-		M.update_inv_wear_suit()
-		M.update_inv_head()
-		M.update_hair()
-		M.update_inv_shoes()
-		M.update_inv_gloves()
 		return TRUE
 
 	var/obj/item/clothing/suit/A = new armor_type(M)
@@ -660,11 +655,6 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	M.equip_to_slot_or_del(G, SLOT_ID_GLOVES)
 
 	play_sfx(M, SFX_EFFECTS_BLOBATTACK)
-	M.update_inv_wear_suit()
-	M.update_inv_head()
-	M.update_hair()
-	M.update_inv_shoes()
-	M.update_inv_gloves()
 	return TRUE
 
 ///Equips armor and melee weapon. If we succeed, returns TRUE. FALSE if we fail.

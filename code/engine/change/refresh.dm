@@ -12,13 +12,19 @@
 //
 // A background sweep re-checks entities with derived procs on a per-tick budget: production corrects
 // a missed mark within seconds, test builds fail the run and name the type and, when it can, the
-// likely undeclared read (REFRESH DRIFT).
+// likely undeclared read (REFRESH DRIFT). In a test build the audit is always on: the strict staleness
+// checker (staleness.dm) runs it on every entity it checks (everything that appeared during a test, every
+// served draw and a rotating slice of the rest), so a test that makes a thing whose hidden verbs, granted
+// verbs, periodic gate or derive() values follow state nothing published fails at its end.
 
 /datum
 	/// The outputs queued for a refresh this frame (DEP_* bits), 0 when not queued.
 	var/tmp/refresh_queued = 0
 	/// The channels raised since the last refresh (on_state_changed() reads them).
 	var/tmp/refresh_bits = 0
+	/// The refresh_drain() pass that last ran this entity's outputs (GLOB.refresh_drain_pass): an entity runs at most once per pass, and a mark that lands
+	/// during its own run waits for the next pass.
+	var/tmp/refresh_pass = 0
 
 /// The periodic pipeline should_run() gates, or null for no periodic work. A type var.
 /datum/var/periodic_cadence = null
@@ -94,8 +100,15 @@
 			stack_trace(write_msg)
 #endif
 	// Demand-gated: a var nobody reads (no reaction, generated read, derived() entry or observer) publishes nothing.
-	if(var_name && READERS(E, var_name))
-		publish_change(E, var_name)
+	// The reader plan (plan.dm) names the classes of static readers that may read the var; the tables of the others are not probed.
+	if(var_name)
+		var/reader_bits = plan_reader_bits(var_name, E.type)
+		GLOB.plan_reader_probes++
+		if(rx_readers(E, var_name, reader_bits))
+			publish_change(E, var_name, reader_bits)
+	// A draw one container, turf or area hop away reads it (an item drawing its holder's state): it redraws (refs/hops.dm).
+	if(var_name && draw_hop_reads_var(var_name))
+		draw_hop_published(E, var_name)
 	refresh_trace_note(E, channel)
 	// Sources watching E through a relation view (rel_one/rel_many(watch = ...)) re-derive too. Only on
 	// E's first mark this frame, and after E is marked itself (the mark is what makes the second mark a "not first"),
@@ -104,6 +117,13 @@
 	var/mask = DEP_ALL
 	if(var_name)
 		mask = derived_mask(E, var_name)
+		// A type that declares nothing still has generated plans: a var neither its draw nor its verb outputs read redraws nothing (plan.dm).
+		if(mask == DEP_ALL && plan_spares_draw(E, var_name))
+			mask &= ~DEP_DRAW
+			GLOB.plan_spared_writes++
+	// The staleness checker: the graph says no draw reads this var, so the applied look is served as it is (checked at the next presentation drain).
+	if(var_name && GLOB.staleness_on && !(mask & DEP_DRAW))
+		staleness_note_served(E, var_name)
 	if(mask)
 		if(!refresh_wanted(E))
 			refresh_mark_owner(E, mask, channel)
@@ -154,13 +174,15 @@
 /// Queues E for the outputs in `mask`, and its owner up the chain for its look when one of the owner's
 /// capabilities draws E. `channel` reaches on_state_changed() (refresh_bits) with a plain mark.
 /proc/refresh_mark(datum/E, mask, channel = 0)
+	if(GLOB.refresh_mark_probe_type && istype(E, GLOB.refresh_mark_probe_type))
+		refresh_mark_probe_note()
 	var/datum/D = E
 	for(var/depth in 1 to 8)
 		if(mask & DEP_LEGACY)
 			D.refresh_bits |= channel
 		if(!D.refresh_queued)
 			GLOB.refresh_queue += D
-		D.refresh_queued |= mask
+		D.refresh_queued = (D.refresh_queued & ~DEP_CREATED) | mask // a real mark: no longer the type's default state
 		// A selective mark reaches an owner only through the look (an owner never reads a child's should_run).
 		if(mask != DEP_ALL && !(mask & DEP_DRAW))
 			break
@@ -174,6 +196,20 @@
 			mask = DEP_DRAW
 
 GLOBAL_LIST_EMPTY(refresh_queue)
+/// The number of the last refresh_drain() pass (the stamp of datum/refresh_pass).
+GLOBAL_VAR_INIT(refresh_drain_pass, 0)
+/// A type whose marks are counted by where they came from (the draw-queue test's re-queue census, or an admin's question); null: off.
+GLOBAL_VAR_INIT(refresh_mark_probe_type, null)
+/// "caller <- caller's caller" -> marks.
+GLOBAL_LIST_EMPTY(refresh_mark_probe_sources)
+
+/proc/refresh_mark_probe_note()
+	var/chain = ""
+	var/n = 0
+	for(var/callee/frame = caller?.caller; frame && n < 4; frame = frame.caller)
+		chain += "[n ? " <- " : ""][frame.proc]"
+		n++
+	GLOB.refresh_mark_probe_sources[chain] += 1
 /// Refreshes run so far (the dx_refresh benchmark reads it).
 GLOBAL_VAR_INIT(refresh_bench_drained, 0)
 /// The entity whose refresh is running now (the self-mark detector reads it).
@@ -301,8 +337,9 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 	rx_drain() // change reactions (on_change / on_cross / observe) run before the outputs
 	var/list/Q = GLOB.refresh_queue
 	// review 2 M4: each entity refreshes at most once per drain; one re-queued by its own refresh (or
-	// by a chain that comes back to it) waits for the next frame instead of spinning here.
-	var/list/done = list()
+	// by a chain that comes back to it) waits for the next frame instead of spinning here. The pass stamp (refresh_pass) replaces a per-drain
+	// list of the entities already run: a nested drain takes its own pass number, as it had its own list.
+	var/pass = ++GLOB.refresh_drain_pass
 	var/list/deferred
 	var/i = 0
 	while(i < length(Q))
@@ -310,7 +347,7 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 		var/datum/D = Q[i]
 		if(isnull(D))
 			continue // a hard-deleted queued entity leaves a null entry
-		if(done[D])
+		if(D.refresh_pass == pass)
 			LAZYADD(deferred, D)
 			continue
 		var/pending = D.refresh_queued
@@ -320,18 +357,27 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 			continue
 		if(!pending)
 			continue // a stale duplicate: an earlier entry already ran its outputs
+		var/fresh = pending & DEP_CREATED
+		pending &= ~DEP_CREATED
+		if(fresh && type_look_stamped(D))
+			// Queued at creation before its type's verdict was in, and the type's default look is empty: nothing to draw (look_stamp.dm).
+			D.refresh_bits = 0
+			GLOB.type_look_stamp_skipped++
+			continue
 		if(!refresh_wanted_queued(D))
 			// Every atom's first refresh is queued at init (caps_init()) before its type's verdict is in: the first
 			// instance probes the type, and the rest, queued behind it, skip here once it is known to derive nothing.
 			D.refresh_bits = 0
 			continue
-		done[D] = TRUE
+		D.refresh_pass = pass
 		CHURN_COUNT(draws, D.type)
 		var/bits = D.refresh_bits
 		D.refresh_bits = 0
 		GLOB.refresh_bench_drained++
 		try
 			refresh_one(D, bits, pending)
+			if(fresh)
+				type_look_stamp_record(D)
 		catch(var/exception/e)
 			if(sched)
 				sched.report_caught(e, "refresh of [D.type]: [e] ([e.file]:[e.line])")
@@ -362,6 +408,13 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 			GLOB.refresh_queue.Cut()
 			break
 	world.presentation_flush()
+
+/// Draws A's look now, then applies the overlay update. A draw normally waits for the next frame; a caller that builds a mob and
+/// reads its icon in the same call (a preview mannequin, a hologram dummy, a job icon) draws before it reads.
+/proc/draw_now(atom/A)
+	if(!QDELETED(A))
+		refresh_one(A, 0, DEP_DRAW)
+		A.ImmediateOverlayUpdate()
 
 /// One entity's refresh of the outputs in `mask` (DEP_*; everything by default): derive values, periodic
 /// gate, look and hidden verbs, open windows, the Rust push, then on_state_changed.
@@ -517,13 +570,13 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 				look_published(A, engine)
 		// A draw that shows nothing yet may still have read other entities (look.watch()): their changes are what bring its layers in.
 		if(apply && (L.watched || L.watched_looks || capability_data(A)?[/datum/cap_engine_state]))
-			look_watch_sync(A, L.watched, L.neighbour_types, L.watched_looks)
+			look_watch_sync(A, L.watched, L.neighbour_types, L.watched_looks, L.watched_worn)
 		return null
 	var/key = L.change_key()
 	if(apply)
 		// What the draw read of other entities: a change on any of them redraws A (kept in line with every draw, applied or not).
 		if(L.watched || L.watched_looks || capability_data(A)?[/datum/cap_engine_state])
-			look_watch_sync(A, L.watched, L.neighbour_types, L.watched_looks)
+			look_watch_sync(A, L.watched, L.neighbour_types, L.watched_looks, L.watched_worn)
 		if(key != A.rx?.look_key)
 			var/atom/outer = GLOB.refresh_applying
 			GLOB.refresh_applying = A
@@ -584,6 +637,8 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 /// atom); a ref that no longer names a swept atom is dropped when the sweep reaches it.
 GLOBAL_LIST_EMPTY(refresh_sweep_list)
 GLOBAL_VAR_INIT(refresh_sweep_index, 1)
+/// Production's current audit cycle: the swept atoms near a client, collected when the last cycle ended (null between cycles).
+GLOBAL_LIST_EMPTY(refresh_sweep_near)
 /// Drift reports this round (the drift test reads them).
 GLOBAL_LIST_EMPTY(refresh_drift)
 
@@ -594,7 +649,13 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 	if(isnull(A.rx?.look_key) && !A.rx?.refresh_hidden_verbs && !A.rx?.refresh_granted_verbs && !A.periodic_cadence && !derived_is_exact(A))
 		return
 	rx_of(A).refresh_swept = TRUE
+#if defined(UNIT_TESTS) && !defined(BENCHMARK)
+	// Test builds sweep every swept atom strictly, so they keep the index. Production audits only what a client can see and finds those atoms by
+	// walking the range of the clients' tiles (refresh_sweep_collect()): registering each of a hundred thousand atoms here cost one REF() apiece
+	// (about half a second of the first minutes after boot) for an audit nobody was in range of.
 	GLOB.refresh_sweep_list[REF(A)] = TRUE
+#endif
+	staleness_track(A)
 
 /// Re-checks up to `budget` swept atoms: a derived result that differs from what is applied means a
 /// change was never marked. Production applies it; test builds report REFRESH DRIFT and fail.
@@ -605,13 +666,6 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 	// defines UNIT_TESTS) measures the production audit, not the test sweep.
 #if defined(UNIT_TESTS) && !defined(BENCHMARK)
 	var/scan_budget = budget
-#else
-	budget = min(budget, 10)
-	var/scan_budget = 400
-	var/list/client_turfs = refresh_client_turfs()
-	if(!length(client_turfs))
-		return
-#endif
 	var/list/L = GLOB.refresh_sweep_list
 	var/checked = 0
 	var/scanned = 0
@@ -627,12 +681,41 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 		// Queued here: its refresh is pending, not missed.
 		if(A.refresh_queued)
 			continue
-#if !defined(UNIT_TESTS) || defined(BENCHMARK)
-		if(!LAZYLEN(A.open_tguis) && !refresh_near(A, client_turfs))
-			continue
-#endif
 		checked++
 		refresh_check_drift(A)
+#else
+	budget = min(budget, 10)
+	var/list/client_turfs = refresh_client_turfs()
+	if(!length(client_turfs))
+		GLOB.refresh_sweep_near = null // nobody to audit for: hold no atom
+		return
+	var/list/near = GLOB.refresh_sweep_near
+	if(!near || GLOB.refresh_sweep_index > length(near))
+		near = refresh_sweep_collect(client_turfs)
+		GLOB.refresh_sweep_near = near
+		GLOB.refresh_sweep_index = 1
+	var/checked = 0
+	var/scanned = 0
+	while(checked < budget && scanned < 400 && GLOB.refresh_sweep_index <= length(near))
+		var/atom/A = near[GLOB.refresh_sweep_index++]
+		scanned++
+		// Queued here: its refresh is pending, not missed.
+		if(QDELETED(A) || !A.rx?.refresh_swept || A.refresh_queued)
+			continue
+		checked++
+		refresh_check_drift(A)
+	if(GLOB.refresh_sweep_index > length(near))
+		GLOB.refresh_sweep_near = null // the cycle is over: the next step collects again, and no atom is held between cycles
+#endif
+
+/// The swept atoms within a screen of any client (one audit cycle's worth), found by walking the range of the clients' tiles.
+/proc/refresh_sweep_collect(list/client_turfs)
+	var/list/seen = list()
+	for(var/turf/where as anything in client_turfs)
+		for(var/atom/A as anything in range(world.view + 2, where))
+			if(A.rx?.refresh_swept)
+				seen[A] = TRUE
+	return seen // indexed by number it answers its keys, in discovery order
 
 /// The turfs of every client's mob, once per sweep step.
 /proc/refresh_client_turfs()
@@ -642,21 +725,14 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 		if(where)
 			. += where
 
-/// Whether A is on a client's z-level within a screen of them.
-/proc/refresh_near(atom/A, list/client_turfs)
-	var/turf/T = get_turf(A)
-	if(!T)
-		return FALSE
-	for(var/turf/where as anything in client_turfs)
-		if(where.z == T.z && get_dist(where, T) <= world.view + 2)
-			return TRUE
-	return FALSE
-
-/proc/refresh_check_drift(atom/A)
+/// Whether A's applied outputs still match what its derived procs give now. `check_draw` FALSE leaves the look to the caller (the strict staleness
+/// checker draws it dry and compares it itself, with the culprit var named).
+/proc/refresh_check_drift(atom/A, check_draw = TRUE)
 	var/list/drift = list()
-	var/key = refresh_look(A, apply = FALSE)
-	if(key != A.rx?.look_key)
-		drift += "draw() [refresh_key_difference(A.rx?.look_key, key)]"
+	if(check_draw)
+		var/key = refresh_look(A, apply = FALSE)
+		if(key != A.rx?.look_key)
+			drift += "draw() [refresh_key_difference(A.rx?.look_key, key)]"
 	var/eval_depth_hidden_verbs = GLOB.derived_evaluating
 	DERIVED_EVAL_BEGIN
 	var/list/hidden
@@ -704,7 +780,7 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 	var/msg = "REFRESH DRIFT: [A.type] [jointext(drift, ", ")] changed with no state_changed() mark[derived_drift_hint(A)]"
 	GLOB.refresh_drift += msg
 #if defined(UNIT_TESTS)
-	if(!GLOB.refresh_drift_expected)
+	if(!GLOB.refresh_drift_expected && !GLOB.staleness_expected)
 		stack_trace(msg)
 #endif
 	refresh_one(A, 0)
@@ -746,7 +822,7 @@ GLOBAL_VAR_INIT(look_effects_ran, 0)
 
 /// Brings `A`'s subscriptions to other entities in line with what its draw reads now (`keys`: own keys, null for none). The record is kept
 /// in the atom's engine state, which only an atom that has watched something (or kept a cooldown or a flash) owns.
-/proc/look_watch_sync(atom/A, list/keys, list/neighbour_types, list/look_keys)
+/proc/look_watch_sync(atom/A, list/keys, list/neighbour_types, list/look_keys, list/worn_keys)
 	var/datum/cap_engine_state/engine = (keys || look_keys) ? cap_engine_state_make(A) : cap_engine_state_of(A)
 	if(!engine)
 		return
@@ -763,6 +839,19 @@ GLOBAL_VAR_INIT(look_effects_ran, 0)
 				rel_observe(seen, A)
 	engine.look_watching = keys
 	engine.look_neighbour_types = neighbour_types
+	// look.watch_worn(): what the draw shows worn or held is read whole while it does (rx_readers()).
+	var/list/worn_was = engine.look_watching_worn
+	for(var/key in worn_was)
+		if(!(key in worn_keys))
+			var/datum/worn_gone = own_locate(key)
+			if(worn_gone?.rx?.worn_watched)
+				worn_gone.rx.worn_watched--
+	for(var/key in worn_keys)
+		if(!(key in worn_was))
+			var/datum/worn_seen = own_locate(key)
+			if(worn_seen)
+				rx_of(worn_seen).worn_watched++
+	engine.look_watching_worn = worn_keys
 	// look.watch_look(): the atoms whose look this draw composes. Only their look_published() reaches A, never their other changes.
 	var/list/was_looks = engine.look_watching_looks
 	for(var/key in was_looks)
@@ -777,12 +866,30 @@ GLOBAL_VAR_INIT(look_effects_ran, 0)
 				look_subscribe(seen_look, A)
 	engine.look_watching_looks = look_keys
 
+/// The atom's look is gone (it is being deleted): what it showed worn or held is no longer read whole on its account.
+/proc/look_worn_release(atom/A)
+	var/list/shown = cap_engine_state_of(A)?.look_watching_worn
+	if(!length(shown))
+		return
+	for(var/key in shown)
+		var/datum/worn_gone = own_locate(key)
+		if(worn_gone?.rx?.worn_watched)
+			worn_gone.rx.worn_watched--
+	cap_engine_state_of(A).look_watching_worn = null
+
 /// `watcher`'s draw composes `target`'s look: look_published(target) marks it. One call, one count; look_unsubscribe() takes it back.
 /proc/look_subscribe(atom/target, atom/watcher)
 	var/datum/cap_engine_state/theirs = cap_engine_state_make(target)
 	var/key = OWN_KEY(watcher)
 	LAZYINITLIST(theirs.look_watchers)
 	theirs.look_watchers[key] = (theirs.look_watchers[key] || 0) + 1
+
+/// TRUE while `composer`'s draw composes `target`'s look (look.watch_look(target)). A draw that shows the atom wearing or holding it asks this, so two
+/// atoms that compose each other (a human holding the doll that shows them) do not chase each other's looks round and round.
+/proc/look_composes(atom/composer, atom/target)
+	READS_FROM()
+	var/list/watching = cap_engine_state_of(composer)?.look_watching_looks
+	return !!(watching && (OWN_KEY(target) in watching))
 
 /proc/look_unsubscribe(atom/target, atom/watcher)
 	var/datum/cap_engine_state/theirs = cap_engine_state_of(target)
@@ -811,7 +918,9 @@ GLOBAL_VAR_INIT(look_effects_ran, 0)
 		if(!isatom(watcher) || QDELING(watcher))
 			LAZYADD(gone, key)
 			continue
-		state_changed(watcher)
+		// Its draw is queued and nothing else: a state_changed() would also reach whatever watches the watcher through a relation, which for two atoms that
+		// compose each other (a human holding the doll that shows them) marks the one whose look was just published, during its own refresh.
+		refresh_mark(watcher, DEP_DRAW)
 	if(gone)
 		engine.look_watchers -= gone
 		UNSETEMPTY(engine.look_watchers)

@@ -78,7 +78,7 @@
 /// A card with `access` in `H`'s hand (and nothing worn).
 /datum/unit_test/dq_hc_struct/mft/proc/card_in_hand(mob/living/carbon/human/H, list/access)
 	var/obj/item/card/id/C = allocate(/obj/item/card/id, get_turf(H))
-	C.access = access ? access.Copy() : list()
+	C.set_access(access ? access.Copy() : list())
 	H.drop_item()
 	H.put_in_active_hand(C)
 	return C
@@ -86,7 +86,7 @@
 /// A card with `access` worn on `H`.
 /datum/unit_test/dq_hc_struct/mft/proc/card_worn(mob/living/carbon/human/H, list/access)
 	var/obj/item/card/id/C = allocate(/obj/item/card/id, get_turf(H))
-	C.access = access ? access.Copy() : list()
+	C.set_access(access ? access.Copy() : list())
 	if(!H.get_equipped_item(SLOT_ID_UNIFORM))
 		H.equip_to_slot_or_del(allocate(/obj/item/clothing/under/color/grey, get_turf(H)), SLOT_ID_UNIFORM)
 	H.equip_to_slot_or_del(C, SLOT_ID_ID)
@@ -161,7 +161,7 @@
 /datum/unit_test/dq_hc_struct/mft/admin_ghost_and_a_locked_turret/run_gate()
 	var/obj/machinery/porta_turret/T = turret()
 	var/mob/observer/dead/G = allocate(/mob/observer/dead, tile(2, 2))
-	G.admin_ghosted = TRUE
+	G.set_admin_ghosted(TRUE)
 	var/weapons = T.check_weapons
 	press(G, T, "authweapon")
 	TEST_ASSERT_EQUAL(T.check_weapons, weapons, "a ghost the test cannot give admin rights (no client) changes nothing; with them, req_window_usable() lets it in")
@@ -282,7 +282,7 @@
 	var/mob/living/carbon/human/H = person()
 	mft_set_enabled(T, FALSE)
 	var/obj/item/card/emag/card = allocate(/obj/item/card/emag, tile(2, 2))
-	card.uses = 3
+	card.set_uses(3)
 	hci_click(H, T, card)
 	test_time(1 SECOND)
 	TEST_ASSERT(mft_emagged(T), "the card subverts it")

@@ -9,11 +9,10 @@
 /obj/item/clothing/head/soft/dropped(mob/user, equipping, slot)
 	if(equipping)
 		return ..()
-	icon_state = initial(icon_state)
+	set_icon_state(initial(icon_state))
 	set_flipped(FALSE)
 	..()
 
-TRACKED(/obj/item/clothing/head/soft, flipped)
 
 CAPABILITIES(/obj/item/clothing/head/soft)
 	configure(item_worn(covers = 0))
@@ -25,12 +24,11 @@ CAPABILITIES(/obj/item/clothing/head/soft)
 	var/mob/user = A.actor
 	set_flipped(!flipped)
 	if(flipped)
-		icon_state = "[icon_state]_flipped"
+		set_icon_state("[icon_state]_flipped")
 		to_chat(user, "You flip the hat backwards.")
 	else
-		icon_state = initial(icon_state)
+		set_icon_state(initial(icon_state))
 		to_chat(user, "You flip the hat back in normal position.")
-	update_clothing_icon()	//so our mob-overlays update
 	return OP_OK
 
 

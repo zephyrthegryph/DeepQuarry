@@ -104,7 +104,6 @@
 	var/sprite_type = null
 	var/lower_mod = 0
 	var/jetpack = 0
-	var/datum/effect/effect/system/ion_trail_follow/ion_trail = null
 	var/jeton = 0
 	var/lawupdate = TRUE //Cyborgs will sync their laws with their AI by default
 	var/lockcharge //Used when looking to see if a borg is locked down.
@@ -186,14 +185,14 @@
 
 /mob/living/silicon/robot/proc/setup_laws()
 	rel_set(src, nameof(laws), new using_map.default_law_type) //use map's default
-	additional_law_channels["Binary"] = "#b"
+	set_additional_law_channels_at("Binary", "#b")
 	if(!lawupdate || scrambledcodes)
 		return
 	var/new_ai = select_active_ai_with_fewest_borgs()
 	if(new_ai)
 		connect_to_ai(new_ai)
 	else
-		lawupdate = FALSE
+		set_lawupdate(FALSE)
 
 /// Chassis with a fixed module create it here.
 /mob/living/silicon/robot/proc/setup_module()
@@ -229,7 +228,7 @@
 	fully_heal()
 	for(var/datum/robot_component/C as anything in components)
 		if(C.internal)
-			C.installed = ROBOT_PART_INSTALLED
+			C.set_installed(ROBOT_PART_INSTALLED)
 			continue
 		if(C.installed == ROBOT_PART_DESTROYED)
 			spent(C.uninstall())
@@ -264,7 +263,7 @@
 			var/datum/mind_host/host = get_mind_host(mmi)
 			if(T)
 				mmi.forceMove(T)
-				mmi_ejects = TRUE // the MMI's policy is OWN_SPILL from here: it lives on, on the turf
+				set_mmi_ejects(TRUE) // the MMI's policy is OWN_SPILL from here: it lives on, on the turf
 			if(T && host)
 				var/mob/living/carbon/brain/view = host.receive_mind(mind, "cyborg [src] destroyed")
 				view.remove_language(LANGUAGE_ROBOT_TALK)
@@ -387,7 +386,7 @@
 	var/datum/robot_component/mount = get_component(ROBOT_SLOT_POWER)
 	if(mount?.wrapped == source)
 		rel_take(mount, nameof(mount.wrapped))
-		mount.installed = ROBOT_PART_MISSING
+		mount.set_installed(ROBOT_PART_MISSING)
 	set_cell(null)
 
 /// Recompute the cached demand. Called on toggle, install, equip and lights
@@ -418,7 +417,7 @@
 		if(C.set_powered(new_state))
 			changed = TRUE
 	if(new_state != has_power)
-		has_power = new_state
+		set_has_power(new_state)
 		changed = TRUE
 		if(!has_power)
 			to_chat(src, span_red("You are now running on emergency backup power."))
@@ -447,7 +446,7 @@
 	var/datum/robot_component/C = get_component(slot)
 	if(!C)
 		return FALSE
-	C.toggled = !C.toggled
+	C.set_toggled(!C.toggled)
 	on_part_changed(C)
 	return TRUE
 
@@ -458,7 +457,7 @@
 		camera.set_status(camera_on ? 1 : 0)
 	if(radio)
 		radio.on = is_component_functioning(ROBOT_SLOT_RADIO) ? 1 : 0
-	var/sees = stat != DEAD && !has_status(STAT_PARALYZED) && !has_status(STAT_BLINDED) && !(sdisabilities & BLIND) && is_component_functioning(ROBOT_SLOT_CAMERA)
+	var/sees = stat != DEAD && !has_status(STAT_PARALYZED) && !(sdisabilities & BLIND) && is_component_functioning(ROBOT_SLOT_CAMERA)
 	set_blinded(!sees)
 	if(stat == DEAD)
 		return
@@ -523,7 +522,7 @@
 // --- Naming ------------------------------------------------------------------------------------
 
 /mob/living/silicon/robot/SetName(pickedName as text)
-	custom_name = pickedName
+	set_custom_name(pickedName)
 	updatename()
 
 /mob/living/silicon/robot/proc/sync()
@@ -562,7 +561,7 @@
 			sprite_datum.do_equipment_glamour(module)
 			return
 	if(mind)
-		sprite_name = mind.name
+		set_sprite_name(mind.name)
 	if(!selecting_module)
 		var/datum/tgui_module/robot_ui_module/menu = new(src)
 		menu.tgui_interact(src)
@@ -619,7 +618,7 @@
 		identity().ooc_notes_favs = read_preference(/datum/preference/text/living/ooc_notes_favs)
 		identity().ooc_notes_maybes = read_preference(/datum/preference/text/living/ooc_notes_maybes)
 		identity().ooc_notes_style = read_preference(/datum/preference/toggle/living/ooc_notes_style)
-		private_notes = client.prefs.read_preference(/datum/preference/text/living/private_notes)
+		set_private_notes(client.prefs.read_preference(/datum/preference/text/living/private_notes))
 		custom_link = client.prefs.read_preference(/datum/preference/text/human/custom_link) // migrated pref
 
 ///Essentially, a Activate Held Object mode for borgs that acts just like pressing Z in hotkey mode but also works well with multibelts.
@@ -948,7 +947,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 
 /// A yanked object tears the wiring it was in.
 /mob/living/silicon/robot/yank_out_tear(obj/item/selection, mob/U)
-	LAZYREMOVE(embedded, selection)
+	rel_remove(src, nameof(embedded), selection)
 	injure(INJURY_CUT, 5, null, selection)
 	injure(INJURY_ELECTRIC, 10, null, selection) // Torn wiring shorts out.
 
@@ -1049,7 +1048,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	if(isnull(bolt))
 		return OP_FAILED
 	act_message(src, null, MSG_SELF(span_warning("You successfully break your [bolt].")), MSG_OTHERS(span_danger("%U% manages to break the [bolt]!")))
-	bolt.malfunction = MALFUNCTION_PERMANENT
+	bolt.set_malfunction(MALFUNCTION_PERMANENT)
 	return OP_OK
 
 /mob/living/silicon/robot/proc/module_reset(notify = TRUE)
@@ -1070,7 +1069,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	module.reset_module(src)
 	icon_selected = FALSE
 	updatename("Default")
-	has_recoloured = FALSE
+	set_has_recoloured(FALSE)
 	robotact?.update_static_data_for_all_viewers()
 	vore_capacity_ex = list()
 	set_vore_fullness_ex(list())
@@ -1179,16 +1178,10 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	//check if it doesn't require any access at all
 	if(check_access(null))
 		return 1
-	if(ishuman(M))
-		var/mob/living/carbon/human/H = M
-		//if they are holding or wearing a card that has access, that works
-		if(check_access(H.get_active_hand()) || check_access(H.get_equipped_item(SLOT_ID_ID)))
-			return 1
-	else if(isrobot(M))
-		var/mob/living/silicon/robot/R = M
-		if(check_access(R.get_active_hand()) || istype(R.get_active_hand(), /obj/item/card/robot))
+	for(var/obj/item/credential in M?.robot_control_credentials())
+		if(check_access(credential))
 			return TRUE
-	return 0
+	return !!M?.robot_control_override_card()
 
 /mob/living/silicon/robot/proc/check_access(obj/item/I)
 	if(!istype(req_access, /list)) //something's very wrong
@@ -1251,10 +1244,10 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 
 /mob/living/silicon/robot/proc/UnlinkSelf()
 	disconnect_from_ai()
-	lawupdate = FALSE
-	lockcharge = 0
+	set_lawupdate(FALSE)
+	set_lockcharge(0)
 	set_lockdown(0)
-	canmove = 1
+	set_canmove(1)
 	scrambledcodes = TRUE
 	//Disconnect it's camera so it's not so easily tracked.
 	if(src.camera)
@@ -1277,7 +1270,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	else
 		clear_alert("locked")
 	set_lockdown(state)
-	lockcharge = state
+	set_lockcharge(state)
 	update_canmove()
 
 /mob/living/silicon/robot/mode()
@@ -1388,7 +1381,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 /mob/living/silicon/robot/proc/subvert_laws(mob/user)
 	set_emagged(TRUE)
 	robotact?.update_static_data_for_all_viewers()
-	lawupdate = FALSE
+	set_lawupdate(FALSE)
 	disconnect_from_ai(TRUE)
 	clear_supplied_laws()
 	clear_inherent_laws()
@@ -1471,7 +1464,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	if(line[2])
 		to_chat(src, span_danger(line[2]))
 	else if(bolt && !bolt.malfunction)
-		bolt.malfunction = MALFUNCTION_PERMANENT
+		bolt.set_malfunction(MALFUNCTION_PERMANENT)
 		to_chat(src, span_danger("RESTRAINING BOLT DISABLED"))
 	var/list/next_line = step < length(lines) ? lines[step + 1] : null
 	var/delay = next_line ? next_line[1] : 0
@@ -1532,8 +1525,8 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	set_rest_style(A.answer ? A.answer.value : "Default")
 
 /// Riding is provided by the belly component; without it the chassis can't be mounted.
-/mob/living/silicon/robot/buckle_mob(mob/living/M, forced = FALSE, check_loc = TRUE)
-	if(forced)
+/mob/living/silicon/robot/buckle_mob(mob/living/M, authority = null, check_loc = TRUE)
+	if(authority_skips(authority, SKIP_REQUIREMENTS))
 		return ..() // Skip our checks
 	if(!riding_datum)
 		return FALSE
@@ -1569,9 +1562,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 		return
 
 	H.desc = "An all-access ID-card, shaped like a robot!"
-	H.icon_state = "[sprite_name]"
-	grabber.update_inv_l_hand()
-	grabber.update_inv_r_hand()
+	H.set_icon_state("[sprite_name]")
 	return H
 
 /mob/living/silicon/robot/onTransitZ(old_z, new_z)
@@ -1602,6 +1593,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	if(syndicate == state)
 		return
 	syndicate = state
+	tracked_changed(src, nameof(syndicate))
 	log_game("CYBORG: [key_name(src)] syndicate state set to [state].")
 	if(syndicate)
 		apply_syndicate_state()
@@ -1614,25 +1606,25 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 	// TODO: Update to new antagonist system.
 	if(mind && !mind.special_role)
 		mind.special_role = "traitor"
-		rel_add(GLOB.traitors, nameof(/datum/antagonist::current_antagonists), mind)
+		rel_add(antag_traitors(), nameof(/datum/antagonist::current_antagonists), mind)
 	build_traitor_hud()
 
 /mob/living/silicon/robot/proc/build_traitor_hud()
 	clear_traitor_hud()
 	if(!client)
 		return
-	for(var/datum/mind/tra in GLOB.traitors.current_antagonists)
+	for(var/datum/mind/tra in antag_traitors().current_antagonists)
 		if(!tra.current)
 			continue
 		LAZYADD(traitor_hud_images, image('icons/mob/mob.dmi', loc = tra.current, icon_state = "traitor"))
 	if(!LAZYLEN(traitor_hud_images))
 		return
 	traitor_hud_client = client
-	client.images += traitor_hud_images
+	client_images_add(client, traitor_hud_images)
 
 /mob/living/silicon/robot/proc/clear_traitor_hud()
 	if(traitor_hud_client && LAZYLEN(traitor_hud_images))
-		traitor_hud_client.images -= traitor_hud_images
+		client_images_remove(traitor_hud_client, traitor_hud_images)
 	traitor_hud_client = null
 	traitor_hud_images = null
 
@@ -1659,7 +1651,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 
 /mob/living/silicon/robot/proc/scramble_hardware(chance)
 	if(prob(chance))  //Small chance to spawn with a scrambled
-		emag_items = TRUE
+		set_emag_items(TRUE)
 
 // Module items found by type: used by upgrade detection (is_installed()).
 /mob/living/silicon/robot/proc/has_upgrade_module(given_type)
@@ -1676,19 +1668,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 /mob/living/silicon/robot/proc/supports_upgrade(given_type)
 	return (given_type in module.supported_upgrades)
 
-/mob/living/silicon/robot/ownership()
-	. = ..()
-	. += owns(nameof(hat), policy = OWN_SPILL)
-	// on_destroy() still takes these apart in order: the MMI hands its mind on, the cell unhooks.
-	// The module, radio, camera and components are deleted by phase 4, after the AI link and shell are undone.
-	// A borg with a mind gives its MMI to the turf (mmi_ejects, set in on_destroy()); a mindless one's goes with it.
-	. += owns(nameof(mmi), policy = OWN_SPILL, if_var = nameof(mmi_ejects), else_policy = OWN_CONTAINED)
-	// A registered robot sprite, or the robot's private fallback default (copy-on-write).
-	. += rel_one(nameof(sprite_datum), kind = RELK_OWNED, policy = OWN_PRIVATE_COPY)
 
-TRACKED(/mob/living/silicon/robot, sight_mode)
-TRACKED(/mob/living/silicon/robot, emagged)
-TRACKED(/mob/living/silicon/robot, lockdown)
 
 // ---- the wires (declared with the cyborg's capabilities, code/library/mob/hands.dm) ----
 
@@ -1709,7 +1689,7 @@ TRACKED(/mob/living/silicon/robot, lockdown)
 			lawsync()
 			show_laws()
 	else if(!lawupdate && !emagged)
-		lawupdate = TRUE
+		set_lawupdate(TRUE)
 
 /// The AI wire cut drops the cyborg's AI link.
 /mob/living/silicon/robot/proc/ai_wire_cut(datum/act/A)
@@ -1724,8 +1704,20 @@ TRACKED(/mob/living/silicon/robot, lockdown)
 /mob/living/silicon/robot/proc/reselect_ai_by_wire()
 	if(emagged)
 		return
-	var/mob/living/silicon/ai/picked = select_active_ai(src, src, PROC_REF(reselect_ai_by_wire), list())
-	if(picked)
+	var/list/ais = active_ais()
+	if(!length(ais))
+		return
+	open_request(src, /datum/prompt/choice/ai_selection, PROC_REF(ai_selected_by_wire), answerer = src, choices = ais)
+
+/// The cyborg chose an AI after its AI wire was pulsed.
+/mob/living/silicon/robot/proc/ai_selected_by_wire(datum/act/request/A)
+	if(emagged)
+		return
+	var/datum/prompt/choice/ai_selection/asked = A.answer
+	if(!asked)
+		return
+	var/mob/living/silicon/ai/picked = asked.value
+	if(istype(picked) && (picked in active_ais()))
 		connect_to_ai(picked)
 
 /mob/living/silicon/robot/proc/camera_wire_cut(datum/act/A)
@@ -1772,3 +1764,23 @@ TRACKED(/mob/living/silicon/robot, lockdown)
 
 /mob/living/silicon/robot/starting_nutrition()
 	return 0
+
+/// Actual credentials supplied to a robot's control lock. This is intentionally
+/// distinct from GetIdCard(): a robot's built-in card is not the held control card.
+/mob/proc/robot_control_credentials()
+	return null
+
+/mob/living/carbon/human/robot_control_credentials()
+	return list(get_active_hand(), get_equipped_item(SLOT_ID_ID))
+
+/mob/living/silicon/robot/robot_control_credentials()
+	return list(get_active_hand())
+
+/// A robot's held override card bypasses the control lock's normal access list.
+/// Humans holding the same card retain the normal check_access policy.
+/mob/proc/robot_control_override_card()
+	return null
+
+/mob/living/silicon/robot/robot_control_override_card()
+	var/obj/item/card/robot/card = get_active_hand()
+	return istype(card) ? card : null

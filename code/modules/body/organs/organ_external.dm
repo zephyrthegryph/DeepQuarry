@@ -208,11 +208,16 @@ CAPABILITIES(/obj/item/organ/external)
 	op("bench_rejuvenate", item(/obj/item/surgical/bioregen), label("Rejuvenate"), when(req(PROC_REF(at_stage_3))), then(PROC_REF(bench_rejuvenate)))
 	// A patch on a robotic limb takes a second with the tool in hand; the welder or the cable says what it patches (robo_repair()).
 	op("robo_repair", ai(), wait(1 SECOND, keeps = HELD | ALIVE | STAY), on_interrupt(PROC_REF(robo_repair_failed)), then(PROC_REF(robo_repair_done)))
+	ref_one(nameof(applied_pressure))
+	ref_many(nameof(children))
+	ref_many(nameof(implants))
+	ref_one(nameof(parent))
+	ref_one(nameof(splinted))
 
 /// What can be pulled out of this limb and the limbs attached to it: anything but organs.
 /obj/item/organ/external/proc/embedded_objects()
 	. = list()
-	for(var/obj/item/organ/external/E in (contents + src)) // ALLOW(reads): what is stuck in the limb is read when the limb is used, never from a cached menu
+	for(var/obj/item/organ/external/E in (contents_of(src) + src))
 		for(var/obj/item/I in contents_of(E))
 			if(istype(I,/obj/item/organ))
 				continue
@@ -234,13 +239,13 @@ CAPABILITIES(/obj/item/organ/external)
 
 /// The scalpel cuts a closed limb open, or the necrotic tissue off a fully open one.
 /obj/item/organ/external/proc/at_scalpel_stage(datum/act/op/A)
-	return (stage == 0 || stage == 2) ? null : /datum/msg/req_failed // ALLOW(reads): the bench stage is read when a tool is used, never from a cached menu
+	return (stage == 0 || stage == 2) ? null : /datum/msg/req_failed
 /obj/item/organ/external/proc/at_stage_1(datum/act/op/A)
-	return (stage == 1) ? null : /datum/msg/req_failed // ALLOW(reads): the bench stage is read when a tool is used, never from a cached menu
+	return (stage == 1) ? null : /datum/msg/req_failed
 /obj/item/organ/external/proc/at_stage_2(datum/act/op/A)
-	return (stage == 2) ? null : /datum/msg/req_failed // ALLOW(reads): the bench stage is read when a tool is used, never from a cached menu
+	return (stage == 2) ? null : /datum/msg/req_failed
 /obj/item/organ/external/proc/at_stage_3(datum/act/op/A)
-	return (stage == 3) ? null : /datum/msg/req_failed // ALLOW(reads): the bench stage is read when a tool is used, never from a cached menu
+	return (stage == 3) ? null : /datum/msg/req_failed
 
 /obj/item/organ/external/proc/bench_scalpel(datum/act/op/A)
 	if(stage == 2)
@@ -250,18 +255,18 @@ CAPABILITIES(/obj/item/organ/external)
 
 /obj/item/organ/external/proc/bench_incise(datum/act/op/A)
 	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " cuts %T% open with [A.held]!"))
-	stage++
+	set_stage(stage + 1)
 
 /obj/item/organ/external/proc/bench_retract(datum/act/op/A)
 	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " cracks %T% open like an egg with [A.held]!"))
-	stage++
+	set_stage(stage + 1)
 
 /obj/item/organ/external/proc/bench_cauterize(datum/act/op/A)
 	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " closes %T% with [A.held]!"))
-	stage--
+	set_stage(stage - 1)
 
 /obj/item/organ/external/proc/has_contents(datum/act/op/A)
-	return LAZYLEN(contents) > 0 // ALLOW(reads): the extraction question is asked from what the limb holds when the hemostat goes in
+	return contents_count(src) > 0
 
 /// The things in the limb, by a name each (a repeated name gets its place in the list).
 /obj/item/organ/external/proc/extraction_choices()
@@ -292,7 +297,7 @@ CAPABILITIES(/obj/item/organ/external)
 
 /obj/item/organ/external/proc/bench_fixovein(datum/act/op/A)
 	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " partially closes %T% with [A.held]!"))
-	stage--
+	set_stage(stage - 1)
 
 //Begin necrosis surgery
 /obj/item/organ/external/proc/bench_necrosis(datum/act/op/A)
@@ -300,14 +305,14 @@ CAPABILITIES(/obj/item/organ/external)
 		to_chat(A.actor, span_notice("The limb isn't necrotic, there's no need to fix it!"))
 		return
 	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " cuts necrotic tissue off %T% with [A.held]!"))
-	stage++
+	set_stage(stage + 1)
 
 /obj/item/organ/external/proc/bench_rejuvenate(datum/act/op/A)
 	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " rejuvinates formerly necrotic tissue on %T% with [A.held]!"))
 	germ_level = 0
 	set_status(status & ~ORGAN_DEAD)
 	clear_necrosis() // the dead-tissue afflictions go too (audit D12)
-	stage-- //Go back to stage 2
+	set_stage(stage - 1) //Go back to stage 2
 
 /obj/item/organ/external/get_mechanics_info(list/additional_information)
 	if(!additional_information)
@@ -377,7 +382,7 @@ CAPABILITIES(/obj/item/organ/external)
 			N.body.remove_affliction(N)
 		if(!rel_remove(src, nameof(detached_afflictions), N))
 			spent(N)
-	integrity_dirty = TRUE
+	set_integrity_dirty(TRUE)
 
 /obj/item/organ/external/proc/is_dislocated()
 	if(dislocated > 0)
@@ -388,10 +393,11 @@ CAPABILITIES(/obj/item/organ/external)
 
 /obj/item/organ/external/proc/is_parent_dislocated()
 	var/obj/item/organ/external/O = parent
-	while(O && O.dislocated != -1)
-		if(O.dislocated == 1)
+	// sampled: the chain of parents is walked when asked (a parent's dislocation reaches here through is_dislocated())
+	while(O && read_once(O.dislocated != -1))
+		if(read_once(O.dislocated == 1))
 			return 1
-		O = O.parent
+		O = read_once(O.parent)
 	return 0
 
 //new function to check for markings
@@ -407,7 +413,7 @@ CAPABILITIES(/obj/item/organ/external)
 	if(dislocated == -1)
 		return
 
-	dislocated = 1
+	set_dislocated(1)
 	if(istype(owner))
 		grant(owner, granted_verb(/mob/living/carbon/human/proc/relocate), src)
 		owner.body?.invalidate(BODY_DIRTY_ORGANS)
@@ -416,7 +422,7 @@ CAPABILITIES(/obj/item/organ/external)
 	if(dislocated == -1)
 		return
 
-	dislocated = 0
+	set_dislocated(0)
 	if(istype(owner))
 		if(!organ_can_feel_pain())
 			owner.adjust_shock(20, "dislocation reset")
@@ -765,7 +771,7 @@ CAPABILITIES(/obj/item/organ/external)
 This function completely restores a damaged organ to perfect condition.
 */
 /obj/item/organ/external/rejuvenate(ignore_prosthetic_prefs)
-	damage_state = "00"
+	set_damage_state("00")
 	set_status(0)
 	germ_level = 0
 	for(var/datum/affliction/wound/W as anything in get_wounds())
@@ -916,7 +922,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 /obj/item/organ/external/proc/handle_germ_sync(cycles)
 	if(owner && isbelly(owner.loc)) //If we're in a belly, just skip infection spreading. This leads to extended vore scenes killing via infection.
 		return
-	var/antibiotics = owner.factor(BF_ANTIMICROBIAL)
+	var/antibiotics = owner.antimicrobial
 	var/list/current_wounds = get_wounds()
 	for(var/datum/affliction/wound/W as anything in current_wounds)
 		//Open wounds can become infected
@@ -934,7 +940,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 	. = ..() //May be null or an infection level, if null then no specific processing needed here
 	if(!.) return
 
-	var/antibiotics = owner.factor(BF_ANTIMICROBIAL)
+	var/antibiotics = owner.antimicrobial
 
 	if(. >= 2 && antibiotics < ANTIBIO_NORM) //INFECTION_LEVEL_TWO
 		//spread the infection to internal organs
@@ -972,7 +978,6 @@ Note that amputating the affected organ does in fact remove the infection from t
 		if (!(status & ORGAN_DEAD))
 			set_status(status | ORGAN_DEAD)
 			to_chat(owner, span_notice("You can't feel your [name] anymore..."))
-			owner.update_icons_body()
 			for (var/obj/item/organ/external/child in children)
 				child.germ_level += 110 //Burst of infection from a parent organ becoming necrotic
 
@@ -1008,7 +1013,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 /obj/item/organ/external/proc/update_damage_state()
 	var/n_is = damage_state_text()
 	if (n_is != damage_state)
-		damage_state = n_is
+		set_damage_state(n_is)
 		return 1
 	return 0
 
@@ -1122,12 +1127,12 @@ Note that amputating the affected organ does in fact remove the infection from t
 		victim?.body?.on_status_changed()
 
 	after(victim, 0.1 SECONDS, GLOBAL_PROC_REF(droplimb_refresh_icons), with = list(victim))
-	dir = 2
+	set_dir(2)
 
 	var/atom/droploc = victim.drop_location()
 	switch(disintegrate)
 		if(DROPLIMB_EDGE)
-			appearance_flags &= ~PIXEL_SCALE
+			set_appearance_flags(appearance_flags & (~PIXEL_SCALE))
 			compile_icon()
 			add_blood(victim)
 			var/matrix/M = matrix()
@@ -1137,7 +1142,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 				// Throw limb around.
 				if(src && istype(loc,/turf))
 					throw_at(get_edge_target_turf(src,pick(GLOB.alldirs)),rand(1,3),5)
-				dir = 2
+				set_dir(2)
 		if(DROPLIMB_BURN)
 			new /obj/effect/decal/cleanable/ash(droploc)
 			// Large foreign objects survive the fire; the parts burn with the limb.
@@ -1164,7 +1169,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 			destroyed(src, null, BRUTE)
 
 		if(DROPLIMB_ACID)
-			appearance_flags &= ~PIXEL_SCALE
+			set_appearance_flags(appearance_flags & (~PIXEL_SCALE))
 			compile_icon()
 			add_blood(victim)
 			var/matrix/M = matrix()
@@ -1369,7 +1374,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 	..()
 
 	if(company)
-		model = company
+		set_model(company)
 		var/datum/robolimb/R = GLOB.all_robolimbs[company]
 		if(!R || (data.get_species_name() in R.species_cannot_use))
 			R = GLOB.basic_robolimb
@@ -1388,9 +1393,9 @@ Note that amputating the affected organ does in fact remove the infection from t
 				name = "robotic [initial(name)]"
 			desc = "[R.desc] It looks like it was produced by [R.company]."
 
-	dislocated = -1
+	set_dislocated(-1)
 	cannot_break = 1
-	min_broken_damage = ROBOLIMB_REPAIR_CAP // ition - Makes robotic limb damage scalable
+	set_min_broken_damage(ROBOLIMB_REPAIR_CAP) // ition - Makes robotic limb damage scalable
 	remove_splint()
 	get_icon()
 	unmutate()
@@ -1414,7 +1419,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 		set_robotic(original_robotic)
 		encased = o_encased
 		set_max_damage(o_max_damage)
-		min_broken_damage = o_min_broken_damage
+		set_min_broken_damage(o_min_broken_damage)
 
 	shed_mismatched_afflictions()
 	return 1
@@ -1423,11 +1428,9 @@ Note that amputating the affected organ does in fact remove the infection from t
 	if(src.is_robotic())
 		return
 	src.set_status(src.status | ORGAN_MUTATED)
-	if(owner) owner.update_icons_body()
 
 /obj/item/organ/external/proc/unmutate()
 	src.set_status(src.status & ~ORGAN_MUTATED)
-	if(owner) owner.update_icons_body()
 
 /obj/item/organ/external/proc/get_damage()	//returns total damage
 	return (get_trauma() + get_burn())	//could use max_damage?
@@ -1472,6 +1475,9 @@ Note that amputating the affected organ does in fact remove the infection from t
 	var/is_robotic = is_robotic()
 	var/mob/living/carbon/human/victim = owner
 
+	// The layers it shows as an item are made while its body still describes it (the body's own icon builder leaves them alone).
+	get_icon()
+
 	// What the subtree wears has nothing to hang on once it goes. Before the
 	// move: the detach hook runs inside it and must not move anything.
 	var/list/subtree = dq_part_subtree(src)
@@ -1500,7 +1506,6 @@ Note that amputating the affected organ does in fact remove the infection from t
 		// droplimb() keeps using this limb after removed() returns; delete it once that unwinds.
 		expire(0.1 SECONDS)
 
-	victim.update_icons_body()
 	return TRUE
 
 /// Drops what `victim` wears on this limb, which is about to be severed.
@@ -1643,15 +1648,7 @@ Note that amputating the affected organ does in fact remove the infection from t
 				return 1
 
 /obj/item/organ/external/proc/is_hidden_by_sprite_accessory(clothing_only = FALSE)			// Clothing only will mean the check should only be used in places where we want to hide clothing icon, not organ itself.
-	if(owner && owner.tail_style && owner.tail_style.hide_body_parts && (organ_tag in owner.tail_style.hide_body_parts))
-		return 1
-	if(clothing_only && LAZYLEN(markings))
-		for(var/M in markings)
-			if(!markings[M]["on"]) //If the marking is off, the organ isn't hidden by it.
-				continue
-			var/datum/sprite_accessory/marking/mark = markings[M]["datum"]
-			if(mark.hide_body_parts && (organ_tag in mark.hide_body_parts))
-				return 1
+	return owner?.limb_hidden(src, clothing_only)
 
 #undef DROPLIMB_THRESHOLD_EDGE
 #undef DROPLIMB_THRESHOLD_DESTROY
@@ -1659,13 +1656,9 @@ Note that amputating the affected organ does in fact remove the infection from t
 /obj/item/organ/external/digitize(company, skip_prosthetics = FALSE, keep_organs = FALSE)
 	robotize(company, skip_prosthetics, keep_organs)
 
-/// A tick after a limb comes off, the body's icons catch up.
+/// A tick after a limb comes off, the body's icons catch up (a human's draw follows its parts by itself).
 /proc/droplimb_refresh_icons(mob/living/victim)
-	if(ishuman(victim))
-		var/mob/living/carbon/human/H = victim
-		H.UpdateDamageIcon()
-		H.update_icons_body()
-	else
+	if(!ishuman(victim))
 		victim.update_icons()
 
 #undef LIMB_SPILL_SHARP_BRUTE

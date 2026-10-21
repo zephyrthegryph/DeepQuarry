@@ -8,8 +8,6 @@ REGISTRY_DECLARE(dq_lifeform_probes, REGISTRY_DQ_LIFEFORM_PROBES)
 	var/probe_tag = "alpha"
 	var/frequency = 1441
 
-TRACKED(/obj/item/dq_registry_probe, probe_tag)
-TRACKED(/obj/item/dq_registry_probe, frequency)
 
 CAPABILITIES(/obj/item/dq_registry_probe)
 	registry(REGISTRY_DQ_LIFEFORM_PROBES, key = nameof(probe_tag), by = REG_Z)
@@ -48,5 +46,8 @@ CAPABILITIES(/obj/item/dq_registry_probe)
 	qdel(B)
 	TEST_ASSERT_NULL(registry_get(REGISTRY_DQ_LIFEFORM_PROBES, "beta"), "destruction removes it from the registry")
 	TEST_ASSERT(!(B in REGISTRY_MEMBERS(REGISTRY_DQ_LIFEFORM_PROBES)), "and from the plain member list")
+	TEST_ASSERT_NULL(lifeform_index_peek(REGISTRY_DQ_LIFEFORM_PROBES).filed[B], "the one leave path (leave_registries) unfiled its key/z place too")
+	TEST_ASSERT_NULL(registry_get(REGISTRY_DQ_LIFEFORM_PROBES, "beta", z = T.z), "including its z-level")
+	TEST_ASSERT(!member_is("registry:[REGISTRY_DQ_LIFEFORM_PROBES]", B), "and the membership store forgot it")
 	qdel(A)
 	TEST_ASSERT(!listening(A, 1443), "destruction stops the radio listener")

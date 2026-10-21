@@ -46,15 +46,18 @@ MSG_DEF_SELF(camera/needs_bug, "needs a camera bug")
 MSG_DEF_SELF(camera/not_possible, "not possible right now")
 
 CAPABILITIES(/obj/machinery/camera)
+	setup(PROC_REF(install_viewer_hud))
+	setup(PROC_REF(configure_initial_upgrades))
 	rolls(nameof(c_tag), PROC_REF(roll_c_tag))
+	ref_many(nameof(motionTargets), /mob)
 	on_notice(/datum/notice/machinery_power_lost, then(PROC_REF(on_power_signal)))
 	on_notice(/datum/notice/machinery_power_restored, then(PROC_REF(on_power_signal)))
 	configure(uses_power(idle = 5, active = 10))
-	op("camera_shred", inputs(hand(), menu()), ungated(), priority(OP_PRIORITY_DEFAULT - 1), hostile(), label("Slash"), when(cond_any(req_on_origin(ORIGIN_MENU), req(PROC_REF(actor_can_shred)))), needs(req_on_origin(ORIGIN_MENU, req(PROC_REF(actor_can_shred), because = MSG(camera/not_possible))), req_adjacent(), req_capable()), then(PROC_REF(interaction_shred)))
+	op("camera_shred", inputs(hand(), menu()), ungated(), priority(OP_PRIORITY_DEFAULT - 1), hostile(), label("Slash"), when(any_of(req_on_origin(ORIGIN_MENU), req(PROC_REF(actor_can_shred)))), needs(req_on_origin(ORIGIN_MENU, req(PROC_REF(actor_can_shred), because = MSG(camera/not_possible))), req_adjacent(), req_capable()), then(PROC_REF(interaction_shred)))
 	op("camera_update_coverage", inputs(item(/obj/item), menu()), needs(req(/obj/item, because = MSG(camera/needs_item)), req_adjacent(), req_capable()), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_update_coverage)))
 	op("camera_paper_show", inputs(item(/obj/item/paper), item(/obj/item/pda)), priority(OP_PRIORITY_DEFAULT - 2), label("Show to camera"), when(req(PROC_REF(paper_show_meant))), then(PROC_REF(interaction_show_paper)))
 	op("camera_bug_toggle", inputs(item(/obj/item/camera_bug), menu()), priority(OP_PRIORITY_DEFAULT - 3), label("Bug camera"), needs(req(/obj/item/camera_bug, because = MSG(camera/needs_bug)), req_adjacent(), req_capable(), req(PROC_REF(camera_can_use), because = MSG(camera/nonfunctional))), then(PROC_REF(interaction_toggle_bug)))
-	op("camera_bash", inputs(item(/obj/item), menu()), priority(OP_PRIORITY_DEFAULT - 4), hostile(), label("Attack"), when(cond_any(req_on_origin(ORIGIN_MENU), req(PROC_REF(held_is_bashing)))), needs(req(/obj/item, because = MSG(camera/needs_item)), req_adjacent(), req_capable(), req_on_origin(ORIGIN_MENU, req(PROC_REF(held_is_bashing), because = MSG(camera/not_possible)))), then(PROC_REF(interaction_bash)))
+	op("camera_bash", inputs(item(/obj/item), menu()), priority(OP_PRIORITY_DEFAULT - 4), hostile(), label("Attack"), when(any_of(req_on_origin(ORIGIN_MENU), req(PROC_REF(held_is_bashing)))), needs(req(/obj/item, because = MSG(camera/needs_item)), req_adjacent(), req_capable(), req_on_origin(ORIGIN_MENU, req(PROC_REF(held_is_bashing), because = MSG(camera/not_possible)))), then(PROC_REF(interaction_bash)))
 	op("camera_silicon_look", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Look through"), then(PROC_REF(camera_silicon_look)))
 	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))
 	owns_one(nameof(assembly), /obj/item/camera_assembly, starts = /obj/item/camera_assembly, starts_set = list("state" = 4)) // a built camera's assembly is fully wired
@@ -67,7 +70,9 @@ CAPABILITIES(/obj/machinery/camera)
 	on_wire(WIRE_CAM_ALARM, cut = PROC_REF(alarm_wire_cut), pulse = PROC_REF(alarm_wire_pulsed))
 	op("use_welder", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT), when(PROC_REF(weld_available)), claims(), begins(PROC_REF(weld_start_message)), starts(PROC_REF(weld_started)), wait(PROC_REF(weld_duration)), then(PROC_REF(welder_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
-	op("use_wire_tools", any_of_tools(TOOL_WIRECUTTER, TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), label("Wires"), then(PROC_REF(wire_tool_used)))
+	op("use_wire_tools", any_of_tools(TOOL_WIRECUTTER, TOOL_MULTITOOL), when(req_actor_kind(/mob/living/silicon/ai, not = TRUE)), priority(OP_PRIORITY_DEFAULT), wait(0), label("Wires"), then(PROC_REF(wire_tool_used)))
+	op("ai_wire_tools", any_of_tools(TOOL_WIRECUTTER, TOOL_MULTITOOL), when(req_actor_kind(/mob/living/silicon/ai)), priority(OP_PRIORITY_DEFAULT), wait(0), label("Wires"), then(PROC_REF(ai_wire_tool_used)))
+	ref_one(nameof(area_motion))
 
 TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_emp_proof, FALSE)
 TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_xray, FALSE)
@@ -76,7 +81,6 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 /obj/machinery/camera/Initialize(mapload)
 	if(invuln)
 		resistance_flags |= BOMB_PROOF
-	LAZYOR(client_huds, GLOB.global_hud.whitense)
 
 	if(!src.network || src.network.len < 1)
 		if(loc)
@@ -89,8 +93,10 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 
 	. = ..()
 
+/// Configure the mapped facing and installed camera upgrades after initialization.
+/obj/machinery/camera/proc/configure_initial_upgrades()
 	if (dir == NORTH)
-		layer = ABOVE_MOB_LAYER
+		set_layer(ABOVE_MOB_LAYER)
 
 	if(TYPE_TABLE_GET(src, camera_initial_emp_proof))
 		upgradeEmpProof()
@@ -270,8 +276,17 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 /// The wirecutters or a multitool: the coverage is refreshed, and behind the open panel the wires' window opens.
 /obj/machinery/camera/proc/wire_tool_used(datum/act/op/A)
 	update_coverage()
-	if(panel_open)
-		interact(A.actor)
+	if(!panel_open)
+		return OP_OK
+	if(broken_now())
+		to_chat(A.actor, span_warning("\The [src] is broken."))
+		return OP_OK
+	wires_open(src, A.actor)
+	return OP_OK
+
+/// An AI's virtual tool refreshes coverage, but never opens the physical wires panel.
+/obj/machinery/camera/proc/ai_wire_tool_used(datum/act/op/A)
+	update_coverage()
 	return OP_OK
 
 /obj/machinery/camera/proc/weld_available(datum/act/op/A)
@@ -399,7 +414,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 		else
 			visible_message(span_notice(" [src] clicks and shuts down. "))
 		play_sfx(src, SFX_ITEMS_WIRECUTTER)
-		icon_state = "[initial(icon_state)]1"
+		set_icon_state("[initial(icon_state)]1")
 	else
 		if(user)
 			act_message(user, src, others = span_notice(" %U% has reactivated %T%!"))
@@ -407,7 +422,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 		else
 			visible_message(span_notice(" [src] clicks and reactivates itself. "))
 		play_sfx(src, SFX_ITEMS_WIRECUTTER)
-		icon_state = initial(icon_state)
+		set_icon_state(initial(icon_state))
 
 /obj/machinery/camera/atom_break(damage_flag)
 	. = ..()
@@ -514,16 +529,6 @@ SETTER(/obj/machinery/camera, status)
 			return C
 
 	return null
-
-/obj/machinery/camera/interact(mob/living/user as mob)
-	if(!panel_open || isAI(user))
-		return
-
-	if(broken_now())
-		to_chat(user, span_warning("\The [src] is broken."))
-		return
-
-	wires_open(src, user)
 
 /obj/machinery/camera/proc/add_network(network_name)
 	add_networks(list(network_name))
@@ -641,3 +646,6 @@ SETTER(/obj/machinery/camera, status)
 
 /obj/machinery/camera/proc/alarm_wire_pulsed(datum/act/A)
 	visible_message("[icon2html(src, viewers(src))] *beep*", "[icon2html(src, viewers(src))] *beep*")
+
+/obj/machinery/camera/proc/install_viewer_hud()
+	LAZYOR(client_huds, GLOB.global_hud.whitense)

@@ -245,13 +245,13 @@ CAPABILITIES(/turf/open)
 
 	if (atmos_overlay_types)
 		for(var/overlay in atmos_overlay_types-new_overlay_types) //doesn't remove overlays that would only be added
-			vis_contents -= overlay
+			vis_remove(src, overlay)
 
 	if (length(new_overlay_types))
 		if (atmos_overlay_types)
-			vis_contents += new_overlay_types - atmos_overlay_types //don't add overlays that already exist
+			vis_add(src, new_overlay_types - atmos_overlay_types) //don't add overlays that already exist
 		else
-			vis_contents += new_overlay_types
+			vis_add(src, new_overlay_types)
 
 	UNSETEMPTY(new_overlay_types)
 	src.atmos_overlay_types = new_overlay_types
@@ -272,7 +272,7 @@ CAPABILITIES(/turf/open)
 // driven by SSair.fire() via the detached process_turfs_auxtools transaction.
 // The Rust side dispatches back into DM through
 // three callbacks that live in this file: consider_pressure_difference (below),
-// air.react(turf) (gas_mixture.dm react bind -> DM /datum/gas_reaction), and
+// air.react(turf) (gas_mixture.dm react bind -> the DM /transformation/gas rules), and
 // turf.set_visuals(overlay_list) (above).
 
 //////////////////////////SPACEWIND/////////////////////////////

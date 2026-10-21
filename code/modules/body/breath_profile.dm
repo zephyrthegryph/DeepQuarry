@@ -18,6 +18,7 @@
 		instances[profile_type] = P
 	return P
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/breath_profile)
 /datum/breath_profile
 	var/name = "lungs"
 	/// Breathes through lungs. FALSE: through the skin (no lung organ; masks don't filter).
@@ -64,6 +65,7 @@
 	if(does_not_breathe == value)
 		return
 	does_not_breathe = value
+	tracked_changed(src, nameof(does_not_breathe))
 	body?.invalidate(BODY_DIRTY_PHYSIOLOGY)
 
 // --- Shared breath chemistry (lungs and skin) ---------------------------------------------

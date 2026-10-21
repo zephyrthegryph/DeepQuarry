@@ -77,6 +77,5 @@ CAPABILITIES(/obj/item/clothing/shoes/primitive)
 	icon_state = "tribal_sandals"
 
 CAPABILITIES(/obj/item/clothing/shoes/tribalwear)
+	fits_anyone()
 	configure(item_worn(covers = 0))
-
-TYPE_TABLE(/obj/item/clothing/shoes/tribalwear, fit_spec, null)

@@ -149,8 +149,8 @@
 	var/obj/item/stack/rods/R = allocate(/obj/item/stack/rods, T)
 	R.set_amount(5, TRUE)
 	H.put_in_active_hand(R)
-	var/datum/stack_recipe/grille = null
-	for(var/datum/stack_recipe/recipe in R.recipes)
+	var/datum/xform/grille = null
+	for(var/datum/xform/recipe in R.recipes)
 		if(recipe.title == "grille")
 			grille = recipe
 	TEST_ASSERT(grille, "rods know a grille recipe")
@@ -160,11 +160,10 @@
 	var/obj/structure/grille/G = locate() in T
 	TEST_ASSERT(G, "the grille is built where the builder stands")
 	// A recipe that is not the stack's own is refused.
-	var/datum/stack_recipe/foreign = new("foreign", /obj/structure/grille, 1)
+	var/datum/xform/foreign = get_material_by_name(MAT_GOLD).get_recipes()[1]
 	hci_ui(H, R, "make", list("multiplier" = 1, "ref" = "\ref[foreign]"))
 	test_time(10 SECONDS)
 	TEST_ASSERT_EQUAL(R.amount, 3, "a foreign recipe builds nothing")
-	qdel(foreign)
 	qdel(G)
 
 /datum/unit_test/dq_hc_items/stack_cyborg_charge_amount_is_the_synth
@@ -183,7 +182,7 @@
 	var/mob/living/carbon/human/H = person()
 	var/turf/T = get_turf(H)
 	var/obj/item/stack/marker_beacon/ten/S = allocate(/obj/item/stack/marker_beacon/ten, T)
-	S.picked_color = "Jade"
+	S.set_picked_color("Jade")
 	test_time(2 SECONDS)
 	TEST_ASSERT_EQUAL(S.icon_state, "markerjade", "the stack shows its colour")
 	hci_click(H, S, S)
@@ -203,7 +202,7 @@
 	var/mob/living/carbon/human/H = person()
 	var/turf/T = get_turf(H)
 	var/obj/item/stack/marker_beacon/S = allocate(/obj/item/stack/marker_beacon, T)
-	S.picked_color = "Jade"
+	S.set_picked_color("Jade")
 	hci_click(H, S, null, I_HELP, "alt=1")
 	test_time(5 SECONDS)
 	hci_answer(H, "Indigo")

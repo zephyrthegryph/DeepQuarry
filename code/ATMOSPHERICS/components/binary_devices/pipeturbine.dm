@@ -29,14 +29,14 @@
 	/// The watches it sleeps on: its two sides' mixtures.
 	var/list/datum/native_watch/gas/side_watches
 
-TRACKED(/obj/machinery/atmospherics/pipeturbine, spinning)
-TRACKED(/obj/machinery/atmospherics/pipeturbine, driven)
-TRACKED(/obj/machinery/atmospherics/pipeturbine, speed_band)
 
 MSG_DEF_SELF(turbine/secured, "You secure the bolts holding it to the floor.")
 MSG_DEF_SELF(turbine/unsecured, "You unsecure the bolts holding it to the floor.")
 
 CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
+	ref_one(nameof(network1))
+	ref_one(nameof(network2))
+	setup(PROC_REF(configure_initial_ports))
 	gas_port(nameof(air_in), volume = 200)
 	gas_port(nameof(air_out), volume = 800)
 	rotatable()
@@ -49,8 +49,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
 	on_change(STAT_OPERABLE, ANY, then(PROC_REF(reconsider)))
 	op("anchor", tool(TOOL_WRENCH), label("Wrench"), wait(0), says(PROC_REF(anchor_message)), then(PROC_REF(anchor_toggled)))
 
-/obj/machinery/atmospherics/pipeturbine/Initialize(mapload)
-	. = ..()
+/obj/machinery/atmospherics/pipeturbine/proc/configure_initial_ports()
 	volume_ratio = air_in.return_volume() / (air_in.return_volume() + air_out.return_volume())
 	switch(dir)
 		if(NORTH)
@@ -254,18 +253,15 @@ CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
 	/// It has work each service interval: bolted, whole, on a turbine with spin to draw (reconsider(); the turbine's step asks it).
 	var/converting = FALSE
 
-TRACKED(/obj/machinery/power/turbinemotor, converting)
 
 CAPABILITIES(/obj/machinery/power/turbinemotor)
+	ref_one(nameof(turbine))
+	setup(PROC_REF(updateConnection))
 	rotatable()
 	climb()
 	after_init(0, then(PROC_REF(reconsider)))
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(motor_step)), when = nameof(converting))
 	op("anchor", tool(TOOL_WRENCH), label("Wrench"), wait(0), says(PROC_REF(anchor_message)), then(PROC_REF(anchor_toggled)))
-
-/obj/machinery/power/turbinemotor/Initialize(mapload)
-	. = ..()
-	updateConnection()
 
 /obj/machinery/power/turbinemotor/proc/updateConnection()
 	rel_clear(src, nameof(turbine))

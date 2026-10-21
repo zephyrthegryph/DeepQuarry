@@ -12,6 +12,7 @@ CAPABILITIES(/datum/tgui_module/power_monitor)
 	op("clear", ui_act("clear"), then(PROC_REF(ui_act_clear)))
 	op("refresh", ui_act("refresh"), then(PROC_REF(ui_act_refresh)))
 	op("setsensor", ui_act("setsensor", arg("id", schema_text(4096))), then(PROC_REF(ui_act_setsensor)))
+	ref_many(nameof(grid_sensors))
 
 /datum/tgui_module/power_monitor/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
@@ -44,7 +45,7 @@ CAPABILITIES(/datum/tgui_module/power_monitor)
 	return data
 
 /datum/tgui_module/power_monitor/proc/ui_act_clear(datum/act/op/A)
-	active_sensor = null
+	set_active_sensor(null)
 	return OP_OK
 
 /datum/tgui_module/power_monitor/proc/ui_act_refresh(datum/act/op/A)
@@ -52,7 +53,7 @@ CAPABILITIES(/datum/tgui_module/power_monitor)
 	return OP_OK
 
 /datum/tgui_module/power_monitor/proc/ui_act_setsensor(datum/act/op/A, id)
-	active_sensor = id
+	set_active_sensor(id)
 	. = TRUE
 
 /datum/tgui_module/power_monitor/proc/has_alarm()

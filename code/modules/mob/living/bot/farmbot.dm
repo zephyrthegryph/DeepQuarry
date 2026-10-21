@@ -34,6 +34,8 @@
 
 // The controls open on a touch in help intent (the hand op below), so the window's own open op answers the menu and a remote user only.
 CAPABILITIES(/mob/living/bot/farmbot)
+	owns_one(nameof(tank), /obj/structure/reagent_dispensers/watertank)
+	ref_one(nameof(tank_at_make), /obj/structure/reagent_dispensers/watertank)
 	interface("Farmbot", input = menu())
 	op("touch", hand(), stance(I_HELP), label("Open controls"), then(PROC_REF(farmbot_touched)))
 	op("power", ui_act("power"), then(PROC_REF(ui_act_power)))
@@ -42,6 +44,7 @@ CAPABILITIES(/mob/living/bot/farmbot)
 	op("weed", ui_act("weed"), then(PROC_REF(ui_act_weed)))
 	op("replacenutri", ui_act("replacenutri"), then(PROC_REF(ui_act_replacenutri)))
 	param(nameof(tank_at_make), pos = 1, apply = PROC_REF(take_tank), keep = FALSE)
+	owns_one(nameof(tank), on_destroy = ON_DESTROY_CONTAINED)
 
 /// The window's data: the bot's state, its tank, and the settings while the panel is unlocked.
 /mob/living/bot/farmbot/ui_data(datum/act/eval/A)
@@ -97,25 +100,25 @@ CAPABILITIES(/mob/living/bot/farmbot)
 /mob/living/bot/farmbot/proc/ui_act_water(datum/act/op/A)
 	if(locked)
 		return TRUE
-	waters_trays = !waters_trays
+	set_waters_trays(!waters_trays)
 	. = TRUE
 
 /mob/living/bot/farmbot/proc/ui_act_refill(datum/act/op/A)
 	if(locked)
 		return TRUE
-	refills_water = !refills_water
+	set_refills_water(!refills_water)
 	. = TRUE
 
 /mob/living/bot/farmbot/proc/ui_act_weed(datum/act/op/A)
 	if(locked)
 		return TRUE
-	uproots_weeds = !uproots_weeds
+	set_uproots_weeds(!uproots_weeds)
 	. = TRUE
 
 /mob/living/bot/farmbot/proc/ui_act_replacenutri(datum/act/op/A)
 	if(locked)
 		return TRUE
-	replaces_nutriment = !replaces_nutriment
+	set_replaces_nutriment(!replaces_nutriment)
 	. = TRUE
 // No automatic hydroponics
 // if("collect")
@@ -128,9 +131,9 @@ CAPABILITIES(/mob/living/bot/farmbot)
 
 /mob/living/bot/farmbot/update_icons()
 	if(on && action)
-		icon_state = "farmbot_[action]"
+		set_icon_state("farmbot_[action]")
 	else
-		icon_state = "farmbot[on]"
+		set_icon_state("farmbot[on]")
 
 /mob/living/bot/farmbot/handleRegular()
 	if(emagged && prob(1))
@@ -351,9 +354,11 @@ CAPABILITIES(/mob/living/bot/farmbot)
 
 
 CAPABILITIES(/obj/item/farmbot_arm_assembly)
+	ref_one(nameof(tank_at_make), /obj)
 	param(nameof(tank_at_make), pos = 1, apply = PROC_REF(take_tank), keep = FALSE)
 	op("hand", hand(), ungated(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
+	owns_one(nameof(tank), on_destroy = ON_DESTROY_CONTAINED)
 
 /// The water tank the assembly is built around (its constructor param), or null for a new one (an admin spawn).
 /obj/item/farmbot_arm_assembly/var/tmp/obj/tank_at_make
@@ -439,9 +444,3 @@ CAPABILITIES(/obj/item/farmbot_arm_assembly)
 	act_message(src, null, others = span_warning("%U% buzzes oddly."))
 	emagged = 1
 
-/obj/item/farmbot_arm_assembly/ownership()
-	. = ..()
-	. += owns(nameof(tank), policy = OWN_CONTAINED)
-/mob/living/bot/farmbot/ownership()
-	. = ..()
-	. += owns(nameof(tank), policy = OWN_CONTAINED)

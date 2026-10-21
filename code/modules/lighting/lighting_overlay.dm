@@ -10,8 +10,12 @@
 	///the turf that our light is applied to
 	var/turf/affected_turf
 
+	/// The lum bands reactive code reads off this turf (watched(T, WATCH_LUM, levels), code/modules/heat/watched.dm): "levels" -> list(levels,
+	/// the band last published). Null on every turf nothing watches, so an update pays one var read.
+	var/list/lum_watch
+
 /datum/lighting_object/New(turf/source)
-	if(!SSlighting.initialized)
+	if(!SSlighting.is_initialized())
 		stack_trace("lighting_object created before SSlighting up!")
 		return
 	if(!isturf(source))
@@ -35,7 +39,7 @@
 			space_tile.update_starlight()
 
 	needs_update = TRUE
-	SSlighting.objects_queue += src
+	SSlighting.queue_object(src)
 
 // Lighting engine: only a forced qdel() deletes a lighting object.
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lighting_object)
@@ -43,7 +47,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lighting_object)
 // The object leaves SSlighting's queue (while queued), and the turf's overlay resets.
 /datum/lighting_object/on_destroy(force)
 	if(needs_update)
-		SSlighting.objects_queue -= src
+		SSlighting.unqueue_object(src)
 	if (isturf(affected_turf))
 		rel_clear(affected_turf, nameof(affected_turf.lighting_object))
 		affected_turf.set_luminosity(1)
@@ -51,7 +55,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lighting_object)
 	..()
 
 /datum/lighting_object/proc/update()
-
+	// A watched turf's lum may have left its band: checked once per turf per tick by the watched system.
+	if(lum_watch)
+		SSwatched.lum_changed(src.affected_turf)
 	if(sunlight_only) return
 	// To the future coder who sees this and thinks
 	// "Why didn't he just use a loop?"
@@ -123,9 +129,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lighting_object)
 		return
 	switch(sunlight_only)
 		if(SUNLIGHT_ONLY)
-			affected_turf.vis_contents -= pshandler.vis_overhead
+			vis_remove(affected_turf, pshandler.vis_overhead)
 		if(SUNLIGHT_ONLY_SHADE)
-			affected_turf.vis_contents -= pshandler.vis_shade
+			vis_remove(affected_turf, pshandler.vis_shade)
 		if(FALSE)
 			affected_turf.underlays -= current_underlay
 
@@ -133,9 +139,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lighting_object)
 
 	switch(onlysun)
 		if(SUNLIGHT_ONLY)
-			affected_turf.vis_contents += pshandler.vis_overhead
+			vis_add(affected_turf, pshandler.vis_overhead)
 		if(SUNLIGHT_ONLY_SHADE)
-			affected_turf.vis_contents += pshandler.vis_shade
+			vis_add(affected_turf, pshandler.vis_shade)
 		if(FALSE)
 			affected_turf.underlays |= current_underlay
 

@@ -43,7 +43,7 @@
 /// A mob that still has a ckey when it is deleted leaves an observer behind: take the ckeys off.
 /datum/unit_test/dq_timed_pin_w5/proc/forget_ghosts()
 	for(var/mob/living/carbon/human/H in range(3, run_loc_floor_bottom_left))
-		H.ckey = null
+		bind_player(H, null, as_ckey = TRUE)
 
 /// Takes the scene down so the next one starts clean.
 /datum/unit_test/dq_timed_pin_w5/proc/clear_scene()
@@ -72,8 +72,6 @@
 	start_click()
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "the click starts a timed action")
-	var/declared = declared_duration(T)
-	TEST_ASSERT(isnull(declared) || declared == duration, "it lasts as long as it should")
 	if(began)
 		TEST_ASSERT(said(user, began), "it says it began")
 	TEST_ASSERT(!is_done(), "nothing is done at the start")

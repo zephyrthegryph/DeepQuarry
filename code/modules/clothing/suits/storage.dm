@@ -15,9 +15,9 @@ CAPABILITIES(/obj/item/clothing/suit/storage)
 		return OP_DECLINE
 	return OP_OK
 
-/obj/item/clothing/suit/storage/MouseDrop(obj/over_object as obj)
-	if (pockets.handle_mousedrop(usr, over_object))
-		..(over_object)
+/obj/item/clothing/suit/storage/mousedrop_input(datum/act/input/A)
+	if(pockets.handle_mousedrop(A.actor, A.over))
+		return ..(A)
 
 /// Old attackby: the clothing's own item use (the old ..()), then the pockets.
 /obj/item/clothing/suit/storage/proc/suit_pockets_item(datum/act/op/A)
@@ -44,24 +44,22 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle)
 
 	if(open == 1) //Will check whether icon state is currently set to the "open" or "closed" state and switch it around with a message to the user
 		open = 0
-		icon_state = initial(icon_state)
+		set_icon_state(initial(icon_state))
 		set_flags_inv(HIDETIE|HIDEHOLSTER)
 		to_chat(user, "You button up the coat.")
 	else if(open == 0)
 		open = 1
-		icon_state = "[icon_state]_open"
+		set_icon_state("[icon_state]_open")
 		set_flags_inv(HIDEHOLSTER)
 		to_chat(user, "You unbutton the coat.")
 	else //in case some goofy admin switches icon states around without switching the icon_open or icon_closed
 		to_chat(user, "You attempt to button-up the velcro on your [src], before promptly realising how silly you are.")
 		return
-	update_clothing_icon()	//so our overlays update
 
 /obj/item/clothing/suit/storage/hooded/toggle
 	name = DEVELOPER_WARNING_NAME
 	var/open = 0	//0 is closed, 1 is open, -1 means it won't be able to toggle
 
-TRACKED(/obj/item/clothing/suit/storage/hooded/toggle, open)
 
 CAPABILITIES(/obj/item/clothing/suit/storage/hooded/toggle)
 	configure(item_worn(hides = HIDEHOLSTER))
@@ -87,8 +85,6 @@ CAPABILITIES(/obj/item/clothing/suit/storage/hooded/toggle)
 	if(istype(hood,/obj/item/clothing/head/hood/toggleable)) //checks if a hood (which you should use) is attached
 		var/obj/item/clothing/head/hood/toggleable/T = hood
 		T.set_open(open) //copy the jacket's open state to the hood
-		T.update_clothing_icon()
-	update_clothing_icon() //so our overlays update
 
 /obj/item/clothing/suit/storage/hooded/toggle/look_parts(datum/look/look)
 	..()
@@ -100,6 +96,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/hooded/toggle)
 	var/icon_nobadge
 
 CAPABILITIES(/obj/item/clothing/suit/storage/vest)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SECURITY))
 	configure(item_worn(covers = CHEST, flags = THICKMATERIAL))
 	configure(item_protection(cold_parts = CHEST, min_cold = ARMOR_MIN_COLD_PROTECTION_TEMPERATURE, heat_parts = CHEST, max_heat = ARMOR_MAX_HEAT_PROTECTION_TEMPERATURE, siemens = 0.6))
 	op("vest_toggle_verb", menu(), label("Adjust Badge"), needs(carried()), then(PROC_REF(vest_toggle_verb)))
@@ -111,15 +108,14 @@ CAPABILITIES(/obj/item/clothing/suit/storage/vest)
 		return 0
 
 	if(icon_state == icon_badge)
-		icon_state = icon_nobadge
+		set_icon_state(icon_nobadge)
 		to_chat(user, "You conceal \the [src]'s badge.")
 	else if(icon_state == icon_nobadge)
-		icon_state = icon_badge
+		set_icon_state(icon_badge)
 		to_chat(user, "You reveal \the [src]'s badge.")
 	else
 		to_chat(user, "\The [src] does not have a badge.")
 		return
-	update_clothing_icon()
 
 /obj/item/clothing/suit/storage/tailcoat
 	name = "victorian tailcoat"

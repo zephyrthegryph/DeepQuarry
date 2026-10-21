@@ -15,8 +15,6 @@
 	tk_reach = FALSE
 
 /// The smoothing code writes these through their setters (interned lists, so an unchanged shape publishes nothing); a draw reads them.
-TRACKED(/obj/structure, connections)
-TRACKED(/obj/structure, other_connections)
 
 // the base structure: leaves its parts behind.
 /obj/structure/on_destroy(force)
@@ -43,21 +41,6 @@ TRACKED(/obj/structure, other_connections)
 	. = ..()
 	if(!QDELETED(src))
 		destroyed(src)
-
-/obj/structure/proc/can_touch(mob/user)
-	if (!user)
-		return 0
-	if(!Adjacent(user))
-		return 0
-	if (user.restrained() || user?.buckled_to())
-		to_chat(user, span_notice("You need your hands and legs free for this."))
-		return 0
-	if (user.stat || user.has_status(STAT_PARALYZED) || user.has_status(STAT_SLEEPING) || user.lying || user.has_status(STAT_WEAKENED))
-		return 0
-	if (isAI(user))
-		to_chat(user, span_notice("You need hands for this."))
-		return 0
-	return 1
 
 /obj/structure/attack_generic(mob/user, damage, attack_verb)
 	if(!breakable || damage < STRUCTURE_MIN_DAMAGE_THRESHOLD)

@@ -41,11 +41,11 @@ CAPABILITIES(/obj/item/inflatable)
 	/// Set once a hand deflate starts (old: the Deflate verb removed itself).
 	var/deflating = FALSE
 
-/obj/structure/inflatable/Initialize(mapload)
-	. = ..()
+/obj/structure/inflatable/proc/refresh_initial_air_tiles()
 	update_nearby_tiles(need_rebuild=1)
 
 CAPABILITIES(/obj/structure/inflatable)
+	setup(PROC_REF(refresh_initial_air_tiles))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(inflatable_blob))))
 	op("use_hand", hand(), then(PROC_REF(interaction_hand)))
 	op("use_item", item(/obj/item), then(PROC_REF(interaction_item)))
@@ -148,7 +148,6 @@ CAPABILITIES(/obj/structure/inflatable)
 	var/state = 0 //closed, 1 == open
 	var/isSwitchingStates = 0
 
-TRACKED(/obj/structure/inflatable/door, state)
 
 /// Old attack_ai: those aren't machinery, they're just big slabs of a mineral. A cyborg next to it opens it; the AI can't (the op is a cyborg's).
 /obj/structure/inflatable/door/proc/inflatable_door_silicon_use(datum/act/op/A)

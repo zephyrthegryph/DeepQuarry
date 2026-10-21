@@ -5,8 +5,7 @@
  * /obj/item/clothing/accessory/get_inv_overlay() and get_mob_overlay(), and
  * partially repeated in choker/collar/setUniqueSpeciesSprite() overrides.
  *
- * Call sites on /obj/item/clothing/accessory delegate here; the cached
- * inv_overlay / mob_overlay vars remain on the accessory for backward compat.
+ * Call sites on /obj/item/clothing/accessory delegate here; nothing is stored on the accessory.
  *
  * Sprite selection priority (highest → lowest):
  *   1. icon_override   — explicit per-item DMI override
@@ -18,6 +17,8 @@
  *   onto the base icon before returning the image.
  */
 
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/clothing_appearance_handler)
+
 /datum/clothing_appearance_handler
 
 /*
@@ -25,7 +26,7 @@
  *
  * Builds and returns the inventory (item slot) overlay image for `acc`.
  * Applies a `_tie` variant of the icon state when available.
- * The result is cached on acc.inv_overlay by the caller.
+ * The result is not stored: the caller builds it on every draw.
  */
 /datum/clothing_appearance_handler/proc/build_inv_overlay(obj/item/clothing/accessory/acc)
 	var/tmp_icon_state = acc.overlay_state ? "[acc.overlay_state]" : "[acc.icon_state]"
@@ -56,7 +57,8 @@
  *   - addblend compositing
  */
 /datum/clothing_appearance_handler/proc/build_mob_overlay(obj/item/clothing/accessory/acc)
-	if(!istype(acc.loc, /obj/item/clothing))
+	var/obj/item/clothing/attached_to = acc.has_suit // the garment it is attached to: a relation, so the picture follows its sleeves
+	if(!istype(attached_to))
 		return null
 
 	var/tmp_icon_state = acc.overlay_state ? "[acc.overlay_state]" : "[acc.icon_state]"
@@ -66,8 +68,8 @@
 		H = acc.has_suit().loc
 
 	// Adjust icon state for rolled/unrolled jumpsuit sleeves
-	if(H && istype(acc.loc, /obj/item/clothing/under))
-		var/obj/item/clothing/under/C = acc.loc
+	if(H && istype(attached_to, /obj/item/clothing/under))
+		var/obj/item/clothing/under/C = attached_to
 		if(LAZYACCESS(acc.on_rolled, "down") && C.rolled_down > 0)
 			tmp_icon_state = acc.on_rolled["down"]
 		else if(LAZYACCESS(acc.on_rolled, "rolled") && C.rolled_sleeves > 0)

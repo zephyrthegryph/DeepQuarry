@@ -2167,9 +2167,9 @@
 			var/mob/living/carbon/human/H = M
 			var/datum/xenochimera/xc = M.get_xenochimera_state()
 			if(xc && xc.feral > 0 && nutrition_of(H) > 150 && H.traumatic_shock < 20 && H.status_units(STAT_JITTERY) < 100) //Same check as feral triggers to stop them immediately re-feralling
-				xc.feral -= removed * 3 // should calm them down quick, provided they're actually in a state to STAY calm.
+				xc.set_feral(xc.feral - (removed * 3)) // should calm them down quick, provided they're actually in a state to STAY calm.
 				if (xc.feral <=0) //check if they're unferalled
-					xc.feral = 0
+					xc.set_feral(0)
 					to_chat(H, span_info("Your mind starts to clear, soothed into a state of clarity as your senses return."))
 					log_and_message_admins("is no longer feral.", H)
 
@@ -2518,9 +2518,9 @@
 			var/mob/living/carbon/human/H = M
 			var/datum/xenochimera/xc = M.get_xenochimera_state()
 			if(xc && xc.feral > 0 && nutrition_of(H) > 100 && H.traumatic_shock < min(60, nutrition_of(H)/10) && H.status_units(STAT_JITTERY) < 100) // same check as feral triggers to stop them immediately re-feralling
-				xc.feral -= removed * 3 // should calm them down quick, provided they're actually in a state to STAY calm.
+				xc.set_feral(xc.feral - (removed * 3)) // should calm them down quick, provided they're actually in a state to STAY calm.
 				if (xc.feral <=0) //check if they're unferalled
-					xc.feral = 0
+					xc.set_feral(0)
 					to_chat(H, span_info("Your mind starts to clear, soothed into a state of clarity as your senses return."))
 					log_and_message_admins("is no longer feral.", H)
 
@@ -2608,9 +2608,9 @@
 		var/mob/living/carbon/human/H = M
 		var/datum/xenochimera/xc = M.get_xenochimera_state()
 		if(xc && xc.feral > 0 && nutrition_of(H) > 150 && H.traumatic_shock < 20 && H.status_units(STAT_JITTERY) < 100) //Same check as feral triggers to stop them immediately re-feralling
-			xc.feral -= removed * 3 //Should calm them down quick, provided they're actually in a state to STAY calm.
+			xc.set_feral(xc.feral - (removed * 3)) //Should calm them down quick, provided they're actually in a state to STAY calm.
 			if(xc.feral <=0) //Check if they're unferalled
-				xc.feral = 0
+				xc.set_feral(0)
 				to_chat(H, span_info("Your mind starts to clear, soothed into a state of clarity as your senses return."))
 				log_and_message_admins("is no longer feral.", H)
 
@@ -2857,7 +2857,7 @@
 	taste_description = "flavourless energy"
 
 /datum/reagent/drink/coffee/nukie/mega/sight
-	factors = alist(BF_DARKSIGHT = 1)
+	factors = alist(STAT_DARKSIGHT = 1)
 	name = REAGENT_NUKIEMEGASIGHT
 	id = REAGENT_ID_NUKIEMEGASIGHT
 	color = "#f4fc03"
@@ -2929,7 +2929,7 @@
 
 
 /datum/reagent/drink/coffee/nukie/mega/fast //Like hyperzine, but instead of overdosing, it occassionally burns you
-	factors = alist(BF_SLOWDOWN = -1, BF_PENALTY_SCALE = 0.5)
+	factors = alist(STAT_SLOWDOWN = -1, STAT_PENALTY_SCALE = 0.5)
 	name = REAGENT_NUKIEMEGAFAST
 	id = REAGENT_ID_NUKIEMEGAFAST
 	color = "#000000"
@@ -3012,7 +3012,7 @@
 
 /datum/reagent/drink/coffee/nukie/mega/one //Basically macrocillin but for ingesting
 	treatment_tags = list(TREAT_TISSUE_REPAIR = 0.3, TREAT_BURN_CARE = 0.3)
-	factors = alist(BF_DARKSIGHT = 1, BF_SLOWDOWN = -1, BF_PENALTY_SCALE = 0.5)
+	factors = alist(STAT_DARKSIGHT = 1, STAT_SLOWDOWN = -1, STAT_PENALTY_SCALE = 0.5)
 	name = REAGENT_NUKIEONE
 	id = REAGENT_ID_NUKIEONE
 	color = "#90ed87"
@@ -3176,7 +3176,7 @@
 // Low Power's mild antitoxin action is its treatment_tags profile.
 
 /datum/reagent/drink/highpower
-	factors = alist(BF_SLOWDOWN = -1, BF_PENALTY_SCALE = 0.5)
+	factors = alist(STAT_SLOWDOWN = -1, STAT_PENALTY_SCALE = 0.5)
 	species_factors = alist(IS_DIONA = null)
 	name = REAGENT_HIGHPOWER
 	id = REAGENT_ID_HIGHPOWER
@@ -3198,7 +3198,7 @@
 		M.status_at_least(STAT_STUNNED, 3)
 
 /datum/reagent/ethanol/coffee/jackbrew
-	factors = alist(BF_SLOWDOWN = -1, BF_PENALTY_SCALE = 0.5)
+	factors = alist(STAT_SLOWDOWN = -1, STAT_PENALTY_SCALE = 0.5)
 	name = REAGENT_JACKBREW
 	id = REAGENT_ID_JACKBREW
 	description = "Irish coffee, and hyperzine. A common mix for panicked drinkers, EMTS, Paramedics, and CMOs alone on the job."
@@ -3552,7 +3552,7 @@
 		TREAT_OXYGENATION = 0.3,
 		TREAT_ANTITOXIN = 0.3,
 	)
-	factors = alist(BF_ANALGESIA = 80, BF_PENALTY_SCALE = 0.5)
+	factors = alist(STAT_ANALGESIA = 80, STAT_PENALTY_SCALE = 0.5)
 	name = REAGENT_ENRAGEDARACHNIDSLAMMER
 	id = REAGENT_ID_ENRAGEDARACHNIDSLAMMER
 	description = "The best term to scientifically describe this concortion is that the compounds of the Arachnid Slammer are going into a raging frenzy from spider toxin. Its now functioning like a form of potent chemical-based white blood cells that aims to break down harmful compounds and repair the body."

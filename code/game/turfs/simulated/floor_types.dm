@@ -22,8 +22,8 @@
 	T.lighting_clear_overlay()
 	new_holder.turf_type = T.type
 	new_holder.set_dir(T.dir)
-	new_holder.icon = T.icon
-	new_holder.icon_state =  T.icon_state
+	new_holder.set_icon(T.icon)
+	new_holder.set_icon_state(T.icon_state)
 	new_holder.copy_overlays(T, TRUE)
 	new_holder.underlays = T.underlays.Copy()
 	new_holder.decals = T.decals ? T.decals.Copy() : null
@@ -32,8 +32,8 @@
 	var/turf/simulated/shuttle/new_dest = T.ChangeTurf(my_turf().type,,1)
 	my_turf().lighting_clear_overlay()
 	new_dest.set_dir(my_turf().dir)
-	new_dest.icon_state = my_turf().icon_state
-	new_dest.icon = my_turf().icon
+	new_dest.set_icon_state(my_turf().icon_state)
+	new_dest.set_icon(my_turf().icon)
 	new_dest.copy_overlays(my_turf(), TRUE)
 	new_dest.underlays = my_turf().underlays.Copy()
 	new_dest.set_decals(my_turf().decals)
@@ -41,7 +41,7 @@
 	new_dest.interior_corner = my_turf().interior_corner
 	new_dest.takes_underlays = my_turf().takes_underlays
 	new_dest.under_turf = my_turf().under_turf
-	new_dest.join_flags = my_turf().join_flags
+	new_dest.set_join_flags(my_turf().join_flags)
 	new_dest.join_group = my_turf().join_group
 	new_dest.lighting_build_overlay()
 
@@ -62,8 +62,8 @@
 		new_source = my_turf().ChangeTurf(turf_type,,1)
 		new_source.lighting_clear_overlay()
 		new_source.set_dir(dir)
-		new_source.icon_state = icon_state
-		new_source.icon = icon
+		new_source.set_icon_state(icon_state)
+		new_source.set_icon(icon)
 		new_source.copy_overlays(src, TRUE)
 		new_source.underlays = underlays.Copy()
 		new_source.set_decals(decals)
@@ -88,7 +88,8 @@
 	var/under_turf //Underlay override turf path.
 	var/join_flags = 0 //Bitstring to represent adjacency of joining walls
 	var/join_group = "shuttle" //A tag for what other walls to join with. Null if you don't want them to.
-	var/static/list/antilight_cache // ALLOW(cache): constant table, also read by cut_overlay
+	/// Whether this joined corner cancels the lighting overlay of the dynamic lighting beside it (update_breaklights()).
+	var/breaks_light = FALSE
 	rad_insulation = RAD_MEDIUM_INSULATION
 	rad_shield_material = MAT_TITANIUM
 	rad_shield_thickness_mm = RAD_SHUTTLE_HULL_THICKNESS_MM
@@ -99,25 +100,21 @@ CAPABILITIES(/turf/simulated/shuttle)
 /turf/simulated/shuttle/Initialize(mapload)
 	. = ..()
 	apply_rad_shield_material()
-	if(!antilight_cache)
-		antilight_cache = list()
-		for(var/diag in GLOB.cornerdirs)
-			var/image/I = image(LIGHTING_ICON, null, icon_state = "diagonals", layer = 10, dir = diag)
-			I.plane = PLANE_LIGHTING
-			antilight_cache["[diag]"] = I
-
 	if(takes_underlays)
 		underlay_update()
 
 // For joined corners touching static lighting turfs, add an overlay to cancel out that part of our lighting overlay.
 /turf/simulated/shuttle/proc/update_breaklights()
-	cut_overlay(antilight_cache["[join_flags]"])
 	if(!(join_flags in GLOB.cornerdirs)) //We're not joined at an angle
+		set_breaks_light(FALSE)
 		return
 	//Dynamic lighting dissolver
 	var/turf/T = get_step(src, turn(join_flags,180))
-	if(!T || !T.dynamic_lighting || !get_area(T).dynamic_lighting)
-		add_overlay(antilight_cache["[join_flags]"])
+	set_breaks_light(!T || !T.dynamic_lighting || !get_area(T).dynamic_lighting)
+
+/turf/simulated/shuttle/draw(datum/look/look)
+	..()
+	look.overlay(look_overlay_image(LIGHTING_ICON, "diagonals", layer = 10, plane = PLANE_LIGHTING, dir = join_flags), when = breaks_light)
 
 /turf/simulated/shuttle/proc/underlay_update()
 	if(!takes_underlays)
@@ -406,7 +403,7 @@ CAPABILITIES(/turf/simulated/floor/flesh)
 /turf/simulated/floor/flock/Crossed(atom/movable/AM)
 	. = ..()
 	if(isliving(AM))
-		icon_state = "floor-on"
+		set_icon_state("floor-on")
 		set_glow(src, GLOW(3, 3, "#26c5a9"))
 		after(src, 5 SECONDS, PROC_REF(crossing_glow_off))
 
@@ -459,7 +456,7 @@ CAPABILITIES(/turf/simulated/shuttle/plating/airless/carry)
 	icon = 'icons/goonstation/turf/meatland.dmi'
 
 /turf/simulated/floor/flock/proc/crossing_glow_off()
-	icon_state = "floor"
+	set_icon_state("floor")
 	set_glow(src, GLOW(0, 0, "#ffffff"))
 
 
@@ -471,3 +468,6 @@ CAPABILITIES(/turf/simulated/shuttle/plating/airless/carry)
 /// The landed holder this floor owns (landed_holder_ref), or null.
 /turf/simulated/shuttle/proc/landed_holder() as /obj/landed_holder
 	return QDELETED(landed_holder_ref) ? null : landed_holder_ref
+
+CAPABILITIES(/obj/landed_holder)
+	ref_one(nameof(my_turf))

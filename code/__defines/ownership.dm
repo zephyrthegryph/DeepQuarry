@@ -3,19 +3,13 @@
 // Every object-typed var is exactly one kind. Most need no declaration: the first rel_set() /
 // rel_add() on a var makes it an implicit owns(policy = OWN_DELETE), the first rel_link() an
 // implicit plain relation, and a var typed as a registry type is implicitly shared (ownership.md §7).
-// Declare only the exceptions (a SPILL / CONTAINED / KEEP / conditional policy, pairs, keyed links,
-// hooks, protos, untyped shared vars, annotations) in two per-type list overrides, built once per
-// type (type_list()):
+// Declare the exceptions (a SPILL / CONTAINED / conditional policy, pairs, keyed links, hooks, starting occupants) in the type's CAPABILITIES block:
 //
-//	/obj/machinery/sleeper/ownership()
-//		. = ..()
-//		. += owns(nameof(beaker), policy = OWN_SPILL)
-//	/obj/machinery/sleeper/relations()
-//		. = ..()
-//		. += rel_one(nameof(console), back = nameof(/obj/machinery/sleep_console::sleeper))
+//	CAPABILITIES(/obj/machinery/sleeper)
+//		owns_one(nameof(beaker), on_destroy = ON_DESTROY_SPILL)
+//		links(/obj/machinery/sleeper::console, /obj/machinery/sleep_console::sleeper)
 //
-// Bodies are pure: no instance reads. Var names are always nameof(): nameof(var) for the type's own
-// var, nameof(/type::var) for a partner's, so the compiler checks every name.
+// Var names are always nameof(): nameof(var) for the type's own var, nameof(/type::var) for a partner's, so the compiler checks every name.
 
 // ---- kinds (the key of a table entry) ----
 /// Owned child(ren). Shape (one / list / assoc values) comes from the value.
@@ -26,6 +20,9 @@
 #define OWNK_PROTO 3
 /// A light relation edge: a framework-maintained view var (1:1, or a list for 1:N).
 #define OWNK_REL 4
+/// A weak reference (ref_one/ref_many(weak = TRUE)): the var holds an ref_token() (a list of them for a many), read back through the generated
+/// accessor (weak_get()). No reverse index, nothing published to the target, nothing runs when it dies: the accessor reads null. relations proposal D5.
+#define OWNK_WEAK 5
 
 /// owns(..., starts = STARTS_NONE) / no_starts(nameof(v)): a subtype cancels the starting occupant an ancestor declared (the var starts empty).
 #define STARTS_NONE "starts:none"
@@ -74,7 +71,7 @@
 /// REL: TRUE when the view is a list (1:N side, symmetric membership).
 #define OWNE_LIST 5
 /// REL: the target var names the holder's reactive procs read (watch =), or null. While linked,
-/// a changed() of the target marks the holder changed too.
+/// a state_changed() of the target marks the holder changed too.
 #define OWNE_WATCH 6
 /// REL: CLEAR or DELETE_ME (other_deleted =).
 #define OWNE_OTHER_DELETED 7
@@ -84,6 +81,9 @@
 #define OWNE_TYPE 9
 /// OWN with policy OWN_HAND_OVER: list(the holder's var that names the successor, the successor's var that takes the value), or null.
 #define OWNE_TO 10
+/// REL pair from links(conflict = REFUSE): TRUE when a write that would replace either end's partner is refused (null returned) instead. Only a
+/// refusing pair entry is this long; read it with rel_entry_refuses().
+#define OWNE_CONFLICT 11
 
 /// Registry singletons: PATH and subtypes are shared. GETTER(D) returns the registered
 /// instance D stands for (so D is registered iff GETTER(D) == D).
@@ -93,6 +93,15 @@
 /// own_key(D) with the cached key read inline (D must be a typed datum var): the hot paths call it
 /// for every link, and nearly every call is a hit.
 #define OWN_KEY(D) (D.own_key_text || own_key(D))
+
+/// TRUE for a plain list and for an alist, the two containers a many relation var can hold. islist() is FALSE for an alist, so every relation
+/// branch that asks "is this a list" asks this instead (code/engine/refs/members.dm).
+#define REL_LISTLIKE(X) (islist(X) || istype(X, /alist))
+/// A plain many relation list this long or shorter is searched with `in` (a few compares); a longer one asks the reverse index instead.
+#define REL_SCAN_MAX 24
+/// A plain list this long or shorter may still hold a keyed member nothing recorded (a map filled outside the accessors): its releases scan for it.
+/// A longer one is trusted to the key index, because a scan per release is quadratic over a mass delete.
+#define REL_LEGACY_SCAN_MAX 64
 
 /// Reports an ownership violation (a runtime, so a test fails; captured in tests of the checks).
 #define OWN_REPORT(msg) dq_lifecycle_report("OWN: [msg]")

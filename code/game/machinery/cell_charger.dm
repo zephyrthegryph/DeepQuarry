@@ -28,9 +28,9 @@ MSG_DEF_SELF(charger/no_area_power, "It blinks red as you try to insert the cell
 	circuit = /obj/item/circuitboard/cell_charger
 	maintenance_flags = MACHINE_MAINT_STANDARD
 
-TRACKED(/obj/machinery/cell_charger, chargelevel)
 
 CAPABILITIES(/obj/machinery/cell_charger)
+	setup(PROC_REF(settle_power))
 	configure(uses_power(idle = 5, active = 60000, channel = EQUIP))
 	default_parts()
 	machine_basics(repair = NONE)
@@ -39,7 +39,8 @@ CAPABILITIES(/obj/machinery/cell_charger)
 	extend("part_replacement.replace", needs(req_operable()))
 	owns_one(nameof(charging), /obj/item/cell)
 	op("insert", item(/obj/item/cell), when(nameof(anchored)),
-		needs(req(PROC_REF(insert_refusal))),
+		needs(req(PROC_REF(casing_refusal)), not(req(/obj/item/cell/device), because = MSG(charger/wrong_cell)), req_empty(nameof(charging), because = MSG(bay/full)),
+			req(PROC_REF(area_power_refusal))),
 		put_in(nameof(charging)), says(MSG(charger/inserted)))
 	op("take", hand(), when(nameof(charging)), priority(OP_PRIORITY_NORMAL + 5), then(PROC_REF(take_cell)))
 	examine_line(PROC_REF(examine_contents))
@@ -48,10 +49,6 @@ CAPABILITIES(/obj/machinery/cell_charger)
 	on_change(STAT_OPERABLE, ANY, then(PROC_REF(condition_changed)))
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(charge_frame)), when = nameof(charging))
 
-/obj/machinery/cell_charger/Initialize(mapload)
-	. = ..()
-	settle_power()
-
 /// Its charge rate follows its capacitors (the machine core calls this when parts change).
 /obj/machinery/cell_charger/RefreshParts()
 	var/rating = get_part_rating(/obj/item/stock_parts/capacitor)
@@ -59,20 +56,17 @@ CAPABILITIES(/obj/machinery/cell_charger)
 
 // ---- the slot's conditions ----
 
-/// Why this cell cannot go in now, or null: a casing that is broken, a device cell, a cell already in, an area with no power (it will not let the
-/// charger cheat power where no APC serves).
-/obj/machinery/cell_charger/proc/insert_refusal(datum/act/op/A)
-	var/obj/item/held = A.held
-	if(broken_now())
-		return /datum/msg/machine/inoperable
-	if(istype(held, /obj/item/cell/device))
-		return /datum/msg/charger/wrong_cell
-	if(charging)
-		return /datum/msg/bay/full
-	var/area/a = loc?.loc // ALLOW(reads): the area a machine stands in is legacy map state, read when a cell is offered, never from a cached menu
-	if(isarea(a) && a.power_equip == 0)
-		return /datum/msg/charger/no_area_power
-	return null
+// The insert's requirements, in order (admission.md D6: what may be in is the slot's, the machine's state is a requirement): a whole casing, not a
+// device cell, an empty slot, an area with power (it will not let the charger cheat power where no APC serves).
+
+/// A broken casing takes no cell.
+/obj/machinery/cell_charger/proc/casing_refusal(datum/act/op/A)
+	return broken_now() ? /datum/msg/machine/inoperable : null
+
+/// No equipment power in the area, no cell.
+/obj/machinery/cell_charger/proc/area_power_refusal(datum/act/op/A)
+	var/area/a = loc?.loc
+	return (isarea(a) && a.power_equip == 0) ? /datum/msg/charger/no_area_power : null
 
 
 /// The empty hand takes the cell out. A cyborg takes it with its gripper.
@@ -129,8 +123,8 @@ CAPABILITIES(/obj/machinery/cell_charger)
 	var/obj/item/cell/cell = charging
 	if(cell && operable())
 		look.overlay("ccharger-o[chargelevel]")
-		look.overlay(cell.icon_state, icon = cell.icon) // ALLOW(sys_dx_untracked_read): a cell's sprite is fixed for its life
-		look.overlay("ccharger-[cell.connector_type]-on") // ALLOW(sys_dx_untracked_read): a cell's connector type is fixed for its life
+		look.overlay(cell.icon_state, icon = cell.icon)
+		look.overlay("ccharger-[cell.connector_type]-on")
 	else if(anchored)
 		look.overlay("ccharger1")
 

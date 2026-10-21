@@ -146,6 +146,7 @@ MSG_DEF_SELF(protean_rig/module_class, "The hardsuit already has a module of tha
 MSG_DEF_SELF(protean_rig/installing, "You begin installing %I% into %T%.")
 
 CAPABILITIES(/obj/item/rig/protean)
+	ref_one(nameof(soaking_wearer), /mob/living/carbon/human)
 	configure(item_worn(flags = NOSTRIP))
 	configure(item_protection(siemens = 1))
 	op("protean_rig_hand", hand(), ungated(), then(PROC_REF(protean_rig_hand)))
@@ -157,6 +158,7 @@ CAPABILITIES(/obj/item/rig/protean)
 	without("ui_open")
 	ui_shape(cooling = num(), sealing = any, emagged = num(), coverlock = num(), interfacelock = num(), aicontrol = num(), aioverride = num(), securitycheck = num(), malf = num(), primarysystem = schema_text(), ai = bool(), sealed = bool(), helmet = schema_text(), gauntlets = schema_text(), boots = schema_text(), chest = schema_text(), helmetDeployed = bool(), gauntletsDeployed = bool(), bootsDeployed = bool(), chestDeployed = bool(), charge = num(), maxcharge = num(), chargestatus = num(), modules = list_of())
 	drag_onto(PROC_REF(mousedrop_input))
+	ref_one(nameof(myprotean), /mob/living/carbon/human)
 	param(nameof(myprotean), pos = 1, apply = PROC_REF(bind_protean))
 
 /// Old attack_hand: open the bag when worn; otherwise close it for onlookers, then the usual touch
@@ -222,9 +224,9 @@ CAPABILITIES(/obj/item/rig/protean)
 	icon_state = "nanomachine_rig"
 
 CAPABILITIES(/obj/item/clothing/head/helmet/space/rig/protean)
+	fits_as(FIT_PROTEAN_HARDSUIT)
 	configure(item_worn(worn_icon = 'icons/mob/head.dmi'))
 
-TYPE_TABLE(/obj/item/clothing/head/helmet/space/rig/protean, fit_spec, list(REQ_FITS_BODYTYPES(list(SPECIES_PROTEAN, SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_TAJARAN, SPECIES_UNATHI, SPECIES_NEVREAN, SPECIES_AKULA, SPECIES_SERGAL, SPECIES_ZORREN_HIGH, SPECIES_VULPKANIN, SPECIES_PROMETHEAN, SPECIES_XENOHYBRID, SPECIES_VOX, SPECIES_TESHARI, SPECIES_VASILISSAN, SPECIES_XENOMORPH_HYBRID, SPECIES_SHADEKIN, SPECIES_SHADEKIN_CREW))))
 
 /obj/item/clothing/gloves/gauntlets/rig/protean
 	name = "mass"
@@ -273,10 +275,10 @@ TYPE_TABLE(/obj/item/clothing/head/helmet/space/rig/protean, fit_spec, list(REQ_
 	icon_state = "nanomachine_rig"
 
 CAPABILITIES(/obj/item/clothing/gloves/gauntlets/rig/protean)
+	fits_as(FIT_PROTEAN_HARDSUIT)
 	configure(item_worn(worn_icon = 'icons/mob/hands.dmi'))
 	configure(item_protection(siemens = 0))
 
-TYPE_TABLE(/obj/item/clothing/gloves/gauntlets/rig/protean, fit_spec, list(REQ_FITS_BODYTYPES(list(SPECIES_PROTEAN, SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_TAJARAN, SPECIES_UNATHI, SPECIES_NEVREAN, SPECIES_AKULA, SPECIES_SERGAL, SPECIES_ZORREN_HIGH, SPECIES_VULPKANIN, SPECIES_PROMETHEAN, SPECIES_XENOHYBRID, SPECIES_VOX, SPECIES_TESHARI, SPECIES_VASILISSAN, SPECIES_XENOMORPH_HYBRID, SPECIES_SHADEKIN, SPECIES_SHADEKIN_CREW))))
 
 /obj/item/clothing/shoes/magboots/rig/protean
 	name = "mass"
@@ -291,9 +293,9 @@ TYPE_TABLE(/obj/item/clothing/gloves/gauntlets/rig/protean, fit_spec, list(REQ_F
 	icon_state = "nanomachine_rig"
 
 CAPABILITIES(/obj/item/clothing/shoes/magboots/rig/protean)
+	fits_as(FIT_PROTEAN_HARDSUIT)
 	configure(item_worn(worn_icon = 'icons/mob/feet.dmi'))
 
-TYPE_TABLE(/obj/item/clothing/shoes/magboots/rig/protean, fit_spec, list(REQ_FITS_BODYTYPES(list(SPECIES_PROTEAN, SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_TAJARAN, SPECIES_UNATHI, SPECIES_NEVREAN, SPECIES_AKULA, SPECIES_SERGAL, SPECIES_ZORREN_HIGH, SPECIES_VULPKANIN, SPECIES_PROMETHEAN, SPECIES_XENOHYBRID, SPECIES_VOX, SPECIES_TESHARI, SPECIES_VASILISSAN, SPECIES_XENOMORPH_HYBRID, SPECIES_SHADEKIN, SPECIES_SHADEKIN_CREW))))
 
 /obj/item/clothing/suit/space/rig/protean
 	name = "mass"
@@ -310,13 +312,14 @@ TYPE_TABLE(/obj/item/clothing/shoes/magboots/rig/protean, fit_spec, list(REQ_FIT
 	icon_state = "nanomachine_rig"
 
 CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
+	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_ALL_TANKS, POCKET_SUIT_REGULATORS, POCKET_EXPLO, /obj/item/storage/backpack))
+	fits_as(FIT_PROTEAN_HARDSUIT)
 	configure(item_worn(worn_icon = 'icons/mob/spacesuit.dmi'))
 
 //Copy pasted most of this proc from base because I don't feel like rewriting the base proc with a shit load of exceptions
 
-TYPE_TABLE(/obj/item/clothing/suit/space/rig/protean, fit_spec, list(REQ_FITS_BODYTYPES(list(SPECIES_PROTEAN, SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_TAJARAN, SPECIES_UNATHI, SPECIES_NEVREAN, SPECIES_AKULA, SPECIES_SERGAL, SPECIES_ZORREN_HIGH, SPECIES_VULPKANIN, SPECIES_PROMETHEAN, SPECIES_XENOHYBRID, SPECIES_VOX, SPECIES_TESHARI, SPECIES_VASILISSAN, SPECIES_XENOMORPH_HYBRID, SPECIES_SHADEKIN, SPECIES_SHADEKIN_CREW))))
 
-TYPE_TABLE(/obj/item/clothing/suit/space/rig/protean, suit_storage_spec, list(HOLD_ONLY(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_ALL_TANKS, POCKET_SUIT_REGULATORS, POCKET_EXPLO, /obj/item/storage/backpack))))
+
 /// Old attackby. It never fell through to the rig's own.
 /obj/item/rig/protean/proc/protean_rig_item(datum/act/op/A)
 	var/mob/living/user = A.actor
@@ -543,14 +546,13 @@ TYPE_TABLE(/obj/item/clothing/suit/space/rig/protean, suit_storage_spec, list(HO
 			continue
 		module.deactivate()
 		// Unworn modules refuse a polite shutdown; an inert cluster cuts them anyway.
-		module.active = FALSE
+		module.set_active(FALSE)
 	reset()
 	set_armor(dq_armor_none())
 	for(var/obj/item/piece in list(gloves, helmet, boots, chest))
 		piece.set_armor(dq_armor_none())
 	slowdown = PROTEAN_RIG_INERT_SLOWDOWN
 	offline_slowdown = PROTEAN_RIG_INERT_SLOWDOWN
-	wearer()?.update_inv_back()
 	wearer()?.worn_protection_changed()
 	log_game("PROTEAN RIG: [src] of [key_name(myprotean)] went inert at [AREACOORD(src)].")
 
@@ -634,7 +636,7 @@ TYPE_TABLE(/obj/item/clothing/suit/space/rig/protean, suit_storage_spec, list(HO
 	H = src.wearer()
 	..()
 
-/obj/item/rig/protean/get_description_interaction()
+/obj/item/rig/protean/get_description_interaction(mob/viewer)
 	var/list/results = list()
 	var/datum/affliction/core_dormancy/dormancy = get_dormancy()
 	if(dormancy)
@@ -687,8 +689,8 @@ TYPE_TABLE(/obj/item/clothing/suit/space/rig/protean, suit_storage_spec, list(HO
 
 	suit_state = R.suit_state
 	name = R.name
-	icon = R.icon
-	icon_state = R.icon_state
+	set_icon(R.icon)
+	set_icon_state(R.icon_state)
 	user.drop_item(R)
 	R.forceMove(src)
 	assimilated_rig = R
@@ -704,8 +706,8 @@ TYPE_TABLE(/obj/item/clothing/suit/space/rig/protean, suit_storage_spec, list(HO
 			piece.set_armor(get_armor())
 			piece.set_max_pressure_protection(rigsuit_max_pressure)
 			piece.set_max_heat_protection_temperature(protection_of(src).max_heat)
-			piece.icon_state = src.icon_state
-			piece.icon = initial(piece.icon)
+			piece.set_icon_state(src.icon_state)
+			piece.set_icon(initial(piece.icon))
 			piece.set_default_worn_icon(worn_of_type(piece.type).worn_icon)
 
 		//Byond at this time does not support initial() on lists
@@ -722,8 +724,8 @@ TYPE_TABLE(/obj/item/clothing/suit/space/rig/protean, suit_storage_spec, list(HO
 		chest.sprite_sheets_obj = tempRig.chest.sprite_sheets.Copy()
 		slowdown = initial(slowdown)
 		name = tempRig.name
-		icon = tempRig.icon // Reset the icon back to its original
-		icon_state = tempRig.icon_state
+		set_icon(tempRig.icon) // Reset the icon back to its original
+		set_icon_state(tempRig.icon_state)
 		suit_state = icon_state
 		offline_slowdown = initial(offline_slowdown)
 		wearer()?.worn_protection_changed()

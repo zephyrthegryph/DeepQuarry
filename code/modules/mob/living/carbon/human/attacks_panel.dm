@@ -1,5 +1,6 @@
 // Check Attacks — structured TGUI for default unarmed-attack selection.
 
+/// Open panels: host key -> the panel's ref_token (a deleted panel stops resolving).
 GLOBAL_LIST_EMPTY(dq_attacks_panels)
 
 /datum/attacks_panel
@@ -15,6 +16,7 @@ GLOBAL_LIST_EMPTY(dq_attacks_panels)
 		GLOB.dq_attacks_panels -= "[REF(host)]"
 
 CAPABILITIES(/datum/attacks_panel)
+	ref_one(nameof(host), /mob/living/carbon/human)
 	interface("AttacksPanel", title = "Known Attacks", state = nameof(GLOB.tgui_always_state))
 	op("set_default", ui_act("set_default", arg("ref", schema_ref(/datum/unarmed_attack))), then(PROC_REF(ui_act_set_default)))
 	op("reset_default", ui_act("reset_default"), then(PROC_REF(ui_act_reset_default)))
@@ -76,9 +78,9 @@ CAPABILITIES(/datum/attacks_panel)
 	set category = VERB_CAT_IC_GAME
 	set src = usr
 	var/key = "[REF(src)]"
-	var/datum/attacks_panel/panel = LAZYACCESS(GLOB.dq_attacks_panels, key)
+	var/datum/attacks_panel/panel = resolve_token(LAZYACCESS(GLOB.dq_attacks_panels, key))
 	if(!panel)
 		panel = new(src)
-		GLOB.dq_attacks_panels[key] = panel
+		GLOB.dq_attacks_panels[key] = ref_token(panel)
 	panel.tgui_interact(src)
 

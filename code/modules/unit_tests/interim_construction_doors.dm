@@ -111,6 +111,7 @@
 
 
 /// Dispatching a UI action directly has no ambient usr: it must use the supplied actor.
+/datum/unit_test/interim_airlock_electronics_login_actor
 /datum/unit_test/interim_airlock_electronics_login_actor/Run()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human)
 	actor.set_real_name("Explicit Electronics Configurator")
@@ -249,7 +250,7 @@
 	var/datum/ticket/ticket = allocate(/datum/ticket/interim_auth_fixture)
 	TEST_ASSERT_EQUAL(ticket.state, AHELP_ACTIVE, "Fixture ticket must start active")
 	for(var/invalid_level in list(2, "invalid", null))
-		ticket.level = invalid_level
+		ticket.set_level(invalid_level)
 		ticket.Action("close", actor)
 		TEST_ASSERT_EQUAL(ticket.state, AHELP_ACTIVE, "Malformed level [invalid_level] must not skip authorization and close a ticket")
 		TEST_ASSERT_EQUAL(length(ticket._interactions), 0, "Refused malformed-level action must leave ticket interactions unchanged")
@@ -274,7 +275,7 @@
 	for(var/remains_type in list(/obj/effect/decal/remains/human, /obj/effect/decal/remains/robot))
 		var/obj/effect/decal/remains/remains = allocate(remains_type)
 		var/expected_debris_type = remains.crumble_into
-		var/old_handle = entity_handle(remains)
+		var/old_handle = ref_token(remains)
 		var/list/before = turf_contents_of_type(floor, expected_debris_type)
 		TEST_ASSERT(test_op_handler(remains, "interaction_crumble_remains", actor), "Touching floor remains must complete the crumble interaction")
 		TEST_ASSERT(QDELETED(remains), "Crumbling must destroy the original remains")
@@ -283,5 +284,5 @@
 		TEST_ASSERT_EQUAL(length(created), 1, "Crumbling must produce exactly one declared debris object")
 		var/atom/movable/debris = own(created[1])
 		TEST_ASSERT_EQUAL(debris.loc, floor, "Replacement debris must stay on the original floor")
-		TEST_ASSERT_EQUAL(resolve_handle(old_handle), debris, "A remains handle must follow its replacement within the decal family")
+		TEST_ASSERT_EQUAL(resolve_token(old_handle), debris, "A remains handle must follow its replacement within the decal family")
 		TEST_ASSERT(!QDELETED(debris), "Destroying the original must preserve the replacement debris")

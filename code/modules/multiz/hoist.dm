@@ -33,20 +33,19 @@ CAPABILITIES(/obj/item/hoist_kit)
 	anchored = TRUE
 	plane = ABOVE_MOB_PLANE
 
-/// Requirement: TRUE, or why the dragged thing can't be clamped on.
-/obj/effect/hoist_hook/proc/can_attach(mob/user, atom/target, atom/movable/held)
+/// Why the dragged thing can't be clamped on, or null (admission.md D6: a pure reason).
+/obj/effect/hoist_hook/proc/attach_refusal(atom/movable/held)
 	if(!istype(held) || !held.simulated || held.anchored)
-		return "you can't do that"
+		return msg_reason("you can't do that")
 	if(source_hoist().hoistee())
-		return "[source_hoist().hoistee()] is already attached"
-	return TRUE
+		return msg_reason("[source_hoist().hoistee()] is already attached")
+	return null
 
 /// Old MouseDrop_T: clamp the dragged thing onto the hook. Replaces the buckle drag.
 /obj/effect/hoist_hook/proc/interaction_hoist_hook_attach(datum/act/op/A)
-	var/refusal = can_attach(A.actor, src, A.held)
-	if(refusal != TRUE)
-		if(istext(refusal))
-			to_chat(A.actor, span_warning(refusal))
+	var/refusal = attach_refusal(A.held)
+	if(refusal)
+		to_chat(A.actor, span_warning(reason_text(refusal)))
 		return OP_DECLINE
 	var/mob/user = A.actor
 	var/atom/movable/AM = A.held
@@ -73,6 +72,7 @@ CAPABILITIES(/obj/effect/hoist_hook)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(hook_blast_break))))
 	op("swallow", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Interaction swallow"), then(TYPE_PROC_REF(/atom, op_swallow)))
 	op("hoist_hook_attach", item(/atom/movable), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Attach"), then(PROC_REF(interaction_hoist_hook_attach)))
+	ref_one(nameof(source_hoist))
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
 /obj/effect/hoist_hook/proc/drop_input(datum/act/input/A)
@@ -82,13 +82,11 @@ CAPABILITIES(/obj/effect/hoist_hook)
 /obj/effect/hoist_hook/proc/detach_with_actor(mob/user, atom/dest)
 	if(!Adjacent(user) || !dest.Adjacent(user)) return // carried over from the default proc
 
-	if (!(ishuman(user) || issilicon(user)))
-		return
-
 	if (user.incapacitated())
 		to_chat(user, span_notice("You can't do that while incapacitated."))
 		return
 
+	// Who may unhook is what the actor can do (a tool user's hands, a borg's manipulators), not what kind of mob it is.
 	if (!user.IsAdvancedToolUser())
 		to_chat(user, span_notice("You stare cluelessly at \the [src]."))
 		return
@@ -136,6 +134,7 @@ CAPABILITIES(/obj/structure/hoist)
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(hoist_blast_break)))
 	op("hand", hand(), ungated(), label("Use"), when(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon))), begins(PROC_REF(hoist_begins)), wait(PROC_REF(hoist_time)), then(PROC_REF(interaction_hand)))
 	op("hoist_verb_collapse", menu(), label("Collapse Hoist"), when(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon))), needs(req_adjacent(), req_capable()), then(PROC_REF(hoist_verb_collapse)))
+	ref_one(nameof(hoistee))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The hoist hangs its hook on the side it faces.
 /obj/structure/hoist/proc/hang_hook(ndir)
@@ -162,7 +161,7 @@ CAPABILITIES(/obj/structure/hoist)
 	else
 		hoistee().anchored = FALSE
 	rel_clear(src, nameof(hoistee))
-	layer = NORMAL_LAYER
+	set_layer(NORMAL_LAYER)
 
 /obj/structure/hoist/proc/break_hoist()
 	if(broken)
@@ -189,8 +188,6 @@ CAPABILITIES(/obj/structure/hoist)
 
 /// Requirement: TRUE, or why this user can't work the hoist. Non-humanoids are turned away silently by the effect.
 /obj/structure/hoist/proc/can_work_hoist(mob/living/user, atom/target, obj/item/held)
-	if(!(ishuman(user) || issilicon(user)))
-		return TRUE
 	if(user.incapacitated())
 		return "you can't do that while incapacitated"
 	if(!user.IsAdvancedToolUser())
@@ -201,7 +198,7 @@ CAPABILITIES(/obj/structure/hoist)
 
 /// Requirement: TRUE, or why the hoist can't be collapsed now.
 /obj/structure/hoist/proc/can_collapse(mob/user, atom/target, obj/item/held)
-	if(!(ishuman(user) || issilicon(user)) || isobserver(user) || user.incapacitated())
+	if(isobserver(user) || user.incapacitated())
 		return TRUE
 	if(!user.IsAdvancedToolUser())
 		return "you stare cluelessly at it"

@@ -7,6 +7,7 @@
 	var/list/plane_masters[VIS_COUNT] // ALLOW(instance_list): d: fixed-size list/x[VIS_COUNT] indexed by plane slot; every plane holder fills it
 
 CAPABILITIES(/datum/plane_holder)
+	ref_one(nameof(my_mob), /mob)
 	owns_many(nameof(plane_masters), /atom/movable/screen/plane_master)
 
 /datum/plane_holder/New(mob/this_guy)
@@ -122,29 +123,30 @@ CAPABILITIES(/datum/plane_holder)
 /atom/movable/screen/plane_master/proc/set_desired_alpha(new_alpha)
 	if(new_alpha != alpha && new_alpha > 0 && new_alpha <= 255)
 		desired_alpha = new_alpha
+		tracked_changed(src, nameof(desired_alpha))
 		if(alpha) //If we're already visible, update it now.
-			alpha = new_alpha
+			set_alpha(new_alpha)
 
 /atom/movable/screen/plane_master/proc/set_visibility(want = FALSE)
 	//Invisibility-managed
 	if(invis_toggle)
 		if(want && invisibility)
-			invisibility = INVISIBILITY_NONE //Does not need a mouse_opacity toggle because these are for effects
+			set_invisibility(INVISIBILITY_NONE) //Does not need a mouse_opacity toggle because these are for effects
 		else if(!want && !invisibility)
-			invisibility = INVISIBILITY_ABSTRACT
+			set_invisibility(INVISIBILITY_ABSTRACT)
 	//Alpha-managed
 	else
 		if(want && !alpha)
-			alpha = desired_alpha
+			set_alpha(desired_alpha)
 			mouse_opacity = 1 //Not bool, don't replace with true/false
 		else if(!want && alpha)
-			alpha = 0
+			set_alpha(0)
 			mouse_opacity = 0
 
-/atom/movable/screen/plane_master/proc/set_alpha(new_alpha = 255)
+/atom/movable/screen/plane_master/set_alpha(new_alpha = 255)
 	if(new_alpha != alpha)
 		new_alpha = sanitize_integer(new_alpha, 0, 255, 255)
-		alpha = new_alpha
+		return ..(new_alpha)
 
 /atom/movable/screen/plane_master/proc/set_ambient_occlusion(enabled = FALSE)
 	filters -= AMBIENT_OCCLUSION
@@ -184,8 +186,8 @@ CAPABILITIES(/datum/plane_holder)
  * This is then used to alpha mask the lighting plane.
  */
 
-/atom/movable/screen/plane_master/lighting/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare lighting filters, after the complete parent chain.
+/atom/movable/screen/plane_master/lighting/proc/prepare_lighting_filters()
 	add_filter("emissives", 1, alpha_mask_filter(render_source = EMISSIVE_RENDER_TARGET, flags = MASK_INVERSE))
 	add_filter("object_lighting", 2, alpha_mask_filter(render_source = O_LIGHTING_VISUAL_RENDER_TARGET, flags = MASK_INVERSE))
 
@@ -201,8 +203,8 @@ CAPABILITIES(/datum/plane_holder)
 	render_target = EMISSIVE_RENDER_TARGET
 	alpha = 255
 
-/atom/movable/screen/plane_master/emissive/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare emissive filter, after the complete parent chain.
+/atom/movable/screen/plane_master/emissive/proc/prepare_emissive_filter()
 	add_filter("em_block_masking", 1, color_matrix_filter(GLOB.em_mask_matrix))
 
 /////////////////
@@ -212,8 +214,8 @@ CAPABILITIES(/datum/plane_holder)
 	blend_mode = BLEND_MULTIPLY
 	alpha = 255
 
-/atom/movable/screen/plane_master/openspace/Initialize(mapload)
-	. = ..()
+/// Declared setup: prepare openspace filters, after the complete parent chain.
+/atom/movable/screen/plane_master/openspace/proc/prepare_openspace_filters()
 	//add_filter("multiz_lighting_mask", 1, alpha_mask_filter(render_source = O_LIGHTING_VISUAL_RENDER_TARGET, flags = MASK_INVERSE)) // Makes fake planet lights not work right
 	add_filter("first_stage_openspace", 2, drop_shadow_filter(color = "#04080FAA", size = -10))
 	add_filter("second_stage_openspace", 3, drop_shadow_filter(color = "#04080FAA", size = -15))
@@ -246,6 +248,7 @@ CAPABILITIES(/datum/plane_holder)
 	var/mob/my_mob
 
 CAPABILITIES(/atom/movable/screen/plane_master/augmented)
+	ref_one(nameof(my_mob), /mob)
 	param(nameof(my_mob), pos = 1)
 
 /// Phase 2: its mob leaves the entopic users.
@@ -269,6 +272,15 @@ CAPABILITIES(/atom/movable/screen/plane_master/augmented)
 	else
 		registry_leave(REGISTRY_ENTOPIC_USERS, my_mob)
 		if(my_mob.client)
-			my_mob.client.images -= GLOB.entopic_images
+			client_images_remove(my_mob.client, GLOB.entopic_images)
 // /mob/Destroy() cleanup of REGISTRY_MEMBERS(REGISTRY_ENTOPIC_USERS) folded into the canonical /mob/Destroy() in mob.dm
 
+
+CAPABILITIES(/atom/movable/screen/plane_master/lighting)
+	setup(PROC_REF(prepare_lighting_filters))
+
+CAPABILITIES(/atom/movable/screen/plane_master/emissive)
+	setup(PROC_REF(prepare_emissive_filter))
+
+CAPABILITIES(/atom/movable/screen/plane_master/openspace)
+	setup(PROC_REF(prepare_openspace_filters))

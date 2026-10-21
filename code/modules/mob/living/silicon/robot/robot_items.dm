@@ -83,7 +83,6 @@ CAPABILITIES(/obj/item/card/robot)
 
 				I.forceMove(src)
 				rel_add(src, nameof(carrying), I)
-				add_overlay(image("icon" = I.icon, "icon_state" = I.icon_state, "layer" = 30 + I.layer))
 				addedSomething = 1
 		if ( addedSomething )
 			act_message(user, null, others = span_notice("%U% loads some items onto their service tray."))
@@ -107,8 +106,6 @@ CAPABILITIES(/obj/item/card/robot)
 			dropspot = target
 		else					// they clicked on a table
 			dropspot = target.loc
-
-		overlays = null
 
 		var droppedSomething = 0
 
@@ -465,10 +462,8 @@ CAPABILITIES(/obj/item/form_printer)
 
 /// If the shield is on (off while it recovers from an overload).
 /obj/item/borg/combat/shield/var/active = TRUE
-TRACKED(/obj/item/borg/combat/shield, active)
 /// Counter for how many times the shield has been flashed.
 /obj/item/borg/combat/shield/var/flash_count = 0
-TRACKED(/obj/item/borg/combat/shield, flash_count)
 /obj/item/borg/combat/shield/proc/recovering()
 	return !active || flash_count
 
@@ -476,7 +471,7 @@ CAPABILITIES(/obj/item/borg/combat/shield)
 	op("level", in_hand(), then(PROC_REF(shield_ask_level)))
 	op("set_level", menu(), label("Set shield level"), needs(carried()), then(PROC_REF(shield_ask_level)))
 	/// Cools its flash count or recovers from an overload while either is pending (an overload or a flash count is pending recovery).
-	every(2 SECONDS, then(PROC_REF(shield_step)), when = cond_any(cond_not(nameof(active)), nameof(flash_count)))
+	every(2 SECONDS, then(PROC_REF(shield_step)), when = any_of(not(nameof(active)), nameof(flash_count)))
 
 /// Cools its flash count or recovers from an overload every 2 s while either is pending (a flash
 /// or an overload starts it); otherwise it sleeps.

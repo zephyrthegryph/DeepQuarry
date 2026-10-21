@@ -15,8 +15,7 @@
 	EXPIRY_DECLARE(start_eject)
 	var/eject_range = 3 //Did you know, in TGcode, it's a default of 2 tiles?
 
-/obj/structure/disposaloutlet/Initialize(mapload)
-	. = ..()
+/obj/structure/disposaloutlet/proc/connect_disposal_outlet()
 
 	update_target()
 
@@ -32,10 +31,12 @@
 	..()
 
 CAPABILITIES(/obj/structure/disposaloutlet)
+	setup(PROC_REF(connect_disposal_outlet))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 	op("use_welder", lit_welder(fuel = 0), needs(req(PROC_REF(welder_refusal), silent = TRUE)), starts(PROC_REF(welder_started)), begins(PROC_REF(welder_begins)), wait(2 SECONDS), then(PROC_REF(welder_act_tool_done)))
 	op("use_multitool", tool(TOOL_MULTITOOL), label("Set ejection strength"), wait(0), needs(req(PROC_REF(config_refusal))), asks(/datum/prompt/number/disposal_outlet_range, fields = list("default" = computed(PROC_REF(range_default))), step = "range"), then(PROC_REF(range_set)))
+	ref_one(nameof(target))
 
 /// Old attackby.
 /obj/structure/disposaloutlet/proc/interaction_item(datum/act/op/A)
@@ -75,7 +76,7 @@ CAPABILITIES(/obj/structure/disposaloutlet)
 	var/obj/structure/disposalconstruct/C = new(src.loc)
 	transfer_fingerprints_to(C)
 	C.set_dir(dir)
-	C.ptype = 7
+	C.set_ptype(7)
 	C.update()
 	C.set_anchored(TRUE)
 	C.set_density(TRUE)

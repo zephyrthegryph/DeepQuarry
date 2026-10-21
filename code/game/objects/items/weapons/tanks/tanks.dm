@@ -1,11 +1,5 @@
 #define TANK_IDEAL_PRESSURE 1015 //Arbitrary.
 
-DECLARE_SHARED_CACHE(tank_gauge_overlays, GLOBAL_PROC_REF(build_tank_gauge_overlay), SC_NEVER)
-
-/// Builder for tank_gauge_overlays.
-/proc/build_tank_gauge_overlay(icon, indicator)
-	return image(icon, indicator)
-
 /obj/item/tank
 	material_template = /datum/material_template/pressure
 	material_total = SHEET_MATERIAL_AMOUNT
@@ -52,7 +46,7 @@ CAPABILITIES(/obj/item/tank)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_GASCAN, pickup = SFX_ITEMS_PICKUP_GASCAN))
 	// The tank reacts its gas and checks its seal every 2 s while it is leaking, damaged, or held or worn by a mob. MANY tanks
 	// during rounds are never touched, and an intact, sealed tank lying about has no reason to explode spontaneously.
-	every(2 SECONDS, then(PROC_REF(tank_step)), when = cond_any(nameof(leaking), nameof(seal_damaged), nameof(handled)))
+	every(2 SECONDS, then(PROC_REF(tank_step)), when = any_of(nameof(leaking), nameof(seal_damaged), nameof(handled)))
 	owns_one(nameof(air_contents), /datum/gas_mixture)
 	owns_one(nameof(proxyassembly), /obj/item/tankassemblyproxy)
 	interface("Tank", state = nameof(GLOB.tgui_deep_inventory_state))
@@ -81,16 +75,11 @@ DECLARE_GAS(/obj/item/tank, "air_contents", "volume", T20C, null)
 
 /// TRUE while the relief valve or a failed seal is venting.
 /obj/item/tank/var/leaking = FALSE
-TRACKED(/obj/item/tank, leaking)
 /// TRUE while the seal is below max integrity. Kept by on_update_integrity(), the hook every
 /// integrity write (take_damage, repair_damage, update_integrity) goes through.
 /obj/item/tank/var/seal_damaged = FALSE
-TRACKED(/obj/item/tank, seal_damaged)
 /// TRUE while a mob holds or wears the tank (set by equipped(), cleared by dropped()).
 /obj/item/tank/var/handled = FALSE
-TRACKED(/obj/item/tank, handled)
-TRACKED(/obj/item/tank, wired)
-TRACKED(/obj/item/tank, valve_welded)
 
 /obj/item/tank/on_update_integrity(old_value, new_value)
 	. = ..()
@@ -166,7 +155,7 @@ TRACKED(/obj/item/tank, valve_welded)
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if (istype(src.loc, /obj/item/assembly))
-		icon = src.loc
+		set_icon(src.loc)
 
 	else if (istype(W,/obj/item/latexballon))
 		var/obj/item/latexballon/LB = W
@@ -178,7 +167,6 @@ TRACKED(/obj/item/tank, valve_welded)
 		if(C.use(1))
 			set_wired(1)
 			to_chat(user, span_notice("You attach the wires to the tank."))
-			src.add_bomb_overlay()
 
 	return OP_PASS
 
@@ -229,7 +217,6 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 
 /obj/item/tank/proc/wirecutter_act_timed_done(mob/user)
 	set_wired(0)
-	cut_overlay("bomb_assembly")
 	to_chat(user, span_notice("You cut the wire and remove the device."))
 
 	var/obj/item/assembly_holder/assy = src.proxyassembly.assembly
@@ -240,17 +227,15 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 	else
 		if(!src.proxyassembly.assembly.a_left)
 			assy.a_right.dropInto(user.loc)
-			rel_clear(assy.a_right, nameof(/client::holder))
+			rel_clear(assy.a_right, nameof(/obj/item/assembly::holder))
 			rel_take(assy, nameof(assy.a_right))
 			rel_clear(src.proxyassembly, nameof(/obj/item/integrated_circuit::assembly))
 			destroyed(assy, user)
-	cut_overlays()
-	last_gauge_pressure = 0
+	set_last_gauge_pressure(0)
 	update_gauge()
 /obj/item/tank/proc/wirecutter_act_timed_done2(mob/user)
 	to_chat(user, span_notice("You quickly clip the wire from the tank."))
 	set_wired(0)
-	cut_overlay("bomb_assembly")
 
 /// Four seconds of welding on a valve that is still open.
 /obj/item/tank/proc/welder_time(datum/act/op/A)
@@ -282,7 +267,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 	message_admins("[key_name_admin(user)] attempted to weld a [src]. [src.air_contents.return_temperature()-T0C]")
 	if(WT?.welding)
 		to_chat(user, span_danger("You accidentally rake \the [tool] across \the [src]!"))
-		max_integrity -= rand(20,60)
+		set_max_integrity(max_integrity - (rand(20,60)))
 		if(get_integrity() > max_integrity)
 			update_integrity(max_integrity)
 		heat_add(src.air_contents, rand(2000,50000), HEAT_SOURCE_OTHER)
@@ -346,7 +331,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 	else if(isnum(pressure))
 		. = TRUE
 	if(.)
-		distribute_pressure = clamp(round(pressure), 0, TANK_MAX_RELEASE_PRESSURE)
+		set_distribute_pressure(clamp(round(pressure), 0, TANK_MAX_RELEASE_PRESSURE))
 	add_fingerprint(user)
 
 /obj/item/tank/proc/ui_act_toggle(datum/act/op/A)
@@ -402,7 +387,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 
 	var/tank_pressure = air_contents.return_pressure()
 	if(tank_pressure < distribute_pressure)
-		distribute_pressure = tank_pressure
+		set_distribute_pressure(tank_pressure)
 
 	var/moles_needed = distribute_pressure*volume_to_return/(R_IDEAL_GAS_EQUATION*air_contents.return_temperature())
 
@@ -417,14 +402,21 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 		update_gauge()
 	check_status()
 
-/obj/item/tank/proc/add_bomb_overlay()
-	if(src.wired)
-		add_overlay("bomb_assembly")
-		if(src.proxyassembly.assembly)
-			var/icon/test = getFlatIcon(src.proxyassembly.assembly)
+/// A wired tank shows its wiring, the assembly taped to it, and the pressure gauge.
+/obj/item/tank/draw(datum/look/look)
+	..()
+	if(wired)
+		look.overlay("bomb_assembly")
+		look.watch(proxyassembly)
+		var/obj/item/assembly_holder/assembly = proxyassembly?.assembly
+		if(assembly)
+			look.watch_look(assembly)
+			var/icon/test = getFlatIcon(assembly)
 			test.Shift(SOUTH,1)
 			test.Shift(WEST,3)
-			add_overlay(test)
+			look.overlay(test)
+	if(gauge_icon && !isnull(last_gauge_pressure))
+		look.overlay("[gauge_icon][(last_gauge_pressure == -1) ? "overload" : last_gauge_pressure]")
 
 /obj/item/tank/proc/update_gauge()
 	var/gauge_pressure = 0
@@ -438,11 +430,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 	if(gauge_pressure == last_gauge_pressure)
 		return
 
-	last_gauge_pressure = gauge_pressure
-	cut_overlays()
-	add_bomb_overlay()
-	var/indicator = "[gauge_icon][(gauge_pressure == -1) ? "overload" : gauge_pressure]"
-	add_overlay(CACHED_KEY(tank_gauge_overlays, indicator, icon, indicator))
+	set_last_gauge_pressure(gauge_pressure)
 
 /obj/item/tank/proc/check_status()
 	//Handle exploding, leaking, and rupturing of the tank
@@ -628,29 +616,26 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 	rel_set(src.proxyassembly, nameof(/obj/item/integrated_circuit::assembly), H)
 	set_item_master(H, src.proxyassembly)
 
-
-	add_overlay("bomb_assembly")
-
 CAPABILITIES(/obj/item/tank/phoron/onetankbomb)
+	setup(PROC_REF(assemble_initial_bomb))
 	param(nameof(bomb_fill), pos = 1)
 
 /// How full the bomb's tank is filled (its constructor param; a full or small bomb's own default).
 /obj/item/tank/phoron/onetankbomb/var/bomb_fill = 1
 
-// ALLOW(init/INSTANCE_STATE): a single-tank bomb is assembled and filled once its parents made its tank
-/obj/item/tank/phoron/onetankbomb/Initialize(mapload)
-	. = ..()
+/// Declared setup: assemble initial bomb, after its parents initialize.
+/obj/item/tank/phoron/onetankbomb/proc/assemble_initial_bomb()
 	onetankbomb(bomb_fill)
 
 CAPABILITIES(/obj/item/tank/oxygen/onetankbomb)
+	setup(PROC_REF(assemble_initial_bomb))
 	param(nameof(bomb_fill), pos = 1)
 
 /// How full the bomb's tank is filled (its constructor param; a full or small bomb's own default).
 /obj/item/tank/oxygen/onetankbomb/var/bomb_fill = 1
 
-// ALLOW(init/INSTANCE_STATE): a single-tank bomb is assembled and filled once its parents made its tank
-/obj/item/tank/oxygen/onetankbomb/Initialize(mapload)
-	. = ..()
+/// Declared setup: assemble initial bomb, after its parents initialize.
+/obj/item/tank/oxygen/onetankbomb/proc/assemble_initial_bomb()
 	onetankbomb(bomb_fill)
 
 /obj/item/tank/phoron/onetankbomb/full
@@ -677,6 +662,8 @@ CAPABILITIES(/obj/item/tank/oxygen/onetankbomb)
 
 CAPABILITIES(/obj/item/tankassemblyproxy)
 	configure(item_worn(flags = ABSTRACT))
+	ref_one(nameof(tank), /obj/item/tank)
+	ref_one(nameof(assembly), /obj/item/assembly_holder)
 
 /obj/item/tankassemblyproxy/receive_signal()	//This is mainly called by the sensor through sense() to the holder, and from the holder to here.
 	tank.ignite()	//boom (or not boom if you made shijwtty mix)
@@ -696,9 +683,6 @@ CAPABILITIES(/obj/item/tankassemblyproxy)
 	rel_set(src.proxyassembly, nameof(/obj/item/integrated_circuit::assembly), S) //Tell the bomb about its assembly part
 	set_item_master(S, src.proxyassembly) //Tell the assembly about its new owner
 	S.forceMove(src)			//Move the assembly
-
-
-	src.add_bomb_overlay()
 
 	return
 

@@ -4880,3 +4880,449 @@ Affected requirement-pin classes:
 - `/obj/machinery/vr_sleeper/alien`
 - `/obj/machinery/vr_sleeper`
 - `/obj/structure/frame`
+
+## Loot pins re-blessed after rand() to rolls() conversions (rewrite/loot-drift)
+
+* **`dq_loot_roll_pin`, `/obj/random/fishing_junk`** (7 of its 20 seed rows): the only table that nests `/obj/structure/closet/crate/secure/loot`.
+  Cause: 81e61e24e9 rolls the crate's lock code with `rolls(nameof(code), ...)` from the instance's own stream; `Initialize()` drew its four digits
+  from the world RNG the pin had seeded, so everything the pin rolled after a crate read four draws later (and the crate's own loot loop with it).
+  Tables and weights are unchanged. 299 of 306 declarations stayed identical.
+* **`dq_loot_search_pin`** (58 of 253 rows): the pin seeds the world RNG per run, so a search that follows an item made by a converted
+  `Initialize()` reads later draws. Cause: the init waves after the 9a149c59de bless that moved item randomness into `rolls()`/`pick_one()`
+  (2034398b25 cable coils, the wirecutters handle colour, and the pizza box and tool family), same mechanism as 68e9f5ae83 above. No table or
+  weight changed; only which seed finds what moved.
+* **`dq_loot_search_pin` is now independent of test order**: it fixes the `rolls()` round seed and creation serial per run (`rolls_fix_seed`).
+  One row (`christmas_tree | seed 104439`, an `a_gift/advanced` that rolls `chaos`) differed between a solo world and a 50-test world because
+  its stream hashes the world's creation serial; the recorded row is the fixed-seed one.
+
+
+## Requirement retirement: pure admission previews
+
+- `/obj/item/gripper/syndicate`: the medical-gripper type union no longer contributes a middle null list element. `MEDICAL_GRIPPER` ended with a comma, and this table added another delimiter before the next macro, causing the old predicate compiler to error instead of answer any candidate. Removing that terminal comma preserves every declared allowed type and makes the intended union usable. The old requirement pin records the exact two compiler diagnostics; only this class changes from declaration ERROR to its real native candidate admissions. The table originated in `0dfa07f646` (2026-09-23).
+- Native `restrict_hold()` overrides: an oversized candidate now reports its real numeric size refusal instead of the bare text `size`. The old call supplied the size-class unit twice, accidentally binding the second unit as `because`. Removing that duplicate argument preserves the same inclusive threshold and ordered type rejection; only that defective refusal row is intentionally changed.
+- `/obj/item/storage/backpack/saddlebag_common`: checking whether a wearer can use the saddlebag no longer changes its worn sprite. The existing synchronous `item_equipped` notice selects the actual taur sprite through the existing setter when equipment commits. Refusal text, permitted taur shapes and real equip/unequip behavior remain unchanged.
+- `/obj/item/clothing/head/fluff/avida`: admission preview no longer switches the ear-dependent worn sprite. The always-allow legacy clause becomes a declared empty acceptance contribution, and the existing synchronous equip notice applies the same primary/secondary-ear selection on real equip. This is the intentional preview-purity change; it does not authorize unrelated pin changes.
+
+
+### Requirement lane verification repairs (2026-10-15)
+
+- Master `5b0a2f09d0` typed internal storage ownership and cloning-console scanner references without normalizing their old producers. Internal storage now rejects non-item locations before linking, through `keeps_if()` and `setup()`; an absent scanner returns null instead of numeric zero. Valid ownership, names and scanner search ordering are unchanged. Focused constructor tests cover both accepted and rejected cases. Existing runtime-free pin rows are retained.
+- Master `f13b84652d` removed the dead mecha AI-attack surface. The stale `ai_use_equipment` key is therefore removed from the Mecha/Ripley conversion-pin inventories; expanded menu and click rows are identical; this requirement conversion does not change click ranking.
+## Body factors on the stat store (rewrite/stat-layer, doc/rewrite/proposals/stat_layer.md)
+
+The body's factors are stats on `/mob/living` now, composed by the stat engine; the body's private fold (`body.factors`, `recompute_factors()`) is gone.
+The oracle (`dq_factor_oracle.dm`, the old fold kept as test code) and the pins of every factor table (`snapshots/factors/`, recorded from the old fold)
+prove the composition equal within a relative 1e-5. What is different on purpose:
+
+* **When a factor settles.** The old cache rebuilt at the first factor read after an invalidation; the stat is settled before the writer's next line.
+  A reagent that crosses a dose band, appears or leaves refreshes the factors at `on_reagent_change()` (the band logic is unchanged), not at the next read.
+* **`tissue_hypoxia` follows its severity.** Its cardiac irritability is computed from the oxygen debt past a threshold, but the affliction never
+  declared `continuous_factors`, so the value refreshed only when something else dirtied the factors. It now refreshes on every severity change
+  (`continuous_factors = TRUE`), as the comment on the override always said it did.
+* **Evasion.** `evasion` is the stat: the mob's own base evasion is its type-level constant and the factor contributions add to it; `get_evasion()` reads the one var.
+* **Float order.** PRODUCT stats multiply in row-creation order, not afflictions-effects-stasis-reagents-species order; the last bit can differ.
+* **Dead factors deleted.** `BF_ARRHYTHMIA_RISK`, `BF_VISION` and `BF_HEARING` had no source and no reader; `BF_SEDATION` and `BF_INCOMING_NEURAL` stay.
+
+## Stat layer, wave 3 (factors() entries)
+
+* **An affliction's factor table follows its exact severity.** Master refreshed a table scaled by severity only when the severity crossed a 10-point band (except the airway, respiratory
+  arrest and tissue hypoxia, which followed every change); a source now holds its table at the severity it has, so a change inside a band moves the stats at once. This is what the factor
+  oracle computes, and the old band test (`dq_body_factor_affliction_bands`) now pins the exact value. `FACTOR_SEVERITY_BAND`, `factor_band` and `continuous_factors` are gone.
+* **Cardiac arrhythmia's tachycardia restart goes through `set_severity(0)`** where it wrote `severity = 0`: the severity-changed notice and the vitals dirtying now follow that reset too.
+* **A reagent's factor tables follow its exact volume** (no 0.1 dose band) and a reagent that cannot change a factor has no record. A body's factor sources are no longer re-read as a set: the
+  species, form and worn items are read where they change, so a raw write of a species field (`medallergens`, flags) is picked up by the next reagent read or `sync_species_factors()`, not by
+  every later factor event.
+
+## Silicon entry declarations (codex/silicon-remote, 2026-10-15)
+
+The camera's `ai_wire_tools` and airlock's `signaler_robot` operation keys split
+previous actor-dependent branches into explicit routes. The AI camera route still
+refreshes coverage without opening physical wires; a borg's signaler still does
+not toggle the airlock. Recording these keys is declaration metadata, not a new
+permission or click-priority policy. AI control remains supplied by its remote
+interface and borg control remains limited by the existing interface reach.
+
+Viewer-profile facts preserve the old, deliberately different UI values: the
+photocopier includes all silicons, disposal exposes AI-only controls, and the fax
+distinguishes AI and robot login. These presentation facts grant no authority.
+Device providers preserve actual tools, internal versus worn ID cards, stored
+camera selection and bylines; they do not substitute a silicon predicate for a
+remote requirement. In particular, airlock programming still reads a robot's
+internal ID when its restraining bolt masks the ordinary ID provider.
+
+
+## Railing native physical operations (2026-10-15)
+
+The silicon-entry physical consumer migration replaces the railing's three granted
+rotation verbs with native `rotatable` menu operations. The same physical actor,
+adjacency, free-limb/posture, size and anchoring rules still control the same direction
+changes; AI remote authority does not grant physical rotation. The old clockwise,
+counterclockwise and turn-around choices now appear as declared menu rows.
+
+The existing Flip Railing fastened-floor refusal is now an explicit requirement,
+so its menu reports that same refusal before the effect runs. Existing refusal strings
+and their physical-check order are retained. Pin changes are limited to these declared
+rotation rows and the existing flip-refusal presentation; no different permitted movement,
+remote reach, cuff grip or storage-drop behavior is intended.
+
+
+## Declarative lifecycle burn-down (2026-10-15)
+
+* Petrification statues now release their own mute consequence before
+  the destruction transaction spills the occupant. Previously `on_destroy()` ran after
+  contents resolution; its `dump_contents()` saw an empty statue, leaving mute
+  on the released human. Source-scoped injury stasis already ended automatically. The old-code capture explicitly records that defect; the native
+  ending regression asserts the repaired state. Ordinary occupant survival and placement
+  remain unchanged.
+* Gargoyle construction applies the transient human argument when the parameter is bound.
+  The former ordinary setup read it after `keep = FALSE` had dropped it, so the real
+  constructor could not petrify its supplied subject. The regression uses the actual
+  constructor rather than invoking the setup callback by hand.
+* Lattice and NT-pod fixed icon states are type defaults. Their constructed appearance is
+  unchanged; editor previews now show the same fixed state without requiring Initialize.
+* Reflector overlays use native draw composition over the actual displayed angle instead
+  of retaining a mutable image. Locked reflectors retain their previous visible angle.
+* Privacy switches redraw when the protected area's flags change outside the switch
+  action. PDA pen/ID/notification changes were withdrawn: their existing raw physical
+  contents have no simulator-neutral native draw dependency, so their source is unchanged.
+
+These entries do not authorize unrelated snapshot re-records. Correlated archaeological,
+telecube and hotspot construction jobs retain their world-RNG and child-constructor order.
+The flipper's pre-passenger emag attempt still declines and does not subvert the card.
+
+## Living posture density and assailant references (2026-10-15)
+
+Master's human grab path records the actual living attacker in `LAssailant`, but
+both its variable and borrowed relation were restricted to carbon mobs. The real
+sakimm AI grab therefore raised an incompatible-reference runtime. Both types now
+accept `/mob/living`; attribution and the relation's deletion cleanup are unchanged.
+
+Master's knockdown/recovery path wrote the composed density stat through the base
+atom setter. In a longer run its cached prone value could survive standing up,
+although a fresh stat computation returned the dense type default. Living posture
+now contributes nonblocking density only while tracked `lying` is true. Standing
+removes that contribution and retains type defaults and independent sources' holds.
+The focused regressions warm the prone cache, recover, preserve an independent
+nonblocking hold, release that hold when its source dies, and cover a naturally
+nonblocking living subtype. No snapshot re-record is authorized by this correction.
+
+The two healer smoke fixtures failed on pristine master because their actual
+patient's consent had devourable/digestable disabled. The fixture now explicitly
+grants devouring, digestion and healing consent through the test setter before
+asking the real healer AI to select a patient. Production consent gates are unchanged;
+no patient predicate is bypassed. All new verification remains pending.
+
+## Constructor absence cases after typed reference declarations (2026-10-15)
+
+Master commit `5b0a2f09d0` (2026-10-13) declared typed references for internal storage's item owner and the cloning console's scanner without changing their older producer paths. Internal storage attempted to link its turf before rejecting a non-item owner, and cloning's scanner lookup returned numeric zero when absent. Both now raised typed-reference errors instead of producing the existing conversion goldens.
+
+Internal storage now declares an item-owner `keeps_if()` and a setup hook which links and names only accepted storage. Its `/obj/item` and `/obj/item/storage` ancestor initialization does not read `master_item`, and its only production subtype (gripper pockets) adds no initializer; the link and copied name are complete before `new` returns, so the gripper creator's subsequent `Pocket N` name override retains its ordering. The setup does not run for a rejected floor spawn. Cloning's scanner lookup returns null on a miss, preserving its adjacent-first then same-area lookup and its empty-reference behavior. These fixes restore the previous golden behavior; constructor runtime rows must not be blessed. Tests `dq_pin_constructor_repairs/internal_storage` and `/cloning_scanner` exercise the real constructors, the actual subtype, identity/name, independent owner lifetime, scanner attachment and deletion.
+
+## Look-fixture telecube disposal (2026-10-15)
+
+Deleting a captured mated telecube on the test floor invokes its real ending hook,
+which queues an explosion at its peer. That queued work can outlive the look sweep's
+floor cleanup and damage later fixtures. Look capture and probe teardown now move
+only the observed telecube pair to nullspace after collecting the appearance rows,
+then run normal deletion. The production hook still clears the reverse pair link;
+production explosion behavior and captured appearance are unchanged. The focused
+`dq_look_telecube_cleanup` regression checks the actual pair, unchanged look rows,
+and unchanged explosion pending/epoch counters. This is test isolation, authorizes
+no pin re-records, and adds no tracked declarations or production state writes.
+Verification of this copied cleanup remains pending the coordinating lane's gate.
+
+
+### Master devour operation key (2026-10-15)
+
+Master `2136172edc` (October 15, 17:13:57 -0500; “Delete the task engine; a devour waits as an op”) adds the native AI `devour` operation. A fresh capture proves all 51 inherited mob conversion-pin differences are solely that added key; expanded menu, click and wire rows are identical. Only the existing key lines are updated, retaining snapshot factoring.
+Master `2136172edc` (October 15, 17:13:57 -0500; “Delete the task engine; a devour waits as an op”) adds the native AI `devour` operation. The 51 inherited mob conversion-pin inventories gain only that key. The expanded menu, click and wire rows are unchanged, as confirmed by the fresh requirements-lane capture on the same master. These records add only `devour` to each existing key line, preserving other lane-specific entries and factoring.
+
+### Casino wheel questions and prize-price leaf (2026-10-15)
+
+The wheel's existing `wheel_use` and `wheel_setinterval` operations now own their
+questions as `asks()` steps. The first operation chains the optional interval
+question; the standalone menu retains its initial adjacency/capability admission
+without adding a range recheck after its answer. Both keep their original keys,
+labels, questions, 1–1000 numeric presentation, inclusive boundaries and final
+assignments. AI actors still open no casino operator questions; borg actors retain
+the actual question and its answers. Cancellation and disabled public spins do
+not change interval state or start wheel work.
+
+The legacy management flow's `setprice` leaf now invokes `casino_set_price`, an
+actual script-bound operation. This adds only that operation's key to the prize
+terminal declaration inventory; it is not a new player menu or remote-control
+binding. Invalid submitted numbers still close the question without assigning a
+price and display exactly `Invalid price.`. The old request-level context check
+returned `The prize price is invalid.` to its caller; the new numeric request
+accepts transport and the operation requirement supplies the same existing player
+notice as its refusal reason. Native tests check that operation outcome/reason,
+not an invented legacy request return. Invalid intervals similarly retain
+`Invalid interval.` and leave the prior interval unchanged. No menu/click re-bless
+is authorized by this cause; only the new prize-leaf key inventory is expected.
+
+The coordinator proved the three real old AI/borg flows before conversion (three
+passes, zero failures on production `4ab2e15fe1`). The adapted tests preserve valid,
+cancel and refusal state assertions. Native validation is pending the combined
+gate. The remaining management, registration and sale flows still perform real
+effects between questions and remain outside this conversion.
+
+### Silicon retirement: reviewed pin cause classes
+
+These classes record native operation declarations, existing physical refusals, or removal of an inert menu row. Expanded comparisons preserve every unrelated click, refusal and wire row. Related requirement/timed/silicon pin cohorts record the same cause, not a separate behavior change. Wheel interval and wooden-toilet differences are source regressions and are excluded from this refresh.
+
+| Type | Cause |
+|---|---|
+| `/obj/machinery/ai_slipper` | ai_slipper_silicon_swipe explicit silicon item route |
+| `/obj/machinery/appliance/cooker/oven` | toggle_door_alt_no_touch explicit no-touch route |
+| `/obj/machinery/camera` | ai_wire_tools route documented in Silicon entry declarations |
+| `/obj/machinery/casinosentientprize_handler` | casino_set_price script-bound op; documented casino flow |
+| `/obj/machinery/computer/aiupload` | remove inert borg Access Computer Internals menu; reviewed root cause |
+| `/obj/machinery/door/airlock/lift` | signaler_robot inherited typed chassis route; documented |
+| `/obj/machinery/door/airlock` | signaler_robot typed chassis route; documented |
+| `/obj/machinery/recharge_station` | recharge_station_admit script-bound admission route |
+| `/obj/mecha` | f13b84652d removes dead ai_use_equipment surface |
+| `/obj/mecha/working/ripley` | f13b84652d removes inherited dead ai_use_equipment surface |
+| `/obj/structure/railing` | documented Railing native physical operations; rotation menus + existing fastened flip refusal |
+
+For the upload computer, the old effect immediately returned for a silicon before toggling its internals; the native silent actor requirement removes that inert borg menu row. Railing rotations move from granted verbs to menu operations and show the existing fastened refusal. Mecha key removals originate on master f13b84652d.
+
+### Silent alternative requirements
+
+An any_of composed entirely of silent refusals now remains a non-null silent refusal. It still rejects direct invocation; mixed visible reasons remain visible, and an empty composition retains its default refusal. This restores the wooden toilet's existing clientless-borg menu behavior rather than re-blessing the generic refused row. Focused tests cover composition, actual menu/direct-op behavior, and the real toilet guard.
+
+
+### Pilot helm lookup: reject nullspace destinations
+
+The original pilot callback admitted helms by z alone, including a nullspace helm when level zero was configured. It now chooses only actual, non-deleted helm turfs, retaining one lottery entry per helm. Invalid-only lookup leaves location and ghost access unchanged; a real destination preserves normal relocation and ghost access. Existing look goldens are retained. The focused regression uses real helms and native keyed timers with strict queue-delivery and destination assertions.
+
+### Refresh existing windows without replaying operations (2026-10-16)
+
+Seventeen obsolete `updateUsrDialog()` calls now queue data for existing declared
+windows on `/obj/structure/safe`, `/obj/machinery/implantchair`,
+`/obj/machinery/computer/telecomms/traffic`, `/obj/machinery/magnetic_controller`,
+`/obj/machinery/computer/specops_shuttle`,
+`/obj/machinery/computer/arcade/orion_trail`, `/obj/item/gun/projectile/dartgun` and
+`/obj/machinery/syndicate_beacon/virgo`. The existing `refresh_ui()` path coalesces
+updates without invoking the input resolver, `attack_hand()` or the operation's
+effect again. Redundant explicit updates after the same helper are removed.
+Two area-editor calls after `in_use = FALSE` and four base-beacon calls after its
+native prompt flow had no window to render and are removed, rather than renamed.
+The unused refresh proc is deleted, while live using-machine lifetime helpers stay.
+
+This is an output-path correction, with no intended changes to permitted inputs,
+authority, menus, keys, clicks, numeric results or business effects. Existing
+seven-host AI/borg goldens and the separately passed old dartgun capture are the
+oracles; this cause authorizes no pin re-records. New real-action regressions check
+that beaker insertion, mixing and console speed each execute once while their
+window gets its queued data. Native verification remains pending the combined gate.
+
+### SPASM ordinary-use questions owned by the operation (2026-10-16)
+
+`/obj/machinery/casinosentientprize_handler` keeps its existing `spasm_use` key,
+label, initial sale admission and input bindings. Its real choice, conditional
+collar selection and registration confirmations now use `asks()`. Cleanup after
+showing/selecting a missing collar remains terminal; it never precedes another
+question. Duplicate registration becomes a pure requirement with the unchanged
+visible refusal. Clientless registration closes silently with no created collar,
+registry identity or payout, and decline retains its existing sad-beep message.
+Sale admission remains initial-only and no resumed adjacency check is added;
+native actor-safety invalidation remains active during prompts. Newly reactive
+identity membership publishes through generated list setters at every writer.
+
+Existing exact human/AI/borg menu and click pins were captured before this
+conversion; no new key or row difference is intended and none may be blessed for
+this cause. The new real-input branch fixture adds native selection/cancel/info/
+deleted-collar/clientless coverage. It is not an old-flow test run and supplies no
+fake client to claim positive live-client registration coverage. Validation is
+pending the final combined gate.
+
+## Silicon fixture-only repair after dbc2fd53e0
+
+The SPASM membership assertion now groups each membership explicitly. HUD
+cancellation supplies an explicit cancelled prompt outcome. Recharge coverage
+now asserts the real unrestrained robot partial-buckle behavior and checks real
+cell removal/refusal/restoration rather than assuming that partial buckling is
+full incapacity. Production behavior and pin goldens are unchanged.
+
+Gate dbc2fd53e0 passed ratchets and production compilation (zero errors), with
+one new DreamChecker assertion diagnostic and two runtime fixture failures.
+The master visual-setter look sweep reached its configured 30-minute timeout;
+there is no final result JSON or stamp. These repairs await the coordinator's
+combined repair gate with a 60-minute allowance.
+
+## Deterministic look probes and restored slime-eye rows
+
+Master eee5bf967e (merged by a5674a446e) restored previously omitted
+look-state rows, including six unprefixed `slime baby-eyes` rows for xenobio
+bluespace, rainbow and rainbow/kendrick with has_eye_glow 1 and 2. The completed
+e9d164672a capture differs only in those six replacements (12 removed/added
+rows): bluespace uses `bluespace slime baby-eyes`, and both rainbow types use
+`rainbow slime baby-eyes`. Silicon changes do not edit their production draws.
+The existing xenobio sprite synchronizer derives icon_living from its color/age
+state; the inherited simple-mob eye overlay uses that state. This is a stale
+restored-golden discrepancy, not an intended silicon gameplay change.
+
+The approved probe repair makes variable selection deterministic rather than
+dependent on BYOND variable enumeration order before the probe cap. Any resulting
+coverage selection/order differences are test-sampling changes only. Snapshot
+promotion is deferred until the repaired sampler's actual output is inspected;
+the six-row candidate patch is not applied in advance. Unrelated production or
+menu/click differences require separate evidence and are not covered by this
+sampling cause. Verification and any resulting narrow promotion remain pending.
+
+### Deterministic look sampling after the native compiler switch
+
+The silicon lane retains current master's plan filtering before the cap, both existing bounds (24 planned / 200 unplanned) and explicit empty-plan semantics. Eligible probe names are sorted before selection and execution. This removes host-variable-enumeration-dependent coverage; only sampling selection/order changes are covered. The reversed-input regression and the real recharge admission fixture passed native preflight 20261016T052401_9bc492d1f7 (2/2). Unrelated gameplay, menu and runtime differences are excluded from this cause class.
+
+## Look fixture native-roll stream isolation (2026-10-16)
+
+The look sweep previously seeded only host rand(), while native rolls() also used the random round seed, placement coordinates and creation history. Test allocations now use a fresh type-named creator stream for both initial and fresh-probe instances, restoring the caller's seed, serial and creator stack. This changes only the fixture's sampled realization, not production distributions or draw logic. Randomized appearance pin changes require this cause; unrelated differences remain failures. A regression compares two native draws across distinct turfs and unrelated allocations.
+
+
+### Declaration lane: inherited mecha keys and native privacy fixture writes
+
+Master `f13b84652d` (October 13, 2026, 19:32:27 -0500; “Delete the dead mecha AI-attack surface; drop unused ALLOWs; log R9”) removes `ai_use_equipment`. The fresh declaration-lane capture differs only in that key on `/obj/mecha` and `/obj/mecha/working/ripley`: all expanded menus, clicks and other keys are identical. Only those two literal key rows are refreshed, preserving existing base factoring and encoding.
+
+The declaration privacy fixtures previously used the test helper `set_var`, a raw assignment that does not publish tracked dependencies. They now use the existing `/area.set_flags` for both initial setup and the live admin-style edit, and restore original flags through that same setter. The strict `privacy0` to `privacy1` assertion remains, with an additional assertion that the flag was actually enabled. This corrects fixture publication; it changes no production privacy behavior and authorizes no appearance-pin re-records.
+## Admission (lane rewrite/admission, `doc/rewrite/proposals/admission.md`)
+
+* **Dressing someone through the strip menu judges the stripper** (D2m). `equip_to_slot_if_possible()` and `equip_refusal()` take the actor; the strip
+  menu passes the user, so the equip catalog and an item's own `extend(/datum/act/equip, needs(...))` see who puts the item on. The catalog's rules all
+  read the wearer, so what is refused is unchanged today; the refusal is shown to the actor.
+* **A slot refusal is text again.** `dq_ledger_refusal()`, `dq_constraint_refusal()` and `equip_refusal()` return a slot requirement's `/datum/msg`
+  reason as its text (`reason_text()`); since the slot-admission merge a closet, folder or mixed `accepts` refusal had leaked the message type path to
+  callers that print it.
+* **Raw-string reasons are message types** with the same text ("it doesn't take that", "only legcuffs go there", "it isn't made for a holster", the
+  hailer and AI-core admin reasons): no visible change.
+* **A refusal check outside a menu records no reads** (D9): `acceptance_reason()` asks an override's read metadata only while a menu frame is open.
+# Closet density composition (2026-10-17)
+
+Closet doors now publish their density through the existing native door-state hold,
+as machinery doors do. Opening records passable and closing records solid instead
+of toggling the currently composed value. This repairs a stale density detected by
+the containment conservation test and preserves the closed state when a stronger
+independent density hold is later released. Non-dense wall lockers remain passable.
+Direct regression: `dq_closet_density_state`; conservation regression:
+`dq_containment_conservation_fuzz/representative`. No snapshots are re-recorded.
+
+## Declaration repair verification (2026-10-17)
+
+`setup(with_params = TRUE)` consumes constructor-only parameters before an opted-in
+holder's ordinary setup hooks. Holders without that phase retain master's existing
+setup-before-drop ordering, including setup hooks that read transient parameters.
+`dq_decl_parameter_setup` exercises both orders, rejected construction and cleanup
+after a completion hook throws. No snapshots are used.
+
+The reflector draw introduced on master by `7ef26a99fa` conditioned its visible
+rotation on whether rotation was unlocked. Locking therefore reset its displayed
+orientation while its reflection angle stayed unchanged. The draw now uses the
+stored angle regardless of lock state; the lock still prevents angle edits.
+`dq_decl_visual/reflector` verifies the real overlay transform before and after
+locking. No snapshots are re-recorded.
+* **The strip menu refuses an item stuck to its wearer (TRAIT_NODROP)** up front, through `req_removable()`, with the same "You cannot remove ..." line;
+  before, the click went through and the removal failed later.
+* **Equip and fit checks judge the real actor everywhere** (D2m): `wearer_is_actor` is gone, so an acceptance query's actor is the mover; an item's fit
+  and equip constraints and the vore consent channels (predator as mover) read the same wearer as before.
+* **equip_refusal() tells nobody** (wave 4): the check lost `disable_warning`; equip_to_slot_if_possible() and the cigarette packet show the reason
+  ("You can't wear X there: ...") themselves, as before. The slot-reach check inside it no longer prints its own "something is in the way"
+  line a second time.
+* **Asking whether a bluespace uniform or bracelet may come off no longer resizes the wearer** (wave 4): the size reset moved from
+  `mob_can_unequip()` (a check, run by menus and storage too) to `dropped()`, when it actually comes off. `mob_can_unequip()` and
+  `can_unequip_item()` are pure; `canUnEquip()` still tells the mob what is in the way.
+* **Hand-feeding a cooking appliance shows each refusal once, from one place** (wave 6): `can_insert()`'s 0/1/2 codes and inline
+  `to_chat` became `insert_refusal(I)` (null or a reason) and `insert_feedback()`. The texts are unchanged; the mixer's stray leading comma
+  (",You can't add items...") is gone.
+* **A recycler's conveyor intake no longer moves things from inside its check** (wave 6): the crusher's `can_accept_item()` pushed a
+  conveyed item without materials out of its negative side while answering. `recycle_refusal(O)` is pure and `Bumped()` calls
+  `divert_item()`; the item ends up in the same place.
+* **Late join says why a job is unavailable** (wave 7, D7): `IsJobAvailable()` answered 0 and the alert read "[rank] is not available.
+  Please try another."; `job_join_refusal(rank)` returns the first gate that failed (full, jobbanned, account too new, playtime,
+  whitelist, PTO, play mode) and the alert reads "[rank] is not available: <reason>". Menus that only list jobs behave as before.
+* **The raider mirror's Vox whitelist check reads the species** (wave 7): it passed the species *name* to the whitelist check, which
+  read `spawn_flags` off a text; it now passes `GLOB.all_species[SPECIES_VOX]`.
+* **Buckling and equipping skip checks through an authority, not flags** (wave 6/6b): `forced = TRUE` on the buckle procs is
+  `authority = GLOB.authority_forced` (SKIP_REQUIREMENTS) and `ignore_obstructions` on `equip_to_slot_if_possible()` is
+  `authority = GLOB.authority_dressing` (SKIP_COVERING, the default); the tape blindfold and muzzle pass `authority = null` as they
+  passed `ignore_obstructions = FALSE`. Behaviour is unchanged.
+* **Six pass-flag `CanPass` overrides are data** (wave 7, D7): operating tables, barricades, hydroponics trays, IV drips, beds
+  (PASSTABLE) and shuttle windows (PASSGLASS) declare `passable(pass_flags = ...)`, a type trait; `/atom/CanPass` lets a
+  mover with a shared pass flag through.
+  A non-dense one of these now also lets everything through (`!density`), where the table-style overrides refused all but PASSTABLE
+  movers even when not dense. The one case in play: an operating table a light blast knocks flat (`set_density(FALSE)`) used to keep
+  blocking everyone; it is now passable, as a flattened table should be.
+* **An item's own wearer rules run as its equip action's needs** (wave 8): the 30 `acceptance(CONSTRAINT_EQUIP, ...)` declarations (taur
+  shapes, owner ckeys, limb clearance, unwield-first) are `extend(/datum/act/equip, needs(...))`; the texts and their order (after fit,
+  last before the slot is taken) are unchanged.
+* **A destroyed box, backpack or folder spills its contents** (D10, decided by the coordinator): storage and folder slots were DELETE and
+  are SPILL, the default. A forced delete (`qdel(force = TRUE)`: cleanups, admin deletes) deletes the contents of every SPILL slot
+  instead, so it leaves no litter. An ordinary delete of a mob therefore drops its backpack's contents where it stood.
+* **Casino wheel management is the op's own questions** (cheap-migrations, October 2026): the wheel's card op `wheel_id` asks its
+  management choice and the lottery-reset confirmation as `asks(... step = "k445"/"k469")`, the same shape as SPASM's `spasm_id`; the
+  ad-hoc `wheel_review` prompt chain and its `ishuman || isrobot` helper test are gone. A busy wheel or a revoked card now refuses the
+  answer (the op re-checks its needs) where the old chain applied it. Texts are unchanged.
+* **A hoist hook is unhooked by any advanced tool user** (cheap-migrations): `detach_with_actor()` asked `ishuman || issilicon`; it now
+  asks only what it already asked next, `IsAdvancedToolUser()`. A handed simple mob next to the hook can now drag it off, as it can
+  use other tools.
+
+## Alloys as transformations: supply-demand alloy quantities (2026-10-18)
+
+The eight `/datum/alloy` types are smelting transformations (`code/modules/mining/alloys.dm`); the processor makes the same sheets from the same ores in
+the same order (`dq_xform_smelting_pin`). `product_mod` is gone: each rule names the sheets it makes. The supply-demand event asked for
+`rand(5, 100) * product_mod` sheets of an alloy; it now asks for `rand(5, 100) * sheets / ores`, the alloy's real yield. Alloys with `product_mod = 1`
+are unchanged; durasteel asks for 1/6 instead of 0.3, plasteel 1/5, plastitanium 1/4.
+
+### D7: static all-binding vending inventory order
+
+`click_order(BIND_HAND, "ui_open", "check_logs")` replaces vending's legacy
+`priority(below("ui_open"))`. The artificial `dx_menu_order_static` producer
+creates one target-side candidate for every binding with no actor or real input;
+it has no production callers. For `/obj/machinery/vending` and `/obj/machinery/vending/nifsoft_shop` only,
+its recorded segment changes from `drag_buckle,ui_open,check_logs,ui_open` to
+`ui_open,ui_open,check_logs,drag_buckle`: canonical order moves window candidates
+above the log anchor, whereas the legacy rule moved the log below the first
+window anchor. The hand input pair remains window then logs. The two static rows are
+updated narrowly; no dynamic click/menu golden changes. Actual human, robot and
+AI input/menu projection is checked by `dq_silicon/d7_vending_input_order` in the
+same gate; approval of this static capture is conditional on that test passing.
+
+### D7: airlock static all-binding order (master, not D7)
+
+`dx_menu_order_static` was not in any gate set, and master's airlock ops changed after the golden was last recorded (2026-10-13; the
+`signaler` / `signaler_robot` split and the silicon routing). On unmodified airlock source the artificial all-binding producer now lists
+`wires_window` before `wires.cut` for the four airlock types (`/obj/machinery/door/airlock`, `external`, `glass_external`, `lift`); every
+other key keeps its place. Only those four rows swap that adjacent pair. No dynamic click or menu golden changes (`dx_menu_order` passes).
+
+## Kitchen recipes as transformations: no change (2026-10-18)
+
+The 355 `/datum/recipe` types are `/transformation/kitchen` rules selected and cooked by the same checks in the same order (`dq_xform_select_pin`,
+`dq_xform_cooking_make`). Recipe type paths changed (`/datum/recipe/x` to `/transformation/kitchen/x`), so the microwave's recipe class name and the wiki's recipe keys
+carry the new path; the spritesheet and the UI read them from the same place. `GLOB.acceptable_items` and `GLOB.acceptable_reagents` are built on first use.
+# A4 machinery initialization (2026-10-14)
+
+- `/obj/machinery/nuclearbomb`: native `rolls()` supplies the same five-digit code range and distinct three-of-seven wire choices. The realization comes from the existing deterministic instance stream rather than world RNG; explicit map values follow the framework's existing override rule. Wire-state lists remain separate mutable lists for each bomb.
+- `/obj/machinery/alarm`: the default alarm name still uses its area's name and an ID in 1..9999. Native rolls choose that ID from the existing deterministic instance stream; custom map names remain unchanged. Area registration and frequency/TLV setup retain their order after normal initialization.
+
+## Gas reactions as transformations: no change (2026-10-18)
+
+The 23 `/datum/gas_reaction` types are `/transformation/gas` rules and run in the same order against the same requirements (`dq_gas_reaction_declaration_pin`,
+`dq_gas_reaction_energy_pins`). `priority_group` is gone: it was only ever used to number an auxmos registry that is empty, and the DM loop ran declaration order,
+which the rules keep. A reaction that should be ordered by band needs a `priority =` and an entry here.
+
+## Grinding tables as transformations: no change (2026-10-21)
+
+`GLOB.sheet_reagents` and `GLOB.ore_reagents` are `/transformation/grinding` rules with the same reagents in the same order; what a grinder produces is the same
+(`dq_xform_grinding_pin`).
+
+## Fusion reactions as transformations: no change (2026-10-21)
+
+The 10 fusion reactions are `/transformation/fusion` rules with the same numbers and products (`dq_xform_fusion_pin`); the field's loop and its random draws are untouched.
+
+## Stack recipes as transformations: no change (2026-10-21)
+
+The stack recipes (material sheets, tiles, rods, sandbags, wax, the cyborg recyclers) are `/transformation/stack` rules expanded over the materials; every stack of every type has the same recipes
+in the same order with the same costs, results, times and flags (`dq_xform_stack_pin`, 3,340 rows). A new material gets the base recipes by its integrity and hardness as before.
+
+## Crafting recipes as transformations: no change (2026-10-21)
+
+The 53 crafting recipes are `/transformation/crafting` rules; the crafting window and the crafting steps see the same requirements, tools, parts, times and categories (`dq_xform_crafting_pin`).
+Recipes are made on first use rather than at world start.

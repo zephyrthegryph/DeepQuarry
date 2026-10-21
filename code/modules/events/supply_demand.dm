@@ -286,11 +286,11 @@ CAPABILITIES(/datum/supply_demand_order/gas)
 //
 
 /datum/event/supply_demand/proc/choose_food_items(differentTypes)
-	var/list/types = subtypesof(/datum/recipe)
+	var/list/types = xform_rules_in(MEDIUM_CONTENTS, REGIME_COOKING).Copy()
 	for(var/i in 1 to differentTypes)
-		var/datum/recipe/R = pick(types)
+		var/datum/xform/R = pick(types)
 		types -= R // Don't pick the same thing twice
-		var/chosen_path = initial(R.result)
+		var/chosen_path = R.result
 		var/chosen_qty = rand(1, 5)
 		rel_add(src, nameof(required_items), new /datum/supply_demand_order/thing(chosen_qty, chosen_path))
 	return
@@ -298,8 +298,8 @@ CAPABILITIES(/datum/supply_demand_order/gas)
 /datum/event/supply_demand/proc/choose_chemistry_items(differentTypes)
 	// Checking if they show up in health analyzer is good huristic for it being a drug
 	var/list/medicineReagents = list()
-	for(var/datum/decl/chemical_reaction/instant/CR in SSchemistry.ready().chemical_reactions)
-		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[initial(CR.result)]
+	for(var/datum/xform/CR as anything in xform_rules_in(MEDIUM_REAGENTS, REGIME_INSTANT))
+		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[CR.result]
 		if(R && R.scannable)
 			medicineReagents += R
 	for(var/i in 1 to differentTypes)
@@ -311,8 +311,10 @@ CAPABILITIES(/datum/supply_demand_order/gas)
 
 /datum/event/supply_demand/proc/choose_bar_items(differentTypes)
 	var/list/drinkReagents = list()
-	for(var/datum/decl/chemical_reaction/instant/drinks/CR in SSchemistry.ready().chemical_reactions)
-		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[initial(CR.result)]
+	for(var/datum/xform/CR as anything in xform_rules_in(MEDIUM_REAGENTS, REGIME_INSTANT))
+		if(!ispath(CR.rule_type, /transformation/chem/instant/drinks))
+			continue
+		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[CR.result]
 		if(istype(R, /datum/reagent/drink) || istype(R, /datum/reagent/ethanol))
 			drinkReagents += R
 	for(var/i in 1 to differentTypes)
@@ -353,12 +355,16 @@ CAPABILITIES(/datum/supply_demand_order/gas)
 	return
 
 /datum/event/supply_demand/proc/choose_alloy_items(differentTypes)
-	var/list/types = subtypesof(/datum/alloy)
+	var/list/types = xform_rules_in(MEDIUM_ORE_STOCK, REGIME_SMELTING).Copy()
 	for(var/i in 1 to differentTypes)
-		var/datum/alloy/A = pick(types)
+		var/datum/xform/A = pick(types)
 		types -= A // Don't pick the same thing twice
-		var/chosen_path = initial(A.product)
-		var/chosen_qty = FLOOR(rand(5, 100) * initial(A.product_mod), 1)
+		var/list/product = A.makes[1]
+		var/ores = 0
+		for(var/list/take as anything in A.takes)
+			ores += take[3]
+		var/chosen_path = product[2]
+		var/chosen_qty = FLOOR(rand(5, 100) * product[3] / ores, 1)
 		rel_add(src, nameof(required_items), new /datum/supply_demand_order/thing(chosen_qty, chosen_path))
 	return
 

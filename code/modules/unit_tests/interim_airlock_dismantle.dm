@@ -13,17 +13,17 @@
 	door.set_anchored(TRUE)
 	door.name = "Configured airlock"
 	door.glass = TRUE
-	door.req_access = null
-	door.req_one_access = list(ACCESS_SECURITY)
+	door.set_req_access(null)
+	door.set_req_one_access(list(ACCESS_SECURITY))
 	var/obj/item/airlock_electronics/board
 	if(has_installed_board)
 		board = allocate(/obj/item/airlock_electronics, door)
 		board.set_conf_access(list(ACCESS_SECURITY))
-		board.one_access = TRUE
+		board.set_one_access(TRUE)
 		rel_set(door, nameof(door.electronics), board)
 	else
 		TEST_ASSERT_NULL(door.electronics, "The generated-board case must start without installed electronics")
-	var/door_handle = entity_handle(door)
+	var/door_handle = ref_token(door)
 	var/list/before_frames = turf_contents_of_type(T, /obj/structure/door_assembly)
 	var/list/before_boards = turf_contents_of_type(T, /obj/item/airlock_electronics)
 	var/obj/item/tool/screwdriver/screwdriver = give_tool(actor, /obj/item/tool/screwdriver)
@@ -60,7 +60,7 @@
 	TEST_ASSERT_EQUAL(board.one_access, TRUE, "The one-access mode must survive")
 	TEST_ASSERT_EQUAL(length(board.conf_access), 1, "The configured access count must survive")
 	TEST_ASSERT_EQUAL(board.conf_access[1], ACCESS_SECURITY, "Security access must survive")
-	TEST_ASSERT_NULL(resolve_handle(door_handle), "An airlock handle must terminate for its cross-family structure successor")
+	TEST_ASSERT_NULL(resolve_token(door_handle), "An airlock handle must terminate for its cross-family structure successor")
 	qdel(frame)
 	TEST_ASSERT(!QDELETED(board), "The separate electronics must not become owned by the successor assembly")
 	TEST_ASSERT_EQUAL(board.loc, T, "Deleting the assembly must preserve the independent floor board")

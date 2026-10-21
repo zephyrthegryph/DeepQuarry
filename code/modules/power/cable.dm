@@ -68,8 +68,6 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 	/// Optional registered composite. Ordinary mapped cable retains baseline behavior.
 	var/engineered_material_id
 	var/material_current = 0
-TRACKED(/obj/structure/cable, d1)
-TRACKED(/obj/structure/cable, d2)
 
 /obj/structure/cable/proc/engineered_material() as /datum/material
 	return material_for_role(MATERIAL_ROLE_CONDUCTOR) || (engineered_material_id ? get_material_by_name(engineered_material_id) : null)
@@ -83,7 +81,7 @@ TRACKED(/obj/structure/cable, d2)
 		apply_material_construction(list(MATERIAL_ROLE_CONDUCTOR = material_id), /datum/material_template/cable, SHEET_MATERIAL_AMOUNT)
 	var/datum/material/material = engineered_material()
 	if(material?.icon_colour)
-		color = material.icon_colour
+		set_color(material.icon_colour)
 	power_material_changed()
 
 /obj/structure/cable/material_service_changed()
@@ -94,7 +92,7 @@ TRACKED(/obj/structure/cable, d2)
 /obj/structure/cable/proc/power_material_changed()
 	if(!engineered_material_id && !material_assembly_view(src).custom)
 		return
-	SSmachines.power_material_cables[src] = TRUE
+	rel_add(SSmachines, nameof(SSmachines.power_material_cables), src)
 	if(power_entity)
 		var/datum/material_power_overlay/overlay = SSmachines.power_material_overlays[get_power_region()]
 		overlay?.invalidate_material_cache()
@@ -222,7 +220,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/cable, REGISTRY_CABLES)
 /// Phase 1 (unbind): the cable leaves its power region and the material power graph.
 /obj/structure/cable/lifecycle_unbind()
 	. = ..()
-	SSmachines.power_material_cables -= src
+	rel_remove(SSmachines, nameof(SSmachines.power_material_cables), src)
 	material_overlay?.remove_cable(src) // dirties the overlay's graph; the pair view goes with it
 	power_unregister()
 
@@ -271,8 +269,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/cable, REGISTRY_CABLES)
 //If underfloor, hide the cable
 /obj/structure/cable/hide(i)
 	if(istype(loc, /turf))
-		invisibility = i ? INVISIBILITY_ABSTRACT : INVISIBILITY_NONE
-	changed(src)
+		hide_under_floor(src, i)
 
 /obj/structure/cable/hides_under_flooring()
 	return 1
@@ -280,7 +277,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/cable, REGISTRY_CABLES)
 /obj/structure/cable/draw(datum/look/look)
 	..()
 	// We rely on the icon state for the wire Initialize(), prevent any updates to the icon before init passed
-	if(!(flags & ATOM_INITIALIZED))
+	if(!atom_initialized(src))
 		return
 	look.state("[d1]-[d2]")
 	look.set_alpha(invisibility ? 127 : 255)
@@ -292,9 +289,11 @@ REGISTRY_MEMBERSHIP(/obj/structure/cable, REGISTRY_CABLES)
 //
 
 CAPABILITIES(/obj/structure/cable)
+	links(/obj/structure/cable::material_overlay, /datum/material_power_overlay::cables, b_many = TRUE)
 	op("item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_item)))
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), wait(0), then(PROC_REF(wirecutter_used)))
 	op("use_multitool", tool(TOOL_MULTITOOL), wait(0), then(PROC_REF(multitool_used)))
+	ref_one(nameof(breaker_box))
 
 /// Old attackby.
 /obj/structure/cable/proc/interaction_item(datum/act/op/A)
@@ -390,7 +389,7 @@ CAPABILITIES(/obj/structure/cable)
 	var/color_n = "#DD0000"
 	if(colorC)
 		color_n = colorC
-	color = color_n
+	set_color(color_n)
 
 //////////////////////////////////////////////
 // Powernets handling helpers
@@ -558,7 +557,7 @@ CAPABILITIES(/obj/structure/cable)
 	if(!final_color)
 		final_color = GLOB.possible_cable_coil_colours["Red"]
 		selected_color = "red"
-	color = final_color
+	set_color(final_color)
 	to_chat(user, span_notice("You change \the [src]'s color to [lowertext(selected_color)]."))
 
 /obj/item/stack/cable_coil/proc/update_wclass()
@@ -587,7 +586,7 @@ CAPABILITIES(/obj/item/stack/cable_coil)
 	op("cable_coil_make_restraint", menu(), label("Make Cable Restraints"), needs(carried()), then(PROC_REF(cable_coil_make_restraint)))
 	param(nameof(color), pos = 2)
 	param(nameof(material_id), pos = 3)
-	rolls(nameof(color), pick_one(list(COLOR_RED, COLOR_BLUE, COLOR_LIME, COLOR_ORANGE, COLOR_WHITE, COLOR_PINK, COLOR_YELLOW, COLOR_CYAN)), when = cond_not(nameof(color)))
+	rolls(nameof(color), pick_one(list(COLOR_RED, COLOR_BLUE, COLOR_LIME, COLOR_ORANGE, COLOR_WHITE, COLOR_PINK, COLOR_YELLOW, COLOR_CYAN)), when = not(nameof(color)))
 	rolls(ROLL_PIXEL, PIXEL_JITTER(2))
 
 /// Old verb "Make Cable Restraints" (an obj verb with no `set src`, so src in usr).
@@ -601,7 +600,7 @@ CAPABILITIES(/obj/item/stack/cable_coil)
 			to_chat(M, span_warning("You need at least 15 lengths to make restraints!"))
 			return
 		var/obj/item/handcuffs/cable/B = new /obj/item/handcuffs/cable(M.loc)
-		B.color = color
+		B.set_color(color)
 		to_chat(M, span_notice("You wind some cable together to make some restraints."))
 		src.use(15)
 	else
@@ -967,12 +966,6 @@ CAPABILITIES(/obj/item/stack/cable_coil/alien)
 #undef MAXCOIL
 
 /// A cable is a member of its material overlay's cables (two-sided); deleting it leaves the list.
-/obj/structure/cable/relations()
-	. = ..()
-	. += rel_one(nameof(material_overlay), back = nameof(/datum/material_power_overlay::cables))
-/datum/material_power_overlay/relations()
-	. = ..()
-	. += rel_many(nameof(cables), back = nameof(/obj/structure/cable::material_overlay))
 
 /// The breaker box this cable belongs to: a relation view, null once that box is deleted.
 /obj/structure/cable/proc/breaker_box() as /obj/machinery/power/breakerbox

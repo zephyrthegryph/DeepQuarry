@@ -1,6 +1,5 @@
 /**
- * Machine-wide counting semaphores for the heavy steps every worktree runs (DM compiles, test worlds, cargo builds, look-state
- * pins): the TypeScript side of tools/dq_machine_slots.sh. It uses the SAME directories and file formats, so a slot taken here
+ * Machine-wide counting semaphores for the heavy steps every worktree runs (DM compiles, test worlds, cargo builds): the TypeScript side of tools/dq_machine_slots.sh. It uses the SAME directories and file formats, so a slot taken here
  * and a slot taken by a shell command throttle against one budget. Keep the two in sync; machine_slots.test.ts runs both.
  *
  * Layout under `DQ_SLOTS_DIR` (default E:/dq-cache/slots, else ~/.cache/dq/slots), one directory per class:
@@ -12,10 +11,8 @@
  * A holder or waiter is dead when its pid is gone or its heartbeat is older than DQ_SLOTS_STALE_SEC (default 600). A dead slot is
  * removed by the next waiter, so a crashed run never blocks the queue.
  *
- * Counts (an env var overrides each; 0 turns that class off; DQ_SLOTS=0 turns all of it off): dm_compile DQ_SLOTS_DM_COMPILE=2,
- * test_world DQ_SLOTS_TEST_WORLD=cpus/3 (2 to 6), cargo DQ_SLOTS_CARGO=1, look_state_pin DQ_SLOTS_LOOK_STATE_PIN=2 (DQ_LOOK_PIN_SLOTS is the old
- * name). Lock order when a run needs several: look_state_pin, then test_world; dm_compile and cargo are never held while waiting
- * for another class.
+ * Counts (an env var overrides each; 0 turns that class off; DQ_SLOTS=0 turns all of it off): dm_compile DQ_SLOTS_DM_COMPILE=1,
+ * test_world DQ_SLOTS_TEST_WORLD=2, cargo DQ_SLOTS_CARGO=1. dm_compile and cargo are never held while waiting for another class.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -23,14 +20,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export type SlotClass = 'dm_compile' | 'test_world' | 'cargo' | 'look_state_pin' | (string & {});
+export type SlotClass = 'dm_compile' | 'test_world' | 'cargo' | (string & {});
 
 /** One DreamDaemon is mostly single-threaded; leave room for compiles and cargo: a third of the CPUs, 2 to 6 (same rule as slots_default_test_world()). */
-export function defaultTestWorlds(cpus: number = os.cpus().length): number {
-  return Math.min(Math.max(Math.floor(cpus / 3), 2), 6);
+/** Two test worlds at once by default: the machine is also the user's desktop (2026-10-19). DQ_SLOTS_TEST_WORLD raises it. */
+export function defaultTestWorlds(_cpus: number = os.cpus().length): number {
+  return 2;
 }
 
-const DEFAULTS: Record<string, number> = { dm_compile: 2, test_world: defaultTestWorlds(), cargo: 1, look_state_pin: 2 };
+const DEFAULTS: Record<string, number> = { dm_compile: 1, test_world: defaultTestWorlds(), cargo: 1 };
 const HEARTBEAT_MS = Number(process.env.DQ_SLOTS_HEARTBEAT_SEC ?? 15) * 1000;
 const POLL_MS = Number(process.env.DQ_SLOTS_POLL_SEC ?? 3) * 1000;
 
@@ -44,10 +42,22 @@ export function slotsDir(): string {
 export function slotCapacity(cls: SlotClass): number {
   if (process.env.DQ_SLOTS === '0') return 0;
   let val = process.env[`DQ_SLOTS_${cls.toUpperCase()}`];
-  if (val === undefined && cls === 'look_state_pin') val = process.env.DQ_LOOK_PIN_SLOTS;
   if (val === undefined || val === '') return DEFAULTS[cls] ?? 1;
   const n = Number(val);
   return Number.isInteger(n) && n >= 0 ? n : 1;
+}
+
+/**
+ * Slots kept free for the merge worktree (same rule as slots_usable() in dq_machine_slots.sh): a caller with priority 1 may hold only
+ * the first (capacity - reserve) slots. DQ_SLOTS_MERGE_RESERVE_<CLASS> or DQ_SLOTS_MERGE_RESERVE; default 1 for test_world with at
+ * least 3 slots, else 0.
+ */
+export function usableSlots(cls: SlotClass, max: number, prio: number): number {
+  if (prio === 0) return max;
+  const raw = process.env[`DQ_SLOTS_MERGE_RESERVE_${cls.toUpperCase()}`] ?? process.env.DQ_SLOTS_MERGE_RESERVE;
+  let reserve = raw !== undefined && raw !== '' ? Number(raw) : cls === 'test_world' && max >= 3 ? 1 : 0;
+  if (!Number.isInteger(reserve) || reserve < 0) reserve = 0;
+  return max - Math.min(reserve, max - 1);
 }
 
 const norm = (p: string): string =>
@@ -61,9 +71,32 @@ function worktree(): string {
   return process.env.DQ_SLOT_WORKTREE ?? process.env.DQ_BUILD_ROOT ?? process.cwd();
 }
 
+/** Is this worktree a compiler or light lane slot (pool-c1/pool-c2, pool-light), or declared one with DQ_LANE_CLASS? (_slots_is_lane in dq_machine_slots.sh) */
+function isLane(top: string, kind: 'compiler' | 'light'): boolean {
+  if (process.env.DQ_LANE_CLASS === kind) return true;
+  const base = norm(top).split('/').pop() ?? '';
+  return kind === 'compiler' ? /^pool-c[0-9]/.test(base) : base === 'pool-light';
+}
+
+/** The merge worktree and a compiler lane go to the front of every queue (priority 0). */
 function priorityOf(top: string): number {
   if (process.env.DQ_SLOT_PRIORITY !== undefined && process.env.DQ_SLOT_PRIORITY !== '') return Number(process.env.DQ_SLOT_PRIORITY);
-  return norm(top) === norm(process.env.DQ_MERGE_WT ?? 'E:/projects/dq-wt/merge-base') ? 0 : 1;
+  if (norm(top) === norm(process.env.DQ_MERGE_WT ?? 'E:/projects/dq-wt/merge-base')) return 0;
+  return isLane(top, 'compiler') ? 0 : 1;
+}
+
+/** Slots beyond the cap a caller may hold: a compiler lane gets one extra cargo slot (_slots_extra). */
+function extraSlots(cls: SlotClass, top: string): number {
+  if (cls !== 'cargo' || !isLane(top, 'compiler')) return 0;
+  const n = Number(process.env.DQ_SLOTS_COMPILER_EXTRA_CARGO ?? '1');
+  return Number.isInteger(n) && n >= 0 ? n : 1;
+}
+
+/** A light lane never compiles DM or runs a test world (_slots_refuse_light). */
+function refuseLight(cls: SlotClass, top: string): void {
+  if ((cls === 'dm_compile' || cls === 'test_world') && isLane(top, 'light')) {
+    throw new Error(`REFUSED: ${top} is a light lane: it never runs a DM compile or a test world (${cls}). Lease a general lane (tools/dq_lane_pool.sh lease <branch>) for work that needs the game build.`);
+  }
 }
 
 function readFields(file: string): Record<string, string> {
@@ -188,7 +221,7 @@ function preheld(cls: SlotClass): boolean {
 export function slotGroupSize(cls: SlotClass, want: number): number {
   const max = slotCapacity(cls);
   if (max <= 0 || preheld(cls)) return 0;
-  return Math.min(want, max);
+  return Math.min(want, usableSlots(cls, max, priorityOf(worktree())));
 }
 
 /**
@@ -198,9 +231,12 @@ export function slotGroupSize(cls: SlotClass, want: number): number {
  * run hands one back as its world finishes. Returns [] when the class is off.
  */
 export async function acquireSlotGroup(cls: SlotClass, want: number, label: string, log: (m: string) => void = (m) => console.log(m)): Promise<HeldSlot[]> {
+  refuseLight(cls, worktree());
   const max = slotCapacity(cls);
   if (max <= 0 || preheld(cls)) return [];
-  want = Math.min(Math.max(want, 1), max);
+  const prio = priorityOf(worktree());
+  const usable = usableSlots(cls, max, prio) + extraSlots(cls, worktree());
+  want = Math.min(Math.max(want, 1), usable);
   const dir = path.join(slotsDir(), cls);
   try {
     fs.mkdirSync(path.join(dir, 'queue'), { recursive: true });
@@ -209,25 +245,48 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
     return [];
   }
   const top = worktree();
-  const prio = priorityOf(top);
   const queued = Math.floor(Date.now() / 1000);
   const name = `${prio}-${String(queued).padStart(13, '0')}-${process.pid}`;
   const queueFile = path.join(dir, 'queue', name);
   const identity = `kind=node\npid=${process.pid}\nwinpid=${process.pid}\nworktree=${top}\nlabel=${label}\n`;
-  fs.writeFileSync(queueFile, `${identity}queued=${queued}\n`);
+  fs.writeFileSync(queueFile, `${identity}queued=${queued}\n${want > 1 ? `group=${want}\n` : ''}`);
   let waited = 0;
   let last = 0;
   const taken: HeldSlot[] = [];
   for (;;) {
     reap(dir, log);
-    let first = '';
+    let order: string[] = [];
     try {
-      first = fs.readdirSync(path.join(dir, 'queue')).sort()[0] ?? '';
+      order = fs.readdirSync(path.join(dir, 'queue')).sort();
     } catch {
       // queue vanished: recreated below
     }
-    if (first === name) {
-      for (let i = 1; i <= max && taken.length < want; i++) {
+    // Small requests are not starved (dq_machine_slots.sh _slots_single_may_go): a single slot may pass groups still within their
+    // patience; a group takes slots only when it can take them all at once, or, past its patience, whatever is free.
+    const patience = Number(process.env.DQ_SLOTS_GROUP_PATIENCE_SEC ?? 120);
+    const nowS = Math.floor(Date.now() / 1000);
+    let mayGo = order[0] === name;
+    if (!mayGo && want === 1) {
+      mayGo = true;
+      for (const q of order) {
+        if (q === name) break;
+        const f = readFields(path.join(dir, 'queue', q));
+        if (!f.group || nowS - Number(f.queued || nowS) >= patience) {
+          mayGo = false;
+          break;
+        }
+      }
+    }
+    if (mayGo && want > 1 && taken.length === 0) {
+      let free = 0;
+      for (let i = 1; i <= usable; i++) if (!fs.existsSync(path.join(dir, `slot.${i}`))) free++;
+      if (free < want) {
+        if (waited >= patience && free >= 1) want = free;
+        else mayGo = false;
+      }
+    }
+    if (mayGo) {
+      for (let i = 1; i <= usable && taken.length < want; i++) {
         const sd = path.join(dir, `slot.${i}`);
         try {
           fs.mkdirSync(sd);
@@ -318,7 +377,7 @@ export async function withSlot<T>(cls: SlotClass, label: string, fn: () => Promi
 }
 
 /** For the tests and `bun tools/build/lib/machine_slots.ts`: the same table `dq_machine_slots.sh status` prints. */
-export function slotsStatus(classes: string[] = ['dm_compile', 'test_world', 'cargo', 'look_state_pin']): string {
+export function slotsStatus(classes: string[] = ['dm_compile', 'test_world', 'cargo']): string {
   const now = Math.floor(Date.now() / 1000);
   const lines: string[] = [];
   for (const cls of classes) {

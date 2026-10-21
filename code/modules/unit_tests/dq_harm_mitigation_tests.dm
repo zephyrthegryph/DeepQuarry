@@ -5,7 +5,7 @@
 /datum/body_effect/dq_test_physical_half
 	stacks = MODIFIER_STACK_FORBID
 	name = "test physical resistance"
-	factors = alist(BF_INCOMING_PHYSICAL = 0.5)
+	factors = alist(STAT_INCOMING_PHYSICAL = 0.5)
 
 /// Weapons, projectiles, blobs and animal / unarmed attacks declare what they inflict.
 /datum/unit_test/dq_harm_kind_declarations
@@ -89,7 +89,7 @@
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human)
 	var/obj/item/clothing/suit/armor/vest/vest = allocate(/obj/item/clothing/suit/armor/vest)
 	vest.set_armor(dq_armor(list("melee" = 40, "bullet" = 30, "laser" = 20, "energy" = 10, "bomb" = 5, "bio" = 50, "rad" = 60)))
-	TEST_ASSERT(H.equip_to_slot_if_possible(vest, SLOT_ID_SUIT, disable_warning = TRUE), "the vest should equip")
+	TEST_ASSERT(H.equip_to_slot_if_possible(vest, SLOT_ID_SUIT, quiet = TRUE), "the vest should equip")
 
 	TEST_ASSERT_EQUAL(H.injury_armor(INJURY_BLUNT, BP_TORSO), 40, "blunt reads melee armour")
 	TEST_ASSERT_EQUAL(H.injury_armor(INJURY_CUT, BP_TORSO), 40, "cut reads melee armour")
@@ -150,7 +150,7 @@
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human)
 	var/obj/item/clothing/suit/armor/vest/vest = allocate(/obj/item/clothing/suit/armor/vest)
 	vest.set_armor(dq_armor(list("melee" = 40, "bullet" = 0, "laser" = 0, "energy" = 0, "bomb" = 0, "bio" = 0, "rad" = 0)))
-	TEST_ASSERT(H.equip_to_slot_if_possible(vest, SLOT_ID_SUIT, disable_warning = TRUE), "the vest should equip")
+	TEST_ASSERT(H.equip_to_slot_if_possible(vest, SLOT_ID_SUIT, quiet = TRUE), "the vest should equip")
 	var/obj/item/cell/cell = allocate(/obj/item/cell/device/weapon) // the generator takes device cells only
 	dq_equip_shield(H, /datum/body_effect/shield_projection/bruteburn/weak, cell)
 	H.apply_body_effect(/datum/body_effect/dq_test_physical_half)
@@ -173,7 +173,7 @@
 	var/list/shield_stage = explained[2]
 	TEST_ASSERT(dq_near(shield_stage[3], shield_stage[2] * 0.5), "a fully charged weak shield halves physical harm")
 	var/list/factor_stage = explained[3]
-	TEST_ASSERT(dq_near(factor_stage[3], factor_stage[2] * 0.5), "BF_INCOMING_PHYSICAL 0.5 should halve what is left")
+	TEST_ASSERT(dq_near(factor_stage[3], factor_stage[2] * 0.5), "STAT_INCOMING_PHYSICAL 0.5 should halve what is left")
 	var/list/body_stage = explained[4]
 	TEST_ASSERT(dq_near(applied, body_stage[3], 0.01), "the body should receive what the last stage let through ([body_stage[3]] vs [applied])")
 	TEST_ASSERT(cell.charge < cell.maxcharge, "the shield should drain its cell for what it absorbs")

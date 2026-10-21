@@ -9,8 +9,6 @@
 	icon='icons/effects/beam.dmi'
 	icon_state="b_beam"
 	plane = ABOVE_OBJ_PLANE
-	/// Relation view: the atom the beam comes from.
-	var/tmp/atom/BeamSource
 
 /obj/effect/overlay/palmtree_r
 	name = "Palm tree"
@@ -160,10 +158,6 @@ CAPABILITIES(/obj/effect/overlay/snow)
 
 	var/static/matrix/normal_transform
 
-/obj/effect/overlay/light_cone/Initialize(mapload)
-	. = ..()
-	apply_standard_transform()
-
 /obj/effect/overlay/light_cone/proc/reset_transform(apply_standard)
 	transform = initial(transform)
 	if(apply_standard)
@@ -186,6 +180,5 @@ CAPABILITIES(/obj/effect/overlay/snow)
 	vis_flags = VIS_INHERIT_ID
 	appearance_flags = KEEP_TOGETHER | LONG_GLIDE | PIXEL_SCALE
 
-/// Relation view: BeamSource (reads null once it is gone).
-/obj/effect/overlay/beam/proc/BeamSource() as /atom
-	return BeamSource
+CAPABILITIES(/obj/effect/overlay/light_cone)
+	setup(PROC_REF(apply_standard_transform))

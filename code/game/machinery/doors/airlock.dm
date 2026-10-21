@@ -78,8 +78,6 @@
 
 // ---- state ----
 
-TRACKED(/obj/machinery/door/airlock, lights)
-TRACKED(/obj/machinery/door/airlock, frozen)
 
 /// Touching the door shocks (a held thing takes a smaller shock): who electrified it is the hold's source. TOP with base 0, the rule of the suit
 /// cycler's stat of the same name: every hold is TRUE, so the door is live while anyone holds it.
@@ -134,6 +132,7 @@ MSG_DEF(airlock/holds_open, "You begin holding %T% open.", "%U% begins holding %
 // ---- what an airlock is, declared ----
 
 CAPABILITIES(/obj/machinery/door/airlock)
+	setup(PROC_REF(join_close_group))
 	name_prefix("\improper")
 	radio_listen(freq = nameof(frequency), via = PROC_REF(set_frequency)) // its radio follows its frequency from init
 	configure(uses_power(channel = ENVIRON))
@@ -147,8 +146,6 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	shock_wire(stat = STAT_ELECTRIFIED)
 	on_wire(WIRE_ELECTRIFY, cut = PROC_REF(electrify_wire_cut), pulse = PROC_REF(electrify_wire_pulsed))
 	extend(/datum/act/touch_wires, instead(then(PROC_REF(wire_touch_shocks))))
-	on_notice(/datum/notice/wire_cut, then(PROC_REF(wire_changed_look)))
-	on_notice(/datum/notice/wire_pulsed, then(PROC_REF(wire_changed_look)))
 	on_wire(WIRE_IDSCAN, pulse = PROC_REF(idscan_wire_pulsed)) // and the deny light flashes
 	on_wire(WIRE_MAIN_POWER1, cut = PROC_REF(main_power_wire_cut), pulse = PROC_REF(main_power_wire_pulsed))
 	on_wire(WIRE_MAIN_POWER2, cut = PROC_REF(main_power_wire_cut), pulse = PROC_REF(main_power_wire_pulsed))
@@ -167,10 +164,10 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	on_change(nameof(bolted), ANY, then(PROC_REF(bolts_moved)))
 	on_change(nameof(main_power_out), ANY, then(PROC_REF(main_power_changed)))
 	on_change(nameof(backup_power_out), ANY, then(PROC_REF(power_changed)))
-	on_change(nameof(electrified), ANY, then(PROC_REF(publish_door_mode)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(airlock_emp)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(door_emp)))
 	every(1 SECOND, then(PROC_REF(command_step)), when = nameof(cur_command))
+	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
 	section(touch, "What a hand or a held thing does to the door")
 	op("pry", tool(TOOL_CROWBAR), stance(I_HELP, I_DISARM, I_GRAB), wait(0),
@@ -182,7 +179,8 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	op("tear", hand(), label("Tear"), when(PROC_REF(claws_tear)), priority(OP_PRIORITY_TAKE_OUT), wait(PROC_REF(tear_wait)),
 		needs(req(PROC_REF(hand_refusal))), then(PROC_REF(tear_done)))
 	op("tape", item(/obj/item/taperoll), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(touched_by_held)))
-	op("signaler", item(/obj/item/assembly/signaler), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(signaler_touch)))
+	op("signaler", item(/obj/item/assembly/signaler), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(signaler_touch)))
+	op("signaler_robot", item(/obj/item/assembly/signaler), when(req_actor_kind(/mob/living/silicon/robot)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(signaler_robot_touch)))
 	op("pai_cable", item(/obj/item/pai_cable), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(pai_cable_plugin)))
 	op("pry_weapon", item(/obj/item), when(PROC_REF(prying_weapon)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(pry_weapon_forced)))
 	op("break_in", ai(), wait(10 SECONDS), then(PROC_REF(break_in_done)))
@@ -190,7 +188,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	op("deice_tool", any_of_tools(TOOL_CROWBAR, TOOL_SCREWDRIVER, TOOL_WIRECUTTER, TOOL_MULTITOOL, TOOL_WELDER), label("Clear the ice"), when(frozen),
 		priority(OP_PRIORITY_SUBVERT), wait(PROC_REF(deice_wait)), then(PROC_REF(deice_done)))
 	extend("panel.open", wait(0), needs(req(PROC_REF(panel_closable))), then(PROC_REF(panel_toggled)))
-	extend("weld_shut.toggle", priority(above("repair")), when(cond_any(cond_not(PROC_REF(damaged)), cond_not(req_stance(I_HELP)))))
+	extend("weld_shut.toggle", priority(above("repair")), when(any_of(not(PROC_REF(damaged)), not(req_stance(I_HELP)))))
 	extend("doors.open", then(PROC_REF(hold_release_touch), early = TRUE), then(PROC_REF(touched_early), early = TRUE))
 	extend("doors.close", then(PROC_REF(hold_release_touch), early = TRUE), then(PROC_REF(touched_early), early = TRUE))
 	// Touching a live door shocks you instead of doing what you meant. Window buttons and a silicon's link are not touches.
@@ -292,17 +290,12 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	if(electrified && all_power_lost())
 		release(src, STAT_ELECTRIFIED, SRC_ALL)
 	resume_autoclose_if_possible()
-	publish_door_mode()
 
 /obj/machinery/door/airlock/power_change() //putting this is obj/machinery/door itself makes non-airlock doors turn invisible for some reason
 	. = ..()
 	if(power_lost())
 		release(src, STAT_ELECTRIFIED, SRC_ALL) // the door lights run on an internal battery; the current does not
 	resume_autoclose_if_possible()
-
-/// Raises CHANGE_MACHINE_MODE for whatever watches this door (bolts, power, electrification).
-/obj/machinery/door/airlock/proc/publish_door_mode(datum/act/A)
-	changed(src, CHANGE_MACHINE_MODE)
 
 // ---- electrification ----
 
@@ -415,7 +408,6 @@ CAPABILITIES(/obj/machinery/door/airlock)
 			autoclose_cancel()
 	else
 		resume_autoclose_if_possible()
-	publish_door_mode()
 
 /// The bolt button: raising this actor's own hold needs power (dropping one never does).
 /obj/machinery/door/airlock/proc/actor_may_move_bolts(datum/act/op/A)
@@ -618,10 +610,16 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	toggle_by(A.actor)
 	return OP_OK
 
+/// A cyborg's physical signaler still touches and fingerprints the door, but never toggles it.
+/obj/machinery/door/airlock/proc/signaler_robot_touch(datum/act/op/A)
+	touched_early(A)
+	add_fingerprint(A.actor)
+	return OP_OK
+
 /// A hand's use of the door: it opens for whoever may, and shuts again.
 /obj/machinery/door/airlock/proc/toggle_by(mob/user)
 	add_fingerprint(user)
-	if(operating || isrobot(user))
+	if(operating)
 		return FALSE
 	if(allowed(user) && operable())
 		if(density)
@@ -694,7 +692,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	return density && operating <= 0 && !reinforcing
 
 /obj/machinery/door/airlock/proc/damaged(datum/act/A)
-	return get_integrity() < max_integrity // ALLOW(reads): a door's max_integrity is its type's constant
+	return get_integrity() < max_integrity
 
 /// A simple mob's smash on a door that lost its power: through bolts or a weld it breaks into the internals (an op, so it takes its time),
 /// otherwise it forces the door open or shut at once.
@@ -754,7 +752,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	// If we are not on a planet don't bother checking again. We physically cannot be outdoors. Except shuttles...
 	var/area/our_area = get_area(src)
 	var/turf/our_turf = get_turf(src)
-	if(!our_turf || (!istype(our_area, /area/shuttle) && (our_turf.z > length(SSplanets.z_to_planet) || !SSplanets.z_to_planet[our_turf.z])))
+	if(!our_turf || (!istype(our_area, /area/shuttle) && (!SSplanets.planet_at_z(our_turf.z))))
 		return
 	if(operating)
 		return
@@ -948,7 +946,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	else if(glass && !da.glass)
 		da.set_glass(1)
 	graph_place(da, STAGE_DOOR_ASSEMBLY_WIRED)
-	da.created_name = name
+	da.set_created_name(name)
 	da.update_state()
 
 	if(operating == -1 || (broken_now()))
@@ -1087,11 +1085,11 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	own_move(assembly_electronics, src, nameof(electronics)) // from the assembly to the door
 	secured_wires = electronics.secure
 	if(electronics.one_access)
-		req_access = null
-		req_one_access = electronics.conf_access
+		set_req_access(null)
+		set_req_one_access(electronics.conf_access)
 	else
-		req_one_access = null
-		req_access = electronics.conf_access
+		set_req_one_access(null)
+		set_req_access(electronics.conf_access)
 	name = assembly.created_name || "[istext(assembly.glass) ? "[assembly.glass] airlock" : assembly.base_name]"
 	set_dir(assembly.dir)
 
@@ -1102,7 +1100,6 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	if(T && (T.z in using_map.admin_levels))
 		secured_wires = 1
 	. = ..()
-	join_close_group()
 
 /// The airlocks of each closeOtherId, so a door joins its group at init without a scan of every machine (an airlock is keyed by its id_tag
 /// already, and a type has one key var: this index is the second key).
@@ -1316,10 +1313,6 @@ CAPABILITIES(/datum/cap_data/wires/airlock)
 	if(!issilicon(T.user) && electrified && shock(T.user, 100)) // ALLOW(silicon_entry): moved from the deleted airlock wire datum unchanged: a silicon reaches the wires window with no hand on a live wire
 		return OP_REFUSED
 	return HOOK_DECLINE
-
-/// Any wire moved: the door's look and panel follow it.
-/obj/machinery/door/airlock/proc/wire_changed_look(datum/act/A)
-	changed(src)
 
 /// The ID wire pulsed flashes the red light (with power, while shut).
 /obj/machinery/door/airlock/proc/idscan_wire_pulsed(datum/act/A)

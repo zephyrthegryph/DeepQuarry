@@ -20,6 +20,7 @@
 	resistance_flags = FIRE_PROOF
 
 CAPABILITIES(/obj/item/clothing/head/pilot)
+	ref_one(nameof(shuttle_comp), /obj/machinery/computer/shuttle_control/web)
 	configure(item_worn(hides = HIDEEARS))
 	configure(item_protection(min_cold = HELMET_MIN_COLD_PROTECTION_TEMPERATURE, max_heat = HELMET_MAX_HEAT_PROTECTION_TEMPERATURE))
 	owns_one(nameof(pilot_hud), starts = /atom/movable/screen/pilot_hud)
@@ -155,8 +156,8 @@ CAPABILITIES(/obj/item/clothing/head/pilot)
 /obj/item/clothing/head/pilot/dropped(mob/user, equipping, slot)
 	. = ..()
 	if(user.client)
-		user.client.screen -= pilot_hud
-		user.client.images -= raw_images
+		client_screen_remove(user.client, pilot_hud)
+		client_images_remove(user.client, raw_images)
 
 /obj/item/clothing/head/pilot/alt
 	name = "pilot helmet"
@@ -172,12 +173,11 @@ CAPABILITIES(/obj/item/clothing/head/pilot/alt)
 /obj/item/clothing/head/pilot/alt/proc/pilot_alt_visor_self(datum/act/op/A)
 	var/mob/user = A.actor
 	if(src.icon_state == initial(icon_state))
-		src.icon_state = "[icon_state]up"
+		set_icon_state("[icon_state]up")
 		to_chat(user, "You raise the visor on the pilot helmet.")
 	else
-		src.icon_state = initial(icon_state)
+		set_icon_state(initial(icon_state))
 		to_chat(user, "You lower the visor on the pilot helmet.")
-	update_clothing_icon() //so our mob-overlays update
 
 //Pilot helmets
 /obj/item/clothing/head/pilot_vr
@@ -199,12 +199,11 @@ CAPABILITIES(/obj/item/clothing/head/pilot_vr)
 /obj/item/clothing/head/pilot_vr/proc/pilot_vr_visor_self(datum/act/op/A)
 	var/mob/user = A.actor
 	if(src.icon_state == initial(icon_state))
-		src.icon_state = "[icon_state]up"
+		set_icon_state("[icon_state]up")
 		to_chat(user, "You raise the visor on the pilot helmet.")
 	else
-		src.icon_state = initial(icon_state)
+		set_icon_state(initial(icon_state))
 		to_chat(user, "You lower the visor on the pilot helmet.")
-	update_clothing_icon() //so our mob-overlays update
 
 /obj/item/clothing/head/pilot_vr/alt
 	name = "colored pilot helmet"

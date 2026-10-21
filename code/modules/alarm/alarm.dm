@@ -24,6 +24,7 @@
 	var/hidden = FALSE				//If this alarm can be seen from consoles or other things.
 
 CAPABILITIES(/datum/alarm)
+	ref_one(nameof(origin), /atom)
 	owns_many(nameof(sources))
 
 /datum/alarm/New(atom/origin, atom/source, duration, severity, hidden)
@@ -55,13 +56,13 @@ CAPABILITIES(/datum/alarm)
 	if(!AS)
 		AS = new/datum/alarm_source(source)
 		rel_add(src, nameof(sources), AS)
-		src.hidden = hidden
+		set_hidden(hidden)
 	// Currently only non-0 durations can be altered (normal alarms VS EMP blasts)
 	if(AS.duration)
 		duration = duration SECONDS
 		AS.duration = duration
 	AS.severity = severity
-	src.hidden = min(src.hidden, hidden)
+	set_hidden(min(src.hidden, hidden))
 
 /datum/alarm/proc/clear(source)
 	var/datum/alarm_source/AS = source_entry(source)
@@ -163,3 +164,6 @@ CAPABILITIES(/datum/alarm)
 /// The alarm's origin (an atom or an area): a relation view, null once the atom is deleted.
 /datum/alarm/proc/origin() as /atom
 	return origin
+
+CAPABILITIES(/datum/alarm_source)
+	ref_one(nameof(source))

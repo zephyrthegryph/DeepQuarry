@@ -38,8 +38,6 @@
  */
 
 
-TRACKED(/obj/machinery/door/airlock/angled_bay, icon)
-
 /obj/machinery/door/airlock/angled_bay
 	icon_state = "preview"
 	dir = 2
@@ -271,8 +269,8 @@ TRACKED(/obj/machinery/door/airlock/angled_bay, icon)
 	angled_airlock_icon_cache[cache_key] = final
 	set_icon(final)
 
-/obj/machinery/door/airlock/angled_bay/proc/gimme_icon()
-	usr << ftp(icon, "[name].dmi")
+/obj/machinery/door/airlock/angled_bay/proc/gimme_icon(mob/user)
+	user << ftp(icon, "[name].dmi")
 
 /**
  * The actual door types you can map in.
@@ -437,8 +435,7 @@ TRACKED(/obj/machinery/door/airlock/angled_bay, icon)
 	icon_state = "preview_color"
 	fill_type = FILL_COLOR
 
-/obj/machinery/door/airlock/angled_bay/double/Initialize(mapload)
-	. = ..()
+/obj/machinery/door/airlock/angled_bay/double/proc/configure_double_bounds()
 	SetBounds()
 	apply_opacity_to_my_turfs(opacity)
 
@@ -467,3 +464,6 @@ TRACKED(/obj/machinery/door/airlock/angled_bay, icon)
 #undef FILL_METAL
 #undef FILL_GLASS
 #undef FILL_COLOR
+
+CAPABILITIES(/obj/machinery/door/airlock/angled_bay/double)
+	setup(PROC_REF(configure_double_bounds))

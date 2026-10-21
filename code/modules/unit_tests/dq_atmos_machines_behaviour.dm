@@ -206,10 +206,10 @@
 	for(var/turf/T in block(run_loc_floor_bottom_left, run_loc_floor_top_right))
 		dq_atmos_test_snapshot_air(T)
 	run_gate()
-	room.air_vent_names = area_saved["names"]
-	room.air_vent_info = area_saved["info"]
-	room.air_scrub_names = area_saved["snames"]
-	room.air_scrub_info = area_saved["sinfo"]
+	room.set_air_vent_names(area_saved["names"])
+	room.set_air_vent_info(area_saved["info"])
+	room.set_air_scrub_names(area_saved["snames"])
+	room.set_air_scrub_info(area_saved["sinfo"])
 	if(room.atmosalm != area_saved["atmosalm"])
 		room.atmosalert(area_saved["atmosalm"], null)
 	test_driver_end()
@@ -235,7 +235,7 @@
 /// An ID card with `access`.
 /datum/unit_test/dq_atmos_m/proc/id_card(list/access, turf/where)
 	var/obj/item/card/id/card = allocate(/obj/item/card/id, where || tile(2, 1))
-	card.access = access || list()
+	card.set_access(access || list())
 	card.set_registered_name("Atmos Tester")
 	return card
 
@@ -540,7 +540,7 @@
 	var/turf/T = tile(1, 1)
 	dq_atmos_test_isolate_pair(T, T)
 	var/obj/machinery/alarm/A = alarm()
-	A.target_temperature = T20C
+	A.set_target_temperature(T20C)
 	am_set_air(T, temperature = T20C - 10)
 	var/before = am_air_energy(T)
 	for(var/i in 1 to 3)
@@ -685,10 +685,10 @@
 	var/obj/machinery/alarm/A = alarm()
 	am_alarm_set_locked(A, FALSE)
 	var/area/room = get_area(A)
-	room.air_vent_names = null
-	room.air_vent_info = null
-	room.air_scrub_names = null
-	room.air_scrub_info = null
+	room.set_air_vent_names(null)
+	room.set_air_vent_info(null)
+	room.set_air_scrub_names(null)
+	room.set_air_scrub_info(null)
 	am_area_reset_numbers(room)
 	var/obj/machinery/atmospherics/unary/vent_pump/V = device(/obj/machinery/atmospherics/unary/vent_pump)
 	var/obj/machinery/atmospherics/unary/vent_scrubber/S = device(/obj/machinery/atmospherics/unary/vent_scrubber, 1, 3)
@@ -715,8 +715,8 @@
 /datum/unit_test/dq_atmos_m/device_names_collide
 /datum/unit_test/dq_atmos_m/device_names_collide/run_gate()
 	var/area/room = get_area(tile(1, 1))
-	room.air_vent_names = null
-	room.air_vent_info = null
+	room.set_air_vent_names(null)
+	room.set_air_vent_info(null)
 	var/obj/machinery/atmospherics/unary/vent_pump/first = device(/obj/machinery/atmospherics/unary/vent_pump, 1, 1)
 	var/obj/machinery/atmospherics/unary/vent_pump/second = device(/obj/machinery/atmospherics/unary/vent_pump, 3, 1)
 	TEST_ASSERT_NOTEQUAL(first.name, second.name, "two vents, two names")
@@ -823,7 +823,7 @@
 /datum/unit_test/dq_atmos_m/remote_console_access/run_gate()
 	var/obj/machinery/alarm/A = alarm()
 	am_alarm_set_locked(A, TRUE)
-	A.rcon_setting = RCON_NO
+	A.set_rcon_setting(RCON_NO)
 	var/datum/tgui_module/atmos_control/console = am_remote_console(list(ACCESS_ATMOSPHERICS))
 	var/mob/living/carbon/human/tech = person(list(ACCESS_ATMOSPHERICS))
 	var/mob/living/carbon/human/visitor = person(null, tile(2, 2))
@@ -831,10 +831,10 @@
 	TEST_ASSERT_EQUAL(A.mode, AM_MODE_SCRUBBING, "no access, no remote control: refused")
 	am_remote_press(tech, console, A, "mode", list("mode" = AM_MODE_PANIC))
 	TEST_ASSERT_EQUAL(A.mode, AM_MODE_PANIC, "the console's access works the locked alarm")
-	A.rcon_setting = RCON_YES
+	A.set_rcon_setting(RCON_YES)
 	am_remote_press(visitor, console, A, "mode", list("mode" = AM_MODE_FILL))
 	TEST_ASSERT_EQUAL(A.mode, AM_MODE_FILL, "remote control always on lets anyone in")
-	A.rcon_setting = RCON_AUTO
+	A.set_rcon_setting(RCON_AUTO)
 	am_remote_press(visitor, console, A, "mode", list("mode" = AM_MODE_SCRUBBING))
 	TEST_ASSERT_EQUAL(A.mode, AM_MODE_FILL, "on auto without an emergency: refused")
 	var/area/room = get_area(A)
@@ -842,7 +842,7 @@
 	am_remote_press(visitor, console, A, "mode", list("mode" = AM_MODE_SCRUBBING))
 	TEST_ASSERT_EQUAL(A.mode, AM_MODE_SCRUBBING, "on auto in an emergency: let in")
 	room.atmosalert(0, A)
-	A.rcon_setting = RCON_NO
+	A.set_rcon_setting(RCON_NO)
 	am_remote_console_emag(console)
 	am_remote_press(visitor, console, A, "mode", list("mode" = AM_MODE_PANIC))
 	TEST_ASSERT_EQUAL(A.mode, AM_MODE_PANIC, "an emagged console lets anyone in")
@@ -1117,10 +1117,10 @@
 	am_set_air(T)
 	am_set_air(pipe_turf)
 	var/obj/machinery/atmospherics/unary/vent_pump/siphon/on/atmos/V = allocate(/obj/machinery/atmospherics/unary/vent_pump/siphon/on/atmos, T)
-	V.dir = direction
+	V.set_dir(direction)
 	V.initialize_directions = direction
 	var/obj/machinery/atmospherics/pipe/simple/P = allocate(/obj/machinery/atmospherics/pipe/simple, pipe_turf)
-	P.dir = direction | REVERSE_DIR(direction)
+	P.set_dir(direction | REVERSE_DIR(direction))
 	P.initialize_directions = P.dir
 	V.atmos_init()
 	P.atmos_init()

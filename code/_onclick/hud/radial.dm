@@ -1,5 +1,6 @@
 #define NEXT_PAGE_ID "__next__"
 
+/// Open prompt ring id -> its ref_token (a ring that was deleted without dismiss() resolves to null).
 GLOBAL_LIST_EMPTY(radial_menus)
 
 /atom/movable/screen/radial
@@ -9,6 +10,9 @@ GLOBAL_LIST_EMPTY(radial_menus)
 	var/click_on_hover = FALSE
 	var/datum/radial_menu/parent
 
+CAPABILITIES(/atom/movable/screen/radial)
+	ref_one(nameof(parent))
+
 /atom/movable/screen/radial/proc/set_parent(new_value)
 	rel_set(src, nameof(parent), new_value)
 
@@ -17,11 +21,19 @@ GLOBAL_LIST_EMPTY(radial_menus)
 	var/choice
 	var/next_page = FALSE
 	var/tooltips = FALSE
+	/// The choice's picture (an icon_state, image or icon), drawn over the slice.
+	var/choice_icon
+
+/// The slice shows the next-page arrow, or its choice's picture.
+/atom/movable/screen/radial/slice/draw(datum/look/look)
+	..()
+	look.overlay("radial_next", when = next_page)
+	look.overlay(choice_icon)
 
 /atom/movable/screen/radial/slice/set_parent(new_value)
 	. = ..()
 	if(parent())
-		icon_state = parent().radial_slice_icon
+		set_icon_state(parent().radial_slice_icon)
 
 /// after() target: hovering clicks, once the entry animation has played.
 /atom/movable/screen/radial/slice/proc/enable_hover_click()
@@ -37,16 +49,16 @@ CAPABILITIES(/atom/movable/screen/radial/slice)
 	var/mob/user = A.actor
 	if(!A.entered)
 		if(next_page || !parent())
-			icon_state = "radial_slice"
+			set_icon_state("radial_slice")
 		else
-			icon_state = parent().radial_slice_icon
+			set_icon_state(parent().radial_slice_icon)
 		if(tooltips)
 			closeToolTip(user, src)
 		return
 	if(next_page || !parent())
-		icon_state = "radial_slice_focus"
+		set_icon_state("radial_slice_focus")
 	else
-		icon_state = "[parent().radial_slice_icon]_focus"
+		set_icon_state("[parent().radial_slice_icon]_focus")
 	if(tooltips)
 		openToolTip(user, src, A.params, title = name)
 	if(click_on_hover && !isnull(user) && !isnull(parent()))
@@ -68,14 +80,14 @@ CAPABILITIES(/atom/movable/screen/radial/slice)
 
 /atom/movable/screen/radial/center/MouseEntered(location, control, params)
 	. = ..()
-	icon_state = "radial_center_focus"
+	set_icon_state("radial_center_focus")
 
 /atom/movable/screen/radial/center/MouseExited(location, control, params)
 	. = ..()
-	icon_state = "radial_center"
+	set_icon_state("radial_center")
 
-/atom/movable/screen/radial/center/Click(location, control, params)
-	if(usr.client == parent().current_user())
+/atom/movable/screen/radial/center/proc/center_clicked(datum/act/input/A)
+	if(A.actor.client == parent().current_user())
 		parent().close_menu()
 
 /datum/radial_menu
@@ -118,8 +130,10 @@ CAPABILITIES(/atom/movable/screen/radial/slice)
 	var/radial_slice_icon
 
 CAPABILITIES(/datum/radial_menu)
+	ref_one(nameof(anchor))
 	owns_one(nameof(close_button), /atom/movable/screen/radial/center)
 	owns_many(nameof(elements), /atom/movable/screen)
+	ref_one(nameof(current_user))
 
 //If we swap to vis_contens inventory these will need a redo
 /datum/radial_menu/proc/check_screen_border(mob/user)
@@ -188,7 +202,7 @@ CAPABILITIES(/datum/radial_menu)
 
 	LAZYSET(page_data, page, current)
 	pages = page
-	current_page = clamp(set_page, 1, pages)
+	set_current_page(clamp(set_page, 1, pages))
 	update_screen_objects(entry_animation, click_on_hover)
 
 /datum/radial_menu/proc/update_screen_objects(anim = FALSE, click_on_hover = FALSE)
@@ -211,14 +225,14 @@ CAPABILITIES(/datum/radial_menu)
 				element.click_on_hover = TRUE
 
 /datum/radial_menu/proc/HideElement(atom/movable/screen/radial/slice/E)
-	E.cut_overlays()
+	E.set_choice_icon(null)
 	E.vis_contents.Cut()
-	E.alpha = 0
+	E.set_alpha(0)
 	E.name = "None"
 	E.maptext = null
 	E.mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 	E.choice = null
-	E.next_page = FALSE
+	E.set_next_page(FALSE)
 
 /datum/radial_menu/proc/SetElement(atom/movable/screen/radial/slice/E,choice_id,angle,anim,anim_order)
 	//Position
@@ -232,19 +246,18 @@ CAPABILITIES(/datum/radial_menu)
 		var/matrix/TM = matrix()
 		animate(E,pixel_x = px,pixel_y = py, transform = TM, time = timing)
 	else
-		E.pixel_y = py
-		E.pixel_x = px
+		E.set_pixel_y(py)
+		E.set_pixel_x(px)
 
 	//Visuals
-	E.alpha = 255
+	E.set_alpha(255)
 	E.mouse_opacity = MOUSE_OPACITY_ICON
-	E.cut_overlays()
+	E.set_choice_icon(null)
 	E.vis_contents.Cut()
 	if(choice_id == NEXT_PAGE_ID)
 		E.name = "Next Page"
-		E.next_page = TRUE
-		E.icon_state = "radial_slice" // Resets the bg icon state to the default for next page buttons.
-		E.add_overlay("radial_next")
+		E.set_next_page(TRUE)
+		E.set_icon_state("radial_slice") // Resets the bg icon state to the default for next page buttons.
 	else
 		//This isn't granted to exist, so use the ?. operator for conditionals that use it.
 		var/datum/radial_menu_choice/choice_datum = LAZYACCESS(choice_datums, choice_id)
@@ -260,14 +273,13 @@ CAPABILITIES(/datum/radial_menu)
 			E.name = AM.name
 		E.choice = choice_id
 		E.maptext = null
-		E.next_page = FALSE
-		if(LAZYACCESS(choices_icons, choice_id))
-			E.add_overlay(LAZYACCESS(choices_icons, choice_id))
+		E.set_next_page(FALSE)
+		E.set_choice_icon(LAZYACCESS(choices_icons, choice_id))
 		if (choice_datum?.info)
 			var/obj/effect/abstract/info/info_button = new(E, choice_datum.info)
-			info_button.plane = PLANE_PLAYER_HUD_ABOVE
-			info_button.layer = RADIAL_CONTENT_LAYER
-			E.vis_contents += info_button
+			info_button.set_plane(PLANE_PLAYER_HUD_ABOVE)
+			info_button.set_layer(RADIAL_CONTENT_LAYER)
+			vis_add(E, info_button)
 
 /datum/radial_menu/New()
 	rel_set(src, nameof(close_button), new /atom/movable/screen/radial/center)
@@ -278,7 +290,7 @@ CAPABILITIES(/datum/radial_menu)
 	LAZYCLEARLIST(choices_icons)
 	LAZYCLEARLIST(choices_values)
 	LAZYCLEARLIST(choice_datums)
-	current_page = 1
+	set_current_page(1)
 
 /datum/radial_menu/proc/element_chosen(choice_id,mob/user)
 	selected_choice = LAZYACCESS(choices_values, choice_id)
@@ -300,6 +312,7 @@ CAPABILITIES(/datum/radial_menu)
 
 			if (istype(new_choices[E], /datum/radial_menu_choice))
 				LAZYSET(choice_datums, id, new_choices[E])
+	tracked_changed(src, nameof(choices))
 	setup_menu(use_tooltips, set_page, click_on_hover)
 
 /datum/radial_menu/proc/extract_image(to_extract_from)
@@ -316,7 +329,7 @@ CAPABILITIES(/datum/radial_menu)
 
 /datum/radial_menu/proc/next_page()
 	if(pages > 1)
-		current_page = WRAP(current_page + 1,1,pages+1)
+		set_current_page(WRAP(current_page + 1,1,pages+1))
 		update_screen_objects()
 
 /datum/radial_menu/proc/show_to(mob/M, offset_x = 0, offset_y = 0)
@@ -329,7 +342,7 @@ CAPABILITIES(/datum/radial_menu)
 	menu_holder = image(icon='icons/effects/effects.dmi',loc=anchor(),icon_state="nothing", layer = RADIAL_BACKGROUND_LAYER, pixel_x = offset_x, pixel_y = offset_y)
 	menu_holder.plane = PLANE_PLAYER_HUD_ABOVE
 	menu_holder.appearance_flags |= KEEP_APART|RESET_ALPHA|RESET_COLOR|RESET_TRANSFORM
-	menu_holder.vis_contents += elements + close_button
+	vis_add(menu_holder, elements + close_button)
 	current_user().images += menu_holder
 
 /datum/radial_menu/proc/hide()
@@ -377,3 +390,6 @@ CAPABILITIES(/datum/radial_menu)
 /// The atom the menu is anchored to (a relation view: null once that is deleted).
 /datum/radial_menu/proc/anchor() as /atom
 	return anchor
+
+CAPABILITIES(/atom/movable/screen/radial/center)
+	click_on(PROC_REF(center_clicked))

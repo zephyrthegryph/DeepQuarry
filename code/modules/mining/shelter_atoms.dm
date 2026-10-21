@@ -329,7 +329,7 @@ GLOBAL_LIST_EMPTY(unique_deployable)
 				preview_render += image('icons/misc/debug_group.dmi',S ,"blue")
 		else
 			preview_render += image('icons/misc/debug_group.dmi',S ,"blue")
-	user.client.images += preview_render
+	client_images_add(user.client, preview_render)
 	return preview_render
 
 /obj/item/survivalcapsule/proc/remove_preview(mob/user, list/preview_render, fade_time = 1 SECOND)
@@ -342,7 +342,7 @@ GLOBAL_LIST_EMPTY(unique_deployable)
 
 /obj/item/survivalcapsule/proc/delete_preview_render(mob/user, list/preview_render)
 	if(user?.client)
-		user.client.images -= preview_render
+		client_images_remove(user.client, preview_render)
 
 /obj/item/survivalcapsule/proc/can_deploy(turf/deploy_location, turf/above_location)
 	var/status = template().check_deploy(deploy_location, is_ship)
@@ -442,20 +442,41 @@ CAPABILITIES(/obj/item/survivalcapsule)
 		// We only show where the doors will be on a successful deploy check to avoid player confusion.
 		remove_preview(user, preview_render, 0)
 		preview_render = preview_template(user, deploy_location, show_doors = TRUE)
-		var/_answer_k433 = rerun_ask(user, "k433", PROC_REF(survivalcapsule_self), args, /datum/prompt/choice, question = "Confirm location. (The shelter's exterior doors are highlighted in green!)", title = "Shelter Deploy Confirm", choices = list("No","Yes"), buttons = TRUE)
-		if(isnull(_answer_k433))
-			return TRUE
-		if(_answer_k433 == "Yes")
-			// We might have moved since the last check, so we check again!
-			if(!can_deploy(deploy_location, GetAbove(deploy_location)))
-				used = FALSE
-				return
-			loc.visible_message(span_warning("\The [src] begins to shake. Stand back!"))
-			user.drop_from_inventory(src)
-			used = TRUE
+		open_request(src, /datum/prompt/choice/shelter_confirm, PROC_REF(deploy_confirmed), answerer = user, choices = list("No","Yes"), buttons = TRUE, preview_render = preview_render)
+		return TRUE
 
-			after(src, 5 SECONDS, PROC_REF(deploy_step_one), with = list(user))
-		remove_preview(user, preview_render, 0)
+/// The location was confirmed or not: the capsule goes off on a Yes (checking the place again, it may have moved since), and the preview goes either way.
+/obj/item/survivalcapsule/proc/deploy_confirmed(datum/act/request/A)
+	var/datum/prompt/choice/shelter_confirm/request = A.request
+	var/mob/user = request.answerer
+	var/turf/deploy_location = get_turf(src)
+	if(!A.answer || used)
+		remove_preview(user, request.preview_render, 0)
+		return
+	get_template()
+	if(unique_id && (unique_id in GLOB.unique_deployable))
+		loc.visible_message(span_warning("There can only be one [src] deployed at a time."))
+		remove_preview(user, request.preview_render, 0)
+		return
+	if(A.answer.value == "Yes")
+		// We might have moved since the last check, so we check again!
+		if(!can_deploy(deploy_location, GetAbove(deploy_location)))
+			used = FALSE
+			remove_preview(user, request.preview_render, 0)
+			return
+		loc.visible_message(span_warning("\The [src] begins to shake. Stand back!"))
+		user.drop_from_inventory(src)
+		used = TRUE
+
+		after(src, 5 SECONDS, PROC_REF(deploy_step_one), with = list(user))
+	remove_preview(user, request.preview_render, 0)
+
+/// The confirmation of a shelter's location: the preview the question shows is taken down when it is answered.
+/datum/prompt/choice/shelter_confirm
+	question = "Confirm location. (The shelter's exterior doors are highlighted in green!)"
+	title = "Shelter Deploy Confirm"
+	timeout = 0
+	var/list/preview_render
 
 /obj/item/survivalcapsule/luxury
 	name = "luxury surfluid shelter capsule"
@@ -660,6 +681,7 @@ CAPABILITIES(/obj/item/survivalcapsule)
 CAPABILITIES(/obj/machinery/button/remote/airlock/survival_pod)
 	without("press_hand")
 	op("pod_use", hand(), label("Use"), wait(0), needs(req(PROC_REF(hand_refusal))), then(PROC_REF(pod_used)))
+	ref_one(nameof(door))
 
 /obj/machinery/button/remote/airlock/survival_pod/proc/pod_used(datum/act/op/A)
 	pod_glass()
@@ -700,6 +722,7 @@ CAPABILITIES(/obj/machinery/button/remote/airlock/survival_pod)
 // Deliberately override base light switch behavior because we don't want to toggle ALL lights in the area - just one!
 CAPABILITIES(/obj/machinery/light_switch/survival_pod)
 	op("toggle_impl", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_toggle_impl)))
+	ref_one(nameof(target_light))
 
 /obj/machinery/light_switch/survival_pod/proc/interaction_toggle_impl(datum/act/op/A)
 	set_on(!on)
@@ -831,11 +854,10 @@ CAPABILITIES(/obj/item/gps/computer)
 	max_n_of_items = 100
 
 CAPABILITIES(/obj/machinery/smartfridge/survival_pod)
+	setup(PROC_REF(stock_mapped_supplies))
 	configure(light_glow(range = 5, power = 1.2, color = "#DDFFD3"))
 
-// ALLOW(init/INSTANCE_STATE): stocks the items the map placed on its tile
-/obj/machinery/smartfridge/survival_pod/Initialize(mapload)
-	. = ..()
+/obj/machinery/smartfridge/survival_pod/proc/stock_mapped_supplies()
 	for(var/obj/item/O in contents_of(loc))
 		if(accept_check(O))
 			stock(O)
@@ -861,15 +883,13 @@ CAPABILITIES(/obj/machinery/smartfridge/survival_pod)
 
 // start - fans weren't updating atmos when destroyed or placed
 
-/obj/structure/fans/Initialize(mapload)
-	.=..()
-	update_nearby_tiles()
 // end
 
 /obj/structure/fans/atom_deconstruct()
 	replace_with(src, buildstacktype, buildstackamount)
 
 CAPABILITIES(/obj/structure/fans)
+	setup(TYPE_PROC_REF(/atom/movable, update_nearby_tiles))
 	op("disassemble", tool(TOOL_WRENCH), label("Disassemble"), begins(PROC_REF(disassemble_begins)), wait(4 SECONDS), then(PROC_REF(disassemble_done)))
 
 /obj/structure/fans/proc/disassemble_begins(datum/act/op/A)

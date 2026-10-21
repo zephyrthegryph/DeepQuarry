@@ -137,6 +137,7 @@ CAPABILITIES(/datum/preferences)
 	op("refresh_character_preview", ui_act("refresh_character_preview"), then(PROC_REF(ui_act_refresh_character_preview)))
 	op("set_preference", ui_act("set_preference", arg("preference", schema_text(4096)), arg("value")), then(PROC_REF(ui_act_set_preference)))
 	op("set_color_preference", ui_act("set_color_preference", arg("preference", schema_text(4096))), asks(/datum/prompt/color/prefs/entry, fields = list("question" = "Select new color", "default" = computed(PROC_REF(color_pref_default)), "preferences" = computed(PROC_REF(prefs_self)), "pref_key" = computed(PROC_REF(color_pref_key))), step = "color", when = PROC_REF(color_pref_valid)), then(PROC_REF(ui_act_set_color_preference)))
+	ref_one(nameof(client))
 
 /datum/preferences/New(client/C)
 	rel_set(src, nameof(client), C)
@@ -204,8 +205,8 @@ CAPABILITIES(/datum/preferences)
 
 	// Open first; a cold preview is composed on a fresh tick and streamed into
 	// the visible window instead of blocking the initial backend payload.
-	current_window = PREFERENCE_TAB_CHARACTER_PREFERENCES
-	dq_open_requested_at = REALTIMEOFDAY
+	set_current_window(PREFERENCE_TAB_CHARACTER_PREFERENCES)
+	set_dq_open_requested_at(REALTIMEOFDAY)
 	tgui_interact(user)
 	if(!character_preview_b64)
 		after(src, 0, TYPE_PROC_REF(/datum/preferences, update_preview_icon_lazy), key = "preferences_preview_lazy")
@@ -240,8 +241,8 @@ CAPABILITIES(/datum/preferences)
 	for(var/dir_key in dirs)
 		var/dir = dirs[dir_key]
 		mannequin.set_dir(dir)
-		mannequin.update_tail_showing()
-		mannequin.ImmediateOverlayUpdate()
+		// A human draws through the refresh queue, which waits for the next frame: draw this look now so the flatten reads it, not the last one.
+		draw_now(mannequin)
 		if(!force_sync)
 			var/list/flat_result = flattener.flatten(mannequin, dir)
 			if(flat_result && !flattener.unsupported)
@@ -261,7 +262,7 @@ CAPABILITIES(/datum/preferences)
 
 /datum/preferences/proc/clear_character_previews()
 	dq_preview_generation++
-	character_preview_b64 = null
+	set_character_preview_b64(null)
 
 
 /datum/preferences/proc/copy_to(mob/living/carbon/human/character, icon_updates = TRUE)
@@ -298,12 +299,6 @@ CAPABILITIES(/datum/preferences)
 	// already handled by /datum/preference_apply_hook/finalize; we still need the body /
 	// mutation / underwear / hair passes that aren't part of the hook.
 	character.force_update_organs()
-
-	if(icon_updates)
-		character.update_icons_body()
-		character.update_mutations()
-		character.update_underwear()
-		character.update_hair()
 
 /datum/preferences/proc/open_load_dialog(mob/user)
 	return slot_dialog_stage(user, FALSE)
@@ -473,9 +468,9 @@ CAPABILITIES(/datum/preferences)
 	if(character.species)
 		// species is PROTO: mutate the mob's private copy, never the shared prototype
 		var/datum/species/own_species = rel_private(character, nameof(character.species))
-		own_species.micro_size_mod = 0
-		own_species.icon_scale_x = 1
-		own_species.icon_scale_y = 1
+		own_species.set_micro_size_mod(0)
+		own_species.set_icon_scale_x(1)
+		own_species.set_icon_scale_y(1)
 		for(var/trait in read_preference(/datum/preference/typed_list/traits/neu_traits)) // typed_list pref base
 			if(trait in traits_to_copy)
 				var/datum/trait/instance = GLOB.all_traits[trait]
@@ -512,7 +507,6 @@ CAPABILITIES(/datum/preferences)
 	if(character.dna)
 		character.dna.ResetUIFrom(character)
 	character.force_update_limbs()
-	character.regenerate_icons()
 
 	PREF_TRANSACTION_END(src)
 

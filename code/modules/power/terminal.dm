@@ -27,8 +27,8 @@
 	..()
 
 /obj/machinery/power/terminal/hide(i)
-	invisibility = i ? INVISIBILITY_ABSTRACT : INVISIBILITY_NONE
-	icon_state = i ? "term-f" : "term"
+	hide_under_floor(src, i)
+	set_icon_state(i ? "term-f" : "term")
 
 /obj/machinery/power/terminal/hides_under_flooring()
 	return 1

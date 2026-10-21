@@ -9,9 +9,9 @@
 	var/rating_modifier = 0 // rating of installed capacitor + manipulator
 	var/loading = FALSE
 
-TRACKED(/obj/item/gun/magnetic/matfed, mat_storage)
 
 CAPABILITIES(/obj/item/gun/magnetic/matfed)
+	setup(PROC_REF(configure_initial_ratings))
 	owns_one(nameof(manipulator), /obj/item/stock_parts/manipulator, starts = nameof(manipulator))
 	// Loading sheets from a stack, one every 1.5 seconds, until full or the stack runs out.
 	op("load_sheets", ai(), wait(1.5 SECONDS, repeats = PROC_REF(sheets_more), after_step = PROC_REF(sheet_loaded)), on_interrupt(PROC_REF(sheets_done)), then(PROC_REF(sheets_done)))
@@ -23,8 +23,7 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed)
 	else
 		rating_modifier = FALSE
 
-/obj/item/gun/magnetic/matfed/Initialize(mapload)
-	. = ..()
+/obj/item/gun/magnetic/matfed/proc/configure_initial_ratings()
 	if(manipulator)
 		mat_cost = initial(mat_cost) / (2*manipulator.rating)
 	update_rating_mod()
@@ -191,7 +190,6 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed/phoronbore)
 
 /// Generator stage (GEN_OFF/STARTING/IDLE/ACTIVE).
 /obj/item/gun/magnetic/matfed/phoronbore/var/generator_state = GEN_OFF
-TRACKED(/obj/item/gun/magnetic/matfed/phoronbore, generator_state)
 
 /obj/item/gun/magnetic/matfed/phoronbore/consume_next_projectile()
 	if(!check_ammo() || !capacitor || capacitor.charge < power_cost)
@@ -209,8 +207,6 @@ TRACKED(/obj/item/gun/magnetic/matfed/phoronbore, generator_state)
 	else // rating_mod 0 = something's not right
 		. += span_warning("A display on the side slowly scrolls the text \"ERR: MISSING COMPONENT - EFFICIENCY MODIFICATION INCOMPLETE\".")
 
-/obj/item/gun/magnetic/matfed/phoronbore/Initialize(mapload)
-	. = ..()
 
 
 /obj/item/gun/magnetic/matfed/phoronbore/ui_action_click(mob/user, actiontype)

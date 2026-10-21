@@ -28,10 +28,6 @@
 
 	level = 1
 
-/obj/machinery/atmospherics/pipe/zpipe/Initialize(mapload)
-	. = ..()
-	init_dir()
-
 /obj/machinery/atmospherics/pipe/zpipe/init_dir()
 	switch(dir)
 		if(SOUTH)
@@ -53,7 +49,7 @@
 
 /obj/machinery/atmospherics/pipe/zpipe/hide(i)
 	if(istype(loc, /turf/simulated))
-		invisibility = i ? INVISIBILITY_ABSTRACT : INVISIBILITY_NONE
+		hide_under_floor(src, i)
 
 /obj/machinery/atmospherics/pipe/zpipe/check_pressure(pressure)
 	var/datum/gas_mixture/environment = loc.return_air()
@@ -258,3 +254,6 @@
 	layer = PIPES_AUX_LAYER
 	icon_connect_type = "-aux"
 	color = PIPE_COLOR_CYAN
+
+CAPABILITIES(/obj/machinery/atmospherics/pipe/zpipe)
+	setup(TYPE_PROC_REF(/obj/machinery/atmospherics, init_dir))

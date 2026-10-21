@@ -66,6 +66,7 @@ CAPABILITIES(/obj/item/storage)
 	op("feed_replacer", item(/obj/item/lightreplacer), when(PROC_REF(has_bulbs_for)), label("Refill the light replacer"),
 		then(PROC_REF(feed_replacer)))
 	owns_one(nameof(hud), /datum/storage_hud)
+	ref_many(nameof(is_seeing), /mob)
 	drag_onto(PROC_REF(mousedrop_input))
 
 /// A held light replacer that has room takes the good bulbs out of a storage.
@@ -122,7 +123,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	return empty ? null : starts_with
 
 /obj/item/storage/latent_generator_clear()
-	starts_with = null
+	set_starts_with(null)
 
 /// Latent only for plain spawns: a variant needs apply_variant(), so it is made now.
 /obj/item/storage/latent_spawn_ok(path, value)
@@ -184,13 +185,14 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 		if(dq_latent_eligible(path) && latent_spawn_ok(path, generator[path]))
 			total_storage_space += dq_type_storage_cost(path) * dq_latent_spawn_count(generator[path])
 	if(total_storage_space)
-		max_storage_space = max(total_storage_space, max_storage_space)
+		set_max_storage_space(max(total_storage_space, max_storage_space))
 
 // ---- Insertion ----
 
 /// Why `W` can't go in right now, or null if it can. One ledger check: the
 /// slot's acceptance and hold constraint, the count and space limits, and
 /// whether `W` can leave where it is. `user` is the mover (may be null).
+/// Text: dq_ledger_refusal() is the boundary that turns the slot's reason (a /datum/msg, admission.md D1) into what a player reads.
 /obj/item/storage/proc/insert_refusal(obj/item/W, mob/user)
 	make_contents_real()
 	return dq_ledger_refusal(W, src, CONTAINER_SLOT_STORAGE, user)
@@ -291,8 +293,8 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	else
 		moved = slot_remove(W, destination, user)
 	if(!moved)
-		W.plane = previous_plane
-		W.layer = previous_layer
+		W.set_plane(previous_plane)
+		W.set_layer(previous_layer)
 		return FALSE
 	if(W.maptext)
 		W.maptext = ""
@@ -316,9 +318,6 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	if(hud)
 		refresh_hud()
 	// A worn storage shows what is in it on the wearer's sprite.
-	if(ismob(loc))
-		var/mob/wearer = loc
-		wearer.update_inv_belt()
 
 // ---- Gather and empty ----
 
@@ -357,16 +356,11 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
 /// Quick-empty onto the floor, if `user` can.
 /obj/item/storage/proc/try_quick_empty(mob/user)
-	// Only humans and robots can dump contents
-	if(!(ishuman(user) || isrobot(user)))
-		return FALSE
-	// Hard to do when you're KO'd
-	if(user.incapacitated())
-		return FALSE
-	if(!Adjacent(user))
-		return FALSE
-	// No turf dumping if user is in a belly
-	if(isbelly(user.loc))
+	return user.empty_storage(src)
+
+/// An actor with the physical dumping transaction still needs a clear, nearby floor.
+/obj/item/storage/proc/finish_quick_empty(mob/user)
+	if(user.incapacitated() || !Adjacent(user) || isbelly(user.loc))
 		return FALSE
 	drop_contents(user)
 	return TRUE
@@ -536,7 +530,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
 	if(!hud)
 		rel_set(src, nameof(hud), new /datum/storage_hud(src))
-	LAZYDISTINCTADD(is_seeing, user)
+	rel_add(src, nameof(is_seeing), user)
 	rel_set(user, nameof(/mob::s_active), src)
 	var/client/C = user.client
 	if(C)
@@ -545,7 +539,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
 /// Takes the HUD off `user`'s screen. The last viewer out deletes it.
 /obj/item/storage/proc/hide_from(mob/user)
-	LAZYREMOVE(is_seeing, user)
+	rel_remove(src, nameof(is_seeing), user)
 	var/client/C = user.client
 	if(C && hud)
 		C.screen -= hud.screen_atoms()
@@ -596,6 +590,8 @@ CAPABILITIES(/datum/storage_hud)
 	owns_one(nameof(closer), /atom/movable/screen/close)
 	owns_many(nameof(backdrop))
 	owns_many(nameof(catchers))
+	ref_many(nameof(shown), /obj/item)
+	ref_one(nameof(storage), /obj/item/storage)
 
 GLOBAL_VAR_INIT(storage_hud_count, 0)
 
@@ -632,7 +628,7 @@ GLOBAL_VAR_INIT(storage_hud_count, 0)
 	var/atom/movable/screen/storage/B = new()
 	B.name = "storage"
 	rel_set(B, nameof(B.master_ref), master)
-	B.icon_state = state
+	B.set_icon_state(state)
 	return B
 
 /// Every screen object to put on a viewer's screen (items are in `shown`).
@@ -762,8 +758,9 @@ GLOBAL_VAR_INIT(storage_hud_count, 0)
 		I.maptext = ""
 		I.hud_layerise()
 		var/atom/movable/storage_slot/SS = add_catcher(I)
-		SS.add_overlay(list(stored_start, stored_continue, stored_end))
-		bar_start.vis_contents += SS
+		// The three bar images are shared and mutated per item, so each slot keeps a snapshot of how they look for it now.
+		SS.set_bars(list(new /mutable_appearance(stored_start), new /mutable_appearance(stored_continue), new /mutable_appearance(stored_end)))
+		vis_add(bar_start, SS)
 
 	closer.screen_loc = "4:[storage_width+19],2:16"
 
@@ -793,16 +790,20 @@ GLOBAL_VAR_INIT(storage_hud_count, 0)
 CAPABILITIES(/atom/movable/storage_slot)
 	param(nameof(held_item), pos = 1, apply = PROC_REF(name_for))
 	click_on(PROC_REF(slot_click))
+	ref_one(nameof(held_item), /obj/item)
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The slot is named for the item it holds.
 /atom/movable/storage_slot/proc/name_for(obj/item/item)
 	ASSERT(item)
 	name += item.name
 
-/// Has to be this way. The fact that the overlays will be constantly mutated by other storage means we can't wait.
-/atom/movable/storage_slot/add_overlay(list/somethings)
-	ASSERT(islist(somethings))
-	overlays = somethings
+/// The backdrop bar images (start, middle, end) behind the stored item, as they looked when the slot was laid out.
+/atom/movable/storage_slot/var/list/bars
+
+/atom/movable/storage_slot/draw(datum/look/look)
+	..()
+	for(var/bar in bars)
+		look.overlay(bar)
 
 /// The native Click's actor, handed over by the engine (click_on()): clicking a slot is clicking the stored item, through the clicker's input inbox.
 /atom/movable/storage_slot/proc/slot_click(datum/act/input/A)
@@ -891,11 +892,11 @@ DECLARE_SHARED_CACHE(type_storage_costs, GLOBAL_PROC_REF(build_type_storage_cost
 
 	var/list/types = list()
 	var/max_size = 0
-	max_storage_space = 0
+	set_max_storage_space(0)
 	for(var/obj/item/I as anything in items)
 		types |= I.type
 		max_size = max(I.w_class, max_size)
-		max_storage_space += I.get_storage_cost()
+		set_max_storage_space(max_storage_space + (I.get_storage_cost()))
 	restrict_hold(types, max_size)
 
 /// Narrows what this one storage takes: `types` replaces the types it accepts, `max_size` the largest w_class (null keeps what the type says).
@@ -916,7 +917,6 @@ DECLARE_SHARED_CACHE(type_storage_costs, GLOBAL_PROC_REF(build_type_storage_cost
 	var/closed_state
 	special_handling = TRUE
 
-TRACKED(/obj/item/storage/trinketbox, open)
 
 CAPABILITIES(/obj/item/storage/trinketbox)
 	configure(storage(accepts = list(

@@ -135,17 +135,17 @@ For the other part of the code, check silicon say.dm. Particularly robot talk.*/
 /obj/machinery/hologram/holopad/proc/create_holo(mob/living/silicon/ai/A, turf/T = loc)
 	var/obj/effect/overlay/aiholo/hologram = new(T) // Spawn a blank effect at the location. // to specific type for adding vars
 	rel_set(hologram, nameof(hologram.master), A) // So you can reference the master AI from in the hologram procs
-	hologram.icon = A.holo_icon
-	hologram.pixel_x = 16 - round(A.holo_icon.Width() / 2) // centers the hologram on the tile
+	hologram.set_icon(A.holo_icon)
+	hologram.set_pixel_x(16 - round(A.holo_icon.Width() / 2)) // centers the hologram on the tile
 	// hologram.mouse_opacity = 0//So you can't click on it. // Removal
-	hologram.layer = FLY_LAYER//Above all the other objects/mobs. Or the vast majority of them.
+	hologram.set_layer(FLY_LAYER)//Above all the other objects/mobs. Or the vast majority of them.
 	hologram.set_anchored(TRUE) //So space wind cannot drag it.
 	hologram.name = "[A.name] (Hologram)"//If someone decides to right click.
 
 	if(!isnull(color))
-		hologram.color = color
+		hologram.set_color(color)
 	else
-		hologram.color = A.holo_color
+		hologram.set_color(A.holo_color)
 
 	if(hologram.color)	//hologram lighting
 		set_glow(hologram, GLOW(2, 1, hologram.color))
@@ -158,7 +158,7 @@ For the other part of the code, check silicon say.dm. Particularly robot talk.*/
 	rel_add(src, nameof(holograms), hologram)
 	rel_add(src, nameof(masters), A)
 	set_glow(src, GLOW(2, null, null))			//pad lighting
-	icon_state = "holopad1"
+	set_icon_state("holopad1")
 	flick("holopadload", src)
 	rel_set(A, nameof(A.holo), src)
 	if(LAZYLEN(masters))
@@ -178,7 +178,7 @@ For the other part of the code, check silicon say.dm. Particularly robot talk.*/
 	rel_remove(src, nameof(masters), user) //Discard AI from the list of those who use holopad
 	if(!LAZYLEN(masters))//If no users left
 		set_glow(src, GLOW(0, null, null))			//pad lighting (hologram lighting will be handled automatically since its owner was deleted)
-		icon_state = "holopad0"
+		set_icon_state("holopad0")
 	return 1
 
 /obj/machinery/hologram/holopad/proc/work_step(datum/act/timer/A)

@@ -22,8 +22,7 @@
 /obj/machinery/gibber/autogibber
 	var/tmp/turf/input_plate
 
-/obj/machinery/gibber/autogibber/Initialize(mapload)
-	. = ..()
+/obj/machinery/gibber/autogibber/proc/bind_gibber_input_plate()
 	for(var/i in GLOB.cardinal)
 		var/obj/machinery/mineral/input/input_obj = locate( /obj/machinery/mineral/input, get_step(src.loc, i) )
 		if(input_obj)
@@ -44,7 +43,9 @@
 	// The slot IS the occupant: read it with SLOT_ITEM(holder, slot_id).
 
 CAPABILITIES(/obj/machinery/gibber/autogibber)
+	setup(PROC_REF(bind_gibber_input_plate))
 	on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))
+	ref_one(nameof(input_plate))
 
 /// Something walked into it (the bump action's notice).
 /obj/machinery/gibber/autogibber/proc/bumped_into(datum/act/act)
@@ -60,8 +61,6 @@ CAPABILITIES(/obj/machinery/gibber/autogibber)
 			M.forceMove(src)
 			M.gib()
 
-TRACKED(/obj/machinery/gibber, operating)
-TRACKED(/obj/machinery/gibber, dirty)
 
 /// Appearance reader: which status light the gibber shows.
 /obj/machinery/gibber/proc/appearance_gibber_light()
@@ -105,7 +104,7 @@ CAPABILITIES(/obj/machinery/gibber)
 /// Requirement: a strong enough grip (only asked of grabs; other items fall through).
 /obj/machinery/gibber/proc/can_feed_grab(datum/act/op/A)
 	var/obj/item/grab/G = A.held
-	if(istype(G) && G.state < 2) // ALLOW(reads): the legacy check is read when the op is tried, never from a cached menu
+	if(istype(G) && G.state < 2)
 		return "you need a better grip to do that"
 	return null
 

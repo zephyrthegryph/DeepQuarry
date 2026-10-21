@@ -444,15 +444,13 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 	pose_icon.pixel_y = y_offset
 	pose_icon.pixel_x = x_offset
 
-	pose_indicator = pose_icon
-	add_overlay(pose_indicator)
+	set_pose_indicator(pose_icon)
 
 /mob/living/carbon/human/proc/remove_pose_indicator()
 	if(!pose_indicator)
 		return
 
-	cut_overlay(pose_indicator)
-	pose_indicator = null
+	set_pose_indicator(null)
 
 // set_flavor verb body relocated to code/modules/mob/living/carbon/human/flavor_panel.dm (structured TGUI).
 /mob/living/carbon/human/verb/set_flavor()
@@ -469,8 +467,7 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 
 	var/new_wagging = isnull(setting) ? !wagging : setting
 	if(new_wagging != wagging)
-		wagging = new_wagging
-		update_tail_showing()
+		set_wagging(new_wagging)
 	return 1
 
 /mob/living/carbon/human/proc/toggle_wing(setting,message = 0)
@@ -481,8 +478,7 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 
 	var/new_flapping = isnull(setting) ? !flapping : setting
 	if(new_flapping != flapping)
-		flapping = new_flapping
-		update_wing_showing()
+		set_flapping(new_flapping)
 	return 1
 
 
@@ -560,8 +556,7 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 	set name = "Show/Hide wings"
 	set category = VERB_CAT_IC_SETTINGS
 	set desc = "Hide your wings, or show them if you already hid them."
-	wings_hidden = !wings_hidden
-	update_wing_showing()
+	set_wings_hidden(!wings_hidden)
 	var/message = ""
 	if(!wings_hidden)
 		message = "reveals their wings!"
@@ -583,9 +578,8 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 			return
 	if(species.tail) //If they're using this verb, they already have a custom tail. This prevents their species tail from showing.
 		rel_private(src, nameof(species)) // per-mob change: never mutate the shared species
-		species.tail = null //Honestly, this should probably be done when a custom tail is chosen, but this is the only time it'd ever matter.
-	tail_hidden = !tail_hidden
-	update_tail_showing()
+		species.set_tail(null) //Honestly, this should probably be done when a custom tail is chosen, but this is the only time it'd ever matter.
+	set_tail_hidden(!tail_hidden)
 	var/message = ""
 	if(!tail_hidden)
 		message = "reveals their tail!"

@@ -18,6 +18,7 @@
 /// candidates on its turn, rather than being torn out of the list.
 GLOBAL_LIST_EMPTY(latency_sweep_holders)
 
+PROC_SUMMARY(/proc/dq_latency_sweep_register) // bookkeeping for the sweep's work list, not an input of any value
 /proc/dq_latency_sweep_register(atom/holder)
 	// A sandboxed (unmaterialized) holder isn't in the live world yet: materialize()
 	// registers it, so Initialize() never touches this global (lifecycle sandbox).
@@ -30,11 +31,12 @@ GLOBAL_LIST_EMPTY(latency_sweep_holders)
 /proc/dq_latency_sweep_unregister(atom/holder)
 	GLOB.latency_sweep_holders -= holder
 
+/// The one instance is a global made at world setup and never deleted in a round (relations proposal wave 2).
+LIFECYCLE_KEEP_UNLESS_FORCED(/datum/latency_sweep)
 /datum/latency_sweep
 	var/cursor = 0
 	/// A holder has registered: the every() below runs (it parks until the first one, never at global init).
 	var/sweeping = FALSE
-TRACKED(/datum/latency_sweep, sweeping)
 CAPABILITIES(/datum/latency_sweep)
 	every(2 SECONDS, then(PROC_REF(sweep_step)), when = nameof(sweeping))
 
@@ -120,4 +122,10 @@ ADMIN_VERB(toggle_latency_policy, R_DEBUG, "Toggle Latency Policy", "Disables or
 	dq_latency_sweep_register(src)
 
 /atom/unregister_latency_sweep()
+	dq_latency_sweep_unregister(src)
+
+/// A dying holder leaves the sweep list with the rest of its teardown: the list holds a hard reference, and a holder is otherwise pruned only when the
+/// sweep's round-robin cursor reaches it, which can be longer than the collector waits (the deleted holder then hard-deletes).
+/atom/lifecycle_dematerialize()
+	..()
 	dq_latency_sweep_unregister(src)
