@@ -13,10 +13,7 @@
 	EXPIRY_DECLARE(last_launch)
 	var/launch_cooldown = 5 MINUTES
 
-// ALLOW(init/INSTANCE_STATE): takes its built parts and stamps its cooldown so a rebuild cannot skip it
-/obj/machinery/firework_launcher/Initialize(mapload)
-	. = ..()
-
+/obj/machinery/firework_launcher/proc/stamp_launch_cooldown()
 	EXPIRY_STAMP(src, last_launch, CLOCK_WORLD)	// Prevents cheesing cooldown by deconstructing and reconstructing
 
 /obj/machinery/firework_launcher/RefreshParts()
@@ -32,6 +29,7 @@
 	look.state("launcher[loaded_star ? "1" : "0"][anchored ? "1" : "0"][panel_open ? "_open" : ""]")
 
 CAPABILITIES(/obj/machinery/firework_launcher)
+	setup(PROC_REF(stamp_launch_cooldown))
 	ref_one(nameof(loaded_star), /obj/item/firework_star)
 	default_parts()
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
@@ -46,7 +44,7 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 		return "\The [src] already has \a [star] inside, unload it first"
 	return TRUE
 
-/// Requirement (was REQ_* can_load_star): the legacy check answers TRUE to pass.
+/// Requirement: answers null to allow or a reason.
 /obj/machinery/firework_launcher/proc/can_load_star_holds(datum/act/op/A)
 	var/answer = can_load_star(A.actor, src, A.held)
 	if(!istext(answer) && answer)
@@ -64,7 +62,7 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 		return TRUE
 	return TRUE
 
-/// Requirement (was REQ_* dq_actor_can_act): the legacy check answers TRUE to pass.
+/// Requirement: answers null to allow or a reason.
 /obj/machinery/firework_launcher/proc/dq_actor_can_act_holds(datum/act/op/A)
 	var/answer = dq_actor_can_act(A.actor, src, A.held)
 	if(!istext(answer) && answer)
@@ -101,7 +99,7 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 		return "\The [src] beeps as it seems some interference is preventing launch of this type of firework"
 	return TRUE
 
-/// Requirement (was REQ_* can_launch): the legacy check answers TRUE to pass.
+/// Requirement: answers null to allow or a reason.
 /obj/machinery/firework_launcher/proc/can_launch_holds(datum/act/op/A)
 	var/answer = can_launch(A.actor, src, A.held)
 	if(!istext(answer) && answer)

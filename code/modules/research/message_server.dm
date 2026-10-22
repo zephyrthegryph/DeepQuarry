@@ -159,7 +159,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 /obj/machinery/message_server/proc/can_upgrade(mob/actor, atom/target, obj/item/held)
 	return active && operable() && (spamfilter_limit < MESSAGE_SERVER_DEFAULT_SPAM_LIMIT*2)
 
-/// Requirement (was REQ_* can_upgrade): the legacy check answers TRUE to pass.
+/// Requirement: answers null to allow or a reason.
 /obj/machinery/message_server/proc/can_upgrade_holds(datum/act/op/A)
 	var/answer = can_upgrade(A.actor, src, A.held)
 	return (!istext(answer) && !!answer) ? null : /datum/msg/req_failed
@@ -281,12 +281,15 @@ GLOBAL_DATUM(blackbox, /obj/machinery/blackbox_recorder)
 	//Only one can exist in the world!
 
 CAPABILITIES(/obj/machinery/blackbox_recorder)
+	keeps_if(PROC_REF(only_blackbox))
+	setup(PROC_REF(machinery_blackbox_recorder_setup))
 	configure(uses_power(idle = 10, active = 100))
 	owns_many(nameof(feedback), /datum/feedback_variable)
-/obj/machinery/blackbox_recorder/Initialize(mapload)
-	. = ..()
-	if(istype(GLOB.blackbox, /obj/machinery/blackbox_recorder))
-		return INITIALIZE_HINT_QDEL
+/// Only one can exist in the world.
+/obj/machinery/blackbox_recorder/proc/only_blackbox()
+	return !istype(GLOB.blackbox, /obj/machinery/blackbox_recorder)
+
+/obj/machinery/blackbox_recorder/proc/machinery_blackbox_recorder_setup()
 	GLOB.blackbox = src
 
 // The blackbox respawns with its logs. Phase 1, before phase 4 deletes the feedback

@@ -50,6 +50,7 @@ STAT(/obj/machinery/power/shield_generator, ai_control_disabled, ANY)
 
 // Segments currently down and regenerating (they leave the list when they die).
 CAPABILITIES(/obj/machinery/power/shield_generator)
+	setup(PROC_REF(load_shield_modes))
 	default_parts()
 	started_work(step = PROC_REF(work_step))
 	ref_many(nameof(damaged_segments))
@@ -121,8 +122,7 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 		look.state("generator0")
 		look.glow(GLOW_OFF)
 
-/obj/machinery/power/shield_generator/Initialize(mapload)
-	. = ..()
+/obj/machinery/power/shield_generator/proc/load_shield_modes()
 
 	rel_take_all(src, nameof(mode_list))
 	for(var/st in subtypesof(/datum/shield_mode))
@@ -414,7 +414,7 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 	else if (field_integrity() > 25)
 		set_overloaded(0)
 
-/// Requirement (was REQ_* can_replace_parts): the legacy check answers TRUE to pass.
+/// Requirement: answers null to allow or a reason.
 /obj/machinery/power/shield_generator/proc/can_replace_parts_holds(datum/act/op/A)
 	var/answer = can_replace_parts(A.actor, src, A.held)
 	if(!istext(answer) && answer)
@@ -554,7 +554,6 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 	return round(input_cap / 1000)
 
 /obj/machinery/power/shield_generator/proc/ui_act_begin_shutdown(datum/act/op/A)
-	var/mob/user = A.actor
 	if(running < SHIELD_RUNNING) // Discharging or off
 		return
 	var/alert = A.step_value("k504")
@@ -599,7 +598,6 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 	return TRUE
 
 /obj/machinery/power/shield_generator/proc/ui_act_set_range(datum/act/op/A)
-	var/mob/user = A.actor
 	if(mode_changes_locked)
 		return TRUE
 	var/new_range = A.step_value("k550")
@@ -609,7 +607,6 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 	return TRUE
 
 /obj/machinery/power/shield_generator/proc/ui_act_set_input_cap(datum/act/op/A)
-	var/mob/user = A.actor
 	if(mode_changes_locked)
 		return TRUE
 	var/_answer_k557 = A.step_value("k557")
