@@ -336,7 +336,7 @@ GLOBAL_VAR(restart_counter)
 /world/proc/get_world_state_for_logging()
 	var/data = list()
 	data["tick_usage"] = world.tick_usage
-	data["tick_lag"] = world.tick_lag
+	data["tick_lag"] = world.tick_lag + 4
 	data["time"] = EXPIRY_AT(src, CLOCK_WORLD, 0)
 	data["timestamp"] = rustg_unix_timestamp()
 	return data
