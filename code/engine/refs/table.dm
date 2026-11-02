@@ -169,7 +169,7 @@
 	E.keyed_key = key_var
 	return E
 
-/proc/_rel_decl(var_name, is_list, type, back, other_deleted, on_unlink, keyed, keyed_target, list/watch, keep_after_destroy, pool_reset, forward)
+/proc/_rel_decl(var_name, is_list, type, back, other_deleted, on_unlink, keyed, keyed_target, list/watch, keep_after_destroy, pool_reset, forward, unindexed = FALSE)
 	var/shape = RELS_PLAIN
 	if(back)
 		shape = (is_list && back == var_name) ? RELS_SYMMETRIC : RELS_PAIR
@@ -179,6 +179,9 @@
 			CRASH("rel_one/rel_many([var_name]): keyed_target needs keyed = nameof(our key var)")
 		extra = list(keyed_target, keyed)
 	var/list/entry = list(OWNK_REL, shape, back, extra, !!is_list, length(watch) ? watch.Copy() : null, other_deleted || CLEAR, on_unlink, type)
+	if(unindexed)
+		entry.len = OWNE_UNINDEXED
+		entry[OWNE_UNINDEXED] = TRUE
 	return _own_entry(var_name, entry, keep_after_destroy, pool_reset, forward)
 
 /// The declarations collected from one type's capabilities and its CAPABILITIES relation entries.
@@ -287,12 +290,17 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 	T.owner_type = D.type
 	var/datum/own_decls/decl = new
 	// Capabilities contribute first (a slot owns its var); the type's own lists come after.
+	BOOT_PHASE_BEGIN(bp_caps)
 	if(isatom(D))
 		for(var/datum/capability/C as anything in caps_of(D))
 			for(var/datum/own_entry/E as anything in C.owned())
 				decl.add(E)
+	BOOT_PHASE_END(bp_caps, "own_table build: caps_of and owned()", D)
 	// The engine's declarations: the relation entries of the type's CAPABILITIES lists (code/engine/declare/relations.dm).
-	for(var/datum/own_entry/E as anything in table_own_entries(table_of(D)))
+	BOOT_PHASE_BEGIN(bp_tbl)
+	var/datum/type_table/own_source = table_of(D)
+	BOOT_PHASE_END(bp_tbl, "own_table build: table_of", D)
+	for(var/datum/own_entry/E as anything in table_own_entries(own_source))
 		decl.add(E)
 	for(var/line in decl.conflicts)
 		OWN_REPORT("[D.type]: one kind per var: [line]")
@@ -318,7 +326,9 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 				LAZYADD(T.proto_vars, var_name)
 			if(OWNK_SHARED)
 				LAZYADD(T.shared_vars, var_name)
+	BOOT_PHASE_BEGIN(bp_links)
 	link_entries_for(decl, D, T)
+	BOOT_PHASE_END(bp_links, "own_table build: link_entries_for", D)
 	T.engine_hooks = table_hook_flags_cached(table_of(D))
 	T.keep_vars = decl.keep
 	T.pool_reset_vars = decl.pool_reset
@@ -356,7 +366,9 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 		OWN_REPORT("[D.type] is a keyed target through var '[T.keyed_key]', which it doesn't have")
 	T.empty = !(T.own_vars || T.ref_vars || T.proto_vars)
 	T.materialize_work = !!(T.keyed_vars || T.keyed_key)
+	BOOT_PHASE_BEGIN(bp_validate)
 	own_validate_table(D, T)
+	BOOT_PHASE_END(bp_validate, "own_table build: own_validate_table", D)
 	return T
 
 /// The kind x value matrix, per built table (boot and first use): the checks that need an
@@ -398,30 +410,116 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 /// This is the one path a relation write marks what reads it: a list view written in place (a member added or removed) and a single ref come here alike, so a reader
 /// is marked once per write and a var nothing reads marks nothing (a bookkeeping list stays free to be written from anywhere).
 /proc/own_field_changed(datum/holder, var_name)
+	// The fast path (perf/own-field-memo): a var that no static reader of the holder's type follows (own_field_static_work(), memoized per
+	// type) and that no live index names (derived reads and hop keys grow at run time, so they are asked every time) on a holder with no
+	// dynamic reader (an observer, a worn watch, an activation's hook all live on holder.rx) has nothing to publish: the full path would run
+	// every check below and do nothing.
+	if(holder && !GLOB.own_field_memo_off && !GLOB?.derived_read_vars?[var_name] && !GLOB?.change_hop_keys?[var_name])
+		var/datum/rx_state/S = holder.rx
+		if((!S || (!S.observed && !S.worn_watched && !S.hooks)) && !own_field_static_work(holder, var_name))
+			GLOB.own_field_memo_spared++
+			return
+	BOOT_PHASE_COUNT("ofc full path: [var_name]")
+	BOOT_PHASE_BEGIN(bp_all)
 	// A type that declares reading this var (or hopping over it) re-derives what reads it (derived.dm).
 	if(GLOB?.derived_read_vars?[var_name])
+		BOOT_PHASE_BEGIN(bp_derived)
 		derived_var_touched(holder, var_name)
+		BOOT_PHASE_END(bp_derived, "ofc derived_var_touched: [var_name]", holder)
 	// A relation var some stat reads through, or contributes to a stat across: the stat layer follows it.
 	if(holder && GLOB?.stat_input_keys?[var_name])
+		BOOT_PHASE_BEGIN(bp_rel)
 		stat_relation_changed(holder, var_name)
+		BOOT_PHASE_END(bp_rel, "ofc stat_relation_changed: [var_name]", holder)
+		BOOT_PHASE_BEGIN(bp_inputs)
 		stat_inputs_changed(holder, var_name)
+		BOOT_PHASE_END(bp_inputs, "ofc stat_inputs_changed: [var_name]", holder)
 	// A relation write publishes each end it touches (both ends of a paired view call this).
-	if(holder && READERS(holder, var_name))
+	BOOT_PHASE_BEGIN(bp_readers)
+	var/has_readers = holder && READERS(holder, var_name)
+	BOOT_PHASE_END(bp_readers, "ofc READERS: [var_name]", holder)
+	if(has_readers)
+		BOOT_PHASE_BEGIN(bp_publish)
 		publish_change(holder, var_name)
+		BOOT_PHASE_END(bp_publish, "ofc publish_change: [var_name]", holder)
 		// A type with no derived() table has nothing to route a read to (derived_var_touched found none): the old rule holds, a change
 		// that something reads re-derives everything. Its draw()'s reads are generated (generated_reads()), so READERS knows them.
 		if(!QDELING(holder) && !derived_is_exact(holder))
+			BOOT_PHASE_BEGIN(bp_state)
 			state_changed(holder)
+			BOOT_PHASE_END(bp_state, "ofc state_changed(all): [var_name]", holder)
 	// A draw one container, turf or area hop away reads it: it redraws (refs/hops.dm).
 	if(holder && draw_hop_reads_var(var_name))
+		BOOT_PHASE_BEGIN(bp_hop)
 		draw_hop_published(holder, var_name)
+		BOOT_PHASE_END(bp_hop, "ofc draw_hop_published: [var_name]", holder)
 	var/datum/definition_registry/R = GLOB?.om_reg
 	if(!R || !holder)
+		BOOT_PHASE_END(bp_all, "ofc full path total: [var_name]", holder)
 		return
 	var/list/fields = R.fields_by_type[holder.type] || R.fields_of(holder.type)
 	var/channel = fields[var_name]
 	if(channel)
+		BOOT_PHASE_BEGIN(bp_chan)
 		state_changed(holder, channel)
+		BOOT_PHASE_END(bp_chan, "ofc state_changed(channel): [var_name]", holder)
+	BOOT_PHASE_END(bp_all, "ofc full path total: [var_name]", holder)
+
+/// TRUE runs own_field_changed()'s full path for every write (the parity test, debugging).
+GLOBAL_VAR_INIT(own_field_memo_off, FALSE)
+/// Writes own_field_changed() answered from the memo without running its checks (the boot bench reads it).
+GLOBAL_VAR_INIT(own_field_memo_spared, 0)
+
+/// type -> var name -> TRUE/FALSE: whether a static reader of the type follows the var. A static, not a GLOB list: relation writes run while
+/// the globals are still being made.
+/proc/own_field_memo()
+	RETURN_TYPE(/list)
+	var/static/list/memo = list() // ALLOW(sys_static_getter): relation writes run while the globals are being made; the memo is a per-type fact table
+	return memo
+
+/// TRUE when something that never changes for holder's type reads var_name: a stat input, a draw one hop away, an OM field channel, a reaction
+/// of the type, a lifecycle form or a type-level on_change. Memoized per (type, var) once every table it folds is built; before that it is
+/// asked fresh every time (an unbuilt table answers "nothing yet" without caching).
+/proc/own_field_static_work(datum/holder, var_name)
+	var/list/memo = own_field_memo()
+	var/list/by_var = memo[holder.type]
+	if(by_var)
+		var/known = by_var[var_name]
+		if(!isnull(known))
+			return known
+	. = own_field_static_readers(holder, var_name)
+	if(!GLOB?.draw_hop_vars_built || !islist(GLOB.rx_tables) || !islist(GLOB.change_index_by_type) || !GLOB.om_reg || table_of(holder) == table_empty())
+		return
+	if(!by_var)
+		by_var = list()
+		memo[holder.type] = by_var
+	by_var[var_name] = .
+
+/// own_field_static_work()'s answer, unmemoized: the static half of every check own_field_changed() runs.
+/proc/own_field_static_readers(datum/holder, var_name)
+	if(GLOB?.stat_input_keys?[var_name])
+		return TRUE
+	if(draw_hop_reads_var(var_name))
+		return TRUE
+	var/datum/definition_registry/R = GLOB?.om_reg
+	if(R && (R.fields_by_type[holder.type] || R.fields_of(holder.type))[var_name])
+		return TRUE
+	var/bits = plan_reader_bits(var_name, holder.type)
+	if(bits & PLAN_READ_REACT)
+		var/datum/rx_table/T = GLOB.rx_tables?[holder.type]
+		if(isnull(T))
+			T = rx_table_build(holder)
+		if(T && T.read_keys[var_name])
+			return TRUE
+	if((bits & PLAN_READ_LIFEFORM) && lifeform_watching(holder, var_name))
+		return TRUE
+	if((bits & PLAN_READ_HOOK) && islist(GLOB?.change_index_by_type))
+		var/index = GLOB.change_index_by_type[holder.type]
+		if(isnull(index))
+			index = change_index_of(holder)
+		if(index && index[var_name])
+			return TRUE
+	return FALSE
 
 /// The bare name of a proc path (/obj/foo/proc/bar -> "bar").
 /proc/own_proc_name(proc_path)
@@ -498,6 +596,10 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 	if(isnull(value) || !entry)
 		return TRUE
 	var/type = entry[OWNE_TYPE]
+#if defined(UNIT_TESTS)
+	if(!type)
+		rel_var_type_note(holder, var_name, value)
+#endif
 	if(!type || istype(value, type))
 		return TRUE
 	var/datum/D = value

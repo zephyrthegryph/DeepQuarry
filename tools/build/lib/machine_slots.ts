@@ -5,8 +5,8 @@
  * Layout under `DQ_SLOTS_DIR` (default E:/dq-cache/slots, else ~/.cache/dq/slots), one directory per class:
  * - `slot.N/owner`: a held slot (an atomic mkdir). key=value lines: kind, pid, winpid, worktree, label, started, priority. The
  *   file's mtime is the holder's heartbeat, touched every 15 s while it holds the slot.
- * - `queue/P-T-PID`: a waiter. P is 0 for the merge worktree (DQ_MERGE_WT) and 1 for everyone else, T the arrival time (13
- *   digits), so the merge worktree jumps the queue and the rest go in arrival order. A waiter takes a slot only when first.
+ * - `queue/P-T-PID`: a waiter. P is 0 for a compiler lane (or DQ_SLOT_PRIORITY=0) and 1 for everyone else, T the arrival time (13
+ *   digits), so priority 0 jumps the queue and the rest go in arrival order. A waiter takes a slot only when first.
  * - `events.tsv`: one line per release: time, class, slot, worktree, label, waited seconds, held seconds.
  * A holder or waiter is dead when its pid is gone or its heartbeat is older than DQ_SLOTS_STALE_SEC (default 600). A dead slot is
  * removed by the next waiter, so a crashed run never blocks the queue.
@@ -22,10 +22,34 @@ import path from 'node:path';
 
 export type SlotClass = 'dm_compile' | 'test_world' | 'cargo' | (string & {});
 
-/** One DreamDaemon is mostly single-threaded; leave room for compiles and cargo: a third of the CPUs, 2 to 6 (same rule as slots_default_test_world()). */
-/** Two test worlds at once by default: the machine is also the user's desktop (2026-10-19). DQ_SLOTS_TEST_WORLD raises it. */
+/**
+ * Test worlds the machine hosts at once: two, because the machine is also the user's desktop (2026-10-19) and peak RAM per world is not yet
+ * measured. DQ_SLOTS_TEST_WORLD raises it for everyone. A full-suite run (roleCap) may hold all of them; other callers hold at most
+ * focusedTestWorlds(), so raising the default to 4 later would give only the suite four. Same numbers as slots_default_test_world() in
+ * dq_machine_slots.sh.
+ */
 export function defaultTestWorlds(_cpus: number = os.cpus().length): number {
   return 2;
+}
+
+/** Test worlds a caller that is not a full-suite run may hold at once (DQ_SLOTS_TEST_WORLD_FOCUSED, default 2). */
+export function focusedTestWorlds(): number {
+  const n = Number(process.env.DQ_SLOTS_TEST_WORLD_FOCUSED);
+  return Number.isInteger(n) && n >= 1 ? n : 2;
+}
+
+/**
+ * What a caller may hold of a class once its role is known (same rule as slots_role_cap() in dq_machine_slots.sh). Only test_world has roles, and only
+ * while DQ_SLOTS_TEST_WORLD is unset (setting it is choosing one limit for all): a full-suite run (DQ_SLOTS_SUITE=1 or opts.suite) may hold every slot,
+ * the merge reserve included; any other caller holds at most focusedTestWorlds().
+ */
+export function roleCap(cls: SlotClass, usable: number, max: number, suite: boolean): number {
+  if (cls !== 'test_world' || (process.env.DQ_SLOTS_TEST_WORLD ?? '') !== '') return usable;
+  return suite ? max : Math.min(usable, focusedTestWorlds());
+}
+
+function isSuite(opts?: { suite?: boolean }): boolean {
+  return opts?.suite ?? process.env.DQ_SLOTS_SUITE === '1';
 }
 
 const DEFAULTS: Record<string, number> = { dm_compile: 1, test_world: defaultTestWorlds(), cargo: 1 };
@@ -48,7 +72,7 @@ export function slotCapacity(cls: SlotClass): number {
 }
 
 /**
- * Slots kept free for the merge worktree (same rule as slots_usable() in dq_machine_slots.sh): a caller with priority 1 may hold only
+ * Slots kept free for priority 0 callers, the compiler lanes (same rule as slots_usable() in dq_machine_slots.sh): a caller with priority 1 may hold only
  * the first (capacity - reserve) slots. DQ_SLOTS_MERGE_RESERVE_<CLASS> or DQ_SLOTS_MERGE_RESERVE; default 1 for test_world with at
  * least 3 slots, else 0.
  */
@@ -78,10 +102,9 @@ function isLane(top: string, kind: 'compiler' | 'light'): boolean {
   return kind === 'compiler' ? /^pool-c[0-9]/.test(base) : base === 'pool-light';
 }
 
-/** The merge worktree and a compiler lane go to the front of every queue (priority 0). */
+/** A compiler lane goes to the front of every queue (priority 0). */
 function priorityOf(top: string): number {
   if (process.env.DQ_SLOT_PRIORITY !== undefined && process.env.DQ_SLOT_PRIORITY !== '') return Number(process.env.DQ_SLOT_PRIORITY);
-  if (norm(top) === norm(process.env.DQ_MERGE_WT ?? 'E:/projects/dq-wt/merge-base')) return 0;
   return isLane(top, 'compiler') ? 0 : 1;
 }
 
@@ -210,6 +233,28 @@ function markRunning(): void {
   } catch { /* best effort */ }
 }
 
+/** While a run waits in a queue it holds DQ_WORLD_REGISTRY/.waiting.<pid>.<n>: tools/dq_run_guard.js does not count that time against the
+ * run's wall-clock cap (same rule as _slots_mark_waiting in dq_machine_slots.sh). Returns a function that removes the marker. */
+let waitSeq = 0;
+function markWaiting(): () => void {
+  const dir = process.env.DQ_WORLD_REGISTRY;
+  if (!dir) return () => {};
+  const f = path.join(dir, `.waiting.${process.pid}.${++waitSeq}`);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(f, `${Math.floor(Date.now() / 1000)}\n`);
+  } catch {
+    // best effort
+  }
+  return () => {
+    try {
+      fs.rmSync(f, { force: true });
+    } catch {
+      // best effort
+    }
+  };
+}
+
 const held = new Set<HeldSlot>();
 let exitHooked = false;
 
@@ -227,12 +272,36 @@ function preheld(cls: SlotClass): boolean {
   return (process.env.DQ_SLOTS_PREHELD ?? '').split(',').includes(cls);
 }
 
-/** How many slots a group that wants `want` of `cls` gets: the wish, clamped to the class capacity (a group larger than the budget
- * could never be satisfied). 0 when the class is off or the slots are held by a parent. */
-export function slotGroupSize(cls: SlotClass, want: number): number {
+/** The suite cap (same rule as slots_suite_cap() in dq_machine_slots.sh): the most test worlds a priority-1 group may take.
+ * DQ_SLOTS_SUITE_MAX_WORLDS=N caps at N (0 = off); unset means 1 while another run is queued for the class, else no cap. New acquisitions only. */
+export function suiteCap(cls: SlotClass, prio: number): number | null {
+  if (cls !== 'test_world' || prio === 0) return null;
+  const raw = process.env.DQ_SLOTS_SUITE_MAX_WORLDS;
+  if (raw !== undefined && /^\d+$/.test(raw)) return Number(raw) >= 1 ? Number(raw) : null;
+  try {
+    const dir = path.join(slotsDir(), cls, 'queue');
+    for (const q of fs.readdirSync(dir)) if (!isDead(path.join(dir, q))) return 1;
+  } catch {
+    // no queue directory: nobody waits
+  }
+  return null;
+}
+
+/** The most worlds this caller's role may hold at once, before the suite cap (a fairness cap on how many it takes NOW; the shards beyond it take
+ * their own slots as they boot): the shard count a whole-tier run plans for. 0 when the class is off or a parent holds the slots. */
+export function slotRoleSize(cls: SlotClass, want: number, opts?: { suite?: boolean }): number {
   const max = slotCapacity(cls);
   if (max <= 0 || preheld(cls)) return 0;
-  return Math.min(want, usableSlots(cls, max, priorityOf(worktree())));
+  return Math.min(want, roleCap(cls, usableSlots(cls, max, priorityOf(worktree())), max, isSuite(opts)));
+}
+
+/** How many slots a group that wants `want` of `cls` gets: the wish, clamped to the class capacity (a group larger than the budget
+ * could never be satisfied). 0 when the class is off or the slots are held by a parent. */
+export function slotGroupSize(cls: SlotClass, want: number, opts?: { suite?: boolean }): number {
+  const max = slotCapacity(cls);
+  if (max <= 0 || preheld(cls)) return 0;
+  const prio = priorityOf(worktree());
+  return Math.min(want, roleCap(cls, usableSlots(cls, max, prio), max, isSuite(opts)), suiteCap(cls, prio) ?? Infinity);
 }
 
 /**
@@ -241,13 +310,13 @@ export function slotGroupSize(cls: SlotClass, want: number): number {
  * a part, so two groups cannot each hold a part of the budget and wait on each other. Each slot is released on its own, so a sharded
  * run hands one back as its world finishes. Returns [] when the class is off.
  */
-export async function acquireSlotGroup(cls: SlotClass, want: number, label: string, log: (m: string) => void = (m) => console.log(m)): Promise<HeldSlot[]> {
+export async function acquireSlotGroup(cls: SlotClass, want: number, label: string, log: (m: string) => void = (m) => console.log(m), opts?: { suite?: boolean }): Promise<HeldSlot[]> {
   refuseLight(cls, worktree());
   const max = slotCapacity(cls);
   if (max <= 0 || preheld(cls)) return [];
   const prio = priorityOf(worktree());
-  const usable = usableSlots(cls, max, prio) + extraSlots(cls, worktree());
-  want = Math.min(Math.max(want, 1), usable);
+  const usable = roleCap(cls, usableSlots(cls, max, prio), max, isSuite(opts)) + extraSlots(cls, worktree());
+  want = Math.min(Math.max(want, 1), usable, suiteCap(cls, prio) ?? Infinity);
   const dir = path.join(slotsDir(), cls);
   try {
     fs.mkdirSync(path.join(dir, 'queue'), { recursive: true });
@@ -264,6 +333,8 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
   let waited = 0;
   let last = 0;
   const taken: HeldSlot[] = [];
+  const endWait = markWaiting();
+  try {
   for (;;) {
     reap(dir, log);
     let order: string[] = [];
@@ -364,7 +435,7 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
       } catch {
         // gone
       }
-      log(`== machine slots: ${cls}: waiting ${waited}s${want > 1 ? ` for a group of ${want}, holding ${taken.length}` : ''}, place ${pos} of ${total} in the queue (at most ${max} at once on this machine; the merge worktree goes first). Held by:${who(dir, max)}`);
+      log(`== machine slots: ${cls}: waiting ${waited}s${want > 1 ? ` for a group of ${want}, holding ${taken.length}` : ''}, place ${pos} of ${total} in the queue (at most ${max} at once on this machine; priority 0 goes first). Held by:${who(dir, max)}`);
     }
     try {
       const now = new Date();
@@ -375,6 +446,9 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     waited += Math.round(POLL_MS / 1000);
+  }
+  } finally {
+    endWait();
   }
 }
 

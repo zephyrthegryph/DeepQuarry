@@ -9,10 +9,15 @@ use std::{
     sync::Arc,
 };
 use xxhash_rust::xxh3::Xxh3;
-pub const DIRECTIVE_VERSION: u32 = 6;
+pub const DIRECTIVE_VERSION: u32 = 8;
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(super) enum Action {
-    Text(usize),
+    /// `count` consecutive text lines starting at interval input `first`. A recording merges adjacent lines into one run, so
+    /// a mostly-text interval costs one action instead of one per line.
+    Text {
+        first: usize,
+        count: usize,
+    },
     Freeze,
     Define {
         input: usize,
@@ -40,16 +45,20 @@ pub(super) enum Action {
 }
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 struct Read {
-    name: String,
+    #[serde(deserialize_with = "super::intern_wire::shared_name")]
+    name: Arc<str>,
     present: bool,
     meaning: bool,
+    #[serde(deserialize_with = "super::intern_wire::shared_definition")]
     definition: Option<Arc<Macro>>,
 }
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct DirectiveRecord {
     key: u128,
-    source: Arc<str>,
-    control: Arc<[u8]>,
+    #[serde(with = "super::region_memo::source_wire")]
+    source: crate::SourceText,
+    /// Digest of the interval's line shape and comment-stripped text; the bytes are not kept.
+    control: u128,
     incoming: Vec<Conditional>,
     outgoing: Vec<Conditional>,
     reads: Vec<Read>,
@@ -58,16 +67,19 @@ pub struct DirectiveRecord {
     inputs: usize,
 }
 impl DirectiveRecord {
+    /// The macro names whose definition or presence the interval's directives read.
+    pub(super) fn read_names(&self) -> impl Iterator<Item = &Arc<str>> {
+        self.reads.iter().map(|read| &read.name)
+    }
     /// Includes record Arc, owned capacities and every nested shared allocation;
     /// duplicate Arc identities are conservatively charged per occurrence.
     pub fn retained_size_bytes(&self) -> usize {
         record::<Self>()
             .saturating_add(slice::<u8>(self.source.len()))
-            .saturating_add(slice::<u8>(self.control.len()))
             .saturating_add(vector(&self.incoming, |_| 0))
             .saturating_add(vector(&self.outgoing, |_| 0))
             .saturating_add(vector(&self.reads, |read| {
-                read.name.capacity().saturating_add(
+                slice::<u8>(read.name.len()).saturating_add(
                     read.definition
                         .as_ref()
                         .map_or(0, |value| shared_macro(value)),
@@ -85,7 +97,7 @@ impl DirectiveRecord {
                 Action::Error { message, .. } | Action::Warning { message, .. } => {
                     message.capacity()
                 }
-                Action::Text(_)
+                Action::Text { .. }
                 | Action::Freeze
                 | Action::Multiple
                 | Action::RecoveryDirective { .. } => 0,
@@ -106,11 +118,12 @@ impl DirectiveRecord {
     }
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         let value: Self = dm_wire::decode(DIRECTIVE_VERSION, bytes, bytes.len())?;
-        if value.control.get(..4) != Some(DIRECTIVE_VERSION.to_le_bytes().as_slice())
-            || key(&value.source, &value.control) != value.key
+        if key(value.source.as_str(), value.control) != value.key
             || value.actions.iter().any(|action| match action {
-                Action::Text(input)
-                | Action::Define { input, .. }
+                Action::Text { first, count } => {
+                    *count == 0 || first.checked_add(*count).is_none_or(|end| end > value.inputs)
+                }
+                Action::Define { input, .. }
                 | Action::Undef { input, .. }
                 | Action::Error { input, .. }
                 | Action::Warning { input, .. }
@@ -125,15 +138,15 @@ impl DirectiveRecord {
     pub(super) fn matches(
         &self,
         source: &str,
-        control: &[u8],
+        control: u128,
         inputs: usize,
         environment: &MacroEnvironment,
         conditionals: &[Conditional],
         file_dirs: (&[std::path::PathBuf], &[Macro]),
     ) -> bool {
         self.inputs == inputs
-            && self.source.as_ref() == source
-            && self.control.as_ref() == control
+            && self.source.as_str() == source
+            && self.control == control
             && self.incoming == conditionals
             && self.reads.iter().all(|read| {
                 let current = environment.shared_definition(&read.name);
@@ -155,21 +168,23 @@ impl DirectiveRecord {
         &self.outgoing
     }
 }
-fn key(source: &str, control: &[u8]) -> u128 {
+fn key(source: &str, control: u128) -> u128 {
     let mut hash = Xxh3::new();
     hash.update(&(source.len() as u64).to_le_bytes());
     hash.update(source.as_bytes());
-    hash.update(control);
+    hash.update(&control.to_le_bytes());
     hash.digest128()
 }
-pub(super) fn context<'a>(
-    original: &'a str,
+pub(super) fn context(
+    original: &crate::SourceText,
     lines: PreparedLines<'_>,
-) -> Option<(&'a str, Arc<[u8]>, u128)> {
+) -> Option<(crate::SourceText, u128, u128)> {
     let first = lines.first()?;
     let end = lines.last()?.source_span.end;
-    let source = original.get(first.source_span.start..end)?;
-    let mut control = DIRECTIVE_VERSION.to_le_bytes().to_vec();
+    original.get(first.source_span.start..end)?;
+    let source = original.view(first.source_span.start..end);
+    let mut control = Xxh3::new();
+    control.update(&DIRECTIVE_VERSION.to_le_bytes());
     for line in lines.iter() {
         for number in [
             line.source_span.start - first.source_span.start,
@@ -178,12 +193,13 @@ pub(super) fn context<'a>(
             line.source_lines,
             line.text.len(),
         ] {
-            control.extend_from_slice(&(number as u64).to_le_bytes());
+            control.update(&(number as u64).to_le_bytes());
         }
-        control.extend_from_slice(line.text.as_bytes());
+        control.update(line.text.as_bytes());
     }
-    let identity = key(source, &control);
-    Some((source, control.into(), identity))
+    let control = control.digest128();
+    let identity = key(&source, control);
+    Some((source, control, identity))
 }
 pub(super) struct Recording {
     pub start: usize,
@@ -192,8 +208,8 @@ pub(super) struct Recording {
     pub actions: Vec<Action>,
     pub local: BTreeSet<String>,
     reads: RefCell<BTreeMap<String, Read>>,
-    source: Arc<str>,
-    control: Arc<[u8]>,
+    source: crate::SourceText,
+    control: u128,
     key: u128,
     incoming: Vec<Conditional>,
     file_dirs: Option<(Vec<std::path::PathBuf>, Vec<Macro>)>,
@@ -203,7 +219,7 @@ impl Recording {
     pub fn new(
         start: usize,
         end: usize,
-        context: (&str, Arc<[u8]>, u128),
+        context: (&crate::SourceText, u128, u128),
         conditionals: &[Conditional],
         dirs: &[std::path::PathBuf],
         definitions: &[Macro],
@@ -215,7 +231,7 @@ impl Recording {
             actions: Vec::new(),
             local: BTreeSet::new(),
             reads: RefCell::new(BTreeMap::new()),
-            source: Arc::from(context.0),
+            source: context.0.clone(),
             control: context.1,
             key: context.2,
             incoming: conditionals.to_vec(),
@@ -226,7 +242,19 @@ impl Recording {
     pub fn directory_read(&mut self) {
         self.file_dirs = Some(self.entry_dirs.clone());
     }
-    pub fn finish(self, outgoing: &[Conditional]) -> DirectiveRecord {
+    /// Records one text line, extending the previous run when the line follows it directly.
+    pub fn push_text(&mut self) {
+        let line = self.current;
+        if let Some(Action::Text { first, count }) = self.actions.last_mut() {
+            if *first + *count == line {
+                *count += 1;
+                return;
+            }
+        }
+        self.actions.push(Action::Text { first: line, count: 1 });
+    }
+    pub fn finish(mut self, outgoing: &[Conditional]) -> DirectiveRecord {
+        self.actions.shrink_to_fit();
         DirectiveRecord {
             key: self.key,
             source: self.source,
@@ -288,8 +316,8 @@ mod tests {
     fn retained_directive_records_charge_reserved_nested_capacities() {
         let mut value = DirectiveRecord {
             key: 0,
-            source: Arc::from(""),
-            control: Arc::from([]),
+            source: Arc::<str>::from("").into(),
+            control: 0,
             incoming: Vec::new(),
             outgoing: Vec::new(),
             reads: Vec::new(),
@@ -323,12 +351,12 @@ mod tests {
     fn streamed_directive_memo_key_preserves_exact_previous_framing() {
         for length in [0, 1, 16, 127, 128, 239, 240, 241, 1024, 32768] {
             let source = "x".repeat(length);
-            let control = "line\n\u{b5}\0".repeat(length / 7 + 1).into_bytes();
+            let control = 0x0123_4567_89ab_cdef_u128 << (length % 64);
             let mut previous = (source.len() as u64).to_le_bytes().to_vec();
             previous.extend_from_slice(source.as_bytes());
-            previous.extend_from_slice(&control);
+            previous.extend_from_slice(&control.to_le_bytes());
             assert_eq!(
-                key(&source, &control),
+                key(&source, control),
                 xxhash_rust::xxh3::xxh3_128(&previous)
             );
         }

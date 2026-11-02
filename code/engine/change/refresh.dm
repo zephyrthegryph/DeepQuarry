@@ -10,9 +10,10 @@
 // everything, a tracked write on a type that declares its dependencies (derived.dm) marks only the
 // outputs that read the var. The drain runs each marked output at most once per entity per frame.
 //
-// A background sweep re-checks entities with derived procs on a per-tick budget: production corrects
-// a missed mark within seconds, test builds fail the run and name the type and, when it can, the
-// likely undeclared read (REFRESH DRIFT). In a test build the audit is always on: the strict staleness
+// A background sweep re-checks entities with derived procs on a per-tick budget, in debug and test builds only (DQ_LOOK_AUDIT): a debug build
+// corrects a missed mark within seconds and logs it, test builds fail the run and name the type and, when it can, the
+// likely undeclared read (REFRESH DRIFT). A production build runs no audit and repairs nothing, so a missed mark or first draw stays visible
+// as a stale look instead of being masked. In a test build the audit is always on: the strict staleness
 // checker (staleness.dm) runs it on every entity it checks (everything that appeared during a test, every
 // served draw and a rotating slice of the rest), so a test that makes a thing whose hidden verbs, granted
 // verbs, periodic gate or derive() values follow state nothing published fails at its end.
@@ -57,6 +58,9 @@
 		return
 	after(D, D.periodic_interval, GLOBAL_PROC_REF(periodic_interval_fire), key = "periodic_interval", with = list(D))
 
+/// The atom whose Initialize() is running: state_changed() treats its writes as a not-yet-initialized atom's.
+GLOBAL_DATUM(atom_initializing, /atom)
+
 /// Marks E changed: queues its refresh (and its owners', up the chain) and raises `channel` for OM
 /// observers. The rare direct write outside a dispatched call or a TRACKED setter calls this.
 /// `var_name` is the tracked var that state_changed (TRACKED setters, timed_set and the ownership accessors
@@ -67,9 +71,24 @@
 	if(!E || QDELING(E))
 		return
 	OP_PURE_GUARD("[E.type][var_name ? ".[var_name]" : ""] was written")
+	if(GLOB.census_on)
+		census_state_note(E, var_name, caller)
 	if(GLOB.state_batch_depth)
 		state_batch_queue(E, channel, var_name)
 		return
+	// An atom that is not initialized yet (a map load holds every init until the Atoms system runs): its init queues its first full
+	// refresh and attaches its derived values (caps_init()), and no observer, reaction or relation is enrolled on it before then. Its
+	// writes publish nothing but the stat layer's recompute and a draw hop to an initialized holder: map load made 884 k of these calls
+	// (server_bench_20261027.md, boot).
+	if(isatom(E))
+		var/atom/pending = E
+		if(!(pending.flags & ATOM_INITIALIZED) || pending == GLOB.atom_initializing)
+			if(var_name && (GLOB.stat_input_keys?[var_name] || IS_LOOKUP_READ_KEY(var_name)) && var_name != GLOB.stat_writing)
+				stat_inputs_changed(E, var_name)
+			if(var_name && draw_hop_reads_var(var_name))
+				draw_hop_published(E, var_name)
+			GLOB.state_changed_preinit_skipped++
+			return
 	op_changed(E) // a cached menu or reach read of the op engine is stale now
 	// The stat layer: a var some stat reads recomputes it before this write's next line (code/engine/stats/recompute.dm).
 	if(var_name && (GLOB.stat_input_keys?[var_name] || IS_LOOKUP_READ_KEY(var_name)) && var_name != GLOB.stat_writing)
@@ -137,15 +156,40 @@
 /// periodic work and no open window. The same rule entity_raise_change() applies, so a setter on such an atom costs no
 /// queue entry and no refresh.
 /proc/refresh_wanted(datum/E)
-	if(!isatom(E) || ismob(E) || E.refresh_queued || E.periodic_cadence || E.periodic_interval || LAZYLEN(E.open_tguis))
+	if(E.refresh_queued || E.periodic_cadence || E.periodic_interval || LAZYLEN(E.open_tguis))
+		return TRUE
+	if(!isatom(E))
+		return datum_refresh_wanted(E)
+	if(ismob(E))
 		return TRUE
 	return GLOB.type_derives_cache[E.type] != 0
 
 /// refresh_wanted() for an entity already in the queue (its refresh_queued is set, so it is not a reason to run).
 /proc/refresh_wanted_queued(datum/E)
-	if(!isatom(E) || ismob(E) || E.periodic_cadence || E.periodic_interval || LAZYLEN(E.open_tguis))
+	if(E.periodic_cadence || E.periodic_interval || LAZYLEN(E.open_tguis))
+		return TRUE
+	if(!isatom(E))
+		return datum_refresh_wanted(E)
+	if(ismob(E))
 		return TRUE
 	return GLOB.type_derives_cache[E.type] != 0
+
+/// A refresh of a datum that is not an atom has no look and no verbs: it re-derives its derived() values (TYPE_DERIVES_DEPS) and runs the side
+/// effects (push_to_rust(), on_state_changed()) a type overrides (TYPE_DERIVES_SIDE, found by the first refresh's probe), and its windows and
+/// periodic gate, which refresh_wanted() checks per instance. A type with none of them (a kernel histogram counting every tick, a system's
+/// bookkeeping) costs no queue entry and no refresh for its tracked writes. Unknown types (TYPE_DERIVES_PENDING) refresh once and are probed.
+/proc/datum_refresh_wanted(datum/D)
+	return !!(datum_derive_flags(D) & (TYPE_DERIVES_PENDING | TYPE_DERIVES_DEPS | TYPE_DERIVES_SIDE))
+
+/// The TYPE_DERIVES_* known for a datum's (not an atom's) type, in the same per-type memo as the atoms' (type_derive_flags()).
+/proc/datum_derive_flags(datum/D)
+	var/known = GLOB.type_derives_cache[D.type]
+	if(!isnull(known))
+		return known
+	. = TYPE_DERIVES_PENDING
+	if(derived_table_of(D))
+		. |= TYPE_DERIVES_DEPS
+	GLOB.type_derives_cache[D.type] = .
 
 /// E itself has nothing to refresh, but an owner whose capability draws it still redraws (refresh_mark()'s owner rule).
 /proc/refresh_mark_owner(datum/E, mask, channel)
@@ -160,16 +204,26 @@
 /// no OM channel is raised. Nothing a dispatch can change is unannounced: what it writes through setters raises
 /// its own channels. A blanket CHANGE_EXPLICIT here woke every pipeline that wakes on it (each life frame of a mob
 /// and each machine frame) once per timer, for nothing it reads.
-/proc/refresh_dispatched(datum/E)
+///
+/// `spare_draw` (a timer's fire): the look and verbs of an atom (not a mob) are not re-run. Every var a draw or a verb output reads is
+/// TRACKED (declared, or added by read-driven tracking, auto_tracked.dm), and a timer that wrote one already marked exactly that through
+/// its setter; a plain var the call wrote is read by no draw. A redraw after every fire repainted turrets, power monitors and sensors
+/// on each interval at idle (doc/rewrite/server_bench_20261027.md). The other outputs (values, periodic gate, windows, the Rust push,
+/// on_state_changed) still re-run.
+/proc/refresh_dispatched(datum/E, spare_draw = FALSE)
 	if(!E || QDELING(E) || E == GLOB.refresh_applying)
 		return
 	refresh_trace_note(E, CHANGE_EXPLICIT)
 	if(E.rel_watchers && !E.refresh_queued)
 		rel_notify_watchers(E)
+	var/mask = DEP_ALL
+	if(spare_draw && isatom(E) && !ismob(E))
+		mask = DEP_ALL & ~DEP_DRAW
+		GLOB.refresh_dispatched_draws_spared++
 	if(!refresh_wanted(E))
-		refresh_mark_owner(E, DEP_ALL, CHANGE_EXPLICIT)
+		refresh_mark_owner(E, mask, CHANGE_EXPLICIT)
 		return
-	refresh_mark(E, DEP_ALL, CHANGE_EXPLICIT)
+	refresh_mark(E, mask, CHANGE_EXPLICIT)
 
 /// Queues E for the outputs in `mask`, and its owner up the chain for its look when one of the owner's
 /// capabilities draws E. `channel` reaches on_state_changed() (refresh_bits) with a plain mark.
@@ -196,6 +250,10 @@
 			mask = DEP_DRAW
 
 GLOBAL_LIST_EMPTY(refresh_queue)
+/// Timer fires whose owner's look was not re-run (refresh_dispatched(spare_draw)).
+GLOBAL_VAR_INIT(refresh_dispatched_draws_spared, 0)
+/// state_changed() calls on atoms still waiting for their init during a map load, answered without publishing (the boot bench reads it).
+GLOBAL_VAR_INIT(state_changed_preinit_skipped, 0)
 /// The number of the last refresh_drain() pass (the stamp of datum/refresh_pass).
 GLOBAL_VAR_INIT(refresh_drain_pass, 0)
 /// A type whose marks are counted by where they came from (the draw-queue test's re-queue census, or an admin's question); null: off.
@@ -232,14 +290,14 @@ GLOBAL_LIST_EMPTY(refresh_self_marks)
 
 // ---- "why did this redraw?" (M10): the last marks of each entity, with where they came from ----
 
-/// Ref text of entities whose marks are being traced (the admin verb turns one on); refs, so a
+/// Handles (ref_token()) of entities whose marks are being traced (the admin verb turns one on), so a
 /// forgotten trace keeps nothing alive. Empty: tracing costs one check.
 GLOBAL_LIST_EMPTY(refresh_traced)
 
 /proc/refresh_trace_note(datum/E, channel)
 	if(!length(GLOB.refresh_traced))
 		return
-	var/ref_text = REF(E)
+	var/ref_text = ref_token(E)
 	if(!(ref_text in GLOB.refresh_traced))
 		return
 	var/list/lines = GLOB.refresh_traced[ref_text]
@@ -336,6 +394,7 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 /proc/refresh_drain(datum/time_scheduler/sched)
 	rx_drain() // change reactions (on_change / on_cross / observe) run before the outputs
 	var/list/Q = GLOB.refresh_queue
+	var/datum/km_attr/attr = (sched?.meter || km_meter()).attr
 	// review 2 M4: each entity refreshes at most once per drain; one re-queued by its own refresh (or
 	// by a chain that comes back to it) waits for the next frame instead of spinning here. The pass stamp (refresh_pass) replaces a per-drain
 	// list of the entities already run: a nested drain takes its own pass number, as it had its own list.
@@ -374,6 +433,7 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 		var/bits = D.refresh_bits
 		D.refresh_bits = 0
 		GLOB.refresh_bench_drained++
+		var/attr_start = TICK_USAGE
 		try
 			refresh_one(D, bits, pending)
 			if(fresh)
@@ -382,7 +442,8 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 			if(sched)
 				sched.report_caught(e, "refresh of [D.type]: [e] ([e.file]:[e.line])")
 			else
-				stack_trace("refresh of [D.type]: [e] ([e.file]:[e.line])")
+				dq_report_caught(e, "refresh of [D.type]")
+		attr.note(KA_KIND_DRAW, KM_SYS_OM_APPEARANCE, D.type, km_attr_reason(pending | fresh), TICK_USAGE_TO_MS(attr_start))
 		if(sched?.out_of_budget() && i < length(Q))
 			Q.Cut(1, i + 1)
 			if(deferred)
@@ -470,6 +531,9 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 			GLOB.derive_probing = FALSE
 			probe_found = GLOB.derive_probe_found
 		refresh_sweep_track(A)
+	else if(!isatom(D))
+		// A datum's first refresh probes whether its type overrides the side effects (datum_refresh_wanted()).
+		probing = datum_derive_flags(D) & TYPE_DERIVES_PENDING
 	if(mask & DEP_UI)
 		refresh_ui(D)
 	// The side effects. While the type is probed, the base procs report whether the engine reached them directly: a type
@@ -502,6 +566,7 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 		side = TRUE
 	if(probing)
 		GLOB.derive_side_probing = FALSE
+		GLOB.derive_side_base_reached = FALSE // the probe's scratch flag: read above, never left set between refreshes
 		// Type-pure: the type overrides draw()/hidden_verbs()/granted_verbs()/the side effects or it doesn't, whatever
 		// this instance's state drew or hid (review: never record a negative from one result).
 		type_derive_record(D, probe_found & TYPE_DERIVES_LOOK, probe_found & TYPE_DERIVES_VERBS, side)
@@ -578,6 +643,7 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 		if(L.watched || L.watched_looks || capability_data(A)?[/datum/cap_engine_state])
 			look_watch_sync(A, L.watched, L.neighbour_types, L.watched_looks, L.watched_worn)
 		if(key != A.rx?.look_key)
+			refresh_look_count(A, isnull(A.rx?.look_key) ? "first" : "changed")
 			var/atom/outer = GLOB.refresh_applying
 			GLOB.refresh_applying = A
 			L.apply_to(A)
@@ -589,6 +655,8 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 			// The atoms whose draw composes this one's look hear that it changed (look.watch_look()).
 			if(engine?.look_watchers)
 				look_published(A, engine)
+		else
+			refresh_look_count(A, "same")
 	return key
 
 /// Brings A's derived verb hides in line with hidden_verbs(). The verb store stays the only writer of a
@@ -637,6 +705,56 @@ GLOBAL_VAR_INIT(derive_side_base_reached, FALSE)
 /// atom); a ref that no longer names a swept atom is dropped when the sweep reaches it.
 GLOBAL_LIST_EMPTY(refresh_sweep_list)
 GLOBAL_VAR_INIT(refresh_sweep_index, 1)
+/// The audit runs one step per this much world time: a step is up to ten dry draws, and one per presentation drain (every tick) was a third of an idle server's kernel time.
+#define REFRESH_SWEEP_INTERVAL (0.5 SECONDS)
+GLOBAL_VAR_INIT(refresh_sweep_next, 0)
+/// Audit steps that ran, and the ones the interval skipped (a periodic log line and the idle-tolerance test read them).
+GLOBAL_VAR_INIT(refresh_sweep_ran, 0)
+GLOBAL_VAR_INIT(refresh_sweep_skipped, 0)
+/// Applied looks by what they did: "first" (the atom's first draw), "changed" (a new key), "same" (drawn again to the same key: wasted work). Keyed "kind" and "kind [type]".
+GLOBAL_LIST_EMPTY(refresh_look_stats)
+GLOBAL_VAR_INIT(refresh_look_log_next, 0)
+
+/// Logs the applied-look counters every five minutes (REFRESH LOOKS). Every build does: it is the record of first draws, changed looks and wasted redraws.
+/proc/refresh_look_log_step()
+	if(COOLDOWN_FINISHED(GLOB, refresh_look_log_next))
+		COOLDOWN_START(GLOB, refresh_look_log_next, 5 MINUTES)
+		log_world("REFRESH LOOKS: [refresh_look_stats_text()]")
+
+#ifdef DQ_LOOK_AUDIT
+/// TRUE when the audit may take a step now (and starts the wait for the next one).
+/proc/refresh_sweep_due()
+	if(!COOLDOWN_FINISHED(GLOB, refresh_sweep_next))
+		GLOB.refresh_sweep_skipped++
+		return FALSE
+	COOLDOWN_START(GLOB, refresh_sweep_next, REFRESH_SWEEP_INTERVAL)
+	GLOB.refresh_sweep_ran++
+	refresh_look_log_step()
+	return TRUE
+#endif
+
+/// Counts one applied look: by kind, and by kind and type.
+/proc/refresh_look_count(atom/A, kind)
+	var/list/stats = GLOB.refresh_look_stats
+	stats[kind] = (stats[kind] || 0) + 1
+	var/typed = "[kind] [A.type]"
+	stats[typed] = (stats[typed] || 0) + 1
+
+/// The look counters as text: the totals and the `top` busiest kind-and-type rows.
+/proc/refresh_look_stats_text(top = 8)
+	var/list/stats = GLOB.refresh_look_stats
+	var/list/rows = list()
+	for(var/key in stats)
+		if(findtext(key, " "))
+			rows += key
+	rows = sortTim(rows, GLOBAL_PROC_REF(cmp_refresh_look_rows), FALSE)
+	var/text = "first [stats["first"] || 0], changed [stats["changed"] || 0], same [stats["same"] || 0]; audit steps [GLOB.refresh_sweep_ran] ran, [GLOB.refresh_sweep_skipped] skipped; drawn ahead of the backlog near a client [GLOB.refresh_near_drawn]"
+	for(var/i in 1 to min(top, length(rows)))
+		text += "; [rows[i]] x[stats[rows[i]]]"
+	return text
+
+/proc/cmp_refresh_look_rows(a, b)
+	return GLOB.refresh_look_stats[b] - GLOB.refresh_look_stats[a]
 /// Production's current audit cycle: the swept atoms near a client, collected when the last cycle ended (null between cycles).
 GLOBAL_LIST_EMPTY(refresh_sweep_near)
 /// Drift reports this round (the drift test reads them).
@@ -658,13 +776,13 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 	staleness_track(A)
 
 /// Re-checks up to `budget` swept atoms: a derived result that differs from what is applied means a
-/// change was never marked. Production applies it; test builds report REFRESH DRIFT and fail.
+/// change was never marked. A debug build repairs it and logs REFRESH DRIFT; test builds report it and fail. Production has no audit.
 /proc/refresh_sweep_step(budget = 50)
+#if defined(DQ_LOOK_AUDIT) && !defined(BENCHMARK)
 	// H3 / review 2 M3: test builds sweep everything strictly (drift fails the run). Production checks
 	// only atoms a player can see or has open, at a small budget; skipping a far atom costs a scan,
-	// not a check, so a full cycle over the near atoms takes seconds. A benchmark build (which also
-	// defines UNIT_TESTS) measures the production audit, not the test sweep.
-#if defined(UNIT_TESTS) && !defined(BENCHMARK)
+	// not a check, so a full cycle over the near atoms takes seconds (a debug build outside the tests).
+#if defined(UNIT_TESTS)
 	var/scan_budget = budget
 	var/list/L = GLOB.refresh_sweep_list
 	var/checked = 0
@@ -684,6 +802,8 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 		checked++
 		refresh_check_drift(A)
 #else
+	if(!refresh_sweep_due())
+		return
 	budget = min(budget, 10)
 	var/list/client_turfs = refresh_client_turfs()
 	if(!length(client_turfs))
@@ -707,7 +827,12 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 	if(GLOB.refresh_sweep_index > length(near))
 		GLOB.refresh_sweep_near = null // the cycle is over: the next step collects again, and no atom is held between cycles
 #endif
+#else
+	// Production (and a benchmark build) audits nothing and repairs nothing; only the look counters are logged.
+	refresh_look_log_step()
+#endif
 
+#ifdef DQ_LOOK_AUDIT
 /// The swept atoms within a screen of any client (one audit cycle's worth), found by walking the range of the clients' tiles.
 /proc/refresh_sweep_collect(list/client_turfs)
 	var/list/seen = list()
@@ -716,6 +841,7 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 			if(A.rx?.refresh_swept)
 				seen[A] = TRUE
 	return seen // indexed by number it answers its keys, in discovery order
+#endif
 
 /// The turfs of every client's mob, once per sweep step.
 /proc/refresh_client_turfs()
@@ -725,6 +851,7 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 		if(where)
 			. += where
 
+#ifdef DQ_LOOK_AUDIT
 /// Whether A's applied outputs still match what its derived procs give now. `check_draw` FALSE leaves the look to the caller (the strict staleness
 /// checker draws it dry and compares it itself, with the culprit var named).
 /proc/refresh_check_drift(atom/A, check_draw = TRUE)
@@ -779,12 +906,18 @@ GLOBAL_LIST_EMPTY(refresh_drift)
 		return FALSE
 	var/msg = "REFRESH DRIFT: [A.type] [jointext(drift, ", ")] changed with no state_changed() mark[derived_drift_hint(A)]"
 	GLOB.refresh_drift += msg
+	// A debug build logs the report too (a look the audit had to repair is a mark somebody forgot): the first few per type, with the running total.
+	var/static/list/drift_logged = list()
+	drift_logged["[A.type]"]++
+	if(drift_logged["[A.type]"] <= 3)
+		log_world("[msg] (#[drift_logged["[A.type]"]] of this type)")
 #if defined(UNIT_TESTS)
 	if(!GLOB.refresh_drift_expected && !GLOB.staleness_expected)
 		stack_trace(msg)
 #endif
 	refresh_one(A, 0)
 	return TRUE
+#endif
 
 GLOBAL_VAR_INIT(refresh_drift_expected, FALSE)
 
@@ -818,7 +951,7 @@ GLOBAL_VAR_INIT(look_effects_ran, 0)
 			try
 				call(holder, effect[1])(arglist(call_args))
 			catch(var/exception/e)
-				stack_trace("look effect [effect[1]] of [holder.type]: [e] ([e.file]:[e.line])")
+				dq_report_caught(e, "look effect [effect[1]] of [holder.type]")
 
 /// Brings `A`'s subscriptions to other entities in line with what its draw reads now (`keys`: own keys, null for none). The record is kept
 /// in the atom's engine state, which only an atom that has watched something (or kept a cooldown or a flash) owns.

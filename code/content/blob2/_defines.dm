@@ -1,0 +1,17 @@
+#define BLOB_CORE_PULSE_RANGE	6
+#define BLOB_NODE_PULSE_RANGE	4
+
+#define BLOB_CORE_EXPAND_RANGE	8
+#define BLOB_NODE_EXPAND_RANGE	6
+
+#define BLOB_DIFFICULTY_EASY		0
+#define BLOB_DIFFICULTY_MEDIUM		1
+#define BLOB_DIFFICULTY_HARD		2
+#define BLOB_DIFFICULTY_SUPERHARD	3
+
+#define BLOB_CHUNK_CONSTANT		0
+#define BLOB_CHUNK_TOGGLE		1
+
+/// Least time between two pulses of one blob tile, and between two of its heals.
+#define BLOB_PULSE_INTERVAL (1 SECOND)
+#define BLOB_HEAL_INTERVAL (2 SECONDS)

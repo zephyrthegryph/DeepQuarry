@@ -67,6 +67,7 @@
 		list(STAT_O2_SAT, "Oxygen saturation", "%", "Change in blood oxygen saturation."),
 		list(STAT_RESP_RATE, "Breathing rate", "/min", "Change in breaths per minute."),
 		list(STAT_SLOWDOWN, "Slowdown", "points", "Movement delay; negative is faster."),
+		list(STAT_ITEM_ENCUMBRANCE, "Item encumbrance", "points", "Movement delay from the weight of worn and held equipment."),
 		list(STAT_PENALTY_SCALE, "Movement penalties", "percent", "Scale on every movement penalty."),
 		list(STAT_HASTE, "Haste", "flag", "Ignores every slowdown."),
 		list(STAT_ACCURACY, "Accuracy", "%", "Ranged accuracy."),
@@ -353,7 +354,7 @@ DECLARE_SHARED_CACHE(reagent_merged_species_factors, GLOBAL_PROC_REF(build_reage
 			return FALSE
 		if(iscarbon(L))
 			var/mob/living/carbon/C = L
-			if(!C.synth_reag_processing)
+			if(!sparse_get_or(C, synth_reag_processing, TRUE))
 				return FALSE
 	if(ishuman(L))
 		var/mob/living/carbon/human/H = L
@@ -482,8 +483,40 @@ CAPABILITIES(/datum/reagent_dose)
 	var/alist/factors
 
 /obj/item
-	/// Body factors applied while this item is equipped outside the hands.
-	var/alist/worn_factors
+	/// Body factors applied while this item is equipped outside the hands. STAT_ITEM_ENCUMBRANCE is how much the item slows its carrier (positive) or
+	/// speeds them up (negative); it also counts while the item is held, when it slows (humanoid sync_worn_factors()).
+
+/// The value of one of the item's worn factors, 0 when it has none.
+/obj/item/proc/worn_factor(stat)
+	return worn_of(src).worn_factors?[stat] || 0
+
+/// Per item type: the worn factor table its first instance was made with (a prototype: a type's table is shared, never written).
+GLOBAL_LIST_EMPTY(worn_factor_defaults)
+
+/// Notes the table a new item was made with, once per type (an item setup step), so a reset to "what the type gives" has something to read.
+/obj/item/proc/note_worn_factor_default()
+	if(worn_of(src).worn_factors && !GLOB.worn_factor_defaults[type])
+		GLOB.worn_factor_defaults[type] = worn_of(src).worn_factors
+
+/// The value the item's type gives a worn factor (what it was made with, before anything changed it); 0 for a type that gives none.
+/obj/item/proc/default_worn_factor(stat)
+	var/alist/table = GLOB.worn_factor_defaults[type]
+	return table?[stat] || 0
+
+/// Sets one of the item's worn factors (0 removes it) and re-reads the body that carries the item. The table is replaced, never written, because a
+/// type's table is shared.
+/obj/item/proc/set_worn_factor(stat, value)
+	var/alist/table = alist()
+	for(var/key in worn_of(src).worn_factors)
+		table[key] = worn_of(src).worn_factors[key]
+	if(value)
+		table[stat] = value
+	else
+		table -= stat
+	set_worn_factors(length(table) ? table : null)
+	var/mob/living/carrier = loc
+	if(istype(carrier))
+		carrier.body?.sync_worn_factors()
 
 // --- Book text -------------------------------------------------------------------------
 

@@ -41,7 +41,7 @@ pub enum Table {
 }
 /// Anonymous executable initialization domains. A map descriptor has its own
 /// occurrence identity even when it initializes the same receiver class.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum InitializerIdentity {
     Global,
     Class(SymbolId),
@@ -49,7 +49,7 @@ pub enum InitializerIdentity {
     Modified(SymbolId),
 }
 /// Proc and verb semantic namespaces remain distinct even when sharing a wire table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Key {
     ProcedureStatic(dm_ir::ProcedureStaticIdentity),
     String(SymbolId),
@@ -140,6 +140,9 @@ pub struct LinkInventory {
     /// The producer must consume these into a complete String append order;
     /// the numeric linker rejects unexpanded events rather than ignoring them.
     pub string_registration: Option<StringRegistration>,
+    /// The build does not define `DEBUG`: procedure words are composed without the `DbgFile`/`DbgLine`
+    /// instructions every lowered body carries, so one lowered record serves both kinds of build.
+    pub strip_debug_ops: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkError {
@@ -176,11 +179,13 @@ pub use string_registration::{
     StringRegistration, StringRegistrationEvent, StringRegistrationSource,
 };
 mod bindings;
+mod shared_pool;
 pub use bindings::{BindingTables, RetainedBindings};
 #[derive(Clone, Debug)]
 pub struct LinkTables {
     bindings: BindingTables,
     content: Arc<BTreeMap<Key, EntryContent>>,
+    strip_debug_ops: bool,
 }
 fn link_lap(lap: &mut std::time::Instant, label: &str) {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -280,6 +285,43 @@ impl LinkTables {
     pub fn binding_tables(&self) -> BindingTables {
         self.bindings.clone()
     }
+    /// Variable slot aliases (`slot symbol -> (owner, name)`).
+    pub fn slots(&self) -> &BTreeMap<SymbolId, (SymbolId, SymbolId)> {
+        self.bindings.slots()
+    }
+    /// Every string table entry's bytes, for persisting the tables beside a retained output.
+    pub fn string_contents(&self) -> impl Iterator<Item = (SymbolId, &[u8])> {
+        self.content.iter().filter_map(|(key, content)| match key {
+            Key::String(id) => Some((*id, content.as_ref())),
+            _ => None,
+        })
+    }
+    /// Tables restored from storage: the numbering and the string contents only. A restored table holds no content for any
+    /// other key, so `extended` refuses to re-supply one it already numbers (it cannot prove the content equal).
+    pub fn from_stored(
+        indexes: BTreeMap<Key, u32>,
+        slots: BTreeMap<SymbolId, (SymbolId, SymbolId)>,
+        strings: impl IntoIterator<Item = (SymbolId, Arc<[u8]>)>,
+    ) -> Self {
+        let content = strings
+            .into_iter()
+            .map(|(id, bytes)| (Key::String(id), EntryContent::from(bytes)))
+            .collect();
+        Self {
+            bindings: BindingTables::validated(indexes, slots, None),
+            content: Arc::new(content),
+            strip_debug_ops: false,
+        }
+    }
+    /// Whether procedure words are composed without their `DbgFile`/`DbgLine` instructions (a build without `DEBUG`).
+    pub fn strips_debug_ops(&self) -> bool {
+        self.strip_debug_ops
+    }
+    /// The same tables, composing words with or without the debug instructions (restored tables carry no flag).
+    pub fn with_strip_debug_ops(mut self, strip: bool) -> Self {
+        self.strip_debug_ops = strip;
+        self
+    }
     /// Append-only extension for stable incremental numbering
     /// (doc/structural_change_set.md, addendum). Keys already bound keep
     /// their index and must carry identical content; each new key takes
@@ -303,6 +345,10 @@ impl LinkTables {
                 }
                 continue;
             }
+            if indexes.contains_key(&key) {
+                // Numbered without retained content (restored tables): equality cannot be shown.
+                return Err(LinkError::ContentCollision(key));
+            }
             let table = key.table();
             let counter = counters
                 .get_mut(&table)
@@ -321,6 +367,7 @@ impl LinkTables {
             Self {
                 bindings: BindingTables::validated(indexes, slots, None),
                 content: Arc::new(content),
+                strip_debug_ops: self.strip_debug_ops,
             },
             added,
         ))
@@ -344,6 +391,7 @@ impl LinkTables {
         Self {
             bindings: BindingTables::validated(indexes, self.bindings.slots().clone(), None),
             content: Arc::clone(&self.content),
+            strip_debug_ops: self.strip_debug_ops,
         }
     }
     pub fn build(inventory: LinkInventory) -> Result<Self, LinkError> {
@@ -405,6 +453,7 @@ impl LinkTables {
                 Self {
                     bindings: previous.clone(),
                     content: Arc::new(content),
+                    strip_debug_ops: inventory.strip_debug_ops,
                 },
                 None,
             ));
@@ -552,6 +601,7 @@ impl LinkTables {
             Self {
                 bindings: BindingTables::validated(indexes, slots, previous),
                 content: Arc::new(content),
+                strip_debug_ops: inventory.strip_debug_ops,
             },
             captured,
         ))

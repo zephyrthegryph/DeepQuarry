@@ -84,7 +84,7 @@ impl Default for InitializerFragments {
     fn default() -> Self {
         Self {
             disk: None,
-            values: receipts::Store::current_revision(),
+            values: receipts::Store::shared_current_revision("initializer.fragments"),
             roster: Default::default(),
             hits: AtomicU64::new(0),
             recomputed: AtomicU64::new(0),
@@ -310,7 +310,6 @@ impl InitializerFragments {
                     self.values.insert_with(
                         Arc::clone(&key.key),
                         receipts::reads(key, semantic_reads),
-                        Vec::new(),
                         std::mem::size_of::<RetainedFragment>(),
                         || RetainedFragment {
                             code: RetainedCode::Assignment(code),
@@ -385,10 +384,10 @@ impl InitializerFragments {
                 fragment.code(),
                 None,
                 &mut disk_attempt,
+                &recorder,
             );
         }
         let reads = receipts::reads(key, semantic_reads);
-        let versions = receipts::versions(recorder.domain_receipts());
         let (stripped, captures) = fragment.clone().split_modified();
         let recipes = captures
             .iter()
@@ -404,7 +403,7 @@ impl InitializerFragments {
         if let Some(recipes) = recipes {
             let weight = std::mem::size_of::<RetainedFragment>();
             self.values
-                .insert_with(Arc::clone(&key.key), reads, versions, weight, || {
+                .insert_with(Arc::clone(&key.key), reads, weight, || {
                     RetainedFragment {
                         references: Vec::new(),
                         root_indexes: Vec::new(),

@@ -117,7 +117,7 @@ pub enum ResolveQuery {
     /// FILE_DIR and source-directory search state qualify relative resources.
     ResourceIn {
         path: SymbolId,
-        search_context: u128,
+        search_context: crate::PackedU128,
     },
     // Append new variants: persisted serde enum indices must remain stable.
     /// Runtime method dispatch anchors to the nearest inherited source formal,
@@ -138,6 +138,13 @@ pub enum ResolveQuery {
     MemberCallableName(SymbolId),
     /// Dynamic selector namespace: procedures take priority over verbs by name.
     MemberCallableVerbName(SymbolId),
+    /// Whether the type itself declares (or overrides) at least one procedure, or verb when `verb`, in source. `/T/proc` and `/T/verb`
+    /// are type paths only then: DreamMaker rejects `typesof(/mob/living/carbon/verb)` as an undefined type path when nothing
+    /// is declared under it, whatever the ancestors or subtypes declare.
+    HasNamespaceMembers {
+        owner: SymbolId,
+        verb: bool,
+    },
 }
 
 /// Source declaration form is independent of its executable implementation.
@@ -168,6 +175,7 @@ impl ResolveQuery {
             Self::GlobalProc(_)
             | Self::Signature(_)
             | Self::HasMemberProc { .. }
+            | Self::HasNamespaceMembers { .. }
             | Self::Proc { .. }
             | Self::ProcedureValue { .. }
             | Self::MethodProcedureValue { .. }
@@ -220,25 +228,25 @@ pub enum ResolvedMeaning {
         declaring_owner: SymbolId,
         name: SymbolId,
         verb: bool,
-        engine_identity: u128,
+        engine_identity: crate::PackedU128,
         wire_proc: u32,
     },
     Member {
         owner: SymbolId,
         name: SymbolId,
-        fingerprint: u128,
+        fingerprint: crate::PackedU128,
         data: Arc<DeclarationMeaning>,
     },
     Resource {
         path: SymbolId,
-        content: u128,
+        content: crate::PackedU128,
     },
     /// Exact source structural answer; occurrence and predecessor are symbolic,
     /// never dense arena/output indices. Executable content is intentionally absent.
     Declaration {
         identity: crate::ProcedureIdentity,
         definition: ProcedureDefinition,
-        previous: Option<crate::ProcedureIdentity>,
+        previous: Option<Box<crate::ProcedureIdentity>>,
         data: Arc<DeclarationMeaning>,
     },
 }
@@ -422,10 +430,11 @@ pub trait Resolver: Sync {
         None
     }
 
-    /// Certifies every answer (including negatives and Unsupported) in this
-    /// domain for this immutable issuer. Custom/mutable hosts remain uncertified.
-    /// Include resolver schema and every precedence/overlay input; compute once.
-    fn domain_version(&self, _domain: ReadDomain) -> Option<u128> {
+    /// The identity of every answer this immutable resolver gives except resource searches (which read the file
+    /// system): its declarations, procedure statics, catalogs and every precedence/overlay input. Two resolvers with
+    /// equal worlds give equal answers to every other query, so an answer proven under one is carried to the other
+    /// without resolving (`QueryDb::begin_answers`) and the dependency index keys records on it. `None`: unnamed.
+    fn answer_world(&self) -> Option<u128> {
         None
     }
 
@@ -466,11 +475,11 @@ mod tests {
             ResolvedMeaning::Symbols(vec![owner, name].into()).canonical_bytes(),
             ResolvedMeaning::Symbols(vec![name, owner].into()).canonical_bytes()
         );
-        let retained = |wire_proc, engine_identity| ResolvedMeaning::RetainedProc {
+        let retained = |wire_proc, engine_identity: u128| ResolvedMeaning::RetainedProc {
             declaring_owner: owner,
             name,
             verb: false,
-            engine_identity,
+            engine_identity: engine_identity.into(),
             wire_proc,
         };
         assert_eq!(
@@ -487,11 +496,11 @@ mod tests {
         let path = SymbolId::of("icons/probe.dmi");
         let first = ResolveQuery::ResourceIn {
             path,
-            search_context: 1,
+            search_context: 1.into(),
         };
         let second = ResolveQuery::ResourceIn {
             path,
-            search_context: 2,
+            search_context: 2.into(),
         };
         assert_eq!(first.domain(), ReadDomain::ResourceSearch);
         assert_ne!(first, second);

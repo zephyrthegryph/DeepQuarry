@@ -214,6 +214,7 @@ impl Session {
             return Err(invalid("session record exceeds budget"));
         }
         let id = xxhash_rust::xxh3::xxh3_128(&bytes);
+        remember_watch_mark(id, envelope.record.inputs.watch_mark());
         let destination = self.directory.join(format!("{id:032x}.bin"));
         if destination.exists() {
             if self.read_bytes(&destination)? != bytes {
@@ -237,7 +238,34 @@ impl Session {
             let _ = fs::remove_file(&temporary);
         }
         result?;
+        self.trim_directory(RETAINED_RECORDS, id);
         Ok(id)
+    }
+
+    /// Keep only the newest `keep` records of this namespace (never `protect`, the one just written) and drop abandoned
+    /// `.temporary` files. Callers recover at most four records, but nothing ever deleted the rest: 155
+    /// namespaces held 13 GB. Best effort: a record another process holds open simply stays until the next write.
+    fn trim_directory(&self, keep: usize, protect: u128) {
+        let Ok(entries) = fs::read_dir(&self.directory) else { return };
+        let mut records: Vec<(std::time::SystemTime, std::path::PathBuf)> = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(metadata) = entry.metadata() else { continue };
+            let modified = metadata.modified().unwrap_or(std::time::UNIX_EPOCH);
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            if name.ends_with(".temporary") {
+                if modified.elapsed().is_ok_and(|age| age > std::time::Duration::from_secs(3600)) {
+                    let _ = fs::remove_file(&path);
+                }
+            } else if name.len() == 36 && name.ends_with(".bin") && name != format!("{protect:032x}.bin") {
+                records.push((modified, path));
+            }
+        }
+        records.sort_by(|a, b| b.0.cmp(&a.0));
+        for (_, path) in records.into_iter().skip(keep.saturating_sub(1)) {
+            let _ = fs::remove_file(path);
+        }
     }
 
     pub fn records(&self) -> Arc<SessionRecords> {
@@ -249,6 +277,9 @@ impl Session {
         self.records
     }
 }
+/// Records kept per input-session namespace (the newest; `latest` recovers at most four of them).
+const RETAINED_RECORDS: usize = 8;
+
 impl SessionRecords {
     pub fn open(configuration: Configuration) -> io::Result<Self> {
         let checked = Configuration::new(
@@ -365,7 +396,12 @@ impl SessionRecords {
                 .map_err(|error| (error.kind(), error.to_string()))
         });
         match result {
-            Ok(Some(record)) => Ok(Some(record.clone())),
+            Ok(Some(record)) => {
+                let record = record.clone();
+                // The decoded inputs are the stored ones, so they are current where those were.
+                record.inputs.adopt_watch_mark(watch_mark_of(id));
+                Ok(Some(record))
+            }
             other => {
                 // Absence and failure are never cached: a later record file or a
                 // transient error must be decoded afresh.
@@ -500,7 +536,7 @@ impl SessionRecords {
         generated_outputs: &std::collections::BTreeSet<std::path::PathBuf>,
         observer: impl FnOnce(&Record),
     ) -> io::Result<Option<ValidatedRecord>> {
-        self.validate_filesystem_shared(id, exact, now_ns, generated_outputs, observer, &mut None)
+        self.validate_filesystem_shared(id, exact, now_ns, generated_outputs, observer, &mut None, &mut Vec::new())
     }
     /// As above, sharing one directory-proof capture across the records of a
     /// request: the first record's capture answers later records (paths outside
@@ -514,6 +550,7 @@ impl SessionRecords {
         generated_outputs: &std::collections::BTreeSet<std::path::PathBuf>,
         observer: impl FnOnce(&Record),
         shared: &mut Option<std::sync::Arc<crate::filesystem_proofs::BulkFileSystemProofs>>,
+        rejected: &mut Vec<(PathBuf, u128)>,
     ) -> io::Result<Option<ValidatedRecord>> {
         let started = std::time::Instant::now();
         let Some(mut record) = self.prior(id)? else {
@@ -525,6 +562,16 @@ impl SessionRecords {
         };
         observer(&record);
         dm_profile::request_mark("session.record_loaded");
+        // An earlier record of this request was rejected because a file's content differs from the disk. A record that
+        // recorded that file with the same content differs from the disk there too, so its whole input proof (a stamp pass over
+        // every input, about 0.1 s) cannot succeed: skip it. A record that recorded another content still gets its full proof.
+        if rejected
+            .iter()
+            .any(|(path, content)| record.inputs.recorded_content(path) == Some(*content))
+        {
+            dm_profile::request_mark("session.record_skipped");
+            return Ok(None);
+        }
         let started = std::time::Instant::now();
         let proofs = match shared {
             Some(proofs) => std::sync::Arc::clone(proofs),
@@ -546,15 +593,20 @@ impl SessionRecords {
             proofs,
             generated_outputs.iter().cloned(),
         );
-        let validated = record
+        let (validation, inputs) = record
             .inputs
-            .validate_for_reuse(&generated, exact, now_ns)?;
+            .validate_for_reuse_reporting(&generated, exact, now_ns)?;
         timings.input_validate = started.elapsed();
         dm_profile::request_mark("session.inputs_validated");
         timings.proofs = proofs.counts();
-        let Some((validation, inputs)) = validated else {
+        if !validation.unchanged() {
+            for path in &validation.changed {
+                if let Some(content) = record.inputs.recorded_content(path) {
+                    rejected.push((path.clone(), content));
+                }
+            }
             return Ok(None);
-        };
+        }
         record.inputs = inputs;
         Ok(Some(ValidatedRecord {
             record,
@@ -566,6 +618,26 @@ impl SessionRecords {
 
 fn invalid(error: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
+}
+
+/// Watcher marks of the records this process stored, by record id (content hash): the wire drops a snapshot's mark, and a
+/// record is decoded again by the next request. Only a few recent records are ever validated.
+static WATCH_MARKS: std::sync::Mutex<Vec<(u128, Option<crate::fs_watch::WatchToken>)>> = std::sync::Mutex::new(Vec::new());
+fn remember_watch_mark(id: u128, mark: Option<crate::fs_watch::WatchToken>) {
+    let mut marks = WATCH_MARKS.lock().unwrap_or_else(|e| e.into_inner());
+    marks.retain(|(held, _)| *held != id);
+    if marks.len() >= 16 {
+        marks.remove(0);
+    }
+    marks.push((id, mark));
+}
+fn watch_mark_of(id: u128) -> Option<crate::fs_watch::WatchToken> {
+    WATCH_MARKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|(held, _)| *held == id)
+        .and_then(|(_, mark)| *mark)
 }
 
 #[cfg(test)]
@@ -666,6 +738,50 @@ mod tests {
             .unwrap()
             .is_none());
         drop(session);
+    }
+    #[test]
+    fn a_namespace_keeps_only_its_newest_records_and_never_the_one_just_written() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp = Temporary(std::env::temp_dir().join(format!(
+            "dmbc-trim-session-{}-{unique}",
+            std::process::id()
+        )));
+        fs::create_dir_all(&temp.0).unwrap();
+        let manifest = temp.0.join("project.dme");
+        let configuration =
+            Configuration::new(&temp.0, &manifest, BTreeMap::new(), 1, 2, 3).unwrap();
+        let request = Session::acquire(configuration).unwrap();
+        let host = Host {
+            bytes: b"source".to_vec(),
+        };
+        let mut last = 0;
+        for pair in 0..(RETAINED_RECORDS as u128 + 6) {
+            let mut inputs = InputSnapshot::new(10_000_000_000);
+            inputs
+                .record_file(&manifest, host.stamp(&manifest).unwrap(), &host.bytes)
+                .unwrap();
+            last = request
+                .store(Record {
+                    warnings: Vec::new(),
+                    inputs,
+                    pair,
+                    outputs: None,
+                    resource_manifest: None,
+                })
+                .unwrap();
+        }
+        let namespace = request.records();
+        let kept = fs::read_dir(&namespace.directory)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".bin"))
+            .count();
+        assert!(kept <= RETAINED_RECORDS, "{kept} records kept");
+        assert!(namespace.directory.join(format!("{last:032x}.bin")).exists());
+        assert_eq!(namespace.latest(4).unwrap().first(), Some(&last));
     }
     #[test]
     fn retained_namespace_releases_request_lock_and_reuses_exact_records() {

@@ -52,7 +52,6 @@ pub enum NormalizationStorageView<'a> {
     Entry {
         key: &'a Arc<[u8]>,
         reads: &'a dm_session::Receipt<SourceQuery, SourceAnswer, SourceDomain>,
-        versions: &'a Arc<[(SourceDomain, u128)]>,
         address: usize,
         size: usize,
     },
@@ -100,6 +99,8 @@ impl RetainedNormalization {
                 &owner,
             )),
             local: crate::owner_local_shape::RetainedOwnerShapes::with_shared(Arc::clone(&owner)),
+            metadata: Arc::new(crate::owner_metadata::RetainedMetadata::with_shared(Arc::clone(&owner.metadata))),
+            storage: crate::resolver::storage_inventory::RetainedStorage::shared(Arc::clone(&owner)),
             values: NormalizedValues::shared(owner),
             ..Self::default()
         }
@@ -109,6 +110,8 @@ impl RetainedNormalization {
             values: self.values.fresh(),
             callables: self.callables.fresh(),
             local: self.local.fresh(),
+            metadata: Arc::new(self.metadata.fresh()),
+            storage: self.storage.fresh(),
             ..Self::default()
         }
     }
@@ -131,13 +134,11 @@ impl RetainedNormalization {
             View::Entry {
                 key,
                 reads,
-                versions,
                 value,
             } => {
                 visit(NormalizationStorageView::Entry {
                     key,
                     reads,
-                    versions,
                     address: Arc::as_ptr(value) as usize,
                     size: std::mem::size_of::<ResolvedOwner>(),
                 });
@@ -211,7 +212,7 @@ pub(crate) fn observe(
     query: SourceQuery,
 ) -> SourceAnswer {
     let answer = host.answer(query);
-    ledger.record(query, answer.clone(), query.domain(), None);
+    ledger.record(query, answer.clone(), query.domain());
     answer
 }
 pub(crate) fn parent(
@@ -414,7 +415,6 @@ impl RetainedNormalization {
                 .insert_with_receipt(
                     key(*owner),
                     receipts::share(ledger.reads(), &receipt_pool, &branching_paths),
-                    ledger.domain_receipts(),
                     0,
                     || ResolvedOwner { members: payload },
                 )

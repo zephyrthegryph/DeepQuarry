@@ -7,34 +7,28 @@
 	var/anchored = FALSE
 	var/tmp/moving_diagonally
 	var/tmp/move_speed = 10
-	EXPIRY_TMP_DECLARE(l_move_time)
+	var/tmp/l_move_time = 0
 	l_move_time = 1
 	var/datum/thrownthing/throwing // running: set only mid-throw
-	var/tmp/datum/throw_source
-	var/throw_speed = 2
-	var/throw_range = 7
+	// throw_source lives in code/datums/sparse_vars/movable_misc.dm
 	// moved_recently lives in code/datums/sparse_vars/movable_misc.dm
 	var/item_state = null // Used to specify the item state for the on-mob overlays.
 	var/icon_scale_x = DEFAULT_ICON_SCALE_X // Used to scale icons up or down horizonally in update_transform().
 	var/icon_scale_y = DEFAULT_ICON_SCALE_Y // Used to scale icons up or down vertically in update_transform().
-	var/icon_rotation = DEFAULT_ICON_ROTATION // Used to rotate icons in update_transform()
-	var/icon_expected_height = 32
+	// icon_rotation (rotates icons in update_transform()) lives in code/datums/sparse_vars/movable_misc.dm
 	var/icon_expected_width = 32
 	var/old_x = 0
 	var/old_y = 0
 	var/datum/riding/riding_datum = null
-	var/does_spin = TRUE // Does the atom spin when thrown (of course it does :P)
 	var/movement_type = NONE
 
 	// dq_get_cloaked(src) lives in code/datums/sparse_vars/movable_misc.dm
 	// cloaked_selfimage lives in code/datums/sparse_vars/movable_misc.dm
 	// belly_cycles lives in code/datums/sparse_vars/movable_misc.dm
-	var/autotransferable = TRUE // Toggle for autotransfer mechanics.
+	// autotransferable (toggle for autotransfer mechanics, default TRUE) lives in code/datums/sparse_vars/movable_misc.dm
 	// recursive_listeners lives in code/datums/sparse_vars/movable_misc.dm
-	var/listening_recursive = NON_LISTENING_ATOM
-	var/unacidable = TRUE
+	// listening_recursive lives in code/datums/sparse_vars/movable_misc.dm
 
-// ALLOW(init/FRAMEWORK): the movable base of the init chain runs its per-instance setup
 /atom/movable/Initialize(mapload)
 	. = ..()
 	movable_instance_setup()
@@ -57,9 +51,9 @@
 
 	if(opacity)
 		start_blocking_light()
-	if(icon_scale_x != DEFAULT_ICON_SCALE_X || icon_scale_y != DEFAULT_ICON_SCALE_Y || icon_rotation != DEFAULT_ICON_ROTATION)
+	if(icon_scale_x != DEFAULT_ICON_SCALE_X || icon_scale_y != DEFAULT_ICON_SCALE_Y || sparse_get_or(src, icon_rotation, DEFAULT_ICON_ROTATION) != DEFAULT_ICON_ROTATION)
 		update_transform()
-	switch(light_system)
+	switch(atom_rules_of(src).light_system)
 		if(MOVABLE_LIGHT)
 			add_overlay_lighting(src, starts_on = light_on)
 		if(MOVABLE_LIGHT_DIRECTIONAL)
@@ -68,24 +62,32 @@
 /// World registration moved out of Initialize() (L2): radiation shielding,
 /// static lighting and recursive listening reach outside the object.
 /atom/movable/on_materialize()
+	BOOT_PHASE_BEGIN(bp_base)
 	. = ..()
+	BOOT_PHASE_END(bp_base, "movable on_materialize: parent chain" + BOOT_KIND(src), src)
+	BOOT_PHASE_BEGIN(bp_rad)
 	if(rad_insulation != RAD_NO_INSULATION)
 		RAD_SHIELDING_CHANGED(loc)
-	if(light_system == STATIC_LIGHT)
+	BOOT_PHASE_END(bp_rad, "movable on_materialize: rad shielding" + BOOT_KIND(src), src)
+	BOOT_PHASE_BEGIN(bp_light)
+	if(atom_rules_of(src).light_system == STATIC_LIGHT)
 		update_light()
+	BOOT_PHASE_END(bp_light, "movable on_materialize: static light" + BOOT_KIND(src), src)
 	// Unchanged from Initialize(): set_recursive_listening() is a no-op when the var is
 	// already set, so this never registered anything. Destroy() clears it.
-	if (listening_recursive)
-		set_recursive_listening(listening_recursive)
+	if (sparse_get_or(src, listening_recursive, NON_LISTENING_ATOM))
+		set_recursive_listening(sparse_get_or(src, listening_recursive, NON_LISTENING_ATOM))
 	// R10 bind (doc/rewrite/rust_bindings.md Â§4): one call creates the Rust
 	// entity and every component this type declares (vg_gas, and future
 	// vg_power/vg_heat/...), from the init_* values and the current inputs.
 	// Last, so registries and signals this atom's inputs might read (e.g.
 	// REGISTRY_MACHINES via join_registries() in the base on_materialize())
 	// are already in place.
+	BOOT_PHASE_BEGIN(bp_vg)
 	vg_bind()
 	if(vg_entity)
 		SSvg.register(src)
+	BOOT_PHASE_END(bp_vg, "movable on_materialize: vg_bind" + BOOT_KIND(src), src)
 
 /atom/movable/on_dematerialize()
 	// R10 unbind. J1's pre_destroy() is the design's intended call site
@@ -109,7 +111,7 @@
 		vg_entity = 0
 	if(rad_insulation != RAD_NO_INSULATION)
 		RAD_SHIELDING_CHANGED(loc)
-	if(light_system == STATIC_LIGHT && light)
+	if(atom_rules_of(src).light_system == STATIC_LIGHT && light)
 		rel_clear(src, nameof(light))
 	return ..()
 
@@ -138,7 +140,7 @@
 
 	moveToNullspace()
 
-	vis_contents.Cut()
+	vis_clear(src)
 	for(var/atom/movable/A as anything in vis_locs)
 		vis_remove(A, src)
 	client_images_drop_for(src) // the images riding on it leave every client (relations proposal D11)
@@ -148,7 +150,7 @@
 		pulledby.stop_pulling()
 
 	stop_orbit()
-	rel_clear(src, nameof(throw_source))
+	sparse_ref_set(src, throw_source, null)
 	rel_clear(src, nameof(riding_datum))
 	set_recursive_listening(NON_LISTENING_ATOM)
 
@@ -296,7 +298,7 @@
 
 	// Update timers/cooldown stuff
 	move_speed = world.time - l_move_time
-	EXPIRY_STAMP(src, l_move_time, CLOCK_WORLD)
+	STAMP(src, l_move_time, CLOCK_WORLD)
 	last_move = direct // The direction you last moved
 	// set_dir(direct) //Don't think this is necessary
 
@@ -306,7 +308,7 @@
 	if((rx?.look_key || rel_watchers) && dir != rx?.look_seen_dir)
 		rx_of(src).look_seen_dir = dir
 		tracked_changed(src, nameof(dir))
-	if(blocks_light)
+	if(sparse_get_or(src, blocks_light, FALSE))
 		light_blocking_moved(old_loc)
 	PUBLISH_LEGACY(src, /datum/notice/moved, old_loc, direction, forced)
 	// A window watching this thing as its host re-checks its status (code/modules/tgui/ui_status.dm); nobody else reads this key.
@@ -397,7 +399,7 @@
 	if(QDELETED(A))
 		return
 	A.Bumped(src)
-	EXPIRY_STAMP(A, last_bumped, CLOCK_WORLD)
+	stamp_now(A, last_bumped, CLOCK_WORLD)
 
 /atom/movable/proc/forceMove(atom/destination, direction, movetime)
 	. = FALSE
@@ -559,7 +561,9 @@ SETTER(/atom/movable, anchored)
 /atom/movable/proc/glide_for(movetime)
 	if(movetime)
 		glide_size = WORLD_ICON_SIZE/max(DS2TICKS(movetime), 1)
-		after(src, movetime, PROC_REF(reset_glide_size))
+		// Keyed: a step that begins as the last one's delay runs out replaces its pending reset, which would otherwise fire during the new step and snap its glide to the
+		// default (a held key steps at the previous deadline, with input before timers, so a crawl step jumped).
+		after(src, movetime, PROC_REF(reset_glide_size), key = "reset_glide")
 	else
 		glide_size = initial(glide_size)
 
@@ -602,7 +606,7 @@ SETTER(/atom/movable, anchored)
 	rel_set(src, nameof(throwing), TT)
 
 	set_pixel_z(0)
-	if(spin && does_spin)
+	if(spin && motion_of(src).does_spin)
 		SpinAnimation(4,1)
 
 	SSthrow_steps.kernel_join(TT) // code/datums/thrownthing.dm
@@ -689,7 +693,7 @@ CAPABILITIES(/atom/movable/overlay)
 /atom/movable/proc/update_transform()
 	var/matrix/M = matrix()
 	M.Scale(icon_scale_x, icon_scale_y)
-	M.Turn(icon_rotation)
+	M.Turn(sparse_get_or(src, icon_rotation, DEFAULT_ICON_ROTATION))
 	src.transform = M
 
 // Use this to set the object's scale.
@@ -703,7 +707,7 @@ CAPABILITIES(/atom/movable/overlay)
 	update_transform()
 
 /atom/movable/proc/adjust_rotation(new_rotation)
-	icon_rotation = new_rotation
+	sparse_set_or(src, icon_rotation, new_rotation, DEFAULT_ICON_ROTATION)
 	update_transform()
 
 // Called when touching a lava tile.
@@ -826,16 +830,17 @@ CAPABILITIES(/atom/movable/overlay)
 	return
 
 /atom/movable/proc/set_recursive_listening(set_to)
-	if (listening_recursive && !set_to)
+	var/listening = sparse_get_or(src, listening_recursive, NON_LISTENING_ATOM)
+	if (listening && !set_to)
 		dq_recursive_listeners_remove(src, src)
 		if (!dq_recursive_listeners_len(src))
 			for (var/atom/movable/location as anything in get_nested_locs(src))
 				dq_recursive_listeners_remove(location, src)
-	if (!listening_recursive && set_to)
+	if (!listening && set_to)
 		dq_recursive_listeners_or(src, src)
 		for (var/atom/movable/location as anything in get_nested_locs(src))
 			dq_recursive_listeners_or(location, src)
-	listening_recursive = set_to
+	sparse_set_or(src, listening_recursive, set_to, NON_LISTENING_ATOM)
 
 ///Returns a list of all locations (except the area) the movable is within.
 /proc/get_nested_locs(atom/movable/atom_on_location, include_turf = FALSE)

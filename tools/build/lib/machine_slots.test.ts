@@ -5,9 +5,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { acquireSlot, acquireSlotGroup, defaultTestWorlds, slotCapacity, slotGroupSize, slotsDir, slotsStatus, usableSlots } from './machine_slots';
+import { acquireSlot, acquireSlotGroup, defaultTestWorlds, focusedTestWorlds, roleCap, slotCapacity, slotGroupSize, slotsDir, slotsStatus, usableSlots } from './machine_slots';
 
-const ENV_KEYS = ['DQ_SLOTS_DIR', 'DQ_SLOTS', 'DQ_SLOTS_CARGO', 'DQ_SLOTS_DM_COMPILE', 'DQ_SLOTS_TEST_WORLD', 'DQ_SLOT_PRIORITY', 'DQ_SLOT_WORKTREE', 'DQ_SLOTS_POLL_SEC', 'DQ_MERGE_WT', 'DQ_SLOTS_PREHELD', 'DQ_SLOTS_MERGE_RESERVE'] as const;
+const ENV_KEYS = ['DQ_SLOTS_DIR', 'DQ_SLOTS', 'DQ_SLOTS_CARGO', 'DQ_SLOTS_DM_COMPILE', 'DQ_SLOTS_TEST_WORLD', 'DQ_SLOT_PRIORITY', 'DQ_SLOT_WORKTREE', 'DQ_SLOTS_POLL_SEC', 'DQ_SLOTS_PREHELD', 'DQ_SLOTS_MERGE_RESERVE', 'DQ_SLOTS_SUITE', 'DQ_SLOTS_TEST_WORLD_FOCUSED'] as const;
 const saved: Record<string, string | undefined> = {};
 for (const k of ENV_KEYS) saved[k] = process.env[k];
 let tmp = '';
@@ -51,13 +51,37 @@ describe('capacity', () => {
 });
 
 describe('test_world default', () => {
-  test('is two whatever the CPU count (the machine is also the user desktop)', () => {
+  test('is two whatever the CPU count, and a focused caller holds two of them', () => {
     for (const cpus of [1, 8, 16, 64]) expect(defaultTestWorlds(cpus)).toBe(2);
+    delete process.env.DQ_SLOTS_TEST_WORLD;
+    delete process.env.DQ_SLOTS_TEST_WORLD_FOCUSED;
+    delete process.env.DQ_SLOTS_SUITE;
+    expect(focusedTestWorlds()).toBe(2);
+    process.env.DQ_SLOT_PRIORITY = '1';
+    expect(slotGroupSize('test_world', 9)).toBe(2);
+    expect(slotGroupSize('test_world', 9, { suite: true })).toBe(2);
+    expect(slotGroupSize('test_world', 1, { suite: true })).toBe(1);
+    process.env.DQ_SLOTS_SUITE = '1';
+    expect(slotGroupSize('test_world', 9)).toBe(2);
+    delete process.env.DQ_SLOTS_SUITE;
+    process.env.DQ_SLOTS_TEST_WORLD_FOCUSED = '1';
+    expect(slotGroupSize('test_world', 9)).toBe(1);
+  });
+
+  test('setting DQ_SLOTS_TEST_WORLD is one limit for every caller, and only test_world has roles', () => {
+    process.env.DQ_SLOTS_TEST_WORLD = '3';
+    process.env.DQ_SLOT_PRIORITY = '1';
+    expect(slotGroupSize('test_world', 9, { suite: true })).toBe(2);
+    expect(roleCap('test_world', 2, 3, true)).toBe(2);
+    delete process.env.DQ_SLOTS_TEST_WORLD;
+    expect(roleCap('cargo', 1, 1, true)).toBe(1);
+    expect(roleCap('test_world', 3, 4, false)).toBe(2);
+    expect(roleCap('test_world', 3, 4, true)).toBe(4);
   });
 });
 
 describe('merge reserve', () => {
-  test('a lane caller leaves the merge worktree one test_world slot when the class has three or more', () => {
+  test('a lane caller leaves priority 0 one test_world slot when the class has three or more', () => {
     delete process.env.DQ_SLOTS_MERGE_RESERVE;
     expect(usableSlots('test_world', 5, 1)).toBe(4);
     expect(usableSlots('test_world', 5, 0)).toBe(5);
@@ -116,7 +140,7 @@ describe('groups', () => {
 });
 
 describe('the queue', () => {
-  test('the second holder waits for the first, the merge worktree goes first', async () => {
+  test('the second holder waits for the first, priority 0 goes first', async () => {
     process.env.DQ_SLOTS_CARGO = '1';
     const a = await acquireSlot('cargo', 'a', quiet);
     expect(a).not.toBeNull();
@@ -181,11 +205,11 @@ describe('agrees with tools/dq_machine_slots.sh', () => {
 
   test.skipIf(bash.status !== 0)('a slot held by the script blocks the build tool, and the other way round', async () => {
     process.env.DQ_SLOTS_CARGO = '1';
-    // The script holds the only slot for 4 s.
-    const child = spawn('bash', [script, 'run', 'cargo', '--label', 'shell-holder', '--', 'sleep', '6'], { env: process.env, stdio: 'ignore' });
+    // The script holds the only slot for 3 s.
+    const child = spawn('bash', [script, 'run', 'cargo', '--label', 'shell-holder', '--', 'sleep', '3'], { env: process.env, stdio: 'ignore' });
     const childDone = exited(child);
     // bash takes a few seconds to start on a loaded Windows machine: wait until it holds the slot.
-    for (let i = 0; i < 40 && !fs.existsSync(path.join(tmp, 'cargo', 'slot.1', 'owner')); i++) await new Promise((r) => setTimeout(r, 500));
+    for (let i = 0; i < 120 && !fs.existsSync(path.join(tmp, 'cargo', 'slot.1', 'owner')); i++) await new Promise((r) => setTimeout(r, 500));
     expect(slotsStatus(['cargo'])).toContain("'shell-holder'");
     const t0 = Date.now();
     const s = await acquireSlot('cargo', 'node-waiter', quiet);
@@ -196,8 +220,12 @@ describe('agrees with tools/dq_machine_slots.sh', () => {
     expect(status.stdout).toContain("'node-waiter'");
     const waiter = spawn('bash', [script, 'run', 'cargo', '--label', 'shell-waiter', '--', 'true'], { env: process.env, stdio: 'ignore' });
     const waiterDone = exited(waiter);
-    // The script is slow to start and polls every second: it must still be waiting after several of its polls.
-    await new Promise((r) => setTimeout(r, 6000));
+    // Wait until the script is really queued (a loaded host starts bash slowly), then it polls every second: it must still be waiting after several of its polls.
+    const queueDir = path.join(tmp, 'cargo', 'queue');
+    const queued = () => fs.existsSync(queueDir) && fs.readdirSync(queueDir).some((f) => fs.readFileSync(path.join(queueDir, f), 'utf-8').includes('label=shell-waiter'));
+    for (let i = 0; i < 120 && !queued() && waiter.exitCode === null; i++) await new Promise((r) => setTimeout(r, 250));
+    expect(queued()).toBe(true);
+    await new Promise((r) => setTimeout(r, 3500));
     expect(waiter.exitCode).toBeNull();
     s?.release();
     expect(await waiterDone).toBe(0);

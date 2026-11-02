@@ -20,10 +20,26 @@ import sys
 
 ROOTS = ("code", "maps")
 SPECS = {
+    "catalogue_data": dict(
+        base="/atom", ctor="atom_rules", reader="atom_rules_of", type_reader="atom_rules_of_type",
+        fields={"catalogue_data": "catalogue_data"}, skip={"code/content/atom/atom_rules.dm", "code/content/mob/living/carbon/human/species/species.dm"},
+    ),
+    "worn_factors": dict(
+        base="/obj/item", ctor="item_worn", reader="worn_of", type_reader="worn_of_type",
+        fields={"worn_factors": "worn_factors"}, skip={"code/content/items/item_worn.dm"},
+    ),
+    "insulation": dict(
+        base="/obj", ctor="obj_rules", reader="rules_of", type_reader="rules_of_type",
+        fields={"insulation": "insulation"}, skip={"code/content/objects/obj_rules.dm"},
+    ),
+    "life_set": dict(
+        base="/mob/living", ctor="living_rules", reader="living_rules_of", type_reader="living_rules_of_type",
+        fields={"life_set": "life_set"}, skip={"code/content/mob/living/living_rules.dm"},
+    ),
     "power": dict(
         base="/obj/machinery", ctor="uses_power", reader="power_of", type_reader="power_of_type",
         fields={"idle_power_usage": "idle", "active_power_usage": "active", "power_channel": "channel"},
-        skip={"code/game/machinery/machinery.dm", "code/game/machinery/machinery_power.dm"},
+        skip={"code/game/machinery/machinery.dm", "code/content/machinery/machinery_power.dm"},
     ),
     "item_sounds": dict(
         base="/obj/item", ctor="item_sounds", reader="sounds_of", type_reader="sounds_of_type",
@@ -43,17 +59,111 @@ SPECS = {
     "item_thrown": dict(
         base="/obj/item", ctor="item_thrown", reader="thrown_of", type_reader="thrown_of_type",
         fields={"throwforce": "force", "catchable": "catchable"},
-        skip={"code/game/objects/items/item_thrown.dm"},
+        skip={"code/content/items/item_thrown.dm"},
     ),
     "item_worn": dict(
         base="/obj/item", ctor="item_worn", reader="worn_of", type_reader="worn_of_type",
         fields={"slot_flags": "slots", "flags_inv": "hides", "body_parts_covered": "covers", "item_flags": "flags", "default_worn_icon": "worn_icon"},
-        skip={"code/game/objects/items/item_worn.dm"},
+        skip={"code/content/items/item_worn.dm"},
+    ),
+    "item_handling": dict(
+        base="/obj/item", ctor="item_handling", reader="handling_of", type_reader="handling_of_type",
+        fields={"center_of_mass_x": "center_x", "center_of_mass_y": "center_y", "randpixel": "randpixel", "preserve_item": "preserve",
+                "no_attack_log": "no_attack_log", "no_random_knockdown": "no_random_knockdown", "zoomdevicename": "zoom_name",
+                "cavity_implantable": "cavity_implantable"},
+        skip={"code/content/items/item_handling.dm"},
+    ),
+    "obj_rules": dict(
+        base="/obj", ctor="obj_rules", reader="rules_of", type_reader="rules_of_type",
+        fields={"tk_reach": "tk_reach", "redgate_allowed": "redgate_allowed", "micro_target": "micro_target", "surgery_cleanliness": "surgery_cleanliness",
+                "show_messages": "show_messages", "sellable_type": "sellable_type", "broken_icon_state": "broken_icon"},
+        skip={"code/game/objects/obj_rules.dm"},
+    ),
+    "machine_usage": dict(
+        base="/obj/machinery", ctor="machine_usage", reader="usage_of", type_reader="usage_of_type",
+        fields={"clicksound": "interface_sound", "clickvol": "click_volume", "interact_offline": "interact_offline",
+                "maintenance_wrench_time": "wrench_time", "maintenance_weld_time": "weld_time"},
+        skip={"code/game/machinery/machine_usage.dm"},
+    ),
+    "mob_nature": dict(
+        base="/mob", ctor="mob_nature", reader="nature_of", type_reader="nature_of_type",
+        fields={"can_pain_emote": "can_pain_emote", "pain_emote_1p": "pain_1p", "pain_emote_3p": "pain_3p", "death_sound_override": "death_sound",
+                "name_the_meat": "name_the_meat", "gib_on_butchery": "gib_on_butchery", "butchery_drops_organs": "drops_organs", "no_vore": "no_vore",
+                "restrict_vore_ventcrawl": "restrict_vore_ventcrawl", "faction_bump_vore": "faction_bump_vore", "belly_size_multiplier": "belly_size",
+                "vore_eyes": "vore_eyes"},
+        skip={"code/modules/mob/mob_nature.dm"},
+        skip_refs=r"(^|\.)species$",
+    ),
+    "atom_shielding": dict(
+        base="/atom", ctor="atom_shielding", reader="shielding_of", type_reader="shielding_of_type",
+        fields={"damage_deflection": "deflection", "damage_wear": "damage_wear", "announce_damage_bands": "announce_bands",
+                "rad_shield_material": "rad_material", "rad_shield_thickness_mm": "rad_thickness_mm"},
+        skip={"code/game/atom/atom_shielding.dm"},
+    ),
+    "buckle_rules": dict(
+        base="/atom/movable", ctor="buckle_rules", reader="buckle_of", type_reader="buckle_of_type",
+        fields={"buckle_movable": "movable", "buckle_dir": "dir", "buckle_lying": "lying", "buckle_require_restraints": "require_restraints", "max_buckled_mobs": "max_mobs"},
+        skip={"code/game/objects/buckle_rules.dm"},
+        skip_refs=r"(^|\.)species$",
+    ),
+    "movable_motion": dict(
+        base="/atom/movable", ctor="movable_motion", reader="motion_of", type_reader="motion_of_type",
+        fields={"throw_speed": "throw_speed", "icon_expected_height": "icon_height", "does_spin": "does_spin", "unacidable": "unacidable", "light_cone_x_offset": "cone_x", "light_cone_y_offset": "cone_y"},
+        skip={"code/game/movable_motion.dm"},
+        skip_refs=r"(^|\.)species$",
+    ),
+    "atom_rules": dict(
+        base="/atom", ctor="atom_rules", reader="atom_rules_of", type_reader="atom_rules_of_type",
+        fields={"bubble_icon": "bubble_icon", "throwpass": "throwpass", "emp_integrity_factor": "emp_integrity_factor", "emp_protection_flags": "emp_protection", "conflict_id": "conflict_id", "light_system": "light_system"},
+        skip={"code/game/atom/atom_rules.dm"},
+        skip_refs=r"(^|\.)species$",
+    ),
+    "living_rules": dict(
+        base="/mob/living", ctor="living_rules", reader="living_rules_of", type_reader="living_rules_of_type",
+        fields={"use_modern_ai": "use_modern_ai", "has_huds": "has_huds", "max_nutrition": "max_nutrition", "fire_reaction": "fire_reaction", "fire_trigger_proc": "fire_trigger_proc", "fire_trigger_verb": "fire_trigger_verb", "fire_heats_body": "fire_heats_body", "force_max_speed": "force_max_speed", "adminbus_trash": "adminbus_trash", "parasitic": "parasitic", "appendage_color": "appendage_color", "vore_shred_time": "vore_shred_time", "composition_reagent": "composition_reagent", "low_sorting_priority": "low_sorting_priority"},
+        skip={"code/modules/mob/living/living_rules.dm"},
+        skip_refs=r"(^|\.)species$",
+    ),
+    "mob_species_sounds": dict(
+        base="/mob/living", ctor="living_rules", reader="living_rules_of", type_reader="living_rules_of_type",
+        fields={"species_sounds": "species_sounds"},
+        skip={"code/modules/mob/living/living_rules.dm", "code/game/sound.dm"},
+        skip_refs=r"(^|\.)species$",
+    ),
+    "mob_rules": dict(
+        base="/mob", ctor="mob_rules", reader="mob_rules_of", type_reader="mob_rules_of_type",
+        fields={"universal_understand": "universal_understand", "forced_psay": "forced_psay", "vent_crawl_time": "vent_crawl_time", "faction": "faction"},
+        skip={"code/modules/mob/mob_rules.dm"},
+        skip_refs=r"(^|\.)species$",
+    ),
+    "butchery_rules": dict(
+        base="/mob/living", ctor="butchery_rules", reader="butchery_of", type_reader="butchery_of_type",
+        fields={"meat_amount": "meat_amount", "butchery_loot": "butchery_loot"},
+        skip={"code/modules/mob/living/butchery_rules.dm"},
+        skip_refs=r"(^|\.)species$",
+    ),
+    "footstep_rules": dict(
+        base="/mob/living", ctor="footstep_rules", reader="footstep_of", type_reader="footstep_of_type",
+        fields={"footstep_volume": "footstep_volume", "footstep_e_range": "footstep_e_range"},
+        skip={"code/content/behaviours/footstep_rules.dm"},
+        skip_refs=r"(^|\.)species$",
+    ),
+    "machine_rules": dict(
+        base="/obj/machinery", ctor="machine_rules", reader="machine_rules_of", type_reader="machine_rules_of_type",
+        fields={"heat_dissipation": "heat_dissipation", "maintenance_flags": "maintenance_flags"},
+        skip={"code/game/machinery/machine_rules.dm"},
+        skip_refs=r"(^|\.)species$",
+    ),
+    "item_rules": dict(
+        base="/obj/item", ctor="item_rules", reader="item_rules_of", type_reader="item_rules_of_type",
+        fields={"sprite_sheets_obj": "sprite_sheets_obj", "actions_types": "actions_types", "digestable": "digestable"},
+        skip={"code/content/items/item_rules.dm"},
+        skip_refs=r"(^|\.)(species|vore_prefs|prefs_vr|prefs)$",  # a mob's vore preferences carry their own digestable
     ),
     "item_tooling": dict(
         base="/obj/item", ctor="item_tooling", reader="tooling_of", type_reader="tooling_of_type",
         fields={"toolspeed": "speed", "pry": "pry", "rock_climbing": "climbing"},
-        skip={"code/game/objects/items/item_tooling.dm"},
+        skip={"code/content/items/item_tooling.dm"},
     ),
     "mob_movement": dict(
         base="/mob", ctor="mob_movement", reader="movement_of", type_reader="movement_of_type",
@@ -70,20 +180,22 @@ SPECS = {
     "light": dict(
         base="/atom", ctor="light_glow", reader="glow_of", type_reader="glow_of_type",
         fields={"light_range": "range", "light_power": "power", "light_color": "color"},
-        skip={"code/modules/lighting/glow.dm", "code/modules/lighting/lighting_source.dm", "code/__defines/lighting.dm"},
+        skip={"code/modules/lighting/glow.dm", "code/modules/lighting/lighting_source.dm", "code/defines/base/lighting.dm"},
         skip_refs=r"(^|\.)(lighting_source|current_weather|light)$",  # the light source datum and the weather's own light_color
     ),
     "item_combat": dict(
         base="/obj/item", ctor="item_combat", reader="combat_of", type_reader="combat_of_type",
         fields={"force": "force", "sharp": "sharp", "edge": "edge", "armor_penetration": "armor_penetration",
                 "melee_windup": "windup", "melee_recovery": "recovery", "melee_sweep": "sweep", "can_cleave": "can_cleave",
-                "attackspeed": "attack_speed", "reach": "reach", "attack_verb": "attack_verbs"},
-        skip={"code/game/objects/items/item_combat.dm"},
+                "attackspeed": "attack_speed", "reach": "reach", "attack_verb": "attack_verbs",
+                "embed_chance": "embed_chance", "injury_kind": "injury_kind", "injury_kinds": "injury_kinds"},
+        skip={"code/content/items/item_combat.dm"},
         skip_refs=r"(^|\.)def$",  # a wire definition's own reach  # items.dm is rewritten too: its base declarations are deleted by hand
     ),
 }
+SPECS["selftest"] = dict(base="/obj/item", ctor="item_x", reader="x_of", type_reader="x_of_type", fields={"thing": "thing"}, skip=set())
 _args = [a for a in sys.argv[1:] if not a.startswith("--")]
-_spec_name = next((a for a in _args if a in SPECS), None)
+_spec_name = "selftest" if "--selftest" in sys.argv else next((a for a in _args if a in SPECS and a != "selftest"), None)
 if _spec_name is None:
     print("type_trait: name a spec: " + ", ".join(sorted(SPECS)))
     sys.exit(2)
@@ -203,6 +315,64 @@ SHADOW = set()  # field names the current proc declares itself (an argument `for
 ROOTS_OF = {"/atom": ("/atom", "/obj", "/mob", "/turf", "/area"), "/atom/movable": ("/atom/movable", "/obj", "/mob")}
 
 
+def block_commented(lines):
+    """The indices of the lines inside a /* */ comment. Nothing there is code: a block in one declares nothing, so an entry written into it is lost."""
+    out = set()
+    inside = False
+    for i, raw in enumerate(lines):
+        code = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', raw)
+        code = code.split("//")[0] if not inside else code
+        if inside:
+            out.add(i)
+        at = 0
+        while True:
+            if inside:
+                end = code.find("*/", at)
+                if end < 0:
+                    break
+                inside = False
+                at = end + 2
+            else:
+                start = code.find("/*", at)
+                if start < 0:
+                    break
+                inside = True
+                at = start + 2
+                if code[:start].strip() == "":
+                    out.add(i)
+    return out
+
+
+def paren_depth(text):
+    masked = mask_strings(split_code_comment(text)[0])
+    return masked.count("(") - masked.count(")")
+
+
+def read_value(lines, i, first):
+    """A value that opens a paren on line i runs on until it closes. Returns the value on one line and the index after its last line."""
+    parts = [first]
+    depth = paren_depth(first)
+    j = i + 1
+    while depth > 0 and j < len(lines):
+        code = split_code_comment(lines[j].rstrip("\r"))[0].strip()
+        parts.append(code)
+        depth += paren_depth(code)
+        j += 1
+    value = " ".join(x for x in parts if x)
+    value = re.sub(r"\(\s+", "(", value)
+    value = re.sub(r",?\s+\)", ")", value)
+    value = re.sub(r",\)", ")", value)
+    return value, j
+
+
+FOREIGN = {}  # var name -> declared types anywhere in the tree: every one outside the base means X.field is not ours
+
+
+def note_foreign(text):
+    for m in re.finditer(r"\bvar/((?:[A-Za-z_]\w*/)+)([A-Za-z_]\w*)", text):
+        FOREIGN.setdefault(m.group(2), set()).add("/" + m.group(1).rstrip("/"))
+
+
 def under_base(path):
     return any(path == r or path.startswith(r + "/") for r in ROOTS_OF.get(BASE, (BASE,)))
 
@@ -215,11 +385,15 @@ def ref_ok(ref):
     if "." in ref or "(" in ref:
         return True  # a chain (A.held.x): the head's type says nothing about the last link
     head = ref
+    if head == "GLOB" or head == "global":
+        return False  # a global of the same name, never the var
     if head == "src":
         return OWNER[0] is not None and under_base(OWNER[0])
     t = LOCALS.get(head)
     if t is None:
-        return True
+        # Not typed in this proc: a var of that name typed only outside the base (species.x on a mob) is not ours.
+        known = {k for k in FOREIGN.get(head, ()) if k != "/list"}
+        return not known or any(under_base(k) or BASE.startswith(k + "/") for k in known)
     return under_base(t) or BASE.startswith(t + "/") or t == BASE.rsplit("/", 1)[0]
 
 
@@ -305,9 +479,12 @@ def main():
     files = {p: read(p) for p in code_files()}
     caps_at = {}
     for p, text in files.items():
-        for i, line in enumerate(text.split("\n")):
+        note_foreign(text)
+        split = text.split("\n")
+        hidden = block_commented(split)
+        for i, line in enumerate(split):
             m = CAPS.match(line.rstrip("\r"))
-            if m:
+            if m and i not in hidden:
                 caps_at[m.group(1)] = (p, i)
     entries = {}  # type -> list of "name = value"
     new = {}
@@ -317,7 +494,16 @@ def main():
         lines = text.split("\n")
         cur = None
         keep = []
+        hidden = block_commented(lines)
+        at = -1
+        skip_to = 0
         for raw in lines:
+            at += 1
+            if at < skip_to:
+                continue
+            if at in hidden:
+                keep.append(raw)  # a comment: not a type, not a write, and never a place for an entry
+                continue
             line = raw.rstrip("\r")
             tm = TYPE_LINE.match(line)
             if tm and "/proc/" not in line and "/verb/" not in line:
@@ -336,7 +522,7 @@ def main():
                         LOCALS[am.group(2)] = "/" + am.group(1).rstrip("/")
             om =OVERRIDE.match(line) if cur else None
             if om and under_base(cur):
-                value = om.group(2)
+                value, skip_to = read_value(lines, at, om.group(2))
                 if value.strip() == "null":
                     value = "TRAIT_NONE"
                 entries.setdefault(cur, []).append((FIELDS[om.group(1)], value))
@@ -360,7 +546,8 @@ def main():
         else:
             # after the type's definition block in the first file that defines it with an override
             for p in new:
-                if any(TYPE_LINE.match(l.rstrip("\r")) and TYPE_LINE.match(l.rstrip("\r")).group(1) == t for l in new[p]):
+                dead = block_commented(new[p])
+                if any(i not in dead and TYPE_LINE.match(l.rstrip("\r")) and TYPE_LINE.match(l.rstrip("\r")).group(1) == t for i, l in enumerate(new[p])):
                     made_blocks.setdefault(p, []).append(("after_def", t, entry))
                     break
     for p, adds in made_blocks.items():
@@ -368,10 +555,12 @@ def main():
         for kind, t, entry in adds:
             cr = "\r" if lines and lines[0].endswith("\r") else ""
             if kind == "after_caps":
-                idx = next(i for i, l in enumerate(lines) if l.rstrip("\r") == "CAPABILITIES(%s)" % t)
+                dead = block_commented(lines)
+                idx = next(i for i, l in enumerate(lines) if i not in dead and l.rstrip("\r") == "CAPABILITIES(%s)" % t)
                 lines.insert(idx + 1, entry + cr)
             else:
-                idx = next(i for i, l in enumerate(lines) if TYPE_LINE.match(l.rstrip("\r")) and TYPE_LINE.match(l.rstrip("\r")).group(1) == t)
+                dead = block_commented(lines)
+                idx = next(i for i, l in enumerate(lines) if i not in dead and TYPE_LINE.match(l.rstrip("\r")) and TYPE_LINE.match(l.rstrip("\r")).group(1) == t)
                 j = idx + 1
                 while j < len(lines) and continues_def(lines, j):
                     j += 1
@@ -385,5 +574,70 @@ def main():
     print("type_trait %s: %d types declared, %d files changed" % (_spec_name, len(entries), changed))
 
 
+def selftest():
+    import _guard as guard
+    fixture = """/obj/item/good
+	thing = list(
+		/a,
+		/b
+		)
+	icon = 'x.dmi'
+
+/* old
+/obj/item/commented
+	thing = 1
+
+CAPABILITIES(/obj/item/commented)
+	op("x")
+*/
+
+/obj/item/commented
+	thing = 2
+
+/obj/item/cleared
+	thing = null
+
+/obj/item/proc/reads(mob/M)
+	var/datum/species/species = M.species
+	var/a = species.thing
+	var/b = GLOB.thing
+	var/c = thing
+	return src
+"""
+    files = {"code/a.dm": fixture}
+    global code_files, read, write
+    written = {}
+    code_files = lambda: list(files)
+    read = lambda p: files[p]
+    write = lambda p, text: written.__setitem__(p, text)
+    main()
+    out = written.get("code/a.dm", "")
+    wanted = {
+        "a multi-line list is whole": "configure(item_x(thing = list(/a, /b)))",
+        "its continuation lines are gone": None,
+        "a null is TRAIT_NONE": "configure(item_x(thing = TRAIT_NONE))",
+        "a live type next to a comment gets a live block": "CAPABILITIES(/obj/item/commented)\n\top(\"x\")\n*/",
+        "the commented type is untouched": "/obj/item/commented\n\tthing = 1\n",
+        "a foreign var keeps its field": "var/a = species.thing",
+        "a global keeps its field": "var/b = GLOB.thing",
+        "the holder's own var is read through the trait": "var/c = x_of(src).thing",
+    }
+    fail = 0
+    for name, text in wanted.items():
+        ok = ("\t\t/a," not in out) if text is None else (text in out)
+        print(("ok   " if ok else "FAIL ") + name)
+        fail |= not ok
+    live = out.split("*/", 1)[1]
+    ok = "configure(item_x(thing = 2))" in live
+    print(("ok   " if ok else "FAIL ") + "the live type's entry is in live code")
+    fail |= not ok
+    if fail:
+        print(out)
+    print("type_trait selftest: " + ("FAILED" if fail else "ok"))
+    return 1 if fail else 0
+
+
 if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        sys.exit(selftest())
     main()

@@ -4,19 +4,16 @@
 // event-driven (the existing triggers, containment.md Â§4.3, plus a viewer
 // arriving); this only ever collapses.
 
-/// Per-atom idle clock: world.time of the last materialize, move into a
+/// Per-atom idle clock (the stamp latent_touched_at): world.time of the last materialize, move into a
 /// holder, or interaction. Reset on every one of those, so the sweep only
 /// offers atoms that have genuinely sat untouched.
-/atom/movable
-	EXPIRY_TMP_DECLARE(latent_touched_at)
 
 /// world.time before which the sweep will not offer this atom again, set when
 /// latent_collapse() refused it although can_be_latent() passed. A refusal is a
 /// stable fact about the atom (an outside reference, a signal, a slot problem),
 /// so retrying every frame only repeats the refusal -- and in test builds each
 /// refcount refusal walks the world looking for the holder.
-/atom/movable
-	EXPIRY_TMP_DECLARE(latent_refused_until)
+/// (a cooldowns() name on /atom/movable: code/modules/lighting/lighting_atom.dm)
 
 /// A holder's configured idle delay, in deciseconds, before its contents are
 /// offered to the sweep. Holders may override for a shorter or longer delay
@@ -38,7 +35,7 @@
  */
 /proc/dq_latent_touch(atom/movable/A)
 	if(A)
-		EXPIRY_STAMP(A, latent_touched_at, CLOCK_WORLD)
+		stamp_now(A, latent_touched_at, CLOCK_WORLD)
 
 // ---- Policy ----
 
@@ -59,6 +56,8 @@
  */
 /// Why the last can_be_latent() call refused, for diagnostics and test failure messages.
 GLOBAL_VAR_INIT(latency_last_ineligible, "")
+/// Pin scans (the subtree reference scan of dq_latent_pinned()) can_be_latent() has asked for: only an atom that passed every cheaper test gets one.
+GLOBAL_VAR_INIT(latency_pin_scans, 0)
 
 /// `caller_refs`: references to A in the frames above (dq_latent_pinned()); 1 for a caller's variable.
 /proc/can_be_latent(atom/movable/A, caller_refs = 1)
@@ -78,9 +77,6 @@ GLOBAL_VAR_INIT(latency_last_ineligible, "")
 	if(!dq_latent_eligible(A.type))
 		GLOB.latency_last_ineligible = "[A.type] is not latent-eligible"
 		return
-	if(dq_latent_pinned(A, caller_refs + 1))
-		GLOB.latency_last_ineligible = "[A.type] is pinned ([GLOB.latency_last_pin_reason])"
-		return
 	if(LAZYLEN(A.loc.open_tguis))
 		GLOB.latency_last_ineligible = "[A.loc.type] has an open UI"
 		return
@@ -96,9 +92,15 @@ GLOBAL_VAR_INIT(latency_last_ineligible, "")
 		GLOB.latency_last_ineligible = "[A.type] is in a stock slot"
 		return
 	var/delay = A.loc?.latent_idle_delay_value()
-	var/idle = ELAPSED(A, latent_touched_at, CLOCK_WORLD)
+	var/idle = stamp_elapsed(A, latent_touched_at, CLOCK_WORLD)
 	if(idle < delay)
 		GLOB.latency_last_ineligible = "[A.type] idle [idle] of [delay]"
+		return
+	// The pin test last: it scans the atom's whole subtree for outside references (5-25 ms on a full locker, over a second on a loaded crate), and every
+	// condition above is a lookup. Asked first, the sweep scanned items that were not even idle yet.
+	GLOB.latency_pin_scans++
+	if(dq_latent_pinned(A, caller_refs + 1))
+		GLOB.latency_last_ineligible = "[A.type] is pinned ([GLOB.latency_last_pin_reason])"
 		return
 	GLOB.latency_last_ineligible = ""
 	return TRUE

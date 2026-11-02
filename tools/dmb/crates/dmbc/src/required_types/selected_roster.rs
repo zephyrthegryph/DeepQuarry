@@ -21,7 +21,7 @@ pub(crate) struct SelectedRosters {
 impl Default for SelectedRosters {
     fn default() -> Self {
         Self {
-            values: ObservedArtifactStore::current_revision(),
+            values: ObservedArtifactStore::shared_current_revision("required_types.selected_roster"),
         }
     }
 }
@@ -72,7 +72,6 @@ impl SelectedRosters {
                     query: (),
                     answer: current.0,
                 }],
-                Vec::new(),
                 0,
                 || value,
             )

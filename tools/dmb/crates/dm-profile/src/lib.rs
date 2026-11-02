@@ -969,11 +969,40 @@ pub fn detail_timer(label: &'static str) -> DetailTimer {
         started: enabled.then(Instant::now),
     }
 }
+/// Timers that finish within this many seconds are summed per label and printed once per request by [`detail_summary`]; a longer
+/// one is printed when it ends. Printing every call from a worker made `DMB_TIMINGS_DETAIL=1` slow the thing it measured (one
+/// stderr line per file, under the input capture lock: about 1.5 s of a 5 s edit).
+const DETAIL_PRINT_ABOVE_SECS: f64 = 0.05;
+static DETAIL_SUMS: Mutex<Vec<(&'static str, u64, u64)>> = Mutex::new(Vec::new());
 impl Drop for DetailTimer {
     fn drop(&mut self) {
         if let Some(started) = self.started {
-            eprintln!("detail {}: {:.3}s", self.label, started.elapsed().as_secs_f64());
+            let elapsed = started.elapsed();
+            if elapsed.as_secs_f64() > DETAIL_PRINT_ABOVE_SECS {
+                eprintln!("detail {}: {:.3}s", self.label, elapsed.as_secs_f64());
+                return;
+            }
+            let mut sums = DETAIL_SUMS.lock().unwrap_or_else(|e| e.into_inner());
+            match sums.iter_mut().find(|(label, _, _)| std::ptr::eq(*label, self.label) || *label == self.label) {
+                Some(entry) => {
+                    entry.1 += elapsed.as_nanos() as u64;
+                    entry.2 += 1;
+                }
+                None => sums.push((self.label, elapsed.as_nanos() as u64, 1)),
+            }
         }
+    }
+}
+/// Prints (and clears) the per-label totals of the detail timers that finished quickly, largest first: one block per request.
+pub fn detail_summary() {
+    let mut sums = std::mem::take(&mut *DETAIL_SUMS.lock().unwrap_or_else(|e| e.into_inner()));
+    if sums.is_empty() {
+        return;
+    }
+    sums.sort_by(|a, b| b.1.cmp(&a.1));
+    eprintln!("detail summary (timers of at most {DETAIL_PRINT_ABOVE_SECS} s, summed over threads):");
+    for (label, nanos, calls) in sums {
+        eprintln!("detail   {label}: {:.3}s over {calls} calls", nanos as f64 / 1e9);
     }
 }
 
@@ -1012,6 +1041,7 @@ pub fn request_marks_begin_if_idle() {
 /// Ends the request timeline after printing a final mark.
 pub fn request_marks_end(label: &'static str) {
     if detail_enabled() {
+        detail_summary();
         request_mark(label);
         *REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
@@ -1019,9 +1049,50 @@ pub fn request_marks_end(label: &'static str) {
 /// Prints `detail rmark <label>: <seconds since request arrival>` when
 /// `DMB_TIMINGS_DETAIL=1`. Consecutive marks attribute the whole request wall.
 pub fn request_mark(label: &'static str) {
+    memory_mark(label);
     if detail_enabled() {
         if let Some(origin) = *REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) {
             eprintln!("detail rmark {label}: {:.3}s", origin.elapsed().as_secs_f64());
+        }
+    }
+}
+
+/// Diagnostic memory accounting at every request mark (`DMB_MEM_MARKS=1`, needs the `allocation-counting` feature for
+/// the live figure): prints `mem mark <label>: live=<MB> peak=<MB> commit=<MB>`. With the `allocation-sites` feature and
+/// `DMB_ALLOC_SITES_PATH`, the marks named in `DMB_ALLOC_SITES_MARKS` (comma separated, `*` for all) also append the
+/// live-bytes-by-call-site report, so one cold compile can be broken down by stage without a daemon.
+fn memory_mark(label: &'static str) {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ENABLED.get_or_init(|| std::env::var_os("DMB_MEM_MARKS").is_some_and(|v| v == "1")) {
+        return;
+    }
+    #[cfg(feature = "allocation-counting")]
+    let (live, peak) = (
+        allocator::CountingAllocator::live_requested_bytes() / 1_000_000,
+        allocator::peak() / 1_000_000,
+    );
+    #[cfg(not(feature = "allocation-counting"))]
+    let (live, peak) = (0u64, 0u64);
+    let commit = allocator_commit_bytes().unwrap_or(0) / 1_000_000;
+    #[cfg(windows)]
+    let private = clock::current_private_bytes().unwrap_or(0) / 1_000_000;
+    #[cfg(not(windows))]
+    let private = 0u64;
+    eprintln!("mem mark {label}: live={live}MB peak={peak}MB commit={commit}MB private={private}MB");
+    #[cfg(feature = "allocation-sites")]
+    if let (Some(path), Ok(marks)) = (
+        std::env::var_os("DMB_ALLOC_SITES_PATH").filter(|path| !path.is_empty()),
+        std::env::var("DMB_ALLOC_SITES_MARKS"),
+    ) {
+        if marks == "*" || marks.split(',').any(|mark| mark == label) {
+            use std::io::Write;
+            let text = format!(
+                "######## mark.{label} live={live}MB commit={commit}MB\n{}",
+                allocation_sites::report(3000)
+            );
+            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = file.write_all(text.as_bytes());
+            }
         }
     }
 }

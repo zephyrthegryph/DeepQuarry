@@ -7,7 +7,7 @@ import type { BooleanLike } from 'tgui-core/react';
 import { EmptyState } from './common/EmptyState';
 
 type LanguageRow = {
-  ref: string;
+  id: string;
   name: string;
   key: string;
   custom_key: string | null;
@@ -17,7 +17,6 @@ type LanguageRow = {
 };
 
 type Data = {
-  prefix: string;
   has_default: BooleanLike;
   default_name: string | null;
   languages: LanguageRow[];
@@ -25,7 +24,7 @@ type Data = {
 
 export const LanguagesPanel = () => {
   const { data, act } = useBackend<Data>();
-  const { prefix, has_default, default_name, languages } = data;
+  const { has_default, default_name, languages } = data;
   return (
     <Window width={560} height={620} title="Known Languages">
       <Window.Content scrollable>
@@ -49,19 +48,17 @@ export const LanguagesPanel = () => {
         <Section title="Languages">
           <Stack vertical>
             {languages.map((l) => (
-              <Stack.Item key={l.ref}>
+              <Stack.Item key={l.id}>
                 <Box>
                   <Box inline bold>
                     {l.name}
                   </Box>{' '}
                   <Box inline color="label">
-                    ({prefix}
-                    {l.key}
-                    {l.custom_key ? ` ${prefix}${l.custom_key}` : ''})
+                    ({l.custom_key || l.key})
                   </Box>{' '}
                   <Button
                     compact
-                    onClick={() => act('edit_key', { ref: l.ref })}
+                    onClick={() => act('edit_key', { language: l.id })}
                   >
                     Edit Custom Key
                   </Button>{' '}
@@ -72,7 +69,7 @@ export const LanguagesPanel = () => {
                   ) : l.can_speak ? (
                     <Button
                       compact
-                      onClick={() => act('set_default', { ref: l.ref })}
+                      onClick={() => act('set_default', { language: l.id })}
                     >
                       Set Default
                     </Button>

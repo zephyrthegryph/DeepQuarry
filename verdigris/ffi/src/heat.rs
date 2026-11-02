@@ -40,7 +40,7 @@ use crate::world::{list, num, with_world};
 thread_local! {
     static FIELD: Cell<Option<FieldKey<SolidHeat>>> = const { Cell::new(None) };
     /// (body row index, slot) -> (coupling kind, coupling entity), the
-    /// side table `heat_body_couple`/`heat_body_create`/`heat_body_release`
+    /// side table `heat_body_couple`/`heat_body_create`/`heat_body_drop`
     /// keep in sync so a re-couple can find and drop the old one.
     static COUPLINGS: RefCell<HashMap<(u32, u8), (u8, vg_core::entity::EntityId)>> = RefCell::new(HashMap::new());
     /// Coupling entity index -> owning body entity, the reverse of
@@ -143,7 +143,7 @@ fn cell_kind_flags(kind: i32) -> Result<(bool, u8)> {
         HEAT_CELL_SOLID => (false, 0),
         HEAT_CELL_SPACE => (true, flags::SPACE),
         HEAT_CELL_PLANET => (true, flags::PLANET),
-        other => bail!("unknown HEAT_CELL_* kind {other}"),
+        other => return Err(eyre!("unknown HEAT_CELL_* kind {other}")),
     })
 }
 
@@ -380,6 +380,104 @@ fn heat_turf_temperature(turf: ByondValue) -> Result<ByondValue> {
         .map_or_else(ByondValue::null, ByondValue::from))
 }
 
+/// Batched solid temperatures. Args: (list of turfs). One float per turf, in order: its solid's temperature in K, -1 for a turf with no node in the heat field
+/// or a value that is not finite. The unit-test guards read every watched floor with one call instead of one `heat_turf_temperature` each.
+#[auxmacros::bind("/proc/heat_turf_temperatures")]
+fn heat_turf_temperatures(turfs: ByondValue) -> Result<ByondValue> {
+    let cells = turfs
+        .get_list_values()?
+        .iter()
+        .map(|t| t.get_ref().ok())
+        .collect::<Vec<_>>();
+    let field = field()?;
+    let values = with_world(|w| {
+        Ok(cells
+            .iter()
+            .map(|cell| {
+                let Some(cell) = *cell else {
+                    return -1.0_f32;
+                };
+                let Some(g) = w.sim_mut().port(field.geometry).read(cell) else {
+                    return -1.0;
+                };
+                if !g.is_node() {
+                    return -1.0;
+                }
+                let Some(c) = w.sim_mut().port(field.cells).read(cell) else {
+                    return -1.0;
+                };
+                let t = if g.reservoir {
+                    c.temperature
+                } else {
+                    c.temperature_in(g.capacity)
+                };
+                if t.is_finite() { t } else { -1.0 }
+            })
+            .map(ByondValue::from)
+            .collect::<Vec<_>>())
+    })?;
+    let list = ByondValue::new_list()?;
+    list.write_list(&values)?;
+    Ok(list)
+}
+
+/// The solid temperature of one turf cell as `heat_turf_temperatures` reports it: K, or -1 for a cell with no node in the heat field or a value that is not finite.
+fn solid_kelvin(w: &mut vg_core::world::World, field: &FieldKey<SolidHeat>, cell: Option<u32>) -> f32 {
+    let Some(cell) = cell else {
+        return -1.0;
+    };
+    let Some(g) = w.sim_mut().port(field.geometry).read(cell) else {
+        return -1.0;
+    };
+    if !g.is_node() {
+        return -1.0;
+    }
+    let Some(c) = w.sim_mut().port(field.cells).read(cell) else {
+        return -1.0;
+    };
+    let t = if g.reservoir {
+        c.temperature
+    } else {
+        c.temperature_in(g.capacity)
+    };
+    if t.is_finite() { t } else { -1.0 }
+}
+
+/// Batched solid temperature moves. Args: (list of turfs, list of the temperatures the caller last took, one per turf, epsilon in K). A flat list of
+/// (1-based index, temperature now) pairs for the turfs whose temperature differs from the given one by more than epsilon, in order. The same reading as
+/// `heat_turf_temperatures`, without building the unmoved turfs' values: the unit-test guard asks it twice a test.
+#[auxmacros::bind("/proc/heat_turf_moves")]
+fn heat_turf_moves(turfs: ByondValue, was: ByondValue, epsilon: ByondValue) -> Result<ByondValue> {
+    let cells = turfs
+        .get_list_values()?
+        .iter()
+        .map(|t| t.get_ref().ok())
+        .collect::<Vec<_>>();
+    let was = was
+        .get_list_values()?
+        .iter()
+        .map(|v| v.get_number().unwrap_or(f32::NAN))
+        .collect::<Vec<_>>();
+    let epsilon = epsilon.get_number()?;
+    let field = field()?;
+    let moves = with_world(|w| {
+        let mut moves = Vec::new();
+        for (i, cell) in cells.iter().enumerate() {
+            let now = solid_kelvin(w, &field, *cell);
+            let before = was.get(i).copied().unwrap_or(f32::NAN);
+            if before.is_nan() || (now - before).abs() > epsilon {
+                #[allow(clippy::cast_precision_loss)]
+                moves.push(ByondValue::from((i + 1) as f32));
+                moves.push(ByondValue::from(now));
+            }
+        }
+        Ok(moves)
+    })?;
+    let list = ByondValue::new_list()?;
+    list.write_list(&moves)?;
+    Ok(list)
+}
+
 #[auxmacros::bind("/turf/proc/heat_add_turf")]
 fn heat_add_turf(turf: ByondValue, joules: ByondValue) -> Result<ByondValue> {
     let cell = turf.get_ref()?;
@@ -458,7 +556,7 @@ fn coupling_kind_for(target_kind: i32) -> Result<i32> {
     match target_kind {
         HEAT_TARGET_NONE | HEAT_TARGET_SOLID | HEAT_TARGET_TURF_AIR | HEAT_TARGET_MIXTURE
         | HEAT_TARGET_BODY | HEAT_TARGET_PIPE_PORT => Ok(target_kind),
-        other => bail!("bad heat target kind {other}"),
+        other => Err(eyre!("bad heat target kind {other}")),
     }
 }
 
@@ -932,7 +1030,7 @@ fn heat_body_configure_list(args: ByondValue) -> Result<ByondValue> {
             keep: keep.is_true(),
         });
         #[allow(clippy::cast_possible_truncation)]
-        couplings.push((num(kind)? as i32, target.clone(), num(conductance)?));
+        couplings.push((num(kind)? as i32, *target, num(conductance)?));
     }
     let done = with_world(|w| Ok(configure_bodies(w, &specs)))?;
     let mut configured = 0u32;
@@ -1182,42 +1280,48 @@ fn heat_body_keep(h: ByondValue, keep: ByondValue) -> Result<ByondValue> {
     Ok(ok.into())
 }
 
-/// Releases a body: settles it (if relaxing) into its environment,
-/// deposits its excess over slot 0's environment there too, drops its
-/// coupling entities and despawns it at once.
-#[auxmacros::bind("/proc/heat_body_release")]
-fn heat_body_release(h: ByondValue) -> Result<ByondValue> {
-    if let Some(e) = body(&h)? {
+/// Drops a body: settles it (if relaxing), drops its coupling entities and
+/// despawns it at once. What it holds over its environment is discarded, never
+/// deposited (deletion is not a physical event); the returned line says how much.
+#[auxmacros::bind("/proc/heat_body_drop")]
+fn heat_body_drop(h: ByondValue) -> Result<ByondValue> {
+    RELEASE_NOTES.with_borrow_mut(Vec::clear);
+    release_one(&h)?;
+    take_release_notes()
+}
+
+fn release_one(h: &ByondValue) -> Result<()> {
+    if let Some(e) = body(h)? {
         RESERVED.with_borrow_mut(|r| r.remove(&e.index()));
         let body_i = e.index();
         with_world(|w| {
-            release_body(w, e)?;
+            drop_body(w, e)?;
             drop_coupling(w, body_i, 0);
             drop_coupling(w, body_i, 1);
             let _ = w.despawn(e);
             Ok(())
         })?;
     }
-    Ok(ByondValue::null())
+    Ok(())
 }
 
-/// Batched destroy's one heat release (`doc/rewrite/init_and_turfs.md`
-/// §4.4 step 4): [`heat_body_release`] for every handle in `bodies`.
-/// Zero/null and already-released entries are skipped.
-#[auxmacros::bind("/proc/heat_body_release_list")]
-fn heat_body_release_list(bodies: ByondValue) -> Result<ByondValue> {
+/// Batched destroy's one heat drop (`doc/rewrite/init_and_turfs.md`
+/// §4.4 step 4): [`heat_body_drop`] for every handle in `bodies`.
+/// Zero/null and already-released entries are skipped. Returns a log line for each dropped body that held heat over its surroundings, else null.
+#[auxmacros::bind("/proc/heat_body_drop_list")]
+fn heat_body_drop_list(bodies: ByondValue) -> Result<ByondValue> {
+    RELEASE_NOTES.with_borrow_mut(Vec::clear);
     for h in bodies.get_list_values()? {
-        heat_body_release(h)?;
+        release_one(&h)?;
     }
-    Ok(ByondValue::null())
+    take_release_notes()
 }
 
-/// Settles `body` if it is relaxing, then moves whatever it holds above
-/// slot 0's environment there too (`body.rs::release`, ported): the
-/// baseline (what the environment already is) stays out of the books as
-/// released, not conserved -- exactly `heat.dm`'s "excess heat goes to its
-/// surroundings" contract.
-fn release_body(w: &mut vg_core::world::World, e: vg_core::entity::EntityId) -> Result<()> {
+/// Settles `body` if it is relaxing (the heat it already exchanged while relaxing is real and is booked to its environment), then notes how much
+/// it still holds above slot 0's environment. That excess is **dropped, not transferred**: deleting a thing removes it from the world, it is
+/// not a physical event, so nothing is deposited anywhere. Whoever turns a thing into remains (gibs, ash, melt) moves the heat explicitly
+/// (`heat_inherit()` in `code/modules/heat/heat.dm`) before deleting it.
+fn drop_body(w: &mut vg_core::world::World, e: vg_core::entity::EntityId) -> Result<()> {
     let Some(mut b) = w.read::<HeatBody>(e) else {
         return Ok(());
     };
@@ -1228,72 +1332,46 @@ fn release_body(w: &mut vg_core::world::World, e: vg_core::entity::EntityId) -> 
     else {
         return Ok(());
     };
-    match kind {
-        0 => {
-            if let Some(coupling) = w.read::<SolidCoupling>(coupling_e) {
-                let field = field()?;
-                if let (Some(g), Some(cell)) = (
-                    w.sim_mut().port(field.geometry).read(coupling.cell),
-                    w.sim_mut().port(field.cells).read(coupling.cell),
-                ) {
-                    let baseline_t = if g.reservoir {
-                        cell.temperature
-                    } else {
-                        cell.temperature_in(g.capacity)
-                    };
-                    #[allow(clippy::cast_possible_truncation)]
-                    let baseline = f64::from(
-                        vg_core::thermo::phase_energy(baseline_t, b.capacity as f32, b.phase())
-                            .max(0.0),
-                    );
-                    let excess = b.energy - baseline;
-                    if excess != 0.0 && !g.reservoir {
-                        #[allow(clippy::cast_possible_truncation)]
-                        let m = excess as f32;
-                        let mut cell = cell;
-                        cell.energy += m;
-                        cell.temperature = cell.energy / g.capacity;
-                        let _ = w.sim_mut().port(field.cells).put(coupling.cell, cell);
-                    }
-                }
-            }
-        }
-        1 => {
-            if let Some(coupling) = w.read::<GasCoupling>(coupling_e) {
-                if let Some(t) = (coupling.kind == gas_kind::TURF)
-                    .then(|| turf_gas_temperature(w, coupling.target))
-                    .flatten()
-                {
-                    #[allow(clippy::cast_possible_truncation)]
-                    let baseline = f64::from(
-                        vg_core::thermo::phase_energy(t, b.capacity as f32, b.phase()).max(0.0),
-                    );
-                    turf_gas_heat(w, coupling.target, b.energy - baseline);
-                }
-            }
-        }
-        2 => {
-            if let Some(coupling) = w.read::<BodyCoupling>(coupling_e) {
-                let other_e = vg_core::entity::EntityId::from_bits(coupling.other).unwrap_or(e);
-                if let Some(mut other) = w.read::<HeatBody>(other_e) {
-                    #[allow(clippy::cast_possible_truncation)]
-                    let baseline = f64::from(
-                        vg_core::thermo::phase_energy(
-                            other.temperature() as f32,
-                            b.capacity as f32,
-                            b.phase(),
-                        )
-                        .max(0.0),
-                    );
-                    let excess = b.energy - baseline;
-                    if excess != 0.0 {
-                        other.energy += excess;
-                        let _ = w.put(other_e, other);
-                    }
-                }
-            }
-        }
-        _ => {}
+    // The environment's temperature at slot 0, to measure what the body held over it.
+    let env_t: Option<f32> = match kind {
+        0 => w.read::<SolidCoupling>(coupling_e).and_then(|coupling| {
+            let field = field().ok()?;
+            let g = w.sim_mut().port(field.geometry).read(coupling.cell)?;
+            let cell = w.sim_mut().port(field.cells).read(coupling.cell)?;
+            Some(if g.reservoir {
+                cell.temperature
+            } else {
+                cell.temperature_in(g.capacity)
+            })
+        }),
+        1 => w.read::<GasCoupling>(coupling_e).and_then(|coupling| {
+            (coupling.kind == gas_kind::TURF)
+                .then(|| turf_gas_thermal(w, coupling.target))
+                .flatten()
+                .map(|(t, _, _)| t)
+        }),
+        2 => w.read::<BodyCoupling>(coupling_e).and_then(|coupling| {
+            let other_e = vg_core::entity::EntityId::from_bits(coupling.other).unwrap_or(e);
+            #[allow(clippy::cast_possible_truncation)]
+            w.read::<HeatBody>(other_e).map(|o| o.temperature() as f32)
+        }),
+        _ => None,
+    };
+    if let Some(t) = env_t {
+        #[allow(clippy::cast_possible_truncation)]
+        let baseline = f64::from(
+            vg_core::thermo::phase_energy(t, b.capacity as f32, b.phase()).max(0.0),
+        );
+        let excess = b.energy - baseline;
+        note_release(
+            &format!(
+                "body {} dropped holding {excess:.0} J over its surroundings ({:.1} K body, {t:.1} K surroundings, {:.0} J/K)",
+                e.index(),
+                b.temperature(),
+                b.capacity
+            ),
+            excess,
+        );
     }
     Ok(())
 }
@@ -1312,7 +1390,7 @@ fn heat_body_flow(h: ByondValue) -> Result<ByondValue> {
 /// [`vg_heat::laws::HeatEvent::Settled`] (`LawCtx::emit`'s entity is
 /// always the coupling's own, the law's anchor -- never the body it
 /// `Foreign`-joins), so this resolves it back to the owning body through
-/// [`COUPLING_BODY`] and releases it exactly as `heat_body_release` would
+/// [`COUPLING_BODY`] and releases it exactly as `heat_body_drop` would
 /// (the settle already happened inside the law; only dropping the
 /// coupling entities and despawning is left).
 fn drain_settled_bodies(w: &mut vg_core::world::World) {
@@ -1473,12 +1551,36 @@ fn heat_reset() -> Result<ByondValue> {
     Ok(ByondValue::null())
 }
 
-/// A turf's gas temperature (turf-air couplings), if it has gas.
-fn turf_gas_temperature(w: &vg_core::world::World, cell: u32) -> Option<f32> {
+thread_local! {
+    /// What this call's drops discarded, for DM to log.
+    static RELEASE_NOTES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Records a dropped body that held `excess` joules over its surroundings.
+fn note_release(text: &str, excess: f64) {
+    if excess.abs() >= 1.0 {
+        RELEASE_NOTES.with_borrow_mut(|n| n.push(text.to_owned()));
+    }
+}
+
+/// Drains the notes into one string for DM to log, or null when nothing was dropped.
+fn take_release_notes() -> Result<ByondValue> {
+    let notes = RELEASE_NOTES.with_borrow_mut(std::mem::take);
+    if notes.is_empty() {
+        return Ok(ByondValue::null());
+    }
+    Ok(ByondValue::new_str(notes.join("; "))?)
+}
+
+/// A turf's gas temperature, heat capacity and whether it is a reservoir, if it has gas.
+fn turf_gas_thermal(w: &vg_core::world::World, cell: u32) -> Option<(f32, f32, bool)> {
     use vg_core::thermo::Thermal;
     let key = crate::gas::turf_key().ok()?;
     let (gas, geom) = crate::gas::turf_read(w, key, cell)?;
-    geom.is_node().then(|| gas.thermal(geom.capacity).0)
+    geom.is_node().then(|| {
+        let (t, c) = gas.thermal(geom.capacity);
+        (t, c, geom.reservoir)
+    })
 }
 
 /// Adds `joules` to a turf's gas (a released body's excess), as a command.

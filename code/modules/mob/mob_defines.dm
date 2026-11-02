@@ -11,10 +11,8 @@
 	layer = MOB_LAYER
 	plane = MOB_PLANE
 	animate_movement = 2
-	blocks_emissive = EMISSIVE_BLOCK_GENERIC
 	///when this be added to vis_contents of something it inherit something.plane, important for visualisation of mob in openspace.
 	vis_flags = VIS_INHERIT_PLANE
-	unacidable = FALSE
 
 	/// It's like a client, but persists! Persistent clients will stick to a mob until the client in question is logged into a different mob.
 	var/tmp/datum/persistent_client/persistent_client
@@ -36,30 +34,14 @@
 	Changing this around would probably require a good look-over the pre-existing code.
 	*/
 
-	var/damageoverlaytemp = 0
 
-	var/computer_id = null
-	var/list/logging
 
-	var/other_mobs = null
 	var/memory = ""
-	var/disabilities = 0	//Carbon
 	var/transforming = null	//Carbon
-	var/other = 0.0
 	var/real_name = null
-	var/nickname = null
-	var/flavor_text = ""
-	var/med_record = ""
-	var/sec_record = ""
-	var/gen_record = ""
-	var/exploit_record = ""
 	var/blinded = null
-	var/bhunger = 0			//Carbon
-	var/ajourn = 0
-	var/phoron = null
 	var/resting = 0			//Carbon
 	var/lying = 0
-	var/lying_prev = 0
 	var/is_shifted = FALSE // Edit; pixel shifting
 	var/canmove = 1
 	//Allows mobs to move through dense areas without restriction. For instance, in space or out of holder objects.
@@ -74,43 +56,31 @@
 	var/only_species_language  = 0		// For species who can only speak their default and no other languages. Does not affect understanding.
 	// ALLOW(instance_list): c: interned per subtype by shared_type_list() in Initialize(), so instances share one list
 	var/list/speak_emote = list("says") // Verbs used when speaking. Defaults to 'say' if speak_emote is null.
-	var/facing_dir = null   // Used for the ancient art of moonwalking.
 
-	var/name_archive //For admin things like possession
 
-	EXPIRY_DECLARE(timeofdeath) //Living
+	COOLDOWN_DECLARE(timeofdeath) //Living
 	/// What onlookers see when this mob dies ("\The [src] <death_message>"). See /mob/proc/get_death_message().
 
-	var/bodytemperature = BODYTEMP_NORMAL
-	var/charges = 0.0
 
-	var/losebreath = 0.0//Carbon
-	var/m_int = null//Living
 	var/m_intent = I_RUN//Living
-	var/lastKnownIP = null
 	/// Set around a holder-driven forced step (a chair/wheelchair moving its
 	/// own buckled occupant directly, handle_buckled_mob_movement()) so
 	/// /mob/living/Move() doesn't redirect that step back into the buckled
 	/// object's own Move() -- BUCKLED()/BUCKLED_MOBS() (om.dm) are pure graph
 	/// reads now, with no field left to transiently null for the same effect.
-	var/tmp/skip_buckled_move_redirect = FALSE
 
-	var/seer = 0 //for cult//Carbon, probably Human
 
 	var/tmp/datum/hud/hud_used = null
 
-	var/tmp/list/mapobjs                    // Lazylist of overview screen objects. Usually empty/null.
 
-	var/in_throw_mode = 0
 
-	var/inertia_dir = 0
+	// inertia_dir (the direction a drifting mob keeps going) is a sparse slot (code/datums/sparse_vars/mob_state.dm).
 
 
 	var/job = null//Living
 
 	var/const/blindness = 1//Carbon
 	var/const/deafness = 2//Carbon
-	var/const/muteness = 4//Carbon
 
 
 	var/datum/dna/dna = null//Carbon
@@ -122,17 +92,11 @@
 	var/list/mutations //Carbon -- Doohl
 	//see: setup.dm for list of mutations
 
-	var/voice_name = "unidentifiable voice"
 
-	var/list/ventcraw_item_admin_allow = null // If this is a list, it will be appended to the default list of items the mob is allowed to ventcrawl with
 
-	var/faction = FACTION_NEUTRAL //Used for checking whether hostile simple animals will attack you, possibly more stuff later
 
-	var/away_from_keyboard = FALSE	//are we at, or away, from our keyboard?
-	var/manual_afk = FALSE			//did we set afk manually or was it automatic?
 
-//The last mob/living/carbon to push/drag/grab this mob (mostly used by slimes friend recognition)
-	var/tmp/mob/living/LAssailant = null
+// LAssailant (the last mob/living/carbon to push/drag/grab this mob) is a weak sparse slot (code/datums/sparse_vars/mob_state.dm).
 
 //Wizard mode, but can be used in other modes thanks to the brand new "Give Spell" badmin button
 	// Spells migrate between mobs on mind/ghost swaps (spellbook.dm, mind_transfer.dm): a relation list.
@@ -143,41 +107,29 @@
 
 	mouse_drag_pointer = MOUSE_ACTIVE_POINTER
 
-	var/update_icon = 1 //Set to 1 to trigger update_icons() at the next life() call
 
 	var/status_flags = CANPUSH	//bitflags: CANPUSH, LEAPING, HIDING, PASSEMOTES, FAKEDEATH. Status immunities and godmode are effects (EFFECT_IMMUNE_*, EFFECT_GODMODE).
 
 	var/tmp/area/lastarea = null
-	EXPIRY_TMP_DECLARE(lastareachange)
-
-	var/digitalcamo = 0 // Can they be tracked by the AI?
 
 
 
-	var/obj/control_object //Used by admins to possess objects. All mobs should have this var
+
 
 	//Whether or not mobs can understand other mobtypes. These stay in /mob so that ghosts can hear everything.
 	var/universal_speak = 0 // Set to 1 to enable the mob to speak to everyone -- TLE
-	var/universal_understand = 0 // Set to 1 to enable the mob to understand everyone, not necessarily speak
 
 	var/stance_damage = 0 //Whether this mob's ability to stand has been affected
 
-	//If set, indicates that the client "belonging" to this (clientless) mob is currently controlling some other mob
-	//so don't treat them as being SSD even though their client var is null.
-	var/tmp/mob/teleop = null
+	// teleop (the mob this clientless mob's player is controlling, so it is not treated as SSD) is a weak sparse slot (code/datums/sparse_vars/mob_state.dm).
 
 	// ALLOW(instance_list): c: interned per subtype by shared_type_list() in Initialize(), so instances share one list
 	var/list/shouldnt_see = list(/mob/observer/eye)	//list of objects that this mob shouldn't see in the stat panel. this silliness is needed because of AI alt+click and cult blood runes. Interned per subtype in /mob/Initialize().
 
-	var/list/active_genes
 	var/mob_size = MOB_MEDIUM
-	var/forbid_seeing_deadchat = FALSE // Used for lings to not see deadchat, and to have ghosting behave as if they were not really dead.
 
 	var/seedarkness = 1	//Determines mob's ability to see shadows. 1 = Normal vision, 0 = darkvision
 
-	var/get_rig_stats = 0 //Moved from computer.dm
-
-	var/custom_speech_bubble = "default"
 
 	var/low_priority = FALSE //Skip processing life() if there's just no players on this Z-level
 
@@ -185,39 +137,33 @@
 	var/default_pixel_y = 0
 
 
-	var/registered_z
+	// registered_z (the z-level the mob is listed under in players_by_zlevel) is a sparse slot (code/datums/sparse_vars/mob_state.dm).
 
 
 	///List of progress bars this mob is currently seeing for actions
-	var/tmp/list/progressbars = null //for stacking do_after bars
+	// progressbars (the do_after bars this mob is seeing, for stacking) is a sparse slot (code/datums/sparse_vars/mob_state.dm).
 
-	///For storing what do_after's someone has, key = string, value = amount of interactions of that type happening.
-	var/tmp/list/do_afters
-
-	///Allows a datum to intercept all click calls this mob is the source of
-	var/tmp/datum/click_intercept
 
 	var/tmp/datum/focus //What receives our keyboard inputs. src by default
 
-	/// dict of custom stat tabs with data
-	var/list/list/misc_tabs = list() // ALLOW(instance_list): d: per-mob misc_tabs, filled at runtime; mobs are few
+	// misc_tabs (custom stat tabs with data) is a sparse slot (code/datums/sparse_vars/mob_state.dm).
 
 	// Membership list maintained by /datum/action Grant()/Remove(): a relation list.
 	var/tmp/list/datum/action/actions
 
 
-	var/custom_footstep = FOOTSTEP_MOB_SHOE
-	var/vent_crawl_time = 4.5 SECONDS // Time to animate entering a vent
-	VAR_PRIVATE/is_motion_tracking = FALSE // Prevent multiple unsubs and resubs, also used to check if the vis layer is enabled, use has_motiontracking() to get externally.
-	VAR_PRIVATE/wants_to_see_motion_echos = TRUE
 
-	var/is_slipping = FALSE
 
 CAPABILITIES(/mob)
-	ref_one(nameof(LAssailant), /mob/living) // the last living mob to push, drag or grab this mob
-	ref_one(nameof(click_intercept), /datum)
+	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_GENERIC, unacidable = FALSE))
+	preset(nameof(lastarea), PROC_REF(start_lastarea))
+	setup(PROC_REF(finish_mob_setup))
+	mob_rules(universal_understand = 0, forced_psay = FALSE, vent_crawl_time = 4.5 SECONDS)
+	mob_nature(can_pain_emote = TRUE, name_the_meat = TRUE, gib_on_butchery = FALSE, drops_organs = TRUE, no_vore = FALSE, restrict_vore_ventcrawl = FALSE, faction_bump_vore = FALSE, belly_size = 1, vore_eyes = FALSE) // what it is like: a type trait (code/modules/mob/mob_nature.dm)
+	cooldowns(next_emote, next_emote_refresh)
+	stamps(last_move_time) // when the client last moved this mob, for movement smoothing
 	ref_one(nameof(hovered_atom_view), /atom)
-	ref_one(nameof(focus), /datum) // what receives the mob's keyboard input (itself by default)
+	ref_one(nameof(focus), /datum, starts = PROC_REF(start_focus)) // what receives the mob's keyboard input (itself by default)
 	ref_one(nameof(mind), /datum/mind)
 	// Who the character says they are (profile_records.dm).
 	profile(nameof(bio), /datum/record/identity)
@@ -231,13 +177,13 @@ CAPABILITIES(/mob)
 	// per-subtype constant tables: every instance of a type shares one list
 	per_type(nameof(speak_emote), TYPE_PROC_REF(/datum, per_type_own))
 	per_type(nameof(shouldnt_see), TYPE_PROC_REF(/datum, per_type_own))
-	ref_one(nameof(control_object)) // the object an admin possesses
+	links(LINK_END(/mob, LK_POSSESSING), LINK_END(/obj, LK_POSSESSED_BY), sparse = TRUE, b_many = TRUE) // the object an admin possesses (possessed_obj_of())
 	// HUD screens the mob points at but its /datum/hud owns (hotkeybuttons/adding/other/extra_screens):
 	// owning them here too made the hud's rel_add and the mob's rel_set a double ownership.
 	ref_many(nameof(spell_list))
 	ref_many(nameof(actions))
 	ref_many(nameof(pinned), /obj/item) // Borrowed objects pinning the mob to a wall.
-	owns_many(nameof(mapobjs), /atom/movable/screen) // the camera-overview map screens this mob is shown: disposed of when cleared
+	links(LINK_END(/mob, LK_MAPOBJS), LINK_END(/atom/movable/screen, LK_MAPOBJ_OF), sparse = TRUE, a_many = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the camera-overview map screens this mob is shown, gone with it (mapobjs())
 	ref_many(nameof(embedded), /obj/item) // Items embedded in a mob with no organs to hold them: a deleted item leaves the list.
 	on_notice(/datum/notice/belly_changed, then(PROC_REF(belly_changed)))
 	// Pulling an embedded object out (mob.dm): the one pulling stays next to the body for three seconds.
@@ -247,36 +193,27 @@ CAPABILITIES(/mob)
 	// A spin (animations.dm): a quarter turn every lap, whatever the mob does meanwhile; not an action, so it keeps nothing and holds nothing.
 	op("spin", ai(), claims(0), takes("left", "speed", "facing"), wait(PROC_REF(spin_lap_time), keeps = 0, repeats = PROC_REF(spin_more), after_step = PROC_REF(spin_step)))
 	mob_state()
-	ref_one(nameof(teleop))
 	telekinetic_reach()
 	godmode_immunities()
 	every(1 DECISECONDS, then(PROC_REF(dizzy_shake_tick)), when = nameof(dizzy_shaking))
 	every(1 DECISECONDS, then(PROC_REF(jittery_shake_tick)), when = nameof(jittery_shaking))
 	owns_one(nameof(ability_master), /atom/movable/screen/movable/ability_master, starts = /atom/movable/screen/movable/ability_master)
-	owns_one(nameof(belly_overlay_tgui), /datum/belly_overlay_tgui)
+	links(LINK_END(/mob, LK_BELLY_OVERLAY), LINK_END(/datum/belly_overlay_tgui, LK_BELLY_OVERLAY_OF), sparse = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the belly overlay window datum, gone with the mob (belly_overlay_window())
 	owns_one(nameof(dna), /datum/dna)
 	owns_one(nameof(hud_used), /datum/hud)
-	owns_one(nameof(machine_shim), /datum/using_machine_shim)
+	links(LINK_END(/mob, LK_MACHINE_SHIM), LINK_END(/datum/using_machine_shim, LK_MACHINE_SHIM_OF), sparse = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the helper that releases a used machine when the mob leaves it, gone with the mob (machine_shim())
 	owns_one(nameof(remote_view), /datum/remote_view)
-	owns_one(nameof(vorePanel), /datum/vore_look)
+	links(LINK_END(/mob, LK_VORE_PANEL), LINK_END(/datum/vore_look, LK_VORE_PANEL_OF), sparse = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the vore panel window datum, gone with the mob (vore_panel())
 	owns_many(nameof(spell_masters), /atom/movable/screen/movable/spell_master)
 	owns_many(nameof(vore_organs))
 	owns_many(nameof(alerts))
 	owns_many(nameof(screens))
 	// Selected, spontaneous and previewed bellies are borrowed views, separate from owned vore_organs.
-	ref_one(nameof(spont_belly_front))
-	ref_one(nameof(spont_belly_rear))
-	ref_one(nameof(spont_belly_left))
-	ref_one(nameof(spont_belly_right))
-	ref_one(nameof(previewing_belly))
 	hover(PROC_REF(hover_input))
 	op("flavor_more", topic("flavor_more"), then(PROC_REF(topic_flavor_more)))
 	op("flavor_change", topic("flavor_change", arg("flavor_change", schema_text(32), optional = TRUE)), needs(req_self()), then(PROC_REF(topic_flavor_change)))
 	// The links of living mobs, humans and cyborgs, guarded by their holder type: they move into those types' own blocks (code/library/mob/hands.dm,
 	// code/modules/combat_ai/integration/mob_living.dm) when that work is free.
-	op("default_lang_reset", topic("default_lang=reset"), needs(req(/mob/living, of = ON_HOLDER, silent = TRUE), req_self()), then(TYPE_PROC_REF(/mob/living, topic_default_lang_reset)))
-	op("default_lang", topic("default_lang", arg("default_lang", schema_ref(/datum/language), optional = TRUE, among = TYPE_PROC_REF(/mob/living, topic_known_languages))), needs(req(/mob/living, of = ON_HOLDER, silent = TRUE), req_self()), then(TYPE_PROC_REF(/mob/living, topic_default_lang)))
-	op("set_lang_key", topic("set_lang_key", arg("set_lang_key", schema_ref(/datum/language), optional = TRUE, among = TYPE_PROC_REF(/mob/living, topic_known_languages))), needs(req(/mob/living, of = ON_HOLDER, silent = TRUE), req_self()), asks(/datum/prompt/text/language_key, fields = list("language" = arg_of("set_lang_key")), step = "key"), then(TYPE_PROC_REF(/mob/living, topic_set_lang_key)))
 	op("vore_prefs", topic("vore_prefs"), needs(req(/mob/living, of = ON_HOLDER, silent = TRUE)), then(TYPE_PROC_REF(/mob/living, topic_vore_prefs)))
 	op("ooc_notes", topic("ooc_notes"), needs(req(/mob/living, of = ON_HOLDER, silent = TRUE)), then(TYPE_PROC_REF(/mob/living, topic_ooc_notes)))
 	op("print_ooc_notes_chat", topic("print_ooc_notes_chat"), needs(req(/mob/living, of = ON_HOLDER, silent = TRUE)), then(TYPE_PROC_REF(/mob/living, topic_print_ooc_notes_chat)))
@@ -320,14 +257,10 @@ CAPABILITIES(/mob)
 
 
 /mob
-	var/vantag_hud = 0			// Do I have the HUD enabled?
 
-	var/disconnect_time = null		//Time of client loss, set by Logout(), for timekeeping
 
 
 	var/size_multiplier = 1 //multiplier for the mob's icon size
-	var/accumulated_rads = 0 	// For radiation stuff.
-	var/faction_bump_vore = FALSE	// Don't bump nom mobs of the same faction
 
 
 // Tracked inputs of the Life presentation reactions (HUD, sight, canmove; living_systems.dm): their setters publish.
@@ -345,7 +278,6 @@ SETTER(/mob, stat)
 	if(mob_size == value)
 		return FALSE
 	mob_size = value
-	ledger_refresh_contribution()
 	tracked_changed(src, nameof(mob_size))
 	return TRUE
 SETTER(/mob, mob_size)

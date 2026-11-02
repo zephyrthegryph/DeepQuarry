@@ -5,6 +5,9 @@ name: Compile Checks
 # client version it requires, and compiles every map template under MAP_TEST.
 # The production step compiles without CIBUILDING/UNIT_TESTS, so a test-only type
 # referenced outside its guard (e.g. by generated code) fails here.
+#
+# Both compile with the native compiler (tools/dmb), the compiler every local build uses.
+# The DreamMaker cross-check is its own workflow (run_dreammaker_cross_check.yml) and its own gate job in ci.yml.
 on:
   workflow_call:
     inputs:
@@ -22,7 +25,10 @@ jobs:
   compile_checks:
     name: Compile Checks (${{ inputs.major && format('{0}.{1}', inputs.major, inputs.minor) || 'default BYOND' }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      # The native compiler builds inside the workspace so the cache below holds it.
+      DQ_DMBC_BUILD_DIR: ${{ github.workspace }}/tools/dmb/target
 
     steps:
       - uses: actions/checkout@v6.0.2
@@ -31,6 +37,11 @@ jobs:
         with:
           workspaces: tools/analyze -> target
           shared-key: analyze-gen
+      - name: Restore native compiler build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/dmb -> target
+          shared-key: dmbc-native
       - name: Ensure +x on CI directory
         run: |
           chmod -R +x ./tools/ci

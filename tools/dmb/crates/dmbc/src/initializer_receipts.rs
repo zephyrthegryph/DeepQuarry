@@ -57,12 +57,16 @@ pub(crate) struct Binding {
     pub inputs: Arc<Inputs>,
 }
 impl Binding {
+    /// `debug_ops` is whether the build emits DbgFile/DbgLine ops (the DEBUG define): the lowered code differs by it, so equal
+    /// placement under the other setting is another artifact (the store is shared by every session and variant).
     pub fn modified(
         reference: dm_ir::SymRef,
         descriptor: &dm_ir::ModifiedInstance,
         policy: Option<u128>,
+        debug_ops: bool,
     ) -> Self {
-        let mut key = b"initializer-modified-placement-v1".to_vec();
+        let mut key = b"initializer-modified-placement-v2".to_vec();
+        key.push(u8::from(debug_ops));
         // Symbolic identity locates only; full canonical input is replayed.
         if let dm_ir::SymRef::Instance(name) = reference {
             symbol(&mut key, name);
@@ -81,7 +85,10 @@ impl Binding {
         )
     }
     pub fn fragment(duplicate: usize, inputs: FragmentInputs) -> Self {
-        let key = fragment_locator(&inputs.write);
+        let mut key = fragment_locator(&inputs.write);
+        // Fragment code depends on the policy's build flags (see `assembly`): equal placement under another flag set is a
+        // different artifact for every session and variant sharing the store.
+        key.extend_from_slice(&inputs.policy.to_le_bytes());
         Self::new(key, duplicate, Inputs::Fragment(inputs))
     }
     pub fn assembly(
@@ -89,13 +96,26 @@ impl Binding {
         duplicate: usize,
         writes: Vec<GroupWrite>,
     ) -> Self {
-        let mut key = b"initializer-assembly-placement-v8".to_vec();
+        let mut key = b"initializer-assembly-placement-v9".to_vec();
         match receiver {
             None => key.push(0),
             Some(receiver) => {
                 key.push(1);
                 symbol(&mut key, receiver);
             }
+        }
+        // The assembled code carries the build flags of its fragments' policy (DEBUG adds line ops). Equal placement under
+        // another policy is another artifact, so the policy is part of the key: sessions and variants that share the store
+        // never claim code built for another flag set.
+        match writes.iter().find_map(|write| match write.fragment.as_ref() {
+            Inputs::Fragment(fragment) => Some(fragment.policy),
+            _ => None,
+        }) {
+            Some(policy) => {
+                key.push(1);
+                key.extend_from_slice(&policy.to_le_bytes());
+            }
+            None => key.push(0),
         }
         Self::new(key, duplicate, Inputs::Assembly { receiver, writes })
     }
@@ -121,7 +141,8 @@ impl Binding {
 // These select candidates only; collisions or shifted duplicates still replay Inputs.
 pub(crate) fn fragment_locator(write: &InitializerWrite) -> Vec<u8> {
     use dm_ir::{InitializerTarget, InitializerValue};
-    let mut key = b"initializer-fragment-placement-v5".to_vec();
+    // Short version tag: this locator is a prefix of every retained initializer key.
+    let mut key = b"ifp\x06".to_vec();
     match write.target {
         InitializerTarget::ProcedureStatic(identity) => {
             key.push(0);
@@ -199,12 +220,6 @@ impl<R: Resolver> dm_session::ObservationHost<Query, Answer, Domain> for Host<'_
             Query::Semantic(query) => Answer::Semantic(self.resolver.resolve(*query)),
         }
     }
-    fn version(&self, domain: &Domain) -> Option<u128> {
-        match domain {
-            Domain::Input => None,
-            Domain::Semantic(domain) => self.resolver.domain_version(*domain),
-        }
-    }
     fn equivalent(&self, a: &Answer, b: &Answer) -> bool {
         match (a, b) {
             (Answer::Input(a), Answer::Input(b)) => Arc::ptr_eq(a, b) || a == b,
@@ -232,12 +247,6 @@ pub(crate) fn reads(
     }));
     result
 }
-pub(crate) fn versions(values: Vec<(ReadDomain, u128)>) -> Vec<(Domain, u128)> {
-    values
-        .into_iter()
-        .map(|(domain, version)| (Domain::Semantic(domain), version))
-        .collect()
-}
 
 #[cfg(test)]
 mod equivalence_tests {
@@ -258,12 +267,12 @@ mod equivalence_tests {
         };
         let exact = Answer::Semantic(ResolvedMeaning::Missing);
         assert!(host.equivalent(&exact, &exact));
-        let retained = |wire_proc, engine_identity| {
+        let retained = |wire_proc, engine_identity: u128| {
             Answer::Semantic(ResolvedMeaning::RetainedProc {
                 declaring_owner: dm_ir::SymbolId::of("/datum/native"),
                 name: dm_ir::SymbolId::of("method"),
                 verb: false,
-                engine_identity,
+                engine_identity: engine_identity.into(),
                 wire_proc,
             })
         };

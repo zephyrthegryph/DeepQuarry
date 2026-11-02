@@ -194,6 +194,7 @@ dependencies = [
  "byond-dmb",
  "dm-ir",
  "dm-syntax",
+ "md5",
  "serde",
  "serde_json",
 ]
@@ -222,6 +223,7 @@ version = "0.1.0"
 dependencies = [
  "dm-ir",
  "dm-session",
+ "serde",
 ]
 
 [[package]]
@@ -307,6 +309,7 @@ dependencies = [
  "dm-session",
  "dm-syntax",
  "dm-wire",
+ "flate2",
  "serde",
  "serde_json",
  "xxhash-rust",

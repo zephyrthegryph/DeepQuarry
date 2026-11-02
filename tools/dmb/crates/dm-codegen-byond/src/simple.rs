@@ -890,6 +890,11 @@ struct Compiler<'a> {
     resolver_failure: std::cell::RefCell<Option<LowerError>>,
     // Issued by nameof admission and the enclosing parsed return statement.
     nameof_return_context: bool,
+    /// The expression DreamMaker does not reassociate at its root: the value of an assignment or variable initializer, a
+    /// condition, a switch selector, the operand of `<<` (see `reassociate` in expression.rs).
+    assoc_exempt_root: Option<*const Expr>,
+    /// The operator of the exempt chain being lowered (see `expression` in expression.rs).
+    assoc_off_op: Option<String>,
     nameof_return_recovery: Option<NameofDiagnosticRecovery>,
     locals: Vec<String>,
     local_slots: dm_syntax::ScopeMap<u32>,
@@ -905,6 +910,8 @@ struct Compiler<'a> {
     label_breaks: HashMap<String, LabelId>,
     label_loop_depths: HashMap<String, usize>,
     label_iterator_depths: HashMap<String, usize>,
+    /// Per active label: the number of iterators open outside the labelled statement (`break label` pops down to it).
+    label_break_iterator_depths: HashMap<String, usize>,
     try_depth: usize,
     /// (continue target, break target) for nested loops.
     loops: Vec<(LabelId, LabelId)>,
@@ -916,6 +923,9 @@ struct Compiler<'a> {
 mod compiler_context;
 #[path = "simple/nameof_admission.rs"]
 mod nameof_admission;
+#[cfg(test)]
+#[path = "simple/namespace_path_tests.rs"]
+mod namespace_path_tests;
 pub use nameof_admission::{nameof_diagnostic_recovery, NameofDiagnosticRecovery};
 #[path = "simple/source_features.rs"]
 mod source_features;
@@ -941,6 +951,8 @@ mod calls_dispatch;
 mod calls_general;
 #[path = "simple/calls_intrinsics.rs"]
 mod calls_intrinsics;
+#[path = "simple/const_vars.rs"]
+mod const_vars;
 #[path = "simple/emission.rs"]
 mod emission;
 #[path = "simple/expression.rs"]
@@ -976,3 +988,4 @@ mod tests;
 mod local_declaration_diagnostics;
 #[path = "simple/member_call_validation.rs"]
 mod member_call_validation;
+mod member_var_validation;

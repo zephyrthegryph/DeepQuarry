@@ -3,7 +3,7 @@
 # code/datums/om, code/datums/sys, code/__defines). Prints "form<TAB>sites<TAB>files". doc/rewrite/README.md keeps the last run.
 cd "$(dirname "$0")/../.." || exit 1
 forms=(om_after om_hook om_ask om_grant OM_EMIT OM_FIELD TOPIC_ACTION DECLARE_PERIODIC_WHILE DECLARE_REPEAT DECLARE_EMAG DAMAGE_REACTION
-	DECLARE_INTERACTIONS EXTEND_INTERACTIONS INTERACT_HAND APPEARANCE_ act_ask rerun_ask verb_ask client_ask cast_ask
+	DECLARE_INTERACTIONS EXTEND_INTERACTIONS INTERACT_HAND APPEARANCE_ act_ask rerun_ask verb_ask client_ask cast_ask flow_ask
 	world_service OWN REL om_changed om_raise_change PERIODIC_ REQ_ CHANGE_ DECLARE_UI DECLARE_VERB)
 for f in "${forms[@]}"; do
 	case "$f" in
@@ -13,7 +13,7 @@ for f in "${forms[@]}"; do
 		*_) re="\b${f}[A-Z0-9_]+" ;;
 		*) re="\b${f}\b" ;;
 	esac
-	out=$(grep -rEn --include='*.dm' "$re" code 2>/dev/null | grep -Ev '^code/(modules/unit_tests|tests|engine|datums/om|datums/sys|__defines)/' | grep -Ev '^[^:]*:[0-9]+:\s*//')
+	out=$(grep -rEn --include='*.dm' "$re" code 2>/dev/null | grep -Ev '^code/(modules/unit_tests|tests|engine|datums/om|datums/sys|__defines|defines/(engine|library|host|base|content))/' | grep -Ev '^[^:]*:[0-9]+:\s*//')
 	# REQ_ also names the kernel request-status constants (engine/vocabulary.dm) and the reads levels (REQ_READS_*), which are not legacy predicate macros.
 	if [ "$f" = REQ_ ]; then out=$(printf '%s' "$out" | grep -Ev 'REQ_(ANSWERED|CANCELLED|TIMED_OUT|TRANSPORT_FAILED|NO_RESULT|FAILED|READS_TYPE|READS_INSTANCE)'); fi
 	sites=$(printf '%s' "$out" | grep -c . || true)
@@ -21,4 +21,4 @@ for f in "${forms[@]}"; do
 	printf '%s\t%s\t%s\n' "$f" "$sites" "$files"
 done
 printf 'capabilities()/reactions()/relations() table procs\t%s\t-\n' "$(grep -rEn --include='*.dm' '^/[a-z0-9_/]+/(capabilities|reactions|relations)\(\)' code | grep -Ev '^code/(modules/unit_tests|tests|engine)/' | grep -Ev '^[^:]*:[0-9]+:/datum/system(/|[a-z0-9_/]*)?/(capabilities|reactions|relations)\(\)' | grep -c .)"
-printf 'topic_allowed (hard ban)\t%s\t-\n' "$(grep -rEn --include='*.dm' '\btopic_allowed\b' code | grep -Ev '^code/modules/unit_tests/' | grep -c .)"
+printf 'topic_allowed (hard ban)\t%s\t-\n' "$(grep -rEn --include='*.dm' '\btopic_allowed\b' code | grep -Ev '^code/tests/unit_tests/' | grep -c .)"

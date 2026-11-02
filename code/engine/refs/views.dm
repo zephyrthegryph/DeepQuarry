@@ -69,6 +69,9 @@ GLOBAL_LIST_EMPTY(rel_dormant)
 	else
 		target.om_refs_in = null
 
+/// Reverse index writes so far: load-independent, the benchmarks report it.
+GLOBAL_VAR_INIT(rel_index_writes, 0)
+
 /proc/_rel_index(datum/target, datum/source, var_name)
 	// A relation var some type's derived() hops over: join the dependency index (derived.dm). Before the
 	// rel_tracked() check: a hop follows an area or a registry singleton as well.
@@ -76,6 +79,7 @@ GLOBAL_LIST_EMPTY(rel_dormant)
 		derived_linked(source, var_name, target)
 	if(!rel_tracked(target))
 		return
+	GLOB.rel_index_writes++
 	var/list/index = _rel_index_of(target, TRUE)
 	var/source_ref = OWN_KEY(source)
 	var/current = index[source_ref]
@@ -159,6 +163,9 @@ GLOBAL_LIST_EMPTY(rel_dormant)
 		if(istype(value, /alist))
 			return (target in value) || !isnull(rel_keys_of(source, var_name, target))
 		return islist(value) ? (target in value) : value == target
+	var/list/entry = own_table_of(source).entries[var_name]
+	if(length(entry) >= OWNE_UNINDEXED && entry[OWNE_UNINDEXED])
+		return source.vars[var_name] == target
 	var/list/index = _rel_index_of(target)
 	if(!index)
 		return FALSE
@@ -179,9 +186,11 @@ GLOBAL_LIST_EMPTY(rel_dormant)
 	// keeps datums made during global init (before the shared caches exist) off the table.
 	if(source.vars[var_name] == target)
 		return target
+	BOOT_PHASE_BEGIN(bp_head)
 	if(target && !own_guard(source, target, "rel_set([var_name])")) // the one teardown guard (guard.dm)
 		return null
 	var/list/entry = _rel_entry(source, var_name)
+	BOOT_PHASE_END(bp_head, "rel_view_set: guard and entry [var_name]", source)
 	if(!entry)
 		source.vars[var_name] = target // ALLOW(api): an undeclared view is reported by _rel_entry() above and still written, so a live round keeps the value
 		own_field_changed(source, var_name)
@@ -200,9 +209,13 @@ GLOBAL_LIST_EMPTY(rel_dormant)
 	// Paired links and unlink callbacks keep their existing notification contract.
 	var/defer_source = entry[OWNE_ARG] == RELS_PLAIN && !entry[OWNE_ON_UNLINK]
 	if(old)
+		BOOT_PHASE_BEGIN(bp_detach)
 		_rel_detach(source, var_name, old, entry, notify_source = !defer_source)
+		BOOT_PHASE_END(bp_detach, "rel_view_set: detach [var_name]", source)
 	if(target)
+		BOOT_PHASE_BEGIN(bp_attach)
 		_rel_attach(source, var_name, target, entry)
+		BOOT_PHASE_END(bp_attach, "rel_view_set: attach [var_name]", source)
 	else if(old && defer_source)
 		own_field_changed(source, var_name)
 	return target
@@ -330,6 +343,7 @@ GLOBAL_LIST_EMPTY(rel_dormant)
 
 /// Links source.var_name -> target: writes the view, indexes it, and sets the partner side.
 /proc/_rel_attach(datum/source, var_name, datum/target, list/entry)
+	BOOT_PHASE_COUNT("rel_attach: [source.type].[var_name]")
 	if(entry[OWNE_LIST])
 		var/list/L = source.vars[var_name]
 		if(!REL_LISTLIKE(L))
@@ -340,11 +354,21 @@ GLOBAL_LIST_EMPTY(rel_dormant)
 			L[target] = TRUE
 		else
 			L += target
+		BOOT_PHASE_BEGIN(bp_src)
 		own_field_changed(source, var_name) // a member added is a write: what draws or reads the list follows
+		BOOT_PHASE_END(bp_src, "rel_attach: own_field_changed(source) [source.type]/[var_name]", null)
 	else
 		source.vars[var_name] = target // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
+		BOOT_PHASE_BEGIN(bp_src1)
 		own_field_changed(source, var_name)
-	_rel_index(target, source, var_name)
+		BOOT_PHASE_END(bp_src1, "rel_attach: own_field_changed(source) [source.type]/[var_name]", null)
+	BOOT_PHASE_BEGIN(bp_idx)
+	if(length(entry) >= OWNE_UNINDEXED && entry[OWNE_UNINDEXED])
+		if(GLOB?.derived_link_vars?[var_name])
+			derived_linked(source, var_name, target)
+	else
+		_rel_index(target, source, var_name)
+	BOOT_PHASE_END(bp_idx, "rel_attach: _rel_index(target) [target.type]/[var_name]", null)
 	if(entry[OWNE_WATCH])
 		_rel_watch(target, source)
 	var/partner_var = entry[OWNE_PARTNER]
@@ -369,8 +393,12 @@ GLOBAL_LIST_EMPTY(rel_dormant)
 			TL[source] = TRUE
 		else
 			TL += source // absent (checked above): a pipeline's thousands of members stay linear
+		BOOT_PHASE_BEGIN(bp_part)
 		own_field_changed(target, partner_var)
+		BOOT_PHASE_END(bp_part, "rel_attach: own_field_changed(partner) [target.type]/[partner_var]", null)
+		BOOT_PHASE_BEGIN(bp_pidx)
 		_rel_index(source, target, partner_var)
+		BOOT_PHASE_END(bp_pidx, "rel_attach: _rel_index(partner) [source.type]/[partner_var]", null)
 		if(pentry[OWNE_WATCH])
 			_rel_watch(source, target)
 		return
@@ -400,7 +428,11 @@ GLOBAL_LIST_EMPTY(rel_dormant)
 		source.vars[var_name] = null // ALLOW(api): this proc is the accessor: the one place allowed to write this var by name
 		if(notify_source)
 			own_field_changed(source, var_name)
-	_rel_unindex(target, source, var_name)
+	if(length(entry) >= OWNE_UNINDEXED && entry[OWNE_UNINDEXED])
+		if(GLOB?.derived_link_vars?[var_name])
+			derived_unlinked(source, var_name, target)
+	else
+		_rel_unindex(target, source, var_name)
 	if(entry?[OWNE_WATCH])
 		_rel_unwatch(target, source)
 	_rel_unlinked(source, target, entry)

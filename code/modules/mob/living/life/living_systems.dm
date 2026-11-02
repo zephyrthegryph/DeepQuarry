@@ -87,7 +87,7 @@
 		else
 			return FALSE // Preserve old behavior: distance 0 leaves the existing light untouched.
 
-	else if(src.glow_toggle && !src.is_ventcrawling) // Hide the light in vents
+	else if(src.glow_toggle && !sparse_get_or(src, is_ventcrawling, FALSE)) // Hide the light in vents
 		want_range = src.glow_range
 		want_intensity = src.glow_intensity
 		want_color = src.glow_color
@@ -114,7 +114,7 @@
 	if(src.instability >= TECHNOMANCER_INSTABILITY_MIN_GLOW)
 		return TRUE
 	var/datum/type_trait/light_glow/now = glow_of(src)
-	if(src.glow_toggle && !src.is_ventcrawling)
+	if(src.glow_toggle && !sparse_get_or(src, is_ventcrawling, FALSE))
 		return !light_on || now.range != src.glow_range || now.power != src.glow_intensity || now.color != src.glow_color
 	return light_on && now.range
 
@@ -170,14 +170,14 @@
 	if(!C)
 		return
 	var/idle_limit = 10 MINUTES
-	if(C.inactivity >= idle_limit && !src.away_from_keyboard && C.prefs?.read_preference(/datum/preference/toggle/auto_afk))	//if we're not already afk and we've been idle too long, and we have automarking enabled... then automark it
+	if(C.inactivity >= idle_limit && !sparse_get_or(src, away_from_keyboard, FALSE) && C.prefs?.read_preference(/datum/preference/toggle/auto_afk))	//if we're not already afk and we've been idle too long, and we have automarking enabled... then automark it
 		src.add_status_indicator("afk")
 		to_chat(src, span_notice("You have been idle for too long, and automatically marked as AFK."))
-		src.away_from_keyboard = TRUE
-	else if(src.away_from_keyboard && C.inactivity < idle_limit && !src.manual_afk) //if we're afk but we do something AND we weren't manually flagged as afk, unmark it
+		sparse_set(src, away_from_keyboard, TRUE)
+	else if(sparse_get_or(src, away_from_keyboard, FALSE) && C.inactivity < idle_limit && !sparse_get_or(src, manual_afk, FALSE)) //if we're afk but we do something AND we weren't manually flagged as afk, unmark it
 		src.remove_status_indicator("afk")
 		to_chat(src, span_notice("You have been automatically un-marked as AFK."))
-		src.away_from_keyboard = FALSE
+		sparse_set(src, away_from_keyboard, FALSE)
 
 /// Lazy: a client's idle time is checked on a timer, not every cycle.
 
@@ -231,10 +231,10 @@
 	if(!pref)
 		return
 
-	if(ELAPSED(src, lastareachange, CLOCK_WORLD) >= pref MINUTES) // Every 5 minutes (by default, set per-client), we're going to run a 35% chance (by default, also set per-client) to play ambience.
+	if(world.time - sparse_get_or(src, lastareachange, 0) >= pref MINUTES) // Every 5 minutes (by default, set per-client), we're going to run a 35% chance (by default, also set per-client) to play ambience.
 		var/area/A = get_area(src)
 		if(A)
-			EXPIRY_STAMP(src, lastareachange, CLOCK_WORLD) // This will refresh the last area change to prevent this call happening LITERALLY every life tick.
+			sparse_set(src, lastareachange, world.time) // This will refresh the last area change to prevent this call happening LITERALLY every life tick.
 			A.play_ambience(src, initial = FALSE)
 
 /// Lazy: sleeps until the next replay is due.
@@ -245,7 +245,7 @@
 	var/pref = src.read_preference(/datum/preference/numeric/ambience_freq)
 	if(!pref)
 		return 0
-	return max(1 SECONDS, src.lastareachange + pref MINUTES - world.time)
+	return max(1 SECONDS, sparse_get_or(src, lastareachange, 0) + pref MINUTES - world.time)
 
 /// Gravity, pulling and grabs.
 /mob/living/proc/life_movement(datum/seq_frame/life/F)
@@ -365,15 +365,15 @@
 	return loc && !transforming
 
 /mob/living/proc/life_canmove_wanted(datum/act/A)
-	return life_set & LIFE_CANMOVE_SETS
+	return living_rules_of(src).life_set & LIFE_CANMOVE_SETS
 
 /// The HUD reaction's gate: only a mob with a client draws one.
 /mob/living/proc/life_hud_wanted(datum/act/A)
-	return client && (life_set & LIFE_PRESENT_SETS)
+	return client && (living_rules_of(src).life_set & LIFE_PRESENT_SETS)
 
 /// Sight flags matter for every living mob, client or not.
 /mob/living/proc/life_vision_wanted(datum/act/A)
-	return life_set & LIFE_PRESENT_SETS
+	return living_rules_of(src).life_set & LIFE_PRESENT_SETS
 
 /mob/living/proc/life_canmove_changed(datum/act/A)
 	if(QDELETED(src) || !life_canmove_wanted())
@@ -439,33 +439,39 @@
 /// is newly claimed and removing what nobody claimed, instead of stripping and
 /// re-adding every overlay every tick. Claims are an assoc set, so it stays bounded
 /// while the HUD stage sleeps.
-/mob
-	var/tmp/list/global_hud_claims
+sparse(/mob, global_hud_claims, type = list)
 
 /mob/proc/claim_global_hud(overlay)
 	if(!overlay)
 		return
-	LAZYINITLIST(global_hud_claims)
-	global_hud_claims[overlay] = TRUE
+	var/list/claims = sparse_get(src, global_hud_claims)
+	if(!claims)
+		claims = list()
+		sparse_set(src, global_hud_claims, claims)
+	claims[overlay] = TRUE
+
+GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
+
+/// The overlays the global HUD owns, in the order reconcile_global_huds() walks them.
+/proc/build_global_hud_overlays()
+	return list(GLOB.global_hud.blurry, GLOB.global_hud.druggy, GLOB.global_hud.vimpaired, GLOB.global_hud.darkMask, GLOB.global_hud.nvg, GLOB.global_hud.thermal, GLOB.global_hud.meson, GLOB.global_hud.science, GLOB.global_hud.material, GLOB.global_hud.whitense, GLOB.global_hud.heavy_whitense)
 
 /mob/proc/reconcile_global_huds()
-	var/list/claims = global_hud_claims
-	global_hud_claims = null
+	var/list/claims = sparse_get(src, global_hud_claims)
+	sparse_set(src, global_hud_claims, null)
 	if(!client)
 		return
-	var/static/list/owned
-	if(!owned)
-		owned = list(GLOB.global_hud.blurry, GLOB.global_hud.druggy, GLOB.global_hud.vimpaired, GLOB.global_hud.darkMask, GLOB.global_hud.nvg, GLOB.global_hud.thermal, GLOB.global_hud.meson, GLOB.global_hud.science, GLOB.global_hud.material, GLOB.global_hud.whitense, GLOB.global_hud.heavy_whitense)
+	var/list/owned = GLOBAL_TABLE_GET(global_hud_overlays)
 	for(var/overlay in owned)
 		var/shown = islist(overlay) ? (overlay[1] in client.screen) : (overlay in client.screen)
 		if(claims?[overlay])
 			if(!shown)
-				client.screen |= overlay
+				client_screen_include(client, overlay)
 		else if(shown)
 			client_screen_remove(client, overlay)
 	for(var/overlay in claims)
 		if(!(overlay in owned))
-			client.screen |= overlay
+			client_screen_include(client, overlay)
 
 /// The root's health icon is event-driven; darksight re-adapts on a timer for players.
 /// Mob types with their own HUD (life_hud() overrides) keep it awake unless they say otherwise.

@@ -76,6 +76,10 @@
 	/// The reservations held while the handler runs.
 	var/list/reservations
 
+/// asks(optional = TRUE): the answerer cancelled or ran out of time, and the op's declared default stands in for the answer.
+/datum/request/proc/take_default(chosen)
+	value = chosen
+
 /// Whether the answer goes ahead with the request's costs: any answer does; a yes/no only on yes.
 /datum/request/proc/confirmed()
 	return TRUE
@@ -178,7 +182,7 @@ CAPABILITIES(/datum/system/requests)
 
 // ---------------------------------------------------------------- opening and ending
 
-/// Opens a request of `request_type` for `owner` (the open_request() macro, code/__defines/kernel.dm). `fields` are the named
+/// Opens a request of `request_type` for `owner` (the open_request() macro, code/defines/engine/kernel.dm). `fields` are the named
 /// arguments, each a var of the request type (`answerer = M`, `timeout = 30 SECONDS`, `role = R`) or `valid`, a PROC_REF on
 /// `owner`; an unknown name is a CRASH. `handler` is a PROC_REF on `owner`. Returns the open request, or null when it could not
 /// open (the owner is already gone).
@@ -438,3 +442,5 @@ CAPABILITIES(/datum/system/requests)
 	else
 		request_end(R, outcome, value)
 	return waiting
+
+SCHEMA(/datum/request, last_error, schema_text())

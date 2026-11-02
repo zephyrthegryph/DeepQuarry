@@ -1,9 +1,9 @@
 //! Port of `tools/ci/i7_handler_lint.py` (I7, doc/rewrite/interactions.md sec 13).
 //!
-//! No legacy input-handler overrides anywhere: `attackby`, `attack_hand`, `attack_self`, `click_alt`
-//! and `MouseDrop_T` are thin dispatchers into the resolver defined once in code/_onclick/, and a
+//! No legacy input-handler overrides anywhere: `attackby`, `attack_hand`, `attack_self` and `click_alt`
+//! are thin dispatchers into the resolver defined once in code/_onclick/, and a
 //! type declares what it does with an input as interactions. Fails on any other definition of them.
-//! The dispatchers themselves (`allowed`) and `code/modules/unit_tests/` are in `lint_scopes.toml`.
+//! The dispatchers themselves (`allowed`) and `code/tests/unit_tests/` are in `lint_scopes.toml`.
 //!
 //! Quirk kept from the Python: the pattern runs over the whole raw text with `re.M` (not per line),
 //! on any line start; the type path may contain spaces. The comment and string content are not
@@ -13,7 +13,7 @@ use crate::lint::{Cx, Lint, Meta, Policy, Registry, RuleMeta, ScanKind, Sink};
 use crate::parity::{ParseKind, Parity};
 use crate::tree::{Select, SourceFile};
 
-const HINT: &str = "declare interactions instead (DECLARE_INTERACTIONS / EXTEND_INTERACTIONS, code/__defines/interactions.dm)";
+const HINT: &str = "declare interactions instead (DECLARE_INTERACTIONS / EXTEND_INTERACTIONS, code/defines/engine/interactions.dm)";
 
 static META: Meta = Meta {
     name: "i7_handler",
@@ -37,7 +37,7 @@ impl Lint for I7Handler {
     }
 
     fn scan_file(&self, cx: &Cx, f: &SourceFile, out: &mut Sink) {
-        let handler = crate::pat!(r"(?m)^(/\w[\w/ ]*?)/(attackby|attack_hand|attack_self|click_alt|MouseDrop_T)\(");
+        let handler = crate::pat!(r"(?m)^(/\w[\w/ ]*?)/(attackby|attack_hand|attack_self|click_alt)\(");
         let allowed = cx.list("allowed");
         let text = f.text();
         for m in handler.captures_iter(text) {

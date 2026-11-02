@@ -87,7 +87,7 @@ fn cmp(v: &ByondValue) -> Result<Cmp> {
     match whole(v, "cmp")? {
         0 => Ok(Cmp::Above),
         1 => Ok(Cmp::Below),
-        c => bail!("bad comparison {c} (0 above, 1 below)"),
+        c => Err(eyre!("bad comparison {c} (0 above, 1 below)")),
     }
 }
 
@@ -98,6 +98,11 @@ fn cell_arg(v: &ByondValue) -> Result<u32> {
         Ok(_) => whole(v, "cell"),
         Err(_) => Ok(v.get_ref()?),
     }
+}
+
+/// The cell of band `i`: the one shared cell, or that band's own. `cells` is empty when one is shared, so it must not be indexed then.
+fn band_cell(single: Option<u32>, cells: &[u32], i: usize) -> u32 {
+    single.unwrap_or_else(|| cells[i])
 }
 
 fn token(e: EntityId) -> ByondValue {
@@ -425,7 +430,7 @@ fn world_watch_bands(
     }
     let mut bands = Vec::with_capacity(chs.len());
     for (i, ((ch, list), start)) in chs.iter().zip(&lists).zip(&starts).enumerate() {
-        let cell = single.unwrap_or(cells[i]);
+        let cell = band_cell(single, &cells, i);
         let ch_id = channel(&chans, ch)?;
         let levels = list
             .get_list_values()?
@@ -653,7 +658,7 @@ fn world_rate_set_rate(model: ByondValue, rate: ByondValue) -> Result<ByondValue
             RateModel::Linear { rate, .. } => *rate = r,
             RateModel::Relax { target, .. } => *target = r,
             RateModel::Sum { .. } => {
-                bail!("a sum model's rate is its terms; use vg_world_rate_set_term")
+                bail!("a sum model's rate is its terms; use vg_world_rate_set_term");
             }
         }
         Ok(())
@@ -722,6 +727,17 @@ fn world_rate_remove(model: ByondValue) -> Result<ByondValue> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn band_cell_shared_cell_does_not_index_the_empty_list() {
+        assert_eq!(super::band_cell(Some(7), &[], 0), 7);
+        assert_eq!(super::band_cell(Some(7), &[], 3), 7);
+    }
+
+    #[test]
+    fn band_cell_takes_each_bands_own_cell() {
+        assert_eq!(super::band_cell(None, &[4, 9], 1), 9);
+    }
+
     use super::*;
     use crate::gas::mix::{self, MixRef};
     use vg_gas::cell::gas_ch;

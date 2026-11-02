@@ -25,9 +25,23 @@ where
             .is_none_or(ArtifactAttempt::publish_successful)
     }
 }
-impl<T, Q, A, D> PublicationStore<T, Q, A, D> {
+impl<T, Q, A, D> PublicationStore<T, Q, A, D>
+where
+    T: Send + Sync + 'static,
+    Q: Send + Sync + 'static,
+    A: Send + Sync + 'static,
+    D: Send + Sync + 'static,
+{
+    /// A store over the daemon-wide core named `name` (shared by every session and variant, each with its own lease) when
+    /// the daemon runs, else over a private core. `name` is the purpose: two purposes never share keys.
+    pub(crate) fn shared_current_revision(name: &'static str) -> Self {
+        Self::over(crate::shared_store::artifact_core(name, None))
+    }
+    /// A store over a private core: tests and owners whose artifacts are not content-defined.
     pub(crate) fn current_revision() -> Self {
-        let core = ObservedArtifactStore::shared_current_rosters();
+        Self::over(ObservedArtifactStore::shared_current_rosters())
+    }
+    fn over(core: Arc<ObservedArtifactStore<T, Q, A, D>>) -> Self {
         let publication = Arc::new(ArtifactPublication::default());
         let attempt = Some(publication.begin(core.lease()));
         Self {
@@ -36,6 +50,7 @@ impl<T, Q, A, D> PublicationStore<T, Q, A, D> {
             attempt,
         }
     }
+    /// An owner with its own explicit aggregate budget: always a private core, never the daemon-wide one.
     pub(crate) fn with_limit(bytes: usize) -> Self {
         let core = ObservedArtifactStore::shared_current_rosters_with_limit(bytes);
         let publication = Arc::new(ArtifactPublication::default());
@@ -46,6 +61,8 @@ impl<T, Q, A, D> PublicationStore<T, Q, A, D> {
             attempt,
         }
     }
+}
+impl<T, Q, A, D> PublicationStore<T, Q, A, D> {
     pub(crate) fn for_request(&self, publishable: bool) -> Self {
         let attempt = self.publication.as_ref().map(|owner| {
             if publishable {
@@ -86,7 +103,7 @@ impl<T: Send + Sync, Q: Clone + Ord, A: Clone + Eq, D: Clone + Ord> PublicationS
     pub(crate) fn prune_for_pressure(
         &self,
         limit: usize,
-        charge: impl FnMut(&Arc<[u8]>, &Receipt<Q, A, D>, &Arc<[(D, u128)]>, &Arc<T>) -> Option<usize>,
+        charge: impl FnMut(&Arc<[u8]>, &Receipt<Q, A, D>, &Arc<T>) -> Option<usize>,
     ) -> dm_session::PressurePrune
     where
         D: Copy,
@@ -99,7 +116,6 @@ impl<T: Send + Sync, Q: Clone + Ord, A: Clone + Eq, D: Clone + Ord> PublicationS
         charge: impl FnMut(
             &Arc<[u8]>,
             &Receipt<Q, A, D>,
-            &Arc<[(D, u128)]>,
             &Arc<T>,
             usize,
         ) -> Option<Vec<dm_session::PressureAllocation>>,
@@ -153,13 +169,8 @@ impl<T: Send + Sync, Q: Clone + Ord, A: Clone + Eq, D: Clone + Ord> PublicationS
         admission: &dm_session::observations::ReceiptAdmission<'_, Q, A, D, H>,
         accept: &mut dyn FnMut(&Arc<T>) -> bool,
     ) -> (Option<Arc<T>>, Option<Q>) {
-        let mut validate = |reads: &Receipt<Q, A, D>, versions: &[(D, u128)]| {
-            if admission.allows_certificate_reuse() {
-                admission.first_changed_receipted(reads, versions, |_| {})
-            } else {
-                admission.first_changed_receipted(reads, &[], |_| {})
-            }
-        };
+        let mut validate =
+            |reads: &Receipt<Q, A, D>| admission.first_changed_receipted(reads, |_| {});
         let (accepted, changed) = match &self.attempt {
             Some(attempt) => attempt
                 .with_pending(|lease| lease.visit_receipted_with(key, &mut validate, accept))
@@ -176,19 +187,18 @@ impl<T: Send + Sync, Q: Clone + Ord, A: Clone + Eq, D: Clone + Ord> PublicationS
         &self,
         key: Arc<[u8]>,
         reads: Receipt<Q, A, D>,
-        versions: Arc<[(D, u128)]>,
         weight: usize,
         create: impl FnOnce() -> T,
     ) -> Option<Arc<T>> {
         match &self.attempt {
             Some(attempt) => attempt
                 .with_pending(|lease| {
-                    lease.insert_fresh_with_qualified_receipt(key, reads, versions, weight, create)
+                    lease.insert_fresh_with_qualified_receipt(key, reads, weight, create)
                 })
                 .flatten(),
             None => self
                 .core
-                .insert_with_receipt(key, reads, versions, weight, create),
+                .insert_with_receipt(key, reads, weight, create),
         }
     }
     /// Fresh post-miss producer output whose exact inputs live in its payload.
@@ -197,11 +207,10 @@ impl<T: Send + Sync, Q: Clone + Ord, A: Clone + Eq, D: Clone + Ord> PublicationS
         &self,
         key: Arc<[u8]>,
         reads: Vec<Observation<Q, A, D>>,
-        versions: Vec<(D, u128)>,
         weight: usize,
         create: impl FnOnce() -> T,
     ) -> Option<Arc<T>> {
-        self.insert_current_qualified_with(key, reads.into(), versions.into(), weight, create)
+        self.insert_current_qualified_with(key, reads.into(),weight, create)
     }
     /// Original accepted receipt; caller may compare it with an independent producer.
     pub(crate) fn lookup_accepted<H: ObservationHost<Q, A, D>>(
@@ -220,28 +229,25 @@ impl<T: Send + Sync, Q: Clone + Ord, A: Clone + Eq, D: Clone + Ord> PublicationS
         &self,
         key: Arc<[u8]>,
         reads: Vec<Observation<Q, A, D>>,
-        versions: Vec<(D, u128)>,
         weight: usize,
         create: impl FnOnce() -> T,
     ) -> bool {
-        self.insert_with_owned(key, reads, versions, weight, create)
+        self.insert_with_owned(key, reads, weight, create)
             .is_some()
     }
     pub(crate) fn insert_with_owned(
         &self,
         key: Arc<[u8]>,
         reads: Vec<Observation<Q, A, D>>,
-        versions: Vec<(D, u128)>,
         weight: usize,
         create: impl FnOnce() -> T,
     ) -> Option<Arc<T>> {
-        self.insert_with_receipt(key, reads.into(), versions.into(), weight, create)
+        self.insert_with_receipt(key, reads.into(),weight, create)
     }
     pub(crate) fn insert_with_receipt(
         &self,
         key: Arc<[u8]>,
         reads: Receipt<Q, A, D>,
-        versions: Arc<[(D, u128)]>,
         weight: usize,
         create: impl FnOnce() -> T,
     ) -> Option<Arc<T>> {
@@ -251,7 +257,7 @@ impl<T: Send + Sync, Q: Clone + Ord, A: Clone + Eq, D: Clone + Ord> PublicationS
                 .flatten(),
             None => self
                 .core
-                .insert_with_receipt(key, reads, versions, weight, create),
+                .insert_with_receipt(key, reads, weight, create),
         }
     }
 }

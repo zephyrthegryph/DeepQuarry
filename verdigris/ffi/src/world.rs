@@ -94,8 +94,8 @@ fn register(b: &mut WorldBuilder) -> Fields {
     // form. Registered here (additive; nothing reads or writes them yet --
     // that's `ffi/src/pipes.rs`'s own device stepping, still on the old
     // encoding pending the DM-side device file rewrite).
-    b.add_component::<vg_gas::kind::device::DeviceFlow>();
-    b.add_component::<vg_gas::kind::device::DeviceValve>();
+    b.add_stamped_component::<vg_gas::kind::device::DeviceFlow>();
+    b.add_stamped_component::<vg_gas::kind::device::DeviceValve>();
 
     // Heat (`rust_architecture.md` §6, §8.5, step 4): the turf solid field
     // plus HeatBody/its coupling components and laws. `crate::heat` is the
@@ -676,9 +676,7 @@ impl PaceLaps {
     fn lap(&mut self, part: &'static str) {
         let now = std::time::Instant::now();
         #[allow(clippy::cast_possible_truncation)]
-        crate::metrics::registry()
-            .counter(&format!("frame.us.{part}"))
-            .add((now - self.0).as_micros() as u64);
+        crate::frame::trace_lap(part, (now - self.0).as_micros() as u64);
         self.0 = now;
     }
 }
@@ -757,6 +755,7 @@ fn configure_world(max_x: ByondValue, max_y: ByondValue, max_z: ByondValue) -> R
 #[auxmacros::bind("/proc/world_run_steps")]
 fn world_run_steps(steps: ByondValue) -> Result<ByondValue> {
     let n = whole(&steps, "steps")?.min(100_000);
+    crate::frame::note_steps(n as u64);
     for _ in 0..n {
         let probes = crate::heat::mixture_probes();
         with_world(|w| {

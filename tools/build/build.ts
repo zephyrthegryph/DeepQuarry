@@ -23,8 +23,9 @@ import { computeCompileHash } from './lib/compile_hash';
 import { pairIsByondOutput } from './lib/compiler_stamp';
 import { acquireDdSlot, countFreeDdSlots } from './lib/dd_slot';
 import { claimFreePort, shouldRetryBoot } from './lib/free_port';
-import { acquireSlot, acquireSlotGroup, type HeldSlot, slotCapacity, withSlot } from './lib/machine_slots';
-import { dmeValidationKey, isGeneratedDm, seedFromMainCheckout } from './lib/seed';
+import { acquireSlot, acquireSlotGroup, type HeldSlot, slotCapacity, slotRoleSize, withSlot } from './lib/machine_slots';
+import { measuredDurations, neverRan, packShards, parseRunLog, readDurations, recordDurations, type SalvagedRun, suiteStalenessParams } from './lib/suite_runner';
+import { dmeValidationKey, seedFromMainCheckout } from './lib/seed';
 import { generateVerdigrisBindings } from './lib/verdigris_bindings';
 import {
   BALANCE_RESULTS_FILE,
@@ -76,7 +77,7 @@ import { currentCompiledOutput, NativeAcquisitionError, type CompiledOutput } fr
 import { beginCompilerReceipt, CompilerProvenanceError, type CompilerProvenance } from './lib/compiler_provenance';
 import { MAP_BOUNDS_FILE, writeMapBounds } from './lib/map_bounds';
 import { archiveRuntimeLogs, type RuntimeLogArchive } from './lib/runtime_log_archive';
-import { loadFocusedCompiledOutput, type CapturedCompiledRun } from './lib/focused_compiled_run';
+import { captureFocusedCompiledOutput, loadFocusedCompiledOutput, type CapturedCompiledRun } from './lib/focused_compiled_run';
 import { copyWritableRuntimePair } from './lib/runtime_pair_copy';
 
 import {
@@ -91,6 +92,7 @@ import {
   verdigrisCacheDir,
   verdigrisCacheKey,
 } from './lib/verdigris_cache';
+import { cargoIncrementalEnv, cargoTargetDir, clearIncremental, compilerPanicSignature } from './lib/cargo_ice';
 import { cachedDmbcDir, compilerSourcesDirty, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
 import { planPrewarm, runPrewarmBuild, warmAndPromote, type PrewarmDecision } from './lib/dmbc_prewarm';
 
@@ -108,9 +110,25 @@ if (process.env.DQ_PRIORITY !== 'normal') {
 export const TGS_MODE = process.env.CBT_BUILD_MODE === 'TGS';
 
 /** `cargo <args>` under the machine-wide cargo slot (lib/machine_slots.ts, tools/dq_machine_slots.sh): by default one cargo build at a
- * time on the machine, the merge worktree first, instead of a dozen worktrees fighting over the cores. DQ_SLOTS_CARGO=N changes it. */
+ * time on the machine, compiler lanes first, instead of a dozen worktrees fighting over the cores. DQ_SLOTS_CARGO=N changes it. */
 const cargoExec = (args: string[], options?: any) =>
-  withSlot('cargo', `cargo ${args.slice(0, 2).join(' ')}`, () => Juke.exec('cargo', args, options), (m) => Juke.logger.info(m));
+  withSlot('cargo', `cargo ${args.slice(0, 2).join(' ')}`, () => cargoWithIceRetry(args, options), (m) => Juke.logger.info(m));
+
+/** One cargo run, non-incremental unless DQ_CARGO_INCREMENTAL=1 (lib/cargo_ice.ts). If rustc panics ("the compiler unexpectedly
+ * panicked", the corrupt incremental cache ICE) the panic is logged, the target's incremental directories are deleted and the build runs once
+ * more without RUSTC_WRAPPER. Any other failure throws as Juke.exec would. */
+async function cargoWithIceRetry(args: string[], options?: any): Promise<void> {
+  const env = { ...process.env, ...cargoIncrementalEnv(), ...(options?.env ?? {}) };
+  const run = (e: NodeJS.ProcessEnv) => Juke.exec('cargo', args, { ...options, env: e, throw: false });
+  let result = await run(env);
+  if (result.code !== 0 && compilerPanicSignature(result.combined ?? '')) {
+    const target = cargoTargetDir(args, env, path.resolve(options?.cwd ?? '.'));
+    const removed = clearIncremental(target);
+    Juke.logger.warn(`cargo ${args[0]}: rustc panicked; removed ${removed.length} incremental dir(s) under ${target} and retrying once`);
+    result = await run({ ...env, RUSTC_WRAPPER: '', CARGO_BUILD_RUSTC_WRAPPER: '' });
+  }
+  if (result.code !== 0) throw new Error(`cargo ${args[0]} failed (exit ${result.code})`);
+}
 
 export const DME_NAME = 'deepquarry';
 
@@ -224,6 +242,9 @@ export const IconRepackTarget = new Juke.Target({
   // declaring an 'icons/gen/**/*.dmi' output makes Juke try to touch outputs
   // that may not exist yet, crashing the build. Let the python step gate itself.
   executes: async () => {
+    // The wall time is logged beside the repack's own figure: a gap between them is time outside the repack (27 October: 231 s against a
+    // 9.7 s repack, from a synchronous target beside it blocking the event loop; see VerdigrisBindingsCheckTarget).
+    const t0 = Date.now();
     await Juke.exec('python3', [
       '-m', 'tools.dq_icons.build_step',
       '--output', 'icons/gen',
@@ -233,6 +254,7 @@ export const IconRepackTarget = new Juke.Target({
       // dies; Windows does not kill child processes with their parent.
       env: { ...process.env, DQ_BUILD_PID: String(process.pid) },
     });
+    Juke.logger.info(`icon-repack: wall ${((Date.now() - t0) / 1000).toFixed(1)}s (process start to exit)`);
   },
 });
 
@@ -277,7 +299,7 @@ export const ValidateDmeTarget = new Juke.Target({
     // A .dm file is "compiled" if it is reachable from the .dme through the
     // transitive #include graph — NOT just if it appears literally in the .dme.
     // Many files are pulled in by intermediate aggregators (e.g.
-    // code/modules/tgs/includes.dm includes its core/v5 subfiles; code/__odlint.dm
+    // code/world/tgs/includes.dm includes its core/v5 subfiles; code/__odlint.dm
     // includes __pragmas.dm). A naive "is it in the .dme" check false-positives
     // on every such transitively-included file, so we walk the graph.
     //
@@ -351,7 +373,8 @@ export const ValidateDmeTarget = new Juke.Target({
     // Unit-test files are compiled only under a separate test .dme, never from
     // deepquarry.dme — exclude them from the "is it wired into the build" check.
     const EXCLUDED_PREFIXES = [
-      'code/modules/unit_tests/',
+      'code/tests/unit_tests/',
+      'code/tests/unit_tests/',
     ];
 
     const missing: string[] = [];
@@ -427,13 +450,15 @@ export const VerdigrisBindingsTarget = new Juke.Target({
   },
 });
 
-// The bindings check reads every Rust source and every DM file (15+ s on Windows). It is skipped when nothing it
-// reads has changed since it last passed here: the Rust sources and the generated files by content, the DM tree by
-// its file list (the DM side only checks that the types a component names exist; editing inside a file that removes
-// such a type is caught by CI, which always runs the full check, and by the next Rust or file-list change).
+// The bindings check reads every Rust source and every DM file (20-120 s on a loaded machine). It is skipped when nothing it
+// reads has changed since it last passed here: the Rust sources and the generated files by content. The DM side only checks that the
+// types a component names exist and picks `proc/` or an override: a DM change that alters that is caught by the compile (a second
+// `proc/` is an error) and by CI, which always runs the full check. The DM file list used to be in the key too, but an added file can do
+// nothing an edit inside a file cannot, and edits were never in it: it only made every master that added a .dm file regenerate the
+// same output (7 of the last 14 train batches on 31 October, 19-122 s each, before the gates).
 // data/verdigris-bindings-check.json holds the key; DQ_FULL_CHECKS=1 forces the full check.
 const verdigrisBindingsCheckKey = (): string => {
-  const hash = createHash('sha256').update('vg-bindings-check-v1|');
+  const hash = createHash('sha256').update('vg-bindings-check-v2|');
   const rs: string[] = [];
   const walk = (dir: string, keep: (name: string) => boolean, out: string[]) => {
     if (!fs.existsSync(dir)) return;
@@ -450,16 +475,65 @@ const verdigrisBindingsCheckKey = (): string => {
     hash.update(file);
     hash.update(fs.readFileSync(file));
   }
-  const dm: string[] = [];
-  walk('code', (n) => n.endsWith('.dm'), dm);
-  // `gen` restores its build output into code/ after a fresh tree's first key was computed: leave it out.
-  hash.update(dm.filter((f) => !isGeneratedDm(f)).sort().join('\n'));
   return hash.digest('hex');
 };
 const VERDIGRIS_BINDINGS_CHECK_RECORD = 'data/verdigris-bindings-check.json';
+// The shared store of generated bindings by check key (DQ_VG_BINDINGS_CACHE, default E:/dq-cache/vg-bindings; `off` disables it).
+// An entry is the generator's output files for that key; a worktree with the same key copies them in instead of regenerating.
+const VG_BINDINGS_OUTPUTS = [
+  'code/__defines/verdigris/_bindings.dm',
+  'code/__defines/verdigris/_bindings_types.dm',
+  'code/__defines/verdigris/_component_schemas.dm',
+  'verdigris/ffi/src/abi.rs',
+];
+const sharedBindingsRoot = (): string | null => {
+  const env = process.env.DQ_VG_BINDINGS_CACHE;
+  if (env === 'off') return null;
+  if (env) return env;
+  return fs.existsSync('E:/dq-cache') ? 'E:/dq-cache/vg-bindings' : null;
+};
+const sharedBindingsDir = (key: string): string | null => {
+  const root = sharedBindingsRoot();
+  return root ? `${root}/${key.slice(0, 32)}` : null;
+};
+const restoreSharedBindings = (key: string): boolean => {
+  const dir = sharedBindingsDir(key);
+  if (!dir || !fs.existsSync(`${dir}/complete`)) return false;
+  try {
+    for (const rel of VG_BINDINGS_OUTPUTS) {
+      const src = `${dir}/${rel.replace(/\//g, '__')}`;
+      if (!fs.existsSync(src)) continue; // optional output (component schemas) absent for this key
+      const want = fs.readFileSync(src);
+      if (fs.existsSync(rel) && fs.readFileSync(rel).equals(want)) continue;
+      fs.mkdirSync(rel.slice(0, rel.lastIndexOf('/')), { recursive: true });
+      fs.writeFileSync(rel, want);
+      Juke.logger.info(`verdigris bindings: restored ${rel} from the shared store`);
+    }
+    fs.utimesSync(`${dir}/complete`, new Date(), new Date());
+    Juke.logger.info(`verdigris bindings: inputs match a shared check (${dir}); not regenerated`);
+    return true;
+  } catch (e) {
+    Juke.logger.warn(`verdigris bindings: shared store entry ${dir} unusable (${e}); regenerating`);
+    return false;
+  }
+};
+const storeSharedBindings = (key: string): void => {
+  const dir = sharedBindingsDir(key);
+  if (!dir) return;
+  try {
+    const tmp = `${dir}.tmp-${process.pid}`;
+    fs.mkdirSync(tmp, { recursive: true });
+    for (const rel of VG_BINDINGS_OUTPUTS) if (fs.existsSync(rel)) fs.copyFileSync(rel, `${tmp}/${rel.replace(/\//g, '__')}`);
+    fs.writeFileSync(`${tmp}/complete`, new Date().toISOString());
+    if (fs.existsSync(dir)) fs.rmSync(tmp, { recursive: true, force: true });
+    else fs.renameSync(tmp, dir);
+  } catch (e) {
+    Juke.logger.warn(`verdigris bindings: could not store the shared entry (${e})`);
+  }
+};
 
 export const VerdigrisBindingsCheckTarget = new Juke.Target({
-  executes: () => {
+  executes: async () => {
     const full = !!process.env.CI || process.env.DQ_FULL_CHECKS === '1';
     const key = full ? null : verdigrisBindingsCheckKey();
     if (key) {
@@ -474,18 +548,35 @@ export const VerdigrisBindingsCheckTarget = new Juke.Target({
       } catch {
         // no record yet
       }
+      // Shared across worktrees by the same key (28 October: each train worktree regenerated the same bindings, ~49 s on the
+      // precheck's and the DreamChecker batch's critical path, at every master that added or removed a .dm file).
+      if (restoreSharedBindings(key)) {
+        fs.mkdirSync('data', { recursive: true });
+        fs.writeFileSync(VERDIGRIS_BINDINGS_CHECK_RECORD, JSON.stringify({ key, checkedAt: new Date().toISOString(), sharedFrom: sharedBindingsDir(key) }));
+        return;
+      }
     }
-    const stale = generateVerdigrisBindings(process.cwd(), true);
-    if (key && !stale.length) {
+    // The bindings are build output, not committed: write whatever is missing or out of date. The generator reads every DM file
+    // (minutes on a loaded machine) synchronously; run in this process it blocked Bun's event loop, so the targets beside it (icon-repack:
+    // "231 s" for a 10 s repack on 27 October) could not even see their children exit. A child process keeps them running in parallel.
+    // DQ_VG_BINDINGS_INPROC=1 runs it in this process as before.
+    const t0 = Date.now();
+    if (process.env.DQ_VG_BINDINGS_INPROC === '1') {
+      const written = generateVerdigrisBindings(process.cwd(), false);
+      if (written.length) Juke.logger.info(`verdigris bindings: wrote ${written.join(', ')}`);
+    } else {
+      Juke.logger.info('verdigris bindings: inputs changed; regenerating in a child process');
+      await Juke.exec(process.execPath, ['tools/build/lib/verdigris_bindings.ts']);
+    }
+    Juke.logger.info(`verdigris bindings: regenerated in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+    if (key) {
       fs.mkdirSync('data', { recursive: true });
-      fs.writeFileSync(VERDIGRIS_BINDINGS_CHECK_RECORD, JSON.stringify({ key, checkedAt: new Date().toISOString() }));
-    }
-    if (stale.length) {
-      Juke.logger.error(
-        `verdigris bindings are stale (${stale.join(', ')}). `
-          + 'Run `tools/build/build.sh verdigris-bindings` and commit the result.',
-      );
-      throw new Juke.ExitCode(1);
+      // The generator writes verdigris/ffi/src/abi.rs, one of the key's own inputs: the key after it ran is the one the next run
+      // computes, so it is the one recorded (the key before it ran made the next run regenerate again), and both are shared.
+      const after = verdigrisBindingsCheckKey();
+      fs.writeFileSync(VERDIGRIS_BINDINGS_CHECK_RECORD, JSON.stringify({ key: after, checkedAt: new Date().toISOString() }));
+      storeSharedBindings(key);
+      if (after !== key) storeSharedBindings(after);
     }
   },
 });
@@ -823,8 +914,32 @@ export const AnalyzeBuildTarget = new Juke.Target({
 // tree keeps its mtimes and the .dmb caches hold) and caches its parse per file in data/analyze-cache:
 // about 3 s warm, 18 s cold. It fails on a generator diagnostic (a bad declaration) or a generated
 // file missing from deepquarry.dme. DQ_SKIP_GEN=1 skips it (the files must already exist).
+// deepquarry.dme is generated (tools/build/gen_dme.py, from the .dm files on disk and the ordering spec tools/build/dme_spec.txt): every
+// target that compiles or lints DM writes it first, so adding, moving or deleting a file never needs a hand edit of the manifest.
+// The file stays committed (DreamMaker, DreamChecker and CI read it); `gen_dme.py --check` (tools/ci/check_ratchets.sh) fails when the
+// committed one is stale. DQ_DME_GEN=0 leaves the manifest alone (tools/ci/dme_order_equiv.sh compiles a reference order with it).
+export const DmeTarget = new Juke.Target({
+  executes: async () => {
+    if (process.env.DQ_DME_GEN === '0') {
+      Juke.logger.warn(`dme: DQ_DME_GEN=0, not regenerating ${DME_NAME}.dme`);
+      return;
+    }
+    const python = process.platform === 'win32' ? 'python' : 'python3';
+    const result = spawnSync(python, ['tools/build/gen_dme.py'], { encoding: 'utf-8' });
+    const out = `${result.stdout || ''}${result.stderr || ''}`.trim();
+    if (result.error || result.status !== 0) {
+      if (out) console.log(out);
+      Juke.logger.error(`dme: tools/build/gen_dme.py failed${result.error ? ` (${result.error.message})` : ''}; fix tools/build/dme_spec.txt`);
+      throw new Juke.ExitCode(1);
+    }
+    if (out) Juke.logger.info(out);
+  },
+});
+
+// `analyze gen` reads the gitignored `_bindings.dm` (the reads generator follows calls into the vg_* binds: without it
+// `rust_push(nameof(vg_entity))` is missing from three generated reads), so it runs after the bindings are current, never beside them.
 export const GenTarget = new Juke.Target({
-  dependsOn: [AnalyzeBuildTarget],
+  dependsOn: [AnalyzeBuildTarget, DmeTarget, VerdigrisBindingsCheckTarget],
   executes: async () => {
     if (process.env.DQ_SKIP_GEN === '1') {
       Juke.logger.warn('gen: DQ_SKIP_GEN=1, not regenerating code/engine/_generated');
@@ -1304,6 +1419,9 @@ type WorldRun = {
   clean: boolean;
   cleanText: string | null;
   results: Record<string, UnitTestEntry> | null;
+  /** What the world's runtime.log says it finished, when it died before writing `results` (a watchdog kill): per-test pass/fail so far,
+   * the test in flight, and how far it got. Null when `results` exists or the log has no test lines. */
+  salvaged?: SalvagedRun | null;
   durationSeconds: number;
   process: ProcessSummary | null;
   samples: ProcessSample[];
@@ -1546,6 +1664,25 @@ async function runIsolatedTestWorld(
     fs.writeFileSync(`${compilerReceipt.file}.captured-output.json`, `${JSON.stringify(options.capturedRun.evidence, null, 2)}\n`, { flag: 'wx' });
   }
   Juke.logger.info(`Compiler attempt evidence: ${compilerReceipt.file}`);
+  // Compile once per focused run (tools/dq_focused_test.sh): world 0 issues an explicit capture of the pair it just compiled
+  // (lib/focused_compiled_run.ts) to DQ_FOCUSED_CAPTURE_OUT, with its SHA256 beside it; the later worlds of the same run replay it
+  // with --focused-compiled-output instead of a second full native compile (28 October: the daemon's sessions were evicted by its
+  // memory budget in 49 of 64 runs, so every extra world paid 50-111 s for a byte-identical pair).
+  const captureOut = process.env.DQ_FOCUSED_CAPTURE_OUT;
+  if (captureOut && !options.capturedRun && compiled.kind !== 'conventional') {
+    try {
+      // pin a frozen copy of the compile receipt: world 0 finalizes its own receipt when its world ends, which would break the pin
+      const frozenReceipt = path.resolve(`${captureOut}.receipt.json`);
+      fs.copyFileSync(compilerReceipt.file, frozenReceipt, fs.constants.COPYFILE_EXCL);
+      const capture = captureFocusedCompiledOutput(frozenReceipt, compiled, path.resolve(dmbFile), path.resolve(dmbFile.replace(/\.dmb$/, '.rsc')));
+      const text = `${JSON.stringify(capture, null, 2)}\n`;
+      fs.writeFileSync(captureOut, text, { flag: 'wx' });
+      fs.writeFileSync(`${captureOut}.sha256`, `${createHash('sha256').update(text).digest('hex')}\n`, { flag: 'wx' });
+      Juke.logger.info(`focused capture: wrote ${captureOut} for the run's other worlds`);
+    } catch (error) {
+      Juke.logger.warn(`focused capture: not written (${error instanceof Error ? error.message : error}); the other worlds compile their own`);
+    }
+  }
   const slot = acquireRunSlot();
   const base = dmbFile.replace(/\.dmb$/, '');
   // The copy is named for this process as well as the slot. Slot names are reused, and a previous occupant's file can still be
@@ -1682,6 +1819,16 @@ async function runIsolatedTestWorld(
       // the world died before finishing
     }
     receiptOutcome.resultsAvailable = results !== null;
+    let salvaged: SalvagedRun | null = null;
+    if (results === null) {
+      // The world died before writing its results (a watchdog kill): what its log says it finished is still a result.
+      try {
+        const parsed = parseRunLog(fs.readFileSync(`${logDir}/runtime.log`, 'utf-8'));
+        if (Object.keys(parsed.results).length || parsed.inFlight) salvaged = parsed;
+      } catch {
+        // no log either
+      }
+    }
     const inventory = options.issueInventory ? JSON.parse(fs.readFileSync(inventoryFile, 'utf8')) as IssuedSuiteInventory : undefined;
     const processSummary = options.sampler ? options.sampler.stop() : null;
     return {
@@ -1692,6 +1839,7 @@ async function runIsolatedTestWorld(
       clean: cleanText !== null,
       cleanText,
       results,
+      salvaged,
       durationSeconds: (Date.now() - started) / 1000,
       process: processSummary,
       samples: options.sampler?.samples ?? [],
@@ -1811,7 +1959,7 @@ function reportFocus(focus: string[] | null = null): void {
     return;
   }
   const focusedTests = fs
-    .readFileSync('code/modules/unit_tests/dq_focus.dm', 'utf-8')
+    .readFileSync('code/tests/unit_tests/dq_focus.dm', 'utf-8')
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.startsWith('TEST_FOCUS('));
@@ -1830,11 +1978,21 @@ function recordTestRun(run: WorldRun, label: string | null, defines: string[]): 
         + `timeout (DQ_DD_WATCHDOG_MINUTES to raise it). ${run.results ? 'Partial' : 'No'} results were captured.`,
     );
   }
+  if (!run.results && run.salvaged) {
+    const done = Object.values(run.salvaged.results);
+    Juke.logger.error(
+      `Unit-test summary: the world died before writing its results; its log shows ${done.filter((t) => t.status === 0).length} passed, `
+        + `${done.filter((t) => t.status === 1).length} failed, ${done.filter((t) => t.status === 2).length} skipped so far`
+        + `${run.salvaged.position ? ` (it had reached ${run.salvaged.position.index} of ${run.salvaged.position.total})` : ''}; in flight: ${run.salvaged.inFlight ?? 'none'}. Tests after that never ran.`,
+    );
+    for (const t of done) if (t.status === 1) Juke.logger.error(`FAILED ${t.name}: ${t.message}`);
+  }
   if (!run.results) {
     if (!run.killedByWatchdog) Juke.logger.error('Unit-test summary: FAILED, the world exited without writing results.');
     return null;
   }
   recordSweepHashes(run.results);
+  recordDurations(measuredDurations(run.results, sweepTestPredicate()));
   const record = testRunRecord(runIdentity(label), label, [...(run.compilation?.orderedDefines ?? defines)], run.clean, run.durationSeconds, run.results, run.compilation, run.runtimeIdentity);
   record.compiler_receipt = run.compilerReceipt;
   if (run.capturedCompiledOutput) Object.assign(record, { captured_compiled_output: run.capturedCompiledOutput });
@@ -1897,10 +2055,10 @@ function classifyDomain(filePath: string): string {
 }
 
 /** The unit-test source files the build includes (`#include`d from
- * code/modules/unit_tests/_unit_tests.dm). A file left out of it declares
+ * code/tests/unit_tests/_unit_tests.dm). A file left out of it declares
  * types the world doesn't have, so the source scans below skip it. */
 function includedUnitTestFiles(): string[] {
-  const dir = 'code/modules/unit_tests';
+  const dir = 'code/tests/unit_tests';
   const text = fs.readFileSync(`${dir}/_unit_tests.dm`, 'utf-8');
   const files: string[] = [];
   for (const match of text.matchAll(/^\s*#include\s+"([^"]+\.dm)"/gm)) {
@@ -2148,7 +2306,7 @@ function testWorldParams(get: any): Record<string, string> {
   const params: Record<string, string> = { 'test-tier': resolveTier(get) };
   if (get(ProfileTestsParameter)) params['test-profile'] = '1';
   // `tools/dq_focused_test.sh --bless`: snapshot tests write their current rows over the recorded files
-  // (code/modules/unit_tests/dq_snapshot_files.dm) instead of failing.
+  // (code/tests/unit_tests/dq_snapshot_files.dm) instead of failing.
   if (process.env.DQ_SNAPSHOT_BLESS === '1') {
     params['snapshot-bless'] = '1';
     Juke.logger.warn('DQ_SNAPSHOT_BLESS=1: snapshot tests rewrite their recorded files; review the diff before committing.');
@@ -2219,7 +2377,7 @@ function resolveTestSelection(get: any): string[] | null {
 
 const SHARD_DIR = 'data/test-shards';
 
-/** Every `/datum/unit_test/...` type declared under code/modules/unit_tests,
+/** Every `/datum/unit_test/...` type declared under code/tests/unit_tests,
  * by scanning source (a bare `/datum/unit_test/foo` line, not a proc/var
  * line under it) rather than booting a world -- used to seed shard
  * assignment for tests with no historical duration yet (new tests, or a
@@ -2240,14 +2398,14 @@ function enumerateUnitTestTypes(): string[] {
 }
 
 /** Greedy bin-packing of every known non-sweep test onto `shardCount`
- * shards by historical duration (from the latest stored test run, if any),
- * heaviest first onto the currently lightest shard. Tests with no
- * historical record get a small default weight, so new tests still balance
- * instead of piling onto shard 0. */
+ * shards by measured duration, heaviest first onto the currently lightest
+ * shard. The durations come from the shared history (lib/suite_runner.ts,
+ * under E:/dq-cache, so a fresh pool worktree has them too), then from this
+ * worktree's last 30 stored runs for what the history lacks. A test with no
+ * record weighs the median of the known ones. */
 function assignTestShards(shardCount: number, selection: Set<string> | null, tier: TestTier): string[][] {
-  const shards: string[][] = Array.from({ length: shardCount }, () => []);
-  const loads = new Array(shardCount).fill(0);
-  const durations = new Map<string, number>();
+  const durations = readDurations();
+  const shared = durations.size;
   const isSweep = sweepTestPredicate();
   // Each test's newest recorded duration, from the last 30 runs: the newest
   // run alone is often a focused run of a handful of tests, or a normal-tier
@@ -2261,7 +2419,7 @@ function assignTestShards(shardCount: number, selection: Set<string> | null, tie
       continue;
     }
     for (const [name, entry] of Object.entries(run.tests)) {
-      if (!durations.has(name) && !isSweep(name)) durations.set(name, entry.duration_ds ?? 1);
+      if (!durations.has(name) && !isSweep(name) && entry.status !== 2 && entry.duration_ds) durations.set(name, entry.duration_ds);
     }
   }
   // Only test types the source scan finds: a run record also holds synthetic
@@ -2274,16 +2432,12 @@ function assignTestShards(shardCount: number, selection: Set<string> | null, tie
   const isExhaustive = exhaustiveTestPredicate();
   const isE0 = e0TestPredicate();
   for (const name of [...known]) if (!tierIncludes(tier, isExhaustive(name), isE0(name))) known.delete(name);
-  const DEFAULT_WEIGHT_DS = 5; // ~0.5s: most non-sweep tests are quick
-  const sorted = [...known].sort(
-    (a, b) => (durations.get(b) ?? DEFAULT_WEIGHT_DS) - (durations.get(a) ?? DEFAULT_WEIGHT_DS),
+  const DEFAULT_WEIGHT_DS = 5; // ~0.5s: most non-sweep tests are quick; used only when there is no history at all
+  const { shards, loads, unknown } = packShards([...known], shardCount, durations, DEFAULT_WEIGHT_DS);
+  Juke.logger.info(
+    `dm-test: shard balance by measured time: ${known.size - unknown}/${known.size} tests have a duration (${shared} in the shared history); `
+      + `projected load per shard ${loads.map((l) => `${Math.round(l / 10)}s`).join('/')}.`,
   );
-  for (const name of sorted) {
-    let lightest = 0;
-    for (let i = 1; i < shardCount; i++) if (loads[i] < loads[lightest]) lightest = i;
-    shards[lightest].push(name);
-    loads[lightest] += durations.get(name) ?? DEFAULT_WEIGHT_DS;
-  }
   return shards;
 }
 
@@ -2320,7 +2474,7 @@ async function runShardWorld(
   linkFrom: string,
   compiledOutput: CompiledOutput,
   wholeTier: boolean,
-  worldSlot: HeldSlot | null,
+  worldSlot: HeldSlot | null | undefined,
 ): Promise<ShardRun> {
   const tag = `shard${shardIndex}`;
   fs.mkdirSync('data/bench', { recursive: true });
@@ -2426,6 +2580,19 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
   const selection = resolveTestSelection(get);
   const selectionSet = selection ? new Set(selection) : null;
   if (selection) worldParams['test-select'] = writeRunList('select.txt', selection);
+  // A whole-tier run is the full suite: it may hold every test_world slot (four by default; focused runs and selections hold two,
+  // lib/machine_slots.ts roleCap()) and its shards sweep staleness periodically instead of in full at every test end.
+  const wholeTier = !selection;
+  const groupMax = slotRoleSize('test_world', shardCount, { suite: wholeTier ? true : undefined });
+  if (groupMax > 0 && groupMax < shardCount) {
+    Juke.logger.info(`dm-test: ${shardCount} shards asked for, but this run may hold only ${groupMax} test_world slot(s): using ${groupMax}.`);
+    shardCount = groupMax;
+  }
+  if (wholeTier || process.env.DQ_STALENESS === 'periodic') {
+    const staleness = suiteStalenessParams(process.env, worldParams);
+    Object.assign(worldParams, staleness);
+    Juke.logger.info(`dm-test: staleness ${worldParams.staleness ?? 'full'}${worldParams['staleness-full-every'] ? `, a full sweep every ${worldParams['staleness-full-every']} tests and after the last one` : ''}.`);
+  }
   const assignment = assignTestShards(shardCount, selectionSet, tier);
   // One assignment file for every shard ("path<TAB>shard" per line): a world
   // runs what's assigned to it, and places any test the file doesn't name by
@@ -2440,7 +2607,6 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
       + `${assignment.map((a, i) => `shard ${i}: ${a.length} test(s)`).join(', ')}, `
       + `plus every sweep test in the tier in each shard${selection ? ' that matches the selection' : ''}.`,
   );
-  const wholeTier = !selection;
   const watchdogMinutes = shardWatchdogMinutes(shardCount, wholeTier);
   const started = Date.now();
   // One private copy of the build for this run (a concurrent recompile in this
@@ -2453,7 +2619,10 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
   let runs: ShardRun[];
   // All the shards' test_world slots at once (one queue entry): a shard never waits for a slot while its siblings hold theirs, so two
   // sharded runs cannot each hold part of the budget. A slot goes back as its shard's world ends.
-  const worldSlots: (HeldSlot | null)[] = await acquireSlotGroup('test_world', shardCount, `dm-test ${shardCount} shards`, (m) => Juke.logger.info(m));
+  const worldSlots: (HeldSlot | null)[] = await acquireSlotGroup('test_world', shardCount, `dm-test ${shardCount} shards`, (m) => Juke.logger.info(m), { suite: wholeTier ? true : undefined });
+
+  // [] = the class is off or a parent holds the slots (null: no slot needed). A group smaller than the shard count (the suite cap,
+  // DQ_SLOTS_SUITE_MAX_WORLDS) leaves the later shards undefined: each takes its own slot, in queue order, when it boots.
   if (worldSlots.length === 0) for (let i = 0; i < shardCount; i++) worldSlots.push(null);
   try {
     runs = await Promise.all(
@@ -2469,7 +2638,7 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
           privateBase,
           compiledOutput,
           wholeTier,
-          worldSlots[i] ?? null,
+          worldSlots[i],
         )),
     );
   } finally {
@@ -2481,12 +2650,39 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
   }
   const wallSeconds = (Date.now() - started) / 1000;
   for (const run of runs) {
+    // What one world costs the machine (the shard count and slot budget are sized from this): peak memory and CPU of the DreamDaemon.
+    if (run.process) {
+      Juke.logger.info(
+        `Shard ${run.index} process: peak ${Math.round(run.process.peak_private_mb)} MB private / ${Math.round(run.process.peak_working_set_mb)} MB working set, `
+          + `${Math.round(run.process.cpu_seconds)} CPU-s in ${Math.round(run.process.wall_seconds)}s (${(run.process.cpu_seconds / Math.max(run.process.wall_seconds, 1)).toFixed(2)} cores).`,
+      );
+    }
+  }
+  const notRun: Record<number, string[]> = {};
+  const isSweepName = sweepTestPredicate();
+  for (const run of runs) {
+    if (!run.results && run.salvaged) {
+      // The world died before writing its results: what its log finished stands as its results, and every assigned test without
+      // one is listed as never run (the run is not clean either way).
+      run.results = run.salvaged.results as Record<string, UnitTestEntry>;
+      notRun[run.index] = neverRan(assignment[run.index], run.salvaged);
+    }
     if (run.killedByWatchdog) {
+      const done = run.salvaged ? Object.keys(run.salvaged.results).length : 0;
       Juke.logger.error(
         `Shard ${run.index}: the DreamDaemon watchdog force-killed this world for running past its `
           + `${Math.round(watchdogMinutes)}min hard timeout (DQ_DD_WATCHDOG_MINUTES to raise it). `
-          + `${run.results ? 'Partial' : 'No'} results were captured.`,
+          + (run.salvaged
+            ? `${done} test result(s) were salvaged from its log (${run.salvaged.position ? `it had reached ${run.salvaged.position.index} of ${run.salvaged.position.total}` : 'position unknown'}; `
+              + `in flight: ${run.salvaged.inFlight ?? 'none'}); ${notRun[run.index]?.length ?? 0} assigned test(s) never ran.`
+            : 'No results were captured.'),
       );
+    }
+    const missing = notRun[run.index];
+    if (missing?.length) {
+      const list = `${SHARD_DIR}/${process.pid}/shard${run.index}-never-ran.txt`;
+      fs.writeFileSync(list, `${missing.join('\n')}\n`);
+      Juke.logger.error(`Shard ${run.index}: ${missing.length} test(s) NEVER RAN (the first of them was running when the world died): ${missing.slice(0, 15).join(', ')}${missing.length > 15 ? ', ...' : ''} (all in ${list}; kept with the shard lists).`);
     }
     if (!run.clean) {
       Juke.logger.error(`Shard ${run.index} (logs in ${run.logDir}) was not clean:`);
@@ -2496,6 +2692,8 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
   }
   const { results, clean, totalCpuSeconds } = mergeShardResults(runs);
   recordSweepHashes(results);
+  const recorded = recordDurations(measuredDurations(results, isSweepName));
+  if (recorded) Juke.logger.info(`dm-test: ${recorded} test durations in the shared history for the next run's shard balance.`);
   const record = testRunRecord(
     runIdentity(get(LabelParameter)),
     get(LabelParameter),
@@ -2506,19 +2704,26 @@ async function runSharded(shardCount: number, get: any): Promise<void> {
     compiledOutput.provenance ?? null,
   );
   record.compiler_receipts = runs.map((run) => run.compilerReceipt);
+  if (Object.keys(notRun).length) Object.assign(record, { never_ran: notRun, salvaged_shards: runs.filter((r) => r.salvaged).map((r) => r.index) });
   writeJson(`${TEST_RUNS_DIR}/${record.id}.json`, record);
   const shardTimes = runs.map((r) => `${Math.round(r.durationSeconds)}s`).join('/');
   // A shard that wrote no results lost every test assigned to it: say so in
   // the summary, so its counts can't read as a complete run.
   const lost = runs.filter((r) => !r.results).map((r) => r.index);
+  const partial = runs.filter((r) => notRun[r.index]).map((r) => r.index);
   if (lost.length) {
     Juke.logger.error(
       `Shard(s) ${lost.join(', ')} wrote no results: their assigned tests did not run, and the counts below `
         + 'cover only the other shards.',
     );
   }
+  if (partial.length) {
+    Juke.logger.error(
+      `Shard(s) ${partial.join(', ')} were killed: the counts below include what they finished, and ${partial.reduce((n, i) => n + notRun[i].length, 0)} assigned test(s) never ran.`,
+    );
+  }
   Juke.logger.info(
-    `Unit-test summary (${shardCount} shards, tier ${tier}${lost.length ? `, ${lost.length} SHARD(S) LOST` : ''}): `
+    `Unit-test summary (${shardCount} shards, tier ${tier}${lost.length ? `, ${lost.length} SHARD(S) LOST` : ''}${partial.length ? `, ${partial.length} SHARD(S) KILLED` : ''}): `
       + `${record.counts.passed} passed, ${record.counts.failed} failed, `
       + `${record.counts.skipped} skipped in ${Math.round(wallSeconds)}s wall (shards ${shardTimes}) / `
       + `~${Math.round(totalCpuSeconds)}s summed CPU (saved ${TEST_RUNS_DIR}/${record.id}.json).`,
@@ -2901,6 +3106,8 @@ export const BenchTarget = new Juke.Target({
     const warmup = Math.max(get(WarmupParameter) ?? (runs > 1 ? 1 : 0), 0);
     const worldParams: Record<string, string> = { bench: scenarios.length ? scenarios.join(',') : 'default' };
     if (get(ProfileParameter)) worldParams.bench_profile = '1';
+    // The config folder the world reads: config/example is what the server runs (ServerTarget's default).
+    if (process.env.DQ_BENCH_CONFIG_DIR) worldParams['config-directory'] = process.env.DQ_BENCH_CONFIG_DIR;
     for (const arg of get(ArgParameter)) {
       const [key, ...rest] = arg.split('=');
       worldParams[`bench_${key}`] = rest.join('=');
@@ -3377,6 +3584,8 @@ const TGUI_ENTRY_BUNDLES = [
   'tgui/public/tgui-panel.bundle.css',
   'tgui/public/tgui-say.bundle.js',
   'tgui/public/tgui-say.bundle.css',
+  'tgui/public/tgui-statpanel.bundle.js',
+  'tgui/public/tgui-statpanel.bundle.css',
 ];
 const TGUI_CHUNK_MANIFEST = 'tgui/public/tgui-chunk-manifest.json';
 const TGUI_WINDOW_MANIFEST = 'tgui/public/tgui-window-manifest.json';
@@ -3443,6 +3652,8 @@ export const TguiTarget = new Juke.Target({
     'tgui/public/tgui-panel.bundle.js',
     'tgui/public/tgui-say.bundle.css',
     'tgui/public/tgui-say.bundle.js',
+    'tgui/public/tgui-statpanel.bundle.css',
+    'tgui/public/tgui-statpanel.bundle.js',
     // Code-split interface chunks are emitted alongside the entry bundles; the
     // manifest maps interface name -> chunk file (consumed by SStgui). Tracking the
     // manifest as an output makes Juke rebuild if it's missing (e.g. a public/ wipe)
@@ -3484,7 +3695,9 @@ export const TguiTarget = new Juke.Target({
 });
 
 export const TguiTscTarget = new Juke.Target({
-  dependsOn: [BunTarget],
+  // tsc and biome read tgui/packages/tgui/interfaces/generated/ (analyze gen output); gen rewrites it
+  // in the same lint run, so wait for it instead of racing it.
+  dependsOn: [BunTarget, GenTarget],
   executes: () => bun('tgui:tsc'),
 });
 
@@ -3495,7 +3708,7 @@ export const TguiTestTarget = new Juke.Target({
 });
 
 export const BiomeCheckTarget = new Juke.Target({
-  dependsOn: [BunTarget, BiomeInstallTarget],
+  dependsOn: [BunTarget, BiomeInstallTarget, GenTarget],
   executes: () => bunRoot('tgui:lint'),
 });
 
@@ -3503,12 +3716,39 @@ export const TguiLintTarget = new Juke.Target({
   dependsOn: [BunTarget, BiomeCheckTarget, TguiTscTarget],
 });
 
+// DreamChecker needs several GB and aborts ("memory allocation of N bytes failed") when the machine runs short (28 October: OOM with
+// 4.4 GB available). Every run waits until DQ_DC_MIN_AVAIL_GB (default 10) is available (os.freemem() is the OS's available memory,
+// standby cache included), logging the wait each minute; after DQ_DC_MEM_WAIT_MIN (default 30) it runs anyway and says so. 0 = no wait.
+async function waitForDreamCheckerMemory(): Promise<void> {
+  const needGb = Number(process.env.DQ_DC_MIN_AVAIL_GB ?? '10');
+  if (!(needGb > 0)) return;
+  const maxMs = Number(process.env.DQ_DC_MEM_WAIT_MIN ?? '30') * 60_000;
+  const t0 = Date.now();
+  let lastLog = 0;
+  for (;;) {
+    const availGb = os.freemem() / 2 ** 30;
+    if (availGb >= needGb) {
+      if (Date.now() - t0 > 1000) Juke.logger.info(`dream-checker: ${availGb.toFixed(1)} GB available after waiting ${Math.round((Date.now() - t0) / 1000)}s`);
+      return;
+    }
+    if (Date.now() - t0 >= maxMs) {
+      Juke.logger.warn(`dream-checker: still only ${availGb.toFixed(1)} GB available (< ${needGb} GB) after ${Math.round(maxMs / 60_000)} min; running anyway`);
+      return;
+    }
+    if (Date.now() - lastLog >= 60_000) {
+      Juke.logger.info(`dream-checker: waiting for memory: ${availGb.toFixed(1)} GB available, needs ${needGb} GB (DQ_DC_MIN_AVAIL_GB)`);
+      lastLog = Date.now();
+    }
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+}
+
 // run SpacemanDMM dreamchecker before the DM compile if the
 // binary is available. Best-effort: if dreamchecker is not on PATH the target
 // no-ops with a warning. CI installs it via tools/ci/install_spaceman_dmm.sh;
 // local dev can skip it without consequence.
 export const DreamCheckerTarget = new Juke.Target({
-  dependsOn: [GenTarget], // it lints the generated DM too
+  dependsOn: [GenTarget, VerdigrisBindingsCheckTarget], // it lints the generated DM too, and the gitignored verdigris bindings (a stale copy gave a false 'undefined proc vg_world_steps_run')
   inputs: ['code/**/*.dm', 'deepquarry.dme'],
   onlyWhen: () => {
     if (!findDreamChecker()) {
@@ -3519,7 +3759,11 @@ export const DreamCheckerTarget = new Juke.Target({
     }
     return true;
   },
-  executes: () => runDreamChecker(),
+  executes: async () => {
+    await waitForDreamCheckerMemory();
+    await runDreamChecker();
+    Juke.logger.info('dream-checker: passed');
+  },
 });
 
 /** SpacemanDMM's DreamChecker over deepquarry.dme; throws on any diagnostic it fails on. */
@@ -3569,6 +3813,7 @@ export const ServerTarget = new Juke.Target({
     const options = {
       dmbFile: `${DME_NAME}.dmb`,
       namedDmVersion: get(DmVersionParameter),
+      playerFacing: true,
     };
     const webroot = spawn(
       process.platform === 'win32' ? 'python' : 'python3',
@@ -3587,7 +3832,10 @@ export const ServerTarget = new Juke.Target({
         ddSecurityFlag(),
         '-invisible',
         '-params',
-        'config-directory=config/example',
+        // dd_log=1: an -invisible world has no console, so the world writes world.log (every runtime) to the round's dd.log.
+        // DQ_SERVER_CONFIG_DIR picks another config folder (a local copy with AUTO_PROFILE on profiles the boot, for example);
+        // DQ_WORLD_PARAMS=key=value&key=value adds world params (boot_phase_timers=1 prints the per-phase atom init times).
+        `config-directory=${process.env.DQ_SERVER_CONFIG_DIR || 'config/example'}&dd_log=1${process.env.DQ_WORLD_PARAMS ? `&${process.env.DQ_WORLD_PARAMS}` : ''}`,
       );
     } finally {
       webroot.kill();

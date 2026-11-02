@@ -1,0 +1,38 @@
+SYSTEM_DEF(assets)
+	name = "Assets"
+	needs = list(
+		/datum/system/atoms,
+		/datum/system/holomaps,
+		/datum/system/robot_sprites,
+		// pai_icons draws one sprite per chassis the pAI system registers on initialize.
+		/datum/system/pai
+	)
+	var/list/datum/asset_cache_item/cache = list()
+	var/list/preload = list()
+	var/datum/asset_transport/transport = new()
+
+CAPABILITIES(/datum/system/assets)
+	owns_one(nameof(transport), /datum/asset_transport)
+
+/datum/system/assets/OnConfigLoad()
+	var/newtransporttype = /datum/asset_transport
+	switch (CONFIG_GET(string/asset_transport))
+		if ("webroot")
+			newtransporttype = /datum/asset_transport/webroot
+
+	if (newtransporttype == transport.type)
+		return
+
+	var/datum/asset_transport/newtransport = new newtransporttype ()
+	if (newtransport.validate_config())
+		rel_set(src, nameof(transport), newtransport)
+	transport.Load()
+
+/datum/system/assets/initialize()
+	for(var/type in typesof(/datum/asset))
+		var/datum/asset/A = type
+		if (type != initial(A._abstract))
+			load_asset_datum(type)
+
+	asset_cache_save_hashes()
+	transport.start(cache)

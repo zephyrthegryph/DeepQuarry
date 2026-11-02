@@ -53,7 +53,7 @@ static META: Meta = Meta {
             "Initialize() ratchet sites (the init lint, tools/analyze/src/lints/init.rs; doc/rewrite/final_api.html sections 6 and 17).",
             "rule<TAB>file<TAB>text; an init_lines row is an identity (@owner::Initialize::target). Shrink-only: fix sites, then `analyze baseline --update --lint init`.",
         ],
-        banned: &["late_initialize", "turf_on_materialize", "table_init_overrides"],
+        banned: &["late_initialize", "turf_on_materialize", "table_init_overrides", "init_lines"],
     },
     rules: &[
         RuleMeta {
@@ -70,7 +70,7 @@ static META: Meta = Meta {
         RuleMeta { name: "table_init_overrides", hint: "set init_from_table = FALSE on a type that overrides Initialize()" },
     ],
     allow: &["init"],
-    lists: &[],
+    lists: &["init_roots"],
 };
 
 /// One file's part of the table-init pass: its `init_from_table` flags `(type, on)` in file order,
@@ -152,6 +152,7 @@ impl Lint for Init {
                     .collect()
             })
         });
+        let roots = init_roots(cx);
         match typed {
             Some(defs) => {
                 let mut by_rel: HashMap<&str, Vec<(u32, Def, String)>> = HashMap::new();
@@ -179,6 +180,9 @@ impl Lint for Init {
                         }
                     }
                     for (header, (kind, owner)) in defs {
+                        if kind == Def::Init && roots.contains(owner.as_str()) {
+                            continue;
+                        }
                         self.judge_def(f, &lines, header as usize, kind, &owner, out);
                     }
                 }
@@ -186,7 +190,7 @@ impl Lint for Init {
             None => {
                 for f in &files {
                     out.cur = f.rel.clone();
-                    self.scan_text(f, out);
+                    self.scan_text(f, &roots, out);
                 }
             }
         }
@@ -273,14 +277,24 @@ impl Init {
 
     /// The text rule, for a tree the model cannot parse: headers found by their `/type/Initialize(` text, a body every
     /// line up to the next column-0 line.
-    fn scan_text(&self, f: &SourceFile, out: &mut Sink) {
+    fn scan_text(&self, f: &SourceFile, roots: &std::collections::HashSet<&str>, out: &mut Sink) {
         let lines = py_splitlines(f.text());
         for (i, line) in lines.iter().enumerate() {
             if let Some(kind) = text_header(line) {
+                if kind == Def::Init && roots.contains(text_owner(line).as_str()) {
+                    continue;
+                }
                 self.judge_def(f, &lines, i + 1, kind, &text_owner(line), out);
             }
         }
     }
+}
+
+/// The types that *are* the Initialize() chain (`[lint.init] init_roots` in `tools/ci/lint_scopes.toml`, each entry `"/type = why"`): no form can
+/// run before the chain they define, so their `Initialize()` is not debt: it has no sites and needs no `ALLOW(init/...)`. A closed list; adding a
+/// type is a design change (doc/rewrite/proposals/init_phase0.md, D1).
+fn init_roots<'a>(cx: &Cx<'a>) -> std::collections::HashSet<&'a str> {
+    cx.list("init_roots").iter().filter_map(|e| e.split_once(" = ").map(|(t, _)| t.trim())).collect()
 }
 
 /// The owner a header line names (`/obj/x/Initialize(` is `/obj/x`); empty when the line writes none.
@@ -289,7 +303,7 @@ fn text_owner(line: &str) -> String {
     init_header.captures(line).map(|c| c.s(1).to_string()).unwrap_or_default()
 }
 
-/// The atom built-ins `SETTER()`-registered in code/game/atom/atom_visual.dm.
+/// The atom built-ins `SETTER()`-registered in code/content/atom/atom_visual.dm.
 const VISUAL_SETTER_VARS: &[&str] = &["color", "alpha", "layer", "plane", "pixel_x", "pixel_y", "pixel_w", "pixel_z", "appearance_flags", "gender"];
 
 /// What an `init_lines` statement is about, for its identity (`owner::Initialize::target`):
@@ -330,7 +344,7 @@ pub fn init_line_target(stmt: &str) -> String {
                 return var.to_string();
             }
         }
-        // `obj.set_color(v)` is the write `obj.color = v` converted to its registered visual setter (code/game/atom/atom_visual.dm): the same
+        // `obj.set_color(v)` is the write `obj.color = v` converted to its registered visual setter (code/content/atom/atom_visual.dm): the same
         // site (`a.b`). Only those: `cell.set_charge(v)` is a call like any other.
         if let Some((recv, last)) = callee.rsplit_once('.') {
             if let Some(var) = last.strip_prefix("set_") {
@@ -395,7 +409,7 @@ mod tests {
         let f = tree.get("code/a.dm").unwrap();
         let mut out = Sink::new();
         out.cur = f.rel.clone();
-        Init.scan_text(f, &mut out);
+        Init.scan_text(f, &std::collections::HashSet::new(), &mut out);
         let sites = out.sites.into_iter().filter(|s| s.rule == "init_lines").collect();
         (tree, sites)
     }

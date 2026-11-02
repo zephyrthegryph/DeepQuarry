@@ -312,7 +312,7 @@ fn bare_declaration_resets_on_a_goto_loop() {
 }
 
 /// Constants measured on DreamMaker 516.1687 (a grid of 196 operand pairs per operator, compiled with `dm.exe` and read back
-/// with `dmb-equiv dump-proc`; the unit-test world repeats the whole grid at runtime: `dq_compiler_behaviour`).
+/// with `dmb-equiv dump-proc`).
 #[test]
 fn constant_folds_match_dreammaker() {
     for (source, expected) in [
@@ -452,6 +452,24 @@ fn authored_null_is_a_variable_read_and_an_omitted_argument_is_a_pushed_null() {
             expected.as_slice(),
             "item {}",
             item
+        );
+    }
+}
+
+#[test]
+fn string_literals_drop_carriage_returns_like_dreammaker() {
+    // dm.exe 516.1681: a multi-line `{"..."}` in a CRLF file holds `\n`, and a lone CR is dropped.
+    for (raw, expected) in [
+        ("{\"AAA\r\nBBB\r\nCCC\"}", "AAA\nBBB\nCCC"),
+        ("{\"XQ\rYQ\rZQ\"}", "XQYQZQ"),
+        ("\"LQ\rMQ\"", "LQMQ"),
+        ("@{\"XQ\r\nYQ\rZQ\"}", "XQ\nYQZQ"),
+        ("@\"LQ\rMQ\"", "LQMQ"),
+    ] {
+        assert_eq!(
+            decode_constant_string_literal(raw).unwrap().unwrap(),
+            expected.as_bytes(),
+            "{raw:?}"
         );
     }
 }

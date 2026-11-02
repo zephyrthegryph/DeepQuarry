@@ -1,8 +1,9 @@
 //! Keeps the shared cache directory inside a byte budget, least recently used segments first.
 //!
 //! `DMB_CACHE_BUDGET_GB` (default 16, `0` disables) and `DMB_CACHE_MAX_AGE_DAYS` (default 14, `0` turns the age cap off) bound `dm_cache::Cache::default_root()`. The daemon runs one pass shortly
-//! after it starts and one every six hours while it lives; leaves modified within `DMB_CACHE_MIN_AGE_MINUTES` (default 120) are
-//! never deleted. Why it exists and why recency is trustworthy: `dm-cache/src/store_budget.rs`. Every request opens the index of
+//! after it starts and one every ten minutes while it lives; the newest leaf, while it is younger than `DMB_CACHE_MIN_AGE_MINUTES` (default 120), is the only
+//! one spared by age (every recent leaf used to be spared, and compiles keep rewriting multi-GB segments, so the cache sat at 22.7 GB on a 16 GB
+//! budget); a leaf a running process holds open cannot be deleted and is skipped. Why it exists and why recency is trustworthy: `dm-cache/src/store_budget.rs`. Every request opens the index of
 //! every segment in the directory, so the budget bounds that memory and open time as well as the disk.
 use std::{
     io,
@@ -13,7 +14,7 @@ const DEFAULT_BUDGET_GB: u64 = 16;
 const DEFAULT_MAX_AGE_DAYS: u64 = 14;
 const DEFAULT_MIN_AGE_MINUTES: u64 = 120;
 const FIRST_PASS_DELAY: Duration = Duration::from_secs(120);
-const PASS_INTERVAL: Duration = Duration::from_secs(6 * 3600);
+const PASS_INTERVAL: Duration = Duration::from_secs(10 * 60);
 
 /// Budget in bytes; None when disabled. An unparseable value keeps the default (and says so).
 pub(super) fn budget_bytes(value: Option<&str>) -> Option<u64> {
@@ -43,11 +44,18 @@ fn min_age(value: Option<&str>) -> Duration {
 /// One pass; returns a log line. Never panics the daemon: every failure is reported and the next pass retries.
 pub(super) fn run_once(budget: u64, min_age: Duration, max_age: Option<Duration>) -> String {
     let started = Instant::now();
+    // A request's batch may still be publishing in the background; the budget pass must see it (and not race it).
+    crate::cache_flush::wait_all();
     let outcome = dm_cache::Cache::default_root()
         .and_then(|root| dm_cache::Cache::open(root, dm_cache::Limits::default()))
         .and_then(|cache| cache.evict_to_limits(SystemTime::now(), budget, min_age, max_age));
     let stores = crate::cache_maintenance::evict_known_pair_stores();
     let stores = if stores.is_empty() { String::new() } else { format!("\n{}", stores.join("\n")) };
+    // Spilled patch bases (`variant_spill`) share the pass: the same cadence, with their own size and age caps.
+    let spill = dm_cache::Cache::default_root()
+        .map(|root| crate::variant_spill::evict(&crate::variant_spill::directory(&root), None))
+        .unwrap_or_default();
+    let stores = if spill.is_empty() { stores } else { format!("{stores}\n{spill}") };
     match outcome {
         Ok(report) => format!(
             "dmbd cache budget: {:.1} GB -> {:.1} GB of {:.1} GB, deleted {} of {} leaves ({:.1} GB, {} for age), deferred {}, protected {}, {:.2}s",

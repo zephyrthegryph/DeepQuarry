@@ -64,11 +64,25 @@ impl PreparedSource {
                 .enumerate()
                 .filter_map(|(offset, byte)| (byte == b'\n').then_some(offset + 1)),
         );
-        let uncommented = match strip_source_comments(&original) {
-            std::borrow::Cow::Borrowed(_) => original.clone(),
-            std::borrow::Cow::Owned(text) => SourceText::from(text),
-        };
-        let logical = crate::logical_arena::plan(&uncommented);
+        // The comment-blanked copy is planning scratch: a line that comments do not touch is viewed from `original`, and
+        // only lines that changed are copied into `changed`, so no per-file copy outlives the plan.
+        let stripped = strip_source_comments(&original);
+        let uncommented: &str = &stripped;
+        let logical = crate::logical_arena::plan(uncommented);
+        // Pass one copies the lines comments touched; pass two builds views over the finished arenas.
+        let mut changed = String::new();
+        let mut changed_ranges: Vec<Option<std::ops::Range<usize>>> =
+            Vec::with_capacity(logical.lines.len());
+        for line in &logical.lines {
+            let touched = !line.transformed && uncommented[line.range.clone()] != original[line.range.clone()];
+            changed_ranges.push(touched.then(|| {
+                let start = changed.len();
+                changed.push_str(&uncommented[line.range.clone()]);
+                start..changed.len()
+            }));
+        }
+        let changed = (!changed.is_empty()).then(|| SourceText::from(changed));
+        let mut changed_ranges = changed_ranges.into_iter();
         let transformed =
             (!logical.transformed.is_empty()).then(|| SourceText::from(logical.transformed));
         let mut source_line = 0;
@@ -76,6 +90,7 @@ impl PreparedSource {
             prepared_lines::LineStorage::from_lines(logical.lines.into_iter().map(|logical| {
                 let first = source_line;
                 source_line += logical.source_lines;
+                let changed_range = changed_ranges.next().expect("one entry per logical line");
                 PreparedLine {
                     source_span: Span::new(
                         starts[first],
@@ -89,7 +104,13 @@ impl PreparedSource {
                             .expect("transformed logical line has arena bytes")
                             .view(logical.range)
                     } else {
-                        uncommented.view(logical.range)
+                        match changed_range {
+                            Some(range) => changed
+                                .as_ref()
+                                .expect("changed lines have arena bytes")
+                                .view(range),
+                            None => original.view(logical.range),
+                        }
                     },
                 }
             }));
@@ -127,6 +148,53 @@ impl PreparedSource {
     pub fn lines(&self) -> PreparedLines<'_> {
         self.lines.view()
     }
+}
+
+/// Prepared sources by exact text, process-wide (the daemon holds one pool for all its sessions). Preparation is a pure
+/// function of the decoded text, so two sessions reading the same file (two worktrees, the game and the test variant of one
+/// tree) share one `PreparedSource` instead of each holding its own copy of the text, its comment-stripped view and its
+/// line tables. The pool is weak: it keeps nothing alive, and a source dies with its last session.
+pub fn shared_prepared(text: SourceText) -> Arc<PreparedSource> {
+    const SHARDS: usize = 64;
+    struct Shard {
+        sources: std::collections::HashMap<u128, std::sync::Weak<PreparedSource>>,
+        /// Length at which the shard next drops its dead entries.
+        prune_at: usize,
+    }
+    static POOL: std::sync::OnceLock<Box<[Mutex<Shard>]>> = std::sync::OnceLock::new();
+    let pool = POOL.get_or_init(|| {
+        (0..SHARDS)
+            .map(|_| {
+                Mutex::new(Shard {
+                    sources: Default::default(),
+                    prune_at: 4096,
+                })
+            })
+            .collect()
+    });
+    let digest = xxhash_rust::xxh3::xxh3_128(text.as_str().as_bytes());
+    let shard = &pool[(digest as usize) % SHARDS];
+    if let Some(held) = shard
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .sources
+        .get(&digest)
+        .and_then(std::sync::Weak::upgrade)
+    {
+        // The digest names the text; the text itself decides.
+        if held.original().as_str() == text.as_str() {
+            return held;
+        }
+        return Arc::new(PreparedSource::from_text(text));
+    }
+    let prepared = Arc::new(PreparedSource::from_text(text));
+    let mut shard = shard.lock().unwrap_or_else(|error| error.into_inner());
+    shard.sources.insert(digest, Arc::downgrade(&prepared));
+    if shard.sources.len() >= shard.prune_at {
+        shard.sources.retain(|_, source| source.strong_count() > 0);
+        shard.prune_at = (shard.sources.len() * 2).max(4096);
+    }
+    prepared
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -184,7 +252,7 @@ impl PreparedSources {
                         if index >= captures.len() {
                             break;
                         }
-                        let prepared = Arc::new(PreparedSource::new(captures[index].1.clone()));
+                        let prepared = shared_prepared(captures[index].1.clone().into());
                         let Ok(mut outputs) = outputs.lock() else {
                             break;
                         };
@@ -258,10 +326,20 @@ impl crate::SourceProvider for PreparedSources {
 pub struct PreparedSourceProvider<'a, P> {
     captures: &'a PreparedSources,
     fallback: &'a P,
+    changes: Option<&'a dyn crate::SourceChanges>,
 }
 impl<'a, P> PreparedSourceProvider<'a, P> {
     pub fn new(captures: &'a PreparedSources, fallback: &'a P) -> Self {
-        Self { captures, fallback }
+        Self {
+            captures,
+            fallback,
+            changes: None,
+        }
+    }
+    /// Serve the input revision and change log of a query database alongside the captures.
+    pub fn with_changes(mut self, changes: &'a dyn crate::SourceChanges) -> Self {
+        self.changes = Some(changes);
+        self
     }
 }
 impl<P: crate::SourceProvider> crate::SourceProvider for PreparedSourceProvider<'_, P> {
@@ -275,6 +353,12 @@ impl<P: crate::SourceProvider> crate::SourceProvider for PreparedSourceProvider<
         self.captures
             .get(path)
             .or_else(|| self.fallback.prepared_source(path))
+    }
+    fn revision(&self) -> Option<u64> {
+        self.changes.map(|changes| changes.revision())
+    }
+    fn changes_since(&self, revision: u64) -> Option<Arc<std::collections::BTreeSet<PathBuf>>> {
+        self.changes?.changes_since(revision)
     }
 }
 
@@ -363,8 +447,8 @@ mod tests {
             let before = plan
                 .regions
                 .iter()
-                .flat_map(|region| &region.segments)
-                .flat_map(|segment| &segment.lines)
+                .flat_map(|region| region.segments.iter())
+                .flat_map(|segment| segment.lines.iter())
                 .find(|line| line.text.contains("var/before"))
                 .unwrap();
             let prepared_before = parent
@@ -464,6 +548,21 @@ mod tests {
                 prepared.line_starts()[line.source_line - 1]
             );
         }
+    }
+    #[test]
+    fn equal_texts_share_one_preparation_while_any_holder_lives() {
+        let text = "#define SHARED_PREPARATION 1\n/proc/a()\n\treturn SHARED_PREPARATION\n";
+        let first = shared_prepared(String::from(text).into());
+        let second = shared_prepared(String::from(text).into());
+        assert!(Arc::ptr_eq(&first, &second));
+        let other = shared_prepared(String::from("/proc/b()\n\treturn 2\n").into());
+        assert!(!Arc::ptr_eq(&first, &other));
+        assert_eq!(first.original().as_str(), text);
+        drop((first, second));
+        // Nothing is kept alive by the pool: the text is prepared again, to the same result.
+        let again = shared_prepared(String::from(text).into());
+        assert_eq!(again.original().as_str(), text);
+        assert_eq!(again.lines().len(), PreparedSource::new(Arc::from(text)).lines().len());
     }
     #[test]
     fn issued_preparations_reuse_bytes_and_exact_access_path_policy() {

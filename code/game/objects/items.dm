@@ -1,19 +1,10 @@
-
-
 /obj/item
 	name = "item"
 	icon = 'icons/obj/weapons.dmi' //'icons/obj/items.dmi' //It was accidentally set to weapons.dmi 11 months ago...leaving it as is until further analysis
 	w_class = ITEMSIZE_NORMAL
-	blocks_emissive = EMISSIVE_BLOCK_GENERIC
 
-	var/randpixel = 6
-	var/abstract = 0
 	// r_speed removed (dead, 0 refs)
-	var/health = null // organ condition (the body rewrite owns it). Object hit points are integrity (take_damage/get_integrity), never this.
 	// burn_point removed (dead, 0 refs)
-	var/burning = null
-	var/storage_cost = null
-	var/no_attack_log = 0			//If it's an item we don't want to log attack_logs with, set this to 1
 	pass_flags = PASSTABLE
 	pressure_resistance = 5
 //	causeerrorheresoifixthis
@@ -21,20 +12,13 @@
 
 
 	var/tmp/list/actions //list of /datum/action's that this item has.
-	var/list/actions_types //list of paths of action datums to give to the item on New().
 
 	//This flag is used to determine when items in someone's inventory cover others. IE helmets making it so you can't see glasses, etc.
 	//It should be used purely for appearance. For gameplay effects caused by items covering body parts, use body_parts_covered.
 
 
-	var/slowdown = 0 // How much clothing is slowing you down. Negative values speeds you up
 	var/canremove = TRUE //Mostly for Ninja code at this point but basically will not allow the item to be removed if set to 0. /N
 
-	/// All items can have an uplink hidden inside, just remember to add the triggers.
-	var/zoomdevicename = null //name used for message when binoculars/scope is used
-	var/tmp/zoom = 0 //1 if item is actively being used to zoom. For scoped guns and binoculars.
-
-	var/embed_chance = -1	//0 won't embed, and 100 will always embed
 
 	var/icon_override = null  //Used to override hardcoded clothing dmis in human clothing proc.
 
@@ -60,60 +44,42 @@
 
 	// Species-specific sprite sheets for inventory sprites
 	// Works similarly to worn sprite_sheets, except the alternate sprites are used when the clothing/refit_for_species() proc is called.
-	var/list/sprite_sheets_obj
 
 	var/addblends // Icon overlay for ADD highlights when applicable.
 
-	var/worn_layer				//Default on-mob layer
 
 	// Pickup/Drop/Equip/Throw Sounds
 
 
-	var/no_random_knockdown = FALSE			//stops item from being able to randomly knock people down in combat
 
-	var/climbing_delay = 1 //If rock_climbing, lower better.
-	var/digestable = TRUE
-	var/item_tf_spawn_allowed = FALSE
-	var/list/ckeys_allowed_itemspawn = null
-	var/preserve_item = 0 //whether this object is preserved when its owner goes into cryo-storage, gateway, etc
 	var/persist_storable = TRUE		//If this is true, this item can be stored in the item bank.
 									//This is automatically set to false when an item is removed from storage
 
 	var/list/possessed_voice //Allows for items to be possessed/inhabited by voices.
-	var/tmp/list/warned_of_possession //Checks to see who has been informed this item is possessed.
-	var/tmp/cleaving = FALSE // Used to avoid infinite cleaving.
 	var/list/tool_qualities
-	/// Used to reference the object's host organ.
-	var/tmp/obj/item/organ/internal/augment/my_augment
 	var/datum/identification/identity = null // owned: identification datum, refers back to its holder
-	var/identity_type = /datum/identification
-	var/init_hide_identity = FALSE // Set to true to automatically obscure the object on initialization.
 
-	//Vorestuff
-	var/trash_eatable = TRUE
-	var/digest_stage = null
-	var/d_mult_old = 1 //digest stage descriptions
 	var/d_mult = 1 //digest stage descriptions
 	var/gurgled = FALSE
-	var/oldname
-	var/cleanname
-	var/cleandesc
 	var/gurgled_color
 
 
-/obj/item/Initialize(mapload)
-	. = ..()
-	// Read-only per-type tables: share identical ones (writers assign a new list).
+/// Read-only per-type tables: share identical ones (writers assign a new list).
+/obj/item/proc/share_tool_qualities()
 	tool_qualities = intern_list(tool_qualities)
 
-	for(var/path in actions_types)
+/// The actions a type declares (actions_types) are made for the item.
+/obj/item/proc/make_declared_actions()
+	for(var/path in item_rules_of(src).actions_types)
 		add_item_action(path)
 
-	if(embed_chance < 0)
+/// An item left on the default embed chance (-1) takes it from its weight and edge.
+/obj/item/proc/roll_embed_chance()
+	if(combat_of(src).embed_chance < 0)
 		if(combat_of(src).sharp)
-			embed_chance = max(5, round(combat_of(src).force/w_class))
+			set_embed_chance(max(5, round(combat_of(src).force/w_class)))
 		else
-			embed_chance = max(5, round(combat_of(src).force/(w_class*3)))
+			set_embed_chance(max(5, round(combat_of(src).force/(w_class*3))))
 
 // the base item: leaves its machine's parts list, its wearer's inventory and its granted actions.
 // Machine components are normally located inside their owner: a component
@@ -316,8 +282,7 @@
 			ghost.assumeform(src)
 			ghost.animate_towards(user)
 	// EDIT START. This handles possessed items.
-	if(src.possessed_voice && src.possessed_voice.len > 1 && !(user.ckey in warned_of_possession)) // Is this item possessed?
-		warned_of_possession |= user.ckey
+	if(src.possessed_voice && src.possessed_voice.len > 1 && possession_warn_new(user.ckey)) // Is this item possessed?
 		tgui_alert_async(user,{"
 		THIS ITEM IS POSSESSED BY A PLAYER CURRENTLY IN THE ROUND. This could be by anomalous means or otherwise.
 		If this is not something you wish to partake in, it is highly suggested you place the item back down.
@@ -438,7 +403,7 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 		give_item_action(action, user, slot)
 	hud_layerise()
 	user.position_hud_item(src,slot)
-	if(user.client)	user.client.screen |= src
+	if(user.client)	client_screen_include(user.client, src)
 	if(user?.pulling_target() == src) user.stop_pulling()
 	if(dq_item_fits_slot_flags(src, slot))
 		if(sounds_of(src).equip && !muffled_by_belly(user))
@@ -605,15 +570,15 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 
 /obj/item/proc/showoff(mob/user)
 	for (var/mob/M in view(user))
-		M.show_message(span_filter_notice("[user] holds up [src]. <a HREF='byond://?src=\ref[M];lookitem=\ref[src]'>Take a closer look.</a>"),1)
+		M.show_message(span_filter_notice("[user] holds up [src]. <a HREF='byond://?src=[REF(M)];lookitem=[REF(src)]'>Take a closer look.</a>"),1)
 
-/mob/living/carbon/verb/showoff()
-	set name = "Show Held Item"
-	set category = VERB_CAT_OBJECT
-
+/mob/living/carbon/proc/showoff()
 	var/obj/item/I = get_active_hand()
-	if(I && !I.abstract)
+	if(I && !item_rules_of(I).abstract)
 		I.showoff(src)
+
+/mob/living/carbon/proc/showoff_op(datum/act/op/A)
+	showoff()
 
 /// The shared remote-view gate for optical device interactions.
 /obj/item/proc/zoom_view_allowed(mob/user, atom/target, obj/item/held)
@@ -632,23 +597,23 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 		return FALSE
 
 	var/devicename
-	if(zoomdevicename)
-		devicename = zoomdevicename
+	if(handling_of(src).zoom_name)
+		devicename = handling_of(src).zoom_name
 	else
 		devicename = src.name
 
 	var/can_zoom = TRUE
-	if((M.stat && !zoom) || !(ishuman(M)))
+	if((M.stat && !sparse_get_or(src, zoom, FALSE)) || !(ishuman(M)))
 		to_chat(M, span_filter_notice("You are unable to focus through the [devicename]."))
 		can_zoom = FALSE
-	else if(!zoom && (GLOB.global_hud.darkMask[1] in M.client.screen))
+	else if(!sparse_get_or(src, zoom, FALSE) && (GLOB.global_hud.darkMask[1] in M.client.screen))
 		to_chat(M, span_filter_notice("Your visor gets in the way of looking through the [devicename]."))
 		can_zoom = FALSE
-	else if(!zoom && M.get_active_hand() != src)
+	else if(!sparse_get_or(src, zoom, FALSE) && M.get_active_hand() != src)
 		to_chat(M, span_filter_notice("You are too distracted to look through the [devicename], perhaps if it was in your active hand this might work better."))
 		can_zoom = FALSE
 
-	if(!zoom && can_zoom)
+	if(!sparse_get_or(src, zoom, FALSE) && can_zoom)
 		M.begin_remote_view(/datum/remote_view/item_zoom, M, viewsize, /datum/remote_view_config/zoomed_item, src, tileoffset, TRUE)
 		return
 	PUBLISH_LEGACY(src, /datum/notice/remote_view_clear)
@@ -676,8 +641,8 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 //Used for selecting a random pixel placement, usually on initialize. Checks for pixel_x/y to not interfere with mapped in items.
 /obj/item/proc/randpixel_xy()
 	if(!pixel_x && !pixel_y)
-		set_pixel_x(rand(-randpixel, randpixel))
-		set_pixel_y(rand(-randpixel, randpixel))
+		set_pixel_x(rand(-handling_of(src).randpixel, handling_of(src).randpixel))
+		set_pixel_y(rand(-handling_of(src).randpixel, handling_of(src).randpixel))
 		return TRUE
 	else
 		return FALSE
@@ -709,7 +674,10 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 
 	//Generate the base onmob icon: the sheet's own state, or a copy when an ICON_ADD shader blends into it (one copy per sheet, state and shader)
 	var/image/standing
-	if(!inhands && addblends && icon2use)
+	var/recoloured = clothing_channel_worn(icon2use, state2use, inhands ? null : addblends)
+	if(recoloured)
+		standing = image(recoloured)
+	else if(!inhands && addblends && icon2use)
 		standing = image(worn_addblend_icon(icon2use, state2use, addblends))
 	else
 		standing = image(icon = icon2use, icon_state = state2use)
@@ -823,8 +791,8 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 /obj/item/proc/get_worn_layer(default_layer = 0)
 
 	//1: worn_layer variable
-	if(!isnull(worn_layer)) //Can be zero, so...
-		return BODY_LAYER+worn_layer
+	if(!isnull(sparse_get(src, worn_layer))) //Can be zero, so...
+		return BODY_LAYER+sparse_get(src, worn_layer)
 
 	//2: your default
 	return BODY_LAYER+default_layer
@@ -855,7 +823,7 @@ DECLARE_SHARED_CACHE(worn_addblend_icons, GLOBAL_PROC_REF(build_worn_addblend_ic
 	return standing
 
 /obj/item/proc/apply_overlays(image/standing)
-	if(!blocks_emissive)
+	if(!motion_of(src).blocks_emissive)
 		return standing
 
 	var/mutable_appearance/blocker_overlay = mutable_appearance(standing.icon, standing.icon_state, plane = PLANE_EMISSIVE, appearance_flags = KEEP_APART)
@@ -905,11 +873,9 @@ closest to where the cursor has clicked on.
 Note: This proc can be overwritten to allow for different types of auto-alignment.
 */
 
-/obj/item/var/center_of_mass_x = 16
-/obj/item/var/center_of_mass_y = 16
 
 /proc/auto_align(obj/item/W, click_parameters, animate = FALSE)
-	if(!W.center_of_mass_x && !W.center_of_mass_y)
+	if(!handling_of(W).center_x && !handling_of(W).center_y)
 		W.randpixel_xy()
 		return
 
@@ -925,8 +891,8 @@ Note: This proc can be overwritten to allow for different types of auto-alignmen
 		var/cell_x = max(0, min(CELLS-1, round(mouse_x/CELLSIZE)))
 		var/cell_y = max(0, min(CELLS-1, round(mouse_y/CELLSIZE)))
 
-		var/target_x = (CELLSIZE * (0.5 + cell_x)) - W.center_of_mass_x
-		var/target_y = (CELLSIZE * (0.5 + cell_y)) - W.center_of_mass_y
+		var/target_x = (CELLSIZE * (0.5 + cell_x)) - handling_of(W).center_x
+		var/target_y = (CELLSIZE * (0.5 + cell_y)) - handling_of(W).center_y
 		if(animate)
 			var/dist_x = abs(W.pixel_x - target_x)
 			var/dist_y = abs(W.pixel_y - target_y)
@@ -955,21 +921,21 @@ Note: This proc can be overwritten to allow for different types of auto-alignmen
 
 /obj/item/proc/toggle_digestable_effect(datum/act/op/A)
 	var/mob/user = A.actor
-	digestable = !digestable
-	if(!digestable)
+	set_digestable(!item_rules_of(src).digestable)
+	if(!item_rules_of(src).digestable)
 		to_chat(user, span_notice("[src] is now protected from digestion."))
 	return OP_OK
 
 REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_ITEM_TF_SPAWNPOINTS)
 
 /obj/item/proc/item_tf_spawnpoint_set()
-	if(!item_tf_spawn_allowed)
-		item_tf_spawn_allowed = TRUE
+	if(!sparse_get_or(src, item_tf_spawn_allowed, FALSE))
+		sparse_set(src, item_tf_spawn_allowed, TRUE)
 		registry_join(REGISTRY_ITEM_TF_SPAWNPOINTS, src)
 
 /obj/item/proc/item_tf_spawnpoint_used()
-	if(item_tf_spawn_allowed)
-		item_tf_spawn_allowed = FALSE
+	if(sparse_get_or(src, item_tf_spawn_allowed, FALSE))
+		sparse_set(src, item_tf_spawn_allowed, FALSE)
 		registry_leave(REGISTRY_ITEM_TF_SPAWNPOINTS, src)
 
 // Ported from TG, used when dropping items on tables/closets.
@@ -1011,20 +977,29 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_ITEM_TF_SPAWNPOINTS)
 
 /obj/item/wash(clean_types)
 	. = ..()
-	if(cleanname)
-		name = cleanname
-	if(cleandesc)
-		desc = cleandesc
+	if(sparse_get(src, cleanname))
+		name = sparse_get(src, cleanname)
+	if(sparse_get(src, cleandesc))
+		desc = sparse_get(src, cleandesc)
 
 // === merged from items_vr.dm during hard-fork de-suffix (verified no override-order change) ===
 REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_LISTENING_OBJECTS)
+
+/// Records that `ckey` has been told this item is possessed (sparse slot warned_of_possession); TRUE the first time only.
+/obj/item/proc/possession_warn_new(ckey)
+	var/list/warned = sparse_get(src, warned_of_possession)
+	if(!warned)
+		warned = list()
+		sparse_set(src, warned_of_possession, warned)
+	if(ckey in warned)
+		return FALSE
+	warned |= ckey
+	return TRUE
 
 /obj/item/proc/inhabit_item(mob/candidate, candidate_name, mob/living/candidate_original_form, is_item_tf = FALSE)
 	//This makes it so that any object in the game can have something put in it like the cursed sword!
 	//This means the proc can also be manually called by admin commands.
 	//Handle moving the person into the object.
-	if(!warned_of_possession) //Creates a list of warned users.
-		warned_of_possession = list()
 	var/mob/living/voice/new_voice = new /mob/living/voice(src) 	//Make the voice mob the person is going to be.
 	new_voice.transfer_identity(candidate) 			//Now make the voice mob load from the ghost's active character in preferences.
 	rel_set(new_voice, nameof(new_voice.mind), candidate.mind) //Transfer the mind, if any.
@@ -1065,7 +1040,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_LISTENING_OBJECTS)
 
 /// The host organ (the item side of the augment relation view); a global helper keeps the proc off the base type.
 /proc/item_my_augment(obj/item/I) as /obj/item/organ
-	return I?.my_augment
+	return link_get(I, LK_AUGMENT_HOST)
 
 // An item's master is the thing holding it (an assembly's valve, a chair's kit): a sparse link (LK_ITEM_MASTER).
 /proc/item_master(obj/item/I) as /obj/item

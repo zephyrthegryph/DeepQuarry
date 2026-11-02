@@ -294,7 +294,7 @@ fn rewrite_calls(text: &str, name: &str, f: &dyn Fn(&[String]) -> String) -> Str
 fn global_constructors(cx: &GenCx, caps: &[Cap]) -> BTreeSet<String> {
     let mut set: BTreeSet<String> = caps.iter().map(|c| c.name.clone()).collect();
     set.extend(static_kinds(cx));
-    // `every` keeps its legacy body in code/datums/reactions (the system form) and dispatches a capability's every(interval, then(...)) to the engine.
+    // `every` keeps its legacy body in code/library/reactions (the system form) and dispatches a capability's every(interval, then(...)) to the engine.
     set.insert("every".to_string());
     for f in cx.tree.select(&crate::tree::CODE_DM) {
         if !f.rel.starts_with("code/engine/") {
@@ -466,7 +466,7 @@ impl Generator for Declare {
         let globals = global_constructors(cx, &caps);
         let statics = static_kinds(cx);
         section(cx, out, &caps, &globals, &statics, false);
-        // What the test fixtures declare (files under code/tests/ and code/modules/unit_tests/, see `test_only`) is compiled in test builds only.
+        // What the test fixtures declare (files under code/tests/ and code/tests/unit_tests/, see `test_only`) is compiled in test builds only.
         let mut tests = GenOut::default();
         section(cx, &mut tests, &caps, &globals, &statics, true);
         if !tests.text().trim().is_empty() {
@@ -477,6 +477,7 @@ impl Generator for Declare {
             out.line("#endif");
         }
         keyed_targets(cx, out);
+        rel_var_types(cx, out);
         weak_accessors(cx, out);
         static_blocks(cx, out, &caps, &globals, &statics);
         make_procs(cx, out);
@@ -539,6 +540,42 @@ fn static_blocks(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<
         }
         out.blank();
     }
+}
+
+/// The declared type of each single-valued relation var whose entry names no type: DM does not check a typed var, so a test build compares what is
+/// written with it (own_type_ok(), rel_var_type_note()). Test builds only: a relation that names its type is already refused at runtime.
+fn rel_var_types(cx: &GenCx, out: &mut GenOut) {
+    use std::cell::RefCell;
+    let Some(sem) = cx.sem() else { return };
+    let rows: RefCell<BTreeMap<String, String>> = RefCell::new(BTreeMap::new());
+    for m in cx.markers("CAPABILITIES") {
+        let Some(owner) = m.args.first().map(|s| s.trim().to_string()) else { continue };
+        for a in m.args.iter().skip(1) {
+            for name in ["ref_one", "owns_one"] {
+                rewrite_calls(a, name, &|args| {
+                    let var = args.first().and_then(|v| v.trim().strip_prefix("nameof(").and_then(|s| s.strip_suffix(')')).map(|s| s.trim().to_string()));
+                    let typed = args.get(1).is_some_and(|t| split_opt(t).is_none());
+                    if let (Some(var), false) = (var, typed) {
+                        if let Some(sig) = sem.var_decl(&owner, &var) {
+                            if sig.is_object() && !sig.is_list() {
+                                rows.borrow_mut().insert(format!("{}|{}", owner, var), sig.declared.clone());
+                            }
+                        }
+                    }
+                    String::new()
+                });
+            }
+        }
+    }
+    out.line(crate::sem::gen::TEST_GUARD);
+    out.doc("declared_rel_var_types(): \"holder type|var\" -> the var's declared type, for the relations whose entry names none.");
+    out.line("/proc/declared_rel_var_types()");
+    out.line("	. = list()");
+    for (key, ty) in rows.into_inner() {
+        out.line(format!("	.[{}] = {}", quote(&key), ty));
+    }
+    out.line("#endif");
+    out.blank();
 }
 
 /// The keyed relations the CAPABILITIES lists declare (`ref_one(nameof(v), /type, by = nameof(id))`): the type the holder finds and the id var both
@@ -802,11 +839,13 @@ fn block_calls(args: &[String], name: &str) -> Vec<Vec<String>> {
 }
 
 /// The lifecycle forms (code/engine/lifeforms/) a type's block needs the generator for:
-/// - a non-atom type whose block names a form (a type-level every() is one: lifeform_datum_new() arms it; so is factors(), whose table lifeform_datum_new() puts on the entity its relation names), or an owns_one/owns_many with starts =, gets `lifeform_declared = TRUE`, so /datum/New() runs it;
-/// - a type whose block names click_on(), drag_onto(), drag_over(), hover() or tooltip() gets the native override that reads `usr` (the engine's,
-///   here) and hands the engine the actor: Click(), MouseDrop(), MouseDrag(), MouseEntered()/MouseExited().
+/// - a non-atom type whose block names a form (a type-level every() is one: lifeform_datum_new() arms it; so is factors(), whose table lifeform_datum_new() puts on the entity its relation names; after_init() is one too: lifeform_datum_new() takes the make() record that arms it), or an owns_one/owns_many with starts =, gets `lifeform_declared = TRUE`, so /datum/New() runs it;
+///
+/// A type whose block names click_on(), double_click_on(), drag_onto(), drag_over(), hover() or tooltip() gets NO native override: BYOND's mouse
+/// callbacks are overridden only in code/engine/kernel/entry.dm, and the input resolver finds the declared entry in the type tables when the event
+/// resolves (the `mouse_override` lint rejects any other definition).
 fn lifeform_type_extras(cx: &GenCx, out: &mut GenOut, in_half: &dyn Fn(&str) -> bool) {
-    const FORMS: &[&str] = &["rolls", "param", "built_from", "registry", "radio_listen", "per_type", "variants", "initial_contents", "knows", "starts_as", "derives", "lives_while", "on_ending", "modes", "every", "keeps_if", "setup", "name_prefix", "factors"];
+    const FORMS: &[&str] = &["rolls", "preset", "param", "built_from", "registry", "radio_listen", "per_type", "variants", "initial_contents", "knows", "starts_as", "derives", "lives_while", "on_ending", "modes", "every", "keeps_if", "setup", "name_prefix", "factors", "after_init"];
     let mut lists: Vec<&Marker> = cx.markers("CAPABILITIES").filter(|m| in_half(&m.rel)).collect();
     lists.sort_by(|a, b| (a.args.first(), &a.rel, a.line).cmp(&(b.args.first(), &b.rel, b.line)));
     for m in lists {
@@ -825,55 +864,6 @@ fn lifeform_type_extras(cx: &GenCx, out: &mut GenOut, in_half: &dyn Fn(&str) -> 
                 out.line(ty);
                 out.line("\tlifeform_declared = TRUE");
             }
-        }
-        if !is_atom_path(ty) {
-            continue;
-        }
-        let click = !block_calls(&m.args, "click_on").is_empty();
-        let drag = !block_calls(&m.args, "drag_onto").is_empty();
-        let drag_over = !block_calls(&m.args, "drag_over").is_empty();
-        let hover = !block_calls(&m.args, "hover").is_empty();
-        let tip = !block_calls(&m.args, "tooltip").is_empty();
-        if click {
-            out.doc(format!("click_on() of {} ({}:{}): the native click hands the engine its actor.", ty, m.rel, m.line));
-            out.line(format!("{}/Click(location, control, params)", ty));
-            out.line("\tif(input_dispatch(src, usr, INPUT_CLICK_ON, params, null, FALSE, list(\"location\" = location, \"control\" = control, \"params\" = params)))");
-            out.line("\t\treturn");
-            out.line("\t. = ..()");
-            out.line("\tinput_fell(src)");
-        }
-        if drag {
-            out.doc(format!("drag_onto() of {} ({}:{}): the native drop hands the engine its actor.", ty, m.rel, m.line));
-            out.line(format!("{}/MouseDrop(over_object, src_location, over_location, src_control, over_control, params)", ty));
-            out.line("\tif(input_dispatch(src, usr, INPUT_DRAG_ONTO, params, over_object, FALSE, list(\"over_object\" = over_object, \"src_location\" = src_location, \"over_location\" = over_location, \"src_control\" = src_control, \"over_control\" = over_control, \"params\" = params)))");
-            out.line("\t\treturn");
-            out.line("\t. = ..()");
-            out.line("\tinput_fell(src)");
-        }
-        if drag_over {
-            out.doc(format!("drag_over() of {} ({}:{}): the native drag hands the engine its actor.", ty, m.rel, m.line));
-            out.line(format!("{}/MouseDrag(over_object, src_location, over_location, src_control, over_control, params)", ty));
-            out.line("\tif(input_dispatch(src, usr, INPUT_DRAG_OVER, params, over_object, FALSE, list(\"over_object\" = over_object, \"src_location\" = src_location, \"over_location\" = over_location, \"src_control\" = src_control, \"over_control\" = over_control, \"params\" = params)))");
-            out.line("\t\treturn");
-            out.line("\t. = ..()");
-            out.line("\tinput_fell(src)");
-        }
-        if hover || tip {
-            out.doc(format!("hover()/tooltip() of {} ({}:{}): the native mouse-over hands the engine its actor.", ty, m.rel, m.line));
-            for (native, entered) in [("MouseEntered", "TRUE"), ("MouseExited", "FALSE")] {
-                out.line(format!("{}/{}(location, control, params)", ty, native));
-                if tip {
-                    out.line(format!("\tinput_tooltip(src, usr, {}, params)", entered));
-                }
-                if hover {
-                    out.line(format!("\tinput_dispatch(src, usr, INPUT_HOVER, params, null, {}, list(\"location\" = location, \"control\" = control, \"params\" = params))", entered));
-                }
-                out.line("\t. = ..()");
-                out.line("\tinput_fell(src)");
-            }
-        }
-        if click || drag || drag_over || hover || tip {
-            out.blank();
         }
     }
 }
@@ -989,17 +979,31 @@ CAPABILITIES(/obj/thing, \
     }
 
     #[test]
-    fn lifecycle_forms_get_make_a_datum_flag_and_native_input() {
+    fn lifecycle_forms_get_make_a_datum_flag_and_no_native_input_override() {
         let src = "CAPABILITIES(/datum/req, \\\n\tparam(nameof(charge), int()), \\\n\trolls(nameof(x), range_of(1, 2)))\nCAPABILITIES(/obj/screen_thing, \\\n\tclick_on(PROC_REF(clicked)), \\\n\tdrag_over(PROC_REF(dragged)), \\\n\ttooltip(PROC_REF(tip)))\n";
         let (_, decl, diags) = gen(vec![("code/a.dm", src)]);
         assert!(diags.is_empty(), "{:?}", diags);
         assert!(decl.contains("/proc/make(type, at = null, by = null, parts = null, charge = MAKE_UNSET)"), "{}", decl);
         assert!(decl.contains("/proc/make_args(charge = MAKE_UNSET)"), "{}", decl);
         assert!(decl.contains("/datum/req\n\tlifeform_declared = TRUE"), "{}", decl);
-        assert!(decl.contains("/obj/screen_thing/Click(location, control, params)\n\tif(input_dispatch(src, usr, INPUT_CLICK_ON, params, null, FALSE, list("), "{}", decl);
-        assert!(decl.contains("/obj/screen_thing/MouseEntered(location, control, params)\n\tinput_tooltip(src, usr, TRUE, params)"), "{}", decl);
-        assert!(decl.contains("/obj/screen_thing/MouseDrag(over_object, src_location, over_location, src_control, over_control, params)\n\tif(input_dispatch(src, usr, INPUT_DRAG_OVER, params, over_object, FALSE, list("), "{}", decl);
+        for native in ["Click", "DblClick", "MouseDrop", "MouseDrag", "MouseEntered", "MouseExited"] {
+            assert!(!decl.contains(&format!("/obj/screen_thing/{}(", native)), "no native mouse override is generated for a declared input ({}): {}", native, decl);
+        }
+        assert!(!decl.contains("input_declared"), "{}", decl);
         assert!(!decl.contains("/obj/screen_thing\n\tlifeform_declared"), "an atom runs its forms from Initialize()");
+    }
+
+    #[test]
+    fn a_plain_datum_after_init_gets_the_datum_flag() {
+        let src = "CAPABILITIES(/datum/ripens, \
+	after_init(0, then(PROC_REF(ripe))))
+CAPABILITIES(/obj/ripens, \
+	after_init(0, then(PROC_REF(ripe))))
+";
+        let (_, decl, diags) = gen(vec![("code/a.dm", src)]);
+        assert!(diags.is_empty(), "{:?}", diags);
+        assert!(decl.contains("/datum/ripens\n\tlifeform_declared = TRUE"), "lifeform_datum_new() takes the make() record that arms it: {}", decl);
+        assert!(!decl.contains("/obj/ripens\n\tlifeform_declared"), "an atom arms it when its Initialize() returns");
     }
 
     #[test]

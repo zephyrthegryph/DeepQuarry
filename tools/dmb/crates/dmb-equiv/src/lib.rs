@@ -10,7 +10,7 @@ pub mod permute;
 use byond_dmb::dmb::Dmb;
 use byond_dmb::ids::NONE;
 use byond_dmb::rsc;
-use canon::{class_fields, code_hashes, esc, num, Code, Ctx, Field};
+use canon::{class_fields, code_hashes, esc, num, Code, Ctx, Field, PathMap};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use std::io;
@@ -53,6 +53,15 @@ pub struct Options {
     pub strict_order: bool,
     /// Ignore DbgFile/DbgLine streams.
     pub ignore_debug: bool,
+    /// Treat every table order as non-semantic (reported under `ordering`, not counted). The user ruled on 2026-10-21
+    /// that table numbering differences between DreamMaker and native output are not behavioural; the runtime dumps of
+    /// `typesof`, `vars` and proc lists were byte-identical (native_compiler_issues.md, 2026-10-21). Incremental-vs-fresh
+    /// checks leave this off: a retained build must still place a new member where a fresh build would.
+    pub ignore_order: bool,
+    /// Instructions of context shown on each side around the first bytecode difference (`--context N`).
+    pub context: usize,
+    /// `OLD=NEW` source-path rewrites applied to the "before" (first) world's string constants; see `canon::PathMap`.
+    pub path_map: Vec<(String, String)>,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -60,6 +69,9 @@ impl Default for Options {
             max_examples: 25,
             strict_order: false,
             ignore_debug: false,
+            ignore_order: false,
+            context: 0,
+            path_map: Vec::new(),
         }
     }
 }
@@ -119,6 +131,14 @@ fn field(family: &'static str, label: impl Into<String>, value: impl Into<String
 
 impl<'a> Canon<'a> {
     pub fn build(dmb: &'a Dmb, rsc_bytes: Option<&[u8]>) -> io::Result<Self> {
+        Self::build_with(dmb, rsc_bytes, PathMap::default())
+    }
+
+    pub fn build_with(
+        dmb: &'a Dmb,
+        rsc_bytes: Option<&[u8]>,
+        path_map: PathMap,
+    ) -> io::Result<Self> {
         let entries = rsc_bytes.map(rsc_entries).transpose()?;
         let rsc_names = entries.as_ref().map(|entries| {
             let mut m = HashMap::new();
@@ -129,7 +149,7 @@ impl<'a> Canon<'a> {
             }
             m
         });
-        let ctx = Ctx::new(dmb, rsc_names);
+        let ctx = Ctx::with_path_map(dmb, rsc_names, path_map);
         let mut records = BTreeMap::new();
         let mut orders = BTreeMap::new();
 
@@ -291,13 +311,22 @@ impl<'a> Canon<'a> {
 
         // World.
         let w = &dmb.world;
+        // The world's proc list compares like a type's (canon.rs, `type_procs`): grouped by proc name, the order within a name kept
+        // (that is definition precedence), the order between names not (it follows the include order, and nothing reads it).
         let world_procs = dmb
             .lists
             .get(w.proc_list_id() as usize)
             .filter(|_| w.proc_list_id() != NONE)
             .map(|l| {
-                l.iter()
-                    .map(|&p| ctx.proc_key(p))
+                let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+                for &p in l {
+                    let key = ctx.proc_key(p);
+                    let name = key.rsplit('/').next().unwrap_or(&key).split('#').next().unwrap_or("").to_string();
+                    groups.entry(name).or_default().push(key);
+                }
+                groups
+                    .iter()
+                    .map(|(n, ks)| format!("{n}=[{}]", ks.join(" > ")))
                     .collect::<Vec<_>>()
                     .join(", ")
             })
@@ -891,6 +920,9 @@ fn compare_code(
         if na == nb {
             return None;
         }
+        if let Some(detail) = normalize::initializer_order_difference(&na, &nb) {
+            return Some(("proc.global_init_order", detail, String::new()));
+        }
         let first = ca
             .instructions
             .iter()
@@ -908,7 +940,7 @@ fn compare_code(
             abstract_instruction(&at(&na, i)),
             abstract_instruction(&at(&nb, i))
         );
-        let detail = format!(
+        let mut detail = format!(
             "bytecode differs at stmt {i} of {}/{} ({}): `{}` vs `{}`",
             na.len(),
             nb.len(),
@@ -916,6 +948,15 @@ fn compare_code(
             clip(&at(&na, i)),
             clip(&at(&nb, i)),
         );
+        if opts.context > 0 {
+            let window = |v: &[String]| {
+                let (lo, hi) = (i.saturating_sub(opts.context), (i + opts.context + 1).min(v.len()));
+                v.get(lo..hi.max(lo)).unwrap_or(&[]).join(" ; ")
+            };
+            let _ = write!(detail, "
+      A: {}
+      B: {}", window(&na), window(&nb));
+        }
         return Some(("proc.bytecode", detail, sig));
     }
     let (da, db) = (canon::debug_entries(&la), canon::debug_entries(&lb));
@@ -1199,7 +1240,7 @@ pub fn compare_canon(a: &Canon<'_>, b: &Canon<'_>, opts: &Options) -> Report {
         if moved.is_empty() {
             continue;
         }
-        if opts.strict_order || order_is_semantic(name) {
+        if opts.strict_order || (order_is_semantic(name) && !opts.ignore_order) {
             for (element, detail) in moved {
                 report.add(format!("order.{name}"), element, detail);
             }
@@ -1235,11 +1276,20 @@ pub fn compare_dmbs(
     opts: &Options,
 ) -> io::Result<Report> {
     let (ca, cb) = std::thread::scope(|s| {
-        let ha = s.spawn(|| Canon::build(a, a_rsc));
+        let map = PathMap::new(&opts.path_map);
+        let ha = s.spawn(|| Canon::build_with(a, a_rsc, map));
         let hb = s.spawn(|| Canon::build(b, b_rsc));
         (ha.join().unwrap(), hb.join().unwrap())
     });
-    Ok(compare_canon(&ca?, &cb?, opts))
+    let (ca, cb) = (ca?, cb?);
+    let mut report = compare_canon(&ca, &cb, opts);
+    if !ca.ctx.path_map.is_empty() {
+        report.notes.push(format!(
+            "path-map: {} string constant(s) of the first world rewritten from an old source path",
+            ca.ctx.path_map.count_in(a)
+        ));
+    }
+    Ok(report)
 }
 
 /// Test helper: panic with a readable report unless the two output pairs are

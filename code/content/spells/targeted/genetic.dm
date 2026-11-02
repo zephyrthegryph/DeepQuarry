@@ -1,0 +1,70 @@
+/*
+Other mutation or disability spells can be found in
+code\game\dna\genes\vg_powers.dm //hulk is in this file
+code\game\dna\genes\goon_disabilities.dm
+code\game\dna\genes\goon_powers.dm
+*/
+/datum/spell/targeted/genetic
+	name = "Genetic modifier"
+	desc = "This spell inflicts a set of mutations and disabilities upon the target."
+
+	var/disabilities = 0 //bits
+	// ALLOW(instance_list): d: every genetic spell defines its mutations
+	var/list/mutations = list() //mutation strings
+	duration = 100 //deciseconds
+
+
+/datum/spell/targeted/genetic/cast(list/targets)
+	..()
+	for(var/mob/living/target in targets)
+		for(var/x in mutations)
+			target.add_mutation(x)
+		target.add_disabilities(disabilities)
+		after(target, duration, TYPE_PROC_REF(/mob/living, genetic_spell_wears_off), with = list(mutations, disabilities))
+	return
+
+/datum/spell/targeted/genetic/blind
+	name = "Blind"
+	disabilities = 1
+	duration = 300
+
+	charge_max = 300
+
+	spell_flags = 0
+	invocation = "STI KALY"
+	invocation_type = SpI_WHISPER
+	message = span_danger("Your eyes cry out in pain!")
+	cooldown_min = 50
+
+	range = 7
+	max_targets = 0
+
+	amt_eye_blind = 10
+	amt_eye_blurry = 20
+
+	hud_state = "wiz_blind"
+
+/datum/spell/targeted/genetic/mutate
+	name = "Mutate"
+	desc = "This spell causes you to turn into a hulk and gain laser vision for a short while."
+
+	school = "transmutation"
+	charge_max = 400
+	spell_flags = Z2NOCAST | NEEDSCLOTHES | INCLUDEUSER
+	invocation = "BIRUZ BENNAR"
+	invocation_type = SpI_SHOUT
+	message = span_notice("You feel strong! You feel a pressure building behind your eyes!")
+	range = 0
+	max_targets = 1
+
+	mutations = list(LASER_EYES, HULK)
+	duration = 300
+	cooldown_min = 300 //25 deciseconds reduction per rank
+
+	hud_state = "wiz_hulk"
+
+/// A genetic spell's mutations and disabilities wear off.
+/mob/living/proc/genetic_spell_wears_off(list/mutations, disabilities)
+	for(var/x in mutations)
+		remove_mutation(x)
+	src.remove_disabilities(disabilities)

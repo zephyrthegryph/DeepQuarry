@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - refactor: "Untyped vars that hold text or numbers now go through text_or_null()/num_or_null() or declare a list/image type"

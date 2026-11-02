@@ -4,7 +4,7 @@ use dm_ir::{ProcedureIdentity, ReadDomain, ResolveQuery, Resolver, SymbolId};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::{borrow::Cow, sync::Arc};
 // Includes the certified src-cache operand encoding policy.
-pub(crate) const SCHEMA: u32 = 0x0206_0025;
+pub(crate) const SCHEMA: u32 = 0x0206_0026;
 #[path = "lowering_memo_compact_typed.rs"]
 mod typed;
 const MAX_RECORD: usize = 8 * 1024 * 1024;
@@ -181,6 +181,10 @@ use crate::lowering_memo_wire::read_wire::ReadWire;
 pub(crate) struct Payload<'a> {
     #[serde(skip)]
     verified_answers: typed::VerifiedAnswers,
+    /// Set by the dependency index: an earlier session proved this record's reads under the
+    /// current world, so every read the world determines is current without resolving it.
+    #[serde(skip)]
+    world_certified: bool,
     #[serde(borrow)]
     pub(crate) key: Cow<'a, [u8]>,
     pub(crate) identity: ProcedureIdentity,
@@ -200,13 +204,13 @@ pub(crate) struct Payload<'a> {
     recipes: BoundedVec<crate::modified_initializers::RecipeWire<'a>>,
     instances: BoundedVec<(SymbolId, SymbolId)>,
 }
-pub(crate) fn encode<'a>(
+pub(crate) fn encode_with_id<'a>(
     key: &[u8],
     reads: impl IntoIterator<Item = &'a ResolverRead>,
     versions: &[(ReadDomain, u128)],
     value: &crate::symbolic::PreparedContribution,
     debug: &[crate::debug_sources::RelativeDebugAnchor],
-) -> Option<Vec<u8>> {
+) -> Option<(Vec<u8>, u128)> {
     let recipes = value.modified_recipes()?;
     let artifact = value.shared_artifact();
     let requests = artifact.disk_type_requests_with_modified(
@@ -224,11 +228,12 @@ pub(crate) fn encode<'a>(
     let typed_answers = BoundedVec(
         reads
             .iter()
-            .map(|r| dm_ir::PortableResolvedAnswer::capture(&r.answer))
+            .map(|r| dm_ir::PortableResolvedAnswer::capture_declared(&r.answer))
             .collect(),
     );
-    let payload = Payload {
+    let mut payload = Payload {
         verified_answers: Default::default(),
+        world_certified: false,
         typed_answers,
         key: Cow::Borrowed(key),
         identity: ProcedureIdentity {
@@ -262,7 +267,30 @@ pub(crate) fn encode<'a>(
         instances: BoundedVec(artifact.disk_instances().to_vec()),
     };
     mandatory_declaration_reads(payload.identity, &payload.reads.0).then_some(())?;
-    dm_wire::encode_bounded(SCHEMA, &payload, MAX_RECORD).ok()
+    let id = payload.record_id();
+    dm_wire::encode_bounded(SCHEMA, &payload, MAX_RECORD)
+        .or_else(|_| {
+            // Declaration chains made the record too large: keep it with scalar answers only.
+            for answer in payload.typed_answers.0.iter_mut() {
+                if answer.as_ref().is_some_and(|answer| !typed::is_scalar(answer)) {
+                    *answer = None;
+                }
+            }
+            dm_wire::encode_bounded(SCHEMA, &payload, MAX_RECORD)
+        })
+        .ok()
+        .map(|bytes| (bytes, id))
+}
+/// The record bytes only; `encode_with_id` also names the dependency-index id they carry.
+#[cfg(test)]
+pub(crate) fn encode<'a>(
+    key: &[u8],
+    reads: impl IntoIterator<Item = &'a ResolverRead>,
+    versions: &[(ReadDomain, u128)],
+    value: &crate::symbolic::PreparedContribution,
+    debug: &[crate::debug_sources::RelativeDebugAnchor],
+) -> Option<Vec<u8>> {
+    encode_with_id(key, reads, versions, value, debug).map(|(bytes, _)| bytes)
 }
 pub(crate) fn decode(bytes: &[u8]) -> Result<Payload<'_>, String> {
     let mut value: Payload<'_> = dm_wire::decode_borrowed(SCHEMA, bytes, MAX_RECORD)?;
@@ -341,6 +369,13 @@ fn valid_plain_instances(instances: &[(SymbolId, SymbolId)], reads: &[ReadWire<'
         })
 }
 impl Payload<'_> {
+    /// The dependency-index id of this record: its key and recorded reads.
+    pub(crate) fn record_id(&self) -> u128 {
+        crate::dep_index::record_id(
+            self.key.as_ref(),
+            self.reads.0.iter().map(|read| (&read.query, read.answer.as_ref())),
+        )
+    }
     pub(crate) fn verification_reads(&self) -> Vec<(ResolveQuery, Vec<u8>)> {
         self.reads
             .0
@@ -348,10 +383,17 @@ impl Payload<'_> {
             .map(|r| (r.query, r.answer.to_vec()))
             .collect()
     }
+    /// The dependency index certified this record's world (see `crate::dep_index`).
+    pub(crate) fn certify_world(&mut self) {
+        self.world_certified = true;
+    }
+    /// A read the dependency index certified under the current world needs no resolve.
+    fn covered(&self, domain: ReadDomain) -> bool {
+        self.world_certified && crate::dep_index::world_determines(domain)
+    }
     pub(crate) fn changed_read<R: Resolver>(&self, host: &R) -> Option<ResolveQuery> {
-        let matching = crate::lowering_memo::matching_domains(&self.versions.0, host);
         self.reads.0.iter().find_map(|r| {
-            (!matching.contains(&r.query.domain())
+            (!self.covered(r.query.domain())
                 && host.resolve(r.query).canonical_bytes() != r.answer.as_ref())
             .then_some(r.query)
         })
@@ -370,15 +412,52 @@ impl Payload<'_> {
             None => return self.changed_read(host).map_or(Ok(None), Err),
         };
         let mut pending = Vec::with_capacity(self.reads.0.len());
-        let matching = dm_session::observations::certified_domains(&self.versions.0, |d| {
-            provider.domain_version(*d)
-        });
         for (index, read) in self.reads.0.iter().enumerate() {
             let answer = self.verified_answers.hydrate(
                 index,
                 read.query,
                 &read.answer,
-                matching.contains(&read.query.domain()),
+                self.covered(read.query.domain()),
+                &self.typed_answers.0,
+                provider,
+            );
+            if answer.canonical() != read.answer.as_ref() {
+                return Err(read.query);
+            }
+            pending.push(ResolverRead {
+                query: read.query,
+                domain: read.query.domain(),
+                answer: answer.into_parts().0,
+            });
+        }
+        Ok(Some(pending))
+    }
+    /// `transparent_reads` proven by the session's answer table instead of domain versions: a read whose recorded
+    /// answer the table holds is taken from the record (typed, not resolved again), any other is a changed read.
+    pub(crate) fn answered_reads<R: Resolver>(
+        &self,
+        host: &R,
+        answers: &crate::query_db::RequestAnswers<'_>,
+    ) -> Result<Option<Vec<ResolverRead>>, ResolveQuery> {
+        let observer = host.transparent_receipt_observer();
+        let provider: &dyn Resolver = match observer.as_ref() {
+            Some(observer) => observer.provider(),
+            None if !host.observes_reads() => host,
+            None => return self.changed_read(host).map_or(Ok(None), Err),
+        };
+        let mut pending = Vec::with_capacity(self.reads.0.len());
+        for (index, read) in self.reads.0.iter().enumerate() {
+            let held = (self.world_certified && crate::dep_index::world_determines(read.query.domain()))
+                || answers.unchanged_hash(&read.query, dm_query::hash_bytes(&read.answer));
+            if !held {
+                return Err(read.query);
+            }
+            let answer = self.verified_answers.hydrate(
+                index,
+                read.query,
+                &read.answer,
+                true,
+                &self.typed_answers.0,
                 provider,
             );
             if answer.canonical() != read.answer.as_ref() {
@@ -396,7 +475,6 @@ impl Payload<'_> {
         crate::lowering_memo_wire::ResidentPromotion {
             current: None,
             queries: self.reads.0.iter().map(|r| r.query).collect(),
-            versions: self.versions.0.clone(),
             relative_debug: self.debug.0.clone(),
         }
     }

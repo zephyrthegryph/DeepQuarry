@@ -13,6 +13,8 @@ impl BuildHost {
     /// their consumers finish, but cannot repopulate these detached host slots.
     pub(crate) fn release_idle_compiler_artifacts(&mut self) {
         self.emit_idle_census("before-compiler-release");
+        // The active variant's patch base is stored before its generation goes (stashed variants store theirs below).
+        Self::spill_generation(self.generation.as_ref());
         // Stashed variants are recomputable; they go before the active variant degrades.
         self.release_stashed_variants();
         self.release_idle_executor();
@@ -79,9 +81,7 @@ impl BuildHost {
             );
         }
         // Payload-free resource/demand proofs remain with the semantic owner.
-        if self.memo.is_some() {
-            self.memo = Some(Default::default());
-        }
+        self.reset_memo();
         if self.prepared_sources.is_some() {
             self.prepared_sources = Some(Arc::new(Default::default()));
         }
@@ -194,7 +194,7 @@ mod tests {
         let mut host = BuildHost::default();
         host.executor = Some(dm_exec::BuildExecutor::new_unbound(1).unwrap());
         let prepared = host.prepared_sources().unwrap();
-        let first = host.procedure_memo(4, None, true).unwrap();
+        let first = host.procedure_memo(4, 4, None, true).unwrap();
         let facts = host.host_facts().unwrap();
         let weak_facts = Arc::downgrade(&facts);
         drop(facts);
@@ -205,7 +205,7 @@ mod tests {
         assert!(host.executor.is_none());
         assert!(weak_generation.upgrade().is_some());
         assert!(weak_facts.upgrade().is_some());
-        let second = host.procedure_memo(4, None, true).unwrap();
+        let second = host.procedure_memo(4, 4, None, true).unwrap();
         assert!(Arc::ptr_eq(&first.values, &second.values));
         let symbolic_owner = Arc::clone(&host.symbolic.as_ref().unwrap().1);
         let initializer_owner = Arc::clone(&host.initializers.as_ref().unwrap().1);
@@ -214,7 +214,7 @@ mod tests {
         host.release_idle_artifacts();
         assert!(weak_generation.upgrade().is_some());
         assert!(weak_facts.upgrade().is_some());
-        let next = host.procedure_memo(4, None, true).unwrap();
+        let next = host.procedure_memo(4, 4, None, true).unwrap();
         assert!(!Arc::ptr_eq(&first.values, &next.values));
         assert!(Arc::ptr_eq(
             &symbolic_owner,

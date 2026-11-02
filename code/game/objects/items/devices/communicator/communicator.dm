@@ -21,7 +21,6 @@ MATERIAL_MIX(/obj/item/communicator, list(MAT_STEEL = 30,MAT_GLASS = 10))
 	icon = 'icons/obj/device.dmi'
 	icon_state = "communicator"
 	w_class = ITEMSIZE_SMALL
-	show_messages = 1
 
 
 	var/video_range = 3
@@ -336,11 +335,10 @@ REGISTRY_MEMBERSHIP(/obj/item/communicator, REGISTRY_COMMUNICATORS)
 	var/datum/exonet_protocol/exonet = null
 	var/list/exonet_messages = list() // ALLOW(instance_list): d: per-mob exonet_messages, filled at runtime; mobs are few
 
-// Proc: New()
+// Proc: make_exonet_address()
 // Parameters: None
-// Description: Gives ghosts an exonet address based on their key and ghost name.
-/mob/observer/dead/Initialize(mapload)
-	. = ..()
+// Description: Gives ghosts an exonet address based on their key and ghost name, once they are made (setup()).
+/mob/observer/dead/proc/make_exonet_address()
 	if(client)
 		exonet.make_address("communicator-[src.client]-[src.client.prefs.read_preference(/datum/preference/name/real_name)]")
 	else
@@ -399,8 +397,9 @@ REGISTRY_MEMBERSHIP(/obj/item/communicator, REGISTRY_COMMUNICATORS)
 
 /// Declared setup: prepare communicator huds, after its parents initialize.
 /obj/machinery/camera/communicator/proc/prepare_communicator_huds()
-	LAZYOR(client_huds, GLOB.global_hud.whitense)
-	LAZYOR(client_huds, GLOB.global_hud.darkMask)
+	rel_add(src, nameof(client_huds), GLOB.global_hud.whitense)
+	for(var/atom/movable/screen/mask as anything in GLOB.global_hud.darkMask)
+		rel_add(src, nameof(client_huds), mask)
 
 //It's the 26th century. We should have smart watches by now.
 /obj/item/communicator/watch

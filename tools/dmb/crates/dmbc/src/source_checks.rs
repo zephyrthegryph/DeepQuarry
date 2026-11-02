@@ -38,7 +38,11 @@ pub fn check(frontend: &ColdFrontend) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
     for (body, found) in bodies.iter().zip(found) {
         for (offset, message, location) in found {
-            let location = location.or_else(|| frontend.location(body.expanded_span.start + offset));
+            let location = if offset == NO_LOCATION {
+                None
+            } else {
+                location.or_else(|| frontend.location(body.expanded_span.start + offset))
+            };
             errors.push(source_error(message, location));
         }
     }
@@ -156,6 +160,9 @@ fn source_error(message: String, location: Option<SourceLocation>) -> Diagnostic
 }
 
 type Token<'a> = (TokenKind, &'a str, usize);
+
+/// A body error DreamMaker prints with no file or line (`error: invalid variable`).
+const NO_LOCATION: usize = usize::MAX;
 
 fn line_text<'a>(source: &'a str, line: &Line<'a>) -> &'a str {
     let Some(first) = line.tokens.first() else {
@@ -394,6 +401,11 @@ fn body_errors(
     let locals = locals(&lines);
     let parameters = parameters(header);
     let mut errors = Vec::new();
+    // A local used before its `var/` line in an enclosing block: DreamMaker warns (local_warnings) and
+    // code generation then fails with no location (fixtures/diagnostics/cases/var_before_def_*).
+    for _ in crate::local_warnings::uses_before_definition(&lines) {
+        errors.push((NO_LOCATION, "invalid variable".to_string(), None));
+    }
     keyword_argument_errors(&lines, &mut errors);
     keyword_local_errors(&lines, &mut errors);
     typesof_errors(tree, &lines, &mut errors);
@@ -482,23 +494,38 @@ fn body_errors(
         }
     }
     let _ = braces;
-    // A line whose indentation is neither an extension nor a prefix of the
-    // previous code line's (tabs against spaces).
-    let mut previous: Option<&str> = None;
+    indentation_errors(&lines, &mut errors);
+    errors
+}
+
+/// DreamMaker takes the length of the first indented line (tabs and spaces count one each) as the indent unit; a later
+/// line must be a whole number of units and at most one unit deeper than the previous code line. A rejected line does
+/// not become the previous line, so each line of a bad run is reported (pinned 516.1681,
+/// fixtures/diagnostics/cases/tab_space_mix).
+fn indentation_errors(lines: &[Line<'_>], errors: &mut Vec<(usize, String, Option<SourceLocation>)>) {
+    let mut unit = 0usize;
+    let mut previous_depth = 0usize;
     for line in lines.iter().skip(1) {
         if line.tokens.is_empty() || line.continuation {
             continue;
         }
-        if let Some(previous) = previous {
-            let current = line.indent_text;
-            if !current.starts_with(previous) && !previous.starts_with(current) {
-                errors.push((line.tokens[0].2, "inconsistent indentation".into(), None));
-                break;
-            }
+        let width = line.indent_text.chars().count();
+        if width == 0 {
+            // A new top-level definition starts its own unit.
+            unit = 0;
+            previous_depth = 0;
+            continue;
         }
-        previous = Some(line.indent_text);
+        if unit == 0 {
+            unit = width;
+        }
+        let depth = width / unit;
+        if width % unit != 0 || depth > previous_depth + 1 {
+            errors.push((line.tokens[0].2, "inconsistent indentation".into(), None));
+            continue;
+        }
+        previous_depth = depth;
     }
-    errors
 }
 
 /// DreamMaker's text macros and escapes that a word after `\` may name.
@@ -590,12 +617,16 @@ fn scan_text(bytes: &[u8], start: usize) -> (usize, Option<usize>) {
     while at < bytes.len() {
         match bytes[at] {
             b'\\' => {
-                let mut next = at + 1;
-                if bytes.get(next) == Some(&b'\r') {
-                    next += 1;
-                }
-                if bytes.get(next) == Some(&b'\n') {
-                    at = next + 1;
+                // A backslash directly before LF or CR LF continues the literal (pinned 516.1687; the corpus case
+                // string_backslash_crlf has real CR LF bytes). A backslash before the letter `r` is an escape and the break ends it.
+                let next = at + 1;
+                let line_end = match (bytes.get(next), bytes.get(next + 1)) {
+                    (Some(b'\n'), _) => Some(next),
+                    (Some(b'\r'), Some(b'\n')) => Some(next + 1),
+                    _ => None,
+                };
+                if let Some(line_end) = line_end {
+                    at = line_end + 1;
                     while bytes.get(at).is_some_and(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n')) {
                         at += 1;
                     }
@@ -631,6 +662,37 @@ fn scan_text(bytes: &[u8], start: usize) -> (usize, Option<usize>) {
     (at, None)
 }
 
+/// Offsets of every unterminated literal one lexer token causes. DreamMaker ends the literal at the break and lexes the next line
+/// afresh, so a leftover `"` on a following line (the old literal's closing quote) opens a literal of its own that the line never
+/// closes: one more error at that quote (pinned 516.1681, fixtures/diagnostics/cases/string_backslash_r_escape).
+fn literal_break_errors(text: &str, start: usize, end: usize, token: &str) -> Vec<usize> {
+    let Some(at) = unterminated_break(token) else {
+        return Vec::new();
+    };
+    let mut found = vec![start + at];
+    let mut line = start + at + 1;
+    while line < text.len() && line <= end {
+        let line_end = text[line..].find('\n').map_or(text.len(), |next| line + next);
+        let bytes = text[line..line_end].as_bytes();
+        let mut open = None;
+        let mut index = 0;
+        while index < bytes.len() {
+            match bytes[index] {
+                b'\\' => index += 1,
+                b'/' if bytes.get(index + 1) == Some(&b'/') => break,
+                b'"' => open = if open.is_some() { None } else { Some(line + index) },
+                _ => {}
+            }
+            index += 1;
+        }
+        if let Some(quote) = open {
+            found.push(quote);
+        }
+        line = line_end + 1;
+    }
+    found
+}
+
 /// Offsets of plain `"text"` literals that run over a line break in one source file, cached by content.
 fn unterminated_text_offsets(text: &str) -> Vec<usize> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u128, Vec<usize>>>> =
@@ -645,7 +707,7 @@ fn unterminated_text_offsets(text: &str) -> Vec<usize> {
             .tokens
             .iter()
             .filter(|token| matches!(token.kind, TokenKind::String | TokenKind::Interpolation))
-            .filter_map(|token| unterminated_break(token.text(text)).map(|at| token.span.start + at))
+            .flat_map(|token| literal_break_errors(text, token.span.start, token.span.end, token.text(text)))
             .collect()
     } else {
         Vec::new()
@@ -730,6 +792,10 @@ fn screen_piece(text: &str) -> PieceScreen {
     for (index, token) in tokens.iter().enumerate() {
         match token.0 {
             TokenKind::String | TokenKind::Interpolation if token.1.starts_with('"') || token.1.starts_with("{\"") => {
+                if unterminated_plain_text(token.1) {
+                    // DreamMaker reports the unterminated literal and never reads its escapes.
+                    continue;
+                }
                 let quote = if token.1.starts_with('{') { 2 } else { 1 };
                 let body = &token.1[quote..token.1.len().saturating_sub(quote).max(quote)];
                 let mut at = 0;
@@ -938,6 +1004,60 @@ mod tests {
         errors.into_iter().map(|error| error.1).collect()
     }
 
+    fn indentation(source: &str) -> usize {
+        let lines = significant_lines(source);
+        let mut errors = Vec::new();
+        super::indentation_errors(&lines, &mut errors);
+        errors.len()
+    }
+
+    #[test]
+    fn indent_unit_is_the_first_indented_line() {
+        // Pinned 516.1681: fixtures/diagnostics/cases/tab_space_mix.
+        assert_eq!(indentation("/proc/t()
+	if(1)
+	  return 1
+	return 2
+"), 1);
+        assert_eq!(indentation("/proc/t()
+	if(1)
+	  return 1
+	  return 3
+	return 2
+"), 2);
+        assert_eq!(indentation("/proc/t()
+  if(1)
+	return 1
+  return 2
+"), 1);
+        assert_eq!(indentation("/proc/t()
+  if(1)
+    if(1)
+          return 1
+"), 1);
+        // Mixed tabs and spaces count one column each: these are accepted.
+        assert_eq!(indentation("/proc/t()
+	if(1)
+  return 1
+	return 2
+"), 0);
+        assert_eq!(indentation("/proc/t()
+	if(1)
+	 return 1
+	return 2
+"), 0);
+        assert_eq!(indentation("/proc/t()
+	if(1)
+		return 1
+	return 2
+"), 0);
+        assert_eq!(indentation("/proc/a()
+	return 1
+/proc/b()
+    return 1
+"), 0);
+    }
+
     #[test]
     fn operator_words_are_not_argument_names() {
         // Pinned 516.1687: fixtures/diagnostics/cases/keyword_named_arg_to, keyword_formal_to.
@@ -1026,12 +1146,38 @@ mod tests {
         // The continuation skips the whitespace after it, blank lines included; a later bare break still ends the literal.
         assert!(!unterminated_plain_text("\"one\\\n\n   two\""));
         assert!(!unterminated_plain_text("\"one\\\r\n  two\""));
+        assert!(unterminated_plain_text("\"one\\r\n  two\""));
+        assert_eq!(super::unterminated_break("\"ab\\r\ncd\""), Some(5));
         assert!(unterminated_plain_text("\"one\\\n   two\n  three\""));
         assert_eq!(super::unterminated_break("\"ab\ncd\""), Some(3));
         // Breaks inside an embedded [expression] are code, nested literals included.
         assert!(!unterminated_plain_text("\"x [pick(\n\"a\",\n\"b\")] y\""));
         assert!(unterminated_plain_text("\"x [pick(\"a\nb\")] y\""));
         assert!(unterminated_plain_text("\"x [1]\ny\""));
+    }
+
+    #[test]
+    fn backslash_before_cr_lf_continues_a_literal() {
+        // Pinned 516.1687: fixtures/diagnostics/cases/string_backslash_crlf (real CR LF bytes) and string_backslash_r_escape.
+        let crlf = "\"ab\\\r\n\t\tcd\"";
+        let lf = "\"ab\\\n\t\tcd\"";
+        let escape_r = "\"ab\\r\n\t\tcd\"";
+        assert!(!unterminated_plain_text(crlf));
+        assert!(!unterminated_plain_text(lf));
+        assert!(unterminated_plain_text(escape_r));
+    }
+
+    #[test]
+    fn leftover_quote_after_a_break_opens_another_unterminated_literal() {
+        // Pinned 516.1681: errors at lines 2 and 3 for `"ab\r<LF>\t\tcd"` (escape letter r), and for a bare break.
+        for text in ["x\n\"ab\\r\n\t\tcd\"\n", "x\n\"ab\n\t\tcd\"\n"] {
+            let start = text.find('"').unwrap();
+            let end = text.rfind('"').unwrap() + 1;
+            let found = super::literal_break_errors(text, start, end, &text[start..end]);
+            assert_eq!(found.len(), 2, "{text:?}");
+            assert_eq!(found[1], end - 1);
+        }
+        assert_eq!(super::literal_break_errors("\"a\\\nb\"\n", 0, 6, "\"a\\\nb\"").len(), 0);
     }
 
     #[test]

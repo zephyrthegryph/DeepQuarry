@@ -1,3 +1,4 @@
+use super::prepared_source::PreparedLineView;
 use super::*;
 use crate::{expand_traced, DiagnosticKind, ExpandLocation};
 use dm_syntax::{lex_spans, SpanToken};
@@ -7,6 +8,9 @@ use std::sync::Mutex;
 
 #[derive(Clone, Debug, Default)]
 pub struct ExpandedRegions {
+    /// Admission key of every region of the plan this expanded (see `ExpansionInputs`), kept so a
+    /// later expansion that copies a region copies its key too.
+    pub input_keys: Arc<Vec<Option<[u8; 16]>>>,
     pub text: crate::SourceText,
     /// Lex the joined stream once: declarations and expressions may cross
     /// include boundaries and cannot be parsed as independent file programs.
@@ -22,7 +26,8 @@ pub struct ExpandedRegions {
 pub(super) struct RegionOutput {
     pub(super) text: crate::SourceText,
     pub(super) receipt: Option<Arc<region_memo::ExpansionRecord>>,
-    pub(super) lines: output_lines::OutputLines,
+    /// Shared with every session that hydrated equal rows from the same record (`RowsPool`).
+    pub(super) lines: Arc<output_lines::OutputLines>,
     pub(super) diagnostics: Vec<Diagnostic>,
 }
 
@@ -79,9 +84,9 @@ fn expand_regions_inner(
     retain_tokens: bool,
     memo: Option<&dyn region_memo::ExpansionMemo>,
 ) -> ExpandedRegions {
-    if let Some(admissions) = memo.and_then(|memo| memo.input_admissions()) {
-        admissions.retain_current(plan);
-    }
+    let input_keys = memo
+        .and_then(|memo| memo.input_admissions())
+        .map(|admissions| admissions.retain_current(plan));
     let count = plan.regions.len();
     let worker_count = executor.workers().min(count.max(1));
     let outputs = if worker_count == 1 {
@@ -139,13 +144,14 @@ fn expand_regions_inner(
         }));
     }
     diagnostics.sort_by_key(|(ordinal, line, _)| (*ordinal, *line));
-    let origin_capacity = outputs.iter().map(|output| output.lines.len()).sum();
+    let origin_capacity = outputs.len();
     let text = match memo.and_then(|memo| memo.input_admissions()) {
         Some(admissions) => admissions.joined_text(plan, &outputs),
         None => super::joined_text::assemble(plan, &outputs),
     };
     let mut output_offset = 0usize;
     let mut result = ExpandedRegions {
+        input_keys: Arc::new(input_keys.unwrap_or_default()),
         origins: ExpandedOriginArena::default(),
         diagnostics: diagnostics
             .into_iter()
@@ -174,24 +180,10 @@ fn expand_regions_inner(
                 region: *index,
                 output: Span::new(output_start, output_offset),
                 record,
+                rows: output.lines.len(),
             });
         }
-        for (relative_span, source_line, source_span, macro_expansions) in output.lines {
-            origins.push(ExpandedOrigin {
-                origin: Origin {
-                    output_line: origins.len() + 1,
-                    path: path.clone(),
-                    source_line,
-                },
-                output_span: Span::new(
-                    output_start + relative_span.start,
-                    output_start + relative_span.end,
-                ),
-                source_span,
-                region: *index,
-                macro_expansions,
-            });
-        }
+        origins.push_region(output.lines, output_start, *index, path);
     }
     result.origins = origins.finish();
     debug_assert_eq!(output_offset, text.len());
@@ -202,6 +194,12 @@ fn expand_regions_inner(
         result.lexical_diagnostics = lexed.diagnostics;
     }
     result
+}
+
+/// The line `__LINE__` reads on a logical line (measured against DreamMaker 516.1687): the physical line it ends on,
+/// plus one for every line a still-open parenthesis joined to it (a backslash join adds nothing).
+fn end_line(line: PreparedLineView<'_>, source: &str) -> usize {
+    line.source_line + line.source_lines.saturating_sub(1) + source.matches('\n').count()
 }
 
 pub(super) fn expand_region(
@@ -225,8 +223,8 @@ pub(super) fn expand_region(
         // (DreamMaker accepts this); a call never closed by the end of the segment
         // (or within MAX_OPEN_CALL_LINES) is expanded line by line, diagnostics
         // included, exactly as before.
-        let mut held: Vec<&RegionLine> = Vec::new();
-        for line in &segment.lines {
+        let mut held: Vec<PreparedLineView<'_>> = Vec::new();
+        for line in segment.lines.iter() {
             let mut macro_expansions = Vec::new();
             let mut trace = |name: &str, invocation_span: Span, chain: &[&str]| {
                 macro_expansions.push(MacroExpansion {
@@ -251,81 +249,82 @@ pub(super) fn expand_region(
             // Empty indentation cannot contain a macro, interpolation, lexical
             // error or traced invocation. Keep the original source slice instead
             // of lexing and copying it; recorder input ordinals still advance.
-            let (text, meta): (Cow<str>, &RegionLine) = if held.is_empty()
-                && source.bytes().all(|byte| matches!(byte, b' ' | b'\t'))
-            {
-                (Cow::Borrowed(source), line)
-            } else if !held.is_empty() {
-                let mut text = String::new();
-                for earlier in &held {
-                    text.push_str(earlier.text.trim_end_matches(['\r', '\n']));
-                    text.push('\n');
-                }
-                text.push_str(source);
-                match expand_traced(
-                    &text,
-                    lookup,
-                    ExpandLocation {
-                        file_name: &file_name,
-                        line: held[0].source_line,
-                    },
-                    &mut trace,
-                ) {
-                    Ok(text) => {
-                        joined = true;
-                        (Cow::Owned(text), held[0])
+            let (text, meta): (Cow<str>, PreparedLineView<'_>) =
+                if held.is_empty() && source.bytes().all(|byte| matches!(byte, b' ' | b'\t')) {
+                    (Cow::Borrowed(source), line)
+                } else if !held.is_empty() {
+                    let mut text = String::new();
+                    for earlier in &held {
+                        text.push_str(earlier.text.trim_end_matches(['\r', '\n']));
+                        text.push('\n');
                     }
-                    Err(message)
-                        if message == crate::MISSING_CALL_CLOSE
-                            && held.len() < crate::MAX_OPEN_CALL_LINES =>
-                    {
-                        held.push(line);
-                        continue;
+                    text.push_str(source);
+                    match expand_traced(
+                        &text,
+                        lookup,
+                        // A call that stayed open over several lines reads `__LINE__` as the line it ends on plus the lines it
+                        // held back (measured against DreamMaker 516.1687: a call over n lines on 5..11 reads 17).
+                        ExpandLocation {
+                            file_name: &file_name,
+                            line: end_line(line, source) + held.len(),
+                        },
+                        &mut trace,
+                    ) {
+                        Ok(text) => {
+                            joined = true;
+                            (Cow::Owned(text), held[0])
+                        }
+                        Err(message)
+                            if message == crate::MISSING_CALL_CLOSE
+                                && held.len() < crate::MAX_OPEN_CALL_LINES =>
+                        {
+                            held.push(line);
+                            continue;
+                        }
+                        Err(_) => {
+                            // Not a call later lines close: the held lines stand
+                            // alone, and so does this one.
+                            held.push(line);
+                            flush_held(
+                                &mut held,
+                                &segment.macros,
+                                &file_name,
+                                plan,
+                                region.occurrence,
+                                &mut trace_arena,
+                                &mut text_buffer,
+                                &mut lines,
+                                &mut diagnostics,
+                            );
+                            continue;
+                        }
                     }
-                    Err(_) => {
-                        // Not a call later lines close: the held lines stand
-                        // alone, and so does this one.
-                        held.push(line);
-                        flush_held(
-                            &mut held,
-                            &segment.macros,
-                            &file_name,
-                            plan,
-                            region.occurrence,
-                            &mut trace_arena,
-                            &mut text_buffer,
-                            &mut lines,
-                            &mut diagnostics,
-                        );
-                        continue;
+                } else {
+                    match expand_traced(
+                        source,
+                        lookup,
+                        ExpandLocation {
+                            file_name: &file_name,
+                            line: end_line(line, source),
+                        },
+                        &mut trace,
+                    ) {
+                        Ok(text) => (Cow::Owned(text), line),
+                        Err(message) if message == crate::MISSING_CALL_CLOSE => {
+                            held.push(line);
+                            continue;
+                        }
+                        Err(message) => {
+                            diagnostics.push(Diagnostic {
+                                path: plan.occurrences[region.occurrence].path.as_ref().clone(),
+                                line: line.source_line,
+                                kind: DiagnosticKind::Macro,
+                                message,
+                            });
+                            (Cow::Borrowed(source), line)
+                        }
                     }
-                }
-            } else {
-                match expand_traced(
-                    source,
-                    lookup,
-                    ExpandLocation {
-                        file_name: &file_name,
-                        line: line.source_line,
-                    },
-                    &mut trace,
-                ) {
-                    Ok(text) => (Cow::Owned(text), line),
-                    Err(message) if message == crate::MISSING_CALL_CLOSE => {
-                        held.push(line);
-                        continue;
-                    }
-                    Err(message) => {
-                        diagnostics.push(Diagnostic {
-                            path: plan.occurrences[region.occurrence].path.as_ref().clone(),
-                            line: line.source_line,
-                            kind: DiagnosticKind::Macro,
-                            message,
-                        });
-                        (Cow::Borrowed(source), line)
-                    }
-                }
-            };
+                };
             if joined {
                 held.clear();
             }
@@ -358,10 +357,12 @@ pub(super) fn expand_region(
             &mut diagnostics,
         );
     }
+    // The text is retained in the record and the joined output: release the builder's growth slack.
+    text_buffer.shrink_to_fit();
     RegionOutput {
         text: text_buffer.into(),
         receipt: None,
-        lines: lines.finish(),
+        lines: Arc::new(lines.finish()),
         diagnostics,
     }
 }
@@ -370,7 +371,7 @@ pub(super) fn expand_region(
 /// time with its own diagnostic: the behaviour before calls could span directives.
 #[allow(clippy::too_many_arguments)]
 fn flush_held(
-    held: &mut Vec<&RegionLine>,
+    held: &mut Vec<PreparedLineView<'_>>,
     macros: &MacroEnvironment,
     file_name: &str,
     plan: &DirectivePlan,
@@ -396,7 +397,7 @@ fn flush_held(
             macros,
             ExpandLocation {
                 file_name,
-                line: line.source_line,
+                line: end_line(line, source),
             },
             &mut trace,
         ) {
@@ -452,8 +453,8 @@ mod tests {
             let mut expected = String::new();
             let mut origins = Vec::new();
             let mut traces = Vec::new();
-            for segment in &region.segments {
-                for line in &segment.lines {
+            for segment in region.segments.iter() {
+                for line in segment.lines.iter() {
                     let source = line.text.trim_end_matches(['\r', '\n']);
                     if source.bytes().all(|byte| matches!(byte, b' ' | b'\t')) {
                         blank_count += 1;
@@ -464,7 +465,7 @@ mod tests {
                         &segment.macros,
                         ExpandLocation {
                             file_name: &plan.semantic_path(region.occurrence),
-                            line: line.source_line,
+                            line: end_line(line, source),
                         },
                         &mut |name, invocation_span, chain| {
                             trace.push(MacroExpansion {

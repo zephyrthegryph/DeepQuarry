@@ -52,17 +52,18 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 /datum/capability/lib/buckle/entries()
 	var/list/who = list(req(CAP_PROC(can_buckle_victim)))
 	return list(
+		click_order(BIND_ITEM, "buckle.buckle_drag", "buckle.buckle_self"),
 		slot(SLOT_BUCKLE, accepts = list(/mob/living), capacity = slots),
 		examine_line(CAP_PROC(seated_line), when = req(CAP_PROC(has_occupants))),
 		op("buckle_self", item(/mob/living), gesture(GESTURE_DRAG), by(0), when(CAP_PROC(is_self_drag)), label("Buckle"), \
 			needs(who), then(CAP_PROC(buckle_victim)), says(MSG(buckle/self)), plays(SFX_EFFECTS_SEATBELT), logs(LOG_GAME)),
-		op("buckle_drag", item(/mob/living), gesture(GESTURE_DRAG), priority(above("buckle.buckle_self")), when(CAP_PROC(is_other_drag)), label("Buckle"), \
+		op("buckle_drag", item(/mob/living), gesture(GESTURE_DRAG), when(CAP_PROC(is_other_drag)), label("Buckle"), \
 			needs(who), wait(delay), then(CAP_PROC(buckle_victim)), says(MSG(buckle/other)), plays(SFX_EFFECTS_SEATBELT), logs(LOG_GAME)),
 		op("buckle_grab", item(/obj/item/grab), when(CAP_PROC(holds_someone)), label("Buckle"), \
 			needs(who), wait(delay), then(CAP_PROC(buckle_victim)), says(MSG(buckle/grabbed)), plays(SFX_EFFECTS_SEATBELT), logs(LOG_GAME)),
 		op("unbuckle", hand(), when(req(CAP_PROC(has_occupants))), label("Unbuckle"), \
 			asks(/datum/prompt/choice, fields = list("question" = "Who do you wish to unbuckle?", "choices" = computed(CAP_PROC(occupant_names))), when = CAP_PROC(has_several)), \
-			needs(req(CAP_PROC(has_occupants))), then(CAP_PROC(unbuckle_chosen)), plays(SFX_EFFECTS_SEATBELT), logs(LOG_GAME)))
+			needs(req(CAP_PROC(has_occupants)), req(CAP_PROC(occupant_ready))), then(CAP_PROC(unbuckle_chosen)), plays(SFX_EFFECTS_SEATBELT), logs(LOG_GAME)))
 
 // ---- who is being buckled ----
 
@@ -146,9 +147,9 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 	var/mob/living/victim = victim_of(A)
 	if(!istype(victim) || QDELETED(holder))
 		return OP_FAILED
-	GLOB.act_next_actor = A.actor
+	rel_set(GLOB, nameof(GLOB.act_next_actor), A.actor)
 	var/B = ACT_ATTEMPT(holder, buckle, victim)
-	GLOB.act_next_actor = null
+	rel_clear(GLOB, nameof(GLOB.act_next_actor))
 	if(ACT_REFUSED_BY(B))
 		var/datum/act_refusal/refused_B = B
 		A.reason = refused_B.reason || /datum/msg/op/not_available
@@ -169,9 +170,8 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 	var/linked = holder.buckle_link(victim)
 	if(!linked)
 		act_cancel(B)
-		A.reason = /datum/msg/op/failed
 		log_world("BUCKLE: [victim] to [holder] did not link")
-		return OP_REFUSED
+		return OP_FAILED
 	if(A.actor)
 		holder.add_fingerprint(A.actor)
 	victim.reveal(TRUE, null)
@@ -227,15 +227,25 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 	var/list/by_name = occupants_by_name(holder)
 	return R ? by_name[R.value] : null
 
+/// The one to free is still buckled to it: read after the choice is answered (a choice not made yet is not a refusal) and again before the effect.
+/datum/capability/lib/buckle/proc/occupant_ready(datum/act/op/A)
+	var/atom/movable/holder = A.holder
+	if(!A.answer && length(holder.buckled_mob_list()) > 1)
+		return null
+	var/mob/living/occupant = chosen_occupant(A)
+	if(!istype(occupant) || occupant.buckled_to() != holder)
+		return /datum/msg/buckle/nobody
+	return null
+
 /datum/capability/lib/buckle/proc/unbuckle_chosen(datum/act/op/A)
 	var/atom/movable/holder = A.holder
 	var/mob/living/occupant = chosen_occupant(A)
 	if(!istype(occupant) || occupant.buckled_to() != holder)
-		A.reason = /datum/msg/buckle/nobody
-		return OP_REFUSED
-	GLOB.act_next_actor = A.actor
+		log_world("BUCKLE: nobody to unbuckle from [holder] after the occupant check")
+		return OP_FAILED
+	rel_set(GLOB, nameof(GLOB.act_next_actor), A.actor)
 	var/U = ACT_ATTEMPT(holder, unbuckle, occupant)
-	GLOB.act_next_actor = null
+	rel_clear(GLOB, nameof(GLOB.act_next_actor))
 	if(ACT_REFUSED_BY(U))
 		var/datum/act_refusal/refused_U = U
 		A.reason = refused_U.reason || /datum/msg/op/not_available
@@ -243,8 +253,8 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 		return OP_REFUSED
 	if(!holder.unbuckle_mob(occupant))
 		act_cancel(U)
-		A.reason = /datum/msg/op/failed
-		return OP_REFUSED
+		log_world("BUCKLE: [occupant] could not be unbuckled from [holder] after the attempt")
+		return OP_FAILED
 	if(A.actor)
 		holder.add_fingerprint(A.actor)
 	if(occupant == A.actor)

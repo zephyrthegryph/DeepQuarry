@@ -1,7 +1,7 @@
 // the Area Power Controller (APC), formerly Power Distribution Unit (PDU)
 // one per area, needs wire connection to power network through a terminal
 //
-// All APC #defines live in code/__defines/apc.dm.
+// All APC #defines live in code/defines/content/apc.dm.
 //
 // The distributor (channels, cell charging, load shedding) runs in Rust
 // (verdigris/domains/power/src/apc.rs) every power step. The APC never polls:
@@ -52,11 +52,8 @@
 	icon_state = "apc0"
 	layer = ABOVE_WINDOW_LAYER
 	anchored = TRUE
-	unacidable = TRUE
 	use_power = USE_POWER_OFF
-	clicksound = SFX_SWITCH
 	req_access = list(ACCESS_ENGINE_EQUIP)
-	blocks_emissive = EMISSIVE_BLOCK_NONE
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
 	flags = WALL_ITEM
 	integrity_failure = 0.5
@@ -97,6 +94,9 @@
 
 	/// The power alarm is raised (as Rust last reported).
 	var/power_alarm_raised = FALSE
+	/// APC_REPORT lines for charging-only reports: when the next may be written, and how many were folded into it since the last line.
+	COOLDOWN_DECLARE(report_log_cooldown)
+	var/report_log_skipped = 0
 	/// Power events applied (tests check that a settled APC hears none).
 	var/power_event_count = 0
 	/// The reference text of the cell whose charge became Rust's Apc.charge last (push_to_rust() reconciles a newly seated cell once).
@@ -155,6 +155,11 @@ MSG_DEF(apc/replaced_cover, "You replace the damaged APC cover with a new one.",
 MSG_DEF(apc/reset_done, "You finish resetting the APC.", "%U% resets the APC with a beep from %I%.")
 
 CAPABILITIES(/obj/machinery/power/apc)
+	on_notice(/datum/notice/machinery_broken, then(PROC_REF(apc_broken)))
+	configure(atom_rules(description_antag = "This can be emagged to unlock it.  It will cause the APC to have a blue error screen. \
+	Wires can be pulsed remotely with a signaler attached to it.  A powersink will also drain any APCs connected to the same wire the powersink is on."))
+	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_NONE, unacidable = TRUE))
+	configure(machine_usage(interface_sound = SFX_SWITCH))
 	blast_contents()
 	after_init(0, then(PROC_REF(apply_power_after_init)))
 	wall_machine(/obj/item/module/power_control, repair = NONE, frame = apc_frame(), powered = FALSE, area_power = FALSE)
@@ -577,27 +582,81 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 /obj/machinery/power/apc/on_apc_report(new_equipment, new_lighting, new_environ, new_charging, alarm, new_status, charge)
 	if(QDELETED(src))
 		return
+	// A report that moved only the cell's charge and the charging lamp (every APC's cell crosses a percent together and the lamps flip together, so ~380 of
+	// these arrive in one frame every ten seconds and again when the station starts charging): applying one is the cost of the report, and what it moves may
+	// reach the APC a few ticks later without anything noticing (apc_cosmetic_report()).
+	if(new_equipment == equipment && new_lighting == lighting && new_environ == environ && new_status == main_status && !!alarm == power_alarm_raised)
+		power_event_count++ // reports heard (tests: a settled APC hears nothing)
+		apc_cosmetic_report(src, new_charging, cell && pushed_cell_ref == REF(cell) ? clamp(charge, 0, cell.maxcharge) : null)
+		return
+	pending_report_charge = null // a report that moves more than the charge and the lamp applies at once, and is the newer
+	pending_report_charging = null
+	var/cost_start = TICK_USAGE
 	if(cell && pushed_cell_ref == REF(cell))
 		cell.set_charge(clamp(charge, 0, cell.maxcharge))
+	var/cell_ms = TICK_USAGE_TO_MS(cost_start)
 	var/channels_changed = new_equipment != equipment || new_lighting != lighting || new_environ != environ
-	var/shown_changed = channels_changed || new_charging != charging || new_status != main_status || !!alarm != power_alarm_raised
+	var/structural_changed = channels_changed || new_status != main_status || !!alarm != power_alarm_raised
+	var/shown_changed = structural_changed || new_charging != charging
+	var/setters_start = TICK_USAGE
 	set_equipment(new_equipment)
 	set_lighting(new_lighting)
 	set_environ(new_environ)
+	var/charging_start = TICK_USAGE
 	set_charging(new_charging)
+	var/charging_ms = TICK_USAGE_TO_MS(charging_start)
+	var/status_start = TICK_USAGE
 	set_main_status(new_status)
+	var/status_ms = TICK_USAGE_TO_MS(status_start)
+	apc_report_cost_note(shown_changed, cell_ms, TICK_USAGE_TO_MS(setters_start))
 	power_event_count++ // reports heard (tests: a settled APC hears nothing)
 	alarm = !!alarm
+	var/alarm_start = TICK_USAGE
 	if(alarm != power_alarm_raised)
 		power_alarm_raised = alarm
 		if(alarm)
 			GLOB.power_alarm.triggerAlarm(loc, src, hidden = alarms_hidden)
 		else
 			GLOB.power_alarm.clearAlarm(loc, src)
+	var/alarm_ms = TICK_USAGE_TO_MS(alarm_start)
 	if(shown_changed)
-		log_world("APC_REPORT: [src] ([area]) channels [equipment]/[lighting]/[environ] charging [charging] status [main_status] alarm [alarm] charge [charge]")
+		// A channel, status or alarm change is always logged. The charging lamp flips back and forth on a settled station (about 18 reports a second over
+		// 310 APCs), so a charging-only report is logged once per APC_REPORT_LOG_INTERVAL and the line says how many it stands for.
+		if(structural_changed || COOLDOWN_FINISHED(src, report_log_cooldown))
+			log_world("APC_REPORT: [src] ([area]) channels [equipment]/[lighting]/[environ] charging [charging] status [main_status] alarm [alarm] charge [charge][report_log_skipped ? " ([report_log_skipped] charging-only reports since the last line)" : ""]")
+			report_log_skipped = 0
+			COOLDOWN_START(src, report_log_cooldown, APC_REPORT_LOG_INTERVAL)
+		else
+			report_log_skipped++
+	var/apply_start = TICK_USAGE
 	if(channels_changed)
 		apply_area_power()
+	var/apply_ms = TICK_USAGE_TO_MS(apply_start)
+	var/report_ms = TICK_USAGE_TO_MS(cost_start)
+	if(report_ms >= 50)
+		log_world("APC_REPORT_SLOW: [src] ([area]) took [round(report_ms, 0.1)] ms: charge write [round(cell_ms, 0.1)], charging setter [round(charging_ms, 0.1)], status setter [round(status_ms, 0.1)], alarm [round(alarm_ms, 0.1)], channel apply [round(apply_ms, 0.1)] (channels changed [channels_changed], structural [structural_changed], alarm raised [power_alarm_raised]) at charge [charge]")
+
+/// A report that moved only the charge (null: the cell is not the one Rust charges) and the charging lamp, applied: the cell's charge, the lamp and, when the
+/// lamp changed, the folded APC_REPORT line (a charging-only report is logged once per APC_REPORT_LOG_INTERVAL and says how many it stands for).
+/obj/machinery/power/apc/proc/apply_cosmetic_report(new_charging, new_charge)
+	var/cost_start = TICK_USAGE
+	if(!isnull(new_charge) && cell)
+		cell.set_charge(new_charge)
+	var/cell_ms = TICK_USAGE_TO_MS(cost_start)
+	var/setters_start = TICK_USAGE
+	var/lamp_changed = new_charging != charging
+	set_charging(new_charging)
+	apc_report_cost_note(lamp_changed, cell_ms, TICK_USAGE_TO_MS(setters_start))
+	if(lamp_changed)
+		if(COOLDOWN_FINISHED(src, report_log_cooldown))
+			log_world("APC_REPORT: [src] ([area]) channels [equipment]/[lighting]/[environ] charging [charging] status [main_status] alarm [power_alarm_raised] charge [isnull(new_charge) ? "unchanged" : new_charge][report_log_skipped ? " ([report_log_skipped] charging-only reports since the last line)" : ""]")
+			report_log_skipped = 0
+			COOLDOWN_START(src, report_log_cooldown, APC_REPORT_LOG_INTERVAL)
+		else
+			report_log_skipped++
+	var/report_ms = TICK_USAGE_TO_MS(cost_start)
+	if(report_ms >= 50)
+		log_world("APC_REPORT_SLOW: [src] ([area]) took [round(report_ms, 0.1)] ms: charge write [round(cell_ms, 0.1)], charging setter [round(report_ms - cell_ms, 0.1)] (lamp changed [lamp_changed])")
 
 /// The exact charge Rust holds now, into the seated cell (the report carries it only at whole-percent crossings): for a reader that needs it
 /// exact, such as a cell about to leave the APC.
@@ -705,19 +764,23 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 // cover; the APC adds the bluescreen under everything (a hack or failure, which the emag part does not know), the coverless
 // frame, the channel glows, the charge lamp and its light.
 /obj/machinery/power/apc/draw(datum/look/look)
-	look.part("emagged", apc_bluescreen()) // hacked, failed or emagged: the bluescreen, under the rest
+	// Each of these reads the capability data of the APC (a lookup of about 20 microseconds apiece): asked once, not once per use. A draw took 1.3 ms.
+	var/bluescreen = apc_bluescreen()
+	look.part("emagged", bluescreen) // hacked, failed or emagged: the bluescreen, under the rest
 	..()
-	look.variant("cover-removed", when = cover_removed(src))
-	look.variant("cell", when = cover_removed(src) && cell)
-	look.part("maintenance", cover_open(src) && !cover_removed(src) && out_of_order())
-	if(screen_lit() && operating)
+	var/cover_gone = cover_removed(src)
+	look.variant("cover-removed", when = cover_gone)
+	look.variant("cell", when = cover_gone && cell)
+	look.part("maintenance", cover_open(src) && !cover_gone && out_of_order())
+	var/lit = screen_lit()
+	if(lit && operating)
 		for(var/channel in POWER_CHANNEL_EQUIPMENT to POWER_CHANNEL_ENVIRON)
 			var/mode = channel_mode(channel)
 			look.part("channel-[channel]", "[mode]") // a text value: mode 0 is a state too
 			look.glow("channel-[channel]", "[mode]")
-	if(apc_bluescreen())
+	if(bluescreen)
 		look.glow(2, 0.25, "#0000FF")
-	else if(screen_lit())
+	else if(lit)
 		look.glow("charge", "[charging]")
 		var/static/list/charge_colors = list("#F86060", "#A8B0F8", "#82FF4C")
 		look.glow(2, 0.25, charge_colors[clamp(charging, 0, 2) + 1])
@@ -787,6 +850,14 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 
 /// Pushes the channel state to the area; fires area.power_change() (the machinery power signals) only when a channel changed. The push to
 /// Rust is push_to_rust()'s (generated: it follows the state it reads).
+/// The charge a cosmetic report carried that has not reached the cell yet (apc_cosmetic_report()).
+/obj/machinery/power/apc/var/tmp/pending_report_charge
+/// The lamp that report carried (null: nothing waits).
+/obj/machinery/power/apc/var/tmp/pending_report_charging
+
+/// How long the last channel write took (ms), for apc_flip_note().
+/obj/machinery/power/apc/var/tmp/flip_channels_ms = 0
+
 /obj/machinery/power/apc/proc/apply_area_power()
 	if(!area)
 		return
@@ -797,16 +868,19 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 		new_power_light = (lighting >= POWERCHAN_ON)
 		new_power_equip = (equipment >= POWERCHAN_ON)
 		new_power_environ = (environ >= POWERCHAN_ON)
+	var/flip_start = TICK_USAGE
 	if(!area.set_channels(new_power_equip, new_power_light, new_power_environ))
 		return
+	var/channels_ms = TICK_USAGE_TO_MS(flip_start)
+	apc_flip_note(src, channels_ms, flip_start)
 	contract_power_revision++
 	var/powered_channels = new_power_light + new_power_equip + new_power_environ
 	if(SScontracts)
 		emit_contract_event(CONTRACT_EVENT_POWER_SERVICE_CHANGED, list(
 			"department" = DEPARTMENT_ENGINEERING,
-			"fact_id" = "power-service:[REF(src)]",
+			"fact_id" = "power-service:[ref_token(src)]",
 			"fact_revision" = contract_power_revision,
-			"service_id" = REF(src),
+			"service_id" = ref_token(src),
 			"operational" = powered_channels == 3,
 			"metrics" = list(
 				"powered_channels" = powered_channels,
@@ -814,7 +888,8 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 				"load" = channel_load_total(),
 			),
 			"detail" = "[area] electrical service reports [powered_channels]/3 powered channels.",
-		), "power-service:[REF(src)]:[contract_power_revision]", src)
+		), "power-service:[ref_token(src)]:[contract_power_revision]", src)
+	apc_flip_note(src, channels_ms, flip_start, TRUE)
 
 /obj/machinery/power/apc/surplus()
 	if(terminal)
@@ -871,10 +946,7 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 // Damage / destruction
 // ─────────────────────────────────────────────────────────────────────────────
 
-/obj/machinery/power/apc/atom_break(damage_flag)
-	. = ..()
-	if(!.)
-		return
+/obj/machinery/power/apc/proc/apc_broken(datum/act/A)
 	visible_message(span_warning("[src]'s screen flickers suddenly, then explodes in a rain of sparks and small debris!"))
 	set_operating(0)
 
@@ -998,3 +1070,76 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 /obj/machinery/power/apc/proc/area_lights()
 	return area ? area.lights_here() : list()
 
+
+/// What the APC reports cost, so a frame that delivers a burst of them (every APC's cell crosses a percent together) names its share: reports heard, the
+/// ones that changed what the APC shows, the ms in the cell's charge write and in the five setters, logged every 1000 reports.
+GLOBAL_VAR_INIT(apc_report_count, 0)
+GLOBAL_VAR_INIT(apc_report_shown, 0)
+GLOBAL_VAR_INIT(apc_report_cell_ms, 0)
+GLOBAL_VAR_INIT(apc_report_setter_ms, 0)
+
+/proc/apc_report_cost_note(shown, cell_ms, setter_ms)
+	GLOB.apc_report_count++
+	if(shown)
+		GLOB.apc_report_shown++
+	GLOB.apc_report_cell_ms += cell_ms
+	GLOB.apc_report_setter_ms += setter_ms
+	if(GLOB.apc_report_count % 1000)
+		return
+	log_world("APC_REPORT_COST: [GLOB.apc_report_count] reports heard, [GLOB.apc_report_shown] changed what the APC shows; cell charge write [round(GLOB.apc_report_cell_ms, 0.1)] ms, setters [round(GLOB.apc_report_setter_ms, 0.1)] ms in total")
+
+/// An APC channel flip's cost, by step, for the flips of 25 ms or more (APC_FLIP lines): the channel write (what the area's machines hear synchronously) and the
+/// contract report that follows it, with how many machines the area holds.
+/proc/apc_flip_note(obj/machinery/power/apc/A, channels_ms, started, finished = FALSE)
+	if(!finished)
+		A.flip_channels_ms = channels_ms
+		return
+	var/total_ms = TICK_USAGE_TO_MS(started)
+	if(total_ms < 25)
+		return
+	log_world("APC_FLIP: [A] ([A.area]) took [round(total_ms, 0.1)] ms: channel write [round(A.flip_channels_ms, 0.1)] ms, contract report [round(total_ms - A.flip_channels_ms, 0.1)] ms; the area holds [length(A.area?.power_machines)] machine(s)")
+
+/// A cosmetic report (the charge and the lamp) applies at once while a tick has taken fewer than this many of them; the rest wait their turn (apc_charge_drain()).
+GLOBAL_VAR_INIT(apc_charge_budget, 32)
+GLOBAL_VAR_INIT(apc_charge_tick, -1)
+GLOBAL_VAR_INIT(apc_charge_taken, 0)
+/// Handles of the APCs whose reported charge and lamp wait to be applied, oldest first (their `pending_report_*` vars are the values).
+GLOBAL_LIST_EMPTY(apc_charge_backlog)
+/// Reports deferred so far, for the log.
+GLOBAL_VAR_INIT(apc_charge_deferred, 0)
+
+/// `apc`'s reported charge and lamp reach it: now for the first `GLOB.apc_charge_budget` of a tick, otherwise queued behind them and applied, that many a tick,
+/// by apc_charge_drain(). What the newest report says is what gets applied (a newer report replaces an older one that has not been applied).
+/proc/apc_cosmetic_report(obj/machinery/power/apc/apc, charging, charge)
+	if(GLOB.apc_charge_tick != TIME_NOW(CLOCK_WORLD))
+		STAMP(GLOB, apc_charge_tick, CLOCK_WORLD)
+		GLOB.apc_charge_taken = 0
+	if(GLOB.apc_charge_taken < GLOB.apc_charge_budget && !length(GLOB.apc_charge_backlog))
+		GLOB.apc_charge_taken++
+		apc.pending_report_charge = null
+		apc.pending_report_charging = null
+		apc.apply_cosmetic_report(charging, charge)
+		return
+	GLOB.apc_charge_deferred++
+	if(isnull(apc.pending_report_charging))
+		GLOB.apc_charge_backlog += ref_token(apc)
+	apc.pending_report_charge = charge
+	apc.pending_report_charging = charging
+
+/// Applies the next `GLOB.apc_charge_budget` waiting reports: the native frame calls it after each delivery, so what waits is applied, that many a tick.
+/proc/apc_charge_drain()
+	var/applied = 0
+	while(length(GLOB.apc_charge_backlog) && applied < GLOB.apc_charge_budget)
+		var/token = GLOB.apc_charge_backlog[1]
+		GLOB.apc_charge_backlog.Cut(1, 2)
+		var/obj/machinery/power/apc/apc = resolve_token(token)
+		if(!istype(apc) || QDELETED(apc) || isnull(apc.pending_report_charging))
+			continue
+		var/charging = apc.pending_report_charging
+		var/charge = apc.pending_report_charge
+		apc.pending_report_charging = null
+		apc.pending_report_charge = null
+		if(apc.cell && apc.pushed_cell_ref != REF(apc.cell))
+			charge = null // the cell Rust charges is not the one seated now
+		apc.apply_cosmetic_report(charging, charge)
+		applied++

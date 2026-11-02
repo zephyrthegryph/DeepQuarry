@@ -1,3 +1,7 @@
+/// Machine uid numbers (and the supermatter's, which shares the sequence).
+SERIAL_DEF(machinery, 1, FALSE)
+SCHEMA(/obj/machinery, uid, num())
+
 /*
 Overview:
 	Used to create objects that need a per step proc call.  Default definition of 'New()'
@@ -38,8 +42,8 @@ Class Variables:
 	uid (num)
 		Unique id of machine across all machines.
 
-	gl_uid (global num)
-		Next uid value in sequence
+	next_serial(machinery)
+		Next uid value in sequence (the machinery serial kind)
 
 	stat (bitflag)
 		Machine status bit flags.
@@ -102,7 +106,6 @@ Class Procs:
 	/// its draw to that area's demand stats and reads that area's channels for its power. Written only by the base machine's own area
 	/// handling (rel_set() in Initialize and area_changed()).
 	var/tmp/area/power_area // ALLOW(base_vars): the relation to the area every machine contributes its draw to and reads its channels from, a link not a flag
-	var/tmp/power_init_complete = FALSE
 	/// The has_power reading power_change() last acted on: a flip is a difference from it (power_change()'s result).
 	var/tmp/power_seen = TRUE // ALLOW(base_vars): the has_power reading power_change() last acted on, one bit of per-machine memory for flip detection
 	/// A caller forced the machine's power on by hand (stat_remove(NOPOWER) while its area is dark): area_gives_power() says yes. The shim's, not the grid's.
@@ -112,31 +115,17 @@ Class Procs:
 	/// null until then. The circuit board is not in this list; see `circuit`.
 	var/list/component_parts = null
 	var/tmp/uid
-	var/global/gl_uid = 1
-	var/clicksound			// sound played on succesful interface. Just put it in the list of vars at the start.
-	var/clickvol = 40		// volume
-	var/interact_offline = 0 // Can the machine be interacted with while de-powered.
 	var/obj/item/circuitboard/circuit = null
-	/// Bitfield of MACHINE_MAINT_*: which Maintainable interactions this machine offers (machinery_maintenance.dm).
-	var/maintenance_flags = NONE
-	/// Time spent securing or unsecuring this machine; zero is immediate.
-	var/maintenance_wrench_time = 0
-	/// Time spent welding a damaged machine back to full integrity.
-	var/maintenance_weld_time = 2 SECONDS
-	/// Inspectable material makeup retained from the frame and installed parts.
-	var/list/material_component_manifest
-	/// Whole-machine EMP rejection supplied by insulating component materials.
-	var/material_emp_resistance = 0
-	/// Monotonic diagnostic counter for exact dependency-wake assertions.
-	var/tmp/gas_dependency_wake_count = 0
 
 
-	blocks_emissive = EMISSIVE_BLOCK_GENERIC
 SETTER(/obj/machinery, use_power)
 
 MSG_DEF_SELF(machine/robot_remote_unavailable, "not possible right now")
 
 CAPABILITIES(/obj/machinery)
+	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_GENERIC))
+	machine_rules(maintenance_flags = NONE)
+	machine_usage(click_volume = 40, interact_offline = 0, wrench_time = 0, weld_time = 2 SECONDS) // how it is used and serviced: a type trait (code/game/machinery/machine_usage.dm)
 	uses_power(channel = EQUIP, idle = 0, active = 0) // what it draws: a type trait (machinery_power.dm); a subtype configure()s what it changes
 	silicon_hand(tier = OP_PRIORITY_DEFAULT - 100) // the AI's Use of a machine is the hand's
 	// Non-harm clicks reach matching machine interactions, never the inherited item strike.
@@ -162,6 +151,8 @@ CAPABILITIES(/obj/machinery)
 	owns_one(nameof(circuit), /obj/item/circuitboard)
 	owns_many(nameof(component_parts))
 	param(nameof(dir_at_make), pos = 1, keep = FALSE)
+	setup(PROC_REF(machine_start), mapload = TRUE)
+	setup(PROC_REF(machine_power_start))
 	section(maintenance, "The panel, deconstruct, secure and weld repair that the type's maintenance_flags offer (machinery_maintenance.dm)")
 	op("machine_panel", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Open maintenance panel"),
 		when(PROC_REF(maint_offers_panel)), when(not(nameof(panel_open))), says(MSG(interaction/maintenance_panel/open)), then(PROC_REF(toggle_maintenance_panel)))
@@ -201,9 +192,8 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 /// The facing a machine is built with (its constructor param).
 /obj/machinery/var/dir_at_make // ALLOW(base_vars): param() carries the constructor's facing into init through a var of the type it declares
 
-// ALLOW(init/INSTANCE_STATE): a machine faces the way it is built and, made after the map, checks its power
-/obj/machinery/Initialize(mapload)
-	. = ..()
+/// A machine faces the way it is built, may start switched off or broken and, made after the map, checks its power once it is made.
+/obj/machinery/proc/machine_start(mapload)
 	if(starts_switched_off())
 		set_switched_on(FALSE)
 	if(starts_broken())
@@ -217,17 +207,18 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 	if(!mapload)
 		power_change()
 
-// the base machine: board and parts deleted, occupants put out.
-/obj/machinery/on_destroy(force)
-	// The installed board is DECLARE_REF(..., OWNED) (phase 4 deletes it); every other leftover in the
-	// internals slot (SLOT_DROP_HOLDER) is deleted by the core /atom/movable Destroy().
-	// Only a human stuck in the internals slot is put out by hand: it needs its view
-	// reset, which no slot policy does.
-	// ALLOW(latent): only materialized mobs are wanted here, and a mob is never a latent ledger entry
-	for(var/mob/living/carbon/human/H in contents)
-		H.forceMove(loc)
-		H.reset_perspective()
-	..()
+/// The installed board is DECLARE_REF(..., OWNED) (phase 4 deletes it); every other leftover in the internals slot (SLOT_DROP_HOLDER) is deleted
+/// by the core /atom/movable Destroy(). An occupant left in the internals is put out by the destroy transaction's contents phase instead
+/// (machine_internals spills, stock.dm): a human is moved to where the machine is and has its view reset, which no slot policy does.
+/obj/machinery/internals_spill(atom/movable/thing)
+	var/mob/living/carbon/human/H = thing
+	if(!istype(H))
+		return
+	if(loc)
+		dq_ledger_force_move(H, loc, LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING)
+	else
+		H.moveToNullspace() // a machine destroyed in nullspace puts its occupant out to nullspace: it must not go with the machine
+	H.reset_perspective()
 
 /// TRUE for a type that is made with its own switch off (cookers).
 /obj/machinery/proc/starts_switched_off()
@@ -239,11 +230,17 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 
 /// The declared start condition of a machine's started work (started_work(starts = PROC_REF(step_start_condition))): TRUE when it has work
 /// right away at initialization (mapped on, holding fuel, timing). Default FALSE.
+// Inspectable material makeup retained from the frame and installed parts: sparse slot material_component_manifest (a list).
+sparse(/obj/machinery, material_component_manifest, type = list)
+// Whole-machine EMP rejection supplied by insulating component materials: sparse slot material_emp_resistance (default 0).
+sparse(/obj/machinery, material_emp_resistance, type = num)
+
 /obj/machinery/proc/step_start_condition()
 	return FALSE
 
 /obj/machinery/emp_act(severity, recursive)
-	if(material_emp_resistance && prob(material_emp_resistance))
+	var/emp_resistance = sparse_get_or(src, material_emp_resistance, 0)
+	if(emp_resistance && prob(emp_resistance))
 		return EMP_PROTECT_ALL
 	. = ..()
 	if (. & EMP_PROTECT_SELF)
@@ -302,11 +299,7 @@ PROC_SUMMARY(/proc/dq_type_var) // vars[] / call() dispatcher: the walk cannot e
 	// compile-time default per instance) -- qdel'ing the probe could run
 	// Destroy() cleanup that clears that list in place and corrupt it for
 	// every real instance of the type, not just this throwaway one.
-	var/static/list/probes = list()
-	var/atom/instance = probes[path]
-	if(!instance)
-		instance = new path
-		probes[path] = instance
+	var/atom/instance = dq_proto(path)
 	var/value = instance.vars[var_name]
 	cache[cache_key] = value
 	return value
@@ -367,12 +360,12 @@ PROC_SUMMARY(/proc/dq_type_var) // vars[] / call() dispatcher: the walk cannot e
 // Duplicate of below because we don't want to fuck around with CanUseTopic in TGUI
 // TODO: Replace this with can_interact from /tg/
 /obj/machinery/tgui_status(mob/user)
-	if(!interact_offline && (!operable()))
+	if(!usage_of(src).interact_offline && (!operable()))
 		return STATUS_CLOSE
 	return ..()
 
 /obj/machinery/CanUseTopic(mob/user)
-	if(!interact_offline && (!operable()))
+	if(!usage_of(src).interact_offline && (!operable()))
 		return STATUS_CLOSE
 	return ..()
 
@@ -406,8 +399,8 @@ PROC_SUMMARY(/proc/dq_type_var) // vars[] / call() dispatcher: the walk cannot e
 			to_chat(user, span_warning("You momentarily forget how to use [src]."))
 			return 1
 
-	if(clicksound && istype(user, /mob/living/carbon))
-		playsound(src, clicksound, clickvol)
+	if(usage_of(src).interface_sound && istype(user, /mob/living/carbon))
+		playsound(src, usage_of(src).interface_sound, usage_of(src).click_volume)
 
 	add_fingerprint(user)
 
@@ -439,7 +432,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 /// machines still calculate functional ratings in RefreshParts(); this common
 /// pass retains their materials and supplies chassis/EMP behavior.
 /obj/machinery/proc/finalize_material_assembly()
-	material_component_manifest = list()
+	var/list/manifest = list()
 	var/total_integrity = 0
 	var/total_dielectric = 0
 	var/part_count = 0
@@ -450,24 +443,25 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 		part_count++
 		total_integrity += material.integrity
 		total_dielectric += material.dielectric_strength
-		material_component_manifest += "[part.name]: [material.display_name]"
+		manifest += "[part.name]: [material.display_name]"
+	sparse_set(src, material_component_manifest, length(manifest) ? manifest : null)
 	if(!part_count)
 		return FALSE
 	var/integrity_factor = clamp((total_integrity / part_count) / 150, 0.5, 2.5)
 	set_max_integrity(max(1, round(initial(max_integrity) * integrity_factor)))
 	if(uses_integrity)
 		update_integrity(max_integrity)
-	material_emp_resistance = clamp(round(total_dielectric / part_count * 0.6), 0, 75)
+	sparse_set_or(src, material_emp_resistance, clamp(round(total_dielectric / part_count * 0.6), 0, 75), 0)
 	return TRUE
 
 /obj/machinery/examine(mob/user)
 	. = ..()
-	if(length(material_component_manifest))
-		. += span_notice("Installed material parts: [jointext(material_component_manifest, "; ")].")
+	var/list/manifest = sparse_get(src, material_component_manifest)
+	if(length(manifest))
+		. += span_notice("Installed material parts: [jointext(manifest, "; ")].")
 
 /obj/machinery/proc/assign_uid()
-	set_uid(gl_uid)
-	gl_uid++
+	set_uid(next_serial(machinery))
 
 /obj/machinery/proc/state(msg)
 	for(var/mob/O in hearers(src, null))

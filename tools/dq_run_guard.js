@@ -12,6 +12,10 @@
 // The cap measures RUN time: its clock starts when the run first holds a machine slot (the slot libraries write <dir>/.running then),
 // not while it queues for a compile or test slot. A run that never gets a slot within --queue-max-s (default 5400) is stopped
 // like a capped one, so nothing waits forever. The focused script reports the queue time separately.
+// Time spent waiting in a machine-slot queue AFTER the run started is not run time either: a run that holds its compile slot and then
+// queues for test worlds has a <registry>/.waiting.<pid>[.n] file for each live waiter (written by the slot libraries); the guard adds
+// every poll interval in which one exists to the deadline. The total of that waiting is bounded by --queue-max-s too, so nothing waits
+// forever; the marker then says "queue-ceiling" instead of "capped".
 // Every poll:
 //   - the run's shell is gone (killed, or its parent was): every registered process still alive is killed, so a stopped task leaves no
 //     world running, and the guard exits;
@@ -38,6 +42,35 @@ const marker = arg('--marker', '');
 const pollMs = Number(arg('--poll-ms', '3000'));
 const rootGraceMs = Number(arg('--root-grace-s', '20')) * 1000;
 const onKill = arg('--on-kill', '');
+// Boot is not test time (28 October: under load a world boot alone took 4-8 min of a 10 min cap, and test phases ended with no result).
+// With --boot-dir <dir> (the run's data/logs), the test cap counts from the first "Boot gate: clean" line a world writes there after the
+// guard started; until then the run may take --boot-cap-s (default 900) to compile and boot. Without --boot-dir: the old single cap.
+const bootDir = arg('--boot-dir', '');
+const bootCapMs = Number(arg('--boot-cap-s', '900')) * 1000;
+let bootAt = 0;
+const bootSeen = new Map(); // tests.log path -> bytes already scanned
+function bootClean() {
+	if (!bootDir || bootAt) return bootAt;
+	let dirs;
+	try { dirs = fs.readdirSync(bootDir); } catch { return 0; }
+	for (const d of dirs) {
+		const f = path.join(bootDir, d, 'tests.log');
+		let st;
+		try { st = fs.statSync(f); } catch { continue; }
+		if (st.mtimeMs < guardStart) continue;
+		const from = bootSeen.get(f) || 0;
+		if (st.size <= from) continue;
+		try {
+			const fd = fs.openSync(f, 'r');
+			const buf = Buffer.alloc(st.size - from);
+			fs.readSync(fd, buf, 0, buf.length, from);
+			fs.closeSync(fd);
+			bootSeen.set(f, st.size);
+			if (buf.toString('utf8').includes('Boot gate: clean')) { bootAt = Date.now(); log(`boot gate clean in ${f}; the ${Math.round(capMs / 1000)}s test cap counts from now`); return bootAt; }
+		} catch { /* best effort: try again next tick */ }
+	}
+	return 0;
+}
 if (!Number.isInteger(root) || root <= 0 || !(capMs > 0) || !registry) {
 	console.error('usage: dq_run_guard.js --root <pid> --cap-s <seconds> --registry <dir> [--queue-max-s N] [--marker file] [--poll-ms N] [--root-grace-s N] [--on-kill cmd]');
 	process.exit(2);
@@ -94,6 +127,26 @@ function killRegistered(why) {
 	return killed;
 }
 
+let pausedMs = 0;
+let lastTick = Date.now();
+/** Is a live process waiting in a slot queue for this run? (.waiting.<pid>[.n] files of the registry; a dead pid's file is ignored and removed) */
+function someoneWaiting() {
+	let names;
+	try { names = fs.readdirSync(registry); } catch { return false; }
+	let any = false;
+	for (const n of names) {
+		const m = /^\.waiting\.(\d+)(\.\d+)?$/.exec(n);
+		if (!m) continue;
+		const pid = Number(m[1]);
+		// a bash pid in the file name is an msys pid; a node pid is a Windows one: either may fail the image check, so a file also counts while it is fresh
+		let fresh = false;
+		try { fresh = Date.now() - fs.statSync(path.join(registry, n)).mtimeMs < 6 * 3600 * 1000; } catch { /* gone */ }
+		if (fresh && (imageName(pid) !== null || !win)) any = true;
+		else if (!fresh) { try { fs.rmSync(path.join(registry, n), { force: true }); } catch { /* best effort */ } }
+	}
+	return any;
+}
+
 let cappedAt = 0;
 let startedLogged = false;
 let rootKilled = false;
@@ -107,12 +160,21 @@ function tick() {
 	let runningAt = 0;
 	try { runningAt = Number(fs.readFileSync(path.join(registry, '.running'), 'utf8').trim()) * 1000 || 0; } catch { /* still queued */ }
 	if (runningAt && !startedLogged) { startedLogged = true; log(`run started after queueing ${Math.round((runningAt - guardStart) / 1000)}s; cap clock starts now`); }
-	const overCap = runningAt ? Date.now() >= runningAt + capMs : Date.now() >= guardStart + queueMaxMs;
+	const nowMs = Date.now();
+	if (runningAt && someoneWaiting()) pausedMs += nowMs - lastTick;
+	lastTick = nowMs;
+	const queueCeiling = !runningAt ? nowMs >= guardStart + queueMaxMs : pausedMs >= queueMaxMs;
+	let limitMs = runningAt + capMs;
+	if (bootDir && runningAt) {
+		const b = bootClean();
+		limitMs = b ? Math.max(runningAt + capMs, b + capMs) : runningAt + Math.max(capMs, bootCapMs);
+	}
+	const overCap = queueCeiling || (runningAt && nowMs >= limitMs + pausedMs);
 	if (overCap) {
 		if (!cappedAt) {
 			cappedAt = Date.now();
-			log(runningAt ? 'wall-clock cap reached' : 'no slot after the queue ceiling; stopping the run');
-			if (marker) { try { fs.writeFileSync(marker, 'capped\n'); } catch { /* best effort */ } }
+			log(queueCeiling ? `no slot after the queue ceiling (${Math.round(pausedMs / 1000)}s queued while running); stopping the run` : `wall-clock cap reached (${Math.round(pausedMs / 1000)}s of queueing not counted; ${bootDir ? (bootAt ? `test cap from the boot gate, ${Math.round((Date.now() - bootAt) / 1000)}s after it` : `no world reached the boot gate within the ${Math.round(bootCapMs / 1000)}s boot cap`) : 'single cap'})`);
+			if (marker) { try { fs.writeFileSync(marker, `${queueCeiling ? 'queue-ceiling' : 'capped'}\npaused_s=${Math.round(pausedMs / 1000)}\n`); } catch { /* best effort */ } }
 		}
 		killRegistered('wall-clock cap');
 		if (!rootKilled && Date.now() - cappedAt >= rootGraceMs) {

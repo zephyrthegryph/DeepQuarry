@@ -44,7 +44,6 @@ impl ExpansionInputReceipt {
                 },
                 Answer::Macro(read.definition.clone()),
                 (),
-                None,
             );
         }
         for (ordinal, file, expected) in record.location_reads() {
@@ -55,7 +54,6 @@ impl ExpansionInputReceipt {
                 },
                 Answer::Location(Some(expected.clone())),
                 (),
-                None,
             );
         }
         Some((
@@ -110,18 +108,86 @@ impl ObservationHost<Query, Answer, ()> for Current<'_> {
         }
     }
 }
-/// Caller-owned current-revision input admissions. There is no global cache.
+type Store = ObservedArtifactStore<ExpansionInputReceipt, Query, Answer, ()>;
+type Lease = dm_session::ObservedArtifactLease<ExpansionInputReceipt, Query, Answer, ()>;
+/// The core every `ExpansionInputs` of a daemon leases (see [`share_expansion_inputs`]).
+static SHARED: std::sync::OnceLock<Arc<Store>> = std::sync::OnceLock::new();
+/// Make the expansion input admissions of every `ExpansionInputs` created from now on one shared core, the way a daemon
+/// shares them between its sessions: equal regions of two sessions (a second worktree, the game and the test variant)
+/// are one allocation, and every hit is still validated against the asking plan's own macros, locations and shape. A
+/// process that never calls this (a one-shot compile, a unit test) keeps private admissions.
+pub(super) fn sharing() -> bool {
+    SHARED.get().is_some()
+}
+pub fn share_expansion_inputs() {
+    SHARED.get_or_init(Store::shared_current_rosters);
+}
+enum Values {
+    Local(Store),
+    Shared(Lease),
+}
+impl Values {
+    fn visit_storage(
+        &self,
+        visit: impl FnMut(dm_session::ObservedArtifactStorageView<'_, ExpansionInputReceipt, Query, Answer, ()>),
+    ) {
+        match self {
+            Self::Local(store) => store.visit_storage(visit),
+            Self::Shared(lease) => lease.visit_storage(visit),
+        }
+    }
+    fn retain_current_keys<'a>(&self, keys: impl IntoIterator<Item = &'a [u8]>) {
+        match self {
+            Self::Local(store) => store.retain_current_keys(keys),
+            Self::Shared(lease) => lease.retain_current_keys(keys),
+        }
+    }
+    fn visit_explained(
+        &self,
+        key: &[u8],
+        host: &Current<'_>,
+        accept: &mut dyn FnMut(&Arc<ExpansionInputReceipt>) -> bool,
+    ) -> (Option<Arc<ExpansionInputReceipt>>, Option<Query>) {
+        match self {
+            Self::Local(store) => store.visit_explained(key, host, accept),
+            Self::Shared(lease) => lease.visit_explained(key, host, accept),
+        }
+    }
+    fn insert_with(&self, key: Arc<[u8]>, reads: Reads, create: impl FnOnce() -> ExpansionInputReceipt) {
+        match self {
+            Self::Local(store) => {
+                store.insert_with(key, reads, 0, create);
+            }
+            Self::Shared(lease) => {
+                lease.insert_with(key, reads, 0, create);
+            }
+        }
+    }
+}
+/// Caller-owned current-revision input admissions: private to the caller, or its lease on the daemon's shared core.
 /// Keys are locators only; exact source/control shape and recorded observations
 /// certify every hit. Storage weights are deliberately unreported here.
 pub struct ExpansionInputs {
     joined: super::joined_text::JoinedText,
-    values: ObservedArtifactStore<ExpansionInputReceipt, Query, Answer, ()>,
+    values: Values,
 }
 impl Default for ExpansionInputs {
     fn default() -> Self {
+        match SHARED.get() {
+            Some(core) => Self::with_core(core),
+            None => Self {
+                joined: Default::default(),
+                values: Values::Local(ObservedArtifactStore::current_revision()),
+            },
+        }
+    }
+}
+impl ExpansionInputs {
+    /// Admissions leased on `core`, shared with every other owner leasing it.
+    fn with_core(core: &Arc<Store>) -> Self {
         Self {
             joined: Default::default(),
-            values: ObservedArtifactStore::current_revision(),
+            values: Values::Shared(core.lease()),
         }
     }
 }
@@ -147,7 +213,6 @@ impl ExpansionInputs {
             Store::Entry {
                 key,
                 reads,
-                versions,
                 value,
             } => {
                 visit(slice_storage(key));
@@ -155,7 +220,6 @@ impl ExpansionInputs {
                     dm_session::ReceiptStorageView::Flat(values) => visit(slice_storage(values)),
                     dm_session::ReceiptStorageView::Groups(groups) => visit(slice_storage(groups)),
                 });
-                visit(slice_storage(versions));
                 for read in reads.iter() {
                     if let Query::Macro { name, .. } = &read.query {
                         visit(View::Text(name));
@@ -189,12 +253,20 @@ impl ExpansionInputs {
                 .to_le_bytes(),
         )
     }
-    pub(super) fn retain_current(&self, plan: &DirectivePlan) {
-        let keys: Vec<_> = (0..plan.regions.len())
-            .filter_map(|i| Self::key(plan, i))
-            .collect();
+    /// Keep only the admissions of this plan's regions, and return each region's key (a region
+    /// whose file text is missing has none) so the next expansion need not hash them again.
+    pub(super) fn retain_current(&self, plan: &DirectivePlan) -> Vec<Option<[u8; 16]>> {
+        let keys: Vec<_> = (0..plan.regions.len()).map(|i| Self::key(plan, i)).collect();
+        self.retain_keys(&keys);
+        keys
+    }
+    pub(super) fn retain_keys(&self, keys: &[Option<[u8; 16]>]) {
         self.values
-            .retain_current_keys(keys.iter().map(|key| key.as_slice()));
+            .retain_current_keys(keys.iter().flatten().map(|key| key.as_slice()));
+    }
+    /// The key of a region of `plan`, for a region that was not copied from an earlier plan.
+    pub(super) fn region_key(plan: &DirectivePlan, index: usize) -> Option<[u8; 16]> {
+        Self::key(plan, index)
     }
     pub(super) fn lookup(
         &self,
@@ -219,7 +291,7 @@ impl ExpansionInputs {
         // Actual retained owners must be reported through the census, not a
         // fabricated serialized-size multiplier.
         self.values
-            .insert_with(Arc::from(key.as_slice()), reads, Vec::new(), 0, || receipt);
+            .insert_with(Arc::from(key.as_slice()), reads, || receipt);
     }
 }
 

@@ -49,7 +49,7 @@
 					continue
 				var/by = E.args["by"]
 				var/on_deleted = E.args["on_other_deleted"] == OTHER_DELETE_ME ? DELETE_ME : CLEAR
-				. += _rel_decl(E.args["var"], E.kind == ENTRY_REF_MANY, E.args["type"], null, on_deleted, E.args["on_unlink"], by, by ? E.args["type"] : null, null, FALSE, FALSE, FALSE)
+				. += _rel_decl(E.args["var"], E.kind == ENTRY_REF_MANY, E.args["type"], null, on_deleted, E.args["on_unlink"], by, by ? E.args["type"] : null, null, FALSE, FALSE, FALSE, E.args["unindexed"])
 				if(E.kind == ENTRY_REF_ONE && !isnull(E.args["starts"]))
 					. += _own_entry(E.args["var"], null, FALSE, FALSE, FALSE, relation_starts(E))
 				if(by)
@@ -117,7 +117,7 @@
 	return entry_make("pick_one", null, list("weights" = weighted))
 
 /// Resolves a starts spec entry for holder D into a type path (or a list of paths) and the constructor arguments.
-/proc/starts_resolve(datum/D, datum/entry/spec)
+/proc/starts_resolve(datum/D, datum/entry/spec, mapload = FALSE)
 	var/value = spec
 	var/list/ctor_args = null
 	if(spec.kind == "starts") // owns_one()/owns_many() wrap the spec with its starts_args; a legacy owns(starts = when()/pick_one()) passes it bare
@@ -131,7 +131,7 @@
 			if(ENTRY_WHEN)
 				value = starts_when(D, inner)
 	if(istext(value))
-		value = (value in D.vars) ? D.vars[value] : call(D, value)(null)
+		value = (value in D.vars) ? D.vars[value] : call(D, value)(null, mapload) // a PROC_REF start takes (current, mapload), as in the text form of own_init_starts()
 	return list(value, ctor_args)
 
 /**
@@ -205,7 +205,7 @@
 /// A condition of section 5 evaluated now on `holder`: nameof(v) (a truthy var), a stat or key id, not()/all_of()/any_of(), PROC_REF, a requirement.
 /// One evaluator (admission.md wave 8): this is op_cond() in a pooled context whose holder is `holder`. A null condition does not hold.
 PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/condition_holds(datum/holder, cond)
+/proc/condition_holds(datum/holder, cond, datum/act/op/ctx = null)
 	if(isnull(cond))
 		return FALSE
 	// The two leaf forms that need no context answer directly: they are the hot ones (stat and activation gates), and they run before the
@@ -214,6 +214,8 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 		return !!holder.vars[cond]
 	if(isnum(cond))
 		return condition_id_holds(holder, cond)
+	if(ctx) // the caller's context for this holder: it keeps and releases it, a run of gates shares one
+		return op_cond(ctx, cond)
 	var/datum/act/op/A = pooled_op_context(holder)
 	try
 		. = op_cond(A, cond)
@@ -335,8 +337,14 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 	for(var/target_type in declared)
 		if(istype(D, target_type) && !decl.keyed_key)
 			decl.keyed_key = declared[target_type]
-	for(var/sig in link_decls_cache())
-		link_patch_table(T, link_decls_cache()[sig])
+	// Most links name neither end's type for a given owner: two path tests skip them before link_patch_table() builds its per-end keys.
+	var/owner_type = T.owner_type
+	var/list/links = link_decls_cache()
+	for(var/sig in links)
+		var/datum/entry/link = links[sig]
+		var/list/ends = link.args
+		if(ispath(owner_type, ends["a_type"]) || ispath(owner_type, ends["b_type"]))
+			link_patch_table(T, link)
 	for(var/target_type in keyed_targets_cache())
 		if(istype(D, target_type) && !decl.keyed_key)
 			decl.keyed_key = keyed_targets_cache()[target_type]
@@ -353,18 +361,27 @@ PROC_SUMMARY(/proc/condition_holds) // vars[] / call() dispatcher: the walk cann
 	// Nothing changes (a New() linking null into an empty view): no table needed, which also keeps datums made during global init off it.
 	if(E.vars[var_name] == value)
 		return value
-	switch(rel_kind(E, var_name))
+	BOOT_PHASE_BEGIN(bp_kind)
+	var/kind = rel_kind(E, var_name)
+	BOOT_PHASE_END(bp_kind, "rel_set: rel_kind [var_name]", E)
+	switch(kind)
 		if(OWNK_OWN)
 			return _own_set(E, var_name, value)
 		if(OWNK_PROTO)
 			return proto_set(E, var_name, value)
 		if(OWNK_WEAK)
 			return weak_set(E, var_name, value)
+	BOOT_PHASE_BEGIN(bp_ls)
 	var/list_state = list_state_of(E, var_name)
+	BOOT_PHASE_END(bp_ls, "rel_set: list_state_of [var_name]", E)
 	if(list_state)
 		return list_state_set(E, var_name, value, list_state)
+	BOOT_PHASE_BEGIN(bp_view)
 	. = rel_view_set(E, var_name, value)
+	BOOT_PHASE_END(bp_view, "rel_set: rel_view_set [var_name]", E)
+	BOOT_PHASE_BEGIN(bp_act)
 	activations_relation_changed(E, var_name)
+	BOOT_PHASE_END(bp_act, "rel_set: activations [var_name]", E)
 
 /// Adds one member. `key` puts it under a key in a keyed many (owns_many or ref_many): a text key in a plain list, or a number or text in an alist
 /// (a number is an index in a plain list, so a numeric key makes an alist). A null `value` with a key empties that key. A member may sit under

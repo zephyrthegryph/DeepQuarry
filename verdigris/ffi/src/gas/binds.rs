@@ -24,6 +24,9 @@ fn gas_idx_from_value(value: &ByondValue) -> Result<gas::GasIDX> {
     gas::gas_idx_from_value(raw)
 }
 
+/// Values per `auxmos_batch_transfer` operation.
+const BATCH_TRANSFER_STRIDE: usize = 5;
+
 /// Binds a gas mixture datum to a pipe region's gas (the handle from
 /// `vg_pipe_upsert`/`vg_pipe_commit`, `verdigris/ffi/src/pipes.rs`). The
 /// datum's own slot is freed.
@@ -110,11 +113,39 @@ fn gas_retain_mixtures(mixtures: ByondValue) -> Result<ByondValue> {
 /// Frees a mixture's main-owned slot. Turf and pipe gas outlive their datums
 /// (the cell and the region own it).
 #[auxmacros::bind("/datum/gas_mixture/proc/__gasmixture_unregister")]
-fn unregister_gasmixture_hook(src: ByondValue) -> Result<ByondValue> {
+fn unregister_gasmixture_hook(mut src: ByondValue) -> Result<ByondValue> {
+    // A stale handle frees nothing: its slot belongs to whoever reuses it.
     if let Ok(MixRef::Main(slot)) = MixRef::of(&src) {
         mix::free(slot);
     }
+    // The datum is dead: it no longer names any mixture.
+    MixRef::clear(&mut src)?;
     Ok(ByondValue::null())
+}
+
+/// The id other binds take for this mixture (watches, pipe ports, pump
+/// transfers). Null for a datum with no handle; a stale handle is refused.
+#[auxmacros::bind("/datum/gas_mixture/proc/__arena_id")]
+fn checked_arena_id(src: ByondValue) -> Result<ByondValue> {
+    let Ok((r, held)) = MixRef::of_unchecked(&src) else {
+        return Ok(ByondValue::null());
+    };
+    mix::check_generation(r, held).map_err(|stale| stale.report(&src))?;
+    #[allow(clippy::cast_precision_loss)]
+    Ok((r.id() as f32).into())
+}
+
+/// The generation this mixture's handle is valid for, to queue next to
+/// [`checked_arena_id`]'s id (a queued batch keeps no datum). Null for a datum
+/// with no handle; a stale handle is refused.
+#[auxmacros::bind("/datum/gas_mixture/proc/__arena_generation")]
+fn checked_arena_generation(src: ByondValue) -> Result<ByondValue> {
+    let Ok((r, held)) = MixRef::of_unchecked(&src) else {
+        return Ok(ByondValue::null());
+    };
+    mix::check_generation(r, held).map_err(|stale| stale.report(&src))?;
+    #[allow(clippy::cast_precision_loss)]
+    Ok((mix::generation(r) as f32).into())
 }
 
 /// The mixture's gas revision (bumped whenever its gas changes).
@@ -249,8 +280,15 @@ fn read_mixtures(mixtures: ByondValue) -> Result<ByondValue> {
     let refs = mixtures
         .get_list_values()?
         .iter()
-        .map(|mix| MixRef::of(mix).ok())
-        .collect::<Vec<_>>();
+        .map(|mix| match MixRef::of_unchecked(mix) {
+            // Null or unregistered: reads as zeroes.
+            Err(_) => Ok(None),
+            // A stale handle is a bug: refuse it, never read zeroes for it.
+            Ok((r, held)) => mix::check_generation(r, held)
+                .map(|()| Some(r))
+                .map_err(|stale| stale.report(mix)),
+        })
+        .collect::<Result<Vec<_>>>()?;
     let stride = GAS_READ_HEADER + gas::GAS_COUNT;
     let values = {
         let mut values = Vec::with_capacity(refs.len() * stride);
@@ -273,6 +311,154 @@ fn read_mixtures(mixtures: ByondValue) -> Result<ByondValue> {
     let list = ByondValue::new_list()?;
     list.write_list(&values.into_iter().map(ByondValue::from).collect::<Vec<_>>())?;
     Ok(list)
+}
+
+/// Batched change counters. Args: (list of gas mixtures). One float per mixture, in order: the mixture's revision (the counter that moves whenever its gas
+/// changes, low 24 bits), 0 for a null or unregistered entry. A stale handle is refused with an error, as in `read_mixtures`, never read as zero. The unit-test
+/// guards compare two of these reads to find the mixtures a test touched, instead of reading every mixture whole.
+#[auxmacros::bind("/proc/read_mixture_revisions")]
+fn read_mixture_revisions(mixtures: ByondValue) -> Result<ByondValue> {
+    let values = mixtures
+        .get_list_values()?
+        .iter()
+        .map(|mix| match MixRef::of_unchecked(mix) {
+            // Null or unregistered: reads as zero.
+            Err(_) => Ok(ByondValue::from(0.0_f32)),
+            // A stale handle is a bug: refuse it, never read zero for it.
+            Ok((r, held)) => mix::check_generation(r, held)
+                .map(|()| {
+                    #[allow(clippy::cast_precision_loss)]
+                    ByondValue::from((mix::revision(r) & 0x00FF_FFFF) as f32)
+                })
+                .map_err(|stale| stale.report(mix)),
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let list = ByondValue::new_list()?;
+    list.write_list(&values)?;
+    Ok(list)
+}
+
+thread_local! {
+    /// Air watches (see `air_watch_new`): watch id -> the resolved handle and the generation it was resolved at, per watched mixture (None for a null or unregistered
+    /// entry). A watch reads no datum when it is asked what changed, so the question costs a counter read per mixture, not two var reads and a lookup.
+    static AIR_WATCHES: std::cell::RefCell<AirWatches> = std::cell::RefCell::new(AirWatches::default());
+}
+
+/// How many air watches stay resident. The unit-test guard keeps one for its session and the air-guard tests a few throwaway ones; the oldest is dropped past this,
+/// and a caller whose watch was dropped is told (`air_watch_changed` returns null) and makes a new one.
+const AIR_WATCH_CAP: usize = 16;
+
+#[derive(Default)]
+struct AirWatches {
+    next: u32,
+    entries: std::collections::BTreeMap<u32, Vec<Option<(MixRef, u32)>>>,
+}
+
+/// One watched mixture: its handle and generation when the datum is a registered, current mixture, else None.
+fn air_watch_entry(mix: &ByondValue) -> Result<Option<(MixRef, u32)>> {
+    match MixRef::of_unchecked(mix) {
+        Err(_) => Ok(None),
+        Ok((r, held)) => mix::check_generation(r, held)
+            .map(|()| Some((r, mix::generation(r))))
+            .map_err(|stale| stale.report(mix)),
+    }
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn index_value(i: usize) -> ByondValue {
+    ByondValue::from(i as f32)
+}
+
+/// Args: (list of gas mixtures). Starts a watch over them, in order, and returns its id. A stale handle is refused with an error, as in `read_mixtures`.
+#[auxmacros::bind("/proc/air_watch_new")]
+fn air_watch_new(mixtures: ByondValue) -> Result<ByondValue> {
+    let entries = mixtures
+        .get_list_values()?
+        .iter()
+        .map(air_watch_entry)
+        .collect::<Result<Vec<_>>>()?;
+    let id = AIR_WATCHES.with_borrow_mut(|w| {
+        w.next += 1;
+        let id = w.next;
+        w.entries.insert(id, entries);
+        while w.entries.len() > AIR_WATCH_CAP {
+            w.entries.pop_first();
+        }
+        id
+    });
+    Ok(index_value(id as usize))
+}
+
+/// Args: (watch id, list of the revisions the caller last took, one per watched mixture). The 1-based indices of the watched mixtures that changed since: their
+/// revision is not the one given, or their handle's owner was replaced or freed since the watch resolved it (the caller then looks the mixture up again and
+/// rebinds it with `air_watch_rebind`). Null when the watch is gone (dropped past the cap), so the caller starts a new one.
+#[auxmacros::bind("/proc/air_watch_changed")]
+fn air_watch_changed(watch: ByondValue, revisions: ByondValue) -> Result<ByondValue> {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let id = watch.get_number()? as u32;
+    let revs = revisions
+        .get_list_values()?
+        .iter()
+        .map(|v| v.get_number().unwrap_or(f32::NAN))
+        .collect::<Vec<_>>();
+    let changed = AIR_WATCHES.with_borrow(|w| {
+        let entries = w.entries.get(&id)?;
+        let mut changed = Vec::new();
+        for (i, entry) in entries.iter().enumerate() {
+            let now = match entry {
+                None => 0.0_f32,
+                Some((r, held)) => {
+                    if mix::generation(*r) != *held {
+                        changed.push(index_value(i + 1));
+                        continue;
+                    }
+                    #[allow(clippy::cast_precision_loss)]
+                    {
+                        (mix::revision(*r) & 0x00FF_FFFF) as f32
+                    }
+                }
+            };
+            let was = revs.get(i).copied().unwrap_or(f32::NAN);
+            if was.is_nan() || (now - was).abs() > f32::EPSILON {
+                changed.push(index_value(i + 1));
+            }
+        }
+        Some(changed)
+    });
+    let Some(changed) = changed else {
+        return Ok(ByondValue::null());
+    };
+    let list = ByondValue::new_list()?;
+    list.write_list(&changed)?;
+    Ok(list)
+}
+
+/// Args: (watch id, list of 1-based indices, list of the mixtures now at those indices). Points the watch's entries at the given mixtures (a turf given a new air
+/// datum). A stale handle is refused with an error.
+#[auxmacros::bind("/proc/air_watch_rebind")]
+fn air_watch_rebind(watch: ByondValue, indices: ByondValue, mixtures: ByondValue) -> Result<ByondValue> {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let id = watch.get_number()? as u32;
+    let indices = indices.get_list_values()?;
+    let fresh = mixtures
+        .get_list_values()?
+        .iter()
+        .map(air_watch_entry)
+        .collect::<Result<Vec<_>>>()?;
+    AIR_WATCHES.with_borrow_mut(|w| {
+        let Some(entries) = w.entries.get_mut(&id) else {
+            eyre::bail!("air watch {id} is gone");
+        };
+        for (idx, entry) in indices.iter().zip(fresh) {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let i = idx.get_number()? as usize;
+            if let Some(slot) = i.checked_sub(1).and_then(|i| entries.get_mut(i)) {
+                *slot = entry;
+            }
+        }
+        Ok(())
+    })?;
+    Ok(ByondValue::null())
 }
 
 /// Args: (temperature). Sets the temperature of the mixture. Will be set to 2.7 if it's too low.
@@ -603,26 +789,28 @@ fn moles_to_pressure(
     ))
 }
 
-/// Flat operation list: source handle, sink handle, requested moles. Returns
-/// one actual mole count per operation after shared-source clamping.
+/// Flat operation list, `BATCH_TRANSFER_STRIDE` (5) values each: source handle,
+/// source generation, sink handle, sink generation, requested moles. Returns one
+/// actual mole count per operation after shared-source clamping; `-1` for an
+/// operation naming a handle that is invalid or stale (nothing moved).
 #[auxmacros::bind("/proc/auxmos_batch_transfer")]
 fn batch_transfer_hook(operations: ByondValue) -> Result<ByondValue> {
     // `values()` walks the numbered positions directly (handle 0 is valid).
     let values = operations.values()?.collect::<Vec<_>>();
     let parsed = values
-        .chunks_exact(3)
+        .chunks_exact(BATCH_TRANSFER_STRIDE)
         .map(|operation| {
-            let source = MixRef::from_f32(operation[0].get_number().unwrap_or(-1.0));
-            let sink = MixRef::from_f32(operation[1].get_number().unwrap_or(-1.0));
-            (source, sink, operation[2].get_number().unwrap_or(0.0))
+            let source = mix::checked_ref_value(&operation[0], &operation[1]);
+            let sink = mix::checked_ref_value(&operation[2], &operation[3]);
+            (source.ok().zip(sink.ok()), operation[4].get_number().unwrap_or(0.0))
         })
         .collect::<Vec<_>>();
     let results = {
         parsed
             .into_iter()
-            .map(|(source, sink, requested)| {
-                let (Some(source), Some(sink)) = (source, sink) else {
-                    return 0.0;
+            .map(|(pair, requested)| {
+                let Some((source, sink)) = pair else {
+                    return -1.0;
                 };
                 if source == sink || requested <= 0.0 {
                     return 0.0;

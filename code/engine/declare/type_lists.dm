@@ -1,4 +1,4 @@
-// Per-type lists (doc/rewrite/dx_conventions.md §2). Defines: code/__defines/type_list.dm.
+// Per-type lists (doc/rewrite/dx_conventions.md §2). Defines: code/defines/engine/type_list.dm.
 
 /**
  * The list D's type returns from the well-known proc `proc_ref` (PROC_REF(interactions), ...),
@@ -22,7 +22,7 @@
 		result = IS_GLOBAL_PROC_REF(proc_ref) ? call(proc_ref)(D) : call(D, proc_ref)()
 	catch(var/exception/e)
 		// Surface it and don't cache an empty list: the next instance tries again (and fails loudly).
-		CRASH("type_list: [D.type].[proc_ref] failed while building: [e] ([e.file]:[e.line])")
+		throw EXCEPTION("type_list: [D.type].[proc_ref] failed while building: [e] ([e.file]:[e.line])")
 	if(isnull(result))
 		result = list()
 	else if(!islist(result))
@@ -69,9 +69,10 @@
 		var/list/parts = list()
 		for(var/i in 1 to length(L))
 			var/k = L[i]
-			var/entry = datum_signature(k, depth + 1)
+			var/entry = isnum(k) ? "n[k]" : datum_signature(k, depth + 1)
 			if(!isnum(k) && !isnull(k) && !isnull(L[k]))
-				entry += "=" + datum_signature(L[k], depth + 1)
+				var/lv = L[k]
+				entry += isnum(lv) ? "=n[lv]" : "=" + datum_signature(lv, depth + 1)
 			parts += entry
 		return "\[[jointext(parts, ",")]]"
 	if(isatom(value))
@@ -84,7 +85,7 @@
 			var/v = D.vars[name]
 			if(v == initial(D.vars[name]))
 				continue
-			parts += "[name]:[datum_signature(v, depth + 1)]"
+			parts += isnum(v) ? "[name]:n[v]" : "[name]:[datum_signature(v, depth + 1)]"
 		return "d[D.type]{[jointext(parts, ";")]}"
 	return "x[value]"
 
@@ -96,33 +97,6 @@ GLOBAL_LIST_EMPTY(type_list_purity)
 GLOBAL_LIST_EMPTY(type_list_impure)
 /// Set by the fixture test around a deliberate impurity: record it without a runtime.
 GLOBAL_VAR_INIT(type_list_expect_impure, FALSE)
-
-#ifdef UNIT_TESTS
-/// The first time a second, different instance of a type asks for a list, rebuild it on that
-/// instance and compare: a per-type list that reads instance state fails the run.
-/proc/type_list_purity_check(datum/D, proc_ref, list/cached, post)
-	// A table built during global init (a GLOB datum's New() writing an owned var reads its type's
-	// declared entries) runs before these globals exist: that type is checked on a later instance.
-	if(!islist(GLOB.type_list_purity))
-		return
-	var/key = "[D.type]|[proc_ref]"
-	var/seen = GLOB.type_list_purity[key]
-	if(seen == TRUE)
-		return
-	var/my_ref = ref(D)
-	if(isnull(seen))
-		GLOB.type_list_purity[key] = my_ref
-		return
-	if(seen == my_ref)
-		return
-	GLOB.type_list_purity[key] = TRUE
-	var/list/again = build_type_list(D, proc_ref, post)
-	if(!type_list_same(cached, again, 0))
-		var/msg = TYPE_LIST_IMPURE(D.type, proc_ref)
-		GLOB.type_list_impure += msg
-		if(!GLOB.type_list_expect_impure)
-			stack_trace(msg)
-#endif
 
 /// Structural equality for per-type list results: lists element by element (keys and values),
 /// datums by type and by every non-tmp var that differs from its initial value, anything else by ==.

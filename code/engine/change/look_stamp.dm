@@ -62,7 +62,7 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 		try
 			refresh_one(D, bits, pending)
 		catch(var/exception/e)
-			stack_trace("refresh of [D.type]: [e] ([e.file]:[e.line])")
+			dq_report_caught(e, "refresh of [D.type]")
 			continue
 		type_look_stamp_record(D)
 	var/list/kept = list()
@@ -80,3 +80,54 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 	Q += kept
 	GLOB.type_look_stamp_skipped += skipped
 	log_world("refresh settle: [before] queued at boot, [length(sampled)] type(s) sampled, [skipped] fresh atom(s) dropped (empty default look), [length(Q)] left, [(REALTIMEOFDAY - start) * 100] ms")
+
+/// The queued refreshes within a screen of a client, run now and ahead of the rest of the backlog: a player who joins while the map's first draws
+/// are still draining sees what is around them drawn at once. `turfs` defaults to every client's turf. Returns how many it ran. The entry the
+/// atom leaves in the queue is a stale duplicate the drain skips.
+/proc/refresh_drain_near(list/turfs = refresh_client_turfs())
+	. = 0
+	if(!length(GLOB.refresh_queue) || !length(turfs))
+		return
+	for(var/turf/where as anything in turfs)
+		for(var/atom/A as anything in range(world.view + 2, where))
+			var/pending = A.refresh_queued
+			if(!pending || QDELETED(A))
+				continue
+			var/fresh = pending & DEP_CREATED
+			pending &= ~DEP_CREATED
+			var/bits = A.refresh_bits
+			A.refresh_queued = 0
+			A.refresh_bits = 0
+			if(fresh && type_look_stamped(A))
+				GLOB.type_look_stamp_skipped++
+				continue
+			if(!refresh_wanted_queued(A))
+				continue
+			try
+				refresh_one(A, bits, pending)
+				if(fresh)
+					type_look_stamp_record(A)
+			catch(var/exception/e)
+				dq_report_caught(e, "near refresh of [A.type]")
+			.++
+	if(.)
+		GLOB.refresh_near_drawn += .
+
+/// Queued first draws that ran ahead of the backlog because a client was near (logged with the periodic look stats).
+GLOBAL_VAR_INIT(refresh_near_drawn, 0)
+
+/// Boot: draws every first refresh the settle left queued, with no budget (nobody is connected to wait on it, and the same draws would otherwise
+/// run in the presentation lane for a minute after "Initializations complete", costing the first players their frame time). One line per pass
+/// (queued, left, milliseconds) so a slow or stuck boot shows where it is.
+/proc/refresh_boot_drain()
+	var/start = REALTIMEOFDAY
+	var/before = length(GLOB.refresh_queue)
+	var/passes = 0
+	while(length(GLOB.refresh_queue) && passes < 20)
+		passes++
+		var/queued = length(GLOB.refresh_queue)
+		var/pass_start = REALTIMEOFDAY
+		refresh_drain(null)
+		log_world("refresh boot drain pass [passes]: [queued] queued, [length(GLOB.refresh_queue)] left, [(REALTIMEOFDAY - pass_start) * 100] ms")
+	world.presentation_flush()
+	log_world("refresh boot drain: [before] queued, [length(GLOB.refresh_queue)] left after [passes] pass(es), [(REALTIMEOFDAY - start) * 100] ms")

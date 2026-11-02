@@ -16,6 +16,28 @@ GLOBAL_VAR_INIT(rx_timer_seq, 0)
  * `key`: names the timer; a pending timer of the same key on the same owner is replaced.
  */
 /proc/rx_after(datum/owner, delay, handler, key, clock = CLOCK_OWN, list/handler_args, keeps_dead = FALSE)
+	if(!isnull(owner) && !isdatum(owner))
+		// DM does not check a typed parameter at runtime: a call written after(delay, handler, ...) lands its delay here as the owner.
+		stack_trace("after(): the owner must be a datum or null, got [owner] ([handler]); arguments are after(owner, delay, handler, ...)")
+		return 0
+	if(isnull(handler) || isnum(handler))
+		// after(src, PROC_REF(x), delay) lands the delay here; a null handler would only runtime when it fires, far from the mistake.
+		stack_trace("after(): the handler must be a proc reference, got [isnull(handler) ? "null" : "[handler]"] on [owner?.type]; arguments are after(owner, delay, handler, ...)")
+		return 0
+	if(!isnum(delay))
+		// max(text or null, 0) runs the handler on the next tick, whatever was meant. A delay that came out null still runs (dropping gameplay is worse), and says so.
+		stack_trace("after(): the delay must be a number of deciseconds, got [isnull(delay) ? "null" : "[delay]"] ([handler] on [owner?.type])")
+		if(!isnull(delay))
+			return 0
+		delay = 0
+	if(!isnull(handler_args) && !islist(handler_args))
+		// with = probe instead of with = list(probe) would only runtime in arglist() when it fires.
+		stack_trace("after(): with must be a list, got [handler_args] ([handler] on [owner?.type])")
+		return 0
+	if(!isnull(key) && !istext(key) && !isnum(key))
+		// after(src, delay, PROC_REF(x), list(a)) lands the arguments here: the handler would run without them, under a key nothing can cancel.
+		stack_trace("after(): the key must be text or a number, got [key] ([handler] on [owner?.type]); arguments go in with =")
+		return 0
 	if(isnull(key) && clock == CLOCK_OWN)
 		return timer_schedule_list(owner, delay, handler, handler_args, keeps_dead)
 	var/datum/holder = owner || timer_global_owner()
@@ -89,10 +111,15 @@ GLOBAL_VAR_INIT(rx_timer_seq, 0)
 		if(isnull(handler_args[position]))
 			log_qdel("OM: timer [handler] dropped: argument [position] no longer exists")
 			return
+	var/census_start = GLOB.census_on ? TICK_USAGE_REAL : null
+	GLOB.km_attr_a = holder.type // attribution: the handler this keyed timer carries, not this dispatcher
+	GLOB.km_attr_b = handler
 	if(deferred_proc_is_global(handler))
 		call(handler)(arglist(handler_args || list()))
 	else
 		call(holder, handler)(arglist(handler_args || list()))
+	if(!isnull(census_start))
+		census_timer_note(holder, handler, TICK_DELTA_TO_MS(TICK_USAGE_REAL - census_start))
 
 /**
  * The one timer (the third time form, next to timed_set() and COOLDOWN_*): calls `handler` after `delay`

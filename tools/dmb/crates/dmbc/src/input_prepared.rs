@@ -175,7 +175,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             let source = Arc::clone(&hit.source);
             owner
                 .values
-                .insert_with(key, Vec::new(), Vec::new(), 0, || PreparedInputPayload {
+                .insert_with(key, Vec::new(), 0, || PreparedInputPayload {
                     source: Arc::clone(&source),
                     inputs: refreshed,
                 });
@@ -194,7 +194,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         let prepare_started = std::time::Instant::now();
         let source = {
             let _stage = dm_profile::stage("input_scan.lexical_prepare");
-            Arc::new(PreparedSource::from_text(decode_owned_source(bytes).into()))
+            dm_preprocess::regions::prepared_source::shared_prepared(decode_owned_source(bytes).into())
         };
         counters::PREPARE_NS.fetch_add(
             prepare_started.elapsed().as_nanos() as u64,
@@ -212,7 +212,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         inputs.files.insert(path, fact);
         owner
             .values
-            .insert_with(key, Vec::new(), Vec::new(), 0, || PreparedInputPayload {
+            .insert_with(key, Vec::new(), 0, || PreparedInputPayload {
                 source: Arc::clone(&source),
                 inputs,
             });

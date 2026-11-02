@@ -76,7 +76,7 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
         crate::lowering_memo::key_recipe::CurrentKey::from_prepared(
             frontend,
             row,
-            memo.policy,
+            memo.facts_policy,
             capture_references,
             selections_only,
         )
@@ -105,7 +105,7 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
             .with_local(
                 (!capture_references && !selections_only)
                     .then(|| {
-                        symbolic_input::local_certificate(local_inputs?, current_body, memo.policy)
+                        symbolic_input::local_certificate(local_inputs?, current_body, memo.facts_policy)
                     })
                     .flatten(),
             )
@@ -224,7 +224,6 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
             if let Some(mut input) = store.lookup(
                 &current_key,
                 &prepared_tail,
-                host,
                 request_admission,
                 candidates,
                 &recording,
@@ -257,7 +256,7 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
                     input.refresh_local_admission(
                         store,
                         local_inputs.and_then(|roster| {
-                            symbolic_input::local_certificate(roster, current_body, memo.policy)
+                            symbolic_input::local_certificate(roster, current_body, memo.facts_policy)
                         }),
                     );
                 }
@@ -377,6 +376,7 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
                 selections_only,
                 verify: verify_hit,
                 modified: Some(&modified_issuer),
+                certificates: None,
             },
             host,
             &prepared,
@@ -496,7 +496,7 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
         // certificate a recompute would carry so the next resident request can
         // admit this body by its unchanged local inputs (warm disk, new daemon).
         let local = (!capture_references && !selections_only)
-            .then(|| symbolic_input::local_certificate(local_inputs?, current_body, memo.policy))
+            .then(|| symbolic_input::local_certificate(local_inputs?, current_body, memo.facts_policy))
             .flatten();
         return Ok(Admission::Admitted(input.with_admission(
             admission.map(|admission| promote_admission(admission.with_local(local))),
@@ -538,7 +538,7 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         note(MemoOutcome::DiskHit, None, None);
         let local = (!capture_references && !selections_only)
-            .then(|| symbolic_input::local_certificate(local_inputs?, current_body, memo.policy))
+            .then(|| symbolic_input::local_certificate(local_inputs?, current_body, memo.facts_policy))
             .flatten();
         return Ok(Admission::Admitted(CompletedInput::lowered(unit).with_admission(
             admission.map(|admission| promote_admission(admission.with_local(local))),
@@ -556,7 +556,7 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
         .recomputed
         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let local_certificate = (!capture_references && !selections_only)
-        .then(|| symbolic_input::local_certificate(local_inputs?, current_body, memo.policy))
+        .then(|| symbolic_input::local_certificate(local_inputs?, current_body, memo.facts_policy))
         .flatten();
     let current_source = current_body.source();
     let key = key
@@ -592,7 +592,6 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
         let mut admission = None;
         if let Ok(unit) = &result {
             let reads: Arc<[crate::lowering_memo::ResolverRead]> = recording.reads().into();
-            let versions: Arc<[(dm_ir::ReadDomain, u128)]> = recording.domain_receipts().into();
             let relative_debug = capture.borrow().debug.clone();
             if relative_debug.len() == unit.debug_origins.entries.len()
                 && crate::lowering_memo::rebase_debug(frontend, body, &relative_debug).as_ref()
@@ -608,9 +607,11 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
                         memo,
                         Arc::from(key.as_slice()),
                         Arc::clone(&reads),
-                        Arc::clone(&versions),
                         relative_debug.clone(),
                         compact,
+                        memo.dep_index()
+                            .filter(|_| compact)
+                            .and_then(|_| crate::dep_index::DepIndex::world_of(host)),
                     );
                 }
                 if !compact {
@@ -620,9 +621,9 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
                             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
                     if selections_only {
-                        memo.queue_selections(&key, &reads, unit, &versions);
+                        memo.queue_selections(&key, &reads, unit);
                     } else {
-                        memo.queue_disk(&key, &reads, unit, &relative_debug, &versions);
+                        memo.queue_disk(&key, &reads, unit, &relative_debug);
                     }
                 }
                 // The completion producer retains the reusable symbolic artifact.
@@ -637,7 +638,7 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
                         || Arc::from(key.as_slice()),
                         |admission| admission.shared_key(),
                     );
-                    memo.remember_shared(retained_key, reads, unit, relative_debug, versions);
+                    memo.remember_shared(retained_key, reads, unit, relative_debug);
                 }
             }
         } else if let Some(errors) = &capture.borrow().errors {
@@ -646,7 +647,6 @@ pub(super) fn admit_one_input<'a, 'frontend: 'a, R: Resolver, P: AbiPolicy>(
                 Some(identity),
                 &recording.reads(),
                 errors,
-                &recording.domain_receipts(),
             );
         }
         result.map(|unit| {

@@ -4,6 +4,22 @@ use dm_exec::BuildExecutor;
 use std::ops::Range;
 use xxhash_rust::xxh3::Xxh3;
 
+/// Interner of finished images (set once by a daemon, never by a one-shot compile or a test): an image equal to one
+/// another session still holds becomes that session's allocation, so equal outputs are retained once.
+static IMAGE_INTERNER: std::sync::OnceLock<fn(std::sync::Arc<Vec<u8>>, u128) -> std::sync::Arc<Vec<u8>>> =
+    std::sync::OnceLock::new();
+/// Install the image interner; the first installation wins.
+pub fn set_image_interner(intern: fn(std::sync::Arc<Vec<u8>>, u128) -> std::sync::Arc<Vec<u8>>) {
+    let _ = IMAGE_INTERNER.set(intern);
+}
+fn interned(bytes: Vec<u8>, content_hash: u128) -> std::sync::Arc<Vec<u8>> {
+    let bytes = std::sync::Arc::new(bytes);
+    match IMAGE_INTERNER.get() {
+        Some(intern) => intern(bytes, content_hash),
+        None => bytes,
+    }
+}
+
 /// Immutable canonical bytes paired with the digest computed by serialization.
 /// Consuming the owner into mutable bytes discards the digest certificate.
 #[derive(Clone, Debug)]
@@ -38,10 +54,20 @@ impl EncodedDmb {
 impl EncodedDmb {
     /// Owner for bytes produced by splicing a validated canonical image; the
     /// digest is the same one-pass xxh3-128 the canonical writer streams.
+    /// Owner for bytes stored by an earlier process, accepted only when they hash to the digest stored with them.
+    pub fn from_stored(bytes: Vec<u8>, content_hash: u128) -> std::io::Result<Self> {
+        if xxhash_rust::xxh3::xxh3_128(&bytes) != content_hash {
+            return Err(std::io::Error::other("stored image differs from its digest"));
+        }
+        Ok(Self {
+            bytes: interned(bytes, content_hash),
+            content_hash,
+        })
+    }
     pub(super) fn from_spliced(bytes: Vec<u8>) -> Self {
         let content_hash = xxhash_rust::xxh3::xxh3_128(&bytes);
         Self {
-            bytes: std::sync::Arc::new(bytes),
+            bytes: interned(bytes, content_hash),
             content_hash,
         }
     }
@@ -76,9 +102,16 @@ impl CanonicalHash {
     }
     fn finish(mut self, writer: Writer<'static>) -> EncodedDmb {
         self.pending(&writer);
+        let content_hash = self.state.digest128();
+        let mut bytes = writer.bytes.into_owned();
+        // The image is retained (output pool, patch base): a buffer grown by doubling can hold up to twice its length,
+        // and the allocator does not give back the slack of a large block shrunk in place. One exact copy releases it.
+        if bytes.capacity() - bytes.len() > bytes.len() / 16 {
+            bytes = bytes.as_slice().to_vec();
+        }
         EncodedDmb {
-            bytes: std::sync::Arc::new(writer.bytes.into_owned()),
-            content_hash: self.state.digest128(),
+            bytes: interned(bytes, content_hash),
+            content_hash,
         }
     }
 }

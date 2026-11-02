@@ -1,0 +1,50 @@
+// Makes tons of weak spores whenever it spreads.
+/datum/blob_type/fulminant_organism
+	name = "fulminant organism"
+	desc = "A self expanding mass of living biomaterial, that appears to produce entities to defend it, much like a living organism's immune system."
+	ai_desc = "swarming"
+	effect_desc = "Creates weak floating spores that attack enemies from specialized blobs, has a chance to also create a spore when \
+	it spreads onto a new tile, and has a chance to create a spore when a blob tile is destroyed.  It is more fragile than average to all types of damage."
+	difficulty = BLOB_DIFFICULTY_HARD // Loads of spores that can overwhelm, and spreads quickly.
+	color = "#FF0000" // Red
+	complementary_color = "#FFCC00" // Orange-ish
+	injury_kind = INJURY_TOXIN
+	damage_lower = 10
+	damage_upper = 20
+	spread_modifier = 0.7
+	burn_multiplier = 1.5
+	brute_multiplier = 1.5
+	ai_aggressiveness = 30 // The spores do most of the fighting.
+	can_build_factories = TRUE
+	spore_type = /mob/living/simple_mob/blob/spore/weak
+	chunk_active_ability_cooldown = 60 SECONDS
+
+/datum/blob_type/fulminant_organism/on_expand(obj/structure/blob/B, obj/structure/blob/new_B, turf/T, mob/observer/blob/O)
+	if(prob(10)) // 10% chance to make a weak spore when expanding.
+		var/mob/living/simple_mob/blob/spore/S = new spore_type(T)
+		if(istype(S))
+			rel_set(S, nameof(S.overmind), O)
+			S.set_faction(faction)
+		else
+			S.set_faction(faction)
+		S.update_icons()
+
+/datum/blob_type/fulminant_organism/on_death(obj/structure/blob/B)
+	if(prob(33)) // 33% chance to make a spore when dying.
+		var/mob/living/simple_mob/blob/spore/S = new spore_type(get_turf(B))
+		B.visible_message(span_danger("\The [S] floats free from the [name]!"))
+		if(istype(S))
+			rel_set(S, nameof(S.overmind), B.overmind)
+			S.set_faction(faction)
+		else
+			S.set_faction(faction)
+		S.update_icons()
+
+/datum/blob_type/fulminant_organism/on_chunk_use(obj/item/blobcore_chunk/B, mob/living/user)
+	for(var/I = 1 to rand(3,4))
+		var/mob/living/simple_mob/blob/spore/S = new spore_type(get_turf(B))
+		S.set_faction(mob_rules_of(user).faction)
+		rel_set(S, nameof(S.blob_type), src)
+		S.update_icons()
+		S.ai_brain.forget_everything()
+		S.apply_body_effect(/datum/body_effect/doomed, 2 MINUTES)

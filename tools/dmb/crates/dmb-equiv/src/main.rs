@@ -1,5 +1,6 @@
-//! dmb-equiv A.dmb B.dmb [--rsc A.rsc B.rsc] [--json OUT] [--max-examples N]
+//! dmb-equiv A.dmb B.dmb [--rsc A.rsc B.rsc] [--json OUT] [--max-examples N] [--all]
 //!                       [--strict-order] [--ignore-debug] [--quiet]
+//!                       [--path-map OLD=NEW]... [--path-map-file FILE]
 //! dmb-equiv permute IN.dmb OUT.dmb [--seed N] [--tables all|classes,procs,...]
 //! dmb-equiv dump-proc FILE.dmb KEY-SUBSTRING
 //!
@@ -21,6 +22,28 @@ fn main() -> ExitCode {
         Some("dump-proc") => dump_proc(&args[1..]),
         Some("word-report") => word_report(&args[1..]),
         Some("no-debug-ops") => no_debug_ops(&args[1..]),
+        Some("global-order") => global_order(&args[1..]),
+        Some("dump-vars") => {
+            let Some(path) = args.get(1) else {
+                return fail("dump-vars FILE.dmb");
+            };
+            match std::fs::read(path).and_then(|b| Dmb::from_bytes(&b)) {
+                Ok(d) => {
+                    let ctx = Ctx::new(&d, None);
+                    let full = args.iter().any(|a| a == "--full");
+                    for id in 0..d.variables.len() {
+                        if full {
+                            let v = &d.variables[id];
+                            println!("{id}	{}	{}	{}", ctx.var_name(id as u32), v.kind, v.value);
+                        } else {
+                            println!("{id}	{}", ctx.var_name(id as u32));
+                        }
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(e),
+            }
+        }
         Some("dump-types") => {
             let Some(path) = args.get(1) else {
                 return fail("dump-types FILE.dmb");
@@ -66,7 +89,7 @@ fn main() -> ExitCode {
             }
         }
         Some("-h" | "--help") | None => {
-            eprintln!("usage: dmb-equiv A.dmb B.dmb [--rsc A.rsc B.rsc] [--json OUT] [--max-examples N] [--strict-order] [--ignore-debug] [--quiet]\n       dmb-equiv permute IN.dmb OUT.dmb [--seed N] [--tables LIST]\n       dmb-equiv dump-proc FILE.dmb KEY-SUBSTRING");
+            eprintln!("usage: dmb-equiv A.dmb B.dmb [--rsc A.rsc B.rsc] [--json OUT] [--max-examples N] [--all] [--context N] [--ignore-order] [--path-map OLD=NEW]... [--path-map-file FILE] [--strict-order] [--ignore-debug] [--quiet]\n       dmb-equiv permute IN.dmb OUT.dmb [--seed N] [--tables LIST]\n       dmb-equiv dump-proc FILE.dmb KEY-SUBSTRING");
             ExitCode::from(2)
         }
         _ => compare_cmd(&args),
@@ -95,6 +118,35 @@ fn compare_cmd(args: &[String]) -> ExitCode {
                     Ok(n) => n,
                     Err(_) => return fail("--max-examples needs a number"),
                 };
+                i += 1;
+            }
+            "--ignore-order" => opts.ignore_order = true,
+            "--context" if i + 1 < args.len() => {
+                opts.context = match args[i + 1].parse() {
+                    Ok(n) => n,
+                    Err(_) => return fail("--context needs a number"),
+                };
+                i += 1;
+            }
+            "--all" => opts.max_examples = usize::MAX,
+            "--path-map" if i + 1 < args.len() => {
+                match args[i + 1].split_once('=') {
+                    Some((o, n)) if !o.is_empty() => opts.path_map.push((o.to_string(), n.to_string())),
+                    _ => return fail("--path-map needs OLD=NEW"),
+                }
+                i += 1;
+            }
+            "--path-map-file" if i + 1 < args.len() => {
+                let text = match std::fs::read_to_string(&args[i + 1]) {
+                    Ok(t) => t,
+                    Err(e) => return fail(format!("{}: {e}", args[i + 1])),
+                };
+                for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                    match line.split_once('=') {
+                        Some((o, n)) if !o.is_empty() => opts.path_map.push((o.to_string(), n.to_string())),
+                        _ => return fail(format!("bad path-map line: {line}")),
+                    }
+                }
                 i += 1;
             }
             "--strict-order" => opts.strict_order = true,
@@ -315,7 +367,10 @@ fn no_debug_ops(args: &[String]) -> ExitCode {
         let Ok(ins) = byond_dmb::bytecode::decode(words) else {
             return fail(format!("decode error in procedure #{p}"));
         };
-        let n = ins.iter().filter(|i| i.opcode == 0x84 || i.opcode == 0x85).count();
+        let n = ins
+            .iter()
+            .filter(|i| i.opcode == 0x84 || i.opcode == 0x85)
+            .count();
         if n > 0 {
             procs += 1;
             ops += n;
@@ -324,11 +379,48 @@ fn no_debug_ops(args: &[String]) -> ExitCode {
             }
         }
     }
-    println!("procedures_with_debug_ops	{procs}
-debug_instructions	{ops}");
+    println!(
+        "procedures_with_debug_ops	{procs}
+debug_instructions	{ops}"
+    );
     if ops == 0 {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
     }
+}
+
+/// `global-order FILE.dmb`: the variable IDs `<global-init>` stores to, in code order, with each variable's name
+/// (shows whether initialization follows the variable table).
+fn global_order(args: &[String]) -> ExitCode {
+    let Some(path) = args.first() else {
+        return fail("global-order FILE.dmb");
+    };
+    let dmb = match std::fs::read(path).and_then(|b| Dmb::from_bytes(&b)) {
+        Ok(d) => d,
+        Err(e) => return fail(e),
+    };
+    let ctx = Ctx::new(&dmb, None);
+    let Some(p) = ctx.proc_keys.iter().position(|k| k == "<global-init>") else {
+        return fail("no <global-init>");
+    };
+    let Some(words) = dmb.proc_code_words(p) else {
+        return fail("no code");
+    };
+    let Ok(ins) = byond_dmb::bytecode::decode(words) else {
+        return fail("decode error");
+    };
+    for i in ins.iter().filter(|i| i.name == "SetVar") {
+        if let Ok(ops) = i.typed_operands() {
+            for op in ops {
+                if let byond_dmb::bytecode::Operand::Variable(
+                    byond_dmb::operands::Variable::Global(id),
+                ) = op
+                {
+                    println!("{id}	{}", ctx.var_name(id));
+                }
+            }
+        }
+    }
+    ExitCode::SUCCESS
 }

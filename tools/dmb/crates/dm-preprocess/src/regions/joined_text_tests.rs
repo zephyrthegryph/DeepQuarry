@@ -64,10 +64,8 @@ fn joined_owner_reuses_only_exact_current_emission_and_rebinds_origins() {
     assert!(first.text.same_view(&second.text));
     let mut shifted = original.clone();
     for region in &mut shifted.regions {
-        for segment in &mut region.segments {
-            for line in &mut segment.lines {
-                line.source_line += 20;
-            }
+        for segment in Arc::make_mut(&mut region.segments).iter_mut() {
+            segment.lines.edit_lines(|line| line.source_line += 20);
         }
     }
     let rebound = expand_regions_text_with_memo(&shifted, 1, &memo);

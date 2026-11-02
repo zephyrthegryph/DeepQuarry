@@ -302,6 +302,8 @@ Steps, each landing alone with `verify` proof:
 
 ### F1 results (plan and expansion edited in place)
 
+*Superseded 2026-10-25 (`incremental_core.md`, "Frontend queries, step 3"): the single-file edit path and `DMB_FRONTEND_REVISION` are deleted; the plan is patched from the query database's change log (any changed subtree, directives included) and adopted subtree by subtree, expansion copies the regions the plan copied. What follows is the history.*
+
 Landed behind `DMB_FRONTEND_REVISION` (`0`/unset: off, the default for now; `verify`; `1`).
 `dm_preprocess::regions::{plan_regions_edit, expand_regions_edit}` (`regions/edit.rs`), the origin
 arena splice (`ExpandedOriginArena::spliced`), the previous revision kept in `RetainedSemanticTree`
@@ -495,3 +497,394 @@ returns to a tree already built), and nothing is discarded for it. Separately, `
 target compared source mtimes against `dmb-bin/current`, which every checkout's publish rewrites, so after a cache miss the target
 was "up to date" and `current` stayed on an old compiler (23d9d283) while newer dmbc changes landed; the target now decides by the
 source content key alone.
+
+## Shared store: one in-memory copy of every immutable value (lane `compiler/shared-store`, 2026-10-25)
+
+Sharing used to exist only on disk (the content-addressed dm-cache, shared by every worktree). In memory each retained session (one per
+compile root, and the test variant inside a session) decoded and owned a private copy of everything. The machine already ran one daemon
+(`tools/build/lib/dmbc_daemons.ts` has had no per-worktree namespace since `96f987daf0`; only a development build or an explicit
+`DMB_DAEMON_NAMESPACE` gets its own), so the duplication was between sessions inside one daemon, not between daemons.
+
+### Measurement
+
+`DMB_MEM_MARKS=1` (stage marks, see "Memory diet" below) also logs, in a daemon, what the shared store holds after every request, next
+to the allocation-sites report. Tools: `bench/shared_store_probe.sh` (one private daemon, roots compiled in order, retention policies that never
+shed a session, one `retained.after_request` block per request), `bench/alloc_sites_by_owner.py` (owner summary, `--diff A B` for growth),
+`bench/shared_store_equiv.sh` (equivalence), `bench/shared_store_bisect.sh` (which owner changed an output). Counting build, production
+`deepquarry.dme`, 4 workers, root A and root B two copies of the tree differing by a few comment lines (so what B adds is, to within those
+lines, byte-identical to what A already holds), then the test world (`-DCBT -DCIBUILDING -DCITESTING -DDEBUG`) of root A:
+
+| One daemon, requested-live (private), peak, wall | Before (`999733b646`) | After |
+|---|---|---|
+| root A, production | 7.17 GB (8.97), peak 10.9 GB, 179 s | 7.19 GB (8.93), peak 10.9 GB, 143 s |
+| + test variant of root A | +5.02 GB (15.09), peak 17.2 GB, 187 s | +4.82 GB (14.78), peak 16.7 GB, 129 s |
+| + root B, production | +4.63 GB (20.59), peak 22.6 GB, 103 s | +2.89 GB (18.11), peak 20.0 GB, 67 s |
+
+The target of at most 1 GB per extra session is not met: a second root now costs 2.9 GB instead of 4.6 GB and the test variant is nearly
+unchanged. What B added before, by owner (MB): preprocessor memo records 750 (`region_memo` 471, `directive_memo` 279), artifact stores
+(`leased`, `ObservedArtifactStore`, receipts) 580, initializer classification 221, lowering records and artifacts 220, PublicationStore 126,
+portable meanings 134, directives 124, link relocations 103. After: the memo records are gone, classification and the lowering records are
+claimed, not copied; what B still adds is per-session machinery (below).
+
+### Design as built (`dmbc/src/shared_store.rs`)
+
+One `SharedStore` lives in the daemon (`Shared`); `activate()` makes it the process store at daemon start, and unit tests and one-shot
+compiles never activate it, so their owners stay private. It holds:
+
+* **Memo records** (`SharedRecords`, was the per-session `ResidentMemo` store): decoded expansion, directive and fragment records, keyed by
+  content, one byte budget for the daemon (the old 8 GB cap). A session's `ResidentMemo` keeps only its own expansion admissions; releasing a
+  session clears the records only when it is the last holder.
+* **Artifact cores**: the `ObservedArtifactStore` behind each `PublicationStore::shared_current_revision(name)` (class projection owners and
+  types, header recipes, initializer classification, modifier facts, fragments, assemblies, startup artifacts, required types, type
+  creation order) and the class-projection and lowering-record stores. Each session keeps its own `ObservedArtifactLease` on the core (its
+  claim roster); a variant lives while any session's lease claims it, so the last session to release frees it. A shared variant is found
+  by exact key and validated against the asking session's own reads and local inputs exactly as a candidate read from disk is, so sharing
+  changes memory, never output. `with_limit(bytes)` owners (explicit aggregate budget) stay private.
+* **Receipt pools** (`receipt_pool(name)`): classification and ABI intern equal read groups daemon-wide (lowering already did).
+* **Per-leaf proof lists** (`query_db::LeafProofs`): the derived (query id, query, answer hash) list of a unit proof is computed once per
+  interned read leaf instead of once per unit and session (about 190 MB per session before).
+* `DMB_SHARED_STORE=0` keeps everything private, `DMB_SHARED_STORE_PRIVATE=name,name` keeps named owners private (`records`, `pools`,
+  `proofs`, core name prefixes), `DMB_MEM_MARKS=1` logs the store.
+* **Facts policy**: `ProcedureMemo::facts_policy` is the memo policy without the `DEBUG` byte, used by initializer classification and
+  modifier facts (which hold facts, not generated code) so the game and test variants claim the same artifacts. Code-holding caches keep the
+  full policy.
+* The default pair store moves from the drive root (`E:\.dmbd\pairs`) to `E:\dq-cache\dmbd\pairs`; the first compile moves an existing one
+  (`publish::migrate_store`), and the age sweep still covers the old location.
+
+Rule for sharing an owner: its key must name everything the value depends on (policy, build flags), because a shared core is read by sessions
+and variants whose per-variant stores used to keep unequal keys apart. Two owners broke that rule and were caught by the equivalence run, not
+by dmb-equiv: the lowered modified-instance initializer code carries DbgFile/DbgLine ops only when `DEBUG` is defined and its binding key did
+not say so (the test variant claimed the game variant's op-free code; 93 initializer procs lost their debug ops, bytes differed by 1,488 and
+`dmb-equiv` called it EQUIVALENT because it does not compare those ops). `Binding::modified` now carries the flag; fragment and assembly
+bindings carry the policy in their key.
+
+### Equivalence
+
+`bench/shared_store_equiv.sh` compiles every (root, flavour) cold in its own daemon with sharing off, then the same list through ONE daemon
+with sharing on, interleaved (A game, B game, A test, B test, B game, A game), each phase with its own pair store so no stored record answers
+the shared run. Required per output: the reference pair id, byte identity of `.dmb` and `.rsc`, `dmb-equiv --all --ignore-debug`
+EQUIVALENT, and the other root's marker proc absent (each root carries `MARKER-A`/`MARKER-B`, read back with `dmb-equiv dump-proc`). Result,
+final tree: all six outputs byte-identical to their cold references for both worlds (production and `-DCBT -DCIBUILDING -DCITESTING
+-DDEBUG`), no marker leak. In-tree test: `shared_store_tests.rs` (child process with the store active, fresh oracles with sharing off,
+alternating edits of two roots); `leases_of_two_sessions_share_one_variant` pins the lease semantics. `cargo test` of dmbc, dm-session,
+dm-query and dm-preprocess pass.
+
+### What is left, by size
+
+Per-session owners that still duplicate content-identical data (B's growth after this change, MB): answer table `RequestAnswers` 338 (one
+144-byte slot per answered query, about 1.6 million per session), lowering record shells `symbolic_input` 146 plus their stores 178 (each
+session rebinds a claimed record with its own local certificate and key), directive plans 127, classification receipts 113, domain version
+memo 85, retained image `codec` 75, link relocations 100 (production) to 300 (test), joined text and prepared sources 120. The test variant
+cannot share its lowered code with the game variant while `DEBUG` selects whether debug ops are emitted during lowering: the lowering policy
+carries the flag, so all 93,000 bodies are recomputed and stored twice. Emitting the ops always and stripping them at link time for builds
+without `DEBUG` would make lowering records variant-independent (the strip is a removal of opcode 0x84/0x85 instructions; emission of other
+instructions does not depend on them), and is the largest remaining owner for the test variant. Sharing the answer table needs the
+bookkeeping (`request`, `born`, `changed`, `base`) split from the content-defined value (`hash`, `positive`, `query`) of a slot.
+
+### Shared store, part 2 (lane `compiler/shared-store-2`, 2026-10-25)
+
+Target of the user: each extra session (a second root, the test variant) at most about 1 GB. Measured with `bench/shared_store_probe.sh`
+(requested-live of one private daemon; root A production, then A's test world, then root B production), release build with
+`allocation-sites`, fresh output store per request, no spill files of an earlier run (`DMB_VARIANT_SPILL=0` or a new compiler build). One
+probe differs from another by about 0.15 GB without any change of code, so only larger moves are real.
+
+| Step | root A | + test variant | + root B |
+|---|---|---|---|
+| part 1 (above) | 7.19 | +4.82 | +2.89 |
+| 1. variant-independent lowering | 7.21 | +4.69 | +3.20 |
+| 2. answer values shared, slots compacted (32 B) | 7.13 | +4.07 | +2.75 |
+| 2b. rebound records keep predecessor debug anchors and domain receipts | 7.33 | +4.07 | +2.73 |
+
+* **Lowering is variant-independent.** `FrontendDebugProvider` always emits `DbgFile`/`DbgLine`; the lowering record keys use
+  `ProcedureMemo::facts_policy` (the policy without the `DEBUG` byte). A source without `DEBUG` drops the two instructions from its final
+  words in `LatestImage::wire_image` (`symbolic/debug_strip.rs`: the removed words are compacted out and every branch destination,
+  switch case and pick target is shifted; a destination naming a removed instruction names the next kept one). The words are stripped
+  after type-path wiring and never cached stripped, and the certificate's `debug` feature is cleared (`BytecodeFeatures::composed_under`),
+  so the header flag matches. `LinkTables::strips_debug_ops` (set from `LinkInventory::strip_debug_ops`, restored with the spilled patch
+  base, `variant_spill` version 2) carries the choice to every relink, including body patches. Initializer, map and modified-instance
+  lowering still decide on `DEBUG` themselves and still key on the full policy.
+* **Answer table.** A slot is `{value: Arc<AnswerValue>, base: Option<Arc<AnswerValue>>, request, born, changed, stamp}` (32 B, was 144 B);
+  the value (query, answer hash, positive) is interned daemon-wide by query id (`shared_store::answer_values`), the (tree, world) pair is
+  an index into the request's stamp list, request numbers are the low 32 bits.
+* **Not shared (tried).** Interning each body's origin roster by content (`FrozenDebugOrigins`) removed nothing from the probe and was
+  dropped.
+
+What is left per extra session, by owner (MB, root B after part 2): `leased` roster/bookkeeping 160 to 440, the symbolic record rebinding
+in `SessionSymbolicMemo::lookup_record` 150 (allocated inline; the profile cannot split it further, inlining hides the callees), preprocessor
+directive plan 137 (`DirectivePass::visit`, per source line), initializer classification 119, `ObservedArtifactStore` 82 to 110, ABI
+artifacts 81 plus `CapturedProcedurePolicy` 58, `RequestAnswers` 67 to 80, `OutputBase` 145, `dmb::codec` 75, input snapshot reads 69,
+prepared source and joined text 120, domain-version memo 56, `RetainedMetadata` 59. None of these is one allocation that can be removed:
+each is a per-session index over shared content, so reaching 1 GB needs those indexes themselves to become shared (a design change of the
+retained directive plan, the artifact leases and the ABI/initializer receipts), not another interning pass.
+
+Tools: `bench/alloc_sites_diff.py` (growth by call path between two probe blocks; run the probe with the exe in `target/release` so the
+frames are symbolised). `bench/shared_store_equiv.sh` now fails on a byte difference (it only noted one before) and takes `BASE_DIR`, the
+outputs of an earlier compiler build of root A, as a second oracle.
+
+### Shared store, part 3 (lane `compiler/shared-store-3`, 2026-10-25)
+
+Target of the user unchanged: at most about 1 GB per extra session (second worktree root, test variant). The method of part 2
+(per-session indexes over shared content must themselves be shared, a session keeping only what differs) was applied to every owner whose
+content is a pure function of shared content; measured with `bench/shared_store_probe.sh` on the allocation-sites release build (requested
+live, GB; root A production, then the A test world `-DCBT -DCIBUILDING -DCITESTING -DDEBUG`, then root B production; root B is a copy of
+A with a comment line in two files), the oracle of every step being `bench/shared_store_equiv.sh` with `BASE_DIR` set to the outputs of
+the build before this lane (byte identical `.dmb` and `.rsc`, pair ids, both worlds, interleaved roots, no marker leak). One probe differs
+from another by about 0.05 GB on its own.
+
+| Step | root A | + test variant | + root B | sum |
+|---|---|---|---|---|
+| part 2 tip (`e14bb82ba4`) | 7.10 | +3.96 | +2.69 | 13.75 |
+| 1. lease rosters are one bit per claim | 6.85 | +3.77 | +2.50 | 13.13 |
+| 2. prepared sources and modifier locators shared by content | 6.87 | +3.68 | +2.25 | 12.80 |
+| 3. segment lines are runs over the prepared source | 6.78 | +3.56 | +2.16 | 12.50 |
+| 4. leaf proofs 32 B; procedure word pools | 6.78 | +3.52 | +2.10 | 12.40 |
+| 5. (master merged, new tree) owner storage facts and expansion inputs shared | 6.81 | +3.48 | +1.99 | 12.28 |
+
+The target is not met: a second root now costs about 2.0 GB and the test variant about 3.5 GB. Step 5 was measured on a tree that
+master had changed (354 files), so its row is not comparable with step 4's; its own effect on root B is about -0.1 GB.
+
+* **Lease rosters (`dm-session/src/artifacts/leased.rs`).** The per-lease `BTreeMap<key, pointer>`, the global claim index
+  `BTreeMap<pointer, (hash, count)>` and the deferred claim list are gone. Each `Variant` carries `Holders`, the set of lease slots
+  (128 per core, two atomic words) claiming it; a lease's roster is the variants naming its slot, at most one per exact key. A claim of a
+  stored variant is `fetch_or` of one bit under the read lock (no deferral, nothing pending); a claim that replaces another variant of
+  the same key takes the write lock and frees the replaced variant when no other lease holds it. A lease drop or `retain_*` walks the
+  buckets once. Cost per variant: 16 bytes whatever the number of sessions, so a session whose claims equal the base costs one bit per
+  claim. The pressure model no longer charges a roster entry per claim (a claim adds no index bytes); three pressure tests that asserted
+  claim growth changing the charge now assert it does not.
+* **Prepared sources (`prepared_source::shared_prepared`).** Lexical preparation is a pure function of the decoded text, so every
+  producer (capture workers, the directive pass fallback, the native input scan, the prepared input store) goes through a weak
+  process-wide pool keyed by the text digest and verified by the text: the text, its comment-stripped view and the line tables exist once
+  per distinct file. Modifier locators (`shared_locator`) are pooled the same way by their key bytes: each write keeps one key and one
+  input allocation across sessions.
+* **Segment lines (`dm-preprocess/src/regions/segment_lines.rs`).** An `ExpansionSegment` held a copy of every active logical line (56
+  bytes each, 1.7 million lines per plan, held again by every session and variant). It now holds the shared `PreparedSource` and the runs
+  of line indexes it took (conditional directives break a run); iteration yields `PreparedLineView`s. `expansion.rs`, `region_memo.rs`
+  and the directive plan comparison read views instead of `&RegionLine`.
+* **Procedure words (`symbolic/image_pool.rs`, `debug_strip.rs`).** Linked and wired words are interned by content in a daemon-only
+  weak pool (`shared_store::active()` gates it; one-shot compiles and unit tests keep private words), which also makes the wire cache of
+  a shared artifact, keyed on the identity of its base words, hit across sessions. A shared image stripped of its debug ops for a build
+  without `DEBUG` is stripped once (by image address) instead of once per session.
+* **Leaf proofs.** A derived entry no longer carries the query it already holds in its leaf: 64 to 32 bytes per read.
+* **Owner storage facts and expansion inputs.** `RetainedStorage` keeps the per-owner facts in a lease on a core of
+  `SharedNormalizedDeclarations` (the engine-scoped owner dm-tree already shares its normalized rows through); the uniqueness
+  certificates stay private because their tokens are issued by the process for one tree. `ExpansionInputs` leases a core that
+  `shared_store::activate` creates through `dm_preprocess::regions::share_expansion_inputs()` (`DMB_SHARED_STORE_PRIVATE=expansion`
+  keeps it private); every hit is still replayed against the asking plan.
+
+What was looked at and not done, with the growth of root B it would address (MB, step 4 probe):
+
+* **Domain version tokens.** The `versions` list of every rebound lowering record (124, the largest remaining site, in
+  `SessionSymbolicMemo::lookup_record`: 64 bytes per read domain), the domain memo (55), `RetainedMetadata` name demand (62) and
+  `MetadataDependencies` (59) hold tokens issued by process-wide counters (`NEXT.fetch_update` in `owner_metadata`, `storage_uniqueness`,
+  `procedure_static_layout`, `constant_resolution_artifacts`), so two sessions with identical declarations get different tokens and a rebound
+  record cannot reuse its predecessor's list. Issuing tokens as a digest of what they certify (as `query_db` answers already are) would
+  make them equal across sessions and let all four owners share; it changes the meaning of every certificate and needs its own design.
+  A `(domain, token)` list stored as a shared domain list plus a token array would save about 75 percent of the 124 but touches 470 sites.
+* **Whole-project vectors of the preprocessor** (plan items and regions 119, joined text 60, origin arena 44, macro environments 39, region
+  outputs 54): single allocations per plan, so two plans of nearly equal trees share nothing unless they are chunked per file. The
+  joined text is one `Emission` equality away from reuse only for identical trees.
+* **Output buffers** (`dmb::codec` 75, word lists 36): the retained encoded output of each session.
+* **ABI units hydrated from disk** (109): built from the session's own metadata.
+
+Tools: `bench/shared_store_probe.sh` and `bench/alloc_sites_diff.py` as before. Reading an allocation site: the report names the
+innermost frame with a line number; an inlined callee shows as its caller (`lookup_record` held the `versions` conversion), so the line
+number, not the function, names the site.
+
+### Shared store, part 4 (lane `compiler/shared-store-5`, 2026-10-26)
+
+Target of the user unchanged: about 1 GB per extra session. Master gained content-digest domain-version tokens (`b584bac20a`) and
+content-shared retained output images (`05fbeae28e`); this lane measured their effect and tried to cut the largest remaining owner.
+Method of part 3: `bench/shared_store_probe.sh` on the `allocation-sites` release build (requested live, GB; root A production, the A
+test world `-DCBT -DCIBUILDING -DCITESTING -DDEBUG`, root B a copy of A with a comment line in two files), 4 workers, fresh output store.
+The machine was shared with another lane's test world and cargo build, so wall times are inflated and one probe differs from another
+by about 0.05 GB.
+
+| Step | root A | + test variant | + root B | sum |
+|---|---|---|---|---|
+| master `8e5a8be879` (digest tokens, shared images) | 6.81 | +3.47 | +1.93 | 12.22 |
+| content-digest provider issuers (not landed) | 6.83 | +3.45 | +1.90 | 12.18 |
+
+**The two earlier changes took almost nothing off the totals.** Part 3 ended at about 2.0 GB for a second root and 3.5 GB for the test
+variant; they are now 1.9 and 3.45. The shared output image only helps two sessions that publish equal outputs (a second worktree at
+the same commit); the test variant publishes a different image, and `dmb::codec` is still the largest test-variant owner.
+
+**Tried and not landed: provider issuers as content digests.** The callable and variable engine providers
+(`engine_host/engine_providers.rs`) draw their `issuer` from a process-wide counter at every capture, and every catalog,
+variable-negative and callable version token is `compose_version(base, issuer)`. Two sessions capturing equal engines therefore hold
+unequal tokens even though the tree tokens under them are digests, so a rebound lowering record cannot keep its predecessor's
+`versions` list. The lane made the issuer `xxh3(tag, engine identity, payload)` masked to 56 bits (`variable_negative::qualified`
+multiplies it by 4 with checked arithmetic; 64 bits made it decline every token and failed two tests). Effect on root B: the rebinding
+site `SessionSymbolicMemo::lookup_record` fell from 144 to about 110 MB; the sum did not move. **It made the warm patch rebuild slower:**
+three interleaved rounds of three one-line edits to `code/game/world.dm` in root A (`--workers 4`, own daemon per build, allocation-sites
+release builds) gave master 8.83 to 10.32 s (mean 9.47) and the digest-issuer build 10.93 to 12.83 s (mean 11.71), 24 percent slower,
+far over the 5 percent limit. The outputs were correct (`shared_store_equiv.sh` with `BASE_DIR`: game and test `.dmb`/`.rsc` byte-identical
+to the pre-change build, all six interleaved shared-daemon builds byte-identical and `dmb-equiv` EQUIVALENT), so the cost is work, not
+a wrong answer: the likely cause is that equal issuers across captures let rebound records and version checks take a slower validating
+path where unequal tokens used to fail fast, which was not profiled. The code is not landed; its diff is kept at
+`E:/dq-cache/shared-store-5/issuer-digest.patch` (with the `lowering_policies` refactor and its two tests). Sharing anything built on
+those tokens (domain memo, name-demand receipts, `MetadataDependencies`) still needs stable issuers, and first a profile of that patch
+rebuild.
+
+**Tried and removed: a daemon-wide pool of `versions` lists.** Interning each rebound record's `(domain, token)` list by content did not
+measurably move root B (6.83 / +3.51 / +1.94 with it), and the warm patch rebuild of the pooled build was 10.1 to 12.1 s against
+9.3 to 10.4 s, so it did not land.
+
+### What is left, in order, with a design for each
+
+The target is **not met**: a second root costs about 1.9 GB and the test variant about 3.45 GB. Next owners (growth, MB):
+
+| Rank | Owner | Second root | Test variant |
+|---|---|---|---|
+| 1 | `driver_facts::abi_artifacts` | 97 | |
+| 2 | `query_db::RequestAnswers` | 77 | |
+| 3 | `initializer_policy::classification` | 75 | |
+| 1 (test) | `dmb::codec` output buffers | | 196 |
+| 2 (test) | `dm_session::artifacts::leased` | | 174 |
+| 3 (test) | `query_db::AnswerValues` | | 133 |
+
+* **`abi_artifacts` (97).** The ABI units are hydrated from the disk cache (`UnitWire::hydrate_current`) into a per-session store keyed
+  by the session's own metadata. Design: make a hydrated unit a function of its wire bytes, which are already content addressed in
+  `dm-cache`, and intern the decoded unit in a weak daemon pool keyed by the record digest; the session store keeps `Arc`s plus its own
+  receipt and certificate. It is per-session today because the unit embeds the session's metadata tokens and local certificate inline
+  instead of beside the shared payload; splitting those two out is the change.
+* **`RequestAnswers` (77).** Part 2 already moved the content-defined value out; what remains is the 32-byte slot (request, born,
+  changed, stamp, two `Arc`s) per answered query, about 1.6 million per session. Design: store runs. Answers of one request that share
+  `born` and `changed` are contiguous in query-id order, so a session keeps a sorted `(first id, bookkeeping)` run list and a bit per
+  query for presence, about 1 to 2 bytes per answer. It is per-session because the bookkeeping names this session's requests, so it can
+  be compacted but not shared.
+* **`classification` (75).** Initializer classification receipts are claimed from a shared core but each session rebuilds the per-unit
+  receipt group around its own tree tokens. Design: with digest tokens and digest issuers a unit's receipt group is a pure function of
+  the unit's reads, so intern it in the existing `receipt_pool("classification")` by content and let the session hold only the unit
+  index. It is per-session today because tokens differed between sessions until these changes; the groups are now equal and need to be
+  looked up by content instead of rebuilt.
+* **`dmb::codec` output buffers (196, test variant).** The test world publishes its own image, so whole-image interning
+  (`output_pool`) cannot help. Design: chunk the retained encoded image at stable section boundaries (string table, procedure bodies,
+  type tables) and intern each chunk by digest, so the game and test images share the procedure bodies that are equal after debug-op
+  stripping. It is per-session because the writer produces one contiguous `Vec<u8>` per output, which only matches another output when
+  every byte matches.
+* **`leased` (174, test variant).** One bit per claim (part 3) is paid for every variant a lease claims; the test variant claims about as
+  many as the game variant over mostly the same variants. Design: let a variant session lease the game session's roster as a base and
+  keep only a delta (claims added, claims dropped), so a session whose claims equal the base costs nothing. It is per-session because a
+  lease is the claim roster of one session; the delta form is the missing piece.
+* **`AnswerValues` (133, test variant).** The interned answer values are keyed by query id; the test variant adds values because its
+  answers differ in the debug-dependent domains. Design: intern by `(query, answer hash)` and keep one allocation per distinct answer
+  independent of query id, since many ids carry the same positive answer. It is per-session only in that the intern key includes the id.
+
+**What reaching 1 GB would take.** Root B needs about 0.9 GB removed. The three designs above are about 250 MB together; the rest is
+the long tail of per-tree indexes (`joined_text` 61, `RetainedMetadata` 64, `MetadataDependencies` 59, `frame_contribution` 54,
+`domain_memo`, `region_memo`, the preprocessor's whole-project vectors), each a cache of a pure function of the tree. Those need a
+tree-state identity to key a whole-cache share on (two trees equal up to a comment would share a cache, not copy it) or per-file chunking
+of the preprocessor plan; that is a design change of its own, not another interning pass, and is the realistic route to 1 GB. The test
+variant needs the chunked image and the roster delta first (about 370 MB), and its remaining 3 GB is mostly code that differs by `DEBUG`
+(initializers, maps, modified instances), which only a debug-independent lowering of those three kinds would share. These estimates are
+sketches, not measurements.
+
+## Memory diet (lane `compiler/memory-diet`, 2026-10-24)
+
+Question from the user: why does the compiler keep the whole source in memory? Measured answer: it does not. One production
+compile has about 65 MB of source text; the retained set is derived data keyed by 87,000 procedures (observation receipts, memos,
+decoded records). The measurements below are for the plain release build, 4 workers, an isolated warm disk cache
+(`DMB_CACHE_DIR`), `deepquarry.dme`, byte-identical output (pair `663ace59970f1694972a1dfcd6eb9fe6`; the `-DCIBUILDING -DCITESTING`
+world `ec9bf1cd6a29d642cf6eedc8f2a53c63`, both unchanged).
+
+### How to measure one compile by stage (new)
+
+`DMB_MEM_MARKS=1` prints `mem mark <stage>: live=<MB> peak=<MB> commit=<MB> private=<MB>` at every `request_mark` stage of a
+one-shot or daemon build (`live` and `peak` need a build with `--features allocation-counting`). With `--features allocation-sites`,
+`DMB_ALLOC_SITES_PATH=<file>` and `DMB_ALLOC_SITES_MARKS=<stage,stage|*>` also append the live-bytes-by-call-site report at those
+stages, so a one-shot (`--no-daemon`) compile can be broken down without a daemon. Compare two stages by diffing the per-site lists.
+
+### What the stage curve looks like (counting build, shared 36 GB disk cache)
+
+| Stage | Live MB |
+|---|---|
+| frontend ready (plan, expansion, declarations, tree) | 2,505 |
+| ABI waves | 2,905 (+500) |
+| initializers done | 3,813 (+900) |
+| lowered | 4,666 (+850) |
+| sealed (peak) | 5,423 |
+| frontend dropped | 4,389 |
+| end of the one-shot compile | 3,940 |
+
+### Cuts landed
+
+| Holder | Before | After | Change |
+|---|---|---|---|
+| Disk-cache index per `Segment` (`BTreeMap<RecordKey, Entry>`, ~90 B per record) and per snapshot (`BTreeMap<RecordKey, Vec<usize>>`) | 575 MB at frontend (shared cache: 49 segments, 36 GB) | about 80 MB | `Segment` keeps a `Vec<u32>` of descriptor slots sorted by key and reads the descriptor (key, offset, length, checksum) from the mapping; the snapshot keeps two flat arrays (key hash, segment ordinal), 12 B per record, and confirms every hit against the segment. Index memory now scales at 16 B per cached record instead of ~160 B. |
+| Decoded memo records (`ExpansionRecord`, `DirectiveRecord`) | every macro read, trace name, replacement chain and definition a fresh allocation per record | shared through `regions/intern_wire.rs` pools | Retained region and directive memo records fell from 1,044 MB to 554 MB in the sampled daemon session. Wire form and every comparison are unchanged (a freshly expanded record already shared the plan's `Arc`s). |
+| `DomainMemo` entries | 40-byte domain enum key, ~80 B per entry | 128-bit digest key, 48 B per entry | estimated 100 MB of the 200 MB at peak (not measured separately) |
+
+Result (same inputs, isolated warm cache, external private-bytes sampling for one-shot, `native compile:` log for the daemon):
+
+| | before | after |
+|---|---|---|
+| one-shot compile peak private (warm 2.6 GB cache, 1 segment) | 4,717 / 4,699 MB | 4,480 / 4,460 MB |
+| one-shot compile live peak, shared 36 GB cache (counting build, cache index change only) | 5,423 MB | 4,897 MB |
+| daemon session after a full compile (private) | 8,330 MB (peak 8.34 GB) | 8,020 MB (peak 8.03 GB) |
+
+### Where the rest is (retained daemon session, 7.0 GB live)
+
+Observation store `leased` bookkeeping 830 MB (four `BTreeMap`s and a `Vec` per entry for about 2.5 million artifacts), receipt
+groups 400 MB, receipts 320 MB, `RetainedMetadata` 300 MB, directive plan 285 MB (`RegionLine` is 56 bytes per source line),
+resident memo records 550 MB, declaration parse payloads 226 MB, lowering memo 270 MB. The `control` byte string of every region and
+directive interval holds a second copy of the comment-stripped line text (about 100 MB each): shrinking it changes the record
+key, so it needs a record version bump. The resident record store (`runner_host_memo.rs`, 8 GB budget) keeps a decoded copy of every
+record accepted from the mmapped disk cache; a smaller budget trades the decode on the next request for memory, so it needs a
+measured edit-latency decision. A one-shot compile builds receipts for the name-demand store that nothing reads again.
+
+### Memory diet 2 (lane `compiler/memory-diet-2`, 2026-10-25)
+
+Plain release build, 4 workers, a fresh isolated `DMB_CACHE_DIR` per run (cold, forced full compile), `DMB_MEM_MARKS=1`. Output is
+byte-identical (sha256 of `.dmb` and `.rsc`), the pair ids are unchanged, and `dmb-equiv --all --ignore-debug` reports EQUIVALENT
+for both worlds.
+
+| Measure | before | after |
+|---|---|---|
+| one-shot peak private, `deepquarry.dme` (pair `187541544b62ca3e0347da5da9c40350`) | 5,523 MB | 4,758 MB |
+| one-shot peak private, `-DCIBUILDING -DCITESTING` (pair `4baef5b1e135e47d209d2b4b4637638b`) | 5,983 MB | 5,031 MB |
+| daemon session private after a cold full compile | 7,712 MB | 7,453 MB |
+
+- **One-shot compiles store no name-demand receipts.** `RetainedSemanticTree::one_shot()` (the request-local owner in
+  `request_runner.rs`) builds a `RetainedMetadata` with `retain_receipts = false`: `demanded_name` and the member-name selector
+  still issue and cache the token per tree, but skip the store lookup and insert. Daemon sessions keep the receipts.
+- **Region and directive memo records keep a control digest, not the bytes.** `control` is the xxh3-128 of the comment-stripped line
+  stream (`region_memo/control.rs::digest`, `directive_memo::context`); the record key frames that digest. `EXPANSION_VERSION` is 5
+  and `DIRECTIVE_VERSION` is 7, so older records are ignored (one cold compile).
+- **Not done:** the observation store `leased` bookkeeping (`dm-session/src/artifacts*`). It is the shared-roster store of daemon
+  sessions only (a one-shot compile never leases), keyed by variant pointer, with deferred claims and a generation check through
+  the held key owner, and about a dozen tests read `buckets` directly. A flat slab with hash index would save an estimated 300-400
+  MB per daemon session; it needs its own lane.
+
+## Shared ABI unit artifacts (lane `compiler/share-abi-artifacts`, 2026-10-26)
+
+The largest owner a second root added was `driver_facts::abi_artifacts` (97 MB, shared store part 4). An ABI unit artifact is a pure
+function of what its receipt reads (`Inputs`: the shared engine payload, procedure metadata by content, the predecessor layout, the
+semantic answers), so the ABI store is now one daemon-wide core with a lease per session (`driver_facts/abi_store.rs`, purpose
+`abi.units`; `DMB_SHARED_STORE_PRIVATE=abi` keeps it private, and a store that builds whole-batch recipes, `DMB_ABI_BATCH_REPLAY` /
+`DMB_ABI_BATCH_RECIPES`, stays private because recipes bind to one session's frontend). The rules are the other shared cores': a
+variant is found by exact key, validated against the asking session's own answers, claimed by the lease, and freed when the last lease
+releases it. The scheduler (`abi_scheduler.rs`) visits the key's candidates through `visit_candidates`, prefers the variant this
+session already claims over a sibling's, and claims the accepted variant when the row is finished (`ObservedArtifactLease::claim`,
+new in `dm-session` with `visit_key_storage` reporting whether the lease holds a variant).
+
+**Memory** (`bench/shared_store_probe.sh`, allocation-sites release build, same binary, `DMB_SHARED_STORE_PRIVATE=abi` against
+sharing on; requested live after each request, GB):
+
+| | root A | + second request of A (test variant) | + root B | sum |
+|---|---|---|---|---|
+| ABI store private | 6.80 | +3.53 | +2.24 | 12.57 |
+| ABI store shared | 6.80 | +3.06 | +1.58 | 11.44 |
+
+Sampled owner growth of root B fell from 2176 to 1475 MB: `abi_artifacts` (97), and with it the `lowering::symbolic_input` (151)
+and `portable_meaning::meta` (82) payloads the private units held, left the list. Peak private memory of the three-build probe
+15.55 -> 14.05 GB.
+
+**Proof.** `bench/shared_store_equiv.sh`: all six interleaved shared-daemon builds (A game, B game, A test, B test, B game, A game)
+byte-identical to their cold private-daemon references (pairs `d422acf6...` A game, `2fcde9cc...` A test, `2f841f3a...` B game,
+`1ed11dbb...` B test), `dmb-equiv --all --ignore-debug` EQUIVALENT, no marker leak. Tests: `abi_store_tests` (a second session
+claims the first session's variant, and it dies with the last lease), `leased` key-storage/claim test in `dm-session`.
+
+**Timing** (warm patch rebuild, root A, one daemon per arm, three one-line edits to `code/game/world.dm` per round, arms
+interleaved; the machine was loaded by other work and a game, so single runs vary by a factor of two). Two sessions: first
+private 17.4-21.5 s (mean 18.8) against shared 12.6-18.6 s (mean 15.9); second, three rounds, private 11.4-18.8 s (median 16.1,
+one 43 s outlier) against shared 10.4-19.4 s (median 15.3). No sign of the shared core being slower; within the 5 percent limit.

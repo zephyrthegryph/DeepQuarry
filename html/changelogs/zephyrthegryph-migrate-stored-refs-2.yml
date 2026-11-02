@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - refactor: "Stored references (heat edge records, click catcher, global announcer, sweep holders, flow senders, region networks, tgui windows, t-ray overlay cache) are declared relations or handles"

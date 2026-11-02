@@ -19,6 +19,9 @@ pub(crate) struct UnitArtifact {
 }
 #[path = "abi_batch.rs"]
 pub(super) mod batch;
+#[path = "abi_store.rs"]
+mod store;
+use store::AbiStore;
 #[path = "abi_disk.rs"]
 mod disk;
 pub(crate) use disk::{admit_initializer_engine_bucket, initializer_engine_record};
@@ -30,7 +33,7 @@ pub(crate) enum Artifact {
 pub(crate) struct AbiDiskLease(#[allow(dead_code)] Arc<disk::Transport>);
 
 pub struct AbiArtifacts {
-    pub(super) store: dm_session::ObservedArtifactStore<Artifact, Query, Answer, Domain>,
+    pub(super) store: AbiStore,
     engine_owner: Option<Arc<crate::runner_host::EnginePayload>>,
     /// Disk transport of the current request. Weak: the request's `AbiDiskLease` owns it, so a retained
     /// store never keeps a cache snapshot alive between requests.
@@ -38,7 +41,7 @@ pub struct AbiArtifacts {
     /// Strong owner of the transport of a one-shot store (`with_disk`); retained stores leave it empty.
     #[allow(dead_code)]
     pinned_disk: Option<Arc<disk::Transport>>,
-    groups: dm_session::ReceiptGroupPool<Query, Answer, Domain>,
+    groups: Arc<dm_session::ReceiptGroupPool<Query, Answer, Domain>>,
     pub(super) reused: AtomicUsize,
     recomputed: AtomicUsize,
     pub(super) provisional_reused: AtomicUsize,
@@ -58,18 +61,21 @@ pub struct AbiArtifacts {
 }
 impl Default for AbiArtifacts {
     fn default() -> Self {
+        let batch_replay = std::env::var_os("DMB_ABI_BATCH_REPLAY").is_some_and(|value| value == "1");
+        let batch_recipes = batch_replay
+            || std::env::var_os("DMB_ABI_BATCH_RECIPES").is_some_and(|value| value == "1");
         Self {
-            store: dm_session::ObservedArtifactStore::current_revision(),
+            // Recipes bind to one session's frontend: a store that builds them stays private.
+            store: AbiStore::new(batch_recipes),
             engine_owner: None,
             disk: std::sync::RwLock::new(std::sync::Weak::new()),
             pinned_disk: None,
-            groups: Default::default(),
+            groups: crate::shared_store::receipt_pool("abi"),
             reused: AtomicUsize::new(0),
             recomputed: AtomicUsize::new(0),
             provisional_reused: AtomicUsize::new(0),
-            batch_replay: std::env::var_os("DMB_ABI_BATCH_REPLAY").is_some_and(|value| value == "1"),
-            batch_recipes: std::env::var_os("DMB_ABI_BATCH_REPLAY").is_some_and(|value| value == "1")
-                || std::env::var_os("DMB_ABI_BATCH_RECIPES").is_some_and(|value| value == "1"),
+            batch_replay,
+            batch_recipes,
             batch_reused: AtomicUsize::new(0),
             scheduled_reused: AtomicUsize::new(0),
             batch_rows_selected: AtomicUsize::new(0),
@@ -120,8 +126,18 @@ impl AbiArtifacts {
         disk: Arc<crate::runner_host::disk::LazyDisk>,
         policy: u128,
     ) -> Self {
+        Self::with_disk_index(engine, disk, policy, None)
+    }
+
+    /// `with_disk`, certifying rows through a persisted dependency index.
+    pub(crate) fn with_disk_index(
+        engine: Arc<crate::runner_host::EnginePayload>,
+        disk: Arc<crate::runner_host::disk::LazyDisk>,
+        policy: u128,
+        index: Option<Arc<crate::dep_index::DepIndex>>,
+    ) -> Self {
         let mut store = Self::with_engine_owner(Arc::clone(&engine));
-        let transport = Arc::new(disk::Transport::new(disk, policy, engine));
+        let transport = Arc::new(disk::Transport::new(disk, policy, engine).with_index(index));
         *store.disk.write().unwrap_or_else(|error| error.into_inner()) = Arc::downgrade(&transport);
         store.pinned_disk = Some(transport);
         store
@@ -134,9 +150,10 @@ impl AbiArtifacts {
         &self,
         disk: Arc<crate::runner_host::disk::LazyDisk>,
         policy: u128,
+        index: Option<Arc<crate::dep_index::DepIndex>>,
     ) -> Option<AbiDiskLease> {
         let engine = Arc::clone(self.engine_owner.as_ref()?);
-        let transport = Arc::new(disk::Transport::new(disk, policy, engine));
+        let transport = Arc::new(disk::Transport::new(disk, policy, engine).with_index(index));
         *self.disk.write().unwrap_or_else(|error| error.into_inner()) = Arc::downgrade(&transport);
         Some(AbiDiskLease(transport))
     }
@@ -184,11 +201,20 @@ impl AbiArtifacts {
 }
 struct BorrowedResolver<'a>(&'a dyn Resolver);
 impl Resolver for BorrowedResolver<'_> {
+    // The borrowed resolver is the request's own, so its observation interface is the borrowed
+    // one: a transparent recorder over it (the unit's `RecordingResolver`) can then take answers
+    // an admitted disk row already proved, without another resolve per read.
+    fn observes_reads(&self) -> bool {
+        self.0.observes_reads()
+    }
+    fn transparent_receipt_observer(&self) -> Option<dm_ir::TransparentReceiptObserver<'_>> {
+        self.0.transparent_receipt_observer()
+    }
     fn resolve(&self, query: ResolveQuery) -> ResolvedMeaning {
         self.0.resolve(query)
     }
-    fn domain_version(&self, domain: ReadDomain) -> Option<u128> {
-        self.0.domain_version(domain)
+    fn answer_world(&self) -> Option<u128> {
+        self.0.answer_world()
     }
 }
 #[allow(clippy::too_many_arguments)] // This is the single optional artifact adapter around current ABI preparation.
@@ -282,7 +308,7 @@ pub(super) fn prepare(
             .store
             .visit_receipted_with(
                 &key,
-                &mut |reads, versions| admission::changed(reads, versions, current, admission),
+                &mut |reads| admission::changed(reads, current, admission),
                 &mut |value| matches!(value.as_ref(), Artifact::Unit(_)),
             )
             .0
@@ -304,6 +330,7 @@ pub(super) fn prepare(
         }
     }
     drop(stage);
+    // A session's answer table proves ABI receipts: their reads carry no domain version.
     let recording = dm_session::RecordingResolver::new(&base);
     let issued_identity = dm_ir::ProcedureIdentity {
         owner: context.identity.owner,
@@ -377,6 +404,7 @@ pub(super) fn prepare(
         // A row hydrated from disk is already there: staging it again would only grow its bucket.
         if let Some(disk) = disk.filter(|_| !was_transported) {
             let _timer = DISK_STAGE.time();
+            let observer = recording.transparent_receipt_observer();
             disk.stage(
                 &key,
                 issued_identity,
@@ -388,6 +416,7 @@ pub(super) fn prepare(
                     abi: Arc::clone(&abi),
                 },
                 &semantic_reads,
+                observer.as_ref().map(|observer| observer.provider()),
             );
         }
         let reads = observations::reads(current.inputs, semantic_reads);
@@ -402,11 +431,6 @@ pub(super) fn prepare(
                 ) && a.domain == b.domain
             })
             .map_err(AbiError::invariant)?;
-        let versions: Vec<_> = recording
-            .domain_receipts()
-            .into_iter()
-            .map(|(domain, version)| (Domain::Semantic(domain), version))
-            .collect();
         // Current-roster mode has no byte admission budget. This is an inline
         // accounting charge only; opt-in census separately walks actual owners.
         let charge = std::mem::size_of::<Artifact>()
@@ -416,7 +440,6 @@ pub(super) fn prepare(
         if let Some(accepted) = store.store.insert_with_receipt(
             Arc::clone(&key),
             reads,
-            versions.into(),
             charge,
             || {
                 Artifact::Unit(Arc::new(UnitArtifact {

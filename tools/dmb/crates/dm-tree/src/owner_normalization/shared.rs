@@ -12,6 +12,8 @@ pub struct SharedNormalizedDeclarations {
     pub(crate) authored: Arc<crate::declaration_contributions::authored::SharedAuthored>,
     pub(crate) callables: Arc<crate::owner_callable::CallableStore>,
     pub(crate) local_shapes: Arc<crate::owner_local_shape::LocalShapeStore>,
+    pub(crate) metadata: Arc<crate::owner_metadata::SharedMetadataStore>,
+    pub(crate) storage: Arc<crate::resolver::storage_inventory::Store>,
 }
 impl Default for SharedNormalizedDeclarations {
     fn default() -> Self {
@@ -21,6 +23,8 @@ impl Default for SharedNormalizedDeclarations {
             authored: Arc::new(crate::declaration_contributions::authored::SharedAuthored::new()),
             callables: crate::owner_callable::CallableStore::shared_current_rosters(),
             local_shapes: crate::owner_local_shape::LocalShapeStore::shared_current_rosters(),
+            metadata: crate::owner_metadata::SharedMetadataStore::shared_current_rosters(),
+            storage: crate::resolver::storage_inventory::Store::shared_current_rosters(),
         }
     }
 }
@@ -82,13 +86,12 @@ impl NormalizedValues {
         &self,
         key: Arc<[u8]>,
         reads: dm_session::Receipt<SourceQuery, SourceAnswer, SourceDomain>,
-        versions: Vec<(SourceDomain, u128)>,
         weight: usize,
         create: impl FnOnce() -> ResolvedOwner,
     ) -> Option<Arc<ResolvedOwner>> {
         match self {
             Self::Local(store) => {
-                store.insert_with_receipt(key, reads, versions.into(), weight, create)
+                store.insert_with_receipt(key, reads, weight, create)
             }
             Self::Shared { lease, .. } => lease.insert_with_receipt(key, reads, weight, create),
         }

@@ -18,7 +18,7 @@ GLOBAL_VAR_INIT(act_depth, 0)
 /// How many times the kernel backstop had to reset a leaked depth.
 GLOBAL_VAR_INIT(act_backstops, 0)
 /// Counters (metrics, and what a test reads): contexts taken, notices taken, notices queued past the depth cap, actions refused for depth.
-GLOBAL_VAR_INIT(act_taken, 0)
+GLOBAL_COUNTER(act_taken)
 GLOBAL_VAR_INIT(notice_taken, 0)
 GLOBAL_VAR_INIT(notice_late, 0)
 GLOBAL_VAR_INIT(act_too_deep, 0)
@@ -44,7 +44,7 @@ MSG_DEF_SELF(act/too_deeply_nested, "too deeply nested")
 /// Who does the next action and under what authority: a caller that starts a world action for an actor (slot_transfer()) sets these just
 /// before ACT_ATTEMPT() and clears them after; act_begin() consumes them, so only that one action carries them (a nested action starts clean).
 /// An action begun under AUTH_ADMIN skips its needs() hooks (the forced transfer): its instead() and adjusts() still run.
-GLOBAL_VAR(act_next_actor)
+GLOBAL_DATUM(act_next_actor, /datum)
 GLOBAL_VAR(act_next_authority)
 
 /// Puts the nesting depth and the chain back to what they were when a handler began, after it runtimed. Without it each runtime in a hook leaks one level
@@ -77,9 +77,9 @@ GLOBAL_VAR(act_next_authority)
 		act_report(RULE_ACT_DEPTH, "[act_type] on [holder?.type] ended ACT_REFUSED (too deeply nested; the depth cap is [ACT_MAX_DEPTH]): [chain]")
 		return null
 	var/datum/act/action/A = act_context(act_type, holder, holder, GLOB.act_next_actor)
-	GLOB.act_taken++
+	GLOB.act_taken.n++
 	A.authority = GLOB.act_next_authority
-	GLOB.act_next_actor = null
+	rel_clear(GLOB, nameof(GLOB.act_next_actor))
 	GLOB.act_next_authority = null
 	return A
 

@@ -129,8 +129,8 @@ pub struct HeaderRecipes {
 impl Default for HeaderRecipes {
     fn default() -> Self {
         Self {
-            values: crate::initializer_lowering::receipts::publication_store::PublicationStore::current_revision(),
-            defaults: crate::initializer_lowering::receipts::publication_store::PublicationStore::current_revision(),
+            values: crate::initializer_lowering::receipts::publication_store::PublicationStore::shared_current_revision("class_projection.header_values"),
+            defaults: crate::initializer_lowering::receipts::publication_store::PublicationStore::shared_current_revision("class_projection.header_defaults"),
             hits: AtomicU64::new(0),
             recomputed: AtomicU64::new(0),
         }
@@ -242,7 +242,6 @@ impl HeaderRecipes {
                     query: (),
                     answer: Arc::clone(parent),
                 }],
-                Vec::new(),
                 0,
                 || value,
             )
@@ -291,7 +290,7 @@ impl HeaderRecipes {
         let mut value = Some(value);
         let owner = self
             .defaults
-            .insert_with_owned(key.clone().into(), Vec::new(), Vec::new(), 0, || {
+            .insert_with_owned(key.clone().into(), Vec::new(), 0, || {
                 value.take().expect("one admitted selector producer")
             })
             .unwrap_or_else(|| Arc::new(value.expect("declined selector retains input")));

@@ -68,7 +68,12 @@ impl DeclarationValues {
                     .0?;
                 // The generic source replay and coordinate binding both succeeded
                 // for this exact admitted owner; do not bind the same leaf twice.
-                bound.filter(|current| Arc::ptr_eq(&current.value, &admitted))
+                bound
+                    .filter(|current| Arc::ptr_eq(&current.value, &admitted))
+                    .map(|mut current| {
+                        current.stored = true;
+                        current
+                    })
             }
         }
     }
@@ -81,7 +86,6 @@ impl DeclarationValues {
                     domain: (),
                     answer: ChunkSourceAnswer::Owned(current.value.source.clone()),
                 }],
-                vec![],
                 0,
                 || current.value.as_ref().clone(),
             )?,
@@ -92,6 +96,7 @@ impl DeclarationValues {
             return None;
         }
         current.value = value;
+        current.stored = true;
         Some(())
     }
     pub(super) fn visit_storage(&self, mut visit: impl FnMut(DeclarationStorageView<'_>)) {
@@ -115,12 +120,10 @@ impl DeclarationValues {
                     ObservedArtifactStorageView::Entry {
                         key,
                         reads,
-                        versions,
                         value,
                     } => visit(DeclarationStorageView::SharedEntry {
                         key,
                         reads,
-                        versions,
                         contribution: value.view(),
                     }),
                 })

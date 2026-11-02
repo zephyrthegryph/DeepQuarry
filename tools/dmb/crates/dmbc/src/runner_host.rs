@@ -20,6 +20,7 @@ pub(crate) mod query_snapshot;
 #[path = "runner_host_resources.rs"]
 pub(crate) mod resources;
 pub(crate) use engine_payload::{EnginePayload, EnginePayloads};
+pub(crate) use memo::SharedRecords;
 #[path = "runner_executor_pool.rs"]
 mod executor_pool;
 pub(crate) use executor_pool::ExecutorPools;
@@ -49,6 +50,7 @@ pub struct BuildHost {
     shared_engines: Option<Arc<EnginePayloads>>,
     shared_executors: Option<Arc<ExecutorPools>>,
     shared_procedure_code: Option<Arc<crate::symbolic::shared_procedure_code::SharedProcedureCode>>,
+    shared_store: Option<Arc<crate::shared_store::SharedStore>>,
     engine: Option<Arc<RetainedEngine>>,
     memo: Option<memo::ResidentMemo>,
     executor: Option<dm_exec::BuildExecutor>,
@@ -86,6 +88,8 @@ pub struct BuildHost {
 
 /// Everything `BuildHost::engine` used to discard when only the project path or the defines changed.
 const MAX_STASHED_VARIANTS: usize = 3;
+/// Threads a store of a patch base may use for its footprints (the machine is also a desktop).
+const SPILL_WORKERS: usize = 2;
 
 struct VariantState {
     engine: Arc<RetainedEngine>,
@@ -147,6 +151,7 @@ impl Default for BuildHost {
             shared_engines: None,
             shared_executors: None,
             shared_procedure_code: None,
+            shared_store: None,
             engine: None,
             executor: None,
             procedures: None,
@@ -247,10 +252,15 @@ impl BuildHost {
         engines: Arc<EnginePayloads>,
         executors: Arc<ExecutorPools>,
         procedures: Arc<crate::symbolic::shared_procedure_code::SharedProcedureCode>,
+        store: Arc<crate::shared_store::SharedStore>,
     ) -> Self {
         let mut host = Self::with_shared_engines(engines);
         host.shared_executors = Some(executors);
         host.shared_procedure_code = Some(procedures);
+        if crate::shared_store::records_shared() {
+            host.memo = Some(memo::ResidentMemo::sharing(&store.records));
+            host.shared_store = Some(store);
+        }
         host
     }
     pub(crate) fn with_shared_engines(shared_engines: Arc<EnginePayloads>) -> Self {
@@ -272,6 +282,7 @@ impl BuildHost {
             shared_engines: None,
             shared_executors: None,
             shared_procedure_code: None,
+            shared_store: None,
             engine: None,
             executor: None,
             procedures: None,
@@ -409,15 +420,19 @@ impl BuildHost {
             publishable,
         ))
     }
+    /// `facts_policy` keys the caches whose content does not depend on `DEBUG` (`ProcedureMemo::facts_policy`): the
+    /// initializer transport, whose lowered code always carries debug ops (stripped at link without `DEBUG`).
     pub(crate) fn procedure_memo(
         &mut self,
         policy: u128,
+        facts_policy: u128,
         disk: Option<Arc<disk::LazyDisk>>,
         publishable: bool,
     ) -> Option<crate::lowering_memo::ProcedureMemo> {
         if self.memo.is_none() {
             return Some(initializers::one_shot(
                 policy,
+                facts_policy,
                 disk,
                 publishable,
                 self.engine.as_ref(),
@@ -464,14 +479,20 @@ impl BuildHost {
                 ),
             ));
         }
+        // One dependency index per request, shared by lowering, ABI and initializer replays.
+        let dep_index = disk
+            .as_ref()
+            .filter(|_| crate::dep_index::enabled())
+            .map(|disk| Arc::new(crate::dep_index::DepIndex::new(Arc::clone(disk), policy)));
         let abi_disk = disk.clone();
         // One transport per request for both initializer stores, as the one-shot facade builds it.
         let initializer_disk = disk.clone().map(|disk| {
             crate::initializer_lowering::disk::Transport::new(
                 disk,
                 self.engine.as_ref().map(|engine| engine.abi_engine_owner()),
-                policy,
+                facts_policy,
                 publishable,
+                dep_index.clone(),
             )
         });
         let mut memo = crate::lowering_memo::ProcedureMemo::with_resident_for_request(
@@ -480,6 +501,7 @@ impl BuildHost {
             disk,
             publishable,
         );
+        memo.share_dep_index(dep_index.clone());
         memo.symbolic = Some(self.symbolic.as_ref().unwrap().1.for_request(publishable));
         memo.initializers = Some(
             self.initializers
@@ -513,7 +535,7 @@ impl BuildHost {
         // The retained ABI store reads and stages per-unit rows through this request's disk snapshot, so a
         // fresh session (restart, eviction, another worktree) does not recompute every unit's ABI.
         if let (Some(disk), Some(abi)) = (abi_disk, &memo.abi) {
-            memo.abi_disk = abi.attach_disk(disk, policy);
+            memo.abi_disk = abi.attach_disk(disk, policy, dep_index);
         }
         if self
             .initializer_fragments
@@ -555,7 +577,8 @@ impl BuildHost {
                 .as_ref()
                 .unwrap()
                 .1
-                .with_request(publishable),
+                .with_request(publishable)
+                .with_answers(Some(Arc::clone(&self.query_db))),
         ));
         if self
             .required_types
@@ -599,13 +622,17 @@ impl BuildHost {
             );
         }
     }
+    /// A fresh session memo: its own expansion admissions over the daemon-wide records (kept for other sessions).
+    fn reset_memo(&mut self) {
+        if let Some(memo) = self.memo.take() {
+            self.memo = Some(memo.released());
+        }
+    }
     pub(crate) fn clear_regions(&mut self) {
         if let Some((_, startup)) = &self.startup {
             startup.clear_callable_index();
         }
-        if self.memo.is_some() {
-            self.memo = Some(memo::ResidentMemo::default());
-        }
+        self.reset_memo();
         if self.semantic.is_some() {
             self.semantic = Some(dm_tree::frontend::RetainedSemanticTree::new());
             *self
@@ -687,7 +714,9 @@ impl BuildHost {
             let Some(victim) = self.variants.keys().find(|key| **key != configuration).cloned() else {
                 break;
             };
-            self.variants.remove(&victim);
+            if let Some(state) = self.variants.remove(&victim) {
+                Self::spill_generation(state.generation.as_ref());
+            }
         }
         let retained = if let Some(state) = self.variants.remove(&configuration) {
             let engine = Arc::clone(&state.engine);
@@ -715,6 +744,9 @@ impl BuildHost {
                 payload: Arc::clone(&leaving.payload),
             });
             if semantic_enabled {
+                // Not seeded from the left variant's frontend: measured, that adopted 4660 subtrees of the test world
+                // but cost more (rebased environments, +0.14 GB; frontend 7.4 s against 6.0 s) than the disk expansion
+                // memo already saves (doc/incremental_core.md, step 5).
                 self.semantic = Some(dm_tree::frontend::RetainedSemanticTree::with_shared_normalized(Arc::clone(
                     &retained.payload.normalized,
                 )));
@@ -744,11 +776,30 @@ impl BuildHost {
     pub(crate) fn stashed_variants(&self) -> usize {
         self.variants.len()
     }
-    /// Drop every stashed variant (their state is recomputable). Returns how many were dropped.
+    /// Drop every stashed variant (their state is recomputable, and each one's patch base is stored first so the next
+    /// compile of that variant patches). Returns how many were dropped.
     pub(crate) fn release_stashed_variants(&mut self) -> usize {
+        self.spill_stashed_patch_bases();
         let dropped = self.variants.len();
         self.variants.clear();
         dropped
+    }
+    /// Store one generation's patch base (`variant_spill`), for a state about to be dropped.
+    fn spill_generation(generation: Option<&(u128, Arc<crate::composition::RetainedGeneration>)>) {
+        if let Some((_, generation)) = generation {
+            generation.spill_patch_base(SPILL_WORKERS);
+        }
+    }
+    fn spill_stashed_patch_bases(&self) {
+        for state in self.variants.values() {
+            Self::spill_generation(state.generation.as_ref());
+        }
+    }
+    /// Store the patch base of the active variant and of every stashed one, before the session or its compiler artifacts
+    /// are released. A base already stored is not written again.
+    pub(crate) fn spill_patch_bases(&self) {
+        Self::spill_generation(self.generation.as_ref());
+        self.spill_stashed_patch_bases();
     }
 
     pub(crate) fn engine(
@@ -800,9 +851,7 @@ impl BuildHost {
             configuration,
             payload,
         });
-        if self.memo.is_some() {
-            self.memo = Some(memo::ResidentMemo::default());
-        }
+        self.reset_memo();
         self.engine_generation = self.engine_generation.saturating_add(1);
         self.rich_generation = self.rich_generation.saturating_add(1);
         self.procedures = None;
@@ -894,8 +943,8 @@ mod tests {
         assert!(!Arc::ptr_eq(&first, &second));
         assert!(Arc::ptr_eq(&first.payload, &second.payload));
         assert_ne!(first.configuration.project, second.configuration.project);
-        let a_memo = a.procedure_memo(1, None, true).unwrap();
-        let b_memo = b.procedure_memo(1, None, true).unwrap();
+        let a_memo = a.procedure_memo(1, 1, None, true).unwrap();
+        let b_memo = b.procedure_memo(1, 1, None, true).unwrap();
         assert!(!Arc::ptr_eq(&a_memo.values, &b_memo.values));
     }
     #[test]
@@ -954,6 +1003,7 @@ mod tests {
                     Arc::clone(&engines),
                     Arc::clone(&pools),
                     Arc::new(Default::default()),
+                    Arc::new(Default::default()),
                 )
             })
             .collect::<Vec<_>>();
@@ -974,12 +1024,12 @@ mod tests {
     #[test]
     fn procedure_facades_share_only_values_and_policy_change_replaces_store() {
         let mut host = BuildHost::default();
-        let first = host.procedure_memo(1, None, true).unwrap();
+        let first = host.procedure_memo(1, 1, None, true).unwrap();
         first
             .counts
             .resident_hits
             .store(7, std::sync::atomic::Ordering::Relaxed);
-        let second = host.procedure_memo(1, None, true).unwrap();
+        let second = host.procedure_memo(1, 1, None, true).unwrap();
         assert!(Arc::ptr_eq(&first.values, &second.values));
         assert_eq!(
             second
@@ -988,10 +1038,10 @@ mod tests {
                 .load(std::sync::atomic::Ordering::Relaxed),
             0
         );
-        let changed = host.procedure_memo(2, None, true).unwrap();
+        let changed = host.procedure_memo(2, 2, None, true).unwrap();
         assert!(!Arc::ptr_eq(&first.values, &changed.values));
         let mut one_shot = BuildHost::one_shot();
-        let request = one_shot.procedure_memo(1, None, true).unwrap();
+        let request = one_shot.procedure_memo(1, 1, None, true).unwrap();
         assert!(request.initializer_fragments.is_some());
         assert!(request.initializer_assemblies.is_some());
         assert!(one_shot.procedures.is_none());
@@ -1029,16 +1079,16 @@ mod tests {
     fn one_shot_without_disk_has_no_expansion_memo_or_retained_procedure_owner() {
         let mut host = BuildHost::one_shot();
         assert!(host.expansion_memo(None).is_none());
-        let no_engine = host.procedure_memo(1, None, true).unwrap();
+        let no_engine = host.procedure_memo(1, 1, None, true).unwrap();
         assert!(no_engine.abi.as_ref().unwrap().engine_owner().is_none());
         let engine = capture(&mut host, BTreeMap::new());
-        let request = host.procedure_memo(1, None, true).unwrap();
+        let request = host.procedure_memo(1, 1, None, true).unwrap();
         let abi = request.abi.as_ref().unwrap();
         assert!(Arc::ptr_eq(
             abi.engine_owner().unwrap(),
             &engine.abi_engine_owner(),
         ));
-        let next_request = host.procedure_memo(1, None, true).unwrap();
+        let next_request = host.procedure_memo(1, 1, None, true).unwrap();
         assert!(!Arc::ptr_eq(abi, next_request.abi.as_ref().unwrap()));
         assert!(Arc::ptr_eq(
             abi.engine_owner().unwrap(),

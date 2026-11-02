@@ -119,7 +119,7 @@ SYSTEM_DEF(overlays)
 	STAT_STOP_STOPWATCH
 	SSoverlays.log_stat(type, STAT_TIME)
 
-/atom/proc/copy_overlays(atom/other, cut_old) //copys our_overlays from another atom
+/atom/proc/copy_overlays(atom/other, cut_old) //copies overlays from another atom
 	if(!other)
 		if(cut_old)
 			cut_overlays()
@@ -140,6 +140,11 @@ SYSTEM_DEF(overlays)
 		VALIDATE_OVERLAY_LIMIT(src)
 		STAT_STOP_STOPWATCH
 		SSoverlays.log_stat(type, STAT_TIME)
+
+/// Replaces our overlays with a list another atom's overlays were copied into (`copy_overlays()` for an atom that no longer exists).
+/atom/proc/restore_overlays(list/snapshot)
+	overlays = snapshot ? snapshot.Copy() : null
+	VALIDATE_OVERLAY_LIMIT(src)
 
 //TODO: Better solution for these?
 /image/proc/add_overlay(x)

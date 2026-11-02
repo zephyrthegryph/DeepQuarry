@@ -1,7 +1,6 @@
 /obj/structure
 	icon = 'icons/obj/structures.dmi'
 	w_class = ITEMSIZE_NO_CONTAINER
-	blocks_emissive = EMISSIVE_BLOCK_GENERIC
 
 	var/breakable
 	var/parts
@@ -12,7 +11,11 @@
 	var/list/blend_objects = null // Objects which to blend with // default null
 	var/list/noblend_objects = null // Objects to avoid blending with (such as children of listed blend objects. // default null
 	// Structures shrug off a plain telekinetic grab or poke; ones that react declare an INTERACT_TK.
-	tk_reach = FALSE
+
+CAPABILITIES(/obj/structure)
+	extend(/datum/act/hit/generic, instead(then(PROC_REF(smashed_by))))
+	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_GENERIC))
+	configure(obj_rules(tk_reach = FALSE))
 
 /// The smoothing code writes these through their setters (interned lists, so an unchanged shape publishes nothing); a draw reads them.
 
@@ -42,13 +45,16 @@
 	if(!QDELETED(src))
 		destroyed(src)
 
-/obj/structure/attack_generic(mob/user, damage, attack_verb)
+/obj/structure/proc/smashed_by(datum/act/hit/generic/A)
+	var/mob/user = A.attacker
+	var/damage = A.damage
+	var/attack_verb = A.attack_verb
 	if(!breakable || damage < STRUCTURE_MIN_DAMAGE_THRESHOLD)
-		return 0
+		return OP_OK
 	act_message(user, src, others = span_danger("%U% [attack_verb] %T% apart!"))
 	user.do_attack_animation(src)
 	expire(1)
-	return 1
+	return OP_OK
 
 /obj/structure/proc/can_visually_connect()
 	return anchored

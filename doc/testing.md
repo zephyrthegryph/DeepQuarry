@@ -4,6 +4,9 @@ Everything CI checks can be run locally. On Windows use the `bin/*.cmd` entry
 points or `tools\build\build.bat`; on Linux (and in Git Bash) use
 `tools/build/build.sh`. Both take the same targets and `-D` defines.
 
+
+**What to run before landing is your judgement.** Nothing gates master (`bash tools/dq_land.sh`, `doc/rewrite/agent_workflow.md` section 29): run the focused tests that fit the change, and `bash tools/ci/check_ratchets.sh --changed-only` before a DM change. A UI or docs fix may need neither a compile nor a world. Mentions below of gates, stamps and lane-ready describe tools no longer on the landing path.
+
 ## Quick reference
 
 | Goal | Command | Typical time |
@@ -24,7 +27,7 @@ points or `tools\build\build.bat`; on Linux (and in Git Bash) use
 
 ## Unit tests
 
-Unit tests are `/datum/unit_test` subtypes under `code/modules/unit_tests/`,
+Unit tests are `/datum/unit_test` subtypes under `code/tests/unit_tests/`,
 registered in `_unit_tests.dm`. `dm-test` compiles the game with `UNIT_TESTS`,
 `CITESTING` and `CIBUILDING`, boots it in DreamDaemon, runs every test, and
 shuts down. It also repacks icons and builds Verdigris first if they are stale.
@@ -46,7 +49,7 @@ disables it. The runner still checks `VERDIGRIS_ABI` before booting.
   only if every test passed and there were no runtimes; the world then writes
   `data/logs/ci/clean_run.lk`. Runtimes alone fail the run
   (`data/logs/ci/runtime.log`).
-- **Writing tests.** See `code/modules/unit_tests/README.md` for the API
+- **Writing tests.** See `code/tests/unit_tests/README.md` for the API
   (`allocate()`, `TEST_ASSERT*`, `TEST_FAIL`). Use real game objects where you
   can, and avoid `prob()`, since RNG is seeded during tests.
 
@@ -90,11 +93,18 @@ your change runs at boot. `doc/rewrite/boot_gate.md`.
 **Bounded staleness sweep (focused runs).** The staleness checker's end-of-test sweep (`staleness_test_end`) checks every
 entity the boot created (about 15,700) after the first test, 8-15 s. A focused run passes the world param `staleness=bounded`:
 each test end checks what the test created (entities that were queued for a first draw when the first test began count as boot backlog, not the test's), 300 entities of the boot backlog in order, and 100 from the rotating cursor, and
-flushes the refresh queue only when it holds 500 or fewer entries (the checks skip a queued atom). `dm-test` (the full suite,
-sharded), `tools/dq_merge_gates.sh` and `tools/dq_lane_ready.sh` stay `full`: the param is absent there, and the two scripts
+flushes the refresh queue only when it holds 500 or fewer entries (the checks skip a queued atom).
 export `DQ_STALENESS=full`, which `dq_focused_test.sh` honours (`DQ_STALENESS=full bash tools/dq_focused_test.sh ...` forces
 it by hand). `tests.log` says which ran: `STALENESS: test-end mode ...` at suite start and, per test, `STALENESS: end of <test>
 mode=... entities_checked=... backlog_remaining=...`.
+
+**Periodic staleness sweep (the full suite).** A whole-tier `dm-test` passes `staleness=periodic`: each test end runs the bounded
+sweep above, a full sweep (everything the checker walks: pending new entities, the whole boot backlog, one pass of the cursor over all
+of it) runs every 200 tests (`DQ_STALENESS_FULL_EVERY=N`, the world param `staleness-full-every`) and after the last test of the shard.
+The full-mode sweep at every test end cost about 0.18 s per test, 10 minutes of a shard. A finding fails the test whose end ran the sweep
+and names the range it can belong to: the tests since the last clean full sweep (first, last and count in the report; every name in
+`tests.log`, `STALENESS: full sweep #N ... found=`). `DQ_STALENESS=full` keeps the old full sweep at every test end for a `dm-test`
+run, `DQ_STALENESS=bounded` the focused mode; a mode named in `DQ_WORLD_PARAMS` wins.
 
 A long list of names (a broad glob) reaches `dm-test` as `--focus=@file`, since a Windows command line stops at
 8191 characters.
@@ -109,7 +119,7 @@ them can hide a failure in the full suite, which still does all of them:
 
 | Skipped in focused runs | Full suite | Why it is safe |
 |---|---|---|
-| Round-start settle before the first test: 1 s instead of 10 s (0 s for `--boot`) (`HandleTestRun`, `code/game/world.dm`) | 10 s | Nothing is skipped, only started sooner. A test that fails only when focused depends on round-start settling and should wait for what it needs itself. |
+| Round-start settle before the first test: 0 s instead of 10 s (`HandleTestRun`, `code/content/game/world.dm`) | 10 s | Nothing is skipped, only started sooner. A test that fails only when focused depends on round-start settling and should wait for what it needs itself. |
 | Round-end report delay: 0 s instead of 5 s (`declare_completion`, `code/_helpers/roundend.dm`) | 5 s | The delay lets players read the report; a test world has none. |
 | Generating every asset and spritesheet at boot, about 2.3 s (`SSassets.Initialize`) | all generated | `get_asset_datum()` builds an asset on first use, and the `spritesheets` and `test_asset_smart_cache` tests call it, so focusing those still generates and checks every sheet. |
 
@@ -117,7 +127,7 @@ them can hide a failure in the full suite, which still does all of them:
 
 ### Boot work a focused run defers (`boot_needs`)
 
-A test sets `boot_needs = list(BOOT_NEED_...)` (`code/__defines/_boot_needs.dm`) to name the boot work it reads. The default,
+A test sets `boot_needs = list(BOOT_NEED_...)` (`code/defines/engine/_boot_needs.dm`) to name the boot work it reads. The default,
 null, means "needs all of it". A focused world skips a piece of work only when **every** selected test declared a list that
 leaves it out (`unit_test_boot_skips()`), and logs `BOOT DEFERRED: ...` to `runtime.log` and `tests.log` for each skip. The
 full suite, the merge gates and production never skip any of it. A test that starts needing one of these adds it to its list.
@@ -189,7 +199,7 @@ contains a focus line, or if a `TEST_FOCUS` anywhere else is not inside an
 
 ### Tiers
 
-Every test has a `tier` (`code/modules/unit_tests/_unit_tests.dm`):
+Every test has a `tier` (`code/tests/unit_tests/_unit_tests.dm`):
 
 | Tier | Runs in | What it holds |
 |---|---|---|
@@ -209,15 +219,16 @@ environment variable, default `all`).
 **A focused run refuses the exhaustive tier.** `bash tools/dq_focused_test.sh
 dq_lifecycle_sandbox` (or any test with an exhaustive subtype) exits 3 without compiling and names the test's
 `/representative`; `--allow-exhaustive` runs the sweep anyway (`dm-test --focus=...` itself still runs whatever it is given).
-Every focused run also has a hard wall-clock cap, `DQ_FOCUSED_MAX_MIN` (default 20; clamped to 30 unless `--allow-exhaustive`):
+Every focused run also has a hard wall-clock cap, `DQ_FOCUSED_MAX_MIN` (default 10; clamped to 10 unless `--allow-exhaustive`; testing never runs past 10 minutes and agent shells have a hard 30-minute limit):
 `tools/dq_run_guard.js` kills the run's DreamDaemon worlds and reaps their machine slots at the cap, and the moment the run's
 shell dies (a stopped task leaves no orphaned world). The cap counts RUN time: its clock starts when the run first holds a
 machine slot, queue time is reported apart (`FOCUSED RUN TIME: queued N min`), and a run with no slot after `DQ_FOCUSED_QUEUE_MAX_SEC`
 (5400) is stopped. Do not wrap the tool in `timeout`; the built-in cap replaces it. A native compile the resident compiler cannot admit
 (exit 75, "admission deadline expired") queues again, holding its compile-root slot, up to `DQ_NATIVE_ADMISSION_MAX_MIN` (30)
 instead of failing (`tools/ci/test_admission_retry.sh`).
-The merge gates are not ad-hoc runs: `tools/dq_gate_retry.sh` gives each focused run `DQ_GATE_FOCUSED_MAX_MIN` (25 minutes plus 1 per test, ceiling 60;
-`gate_cap_minutes`), which replaces the agent cap and its 30 clamp. It is for the gates only; an agent's own run uses `DQ_FOCUSED_MAX_MIN`.
+A focused run compiles only `deepquarry.test.dme` (the game plus `UNIT_TESTS` code); the game-only production compile + DreamChecker is not part of them. It runs at integration (`dq_push_master.sh` when no `dm.ok` stamp exists; the batch train) and in CI. A lane proof records `dm=0`, so a reused proof never produces a `dm.ok`.
+The merge gates are not ad-hoc runs: `tools/dq_gate_retry.sh` gives each focused run `DQ_GATE_FOCUSED_MAX_MIN` (5 minutes plus 1 per test, ceiling 10;
+`gate_cap_minutes`), which replaces the agent cap and its 10 clamp. It is for the gates only; an agent's own run uses `DQ_FOCUSED_MAX_MIN`.
 The exhaustive refusal is unchanged under it. The shared compile root (`tools/build/lib/compile_root.ts`) never copies or deletes `*.lk` lock files
 (held by a running DreamDaemon/DreamMaker) and retries a busy (EBUSY) copy for a few seconds before failing with a message. `tools/ci/test_focused_caps.sh` tests all three against a fake world.
 
@@ -230,8 +241,8 @@ every cell of a large matrix:
 - `dq_lifecycle_sandbox` and `dq_state_latent_round_trip`;
 - `dq_rule_thresholds` and `dq_balance_harness`;
 - `all_clothing_shall_be_valid` and `dq_containment_conservation_fuzz`;
-- `dq_all_species_handle_breath_safely` and `dq_latent_closet_types`,
-  `dq_conversion_pin` (every recorded pin; the tests parented to it keep their own directories in the normal tier) and `dq_loot_roll_pin`.
+- `dq_all_species_handle_breath_safely` and `dq_latent_closet_types`;
+- `dq_rust_adjacency_matches_pairwise_rule` and `dq_construction_mech_all_blueprints_round_trip`.
 
 Each one has a normal-tier representative, a `.../representative` subtype that
 sets `tier = TEST_TIER_NORMAL`. It runs the same code over a fixed, curated
@@ -250,7 +261,7 @@ holders and stays whole in the normal tier.
 
 Phase 1 of the rewrite (`doc/rewrite/final_api.html` section 19) starts with ten executable proofs of the
 semantic contracts that would be expensive to get wrong after content conversion begins. They live in
-`code/modules/unit_tests/dq_e0_proofs_tests.dm` as `/datum/unit_test/dq_e0_proof/p01_...` to `p10_...`, are written with the test driver
+`code/tests/unit_tests/dq_e0_proofs_tests.dm` as `/datum/unit_test/dq_e0_proof/p01_...` to `p10_...`, are written with the test driver
 (`code/tests/driver/`) and the test-only fixtures (`code/tests/engine/`), and are all green only when engines E1-E6 have landed.
 Until then each one fails, on purpose, with `E1-E6 not implemented: <what>` naming every engine piece it reached.
 
@@ -297,7 +308,7 @@ room unless the override says otherwise (a test world boots through ticks far pa
 
 ### Gameplay scenarios
 
-`code/modules/unit_tests/gameplay/` holds end-to-end tests of the core player loops (`/datum/unit_test/dq_gameplay/...`): joining at
+`code/tests/unit_tests/gameplay/` holds end-to-end tests of the core player loops (`/datum/unit_test/dq_gameplay/...`): joining at
 arrivals, walking through a door, putting a coat on and off, the tail's layer against the uniform, breathing phoron with and without
 internals, losing the room's oxygen, an airlock controller's window, picking up and dropping, a wall's right-click menu, and cutting and
 restoring an area's power. They drive the game as a player does and assert what the player would see, never a snapshot:
@@ -310,7 +321,7 @@ restoring an area's power. They drive the game as a player does and assert what 
   native gas frame and a power step, which the injected clock does not step);
 - the player is `spawn_player()` (or `spawn_arrival()`, the late-join path): a body someone controls, with a HUD.
 
-`tools/dq_lane_ready.sh` adds every line of `tools/ci/gameplay_tests.txt` to each lane's tests, so they run on every landing; the whole
+`tools/ci/gameplay_tests.txt` lists them; the whole
 set takes about 20 s of world time. A scenario failing because of a bug in another lane's scope sets `expected_failure = "<why>"`: it
 still runs, its failure is logged as an `EXPECTED FAILURE` notice, and a pass fails it so the marker comes off with the fix.
 
@@ -342,10 +353,17 @@ time) and the failures.
   representative when a list is clustered. A test that isn't a sweep gets its
   whole list from `sweep_types()`, wherever it runs.
 - **Every other test** runs in exactly one shard. The runner greedy
-  bin-packs the tests it knows onto shards by duration (heaviest first onto
-  the lightest shard), taken from the newest `data/test-runs/` record that
-  covered most of the suite. Tests without a duration weigh 0.5 s. It only
-  packs tests in the chosen tier. Every shard gets the same assignment file
+  bin-packs the tests it knows onto shards by measured duration (heaviest first onto
+  the lightest shard). The durations are the shared history `E:/dq-cache/test-durations/durations.json`
+  (`tools/build/lib/suite_runner.ts`; `DQ_TEST_DURATIONS_DIR` moves it, `off` disables it): every run that
+  measures a test (a shard, a single world) writes it, every worktree reads it, so a fresh pool worktree
+  balances by time like an old one. It is a rebuildable cache, not a committed file: the numbers move with
+  every machine and test edit, and a committed `test_durations.json` would be rewritten by every full run (a
+  conflict on every lane) and stale between refreshes. Caps: 20,000 names and 45 days since a test was last
+  measured, applied on every write. Tests the history lacks fall back to this worktree's last 30
+  `data/test-runs/` records, then weigh the median of the known ones (0.5 s with no history at all). The
+  run prints how many tests had a duration and the projected load per shard. It only packs tests in the chosen
+  tier. Every shard gets the same assignment file
   (`-params shard-tests=<file>`, one `path<TAB>shard` line per test). A world
   runs what is assigned to it. A test the file doesn't name (added since
   those durations, or missed by the source scan) goes to the shard a hash of
@@ -367,6 +385,23 @@ time) and the failures.
 `GLOB.dq_test_shard_count` defaults to 1, so a world booted without shard
 params (CI, `test-repeat`, `test-baseline`) runs every test in its tier, and
 `sweep_types()` returns its input unchanged.
+
+### Test worlds, slots and a killed shard
+
+- **Slots.** A machine allows 2 test worlds at once (`DQ_SLOTS_TEST_WORLD`, default 2; the machine is also the desktop).
+  Roles apply while that variable is unset: a full-suite run (a whole-tier `dm-test`, `DQ_SLOTS_SUITE=1`) may hold
+  every slot of the capacity, merge reserve included, and any other caller (focused runs, selections) at most
+  `DQ_SLOTS_TEST_WORLD_FOCUSED` (default 2). Raising `DQ_SLOTS_TEST_WORLD_DEFAULT` (or the capacity) therefore gives
+  only the suite more worlds. Measured 2026-10-23 (2 shards, 273 tests, 11 min): peak 1.6 GB private per world, 0.56 core; free RAM on the 64 GB machine
+  bottomed at 8 GB with two such worlds, other lanes' worlds and the dmbc daemons running, already under the 12 GB kept free, so the default stays 2. `dm-test` sizes
+  its shard count to the slots its role may hold.
+- **A killed shard keeps its results.** A world writes its results file only when its suite is done, so the
+  watchdog (`DQ_DD_WATCHDOG_MINUTES`, 60 minutes per shard on 4 shards) used to lose a killed shard whole. The
+  runner now reads the world's `runtime.log` (`::group::(i/N) path`, `PASS path 1.2s`, `::error::FAIL path`)
+  and uses what the shard finished as its results (`salvaged_shards` in the run record), logs the test in
+  flight, and lists every assigned test without a result as NEVER RAN (`never_ran` in the record, the full
+  list in `data/test-shards/<run id>/shardN-never-ran.txt`). The run still exits non-zero. The log has no
+  failure reasons beyond the PASS/FAIL line, so read `tests.log` for those.
 
 ### Look pins (deleted)
 
@@ -560,9 +595,15 @@ Fresh worktrees should not pay cold build costs:
 ### Native compiler (incremental)
 
 The native compiler is the default (2026-10-15). It compiles with the in-tree Rust compiler (`tools/dmb`) through its
-resident daemon instead of DreamMaker. `DQ_COMPILER=dreammaker` (alias `byond`) selects DreamMaker; CI's production compile check
-(`tools/ci/compile_and_run.sh`) pins it as the cross-check until the two are proven equivalent (`dmb-equiv`, see
-`doc/rewrite/native_compiler_issues.md`). With neither cargo nor a built `dmbc` the default falls back to DreamMaker. The daemon retains parsed source and per-procedure
+resident daemon instead of DreamMaker. `DQ_COMPILER=dreammaker` (alias `byond`) selects DreamMaker; CI compiles natively too
+(`tools/ci/compile_and_run.sh`, the benchmark workflow). `bash tools/ci/dm_equiv.sh` is the DreamMaker cross-check, run by the
+`dreammaker_cross_check` job of `ci.yml` (`run_dreammaker_cross_check.yml`, a needed job of the completion gate): it compiles the production dme and the unit-test dme (`-DCIBUILDING -DCITESTING`)
+with both compilers and runs `dmb-equiv --all` over each pair (rules and evidence in
+`tools/dmb/crates/dmb-equiv/EQUIVALENCE.md`, status in `doc/rewrite/native_compiler_issues.md`; both worlds: zero differences on 2026-10-23; the `untyped_member` lint keeps DreamMaker's by-name binding of a static out of the tree).
+**File moves.** `bash tools/ci/move_equiv.sh BEFORE AFTER` proves a series of pure `git mv` commits changed no behaviour. It builds `dmb-equiv`, takes the moves from `git diff --name-status -M100% BEFORE AFTER` (every R100 line becomes an `OLD=NEW` path-map line; any other changed file is listed, and only `deepquarry.dme` and `tools/ci/lint_scopes.toml` should be), extracts BEFORE and AFTER with `git archive | tar -x` into scratch directories under `data/move_equiv/src` (the worktree's HEAD never changes; checkout, switch, reset and restore are banned), compiles the production world and the unit-test world (`-DCIBUILDING -DCITESTING`) at each with DreamMaker, and compares each pair with `dmb-equiv --all --path-map-file`. It exits 0 only when both are EQUIVALENT and the compiles report the same number of warnings and errors. `--path-map OLD=NEW` (repeatable) or `--path-map-file FILE` rewrites, in the first world only, a string constant equal to an old path or starting with one (followed by the end, a separator or a non-name character; `/` and `\` forms both match), which is how the file path given to `entry_block(...)` in generated `declared_entries` procs changes when a file moves. Nothing else is rewritten, so a changed constant, opcode or table is still reported (`tools/dmb/crates/dmb-equiv/EQUIVALENCE.md` "Path map"). Table order is never ignored. `DQ_MOVE_EQUIV_OVERLAY="tools/analyze/src"` copies those paths from HEAD over both extracts, for checking a move against a generator fix the older revisions lack. Output goes to `data/move_equiv/` (`DQ_MOVE_EQUIV_DIR`; `DQ_MOVE_EQUIV_FLAVORS` selects one flavour).
+
+**Move candidates.** `bash tools/ci/move_candidates.sh [--summary] [--clean|--dirty] [PATH...]` says which old-tree `.dm` files can move as a pure `git mv`, before you try. Each file is `clean` or `dirty` with the reasons: a `tools/ci` data file (baseline, snapshot, golden) or `tools/dm-health/baseline.json` names it (`baseline`), tool source names it (`toolref`; a bare domain directory such as `code/modules/clothing/` is a mention, not a reference), an `ALLOW(...)` annotation (`allow`), an old form (`Destroy()`, `spawn`, `sleep`, `do_after`, `INVOKE_ASYNC`, `Initialize`, `LateInitialize`, `Topic`, a `New()` override, `/verb/`, `flow_ask`/`prompt_flow`, `CHANGE_`; comments ignored) or `code/__defines/`. It prints the proposed section 22 target (`code/modules/x/f.dm` to `code/content/x/f.dm`; power, heat, atmos, body, damage, ai and life to `code/domains/`) and a `layering` note when a library or domain target names a type declared under `code/content/`. `lint_scopes.toml` is not a reason: the move's third commit follows its paths. Self-test: `bash tools/ci/test_move_candidates.sh`. Then `move_equiv.sh` proves the move.
+`DQ_EQUIV_FLAVORS=production` or `test` runs one. With neither cargo nor a built `dmbc` an unset `DQ_COMPILER` fails (no silent DreamMaker fallback; set `DQ_COMPILER=dreammaker` explicitly). The daemon retains parsed source and per-procedure
 results, so an unchanged rebuild takes about 1.3 s and a proc-body edit about 20 s; a cold
 first build is about two minutes.
 
@@ -592,9 +633,9 @@ same `dmbc` binary (identity is a hash of the executable), outlives the build th
 replaced automatically when the binary changes or a daemon crashes. Its log is
 `E:/dq-cache/dmb-daemon/lifecycle.log`.
 
-Daemons are per worktree: the build sets `DMB_DAEMON_NAMESPACE` to `wt-<16 hex of the checkout root>` unless you set it yourself, so
-a compiler build in another worktree never retires yours. Each daemon is about 8 GB, so `DQ_DMBC_MAX_DAEMONS` (default 2, matching
-the DM compile slots; `0` disables) bounds how many stay resident. Registry: `E:/dq-cache/dmb-daemon/ns` (`DQ_DMBC_DAEMON_DIR`), one
+There is one shared daemon per compiler version (no per-worktree namespace; the daemon keeps one session per project root). Only a
+`DMB_DAEMON_NAMESPACE` you set yourself isolates a caller; each such daemon is about 8 GB, so `DQ_DMBC_MAX_DAEMONS` (default 2; `0`
+disables) bounds how many of those stay resident. Registry: `E:/dq-cache/dmb-daemon/ns` (`DQ_DMBC_DAEMON_DIR`), one
 `<ns>.json` with the last-use time and one `<ns>.lease.<pid>` per running compile. Before a compile, namespaces beyond the cap are
 retired least-recently-used first with `dmbc --daemon-retire` (needs `DMB_DAEMON_NAMESPACE`; it drains running builds and never
 touches the shared default daemon). A namespace with a live lease is skipped, so when every daemon is busy the cap is soft. An
@@ -742,7 +783,7 @@ moved:
 | Metric | Meaning |
 |---|---|
 | `tick_p50`, `tick_p95`, `tick_p99`, `overruns`, `overrun_ratio` | Whole-tick usage (%) and the ticks over 100%. |
-| `system.<id>.ms_per_s`, `.p99_ms`, `.late_max`, `.breaches` | Per system (OM behaviour families such as `life` and `machines`, and `mc_<subsystem>`): ms of work per second, p99 of ms per tick over the ticks it ran, worst slot lateness in deciseconds, and slots that started past their max interval. Ids are `code/controllers/measure/systems.dm` keys. |
+| `system.<id>.ms_per_s`, `.p99_ms`, `.late_max`, `.breaches` | Per system (OM behaviour families such as `life` and `machines`, and `mc_<subsystem>`): ms of work per second, p99 of ms per tick over the ticks it ran, worst slot lateness in deciseconds, and slots that started past their max interval. Ids are `code/world/kernel/measure/systems.dm` keys. |
 | `input_p99`, `input_p99_ticks`, `input_p50`, `click_wait_p99_ms`, `verb_queue_p99_ms`, `input_queue_hwm`, `input_run_depth_p95` | How long clicks and queued verbs waited before being handled (ms and ticks), how deep the verb queue got, and how far into the tick input ran. |
 
 `bench-compare` gates on these regardless of the generic threshold: `input_p99`
@@ -797,8 +838,7 @@ paths, wall times and miss causes.
 
 SpacemanDMM's DreamChecker has no incremental or changed-files mode: every run parses and checks the whole tree (2+ minutes on
 every core, in parallel with the compile). It used to run inside every `build.sh dm`, so a local `dm`, `server` or test build paid
-for it each time. Now `dm` runs it only where its verdict is required: `DQ_DREAMCHECKER=1` (set by `tools/dq_merge_gates.sh` and
-`tools/dq_push_master.sh`, so the merge gates and the push still require "Found 0 diagnostics"), a `CI` environment, or when you
+for it each time. Now `dm` runs it only where its verdict is required: `DQ_DREAMCHECKER=1`, a `CI` environment, or when you
 ask for it (`DQ_DREAMCHECKER=1 build.sh dm`). `build.sh lint` always runs it (explicit lint). Whatever runs it does so at
 below-normal priority (`DQ_PRIORITY=normal` opts out). Local builds log one line saying it was skipped. The analyze engine's
 ratchets (`check_ratchets.sh`, incremental per file) still run wherever they ran before.

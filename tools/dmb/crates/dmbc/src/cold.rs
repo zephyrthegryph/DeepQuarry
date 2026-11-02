@@ -13,7 +13,6 @@ use std::time::{Duration, Instant};
 mod diagnostic_continuation;
 mod initializer_factory;
 mod prepared;
-pub(crate) mod selected_lowering;
 pub use prepared::{PreparedCold, PreparedComposition};
 
 /// What the general path prepared: the whole program for composition, or an output it built
@@ -44,11 +43,15 @@ pub(crate) fn begin_answers<R: Resolver>(
 ) {
     if let Some(db) = memo.and_then(|memo| memo.query_db()) {
         match startup.resolver(frontend, resolver) {
-            Ok(statics) => db.begin_answers(
-                &frontend.snapshot.tree,
-                statics.domain_version(dm_ir::ReadDomain::Tree),
-                &|query| statics.resolve(*query),
-            ),
+            Ok(statics) => {
+                let world = dm_ir::Resolver::answer_world(&statics);
+                crate::daemon_eprintln!(
+                    "native answer world: tree={:032x} world={:032x}",
+                    frontend.snapshot.tree.declaration_identity(),
+                    world.unwrap_or(0)
+                );
+                db.begin_answers(&frontend.snapshot.tree, world, &|query| statics.resolve(*query))
+            }
             Err(_) => db.begin_answers(&frontend.snapshot.tree, None, &|query| {
                 resolver.resolve(*query)
             }),
@@ -355,6 +358,10 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
     let abi_preparation = total.elapsed();
     dm_profile::request_mark("cold.abi_prepared");
     if let Some(retained) = retained {
+        crate::daemon_eprintln!(
+            "native incremental output: before admit {:.3}s (startup + ABI preparation)",
+            abi_preparation.as_secs_f64()
+        );
         match incremental_output(
             retained,
             frontend,
@@ -422,11 +429,29 @@ fn incremental_output<'f, R: Resolver, P: AbiPolicy>(
     prepared: &crate::driver_facts::PreparedSourceAbi,
 ) -> Result<crate::retained_output::Patched, String> {
     let started = Instant::now();
-    let answers = memo.and_then(|memo| memo.query_db()?.answers_version());
-    let admitted = crate::retained_output::admit(&retained, frontend, answers)?;
-    dm_profile::request_mark("incremental.admitted");
+    let db = memo.and_then(|memo| memo.query_db());
     startup.validate_for(frontend)?;
     let static_resolver = startup.resolver(frontend, resolver)?;
+    let answer = |query: &dm_ir::ResolveQuery| static_resolver.resolve(*query);
+    let request = db.map(|db| db.request_answers(&answer));
+    let proof = match (db, request.as_ref()) {
+        (Some(db), Some(request)) => Some(crate::retained_output::AnswerProof {
+            db: &**db,
+            request,
+            workers: config.workers,
+        }),
+        _ => None,
+    };
+    let admit_started = Instant::now();
+    let admitted = crate::retained_output::admit(
+        &retained,
+        frontend,
+        db.and_then(|db| db.answers_version()),
+        db.and_then(|db| db.answers_context()),
+        proof,
+    )?;
+    dm_profile::request_mark("incremental.admitted");
+    let admit_seconds = admit_started.elapsed().as_secs_f64();
     let plan = startup.plan();
     let source_bindings = roster
         .source_bindings(frontend)
@@ -474,11 +499,16 @@ fn incremental_output<'f, R: Resolver, P: AbiPolicy>(
         ));
     }
     let contributions: Vec<_> = batch.units.into_iter().map(|unit| unit.value).collect();
+    let mut admitted = admitted;
+    if let Some(db) = db {
+        admitted.answered.settle(db);
+    }
+    let lower_seconds = admit_started.elapsed().as_secs_f64() - admit_seconds;
     let patched = crate::retained_output::splice(
         retained,
         admitted,
         frontend,
-        &contributions,
+        contributions,
         (
             std::sync::Arc::clone(prepared.units_owner()),
             startup.facts(),
@@ -487,11 +517,13 @@ fn incremental_output<'f, R: Resolver, P: AbiPolicy>(
     )?;
     crate::compile_stats::note_patch(patched.changed_bodies);
     crate::daemon_eprintln!(
-        "native incremental output: changed_bodies={} shifted_initializers={} patched_rows={} {:.3}s",
+        "native incremental output: changed_bodies={} shifted_initializers={} patched_rows={} {:.3}s (admit {:.3}s, lower {:.3}s)",
         patched.changed_bodies,
         patched.shifted_initializers,
         patched.patched_rows,
-        started.elapsed().as_secs_f64()
+        started.elapsed().as_secs_f64(),
+        admit_seconds,
+        lower_seconds
     );
     Ok(patched)
 }
@@ -737,7 +769,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
                             crate::initializer_policy::InitializerReuse {
                                 store: store.as_ref(),
                                 resolver,
-                                policy: memo.policy,
+                                policy: memo.facts_policy,
                                 resource_search_context: declarations.resource_search_context,
                             }
                         })
@@ -843,6 +875,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     let initializers = stage.elapsed();
     dm_profile::request_mark("cold.initializers_done");
     let mut inventory = links.inventory;
+    inventory.strip_debug_ops = !crate::debug_sources::defines_debug(frontend);
     crate::class_inventory::contribute_source_strings(frontend, &bodies, &mut inventory)
         .map_err(ColdError::Initializer)?;
     dm_profile::request_mark("cold.source_strings");

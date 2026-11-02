@@ -336,7 +336,7 @@ impl ExprParser {
                 };
                 continue;
             }
-            if min_bp <= 2 && self.take_text("?").is_some() {
+            if min_bp <= 3 && self.take_text("?").is_some() {
                 self.ternary_then_depth += 1;
                 let then_value = self.expression(0);
                 self.ternary_then_depth -= 1;
@@ -507,7 +507,7 @@ impl ExprParser {
                 span,
                 kind: ExprKind::Literal(token.text),
             }),
-            TokenKind::Operator if matches!(token.text.as_str(), "-" | "+" | "!" | "~") => {
+            TokenKind::Operator if matches!(token.text.as_str(), "-" | "+" | "!" | "~" | "*") => {
                 if matches!(token.text.as_str(), "-" | "+")
                     && self.peek().is_some_and(|next| {
                         next.text == token.text && next.span.start == token.span.end
@@ -680,21 +680,26 @@ impl ExprParser {
             ("&&=", 1, 1),
             ("||", 3, 4),
             ("&&", 5, 6),
-            ("in", 7, 8),
-            ("to", 8, 9),
-            ("==", 7, 8),
-            ("!=", 7, 8),
-            ("~=", 7, 8),
-            ("~!", 7, 8),
-            ("<=", 9, 10),
-            (">=", 9, 10),
-            ("<", 9, 10),
-            (">", 9, 10),
-            ("|", 11, 12),
-            ("^", 13, 14),
-            ("&", 15, 16),
-            ("<<", 17, 18),
-            (">>", 17, 18),
+            // DreamMaker binds the bit operators looser than comparison and shifts looser than relational operators
+            // (`a == b | c` is `(a == b) | c`, `a << b < c` is `a << (b < c)`), measured against dm.exe.
+            ("|", 7, 8),
+            ("^", 9, 10),
+            ("&", 11, 12),
+            // `in` is the loosest operator of all, below `?:`: `a in b ? c : d` is `a in (b ? c : d)` and
+            // `a || b in c` is `(a || b) in c` (dm.exe 516.1687).
+            ("in", 2, 3),
+            ("==", 13, 14),
+            ("!=", 13, 14),
+            ("<>", 13, 14),
+            ("~=", 13, 14),
+            ("~!", 13, 14),
+            ("to", 14, 15),
+            ("<<", 15, 16),
+            (">>", 15, 16),
+            ("<=", 17, 18),
+            (">=", 17, 18),
+            ("<", 17, 18),
+            (">", 17, 18),
             ("+", 19, 20),
             ("-", 19, 20),
             ("*", 21, 22),
@@ -726,6 +731,12 @@ impl ExprParser {
                 }
             }
         }
+        // `<>` is DreamMaker's spelling of `!=`.
+        if let Some(found) = best.as_mut() {
+            if found.0 == "<>" {
+                found.0 = "!=".into();
+            }
+        }
         best
     }
 }
@@ -733,6 +744,14 @@ impl ExprParser {
 #[cfg(test)]
 mod incomplete_tests {
     use super::*;
+    #[test]
+    fn prefix_pointer_dereference_parses_after_a_binary_operator() {
+        // DreamMaker 516.1681 accepts `a +* 2` and `a * * 2` (fixtures/diagnostics/cases/bad_operator).
+        for source in ["a +* 2", "a * * 2", "*a", "a -* 2"] {
+            let parsed = parse_expression(source);
+            assert!(parsed.diagnostics.is_empty(), "{source}: {:?}", parsed.diagnostics);
+        }
+    }
     #[test]
     fn unary_eof_certificates_survive_statement_parsing_at_exact_operand_spans() {
         for (operator, message) in [

@@ -126,7 +126,7 @@ fn census_record(record: &std::sync::Arc<super::Record>, mut census: &mut HeapCe
     if let Some(recipe) = &record.recipe {
         census.procedure_metadata("session_symbolic.key_metadata", &recipe.metadata);
     }
-    census.retained_symbolic_ledger(&record.reads, &record.versions);
+    census.retained_symbolic_ledger(&record.reads);
     match &record.value {
         super::RecordValue::Executable(artifact) => {
             crate::symbolic::ReusableProcedureArtifact::retained_census(artifact, &mut census);
@@ -142,7 +142,7 @@ fn census_record(record: &std::sync::Arc<super::Record>, mut census: &mut HeapCe
             }
         }
     }
-    census.vec_payload("session_symbolic.debug_offsets", &record.relative_debug);
+    census.slice("session_symbolic.debug_offsets", &record.relative_debug, true);
     census.slice(
         "session_symbolic.required_types",
         &record.required_types,

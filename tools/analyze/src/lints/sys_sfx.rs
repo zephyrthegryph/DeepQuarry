@@ -19,7 +19,7 @@ use crate::{pat, pat_match};
 const RULES: &[RuleMeta] = &[
     RuleMeta {
         name: "literal_playsound",
-        hint: "play_sfx(atom, SFX_ID) with a SOUND_SET row (code/game/sound_sets.dm), not a literal file",
+        hint: "play_sfx(atom, SFX_ID) with a SOUND_SET row (code/content/game/sound_sets.dm), not a literal file",
     },
     RuleMeta { name: "literal_sound_var", hint: "hold a SOUND_SET id (SFX_*) in sound vars/lists fed to playsound, not a literal file" },
     RuleMeta { name: "sfx_string_key", hint: "pass the SFX_* id, not the bare string key" },
@@ -114,7 +114,7 @@ fn char_find(text: &str, needle: &str) -> isize {
 
 fn scan_file(f: &SourceFile, fed: &HashSet<String>, named: &HashSet<String>, out: &mut Vec<(&'static str, usize)>) {
     let rel = f.rel.as_str();
-    if rel == "code/game/sound_sets.dm" {
+    if rel == "code/content/game/sound_sets.dm" {
         return;
     }
     let lines = f.raw().lines_vec();
@@ -166,7 +166,7 @@ fn scan_file(f: &SourceFile, fed: &HashSet<String>, named: &HashSet<String>, out
 }
 
 /// One file's contribution to the shared context: the names it feeds to a sound call, and (for
-/// `code/__defines/sfx.dm` only) the named-set ids.
+/// `code/defines/host/sfx.dm` only) the named-set ids.
 #[derive(Serialize, Deserialize, Default, PartialEq)]
 struct Facts {
     fed: Vec<String>,
@@ -192,7 +192,7 @@ fn facts_of(f: &SourceFile) -> Facts {
     let mut fed: Vec<String> = set.into_iter().collect();
     fed.sort();
     let mut named: Vec<String> = Vec::new();
-    if f.rel == "code/__defines/sfx.dm" {
+    if f.rel == "code/defines/host/sfx.dm" {
         let text = f.raw().text.as_str();
         let section = py_slice(text, char_find(text, "// Named sets"), char_find(text, "// File sets."));
         named = pat!(r#"#define SFX_\w+ "(\w+)""#).captures_iter(&section).iter().map(|c| c.s(1).to_string()).collect();
@@ -218,7 +218,7 @@ fn scan(_tree: &Tree, files: &[&SourceFile]) -> Vec<(&'static str, String, usize
             let mut named: HashSet<String> = HashSet::new();
             for (f, facts) in pairs {
                 fed.extend(facts.fed.iter().cloned());
-                if f.rel == "code/__defines/sfx.dm" {
+                if f.rel == "code/defines/host/sfx.dm" {
                     named = facts.named.iter().cloned().collect();
                 }
             }

@@ -27,6 +27,7 @@ pub mod keys;
 pub mod gen;
 pub mod incremental;
 pub mod model_store;
+pub mod value_schema;
 pub mod walk_cache;
 pub mod body_facts;
 pub mod oracle;
@@ -143,7 +144,18 @@ impl Sem {
             match only {
                 None => list.extend(tree.select(&CODE_DM).iter().map(|f| f.rel.clone())),
                 Some(files) => {
-                    list.extend(tree.select(&CODE_DM).iter().filter(|f| f.rel.starts_with("code/__defines/")).map(|f| f.rel.clone()));
+                    list.extend(tree.select(&CODE_DM).iter().filter(|f| crate::scopes::is_defines(&f.rel)).map(|f| f.rel.clone()));
+                    // Macros are order sensitive: the defines compile in deepquarry.dme's order (their folders no longer sort the same
+                    // way), not path order. A file the manifest does not name keeps its place after the named ones.
+                    if let Ok(text) = std::fs::read_to_string(&dme) {
+                        let slot: HashMap<String, usize> = text
+                            .lines()
+                            .filter_map(|l| l.trim().strip_prefix("#include \"").and_then(|r| r.strip_suffix('"')).map(|r| r.replace('\\', "/")))
+                            .enumerate()
+                            .map(|(i, r)| (r, i))
+                            .collect();
+                        list.sort_by_key(|r| slot.get(r).copied().unwrap_or(usize::MAX));
+                    }
                     for f in files {
                         if !list.contains(f) {
                             list.push(f.clone());
@@ -507,6 +519,13 @@ pub(crate) enum Source {
 }
 
 /// [`parse_dme`] with the source spelled out; `history` also returns the parse's macro history (`Parsed::defines`).
+/// Makes the next full parses hold proc bodies encoded (decoded when read) instead of as syntax trees: a much lower peak for a process
+/// that parses the whole tree and reads a few bodies, slower for one that reads them all.
+pub fn set_lean_parse(on: bool) {
+    model_store::ensure_codec();
+    dreammaker::objtree::set_compact_parse(on);
+}
+
 pub(crate) fn parse_source(dme_path: &Path, preregister: &[PathBuf], source: Source, history: bool) -> Result<model_store::Parsed, String> {
     const BATCH: usize = 8192;
     let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<dreammaker::lexer::LocatedToken>>(64);

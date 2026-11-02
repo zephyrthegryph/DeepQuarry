@@ -62,10 +62,20 @@ this branch. Items marked OPEN are not.
      `infoplain`/`bold` literals are `A + (B + ...)` against `AB + ...`, the same text; (b) the 214 `PushVal null` sites are
      DreamMaker's dead null store for every `var` (native omits it outside loops), a dead `Jmp` after `Ret`, `/T::field` folded to its
      default against a runtime `initial()`, and DreamMaker's `0x1000_0000|id` field-name operands; one real gap fixed: a bare `var/x`
-     after a backward `goto` now stores null again; one site unexplained (`/mob/death`, `a?.b?.c = const` pushes the constant before
-     the guards); (c) the anonymous procs are type initializers (DreamMaker shares the class and map-instance procedure, store order
+     after a backward `goto` now stores null again; `/mob/death`'s `a?.b?.c = const` pushed the constant before the guards (fixed 2026-10-22, below); (c) the anonymous procs are type initializers (DreamMaker shares the class and map-instance procedure, store order
      differs): now compared by body under the type. Same-tree counts: `proc.bytecode` 4,779, `proc.extra`/`proc.missing`/
-     `type.type_meta`/`map_objects` 0. New finding: `/obj/item/book/tome` `tomedat` keeps `\r\n` from a CRLF source file in a multi-line string, DreamMaker has `\n` (`type.type_var_default` 1).
+     `type.type_meta`/`map_objects` 0.
+   **2026-10-22 (tools/dmb-crlf-strings).** Two real causes fixed. (1) DreamMaker drops every carriage return inside a string literal (`{"..."}`,
+   `"..."`, `@"..."`, `@{"..."}`; probed with dm.exe 516.1681: CRLF gives `
+`, a lone CR vanishes), native kept them, so `/obj/item/book/tome`
+   `tomedat` (CRLF file `ritual.dm`) differed; `string_literal_parts` (`dm-codegen-byond/src/simple/helpers.rs`) now strips CR first.
+   (2) `a?.b?.c = const` and `a?[i] = const` pushed the constant before the null guards, so a null receiver left it on the stack
+   (one leaked slot per execution; DreamMaker pushes it between `PushCache` and `PopCache` after the guards). `assign_expr` now does the same;
+   only the clearing store of `del(a?.b)` keeps the value first, which the pinned `delete_lvalue` DreamMaker fixture shows (`assign_expr_ordered`).
+   Tests: `string_literals_drop_carriage_returns_like_dreammaker`, `safe_member_assignment_of_a_constant_pushes_it_after_every_guard`.
+   Production `dmb-equiv --ignore-debug` (dm and native rebuilt on the same tree, `E:/dq-cache/dmb-equiv-20261021/*-crlf.*`): 102,534
+   differences (ordering 97,679, rest 4,855: `proc.bytecode` 4,768, `proc.proc_locals` 87); `type.type_var_default` 1 to 0, `proc.bytecode` 4,779 to 4,768,
+   and `/mob/proc/death` now differs only in guard kind and DreamMaker's outer `PushCache`/`PopCache` pair (native's stack is balanced).
    Repro: `build.sh dm` and `DQ_COMPILER=dreammaker build.sh dm` (delete `deepquarry.dmb/.rsc` between), then `dmb-equiv A.dmb B.dmb
    [--ignore-debug] [--max-examples N]`. Kept at `E:/dq-cache/dmb-equiv-20261021/` (dm.dmb, native.dmb, equiv*.log).
 6. **dmbc daemon memory (high).** The daemon sits at 9.7-10.6 GB working set after one build (`dmbd` soft private limit 8 GB, hard
@@ -94,7 +104,7 @@ this branch. Items marked OPEN are not.
     `crates/*` workspace glob then fails with "failed to read .../Cargo.toml". `tools/dmb` must be made exactly the takeover tree
     after a merge with master's old `tools/dmb`.
 13. **`unit_test.dm` / `error_handler.dm` coupling (low).** The native build tooling needs the runtime-event and inventory hooks in
-    `code/modules/unit_tests/unit_test.dm`; they merge-conflict with every master change to that file. They were re-applied by
+    `code/tests/unit_tests/unit_test.dm`; they merge-conflict with every master change to that file. They were re-applied by
     hand onto master's version (E0 tier and `want_e0` kept).
 14. **Removed.** The old `dmb-check` target and `DQ_DMB_PRECHECK` (crate `dm-compile` no longer exists in `tools/dmb`) and
     `tools/dmb/precheck_known.txt`.
@@ -122,9 +132,8 @@ this branch. Items marked OPEN are not.
 ## Status 2026-10-15 (tools/native-default: native is the default)
 
 **Default.** `DQ_COMPILER` unset now means native (when a `dmbc` binary exists or cargo can build one, else DreamMaker). `dreammaker`
-(alias `byond`) is the fallback, `shadow` compares the two. `build.sh dm`, `dm-test`, `dq_focused_test.sh`, `dq_merge_gates.sh`,
-`dq_lane_ready.sh` and `dq_push_master.sh` all go through that selection, so they compile natively. CI's production compile check
-(`tools/ci/compile_and_run.sh`) and the benchmark workflow pin `DQ_COMPILER=dreammaker` as the cross-check. `DmbcTarget` now restores
+(alias `byond`) is the fallback, `shadow` compares the two. `build.sh dm`, `dm-test` and `dq_focused_test.sh` all go through that selection, so they compile natively. CI's production compile check
+(`tools/ci/compile_and_run.sh`) and the benchmark workflow compile natively (switched 2026-10-22); the `dreammaker_cross_check` job runs `tools/ci/dm_equiv.sh`. `DmbcTarget` now restores
 `dmbc`/`dmbd` from a shared content-addressed cache (`E:/dq-cache/dmbc`, `DQ_DMBC_CACHE`, `lib/dmbc_cache.ts`) keyed by the git ids of
 `tools/dmb`, so a fresh worktree copies the executables instead of running a 3-5 minute cargo build and keeping its own `target/`.
 
@@ -270,13 +279,9 @@ should set a private namespace.
 
 **Method.** Master did not compile with DreamMaker (105 errors, now fixed; the merge gates and the push compile the production dme with
 `DQ_COMPILER=dreammaker` too, `agent_workflow.md` section 28). Two tools measure behaviour rather than bytes:
-`tools/dmb/scripts/diagnostics_corpus.py` (DreamMaker's diagnostics against dmbc's, 121 cases; 118 match, the three that do not are
-`bad_operator`, `string_embed_unterminated` and `tab_space_mix`, older gaps), and the unit test `dq_compiler_behaviour`
-(`code/modules/unit_tests/dq_compiler_behaviour_probe.dm`, generated by `tools/dmb/scripts/gen_behaviour_probe.py`), which runs the same
-world under both compilers and dumps 104,550 observable rows to `data/compiler_behaviour.txt`: folded constants (8,000 operand pairs over
-20 operators plus unary, ternary, builtin math), iterator type filters, `typesof()` of 14 roots, proc and verb lists of 11 types, `vars` of
-five datums, `world.vars` and `global.vars`, and exception positions. The pin `snapshots/compiler_behaviour.txt` is built from a DreamMaker run
-(`tools/dmb/scripts/pin_behaviour.py`) and both compilers pass it.
+`tools/dmb/scripts/diagnostics_corpus.py` (DreamMaker's diagnostics against dmbc's, 128 cases, all matching since `tools/dmb-diag-parity`: unary `*` is accepted, an unterminated `[` in text reads to the end of the file, and the indent unit is the first indented line).
+
+The runtime probe `dq_compiler_behaviour` (104,550 observable rows compared with a DreamMaker pin) was deleted: the Rust constant-fold grid (`constant_folds_match_dreammaker`, measured on DreamMaker) and `tools/ci/dm_equiv.sh` (`dmb-equiv` over both compiled worlds, including the runtime typesof/vars/proc-list dumps and global initializer order) cover the same behaviour without a stored golden.
 
 | Item | Result |
 |---|---|
@@ -301,3 +306,66 @@ and `typesof(/world)` is `not a prototype` (`source_checks.rs::typesof_errors`; 
 **To do when the engine catalog allows it:** `typesof(/T/proc)` is not rejected for a type that declares no procs of its own (DreamMaker:
 `undefined type path`), because the engine's built-in procs are not in the semantic catalog and a user type may inherit them. Add the check
 beside `typesof_errors` once built-in procs are catalogued.
+
+## Status 2026-10-22 (tools/dmb-ci-native: every difference against DreamMaker)
+
+**Result.** `dmb-equiv --ignore-debug --ignore-order --all` over the production dme, same source, DreamMaker against native: 4,854
+differences at the start of the lane (4,767 `proc.bytecode`, 87 `proc.proc_locals`; `--ignore-order` leaves the proc, type and variable
+table numbering out of the count, per the 2026-10-21 ruling), **1 now**. CI is **not** switched: the one difference is real (below).
+`bash tools/ci/dm_equiv.sh` reproduces the comparison; the checker (`--all`, `--context N`) lists every difference with the instructions
+around the first one.
+
+| Step | Differences left | What explained them |
+|---|---:|---|
+| start | 4,854 | |
+| `GetFlag; Test` before a jump | 3,647 | checker rule (identity) |
+| receiver Cache model, `PushCache`/`PopCache`, `SetVar cache` | 2,249 | checker: the register is a label per instruction, so saves and reloads carry no behaviour |
+| jump threading (`JmpOr` onto `JmpOr`, case tables onto `Jmp`, null guards) | 1,838 | checker rule |
+| `GetVar .; Ret` is `End`, switch entries sorted, `Call` receivers labelled | 1,579 | checker rules |
+| fused range/view iterators, loop type masks, `OutputFormat` | 906 | native made byte-identical |
+| `pick` thresholds, `NewImage`, `Square`, `rgb()`, `NAMEOF` case labels, overlapping/infinite `SwitchRange`, text-sum reassociation | 100 | native made byte-identical (each measured against `dm.exe`, 420 + 500 random expressions in two fuzz runs) |
+| labelled `break`, shared variables behind call receivers, loops over typed variables, `in`/bit precedence, `const` operands, list defaults | 1 | native fixed |
+
+**Genuine behaviour differences found and fixed in native** (`tools/dmb/crates/dm-codegen-byond`, `dm-syntax`):
+- A loop over an existing typed variable (`for(stored_sample in contents_of(can))` with `var/obj/item/research_sample/stored_sample`) assigned
+  every element: DreamMaker filters to the declared type (`IterLoad` mask plus `IsType`). Native now does the same for arguments, locals and fields.
+- A labelled `break` out of nested iterator loops left the labelled loop's own iterator on the iterator stack.
+- `x.global_var` behind a call receiver (`nif().big_icon`) dropped the receiver call; writes through one stored an instance field instead of the shared variable.
+- `pick()` thresholds: DreamMaker accumulates `floor(weight * 65535 / total)` per choice (four equal choices: 16383, 32766, 49149); native floored the cumulative share (32767, 49151).
+- Operator precedence: `a == b | c` is `(a == b) | c`, `a << b < c` is `a << (b < c)`, and `in` is the loosest operator (`x in list(A, B) ? A : B` is `x in (list(A, B) ? A : B)`; `var/y = x in list(...)` is `(var/y = x) in list(...)`). `<>` is `!=`. Source with those forms keeps
+  DreamMaker's meaning: `airlock.set_dir(outward in list(EAST, WEST) ? EAST : NORTH)` tests membership in `EAST`, and `var/new_is_wall_fixture = utility_id in list(...)` stores `utility_id`.
+  (Both are bugs in the game code that DreamMaker compiles as written; parenthesize them.)
+- `a?.f()[i] = v` evaluated `v` before testing the receiver for null.
+- `/T::list_var` read `initial()`, which is null for a list variable; DreamMaker builds the default list where it is written.
+- A lone carriage return inside an interpolated text literal was kept; DreamMaker drops it.
+- Switch tables: overlapping range and value cases and infinite bounds fell back to a compare chain; text `nameof()` labels did too. Alternatives of one case are tabled last to first.
+- Constant folds DreamMaker does and native did not: `"text" || x`, `!"text"`, `list(...) ? a : b`, `&&`/`||` chains (a constant that cannot decide the result is dropped, one that decides it ends the chain), `const` variables as the left operand of `* | & ^`, `rgb()`/`rgb2num()` of constants. Bare statements that only name a variable emit nothing.
+
+**Closed 2026-10-22: global initializer order (`proc.global_init_order`).** DreamMaker runs the global initializers in ascending variable id. Native now
+reproduces that order without numbering variables: `startup_order.rs` rebuilds it from the allocation ledger (types, namespaces, fields, procedures,
+parents) by a tree walk with member and subtree keys, late subtrees and multi-pass resolution of references between initializers, and
+`startup_allocation.rs` ranks the writes by it. It is query-based like the rest of the allocation: `AllocationInput` carries a digest of the events and the
+declared types of shared variables, `FinalInput` a digest of the expressions, and the cache keys are v5. Debug aid: `DQ_DUMP_GLOBAL_ORDER=FILE`.
+Results: production dme 1 -> 0 differences, test dme (`-DCIBUILDING -DCITESTING`) 147 -> 6 (one cause, below; 0 with the receiver typed).
+Fixed on the way (each measured against `dm.exe`): `__LINE__` on a backslash-joined logical line and on a call held open over lines; the `a?.b.c = v` guard
+shape; a `null` key in `list(null = x)` is the text "null"; an assignment whose receiver chain has parentheses uses PushTop; `md5`/`sha1`/1-arg
+`text2ascii` of constants fold; the checker drops code that no branch reaches (`#if UNIT_TESTS return`).
+**Closed 2026-10-23: untyped receiver naming a static (`untyped_member` lint).** `dq_ledger(H).slots[...]` in `dq_native_slot_accepts_tests.dm` read `slots` on an
+untyped receiver (a proc result: a `RETURN_TYPE` does not type a call for DreamMaker). DreamMaker binds such a member by name over its class table, and when
+the name is declared `static`/`global` on some type (`slots` is a static on `/obj/belly`, an instance var on `/datum/ledger`) it can pick the static, which
+one depending on the table order (probes: two types declaring the same name, each pair in both orders, no rule derived from the type paths alone). That is a
+game bug under DreamMaker, and native answers the instance variable, the intended one. The compiler is not changed: the `untyped_member` lint
+(`tools/analyze/src/lints/untyped_member.rs`, a hard ban, no baseline, `lint_scopes.toml` exempts only the vendored TGS DMAPI and generated output) rejects a
+member read or write through a receiver that has no static type when the member name is declared `static` or `global` on any type (a name declared on several
+types with one static among them is the same test). Typed means a declaration: a typed local, parameter or var, `src`, `usr`, `new /type`, a field declared
+with a type on a typed receiver, `global.x`. Untyped means an untyped local or parameter, a call result (`RETURN_TYPE` included), an index, a ternary. 81
+existing sites in 28 files were given a typed local (no behaviour change; two unit-test writes of `security_level` use its setter). Test dme 6 -> 0
+differences, production 0, both EQUIVALENT (`DQ_EQUIV_FLAVORS=test bash tools/ci/dm_equiv.sh` and the default run); the `dreammaker_cross_check` job is now a needed
+job of the CI completion gate (`ci.yml`, `run_dreammaker_cross_check.yml`).
+
+**Not done, found by the fuzz runs, absent from the tree:** `d?.f()[i] op= v` (DreamMaker tests the receiver first for compound stores too) and `d?.f()[i]++`
+(pop-guard form) keep native's order; `rgb2num("red")` (named colors) is not folded; `1 / "text"` is folded by DreamMaker to `1`.
+Plain `Type::const_var` reads the variable; `const_var` as a right operand stays a variable read, as in DreamMaker.
+
+**Tests.** `cargo test -p dmb-equiv -p dm-syntax -p dm-codegen-byond -p dmbc` pass (dmbc lib 1,061; the 11 `control_flow` failures noted under
+2026-10-14 pass on this tree); `dm-codegen-byond::simple::tests::dreammaker_shapes` pins the shapes above; the diagnostics corpus matches 131/131.

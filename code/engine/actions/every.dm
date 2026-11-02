@@ -112,6 +112,8 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 	var/datum/holder = A.holder
 	if(!holder || QDELETED(holder))
 		return
+	GLOB.km_attr_a = holder.type // attribution: the declared every(), not the dispatcher
+	GLOB.km_attr_entry = E
 	if(!dispatched && every_dispatch_needed(E))
 		every_dispatch_queue(E, GLOBAL_PROC_REF(activation_every_fire), list(A, E, TRUE))
 		GLOB.timer_fire_quiet = TRUE // only queued: the run redraws through what it writes
@@ -125,10 +127,10 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 		GLOB.timer_fire_quiet = TRUE // a skipped run changed nothing of the holder's
 	if(!gated && A.runs && !GLOB.every_gate_faulted && activation_every_parkable(A, E))
 		LAZYOR(A.every_parked, E.sig) // parked: no timer until its gate publishes true (activation_every_wake())
-		GLOB.every_activation_parks++
+		GLOB.every_activation_parks.n++
 		return
 	if(gated)
-		GLOB.every_activation_runs++
+		GLOB.every_activation_runs.n++
 	if(gated && E.args["members"])
 		every_members_start(holder, A, E)
 		return
@@ -145,8 +147,8 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 		activation_every_arm(A, E)
 
 /// Activation every() runs (its handler ran) and parks since boot: what a test reads to see work stop while its gate is false.
-GLOBAL_VAR_INIT(every_activation_runs, 0)
-GLOBAL_VAR_INIT(every_activation_parks, 0)
+GLOBAL_COUNTER(every_activation_runs)
+GLOBAL_COUNTER(every_activation_parks)
 
 /datum/activation
 	/// The signatures of the every() entries of this activation parked behind their false `when =` (no timer is pending for them).
@@ -164,7 +166,7 @@ GLOBAL_VAR_INIT(every_activation_parks, 0)
 		known[id] = activation_every_cond_published(A.holder, cond) ? TRUE : FALSE
 	return known[id]
 
-/// type_every_cond_tracked(), plus capability keys: key_set() publishes every change of one (capability_key_changed()).
+/// type_every_cond_tracked() (which takes capability keys too: key_set() publishes every change of one, capability_key_changed()).
 /proc/activation_every_cond_published(datum/holder, cond)
 	if(islist(cond))
 		var/list/tree = cond
@@ -173,8 +175,6 @@ GLOBAL_VAR_INIT(every_activation_parks, 0)
 		for(var/i in 2 to length(tree))
 			if(!activation_every_cond_published(holder, tree[i]))
 				return FALSE
-		return TRUE
-	if(isnum(cond) && cond >= CAPKEY_ID_BASE)
 		return TRUE
 	return type_every_cond_tracked(holder, cond)
 
@@ -226,16 +226,44 @@ GLOBAL_VAR_INIT(every_activation_parks, 0)
 	var/index = 0
 	for(var/datum/centry/C as anything in compiled_entries(T, ENTRY_EVERY))
 		if(!isnull(C.owner))
-			continue // a capability's: its activation arms it
+			// A capability's: its activation arms it. A type-declared activation is lazy (a state key write makes it), so one with no state key has nothing that
+			// would ever make it: it attaches here, or its every() silently never runs (the runs_on_cell drain did not).
+			var/datum/capability/def = every_keyless_capability(T, C)
+			if(def && !activation_find(holder, def.key, holder))
+				activation_attach(holder, def, holder, null, SCOPE_TYPE, null, null)
+			continue
 		index++
 		if(type_every_parkable(holder, C) && !type_every_gate(holder, C))
 			type_every_park(holder, index)
 			continue
-		type_every_schedule(holder, C, index)
+		type_every_schedule(holder, C, index, TRUE)
 
-/proc/type_every_schedule(datum/holder, datum/centry/C, index)
+/// The capability that owns the every() `C`, when it declares no state key (nothing but arming would ever make its type-level activation); else null.
+/proc/every_keyless_capability(datum/type_table/T, datum/centry/C)
+	var/datum/capability/def = T.caps?[C.owner]
+	if(!def)
+		return null
+	if(!GLOB.cap_keys_built)
+		cap_keys_build()
+	return length(GLOB.cap_key_defs["[def.cap_id]"]) ? null : def
+
+/// The first delay of a type-level every() of `interval`, spread: map load arms a type's instances on one tick and an exact interval would make them all
+/// run on one tick for the rest of the round (the burst ticks of an idle station). Intervals under TYPE_EVERY_PHASE_MIN are left alone. The phase
+/// comes from a golden-ratio sequence (an even spread, no random stream used); the run after the first keeps the interval, so the offset stays.
+/proc/type_every_phase(interval)
+	if(interval < TYPE_EVERY_PHASE_MIN)
+		return interval
+	var/static/phase = 0
+	phase += 0.6180339887
+	phase -= round(phase)
+	return max(1 TICKS, round(interval * (TYPE_EVERY_PHASE_FLOOR + (1 - TYPE_EVERY_PHASE_FLOOR) * phase), 1 TICKS))
+
+/proc/type_every_schedule(datum/holder, datum/centry/C, index, phased = FALSE)
 	var/datum/entry/E = C.item
-	after(holder, every_interval(holder, E), GLOBAL_PROC_REF(type_every_fire), key = "every:type:[index]", with = list(holder, C, index), keeps_dead = TRUE)
+	var/delay = every_interval(holder, E)
+	if(phased)
+		delay = type_every_phase(delay)
+	after(holder, delay, GLOBAL_PROC_REF(type_every_fire), key = "every:type:[index]", with = list(holder, C, index), keeps_dead = TRUE)
 
 /// TRUE when the type-level every() `C` is held by its own `when =` alone (no enclosing when() block) and that condition is built only of tracked vars of the
 /// holder (nameof(var), not/all_of/any_of of those): every write of such a var publishes, so the every() PARKS while the condition is false (no timer
@@ -263,7 +291,9 @@ GLOBAL_VAR_INIT(every_activation_parks, 0)
 				return FALSE
 		return TRUE
 	if(isnum(cond))
-		return cond >= STAT_ID_BASE && cond < CAPKEY_ID_BASE // a stat: every write of it publishes to a reader (the wake hook is one)
+		// A stat: every write of it publishes to a reader (the wake hook is one). A capability key (OCCUPANT_POD_OCCUPIED): key_set() publishes
+		// every change of one (capability_key_changed()), so an empty sleeper's every() parks instead of polling every two seconds.
+		return cond >= STAT_ID_BASE
 	if(!istext(cond))
 		return FALSE
 	if(cond in holder.vars)
@@ -344,6 +374,8 @@ GLOBAL_VAR_INIT(every_activation_parks, 0)
 	if(!holder || QDELETED(holder) || !C)
 		return
 	var/datum/entry/E = C.item
+	GLOB.km_attr_a = holder.type // attribution: the declared every(), not the dispatcher
+	GLOB.km_attr_entry = E
 	if(!dispatched && every_dispatch_needed(E))
 		every_dispatch_queue(E, GLOBAL_PROC_REF(type_every_fire), list(holder, C, index, TRUE))
 		GLOB.timer_fire_quiet = TRUE // only queued: the run redraws through what it writes
@@ -555,6 +587,22 @@ GLOBAL_LIST_EMPTY(every_hop_watches)
 	GLOB.every_hop_watches -= "[REF(holder)]"
 	W.unsubscribe()
 	spent(W)
+
+/// `holder` left what its every() entries worked on, and something arms them again if it ever returns (lifecycle_decls_init()): its type-level every() entries stop, parked
+/// or scheduled, and it leaves the watch index. A datum that is kept (a contagion taken out of a body, not deleted) would otherwise stay watched, and alive, for good.
+/proc/type_every_stop(datum/holder)
+	var/datum/rx_state/S = holder.rx
+	if(!S)
+		return
+	var/index = 0
+	for(var/datum/centry/C as anything in compiled_entries(table_of(holder), ENTRY_EVERY))
+		if(isnull(C.owner))
+			index++
+			cancel_after(holder, "every:type:[index]")
+	S.every_parked = null
+	if(S.every_hop_on)
+		every_hop_forget(holder)
+		S.every_hop_on = FALSE
 
 CAPABILITIES(/datum/every_hop_watch)
 	ref_one(nameof(holder))

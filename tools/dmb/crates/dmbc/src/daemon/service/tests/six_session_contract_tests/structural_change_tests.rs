@@ -108,13 +108,17 @@ fn chained_structural_edits_match_fresh_bytes_and_revert() {
 }
 
 #[test]
-fn numeric_default_edits_match_fresh_with_and_without_initial_reads() {
-    // Plain numeric default edits take the default patch; a body reading
-    // initial() of the edited var must decline it. Both must equal fresh.
+fn numeric_default_edits_on_the_general_path_match_fresh() {
+    // The retained-output admission takes a pure numeric default
+    // edit (rewriting the Variables record); an initial() read of the var and an edit that is not
+    // a numeric default must decline it. Every revision equals a fresh compile.
     let with_initial = format!(
-        "{TREE}/proc/reads_initial()\n    var/datum/base/item = new\n    return initial(item.value)\n"
+        "{TREE}/proc/reads_initial()
+    var/datum/base/item = new
+    return initial(item.value)
+"
     );
-    for (source, patches) in [(TREE.to_string(), true), (with_initial, false)] {
+    for (source, splices) in [(TREE.to_string(), true), (with_initial, false)] {
         let roots = Roots::new();
         let mut shared = shared();
         Arc::get_mut(&mut shared).unwrap().max_workers = 2;
@@ -132,11 +136,11 @@ fn numeric_default_edits_match_fresh_with_and_without_initial_reads() {
             }
             previous = current;
         }
-        let applied = crate::retained_output::applied_with_declaration_patches(&roots.manifest(0));
-        if patches {
-            assert_eq!(applied, 4, "every numeric default edit takes the default patch");
+        let applied = crate::retained_output::applied(&roots.manifest(0));
+        if splices {
+            assert_eq!(applied, 4, "every numeric default edit takes the retained-output splice");
         } else {
-            assert_eq!(applied, 0, "initial() of the edited var declines the default patch");
+            assert_eq!(applied, 0, "initial() of the edited var declines the splice");
         }
     }
 }
@@ -170,8 +174,8 @@ fn appended_callables_patch_with_stable_numbering_and_revert_to_fresh() {
         ),
         (
             "referenced new var",
-            TREE.replace("    var/own = 2
-", "    var/own = 2
+            TREE.replace("    var/value = 7
+", "    var/value = 7
     var/added_ref = 1
 ").replace("return item.value
 ", "return item.value + item.added_ref
@@ -200,11 +204,11 @@ fn appended_callables_patch_with_stable_numbering_and_revert_to_fresh() {
         Arc::get_mut(&mut shared).unwrap().max_workers = 2;
         edit_all(&roots, TREE);
         let initial = compare_revision(&shared, &roots);
-        let before = crate::retained_output::applied_with_declaration_patches(&roots.manifest(0));
+        let before = crate::retained_output::applied(&roots.manifest(0));
         edit_all(&roots, &edited);
         let current = compare_revision(&shared, &roots);
         assert_ne!(current, initial, "{label} must publish new content");
-        let applied = crate::retained_output::applied_with_declaration_patches(&roots.manifest(0)) - before;
+        let applied = crate::retained_output::applied(&roots.manifest(0)) - before;
         assert_eq!(applied, u64::from(patches), "{label}: append patch applied");
         edit_all(&roots, TREE);
         compare_revision(&shared, &roots);
@@ -222,7 +226,7 @@ fn appends_after_body_patches_edit_the_model_with_those_patches_applied() {
     Arc::get_mut(&mut shared).unwrap().max_workers = 2;
     edit_all(&roots, TREE);
     compare_revision(&shared, &roots);
-    let applied = |roots: &Roots| crate::retained_output::applied_with_declaration_patches(&roots.manifest(0));
+    let applied = |roots: &Roots| crate::retained_output::applied(&roots.manifest(0));
     let body_one = TREE.replace("        return value\n", "        return value + 1\n");
     let body_two = TREE.replace("        return value\n", "        return value + 2\n");
     let appended_var = body_two.replace("    var/own = 2\n", "    var/own = 2\n    var/added_probe = 5\n");
@@ -253,6 +257,7 @@ fn alternating_skeletons_patch_against_their_own_base_and_match_fresh_bytes() {
     let lane_a = TREE.to_string();
     let lane_b = TREE.replace("    var/own = 2\n", "    var/extra = 5\n    var/own = 2\n");
     let body_edit = |source: &str, value: &str| source.replace("        return 1\n", &format!("        return {value}\n"));
+    // Building on each lane's stored base is `variant_spill_tests::lanes_with_different_declarations_build_on_their_own_stored_base`.
     for source in [
         lane_a.clone(),
         lane_b.clone(),
@@ -338,11 +343,11 @@ fn appended_callables_referenced_by_edited_bodies_match_fresh_bytes() {
     for (label, before, after) in steps {
         assert!(source.contains(before), "{label} anchor");
         source = source.replacen(before, after, 1);
-        let applied = crate::retained_output::applied_with_declaration_patches(&roots.manifest(0));
+        let applied = crate::retained_output::applied(&roots.manifest(0));
         edit_all(&roots, &source);
         compare_revision(&shared, &roots);
         assert_eq!(
-            crate::retained_output::applied_with_declaration_patches(&roots.manifest(0)),
+            crate::retained_output::applied(&roots.manifest(0)),
             applied + 1,
             "{label}: did not patch"
         );
@@ -358,7 +363,7 @@ fn appends_after_a_memory_pressure_release_recover_the_model_and_match_fresh_byt
     Arc::get_mut(&mut shared).unwrap().max_workers = 2;
     edit_all(&roots, TREE);
     compare_revision(&shared, &roots);
-    let applied = |roots: &Roots| crate::retained_output::applied_with_declaration_patches(&roots.manifest(0));
+    let applied = |roots: &Roots| crate::retained_output::applied(&roots.manifest(0));
     let appended_var = TREE.replace("    var/own = 2\n", "    var/own = 2\n    var/added_probe = 5\n");
     let appended_proc = format!("{appended_var}/datum/base/proc/added_probe_proc()\n    return 41\n");
     let mut count = applied(&roots);

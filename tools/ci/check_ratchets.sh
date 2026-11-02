@@ -28,9 +28,23 @@ if [ "${DQ_ANALYZE_COLD:-0}" = "1" ]; then
 	echo "check_ratchets: cold mode (private analyze cache, no shared cache, no gen store)"
 fi
 
+# The Verdigris bindings are generated, not committed; the lints read them.
+bash tools/ci/gen_verdigris_bindings.sh >/dev/null || exit 1
+
 bin="$(bash tools/ci/analyze.sh)" || {
 	echo "Ratchet lints failed: the analyze engine could not be built (is cargo installed?)"
 	exit 1
+}
+
+# DQ_RATCHETS_SELFTESTS=changed (the merge gates set it): the self-tests of a tool (the disk budget, the test-scratch rule, the capability
+# varmap generator's selftest) run only when that tool's own files changed since origin/master; they test the tool, not the tree. Unset
+# or "all" (CI, by hand): every one runs.
+selftest_wanted() { # <regex of the tool's files>
+	[ "${DQ_RATCHETS_SELFTESTS:-all}" = changed ] || return 0
+	local base
+	base="$(git merge-base origin/master HEAD 2>/dev/null)" || return 0
+	git diff --name-only "$base" HEAD 2>/dev/null | grep -qE "$1" && return 0
+	[ -n "$(git status --porcelain --untracked-files=no 2>/dev/null | awk '{print $2}' | grep -E "$1")" ]
 }
 
 # The generator checks stay Python: start them beside the engine.
@@ -39,7 +53,18 @@ run_gen() { # <name> <script> <flag>
 	( "$PY" "$2" "$3" >"$gen_dir/$1.out" 2>&1; echo $? >"$gen_dir/$1.rc" ) &
 }
 run_gen gen_capability_varmap_check tools/dx/gen_capability_varmap.py --check
-run_gen gen_capability_varmap_selftest tools/dx/gen_capability_varmap.py --selftest
+gen_names=(gen_capability_varmap_check gen_dme_check)
+if selftest_wanted '^tools/dx/'; then run_gen gen_capability_varmap_selftest tools/dx/gen_capability_varmap.py --selftest; gen_names+=(gen_capability_varmap_selftest)
+else echo "check_ratchets: gen_capability_varmap --selftest skipped (tools/dx unchanged)"; fi
+# deepquarry.dme is generated and committed: stale (a file added, moved or deleted without the build running), or a macro used before
+# its #define in the generated order, fails here with the regenerate command (python3 tools/build/gen_dme.py).
+run_gen gen_dme_check tools/build/gen_dme.py --check
+if selftest_wanted '^tools/build/(gen_dme\.py|dme_spec\.txt)$'; then run_gen gen_dme_selftest tools/build/gen_dme.py --selftest; gen_names+=(gen_dme_selftest)
+else echo "check_ratchets: gen_dme --selftest skipped (the generator is unchanged)"; fi
+
+# .gitattributes must name files that exist and merge drivers that exist (a move once left the _unit_tests.dm union rule dead).
+( bash tools/ci/check_gitattributes.sh >"$gen_dir/gitattributes_check.out" 2>&1; echo $? >"$gen_dir/gitattributes_check.rc" ) &
+gen_names+=(gitattributes_check)
 
 # The generated DM (code/engine/_generated/, code/_generated/reads.dm, the tgui .d.ts) is not committed;
 # every build writes it, and so does this, before the lints that read it. It fails on what still matters:
@@ -54,16 +79,32 @@ fi
 
 # Every lint runs here, check_grep included (it used to be excluded, so a failing check_grep passed this
 # script while tools/ci/check_grep.sh and build.sh lint failed).
-if ! "$bin" check --ci "$@"; then
+# The engine prints its own "All ratchet lints passed." when ITS lints pass; that line followed a failing tool self-test in the same output and read as an
+# overall pass (31 October). Only this script's last line says it, so the engine's is renamed.
+"$bin" check --ci "$@" | sed 's/^All ratchet lints passed\.$/analyze: all lints passed (the tool self-tests below decide the overall result)/'
+if [ "${PIPESTATUS[0]}" -ne 0 ]; then
 	failed+=("analyze check")
 fi
 
-if ! bash tools/ci/check_test_scratch.sh; then
+if ! selftest_wanted '^tools/(dq_disk_budget\.sh|ci/disk_budget\.toml|ci/test_disk_budget\.sh)$'; then echo "check_ratchets: test_disk_budget skipped (the disk budget is unchanged)"
+elif ! bash "${DQ_RATCHETS_DISK_TEST:-tools/ci/test_disk_budget.sh}"; then   # the variable is the seam tools/ci/test_ratchets_selftest_fail.sh uses
+	failed+=("test_disk_budget")
+fi
+if ! selftest_wanted '^tools/dx/codemods/(type_trait|_guard)\.py$'; then echo "check_ratchets: type_trait selftest skipped (the codemod is unchanged)"
+elif ! python3 tools/dx/codemods/type_trait.py --selftest; then
+	failed+=("type_trait")
+fi
+if ! selftest_wanted '^tools/ci/dead_code_scan\.py$'; then echo "check_ratchets: dead_code_scan selftest skipped (the scan is unchanged)"
+elif ! python3 tools/ci/dead_code_scan.py --selftest; then
+	failed+=("dead_code_scan")
+fi
+if ! selftest_wanted '\.rs$|^tools/ci/check_test_scratch\.sh$'; then echo "check_ratchets: check_test_scratch skipped (no Rust file changed)"
+elif ! bash tools/ci/check_test_scratch.sh; then
 	failed+=("check_test_scratch")
 fi
 
 wait
-for name in gen_capability_varmap_check gen_capability_varmap_selftest; do
+for name in "${gen_names[@]}"; do
 	echo "::group::$name"
 	cat "$gen_dir/$name.out"
 	if [ "$(cat "$gen_dir/$name.rc" 2>/dev/null || echo 1)" != "0" ]; then

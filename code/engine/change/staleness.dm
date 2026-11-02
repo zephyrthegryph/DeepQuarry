@@ -35,8 +35,14 @@
 #define STALENESS_BOUNDED_ROTATING 100
 /// Bounded mode: a queued-refresh backlog larger than this is left to the kernel's own drains instead of flushed at test end (the checks skip a queued atom).
 #define STALENESS_BOUNDED_FLUSH_MAX 500
-/// The world param that picks the test-end mode: "bounded" (tools/dq_focused_test.sh, ordinary focused runs) or "full" (absent: dm-test, merge gates, lane_ready).
+/// The world param that picks the test-end mode: "bounded" (tools/dq_focused_test.sh, ordinary focused runs), "periodic" (a full dm-test shard: bounded
+/// at every test end plus a full sweep every STALENESS_FULL_EVERY tests and after the last test) or "full" (absent: merge gates, lane_ready).
 #define STALENESS_MODE_PARAMETER "staleness"
+/// The world param that sets how many tests pass between two full sweeps in "periodic" mode.
+#define STALENESS_EVERY_PARAMETER "staleness-full-every"
+/// Tests between two full sweeps in periodic mode when the param is absent. A finding is attributed to the tests since the last clean full sweep,
+/// so this is also the widest range a finding names.
+#define STALENESS_FULL_EVERY 200
 /// Longest read-path text in a report.
 #define STALENESS_CHAIN_MAX 700
 
@@ -73,6 +79,15 @@ GLOBAL_VAR_INIT(stale_cursor, 1)
 GLOBAL_VAR_INIT(staleness_last_visited, 0)
 /// TRUE for a focused run's bounded test-end sweep (see staleness_suite_begin()); FALSE checks everything, as the full suite does.
 GLOBAL_VAR_INIT(staleness_bounded, FALSE)
+/// TRUE in "periodic" mode: bounded test ends plus a full sweep every staleness_every tests and after the last one.
+GLOBAL_VAR_INIT(staleness_periodic, FALSE)
+GLOBAL_VAR_INIT(staleness_every, STALENESS_FULL_EVERY)
+/// Tests that ended since the last clean full sweep, in order (periodic mode): the range a full sweep's finding is attributed to.
+GLOBAL_LIST_EMPTY(staleness_since_full)
+/// Full sweeps run this suite (periodic mode).
+GLOBAL_VAR_INIT(staleness_full_sweeps, 0)
+/// Text appended to a report filed while a periodic full sweep runs: which tests it may belong to.
+GLOBAL_VAR_INIT(staleness_range_note, "")
 /// Refs of the entities that existed when the suite started and were not yet checked (bounded mode only). Test-end sweeps consume it from the front.
 GLOBAL_LIST_EMPTY(stale_backlog)
 /// TRUE once the first test has parked the backlog.
@@ -150,7 +165,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		return
 	GLOB.staleness_seen[seen_key] = TRUE
 	var/path = staleness_read_path()
-	var/msg = "STALE [kind]: [E ? E.type : "global"] [what] served from cache by [trigger], a fresh computation gives [detail]; [culprit ? culprit : "no input was recorded"][path]"
+	var/msg = "STALE [kind]: [E ? E.type : "global"] [what] served from cache by [trigger], a fresh computation gives [detail]; [culprit ? culprit : "no input was recorded"][path][GLOB.staleness_range_note]"
 	GLOB.staleness_reports += msg
 	log_world("STALENESS|[kind]|[E ? E.type : "global"]|[what]|[trigger]|[staleness_flat(detail)]|[staleness_flat(culprit ? culprit : "-")]")
 	log_runtime(msg)
@@ -168,15 +183,6 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	text = replacetext("[text]", "|", "/")
 	text = replacetext(text, "\n", " ")
 	return copytext(text, 1, 300)
-
-/// A fresh computation could not run (it threw, or it needs state the check cannot set up): counted, logged once per type and thing.
-/proc/staleness_unchecked(kind, datum/E, what, exception/fault)
-	GLOB.staleness_skipped++
-	var/key = "unchecked|[kind]|[E?.type]|[what]"
-	if(GLOB.staleness_seen[key])
-		return
-	GLOB.staleness_seen[key] = TRUE
-	log_world("STALENESS|unchecked|[kind]|[E?.type]|[what]|[fault ? "[fault.name] at [fault.file]:[fault.line]" : "no cause"]")
 
 // ---------------------------------------------------------------- input snapshots (strict mode names the culprit)
 
@@ -468,9 +474,11 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		return // a derived proc is running: the shared builders are in use
 	if(ismovable(A) && !(A.flags & ATOM_MATERIALIZED))
 		return
+#ifdef DQ_LOOK_AUDIT
 	GLOB.staleness_depth++
 	refresh_check_drift(A, check_draw = FALSE)
 	GLOB.staleness_depth--
+#endif
 
 // ---------------------------------------------------------------- keyed images
 
@@ -562,55 +570,3 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 			staleness_check_draw(D, "presentation drain", served[ref], forced = TRUE)
 	if(length(GLOB.stale_all) && GLOB.staleness_sample > 0 && rand(1, GLOB.staleness_sample) == 1)
 		staleness_check_ref(GLOB.stale_all[rand(1, length(GLOB.stale_all))], "presentation drain (sampled)")
-
-#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
-/// The suite is about to run its first test: reads the mode from the world params ("staleness=bounded", set by tools/dq_focused_test.sh for an ordinary
-/// focused run; anything else is full) and logs it. Bounded parks the boot backlog (everything that appeared since boot) so the first test's sweep checks
-/// what the test created plus a slice of it, not all of it.
-/proc/staleness_suite_begin()
-	GLOB.staleness_bounded = GLOB.staleness_strict && world.params?[STALENESS_MODE_PARAMETER] == "bounded"
-	log_test("STALENESS: test-end mode [GLOB.staleness_bounded ? "bounded" : "full"], [length(GLOB.stale_all)] entities swept so far[GLOB.staleness_bounded ? "; the boot backlog is parked at the first test, [STALENESS_BOUNDED_BACKLOG] checked per test end" : ""]")
-
-/// A test is about to run. The first one in a bounded run parks the boot backlog (everything swept before it, including what the round-start
-/// settle created after suite start), so its end checks only what it created plus a slice of the backlog.
-/proc/staleness_test_begin()
-	if(!GLOB.staleness_bounded || GLOB.staleness_parked)
-		return
-	GLOB.staleness_parked = TRUE
-	GLOB.stale_backlog = GLOB.stale_new
-	GLOB.stale_new = list()
-	var/unseen = 0
-	for(var/datum/D as anything in GLOB.refresh_queue)
-		if(!GLOB.stale_all[REF(D)])
-			GLOB.stale_pretest[REF(D)] = TRUE
-			unseen++
-	log_test("STALENESS: parked [length(GLOB.stale_backlog)] swept entities as the boot backlog ([length(GLOB.stale_all)] swept in all) at [REALTIMEOFDAY] ds; [unseen] queued entities not swept yet are marked pre-test and join the backlog when first swept")
-
-/// The end of a test: queued work settles, then everything that appeared during the test and a slice of the rest is checked, against the test's own
-/// result (a report fails it). The expectation flag is the test's own and ends with it. Full mode checks all of the first sweep's backlog; bounded mode
-/// (focused runs) checks what the test created plus STALENESS_BOUNDED_BACKLOG of the boot backlog, and the summary line says how much is left.
-/proc/staleness_test_end(test)
-	if(!GLOB.staleness_strict)
-		return
-	var/started = REALTIMEOFDAY
-	var/checks_before = GLOB.staleness_checks
-	var/queued = length(GLOB.refresh_queue)
-	var/found
-	var/visited = 0
-	if(GLOB.staleness_bounded)
-		var/flush = queued <= STALENESS_BOUNDED_FLUSH_MAX
-		found = staleness_sweep("end of test", settle = flush, backlog_budget = STALENESS_BOUNDED_BACKLOG)
-		visited = GLOB.staleness_last_visited
-		if(!flush)
-			if(length(GLOB.stat_marked))
-				stat_drain_point()
-	else
-		found = staleness_sweep("end of test", settle = TRUE)
-		visited = GLOB.staleness_last_visited
-	GLOB.staleness_late_parked_total += GLOB.staleness_late_parked
-	log_test("STALENESS: end of [test] late_parked=[GLOB.staleness_late_parked] late_parked_total=[GLOB.staleness_late_parked_total] pretest_unseen=[length(GLOB.stale_pretest)] mode=[GLOB.staleness_bounded ? "bounded" : "full"] entities_checked=[visited] stat_draw_checks=[GLOB.staleness_checks - checks_before] backlog_remaining=[GLOB.staleness_bounded ? length(GLOB.stale_backlog) : 0] swept_total=[length(GLOB.stale_all)] refresh_queued_before=[queued][GLOB.staleness_bounded && queued > STALENESS_BOUNDED_FLUSH_MAX ? " (not flushed)" : ""] found=[found] took_ds=[REALTIMEOFDAY - started]")
-	GLOB.staleness_late_parked = 0
-	if(found)
-		log_world("STALENESS: [found] stale after [test]")
-	GLOB.staleness_expected = FALSE
-#endif

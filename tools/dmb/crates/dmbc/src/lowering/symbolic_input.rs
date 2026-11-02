@@ -67,9 +67,9 @@ struct Record {
     recipe: Option<crate::lowering_memo::key_recipe::KeyRecipe>,
     key: SharedKey,
     reads: dm_session::Receipt<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning, dm_ir::ReadDomain>,
-    versions: Arc<[(dm_ir::ReadDomain, u128)]>,
     value: RecordValue,
-    relative_debug: Vec<crate::debug_sources::RelativeDebugAnchor>,
+    /// Shared by every session's record of the same body: a rebound record keeps its predecessor's allocation.
+    relative_debug: Arc<[crate::debug_sources::RelativeDebugAnchor]>,
     required_types: Arc<[dm_ir::SymbolId]>,
     modified_recipes: Arc<[crate::modified_initializers::SourceRecipe]>,
 }
@@ -88,8 +88,9 @@ pub(crate) struct Admission {
     disk: Option<crate::lowering_memo::DiskWriter>,
     key: SharedKey,
     reads: dm_session::Receipt<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning, dm_ir::ReadDomain>,
-    versions: Arc<[(dm_ir::ReadDomain, u128)]>,
-    relative_debug: Vec<crate::debug_sources::RelativeDebugAnchor>,
+    relative_debug: Arc<[crate::debug_sources::RelativeDebugAnchor]>,
+    /// The dependency-index world the reads were computed under (a freshly lowered unit only).
+    world: Option<u128>,
 }
 impl Admission {
     pub(super) fn with_local(mut self, local: Option<local::Certificate>) -> Self {
@@ -276,9 +277,9 @@ impl CompletedInput {
                 writer.queue_compact(
                     &admission.key,
                     &admission.reads,
-                    &admission.versions,
                     &value,
                     &admission.relative_debug,
+                    admission.world,
                 );
             }
             if let Some(store) = admission.store {
@@ -293,7 +294,6 @@ impl CompletedInput {
                         }),
                         key: admission.key,
                         reads: admission.reads,
-                        versions: admission.versions,
                         value: RecordValue::Executable(value.shared_artifact()),
                         relative_debug: admission.relative_debug,
                         required_types: Arc::clone(value.required_types_owner()),
@@ -329,6 +329,7 @@ impl SessionSymbolicMemo {
             publication: Some(Arc::new(symbolic_publication::Owner::default())),
             shared_code: Some(owner.lease()),
             shared_code_pool: Some(Arc::clone(owner)),
+            receipt_groups: owner.receipt_groups(),
             ..Self::default()
         }
     }
@@ -409,7 +410,6 @@ impl SessionSymbolicMemo {
         &self,
         key: &crate::lowering_memo::key_recipe::CurrentKey<'_>,
         prepared_tail: &crate::lowering_memo::key_recipe::PreparedKey,
-        host: &R,
         request_admission: Option<&RequestAdmission<'_, R>>,
         candidates: Option<&RequestCandidates<'_, '_, R>>,
         observer: &crate::lowering_memo::RecordingResolver<'_, R>,
@@ -437,7 +437,6 @@ impl SessionSymbolicMemo {
                                         record,
                                         key,
                                         prepared_tail,
-                                        host,
                                         request_admission,
                                         observer,
                                         frontend,
@@ -470,7 +469,6 @@ impl SessionSymbolicMemo {
                     record,
                     key,
                     prepared_tail,
-                    host,
                     request_admission,
                     observer,
                     frontend,
@@ -493,14 +491,13 @@ impl SessionSymbolicMemo {
                         .visit_borrowed_receipted_with_value(
                             digest,
                             &|candidate| locator.matches(candidate),
-                            &mut |reads, _, record| {
+                            &mut |reads, _| {
                                 // The private publication producer stages a clone
                                 // of this SAME record.reads owner and qualified
                                 // record.versions owner. Ordinary cross-host
                                 // lease lookup still requires exact replay.
                                 validate_published_record(
                                     reads,
-                                    record,
                                     request_admission,
                                     observer,
                                 )
@@ -530,7 +527,6 @@ impl SessionSymbolicMemo {
             &record,
             key,
             prepared_tail,
-            host,
             request_admission,
             observer,
             frontend,
@@ -549,7 +545,6 @@ impl SessionSymbolicMemo {
         record: &Arc<Record>,
         key: &crate::lowering_memo::key_recipe::CurrentKey<'_>,
         prepared_tail: &crate::lowering_memo::key_recipe::PreparedKey,
-        host: &R,
         request_admission: Option<&RequestAdmission<'_, R>>,
         observer: &crate::lowering_memo::RecordingResolver<'_, R>,
         frontend: &ColdFrontend,
@@ -567,34 +562,14 @@ impl SessionSymbolicMemo {
         }
         let changed = if reads_validated {
             false
+        } else if let Some(admission) = request_admission {
+            // Every recorded answer is proven: by the session's answer table, else by replay.
+            partial_admission::changed(admission, &record.reads, observer).is_some()
         } else {
-            let matching =
-                partial_admission::matching_domains(&record.versions, host, request_admission);
-            let fully_certified = !host.observes_reads()
-                && record.reads.iter().all(|read| {
-                    read.domain == read.query.domain() && matching.contains(&read.domain)
-                });
-            if fully_certified {
-                // Candidate-specific complete certificates do not populate a shared
-                // leaf verdict. Each accepted leaf still reaches the observer.
-                record.reads.visit_storage(|view| {
-                    if let dm_session::ReceiptStorageView::Flat(leaf) = view {
-                        observer.record_admitted(leaf);
-                    }
-                });
-                false
-            } else if let Some(admission) = request_admission {
-                // Preserve this candidate's exact matching issuer domains;
-                // unknown/changed domains still replay every positive/negative
-                // edge. Partial admission never seeds a full-leaf verdict.
-                partial_admission::changed(admission, &record.reads, &record.versions, observer)
-                    .is_some()
-            } else {
-                record
-                    .reads
-                    .iter()
-                    .any(|read| !same_meaning(&observer.resolve(read.query), &read.answer))
-            }
+            record
+                .reads
+                .iter()
+                .any(|read| !same_meaning(&observer.resolve(read.query), &read.answer))
         };
         if changed {
             self.declines.read_changed.fetch_add(1, Ordering::Relaxed);
@@ -631,9 +606,18 @@ impl SessionSymbolicMemo {
                 store: None,
                 disk: None,
                 key: record.key.clone(),
-                reads: receipt_groups::grouped(&self.receipt_groups, observer.reads()),
-                versions: observer.domain_receipts().into(),
-                relative_debug: record.relative_debug.clone(),
+                reads: {
+                    // A body that re-admits exactly its predecessor's reads (the common case: another session's
+                    // identical tree) keeps the predecessor's receipt, not a regrouped copy per session.
+                    let current = observer.reads();
+                    if record.reads.len() == current.len() && record.reads.iter().eq(current.iter()) {
+                        record.reads.clone()
+                    } else {
+                        receipt_groups::grouped(&self.receipt_groups, current)
+                    }
+                },
+                relative_debug: Arc::clone(&record.relative_debug),
+                world: None,
             });
         }
         Some(input)
@@ -739,12 +723,11 @@ impl SessionSymbolicMemo {
 
 fn validate_published_record<R: Resolver>(
     reads: &dm_session::Receipt<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning, dm_ir::ReadDomain>,
-    record: &Record,
     admission: Option<&RequestAdmission<'_, R>>,
     observer: &crate::lowering_memo::RecordingResolver<'_, R>,
 ) -> Option<dm_ir::ResolveQuery> {
     if let Some(admission) = admission {
-        admission.first_changed_receipted(reads, &record.versions, |leaf| {
+        admission.first_changed_receipted(reads, |leaf| {
             observer.record_admitted(leaf)
         })
     } else {
@@ -763,9 +746,9 @@ pub(super) fn admission(
     memo: &crate::lowering_memo::ProcedureMemo,
     key: Arc<[u8]>,
     reads: Arc<[ResolverRead]>,
-    versions: Arc<[(dm_ir::ReadDomain, u128)]>,
     relative_debug: Vec<crate::debug_sources::RelativeDebugAnchor>,
     write_compact: bool,
+    world: Option<u128>,
 ) -> Option<Admission> {
     let store = memo.symbolic.clone();
     let disk = write_compact.then(|| memo.completion_writer()).flatten();
@@ -784,8 +767,8 @@ pub(super) fn admission(
         disk,
         key: key.into(),
         reads,
-        versions,
-        relative_debug,
+        relative_debug: relative_debug.into(),
+        world,
     })
 }
 pub(super) fn disk_admission<R: Resolver>(
@@ -795,7 +778,7 @@ pub(super) fn disk_admission<R: Resolver>(
     promotion: &crate::lowering_memo_wire::ResidentPromotion<'_>,
 ) -> Option<Admission> {
     let store = Arc::clone(memo.symbolic.as_ref()?);
-    let (reads, versions) = promotion.current_observations(host);
+    let reads = promotion.current_observations(host);
     let reads = receipt_groups::grouped(&store.receipt_groups, reads);
     Some(Admission {
         previous: None,
@@ -805,8 +788,8 @@ pub(super) fn disk_admission<R: Resolver>(
         disk: None,
         key: key.into(),
         reads,
-        versions: versions.into(),
-        relative_debug: promotion.relative_debug.clone(),
+        relative_debug: promotion.relative_debug.as_slice().into(),
+        world: None,
     })
 }
 pub(super) fn remember_selections<R: Resolver>(
@@ -832,12 +815,11 @@ pub(super) fn remember_selections<R: Resolver>(
         recipe: None,
         key: admission.key,
         reads: admission.reads,
-        versions: admission.versions,
         value: RecordValue::Selections {
             facts: Arc::clone(facts),
             abi: abi.canonical_bytes(),
         },
-        relative_debug: Vec::new(),
+        relative_debug: Arc::from([]),
         required_types: Arc::from([]),
         modified_recipes: Arc::from([]),
     };
@@ -861,8 +843,8 @@ pub(super) fn accepted_admission<R: Resolver>(
         disk: None,
         key: key.into(),
         reads,
-        versions: current.domain_receipts().into(),
-        relative_debug: accepted.value.relative_debug.clone(),
+        relative_debug: accepted.value.relative_debug.as_slice().into(),
+        world: None,
     })
 }
 

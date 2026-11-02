@@ -7,7 +7,7 @@
 //   - weak: every datum argument is captured as a handle (handles.dm) and resolved when the timer fires. A gone argument arrives as null and
 //     the call still runs (cleanup such as vend_ready = TRUE always happens; counted in sched.timers_nulled and logged). after_if_alive()
 //     opts a pure effect out: its call is dropped instead (counted in sched.timers_dropped).
-// No datum per timer: a timer is six slots in the owner's record (OM_TIMER_STRIDE, code/__defines/engine/time.dm) and the owner has one
+// No datum per timer: a timer is six slots in the owner's record (OM_TIMER_STRIDE, code/defines/engine/declare/time.dm) and the owner has one
 // deadline on the wheel (the soonest of its timers), as tasks do. The list is sorted by id (binary search finds a timer); a per-owner
 // min-heap of (due, id) pairs, rec.timer_heap, finds the next due timer in O(log n) with lazy deletion (cancelled timers leave stale heap
 // entries that are skipped when they surface and compacted when they outnumber the live ones).
@@ -66,6 +66,9 @@ GLOBAL_VAR_INIT(om_resolve_nulled, 0)
 /proc/timer_schedule_list(datum/E, delay, proc_ref, list/call_args, nulls_for_gone = FALSE, owner_first = FALSE)
 	if(isnull(E))
 		E = timer_global_owner()
+	else if(!isdatum(E))
+		stack_trace("a timer ([proc_ref]) needs a datum owner or null, got [E]")
+		return 0
 	if(!own_guard(E, null, "a timer ([proc_ref])")) // the one teardown guard (guard.dm)
 		return 0
 	var/datum/scheduler_record/rec = scheduler_record_of(E)
@@ -104,19 +107,9 @@ GLOBAL_VAR_INIT(om_resolve_nulled, 0)
 /proc/after_slot(datum/E, slot, delay, proc_ref, ...)
 	return !!rx_after(E, delay, proc_ref, slot, CLOCK_OWN, length(args) > 4 ? args.Copy(5) : null, FALSE)
 
-/// Cancels whatever is pending in E's slot `slot`. Returns TRUE if a timer was pending.
-/proc/timer_cancel_slot(datum/E, slot)
-	return cancel_after(E, slot)
-
 /// TRUE while a timer is pending in E's slot `slot`.
 /proc/timer_slot_pending(datum/E, slot)
 	return after_pending(E, slot)
-
-/// Deciseconds of E's timer clock left on the timer in slot `slot`, or null when none is pending.
-/proc/timer_slot_left(datum/E, slot)
-	if(!after_pending(E, slot))
-		return null
-	return after_left(E, slot)
 
 /// TRUE when `proc_ref` is a global proc (/proc/x), FALSE for a type proc. Decided once, when a
 /// deferred call is recorded, so firing never stringifies the proc.
@@ -313,7 +306,7 @@ GLOBAL_VAR_INIT(om_resolve_nulled, 0)
 /proc/timer_local(datum/scheduler_record/rec)
 	var/list/K = rec.tclock
 	if(!K)
-		rec.tclock = K = list(0, rec.sched.now(), timer_rate(rec))
+		rec.tclock = K = list(OWN_CLOCK_START, rec.sched.now(), timer_rate(rec))
 	return K[1] + (rec.sched.now() - K[2]) * K[3]
 
 /// A clock effect or suspension changed on `rec`: fold elapsed time in at the old rate,
@@ -466,20 +459,34 @@ GLOBAL_VAR_INIT(om_expect_sleep, FALSE)
 			log_qdel("OM: timer [proc_ref] on [E] ([E.type]) runs with [nulled] deleted argument(s) passed as null")
 		if(timer_flags & OM_TIMER_OWNER_FIRST)
 			captured = captured ? list(E) + captured : list(E)
-		CHURN_COUNT(timers, "[E.type] [proc_ref]")
+		CHURN_COUNT(timers, "[E.type] [timer_census_name(proc_ref, captured)]")
 		GLOB.timer_fire_quiet = FALSE
+		// Attribution (controllers/measure/attribution.dm): a dispatcher inside the call may name the real handler (km_attr_a / km_attr_b).
+		var/attr_start = TICK_USAGE
+		GLOB.km_attr_a = null
+		GLOB.km_attr_b = null
+		GLOB.km_attr_entry = null
+		GLOB.km_attr_depth++
 		try
 			deferred_guarded_call(E, proc_ref, captured, is_global)
 		catch(var/exception/e)
 			dq_report_caught(e, "om timer [proc_ref] on [E]")
+		GLOB.km_attr_depth--
+		var/call_ms = TICK_USAGE_TO_MS(attr_start)
+		rec.sched.meter.attr.note(KA_KIND_CALLBACK, KM_SYS_OM_CORE, GLOB.km_attr_a || E.type, GLOB.km_attr_entry || GLOB.km_attr_b || proc_ref, call_ms)
+		if(call_ms >= KM_SLOW_CALL_MS)
+			km_slow_call(E, GLOB.km_attr_entry || GLOB.km_attr_b || proc_ref, call_ms)
+		GLOB.km_attr_a = null
+		GLOB.km_attr_b = null
+		GLOB.km_attr_entry = null
 		// A timer is a dispatched call: its owner may have state_changed (dx_conventions.md §1). Its derived procs
 		// re-run; no channel is raised (refresh_dispatched()). A fire that ran nothing of the owner's (an every() whose gate
 		// skipped the run, or that only queued it: timer_fire_quiet) changed nothing to redraw: a polling every() on an idle or
-		// unpowered machine redrew it on every interval.
+		// unpowered machine redrew it on every interval. A fire that ran re-derives the rest but not the look (refresh_dispatched()).
 		var/quiet = GLOB.timer_fire_quiet
 		GLOB.timer_fire_quiet = FALSE
 		if(!quiet && !istype(E, /datum/timer_owner))
-			refresh_dispatched(E)
+			refresh_dispatched(E, TRUE) // its tracked writes marked their own outputs: no blanket redraw
 	timers_reschedule(rec)
 
 // ---------------------------------------------------------------- keyed timers
@@ -563,13 +570,6 @@ GLOBAL_VAR_INIT(om_expect_sleep, FALSE)
 // time, so a real-time timer is due at a REALTIMEOFDAY, and re-arms for what is left when the
 // wheel fires it early. (Was TIMER_CLIENT_TIME.)
 
-/// Runs `proc` after `delay` deciseconds of real time, on the global owner. Arguments are
-/// captured weakly, as timer_schedule() does. A global proc gets the arguments; a type proc runs on
-/// the first argument and gets the rest.
-/proc/timer_schedule_realtime(delay, proc_ref, ...)
-	var/list/call_args = length(args) > 2 ? args.Copy(3) : list()
-	return timer_schedule(arglist(list(null, delay, /proc/timer_realtime_fire, REALTIMEOFDAY + max(delay, 0), proc_ref) + call_args))
-
 /proc/timer_realtime_fire(due, proc_ref, ...)
 	var/list/call_args = length(args) > 2 ? args.Copy(3) : list()
 	var/left = due - REALTIMEOFDAY
@@ -592,3 +592,13 @@ GLOBAL_VAR_INIT(om_expect_sleep, FALSE)
 /// Set by an every() fire that ran none of its holder's work (its gate skipped the run, or it only queued it): the timer that fired it does not
 /// redraw the holder (refresh_dispatched()). Cleared around each timer call.
 GLOBAL_VAR_INIT(timer_fire_quiet, FALSE)
+
+/// The churn census name of a fired timer: the handler an after() timer wraps (rx_timer_fire), and the number of a type-level every().
+/proc/timer_census_name(proc_ref, list/captured)
+	if(proc_ref != GLOBAL_PROC_REF(rx_timer_fire) || length(captured) < 5)
+		return "[proc_ref]"
+	var/handler = captured[2]
+	if(handler == GLOBAL_PROC_REF(type_every_fire))
+		var/list/every_args = captured[5]
+		return "every #[length(every_args) >= 3 ? every_args[3] : "?"]"
+	return "[handler]"

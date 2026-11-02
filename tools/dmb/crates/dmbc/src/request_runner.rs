@@ -254,6 +254,7 @@ fn run_build_attempt(
     // input pass as speculative candidates (see NativeInputs::prepare_with_hints).
     let mut recorded_source_paths: Vec<PathBuf> = Vec::new();
     let mut memo_policy = 0;
+    let mut facts_policy = 0;
     drop(input_context_profile);
     dm_profile::detail_mark("input_context", total);
     let session_profile = dm_profile::stage("session_validation");
@@ -264,6 +265,8 @@ fn run_build_attempt(
         }
         dm_profile::request_mark("session.watch_synced");
     }
+    // Daemon sessions retain artifacts; only they outlive the request and may publish the cache batch afterwards.
+    let defer_cache_batch = host.retains_artifacts();
     let compiler = if executable && (!no_cache || host.retains_artifacts()) {
         let compiler = dmbc::daemon::compiler_identity()?;
         let mut policy_bytes = b"native-lowering-policy-v1\0".to_vec();
@@ -273,11 +276,16 @@ fn run_build_attempt(
         // DbgFile/DbgLine are emitted only under DEBUG, so a DEBUG flip must not reuse memoized code.
         policy_bytes.push(u8::from(defines.contains_key("DEBUG")));
         memo_policy = xxhash_rust::xxh3::xxh3_128(&policy_bytes);
+        // Facts caches (classification, modifier facts) do not read the DEBUG flag: without that byte the game and the
+        // test variant, and any other define set, claim the same artifacts.
+        policy_bytes.pop();
+        facts_policy = xxhash_rust::xxh3::xxh3_128(&policy_bytes);
         Some(compiler)
     } else {
         None
     };
     let mut shared_proofs = None;
+    let mut rejected_contents: Vec<(PathBuf, u128)> = Vec::new();
     if command == BuildCommand::Compile && !no_cache {
         let compiler = compiler.expect("configured compiler identity");
         let configuration = runner_configuration::session(
@@ -333,6 +341,7 @@ fn run_build_attempt(
                         }
                     },
                     &mut shared_proofs,
+                    &mut rejected_contents,
                 )?
             {
                 let pair_verification_started = Instant::now();
@@ -439,6 +448,17 @@ fn run_build_attempt(
     if engine_capture.is_none() {
         host.clear_regions();
     }
+    // The variant's stored patch base (`dmbc::variant_spill`): this cache root's spill directory and this project, defines
+    // and compiler policy's file.
+    let spill_target = (executable && !no_cache && dmbc::variant_spill::enabled())
+        .then(|| cache_root.clone().map_or_else(dm_cache::Cache::default_root, Ok).ok())
+        .flatten()
+        .map(|root| {
+            (
+                dmbc::variant_spill::directory(&root),
+                dmbc::variant_spill::key(&project, &defines, memo_policy),
+            )
+        });
     let memo_cache = if executable && !no_cache {
         match cache_root.map_or_else(dm_cache::Cache::default_root, Ok) {
             Ok(root) => Some(Arc::new(dmbc::runner_disk::LazyDisk::new(root))),
@@ -460,9 +480,9 @@ fn run_build_attempt(
                 as Arc<dmbc::lowering_memo::CachePublisher>
         });
     let procedure_memo = host
-        .procedure_memo(memo_policy, cache_snapshot.clone(), publishable_artifacts)
+        .procedure_memo(memo_policy, facts_policy, cache_snapshot.clone(), publishable_artifacts)
         .map(|memo| {
-            let memo = memo.with_explanation_limit(131072);
+            let memo = memo.with_explanation_limit(131072).with_facts_policy(facts_policy);
             match &cache_publisher {
                 Some(publisher) => memo.with_publisher(Arc::clone(publisher)),
                 None => memo,
@@ -501,8 +521,12 @@ fn run_build_attempt(
     // One request-local execution boundary spans input capture, parsing, ABI,
     // lowering and linking. Its Drop joins workers before the CLI profiler ends.
     let generation = if executable {
-        host.generation(memo_policy)
-            .map(|owner| owner.for_request(publishable_artifacts))
+        host.generation(memo_policy).map(|owner| {
+            if let Some((directory, key)) = &spill_target {
+                owner.attach_spill(directory.clone(), *key);
+            }
+            owner.for_request(publishable_artifacts)
+        })
     } else {
         None
     };
@@ -537,7 +561,7 @@ fn run_build_attempt(
     // One-shot compilation uses the same named declaration receipt issuer as
     // retained sessions. This owner lasts for this request only: disabling
     // caches must not change which semantic answers the compiler can prove.
-    let mut request_semantic = dm_tree::frontend::RetainedSemanticTree::default();
+    let mut request_semantic = dm_tree::frontend::RetainedSemanticTree::one_shot();
     let semantic_state = semantic_state
         .as_deref_mut()
         .unwrap_or(&mut request_semantic);
@@ -593,7 +617,14 @@ fn run_build_attempt(
         }
         let empty = dm_preprocess::regions::prepared_source::PreparedSources::default();
         let provider = match &inputs {
-            Some(inputs) => inputs.provider(&inputs_capture),
+            Some(inputs) => {
+                let provider = inputs.provider(&inputs_capture);
+                match &query_db {
+                    // The frontend asks the database which sources changed since its last plan.
+                    Some(db) => provider.with_changes(&**db),
+                    None => provider,
+                }
+            }
             None => dm_preprocess::regions::prepared_source::PreparedSourceProvider::new(
                 &empty,
                 &inputs_capture,
@@ -640,7 +671,7 @@ fn run_build_attempt(
     });
     dm_profile::request_mark("frontend.revision");
     if retains_query_owners {
-        // The next request derives its plan and expansion from this revision (DMB_FRONTEND_REVISION).
+        // The next request adopts this revision's unchanged include subtrees and regions.
         let _timer = dm_profile::detail_timer("frontend.remember");
         semantic_state.remember_frontend(&project, &defines, frontend.clone());
     }
@@ -878,92 +909,14 @@ fn run_build_attempt(
             }
         };
         dm_profile::request_mark("patch.early_admission_started");
-        // Declaration patches (appended callables, numeric defaults) for edits the general path
-        // has not absorbed yet. Any unproven condition declines (logged) and the general path runs.
-        let tree = &frontend.snapshot.tree;
-        let patched = match (&generation, &patch_shape) {
-            (Some(generation), Some(shape))
-                if tree.appended_callables().is_some() || tree.default_edits().is_some() =>
-            {
-                let patch_started = Instant::now();
-                let attempt = (|| {
-                    let inputs = snapshot_memo
-                        .get(&inputs_capture, nontext.retained_resource_inputs())
-                        .map_err(|error| format!("input admission: {error}"))?;
-                    dm_profile::request_mark("patch.inputs_snapshot");
-                    dmbc::declaration_patch::try_patch(dmbc::declaration_patch::PatchRequest {
-                        generation,
-                        shape,
-                        frontend: &frontend,
-                        resolver: &nontext.resolver,
-                        engine,
-                        engine_bytes: bytes,
-                        references: &links.references,
-                        spellings: &links.inventory.spellings,
-                        resource_search_context: Some(nontext.resource_search_context),
-                        inputs,
-                        archive: nontext.archive_identity(),
-                        executor,
-                        memo: procedure_memo.as_ref(),
-                        workers,
-                    })
-                })();
-                match attempt {
-                    Ok(patched) => {
-                        dmbc::compile_stats::note_patch(patched.changed_bodies);
-                        dmbc::declaration_patch::note_applied(&project);
-                        dmbc::daemon_eprintln!(
-                            "native declaration patch: applied changed_bodies={} shifted_initializers={} patched_rows={} {:.3}s",
-                            patched.changed_bodies,
-                            patched.shifted_initializers,
-                            patched.patched_rows,
-                            patch_started.elapsed().as_secs_f64()
-                        );
-                        Some(patched)
-                    }
-                    Err(reason) => {
-                        dmbc::daemon_eprintln!(
-                            "native declaration patch: declined after {:.3}s: {reason}",
-                            patch_started.elapsed().as_secs_f64()
-                        );
-                        None
-                    }
-                }
-            }
-            _ => None,
-        };
         if generation.is_none() {
             dmbc::compile_stats::note_full("no retained generation (cold session)");
         }
         dm_profile::request_mark("patch.attempted");
-        // A patch or an incremental output claims nothing it reused in the procedure memo;
+        // An incremental output claims nothing it reused in the procedure memo;
         // publishing its request lease would replace (evict) every resident record.
-        let declaration_patched = patched.is_some();
         let incremental = std::cell::Cell::new(false);
-        let compile_result = if let Some(patched) = patched {
-            let (resolver, _stage, publication) = nontext.into_composition_parts();
-            let (abi, startup) = patched.query;
-            query_attempt
-                .capture_resolved_host(&frontend, resolver, abi, startup)
-                .map_err(|error| {
-                    dmbc::request_failure::RequestFailure::internal(format!(
-                        "native internal: query host capture: {error}"
-                    ))
-                })?;
-            let explanations = runner_report::explanations(&frontend, None);
-            drop(frontend);
-            Ok::<_, dmbc::cold::ColdError>((
-                dmbc::cold::ColdOutput {
-                    dmb: patched.dmb,
-                    timings: Default::default(),
-                    warnings: patched.warnings,
-                    startup: None,
-                },
-                publication,
-                explanations,
-                None,
-            ))
-        } else { (|| {
+        let compile_result = { (|| {
             let values = dmbc::type_values::CapturedTypeValues::pinned(&frontend, engine)
                 .map_err(dmbc::cold::ColdError::RuntimeTypeValues)?;
             let values = dmbc::resource_values::CapturedResourceValues::new(
@@ -1082,7 +1035,7 @@ fn run_build_attempt(
                 linking_inputs_seconds, compilation_started.elapsed().as_secs_f64(),
                 total.elapsed().as_secs_f64());
         }
-        let built_on_retained = declaration_patched || incremental.get();
+        let built_on_retained = incremental.get();
         let (output, publication, explanations, patch_records) = match compile_result {
             Ok(output) => output,
             Err(dmbc::cold::ColdError::Lowering(diagnostics)) => {
@@ -1153,7 +1106,16 @@ fn run_build_attempt(
                 memo.counts.local_attempts.load(Relaxed), memo.counts.local_hits.load(Relaxed),
                 memo.counts.local_ns.load(Relaxed) as f64 / 1e9, memo.counts.keyed_ns.load(Relaxed) as f64 / 1e9,
                 dmbc::lowering::local_decline_stats());
-            dmbc::daemon_eprintln!("native domain memo: {}", dmbc::engine_host::take_domain_memo_counts());
+            match memo.dep_index() {
+                Some(index) => dmbc::daemon_eprintln!("native dependency index: {}", index.summary()),
+                None => dmbc::daemon_eprintln!("native dependency index: off"),
+            }
+            if let Some(db) = memo.query_db() {
+                let started = std::time::Instant::now();
+                let summary = db.answer_diff().summary();
+                let (resolved, carried, _) = db.answer_counts();
+                dmbc::daemon_eprintln!("native answer diff: {summary}, resolved={resolved} carried={carried} ({:.4}s)", started.elapsed().as_secs_f64());
+            }
             dmbc::daemon_eprintln!("native accumulated: {}", dm_profile::take_accumulated());
             for outcome in dm_tree::change_set::take_outcomes() {
                 dmbc::daemon_eprintln!("native change set: {outcome}");
@@ -1240,6 +1202,9 @@ fn run_build_attempt(
                 publication.archive.identity(),
                 warnings,
                 procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answers_version()),
+                procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answers_context()),
+                procedure_memo.as_ref().and_then(|memo| Some(memo.query_db()?.mark_published())),
+                procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answer_facts()),
                 output.dmb.content_hash(),
             ) {
                 Some(base) => {
@@ -1347,7 +1312,43 @@ fn run_build_attempt(
             memo.publish_successful();
         }
         dm_profile::request_mark("finalization.memo_published");
-        let cache_batch_stats = memo_cache.as_ref().map(|cache| match cache.finish_batch() {
+        // A daemon replies once the output is installed and publishes the cache batch in the background (`cache_flush`); a
+        // one-shot compile exits when the request ends, so it publishes here.
+        let cache_batch_stats = memo_cache.as_ref().map(|cache| {
+            if defer_cache_batch {
+                if let Some(root) = cache.root().map(std::path::Path::to_path_buf) {
+                    return match cache.take_batch() {
+                        Ok(dmbc::runner_disk::TakenBatch::Spool(spool)) => {
+                            dmbc::cache_flush::defer(root, "request batch", move || {
+                                spool.finish().map_err(|error| error.to_string()).map(|report| {
+                                    format!(
+                                        "segment {} records={} variants={}",
+                                        report.segment.map_or_else(|| "none".to_owned(), |id| format!("{id:032x}")),
+                                        report.records,
+                                        report.variants
+                                    )
+                                })
+                            });
+                            serde_json::json!({"segment":null,"committed_records":0,"committed_variants":0,
+                                "status":"deferred","scope":"one_request_completed_batch"})
+                        }
+                        Ok(dmbc::runner_disk::TakenBatch::Report(report)) => serde_json::json!({
+                            "segment": report.segment.map(|id| format!("{id:032x}")),
+                            "committed_records": report.records,
+                            "committed_variants": report.variants,
+                            "status": "completed",
+                            "scope": "one_request_completed_batch",
+                        }),
+                        Err(error) => {
+                            dmbc::daemon_eprintln!("native cache publication skipped: {error}");
+                            serde_json::json!({"segment":null,"committed_records":0,
+                                "committed_variants":0,"status":"failed","error":error,
+                                "scope":"one_request_completed_batch"})
+                        }
+                    };
+                }
+            }
+            match cache.finish_batch() {
             Ok(report) => serde_json::json!({
                 "segment": report.segment.map(|id| format!("{id:032x}")),
                 "committed_records": report.records,
@@ -1360,6 +1361,7 @@ fn run_build_attempt(
                 serde_json::json!({"segment":null,"committed_records":0,
                     "committed_variants":0,"status":"failed","error":error,
                     "scope":"one_request_completed_batch"})
+            }
             }
         });
         dm_profile::request_mark("finalization.cache_batch");
@@ -1375,7 +1377,7 @@ fn run_build_attempt(
         });
         let declaration_stats = frontend_report.declaration_reuse;
         dmbc::daemon_eprintln!("native declaration reuse: {declaration_stats}");
-        let stats = serde_json::json!({"project":project,"workers":workers,"session_hit":false,"seconds":total.elapsed().as_secs_f64(),"input_preparation_seconds":input_preparation_seconds,"frontend_seconds":frontend_report.frontend_seconds,"frontend_stage_wall_seconds":frontend_report.frontend_stage_wall_seconds,"declaration_reuse":declaration_stats,"nontext_seconds":nontext_seconds,"compilation_seconds":compilation_seconds,"publication_seconds":publication_seconds,"dmb_bytes":pair.dmb_bytes,"rsc_bytes":pair.rsc_bytes,"memo":memo_stats,"cache_batch":cache_batch_stats,"expansion_memo":expansion_stats,"map_memo":map_stats,"explanations":explanations});
+        let stats = serde_json::json!({"project":project,"workers":workers,"session_hit":false,"seconds":total.elapsed().as_secs_f64(),"input_preparation_seconds":input_preparation_seconds,"frontend_seconds":frontend_report.frontend_seconds,"frontend_stage_wall_seconds":frontend_report.frontend_stage_wall_seconds,"declaration_reuse":declaration_stats,"nontext_seconds":nontext_seconds,"compilation_seconds":compilation_seconds,"publication_seconds":publication_seconds,"dmb_bytes":pair.dmb_bytes,"rsc_bytes":pair.rsc_bytes,"memo":memo_stats,"cache_batch":cache_batch_stats,"expansion_memo":expansion_stats,"map_memo":map_stats,"explanations":runner_report::explanations_value(&explanations)});
         let mut stats = stats;
         stats["metadata_resolution"] = frontend_report.metadata_resolution;
         dm_profile::request_mark("finalization.stats_built");

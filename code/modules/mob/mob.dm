@@ -27,7 +27,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	clear_fullscreen()
 	// The screen objects are ours (rel_set by the HUD setup) and go in teardown.
 	if(client)
-		client.screen = list()
+		client_screen_clear(client)
 	if(mind && mind.current == src)
 		spellremove(src)
 	if(!istype(src,/mob/observer))
@@ -46,23 +46,25 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	update_client_z(null)
 	//return QDEL_HINT_HARDDEL_NOW
 
-/mob/Initialize(mapload)
+/// The area it starts in (preset): what the gravity checks read before it ever enters an area.
+/mob/proc/start_lastarea(target)
+	return get_area(src)
+
+/// Its own keyboard input to start with (the focus relation's starting occupant).
+/mob/proc/start_focus(current, mapload)
+	return src
+
+/// The world hears of it, then its size, mob chunk and creation log, once its Initialize() chain has returned (a setup() hook of /mob): a rolled size_multiplier or icon scale (rolls()) is in place by then.
+/mob/proc/finish_mob_setup()
 	PUBLISH_LEGACY(OM_WORLD, /datum/notice/world_mob_created, src)
-	lastarea = get_area(src)
-	set_focus(src) // Key Handling
-	. = ..()
-	// after ..(): a rolled size_multiplier or icon scale (rolls()) is in place by then
 	update_transform() // Some mobs may start bigger or smaller than normal.
 	publish_mob_chunk(src, TRUE)
 	log_mob_tag(src, "TAG: [tag] CREATED: [key_name(src)] \[[type]\]")
 	//return QDEL_HINT_HARDDEL_NOW Just keep track of mob references. They delete SO much faster now.
 
 /mob/show_message(msg, type, alt, alt_type)
-#ifdef UNIT_TESTS
-	test_chat_note(src, msg) // a test mob has no client: the driver keeps what it would have been shown
-#endif
 
-	if(!client && !teleop)	return
+	if(!client && !teleop())	return
 
 	if (type)
 		if((type & VISIBLE_MESSAGE) && (is_blind() || has_status(STAT_PARALYZED)) )//Vision related
@@ -83,8 +85,8 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	if(stat == UNCONSCIOUS || has_status(STAT_SLEEPING))
 		to_chat(src, span_filter_notice(span_italics("... You can almost hear someone talking ...")))
 	else
-		if(teleop)
-			to_chat(teleop, create_text_tag("body", "BODY:", teleop.client) + "[msg]")
+		if(teleop())
+			to_chat(teleop(), create_text_tag("body", "BODY:", teleop().client) + "[msg]")
 		else
 			to_chat(src,msg)
 	return
@@ -156,12 +158,21 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 		if(runemessage != -1)
 			M.create_chat_message(src, "[runemessage || message]", FALSE, list("emote"), audible = FALSE)
 
-/// `who` was the last to push, drag or grab this mob: remembered when it is a carbon, else the old assailant is forgotten (LAssailant is a carbon relation).
+/// `who` was the last to push, drag or grab this mob: remembered when it is a carbon, else the old assailant is forgotten (LAssailant is a weak slot).
 /mob/proc/note_assailant(mob/living/who)
 	if(iscarbon(who))
-		rel_set(src, nameof(LAssailant), who)
+		sparse_ref_set(src, LAssailant, who)
 	else
-		rel_clear(src, nameof(LAssailant))
+		sparse_ref_set(src, LAssailant, null)
+
+/// The last mob/living/carbon to push, drag or grab this mob (slimes recognise a friend by it): a weak sparse slot, null once it is gone.
+/mob/proc/assailant() as /mob/living
+	return sparse_ref(src, LAssailant)
+
+/// The mob this clientless mob's player is controlling remotely (an aghost, an AI's eye, a VR avatar), so it is not treated as SSD even though its client is
+/// null: a weak sparse slot, null once that mob is gone. The controller may be the mob itself.
+/mob/proc/teleop() as /mob
+	return sparse_ref(src, teleop)
 
 /mob/proc/findname(msg)
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
@@ -353,26 +364,35 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 /mob/proc/warn_flavor_changed()
 	if(bio.flavor_text && bio.flavor_text != "") // don't spam people that don't use it!
 		to_chat(src, span_filter_notice("<h2 class='alert'>OOC Warning:</h2>"))
-		to_chat(src, span_filter_notice(span_warning("Your flavor text is likely out of date! <a href='byond://?src=\ref[src];flavor_change=1'>Change</a>")))
+		to_chat(src, span_filter_notice(span_warning("Your flavor text is likely out of date! <a href='byond://?src=[REF(src)];flavor_change=1'>Change</a>")))
+
+/// Flavor text as players read it: "||" pairs hide spoilers, the chat's emphasis markers (GLOB.speech_toppings) style the rest, line breaks kept.
+/// The character setup's live preview renders the same rules (tgui-say FormattedText).
+/proc/dq_render_flavor(text)
+	var/list/parts = splittext(text, "||")
+	. = ""
+	for(var/i in 1 to length(parts))
+		var/part = encode_html_emphasis(parts[i])
+		. += (i % 2) ? part : span_spoiler(part)
+	. = replacetext(., "\n", "<BR>")
 
 /mob/proc/print_flavor_text()
 	if (bio.flavor_text && bio.flavor_text != "")
 		var/msg = replacetext(bio.flavor_text, "\n", " ")
 		if(length(msg) <= 40)
-			return span_notice("[msg]")
+			return span_notice(dq_render_flavor(msg))
 		else
-			return span_notice("[copytext_preserve_html(msg, 1, 37)]... <a href='byond://?src=\ref[src];flavor_more=1'>More...</a>")
+			// Shortened before rendering, so a cut never splits a tag; a marker left open just shows as typed.
+			return span_notice("[dq_render_flavor(copytext(msg, 1, 37))]... <a href='byond://?src=[REF(src)];flavor_more=1'>More...</a>")
 
 /mob/proc/set_respawn_timer(time)
 	// Try to figure out what time to use
 
 	// Special cases, can never respawn
-	if(ticker_mode()?.deny_respawn)
-		time = -1
-	else if(!CONFIG_GET(flag/abandon_allowed))
-		time = -1
-	else if(!CONFIG_GET(flag/respawn))
-		time = -1
+	var/forbidden = FALSE
+	if(time == RESPAWN_NEVER || ticker_mode()?.deny_respawn || !CONFIG_GET(flag/abandon_allowed) || !CONFIG_GET(flag/respawn))
+		forbidden = TRUE
+		time = 0
 
 	// Special case for observing before game start
 	else if(round_game_state() <= GAME_STATE_SETTING_UP)
@@ -389,11 +409,11 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	else if(!keytouse && mind?.key)
 		keytouse = ckey(mind.key)
 
-	GLOB.respawn_timers[keytouse] = EXPIRY_AT(null, CLOCK_WORLD, 0) + time
+	SSmobs.set_respawn_wait(keytouse, time, forbidden)
 
 /mob/observer/dead/set_respawn_timer()
 	if(CONFIG_GET(flag/antag_hud_restricted) && has_enabled_antagHUD)
-		..(-1)
+		..(RESPAWN_NEVER)
 	else
 		return // Don't set it, no need
 
@@ -491,8 +511,8 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	if(!client)
 		log_game("[key] AM failed due to disconnect.")
 		return
-	client.screen.Cut()
-	client_screen_add(client, client.void)
+	client_screen_clear(client)
+	client_screen_add(client, GLOB.click_catcher)
 	if(!client)
 		log_game("[key] AM failed due to disconnect.")
 		return
@@ -518,7 +538,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	set category = VERB_CAT_OOC_RESOURCES
 
 	if(!GLOB.changelog_tgui)
-		GLOB.changelog_tgui = new /datum/changelog()
+		rel_set(GLOB, nameof(GLOB.changelog_tgui), new /datum/changelog())
 	GLOB.changelog_tgui.tgui_interact(usr)
 
 	if(prefs?.read_preference(/datum/preference/text/lastchangelog) != GLOB.changelog_hash)
@@ -581,18 +601,8 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 
 /mob/proc/topic_flavor_more(datum/act/op/A)
 	var/mob/user = A.actor
-	var/examine_text = splittext(bio.flavor_text, "||")
-	var/index = 0
-	var/rendered_text = ""
-	for(var/part in examine_text)
-		if(index % 2)
-			rendered_text += span_spoiler("[part]")
-		else
-			rendered_text += "[part]"
-		index++
-	examine_text = replacetext(rendered_text, "\n", "<BR>")
-	// structured TGUI AdminReport.
-	dq_admin_report_html(user, "[name]", examine_text)
+	// The whole text, in chat where the shortened one was.
+	to_chat(user, examine_block(span_infoplain(span_notice(dq_render_flavor(bio.flavor_text)))))
 	return TRUE
 
 /mob/proc/topic_flavor_change(datum/act/op/A, href_flavor_change)
@@ -716,7 +726,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 			hud_of(M)?.pullin?.icon_state = "pull1"
 	if(ismob(AM))
 		var/mob/pulled = AM
-		pulled.inertia_dir = 0
+		sparse_set_or(pulled, inertia_dir, 0, 0)
 	return TRUE
 
 /// links(holds_while) of the pull pair: it stands while the two are within a tile of each other.
@@ -746,7 +756,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	pull_link(AM)
 	if(ismob(AM))
 		var/mob/pulled = AM
-		pulled.inertia_dir = 0
+		sparse_set_or(pulled, inertia_dir, 0, 0)
 
 /mob/proc/can_use_hands()
 	return
@@ -754,7 +764,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 /mob/proc/is_active()
 	return (0 >= stat)
 
-/// Vital-state predicate: is this mob dead (stat)? See code/modules/body/vital_state.dm.
+/// Vital-state predicate: is this mob dead (stat)? See code/domains/body/vital_state.dm.
 /mob/proc/is_dead()
 	return stat == DEAD
 
@@ -793,7 +803,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	//. += get_spells_for_statpanel(mob_spell_list)
 
 /mob/proc/update_misc_tabs()
-	misc_tabs = list() //Reset misc_tabs every Stat() to prevent old shit sticking around
+	sparse_set(src, misc_tabs, null) //Reset misc_tabs every Stat() to prevent old shit sticking around
 
 // facing verbs
 /mob/proc/canface()
@@ -816,7 +826,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 		return 0
 	set_dir(ndir)
 	var/obj/buckled = src?.buckled_to()
-	if(buckled && buckled.buckle_movable)
+	if(buckled && buckle_of(buckled).movable)
 		buckled.set_dir(ndir)
 	setMoveCooldown(movement_delay())
 	return 1
@@ -842,7 +852,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	return 0
 
 /mob/proc/Resting(amount)
-	facing_dir = null
+	sparse_set(src, facing_dir, null)
 	set_resting(max(max(resting,amount),0))
 	update_canmove()
 	return
@@ -858,10 +868,10 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	return
 
 /mob/proc/AdjustLosebreath(amount)
-	losebreath = CLAMP(losebreath + amount, 0, 25)
+	set_losebreath(CLAMP(losebreath() + amount, 0, 25))
 
 /mob/proc/SetLosebreath(amount)
-	losebreath = CLAMP(amount, 0, 25)
+	set_losebreath(CLAMP(amount, 0, 25))
 
 /mob/proc/get_species()
 	return ""
@@ -1003,29 +1013,29 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 
 	set_face_dir()
 
-	if(!facing_dir)
+	if(!sparse_get(src, facing_dir))
 		to_chat(src, span_filter_notice("You are now not facing anything."))
 	else
-		to_chat(src, span_filter_notice("You are now facing [dir2text(facing_dir)]."))
+		to_chat(src, span_filter_notice("You are now facing [dir2text(sparse_get(src, facing_dir))]."))
 
 /mob/proc/set_face_dir(newdir)
-	if(newdir == facing_dir)
-		facing_dir = null
+	if(newdir == sparse_get(src, facing_dir))
+		sparse_set(src, facing_dir, null)
 	else if(newdir)
 		set_dir(newdir)
-		facing_dir = newdir
-	else if(facing_dir)
-		facing_dir = null
+		sparse_set(src, facing_dir, newdir)
+	else if(sparse_get(src, facing_dir))
+		sparse_set(src, facing_dir, null)
 	else
 		set_dir(dir)
-		facing_dir = dir
+		sparse_set(src, facing_dir, dir)
 
 /mob/set_dir()
-	if(facing_dir)
+	if(sparse_get(src, facing_dir))
 		if(!canface() || lying || src?.buckled_to() || restrained())
-			facing_dir = null
-		else if(dir != facing_dir)
-			return ..(facing_dir)
+			sparse_set(src, facing_dir, null)
+		else if(dir != sparse_get(src, facing_dir))
+			return ..(sparse_get(src, facing_dir))
 	else
 		return ..()
 
@@ -1123,18 +1133,18 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 //Throwing stuff
 
 /mob/proc/toggle_throw_mode()
-	if (in_throw_mode)
+	if (sparse_get_or(src, in_throw_mode, 0))
 		throw_mode_off()
 	else
 		throw_mode_on()
 
 /mob/proc/throw_mode_off()
-	in_throw_mode = 0
+	sparse_set_or(src, in_throw_mode, 0, 0)
 	if(hud_used?.throw_icon && !issilicon(src)) //in case we don't have the HUD and we use the hotkey. Silicon use this for something else. Do not overwrite their HUD icon
 		hud_used?.throw_icon?.icon_state = "act_throw_off"
 
 /mob/proc/throw_mode_on()
-	in_throw_mode = 1
+	sparse_set_or(src, in_throw_mode, 1, 0)
 	if(hud_used?.throw_icon && !issilicon(src)) // Silicon use this for something else. Do not overwrite their HUD icon
 		hud_used?.throw_icon?.icon_state = "act_throw_on"
 
@@ -1251,33 +1261,31 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 		if(user?.read_preference(/datum/preference/toggle/mob_tooltips))
 			openToolTip(user, src, params, title = get_nametag_name(user), content = get_nametag_desc(user))
 
-/mob/MouseDown()
-	closeToolTip(usr, src) //No reason not to, really
-	. = ..()
-
 // Manages a global list of mobs with clients attached, indexed by z-level.
 /mob/proc/update_client_z(new_z) // +1 to register, null to unregister.
-	if(registered_z != new_z)
-		if(registered_z)
-			GLOB.players_by_zlevel[registered_z] -= src
+	var/was_z = sparse_get(src, registered_z)
+	if(was_z != new_z)
+		if(was_z)
+			GLOB.players_by_zlevel[was_z] -= src
 		if(client)
 			if(new_z)
 				GLOB.players_by_zlevel[new_z] += src
-			registered_z = new_z
+			sparse_set(src, registered_z, new_z)
 		else
-			registered_z = null
+			sparse_set(src, registered_z, null)
 
 GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 /mob/living/update_client_z(new_z)
-	var/precall_reg_z = registered_z
+	var/precall_reg_z = sparse_get(src, registered_z)
 	. = ..() // will update registered_z if necessary
-	if(precall_reg_z != registered_z) // parent did work, let's do work too
+	var/now_reg_z = sparse_get(src, registered_z)
+	if(precall_reg_z != now_reg_z) // parent did work, let's do work too
 		if(precall_reg_z)
 			GLOB.living_players_by_zlevel[precall_reg_z] -= src
 			life_z_occupancy_changed(precall_reg_z)
-		if(registered_z)
-			GLOB.living_players_by_zlevel[registered_z] += src
-			life_z_occupancy_changed(registered_z)
+		if(now_reg_z)
+			GLOB.living_players_by_zlevel[now_reg_z] += src
+			life_z_occupancy_changed(now_reg_z)
 
 /mob/onTransitZ(old_z, new_z)
 	..()
@@ -1481,7 +1489,7 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 	if(isliving(H))
 		possibleverbs += typesof(/mob/living/proc,/mob/living/verb)
 	if(ishuman(H))
-		possibleverbs += typesof(/mob/living/carbon/proc,/mob/living/carbon/verb,/mob/living/carbon/human/verb,/mob/living/carbon/human/proc)
+		possibleverbs += typesof(/mob/living/carbon/proc,/mob/living/carbon/human/verb,/mob/living/carbon/human/proc)
 	if(isrobot(H))
 		possibleverbs += typesof(/mob/living/silicon/proc,/mob/living/silicon/robot/proc,/mob/living/silicon/robot/verb)
 	if(isAI(H))
@@ -1505,7 +1513,7 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 
 /// Requirement: nobody drives the mob by remote control (its teleop is a relation view: null once that is gone).
 /mob/proc/vv_not_remote_driven(datum/act/op/A)
-	return (!teleop) ? null : MSG(vv/player_mob)
+	return (!teleop()) ? null : MSG(vv/player_mob)
 
 /// A VV AI brain setup, after the faction, the combat mode and the wake question have all been answered.
 /mob/living/proc/vv_topic_give_ai(datum/act/op/A)
@@ -1514,7 +1522,7 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 	initialize_ai_brain()
 	if(!ai_brain)
 		return
-	faction = A.step_value("faction")
+	set_faction(A.step_value("faction"))
 	var/stance = A.step_value("stance")
 	if(stance)
 		set_use_stance(stance)
@@ -1565,35 +1573,40 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 	//		return debug_variable(var_name, logging, 0, src, FALSE)
 	. = ..(var_name, viewer)
 
-/obj/item
-	var/tmp/user_vars_to_edit //fun times :3 - pretty much just grabbed from tg immabehonest - list(variable_name = variable_value) eg list("name" = "Wizardly Wizard", "real_name" = "Wizardly Wizard")
-	var/tmp/user_vars_remembered //not needed for manual editing, just stores the original vars from the above list to make sure they go back to normal later
-
+/// What this item changes on its wearer while it is worn (sparse slot user_vars_to_edit: variable name -> value, set by an admin or a spawner), and the
+/// originals it remembers to put back (sparse slot user_vars_remembered).
 /obj/item/dropped(mob/living/user)
 	. = ..()
 	if (!istype(user))
 		return
-	if(LAZYLEN(user_vars_remembered))
-		for(var/variable in user_vars_remembered)
-			if(variable in user.vars)
-				if(user.vars[variable] == user_vars_to_edit[variable])
-					user.vars[variable] = user_vars_remembered[variable] // ALLOW(api): remembered user vars restored by name (admin possession)
-		user_vars_remembered = initial(user_vars_remembered)
+	item_restore_user_vars(user)
+
+/// Puts back the wearer vars this item remembered, those still holding the value the item set.
+/obj/item/proc/item_restore_user_vars(mob/living/user)
+	var/list/remembered = sparse_get(src, user_vars_remembered)
+	if(!LAZYLEN(remembered))
+		return
+	var/list/to_edit = sparse_get(src, user_vars_to_edit)
+	for(var/variable in remembered)
+		if(variable in user.vars)
+			if(user.vars[variable] == to_edit?[variable])
+				user.vars[variable] = remembered[variable] // ALLOW(api): remembered user vars restored by name (admin possession)
+	sparse_set(src, user_vars_remembered, null)
 
 /obj/item/equipped(mob/living/user, slot_equipped)
 	. = ..()
 	if (!istype(user))
 		return
 	if(dq_item_fits_slot_flags(src, slot_equipped))
-		if (LAZYLEN(user_vars_to_edit))
-			for(var/variable in user_vars_to_edit)
+		var/list/to_edit = sparse_get(src, user_vars_to_edit)
+		if (LAZYLEN(to_edit))
+			for(var/variable in to_edit)
 				if(variable in user.vars)
-					LAZYSET(user_vars_remembered, variable, user.vars[variable])
-					user.vv_edit_var(variable, user_vars_to_edit[variable])
+					var/list/remembered = sparse_get(src, user_vars_remembered)
+					if(!remembered)
+						remembered = list()
+						sparse_set(src, user_vars_remembered, remembered)
+					remembered[variable] = user.vars[variable]
+					user.vv_edit_var(variable, to_edit[variable])
 	else
-		if(LAZYLEN(user_vars_remembered))
-			for(var/variable in user_vars_remembered)
-				if(variable in user.vars)
-					if(user.vars[variable] == user_vars_to_edit[variable])
-						user.vars[variable] = user_vars_remembered[variable] // ALLOW(api): remembered user vars restored by name (admin possession)
-			user_vars_remembered = initial(user_vars_remembered)
+		item_restore_user_vars(user)

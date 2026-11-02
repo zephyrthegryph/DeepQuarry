@@ -26,44 +26,37 @@
 // Per-mob autofire state + loop
 // ---------------------------------------------------------------------------
 
-/mob/living
-	/// Wait before the next autofire_tick(), set by each tick from the gun's cadence.
-	var/tmp/autofire_delay = 0
-	var/tmp/obj/item/gun/autofire_gun
-	var/tmp/atom/autofire_target
-	var/tmp/autofire_params = null
-
 /// TRUE while a hold-to-fire session runs: autofire_tick() repeats every autofire_delay (its every() in CAPABILITIES(/mob/living)).
 /mob/living/var/tmp/autofire_on = FALSE // ALLOW(base_vars): was a declared field on this type; moved, not added
 
 /// The every() interval of autofire_tick(): the wait the last tick set.
 /mob/living/proc/autofire_interval(datum/act/A)
-	return autofire_delay
+	return sparse_get_or(src, autofire_delay, 0)
 
 /// Begin (or retarget) a held-trigger autofire session with gun G at target.
 /mob/living/proc/start_autofire(obj/item/gun/G, atom/target, params)
 	if(QDELETED(G) || QDELETED(target))
 		return
-	rel_set(src, nameof(autofire_gun), G)
-	rel_set(src, nameof(autofire_target), target)
-	autofire_params = params
+	link_make(src, LK_AUTOFIRE_GUN, G)
+	sparse_ref_set(src, autofire_target, target)
+	sparse_set(src, autofire_params, params)
 	if(!autofire_on)
-		autofire_delay = 0 // the first trigger pull comes right away
+		sparse_set(src, autofire_delay, 0) // the first trigger pull comes right away
 		set_autofire_on(TRUE)
 
 /// Update the target/params of an in-progress session (mouse dragged onto a new
 /// tile while the button is still held).  No-op if not autofiring.
 /mob/living/proc/update_autofire_target(atom/target, params)
 	if(autofire_on && !QDELETED(target))
-		rel_set(src, nameof(autofire_target), target)
-		autofire_params = params
+		sparse_ref_set(src, autofire_target, target)
+		sparse_set(src, autofire_params, params)
 
 /// End any autofire session and clear all held state.  Safe to call when idle.
 /mob/living/proc/stop_autofire()
 	set_autofire_on(FALSE)
-	rel_clear(src, nameof(autofire_gun))
-	rel_clear(src, nameof(autofire_target))
-	autofire_params = null
+	link_break(src, LK_AUTOFIRE_GUN)
+	sparse_ref_set(src, autofire_target, null)
+	sparse_set(src, autofire_params, null)
 
 /// One iteration of the hold-to-fire loop (declared: while autofire_on).  Fires if the gun is
 /// ready and sets the wait before the next one; a stop condition ends the session.
@@ -79,7 +72,7 @@
 
 	var/delay
 	if(COOLDOWN_FINISHED(G, next_fire_time))
-		G.Fire(target, src, autofire_params)
+		G.Fire(target, src, sparse_get(src, autofire_params))
 		// Re-check: Fire()/handle_click_empty may have ended the session
 		// (dropped gun, ran dry) this tick.
 		if(!autofire_on)
@@ -89,7 +82,7 @@
 		// Not ready yet (mid-burst or cooling down): wait exactly until it is.
 		delay = max(1, G.next_fire_time - world.time)
 
-	autofire_delay = delay
+	sparse_set(src, autofire_delay, delay)
 
 // ---------------------------------------------------------------------------
 // Client mouse capture
@@ -107,37 +100,28 @@
 		return FALSE
 	return TRUE
 
-/client/MouseDown(atom/object, atom/location, control, params)
-	. = ..()
-	var/mob/living/L = mob
-	if(!istype(L))
-		return
-	if(!autofire_is_map_left_click(object, params))
-		return
-	var/obj/item/gun/G = L.get_active_hand()
-	if(istype(G) && G.automatic)
-		L.start_autofire(G, object, params)
+/// The client's mouse as this mob (code/engine/kernel/entry.dm): a press on the map with a gun that fires automatically starts the burst, a release
+/// stops it, and a drag with the button down sweeps the fire onto whatever the cursor is over (a point on the map, not a HUD element).
+/mob/living/input_client_mouse(kind, atom/target, atom/over, params)
+	switch(kind)
+		if(INPUT_MOUSE_DOWN)
+			if(!client?.autofire_is_map_left_click(target, params))
+				return
+			var/obj/item/gun/G = get_active_hand()
+			if(istype(G) && G.automatic)
+				start_autofire(G, target, params)
+		if(INPUT_MOUSE_UP)
+			stop_autofire()
+		if(INPUT_MOUSE_DRAG)
+			if(!autofire_on)
+				return
+			if(isatom(over) && !istype(over, /atom/movable/screen))
+				update_autofire_target(over, params)
 
-/client/MouseUp(atom/object, atom/location, control, params)
-	. = ..()
-	var/mob/living/L = mob
-	if(istype(L))
-		L.stop_autofire()
-
-/client/MouseDrag(src_object, atom/over_object, src_location, over_location, src_control, over_control, params)
-	. = ..()
-	var/mob/living/L = mob
-	if(!istype(L) || !L.autofire_on)
-		return
-	// Sweep fire: keep shooting at whatever the cursor is now over, as long as
-	// it is a point on the map rather than a HUD element.
-	if(isatom(over_object) && !istype(over_object, /atom/movable/screen))
-		L.update_autofire_target(over_object, params)
-
-/// the autofire_gun this refers to (a relation view: null once it is deleted).
+/// the gun the mob is firing while its trigger is held: a sparse link (LK_AUTOFIRE_GUN), null once the gun is deleted.
 /mob/living/proc/autofire_gun() as /obj/item/gun
-	return autofire_gun
+	return link_get(src, LK_AUTOFIRE_GUN)
 
-/// the autofire_target this refers to (a relation view: null once it is deleted).
+/// the atom the mob is firing at: a weak sparse slot, null once it is deleted.
 /mob/living/proc/autofire_target() as /atom
-	return autofire_target
+	return sparse_ref(src, autofire_target)
