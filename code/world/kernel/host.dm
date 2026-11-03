@@ -26,6 +26,8 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	var/init_time
 	/// Wall-clock seconds the last full system initialization took.
 	var/initializations_seconds = 0
+	/// Deciseconds each step after the last system took at boot (members ready, settle, boot drain, ambient), for the bench.
+	var/list/boot_tail_ds
 	var/tickdrift = 0
 	/// Tickdrift as of last tick, w no averaging going on
 	var/olddrift = 0
@@ -286,13 +288,28 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 
 	// Every system's members that joined during init get their first evaluation now, in one pass each
 	// (kernel/system.dm on_members_ready(); the machine service arms first wakes here).
+	var/tail_started = REALTIMEOFDAY
 	kernel_members_ready()
+	var/tail_members = REALTIMEOFDAY
 	// The map load queued every fresh atom's first refresh before any type's verdict was in: sample each type once, drop the fresh
 	// atoms of types whose default look is empty (code/engine/change/look_stamp.dm).
 	refresh_settle_created()
-	// What the settle kept is every first draw the map still owes: they finish now, before "Initializations complete" (code/engine/change/look_stamp.dm).
-	refresh_boot_drain()
+	var/tail_settle = REALTIMEOFDAY
+	// What the settle kept is every first draw the map still owes. A server leaves them to the presentation lane, which draws the atoms
+	// around each client first (refresh_drain_near()): nobody sees the map from the lobby, and anything a client does see is drawn before
+	// the rest, so the lobby opens without waiting about 45 s for draws nobody is looking at. Test worlds draw everything now, as their
+	// tests read looks right after boot; a bench passes defer_boot_drain=1 to measure the server's way.
+	if(boot_drain_deferred())
+		GLOB.boot_draws_outstanding = length(GLOB.refresh_queue) > 0
+		GLOB.boot_draws_deferred_at = REALTIMEOFDAY
+		log_world("Boot drain deferred: [length(GLOB.refresh_queue)] first draws left to the presentation lane (nearest clients first).")
+	else
+		refresh_boot_drain()
+	var/tail_drain = REALTIMEOFDAY
 	cells_ambient_checked() // the air is set up now: cells that sit in air of another temperature start their material service
+	// What the boot does after the last system: logged, and read by the server_phases bench (boot_tail_*).
+	Kernel.boot_tail_ds = list("members_ready" = tail_members - tail_started, "settle_created" = tail_settle - tail_members, "boot_drain" = tail_drain - tail_settle, "ambient" = REALTIMEOFDAY - tail_drain)
+	log_world("Boot tail (s): members ready [boot_tail_ds["members_ready"] / 10], settle created [boot_tail_ds["settle_created"] / 10], boot drain [boot_tail_ds["boot_drain"] / 10], ambient [boot_tail_ds["ambient"] / 10]")
 
 	var/time = (REALTIMEOFDAY - start_timeofday) / 10
 	initializations_seconds = time
@@ -560,3 +577,27 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 		return FALSE
 	last_profiled = REALTIMEOFDAY
 	SSprofiler.DumpFile(allow_yield = FALSE)
+
+/// Whether boot leaves the map's first draws to the presentation lane (servers) instead of drawing them all before init completes (tests).
+/proc/boot_drain_deferred()
+#ifdef UNIT_TESTS
+	return !!text2num(world.params?["bench_defer_boot_drain"])
+#else
+	return TRUE
+#endif
+
+/// The map's first draws were left to the presentation lane at boot and the refresh queue has not yet been empty since.
+GLOBAL_VAR_INIT(boot_draws_outstanding, FALSE)
+/// REALTIMEOFDAY when the first draws were deferred (for the log line when they finish).
+GLOBAL_VAR_INIT(boot_draws_deferred_at, 0)
+
+/// Whether the map's deferred first draws are still being made: until then no player enters the map (round start, observing, an
+/// admin ghost), so nobody ever sees an atom that has not been drawn. Clears for good the first time the refresh queue is empty.
+/proc/boot_draws_pending()
+	if(!GLOB.boot_draws_outstanding)
+		return FALSE
+	if(length(GLOB.refresh_queue))
+		return TRUE
+	GLOB.boot_draws_outstanding = FALSE
+	log_world("Boot draws finished [(REALTIMEOFDAY - GLOB.boot_draws_deferred_at) / 10]s after init; the map is open.")
+	return FALSE
