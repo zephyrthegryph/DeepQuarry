@@ -130,7 +130,7 @@ pub fn settings_facts(m: &Model, site: &dyn Site, proc: ProcId, body: &[Statemen
     let mut events = Vec::new();
     let diag = |events: &mut Vec<SettingEvent>, e: DMError| events.push(SettingEvent::Diag(Diag::of(&e)));
     let proc_location = site.place(m.value(proc).location);
-    if let Some(decl) = m.ty(proc.ty).proc(m.proc_name(proc)).and_then(|p| p.declaration.as_ref()) {
+    if let Some(decl) = m.own_declaration(proc) {
         if decl.is_final {
             events.push(SettingEvent::Final(proc_location));
         }

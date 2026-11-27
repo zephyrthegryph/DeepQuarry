@@ -23,7 +23,7 @@ impl ProcDirective {
     }
 
     pub fn insert(&mut self, m: &Model, proc: ProcId, enable: bool, location: Location) -> Result<(), DMError> {
-        if m.ty(proc.ty).is_root() && !self.can_be_global {
+        if m.shape(proc.ty).is_root() && !self.can_be_global {
             return Err(error(location, format!("{} sets {}, which cannot be set on global procs", m.proc_display(proc), self.directive_string))
                 .with_errortype("incompatible_directive"));
         }
@@ -48,6 +48,7 @@ impl ProcDirective {
 
     /// This proc's directive, or the nearest one up its `..()` chain.
     pub fn get_self_or_parent(&self, m: &Model, proc: ProcId) -> Option<(ProcId, bool, Location)> {
+        super::model::note_settings(m, proc);
         let mut next = Some(proc);
         while let Some(current) = next {
             if let Some(&(truthy, location)) = self.get(current) {

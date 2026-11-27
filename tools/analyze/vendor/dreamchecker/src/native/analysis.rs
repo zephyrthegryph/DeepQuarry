@@ -46,7 +46,7 @@ impl StaticType {
     }
     pub fn is_list(&self, m: &Model) -> bool {
         match *self {
-            StaticType::Type(t) => m.ty(t).path == "/list",
+            StaticType::Type(t) => m.shape(t).path == "/list",
             StaticType::List { .. } => true,
             _ => false,
         }
@@ -55,8 +55,8 @@ impl StaticType {
     pub fn debug(&self, m: &Model) -> String {
         match self {
             StaticType::None => "None".into(),
-            StaticType::Type(t) => format!("Type({}({}))", m.ty(*t).path, t.index()),
-            StaticType::List { list, keys } => format!("List {{ list: {}({}), keys: {} }}", m.ty(*list).path, list.index(), keys.debug(m)),
+            StaticType::Type(t) => format!("Type({}({}))", m.shape(*t).path, t.index()),
+            StaticType::List { list, keys } => format!("List {{ list: {}({}), keys: {} }}", m.shape(*list).path, list.index(), keys.debug(m)),
             StaticType::Proc => "Proc".into(),
         }
     }
@@ -95,7 +95,7 @@ impl Value {
         }
     }
     pub fn prefab_of(m: &Model, t: TypeId) -> Value {
-        Value::Prefab(m.ty(t).path.split('/').skip(1).map(str::to_owned).collect())
+        Value::Prefab(m.shape(t).path.split('/').skip(1).map(str::to_owned).collect())
     }
 }
 

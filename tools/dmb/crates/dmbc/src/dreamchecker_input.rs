@@ -111,29 +111,55 @@ impl Bodies for FrontBodies<'_> {
 /// The per-proc results as entries of the analysis query database (`dq_analyze::incr::keyed_reading_by`: held in memory by the
 /// daemon, persisted standalone), so a run computes only the procs whose inputs changed.
 ///
-/// What decides a result, and so its key and context, in terms an edit elsewhere does not move:
+/// What decides a result, and so its key, context and recorded reads, in terms an edit elsewhere does not move:
 ///
-/// * the proc (`ProcId`) and its body: the body's expanded text, its file's semantic path and the source text of the lines the
-///   body spans (its *region*: a token's line and column come from them; a line added above the proc moves none of them);
-/// * the model's structure (`structure_key`): every declaration's owner, name, kind, flags and spelling, the types and their
-///   explicit parents, and the file-id table; not where the declarations are (see below);
-/// * for a body, also every proc's settings facts in the form they are stored in (below).
+/// * the proc, by name (its type's path, its name, which definition) and its body: the body's expanded text, its file's semantic
+///   path and the source text of the lines the body spans (its *region*: a token's line and column come from them; a line added
+///   above the proc moves none of them);
+/// * the context: the type tree's shape (every type's path and parents, `Model::shape_bytes`: a type id in a result is an
+///   index into it) and the file-id table (a location's file);
+/// * the reads the computation made (`dreamchecker::native::model::recording`), each an entry of one index ([`ReadKey`]): a
+///   type read whole, a member looked up by name on a type (its var and proc of that name, present or absent:
+///   `Model::member_bytes`), a proc's settings in their stored form (for a body), and the content of a file a location outside
+///   the region names. A var or proc added, removed or changed recomputes only the results that looked that name up on that type.
 ///
 /// A result's places are stored so that moving its region keeps it valid: its `Where` offsets relative to the body's start in
 /// the expanded text, and each location inside its region (its own file, a line of the region) relative to the region's first
-/// line; both are rebased to the current revision when it is read back. A location outside its region (a note naming another
-/// declaration, a directive another proc set) is kept as it is and recorded as a read of its file's content
-/// (`incr::Reads`): the result is computed again when that file changed.
+/// line; both are rebased to the current revision when it is read back. A body's calls name their callees by proc name, not
+/// slot (a proc added before another on its type moves the other's slot), and are turned back into this model's procs on read.
 pub struct QueryStore {
-    structure_key: u128,
+    shape_key: u128,
     /// By body occurrence.
     regions: Vec<Region>,
-    /// Every file's content by semantic path (what a location outside a result's region reads).
-    contents: dq_analyze::incr::Index<Arc<str>, u128>,
+    /// What a computation can read (files, members, types), by [`ReadKey`]; for the bodies pass also every proc's settings.
+    reads: dq_analyze::incr::Index<u128, u128>,
     /// By file id: its semantic path.
     paths: HashMap<dreammaker::FileId, Arc<str>>,
-    /// The digest of every proc's settings in their stored form, set by `settings` for `bodies`.
-    settings_digest: std::sync::Mutex<u128>,
+    /// By type id: the type's path; by type id and slot, the proc's name.
+    type_paths: Vec<Arc<str>>,
+    proc_names: Vec<Vec<Arc<str>>>,
+    /// By type id: each proc name's slot.
+    proc_slots: Vec<HashMap<Arc<str>, u32>>,
+    /// The bodies pass's index (`reads` and every proc's stored settings), set by `settings`.
+    body_reads: std::sync::OnceLock<dq_analyze::incr::Index<u128, u128>>,
+}
+
+/// The key of a read in [`QueryStore::reads`].
+struct ReadKey;
+
+impl ReadKey {
+    fn file(path: &str) -> u128 {
+        h(&[b"f\x00", path.as_bytes()].concat())
+    }
+    fn whole(ty: &str) -> u128 {
+        h(&[b"t\x00", ty.as_bytes()].concat())
+    }
+    fn member(ty: &str, name: u64) -> u128 {
+        h(&[b"m\x00", ty.as_bytes(), b"\x00", &name.to_le_bytes()].concat())
+    }
+    fn settings(ty: &str, name: &str, idx: u32) -> u128 {
+        h(&[b"s\x00", ty.as_bytes(), b"\x00", name.as_bytes(), b"\x00", &idx.to_le_bytes()].concat())
+    }
 }
 
 /// One body's key and the region its places are stored relative to.
@@ -148,11 +174,13 @@ struct Region {
 }
 
 /// A result with its places stored relative to its region (see [`QueryStore`]): `own` holds the indices (in `map_locations`
-/// order) of the locations whose line is relative to the region's first line.
+/// order) of the locations whose line is relative to the region's first line; `names`, for a body, its calls' callee names (a
+/// stored call's slot indexes them).
 #[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Rel<T> {
     value: T,
     own: Vec<u32>,
+    names: Vec<String>,
 }
 
 fn h(bytes: &[u8]) -> u128 {
@@ -160,7 +188,7 @@ fn h(bytes: &[u8]) -> u128 {
 }
 
 impl QueryStore {
-    fn new(front: &Front, m: &crate::analysis_tree::Matched<'_>) -> Self {
+    fn new(front: &Front, model: &dreamchecker::native::model::Model) -> Self {
         use rayon::prelude::*;
         let frontend: &ColdFrontend = &front.frontend;
         let by_path: HashMap<&Path, &dm_tree::frontend::SourceFile> = frontend.files.iter().map(|f| (f.path.as_path(), f)).collect();
@@ -188,57 +216,66 @@ impl QueryStore {
                 Region { key, start: o.expanded_span.start, file: ids.get(&o.source.semantic_path).copied(), first, last }
             })
             .collect();
-        let tree = &frontend.snapshot.tree;
-        let symbols = tree.symbols();
-        let mut decl: Vec<u8> = Vec::new();
-        decl.extend_from_slice(b"dreamchecker-native-structure-v1");
-        for node in tree.types() {
-            decl.extend_from_slice(symbols.text(node.path).unwrap_or("").as_bytes());
-            decl.extend_from_slice(&[node.explicit_parent as u8, 0xff]);
-            if let Some(parent) = node.parent.and_then(|p| tree.type_node(p)) {
-                decl.extend_from_slice(symbols.text(parent.path).unwrap_or("").as_bytes());
-            }
-            decl.extend_from_slice(&[0xfe]);
-        }
-        for item in &m.items {
-            decl.extend_from_slice(item.owner.as_bytes());
-            decl.extend_from_slice(&[0xff]);
-            decl.extend_from_slice(item.name.as_bytes());
-            decl.extend_from_slice(&[item.slot as u8, item.member.definition as u8]);
-            decl.extend_from_slice(&item.member.metadata.flags.to_le_bytes());
-            decl.extend_from_slice(item.spelling.as_ref().map_or("", |s| s.header.as_str()).as_bytes());
-            decl.extend_from_slice(&[0xfe]);
-        }
+        let mut shape: Vec<u8> = b"dreamchecker-native-shape-v1".to_vec();
+        model.shape_bytes(&mut shape);
         let mut ids: Vec<(&Arc<str>, &dreammaker::FileId)> = front.ids.iter().collect();
         ids.sort();
-        decl.extend_from_slice(format!("{ids:?}").as_bytes());
-        let structure_key = h(&decl);
+        shape.extend_from_slice(format!("{ids:?}").as_bytes());
+        let shape_key = h(&shape);
         let paths: HashMap<dreammaker::FileId, Arc<str>> = front.ids.iter().map(|(p, id)| (*id, Arc::clone(p))).collect();
-        let contents: HashMap<Arc<str>, u128> = {
+        let type_paths: Vec<Arc<str>> = model.type_ids().map(|t| Arc::from(model.shape(t).path.as_str())).collect();
+        let proc_names: Vec<Vec<Arc<str>>> =
+            model.type_ids().map(|t| model.shape(t).procs.iter().map(|(name, _)| Arc::from(name.as_str())).collect()).collect();
+        let proc_slots: Vec<HashMap<Arc<str>, u32>> =
+            proc_names.iter().map(|names| names.iter().enumerate().map(|(slot, name)| (Arc::clone(name), slot as u32)).collect()).collect();
+        let mut reads: HashMap<u128, u128> = {
             let by_file: HashMap<&Path, u128> =
                 frontend.files.par_iter().map(|f| (f.path.as_path(), h(f.text.as_str().as_bytes()))).collect::<Vec<_>>().into_iter().collect();
             frontend
                 .plan
                 .occurrences
                 .iter()
-                .map(|o| (Arc::clone(&o.semantic_path), by_file.get(o.path.as_path()).copied().unwrap_or(0)))
+                .map(|o| (ReadKey::file(&o.semantic_path), by_file.get(o.path.as_path()).copied().unwrap_or(0)))
                 .collect()
         };
-        // DQ_DREAMCHECKER_KEY_TRACE=1: what the structure key is made of, by part (an edit that recomputes every proc shows which moved).
+        let members: Vec<(u128, u128)> = model
+            .type_ids()
+            .collect::<Vec<_>>()
+            .par_iter()
+            .flat_map_iter(|&t| {
+                let path = &type_paths[t.index()];
+                let mut out = Vec::new();
+                model.member_bytes(t, &mut |name, bytes| {
+                    let key = match name {
+                        None => ReadKey::whole(path),
+                        Some(name) => ReadKey::member(path, name),
+                    };
+                    out.push((key, h(bytes)));
+                });
+                out
+            })
+            .collect();
+        reads.extend(members);
+        // DQ_DREAMCHECKER_KEY_TRACE=1: the context key (a change of it recomputes every proc).
         if dq_hostio::var_os("DQ_DREAMCHECKER_KEY_TRACE").is_some() {
-            for item in &m.items {
-                let header = item.spelling.as_ref().map_or("", |s| s.header.as_str());
-                dq_hostio::out(false, format_args!("dreamchecker key: item {} {} {:?} {:032x}", item.owner, item.name, item.slot, h(header.as_bytes())), true);
-            }
-            dq_hostio::out(false, format_args!("dreamchecker key: structure {structure_key:032x}"), true);
+            dq_hostio::out(false, format_args!("dreamchecker key: shape {shape_key:032x}, {} read entries", reads.len()), true);
         }
         QueryStore {
-            structure_key,
+            shape_key,
             regions,
-            contents: dq_analyze::incr::Index::new(contents),
+            reads: dq_analyze::incr::Index::new(reads),
             paths,
-            settings_digest: std::sync::Mutex::new(0),
+            type_paths,
+            proc_names,
+            proc_slots,
+            body_reads: std::sync::OnceLock::new(),
         }
+    }
+
+    fn proc_key(&self, p: ProcId) -> (&str, &str) {
+        let ty = self.type_paths.get(p.ty.index()).map_or("", |s| s);
+        let name = self.proc_names.get(p.ty.index()).and_then(|n| n.get(p.slot as usize)).map_or("", |s| s);
+        (ty, name)
     }
 
     fn keys(&self, bodies: &[u32], procs: &[ProcId]) -> Vec<u128> {
@@ -247,13 +284,35 @@ impl QueryStore {
             .zip(bodies)
             .map(|(p, b)| {
                 let body = self.regions.get(*b as usize).map_or(0, |r| r.key);
-                dq_analyze::incr::mix(&[body, (p.ty.0 as u128) << 64 | (p.slot as u128) << 32 | p.idx as u128])
+                let (ty, name) = self.proc_key(*p);
+                dq_analyze::incr::mix(&[body, h(ty.as_bytes()), h(name.as_bytes()), p.idx as u128])
             })
             .collect()
     }
 
+    /// `compute()` with what it read recorded as reads of the index (`reads`).
+    fn recorded<T>(&self, reads: &dq_analyze::incr::Reads<'_, u128, u128>, compute: impl FnOnce() -> T) -> T {
+        let (value, got) = dreamchecker::native::model::recording(compute);
+        let mut keys: Vec<u128> = Vec::with_capacity(got.types.len() + got.members.len() + got.settings.len());
+        for t in &got.types {
+            keys.push(ReadKey::whole(self.type_paths.get(t.index()).map_or("", |s| s)));
+        }
+        for (t, name) in &got.members {
+            keys.push(ReadKey::member(self.type_paths.get(t.index()).map_or("", |s| s), *name));
+        }
+        for p in &got.settings {
+            let (ty, name) = self.proc_key(*p);
+            keys.push(ReadKey::settings(ty, name, p.idx));
+        }
+        keys.sort_unstable();
+        for key in &keys {
+            reads.get(key);
+        }
+        value
+    }
+
     /// `value` with its locations inside `region` made relative to it; every other location's file recorded as read.
-    fn relative<T>(&self, mut value: T, region: Option<&Region>, reads: &dq_analyze::incr::Reads<'_, Arc<str>, u128>, map: impl Fn(&mut T, &mut dyn FnMut(&mut Location))) -> Rel<T> {
+    fn relative<T>(&self, mut value: T, region: Option<&Region>, reads: &dq_analyze::incr::Reads<'_, u128, u128>, map: impl Fn(&mut T, &mut dyn FnMut(&mut Location))) -> Rel<T> {
         let mut own = Vec::new();
         let mut i = 0u32;
         map(&mut value, &mut |l: &mut Location| {
@@ -264,13 +323,13 @@ impl QueryStore {
                 }
                 _ => {
                     if let Some(path) = self.paths.get(&l.file) {
-                        reads.get(path);
+                        reads.get(&ReadKey::file(path));
                     }
                 }
             }
             i += 1;
         });
-        Rel { value, own }
+        Rel { value, own, names: Vec::new() }
     }
 
     /// The inverse of [`Self::relative`] at `region`'s current place.
@@ -304,24 +363,46 @@ fn facts_locations(s: &mut ProcFacts, f: &mut dyn FnMut(&mut Location)) {
 impl dreamchecker::native::Store for QueryStore {
     fn settings(&self, procs: &[ProcId], bodies: &[u32], compute: &(dyn Fn(usize) -> SettingsFacts + Sync)) -> Vec<SettingsFacts> {
         let keys = self.keys(bodies, procs);
-        let ctx = dq_analyze::incr::ctx_key(&("dreamchecker-settings-v2", self.structure_key));
+        let ctx = dq_analyze::incr::ctx_key(&("dreamchecker-settings-v3", self.shape_key));
         let region = |i: usize| self.regions.get(bodies[i] as usize);
-        let stored: Vec<Rel<SettingsFacts>> = dq_analyze::incr::keyed_reading_by("dreamchecker-settings", ctx, &keys, &self.contents, |i, reads| {
-            self.relative(compute(i), region(i), reads, settings_locations)
+        let stored: Vec<Rel<SettingsFacts>> = dq_analyze::incr::keyed_reading_by("dreamchecker-settings", ctx, &keys, &self.reads, |i, reads| {
+            let facts = self.recorded(reads, || compute(i));
+            self.relative(facts, region(i), reads, settings_locations)
         });
-        *self.settings_digest.lock().unwrap_or_else(|e| e.into_inner()) = dq_analyze::incr::ctx_key(&stored);
+        // The bodies pass reads a proc's settings in their stored form (relative to the proc's region: moving it changes nothing).
+        let mut entries = self.reads.entries().clone();
+        for (p, rel) in procs.iter().zip(&stored) {
+            let (ty, name) = self.proc_key(*p);
+            entries.insert(ReadKey::settings(ty, name, p.idx), dq_analyze::incr::ctx_key(rel));
+        }
+        let _ = self.body_reads.set(dq_analyze::incr::Index::new(entries));
         stored.iter().enumerate().map(|(i, r)| Self::absolute(r, region(i), settings_locations)).collect()
     }
     fn bodies(&self, procs: &[ProcId], bodies: &[u32], _settings: &[SettingsFacts], compute: &(dyn Fn(usize) -> ProcFacts + Sync)) -> Vec<ProcFacts> {
         let keys = self.keys(bodies, procs);
-        let settings = *self.settings_digest.lock().unwrap_or_else(|e| e.into_inner());
-        let ctx = dq_analyze::incr::ctx_key(&("dreamchecker-bodies-v2", self.structure_key, settings));
+        let ctx = dq_analyze::incr::ctx_key(&("dreamchecker-bodies-v3", self.shape_key));
         let region = |i: usize| self.regions.get(bodies[i] as usize);
-        let stored: Vec<Rel<ProcFacts>> = dq_analyze::incr::keyed_reading_by("dreamchecker-bodies", ctx, &keys, &self.contents, |i, reads| {
-            let mut f = compute(i);
+        let index = self.body_reads.get().unwrap_or(&self.reads);
+        let stored: Vec<Rel<ProcFacts>> = dq_analyze::incr::keyed_reading_by("dreamchecker-bodies", ctx, &keys, index, |i, reads| {
+            let mut f = self.recorded(reads, || compute(i));
             let at = region(i).map_or(0, |r| r.start);
             f.map_places(|o| o - at);
-            self.relative(f, region(i), reads, facts_locations)
+            // Callees by name: a stored call's slot indexes `names`.
+            let mut names: Vec<String> = Vec::new();
+            for (callee, _, _) in &mut f.calls {
+                let (_, name) = self.proc_key(*callee);
+                let slot = match names.iter().position(|n| n == name) {
+                    Some(slot) => slot,
+                    None => {
+                        names.push(name.to_owned());
+                        names.len() - 1
+                    }
+                };
+                callee.slot = slot as u32;
+            }
+            let mut rel = self.relative(f, region(i), reads, facts_locations);
+            rel.names = names;
+            rel
         });
         stored
             .iter()
@@ -330,6 +411,11 @@ impl dreamchecker::native::Store for QueryStore {
                 let mut f = Self::absolute(r, region(i), facts_locations);
                 let at = region(i).map_or(0, |r| r.start);
                 f.map_places(|o| o + at);
+                for (callee, _, _) in &mut f.calls {
+                    // Every callee was looked up by name on its type, so its slot is read back from that name.
+                    let name = r.names.get(callee.slot as usize).map_or("", String::as_str);
+                    callee.slot = self.proc_slots.get(callee.ty.index()).and_then(|slots| slots.get(name)).copied().unwrap_or(u32::MAX);
+                }
                 f
             })
             .collect()
@@ -539,8 +625,8 @@ pub(crate) fn with_input<R>(front: &Front, run: impl FnOnce(CheckerInput<'_>, Ve
     if trace {
         dq_hostio::out(false, format_args!("dreamchecker: native input in {:.1?} ({} types, {} bodies)", t.elapsed(), model.types.len(), frontend.bodies.len()), true);
     }
+    let store = QueryStore::new(front, &model);
     let input = CheckerInput { model, bodies: &bodies, sites: &sites };
-    let store = QueryStore::new(front, &m);
     lap("keys");
     run(input, registered, &stats, &store)
 }

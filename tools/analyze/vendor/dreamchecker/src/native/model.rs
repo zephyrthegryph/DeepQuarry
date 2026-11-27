@@ -17,6 +17,71 @@ use super::input::{InputType, Where};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct TypeId(pub u32);
 
+/// What a per-proc computation read beyond its own body: the types it read whole ([`Model::ty`]), the members it looked up by
+/// name on a type (a var and a proc of that name, present or not: [`name_key`] of the name; the lookups and a [`ProcId`]'s
+/// proc), and the procs whose settings it looked at (the return type and directive tables). The type tree's shape
+/// ([`Model::shape`]: paths, parents, children) is not recorded: a host keys its results by it ([`Model::shape_bytes`]). A host
+/// keeps a per-proc result while everything it read reads the same ([`recording`], [`Model::member_bytes`]).
+#[derive(Clone, Debug, Default)]
+pub struct Reads {
+    pub types: foldhash::HashSet<TypeId>,
+    pub members: foldhash::HashSet<(TypeId, u64)>,
+    pub settings: foldhash::HashSet<ProcId>,
+}
+
+/// A member name's key in [`Reads::members`] (FNV-1a: stable across processes).
+pub fn name_key(name: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in name.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+fn note_member(t: TypeId, name: &str) {
+    READS.with(|r| {
+        if let Some(reads) = r.borrow_mut().as_mut() {
+            reads.members.insert((t, name_key(name)));
+        }
+    });
+}
+
+thread_local! {
+    static READS: std::cell::RefCell<Option<Reads>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `f()` and what it read (see [`Reads`]), recorded on this thread.
+pub fn recording<R>(f: impl FnOnce() -> R) -> (R, Reads) {
+    let outer = READS.with(|r| r.replace(Some(Reads::default())));
+    let result = f();
+    let reads = READS.with(|r| r.replace(outer)).unwrap_or_default();
+    (result, reads)
+}
+
+fn note_type(t: TypeId) {
+    READS.with(|r| {
+        if let Some(reads) = r.borrow_mut().as_mut() {
+            reads.types.insert(t);
+        }
+    });
+}
+
+/// Records a read of `proc`'s settings (and, since a directive table entry can be copied from a parent, of its `..()` chain's).
+pub(crate) fn note_settings(m: &Model, proc: ProcId) {
+    if !READS.with(|r| r.borrow().is_some()) {
+        return;
+    }
+    let mut next = Some(proc);
+    while let Some(p) = next {
+        let fresh = READS.with(|r| r.borrow_mut().as_mut().is_some_and(|reads| reads.settings.insert(p)));
+        if !fresh {
+            break;
+        }
+        next = m.parent_proc(p);
+    }
+}
+
 impl TypeId {
     pub const ROOT: TypeId = TypeId(0);
     pub fn index(self) -> usize {
@@ -215,8 +280,78 @@ impl Model {
     pub fn root(&self) -> TypeId {
         TypeId::ROOT
     }
+    /// A type, its members read (recorded, see [`Reads`]).
     pub fn ty(&self, t: TypeId) -> &Type {
+        note_type(t);
         &self.types[t.index()]
+    }
+    /// A type for its place in the tree only: its path, parents and children (not recorded: a host keys its results by the tree's
+    /// shape, [`Model::shape_bytes`]).
+    pub fn shape(&self, t: TypeId) -> &Type {
+        &self.types[t.index()]
+    }
+    /// What a reader of `t`'s members can see of them, places aside, as bytes: `(None, every member)` for the whole type (what
+    /// [`Model::ty`] reads; members in order), then `(Some(name_key), that name's var and proc)` per name (what a lookup by
+    /// name reads). A host digests them for [`Reads`].
+    pub fn member_bytes(&self, t: TypeId, out: &mut dyn FnMut(Option<u64>, &[u8])) {
+        use std::fmt::Write;
+        let ty = self.shape(t);
+        let var = |s: &mut String, name: &str, v: &TypeVar| {
+            let _ = write!(s, "v{name}\u{1}");
+            if let Some(d) = &v.declaration {
+                let _ = write!(s, "{}:{:?}", d.flags.0, d.type_path);
+            }
+            s.push('\u{2}');
+        };
+        let proc = |s: &mut String, name: &str, p: &TypeProc| {
+            let _ = write!(s, "p{name}\u{1}");
+            for v in &p.values {
+                let builtin = matches!(v.location, Where::Fixed(l) if l.is_builtins());
+                let _ = write!(s, "[{builtin}{}", v.body.is_some());
+                for param in &v.parameters {
+                    let _ = write!(s, "{}:{:?};", param.name, param.type_path);
+                }
+                s.push(']');
+            }
+            if let Some(d) = &p.declaration {
+                let _ = write!(s, "{:?}{}{:?}", d.kind, d.is_final, d.return_type);
+            }
+            s.push('\u{2}');
+        };
+        let mut whole = String::new();
+        let mut names: BTreeMap<&str, String> = BTreeMap::new();
+        for (name, v) in &ty.vars {
+            var(&mut whole, name, v);
+            var(names.entry(name.as_str()).or_default(), name, v);
+        }
+        for (name, p) in &ty.procs {
+            proc(&mut whole, name, p);
+            proc(names.entry(name.as_str()).or_default(), name, p);
+        }
+        out(None, whole.as_bytes());
+        for (name, bytes) in names {
+            out(Some(name_key(name)), bytes.as_bytes());
+        }
+    }
+    /// The slot of the proc named `name` on `t` itself (not recorded: for a host turning a kept result's procs, stored by name,
+    /// back into this model's [`ProcId`]s).
+    pub fn proc_slot(&self, t: TypeId, name: &str) -> Option<u32> {
+        self.shape(t).proc_index.get(name).map(|&slot| slot as u32)
+    }
+    /// The name of `p`'s proc, not recorded (see [`Model::proc_slot`]).
+    pub fn proc_name_unrecorded(&self, p: ProcId) -> &str {
+        &self.shape(p.ty).procs[p.slot as usize].0
+    }
+    /// `p`'s own declaration on its type (a read of that member).
+    pub fn own_declaration(&self, p: ProcId) -> Option<&ProcDecl> {
+        self.type_proc(p).declaration.as_ref()
+    }
+    /// The tree's shape as bytes: every type's path and parents, in registration order (what [`Model::shape`] gives).
+    pub fn shape_bytes(&self, out: &mut Vec<u8>) {
+        for ty in &self.types {
+            out.extend_from_slice(ty.path.as_bytes());
+            out.extend_from_slice(format!("|{:?}|{:?}\u{1}", ty.parent_path, ty.parent_type).as_bytes());
+        }
     }
     pub fn find(&self, path: &str) -> Option<TypeId> {
         if path.is_empty() {
@@ -231,12 +366,12 @@ impl Model {
     pub fn type_by_path<S: AsRef<str>>(&self, pieces: &[S]) -> Option<TypeId> {
         let mut current = TypeId::ROOT;
         for piece in pieces {
-            current = *self.ty(current).children.get(piece.as_ref())?;
+            current = *self.shape(current).children.get(piece.as_ref())?;
         }
         Some(current)
     }
     pub fn parent_type(&self, t: TypeId) -> Option<TypeId> {
-        self.ty(t).parent_type
+        self.shape(t).parent_type
     }
     pub fn is_subtype_of(&self, t: TypeId, parent: TypeId) -> bool {
         let mut current = Some(t);
@@ -255,14 +390,15 @@ impl Model {
     /// `t` and every type under its path, depth first, children in name order.
     pub fn recurse(&self, t: TypeId, f: &mut dyn FnMut(TypeId)) {
         f(t);
-        for &child in self.ty(t).children.values() {
+        for &child in self.shape(t).children.values() {
             self.recurse(child, f);
         }
     }
     pub fn get_var_declaration(&self, t: TypeId, name: &str) -> Option<&VarDecl> {
         let mut current = Some(t);
         while let Some(c) = current {
-            if let Some(decl) = self.ty(c).var(name).and_then(|v| v.declaration.as_ref()) {
+            note_member(c, name);
+            if let Some(decl) = self.shape(c).var(name).and_then(|v| v.declaration.as_ref()) {
                 return Some(decl);
             }
             current = self.parent_type(c);
@@ -272,8 +408,9 @@ impl Model {
     pub fn get_proc(&self, t: TypeId, name: &str) -> Option<ProcId> {
         let mut current = Some(t);
         while let Some(c) = current {
-            if let Some(&slot) = self.ty(c).proc_index.get(name) {
-                let len = self.ty(c).procs[slot].1.values.len();
+            note_member(c, name);
+            if let Some(&slot) = self.shape(c).proc_index.get(name) {
+                let len = self.shape(c).procs[slot].1.values.len();
                 return Some(ProcId { ty: c, slot: slot as u32, idx: len as u32 - 1 });
             }
             current = self.parent_type(c);
@@ -283,7 +420,8 @@ impl Model {
     pub fn get_proc_declaration(&self, t: TypeId, name: &str) -> Option<&ProcDecl> {
         let mut current = Some(t);
         while let Some(c) = current {
-            if let Some(decl) = self.ty(c).proc(name).and_then(|p| p.declaration.as_ref()) {
+            note_member(c, name);
+            if let Some(decl) = self.shape(c).proc(name).and_then(|p| p.declaration.as_ref()) {
                 return Some(decl);
             }
             current = self.parent_type(c);
@@ -298,10 +436,14 @@ impl Model {
     }
 
     pub fn proc_name(&self, p: ProcId) -> &str {
-        &self.ty(p.ty).procs[p.slot as usize].0
+        let name = &self.shape(p.ty).procs[p.slot as usize].0;
+        note_member(p.ty, name);
+        name
     }
     fn type_proc(&self, p: ProcId) -> &TypeProc {
-        &self.ty(p.ty).procs[p.slot as usize].1
+        let (name, proc) = &self.shape(p.ty).procs[p.slot as usize];
+        note_member(p.ty, name);
+        proc
     }
     pub fn value(&self, p: ProcId) -> &ProcValue {
         &self.type_proc(p).values[p.idx as usize]
@@ -323,8 +465,9 @@ impl Model {
     pub fn recurse_children(&self, p: ProcId, f: &mut dyn FnMut(ProcId)) {
         let name = self.proc_name(p).to_owned();
         self.recurse(p.ty, &mut |t| {
-            if let Some(&slot) = self.ty(t).proc_index.get(&name) {
-                let len = self.ty(t).procs[slot].1.values.len();
+            note_member(t, &name);
+            if let Some(&slot) = self.shape(t).proc_index.get(&name) {
+                let len = self.shape(t).procs[slot].1.values.len();
                 f(ProcId { ty: t, slot: slot as u32, idx: len as u32 - 1 });
             }
         });
@@ -332,7 +475,7 @@ impl Model {
     /// `/a/b/proc/name`, with `[idx/len]` when the type defines it more than once: SpacemanDMM's spelling.
     pub fn proc_display(&self, p: ProcId) -> String {
         let len = self.type_proc(p).values.len();
-        let mut s = format!("{}/proc/{}", self.ty(p.ty).path, self.proc_name(p));
+        let mut s = format!("{}/proc/{}", self.shape(p.ty).path, self.proc_name(p));
         if len > 1 {
             s.push_str(&format!("[{}/{}]", p.idx, len));
         }
@@ -362,22 +505,22 @@ impl Model {
 
     fn navigate(&self, t: TypeId, op: char, name: &str) -> Option<TypeId> {
         match op {
-            '/' => self.ty(t).children.get(name).copied(),
+            '/' => self.shape(t).children.get(name).copied(),
             '.' => {
                 let mut next = Some(t);
                 while let Some(c) = next {
-                    if let Some(&child) = self.ty(c).children.get(name) {
+                    if let Some(&child) = self.shape(c).children.get(name) {
                         return Some(child);
                     }
-                    next = self.ty(c).parent_path;
+                    next = self.shape(c).parent_path;
                 }
                 None
             }
             _ => {
-                if let Some(&child) = self.ty(t).children.get(name) {
+                if let Some(&child) = self.shape(t).children.get(name) {
                     return Some(child);
                 }
-                for &child in self.ty(t).children.values() {
+                for &child in self.shape(t).children.values() {
                     if let Some(found) = self.navigate(child, ':', name) {
                         return Some(found);
                     }

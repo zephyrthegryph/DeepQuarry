@@ -280,7 +280,7 @@ impl<'a, 's> Walk<'a, 's> {
         locals.insert("usr".to_owned(), Analysis::from_static_type(m.expect("/mob")).into());
         locals.insert("callee".to_owned(), Analysis::from_static_type(m.expect("/callee")).into());
         locals.insert("caller".to_owned(), Analysis::from_static_type(m.expect("/callee")).into());
-        if !m.ty(self.ty).is_root() {
+        if !m.shape(self.ty).is_root() {
             locals.insert("src".to_owned(), Analysis::from_static_type(self.ty).into());
         }
         locals.insert(
@@ -331,7 +331,7 @@ impl<'a, 's> Walk<'a, 's> {
                 }
             }
             if !m.is_builtin(parent) && self.proc.ty == parent.ty && d.can_be_redefined.get_self_or_parent(m, self.proc).is_none() {
-                let e = error(proc_location, format!("redefining proc {}/{}", m.ty(self.ty).pretty_path(), m.proc_name(self.proc)))
+                let e = error(proc_location, format!("redefining proc {}/{}", m.shape(self.ty).pretty_path(), m.proc_name(self.proc)))
                     .with_errortype("redefined_proc")
                     .with_note(self.place(m.value(parent).location), "previous definition is here")
                     .set_severity(Severity::Hint);
@@ -864,7 +864,7 @@ impl<'a, 's> Walk<'a, 's> {
                     } else if m.is_subtype_of(atom, ty) {
                         self.register(error(self.place(location), "iterating over a /datum which might not be an /atom").set_severity(Severity::Hint));
                     } else {
-                        self.register(error(self.place(location), format!("iterating over a {} which cannot be iterated", m.ty(ty).path)));
+                        self.register(error(self.place(location), format!("iterating over a {} which cannot be iterated", m.shape(ty).path)));
                     }
                 }
             }
@@ -1078,7 +1078,7 @@ impl<'a, 's> Walk<'a, 's> {
                     }
                     Analysis::empty()
                 } else {
-                    self.register(error(self.place(location), format!("undefined proc: {:?} on {}", name, m.ty(self.ty).pretty_path())));
+                    self.register(error(self.place(location), format!("undefined proc: {:?} on {}", name, m.shape(self.ty).pretty_path())));
                     Analysis::empty()
                 }
             }
@@ -1218,14 +1218,14 @@ impl<'a, 's> Walk<'a, 's> {
         let m = self.model;
         if let Some(new_proc) = m.get_proc(ty, "New") {
             self.visit_call(location, ty, new_proc, args, true, locals);
-        } else if !["/list", "/alist", "/vector", "/pixloc"].contains(&m.ty(ty).path.as_str()) {
-            self.register(error(self.place(location), format!("couldn't find {}/proc/New", m.ty(ty).path)));
+        } else if !["/list", "/alist", "/vector", "/pixloc"].contains(&m.shape(ty).path.as_str()) {
+            self.register(error(self.place(location), format!("couldn't find {}/proc/New", m.shape(ty).path)));
         }
         assumption_set![Assumption::IsType(true, ty)].into()
     }
 
     fn check_type_sleepers(&mut self, ty: TypeId, location: Where, name: &str) {
-        match self.model.ty(ty).path.as_str() {
+        match self.model.shape(ty).path.as_str() {
             "/client" if self.inside_newcontext == 0 && matches!(name, "SoundQuery" | "MeasureText") => {
                 self.facts.sleeps.push((format!("client.{name}"), location));
             }
@@ -1268,20 +1268,20 @@ impl<'a, 's> Walk<'a, 's> {
                     }
                     Analysis::empty()
                 } else if let Some(ty) = lhs.static_ty.basic_type() {
-                    if m.ty(ty).path == "/callee" && *name == "proc" {
+                    if m.shape(ty).path == "/callee" && *name == "proc" {
                         Analysis::from(StaticType::Proc)
                     } else if let Some(decl) = m.get_var_declaration(ty, name) {
                         let (path, decl_location, flags) = (decl.type_path.clone(), decl.location, decl.flags);
                         if ty != self.ty && flags.is_private() {
                             self.register(
-                                error(self.place(location), format!("field {name:?} on {} is declared as private", m.ty(ty).pretty_path()))
+                                error(self.place(location), format!("field {name:?} on {} is declared as private", m.shape(ty).pretty_path()))
                                     .with_errortype("private_var")
                                     .set_severity(Severity::Warning)
                                     .with_note(self.place(decl_location), "definition is here"),
                             );
                         } else if !m.is_subtype_of(self.ty, ty) && flags.is_protected() {
                             self.register(
-                                error(self.place(location), format!("field {name:?} on {} is declared as protected", m.ty(ty).pretty_path()))
+                                error(self.place(location), format!("field {name:?} on {} is declared as protected", m.shape(ty).pretty_path()))
                                     .with_errortype("protected_var")
                                     .set_severity(Severity::Warning)
                                     .with_note(self.place(decl_location), "definition is here"),
@@ -1289,7 +1289,7 @@ impl<'a, 's> Walk<'a, 's> {
                         }
                         self.static_type(location, &path).with_fix_hint(decl_location, "add additional type info here")
                     } else {
-                        self.register(error(self.place(location), format!("undefined field: {name:?} on {}", m.ty(ty).pretty_path())));
+                        self.register(error(self.place(location), format!("undefined field: {name:?} on {}", m.shape(ty).pretty_path())));
                         Analysis::empty()
                     }
                 } else {
@@ -1315,7 +1315,7 @@ impl<'a, 's> Walk<'a, 's> {
                     },
                 };
                 let Some(decl) = m.get_var_declaration(real_type, name) else {
-                    self.register(error(self.place(location), format!("undefined field: {name:?} on {}", m.ty(real_type).pretty_path())));
+                    self.register(error(self.place(location), format!("undefined field: {name:?} on {}", m.shape(real_type).pretty_path())));
                     return Analysis::empty();
                 };
                 let (path, decl_location) = (decl.type_path.clone(), decl.location);
@@ -1347,7 +1347,7 @@ impl<'a, 's> Walk<'a, 's> {
                         }
                         self.visit_call(location, ty, proc, args, false, locals)
                     } else {
-                        self.register(error(self.place(location), format!("undefined proc: {name:?} on {}", m.ty(ty).pretty_path())));
+                        self.register(error(self.place(location), format!("undefined proc: {name:?} on {}", m.shape(ty).pretty_path())));
                         Analysis::empty()
                     }
                 } else {
@@ -1373,10 +1373,10 @@ impl<'a, 's> Walk<'a, 's> {
                     },
                 };
                 let Some(decl) = m.get_proc(real_type, name) else {
-                    self.register(error(self.place(location), format!("undefined proc: {name:?} on {}", m.ty(real_type).pretty_path())));
+                    self.register(error(self.place(location), format!("undefined proc: {name:?} on {}", m.shape(real_type).pretty_path())));
                     return Analysis::empty();
                 };
-                let mut path: Vec<String> = m.ty(real_type).path.split('/').filter(|e| !e.is_empty()).map(str::to_owned).collect();
+                let mut path: Vec<String> = m.shape(real_type).path.split('/').filter(|e| !e.is_empty()).map(str::to_owned).collect();
                 if let Some(declaration) = m.get_declaration(decl) {
                     path.push(declaration.kind.name().to_owned());
                 }
@@ -1423,7 +1423,7 @@ impl<'a, 's> Walk<'a, 's> {
                 if let Some(proc) = m.get_proc(t, operator) {
                     return self.visit_call(location, t, proc, &[], true, locals);
                 }
-                m.ty(t).pretty_path().to_owned()
+                m.shape(t).pretty_path().to_owned()
             }
             StaticType::List { .. } => "list".to_owned(),
         };
@@ -1557,7 +1557,7 @@ impl<'a, 's> Walk<'a, 's> {
                         });
                         self.register(e);
                     } else if !is_exact {
-                        self.facts.kwargs.push((format!("{}/proc/{}", m.ty(src).pretty_path(), m.proc_name(proc)), self.place(m.value(proc).location), name.clone(), location));
+                        self.facts.kwargs.push((format!("{}/proc/{}", m.shape(src).pretty_path(), m.proc_name(proc)), self.place(m.value(proc).location), name.clone(), location));
                     }
                     this_kwarg = Some(name);
                 }
@@ -1569,7 +1569,7 @@ impl<'a, 's> Walk<'a, 's> {
                     }
                 }
             }
-            if any_kwargs_yet && this_kwarg.is_none() && !(m.ty(proc.ty).is_root() && m.proc_name(proc) == "animate") {
+            if any_kwargs_yet && this_kwarg.is_none() && !(m.shape(proc.ty).is_root() && m.proc_name(proc) == "animate") {
                 self.register(error(self.place(location), format!("proc called with non-kwargs after kwargs: {}()", m.proc_name(proc))));
             }
             let analysis = self.visit_expression(location, argument_value, None, locals);
@@ -1585,7 +1585,7 @@ impl<'a, 's> Walk<'a, 's> {
             }
         }
 
-        let is_global = m.ty(proc.ty).is_root();
+        let is_global = m.shape(proc.ty).is_root();
         if is_global && m.proc_name(proc) == "astype" {
             if let Some(Analysis { value: Some(Value::Prefab(path)), .. }) = param_idx_map.get(&1) {
                 let type_val: String = path.iter().map(|x| format!("/{x}")).collect();
@@ -1639,7 +1639,10 @@ impl<'a, 's> Walk<'a, 's> {
 
         if is_global && m.is_builtin(proc) {
             Analysis::from(global_builtin_returntype(m, m.proc_name(proc)))
-        } else if let Some(return_type) = self.shared.return_type.get(&proc) {
+        } else if let Some(return_type) = {
+            super::model::note_settings(m, proc);
+            self.shared.return_type.get(&proc)
+        } {
             let ec = TypeExprContext { model: m, param_name_map, param_idx_map };
             match return_type.evaluate(self.place(location), &ec) {
                 Ok(st) => {
