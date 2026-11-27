@@ -1164,3 +1164,80 @@ revert) is `dmb-equiv` EQUIVALENT to the one-shot cold compile but 42-43 bytes l
 string table after the patch. The compiler of master (e5a2c2b85f) gives the same bytes as this branch for the same daemon sequence
 (body full `e5bbe71d`, line shift patch `631be3d3`, revert patch `631be3d3`), so the leftover string is older than this lane (the
 compile workstream's to look at); this lane's compile output equals master's.
+
+## Stable member slots (lane `compiler/stable-member-slots`, 2026-11-27)
+
+Decided design (round 2's open decision): a `MemberId` is a storage slot that never moves; declaration order is a separate array,
+`SemanticTree::member_order()` (`dm-tree/src/member_order.rs`, `MemberOrder`: chunks of 256 slots with a chunk start table, so an
+insert or removal copies one chunk; `position_of` answers a slot's declaration position from a table built on first use). Readers
+that need declaration order walk `members_in_order()`; `members()` is slot storage and its iteration order means nothing. Analysis
+output must be byte-identical warm and cold; the compile keeps today's guarantee (byte-identical, or `dmb-equiv` EQUIVALENT where
+table order already differed).
+
+### Increments 1 and 2: the order array, the guard, the readers (landed together)
+
+- `MemberOrder` beside the arena; a tree built whole numbers slots in declaration order (order = identity), the splice too (for now).
+- The guard: `DMB_MEMBER_SLOT_SHUFFLE=<seed>` (or `member_order::shuffle::with_shuffled_slots` on one thread, or
+  `shuffle::set_process_seed`) makes every whole tree build move its members to a seeded permutation of the slots
+  (`SemanticTree::shuffle_member_slots`: arena, `previous` links, owner rosters, selectors, declaration targets, order array),
+  before anything derived from slots is built, and says so on stderr (`dm-tree: member slots shuffled (seed N, M members)`).
+  `dmbc slot-shuffle-check [dme] [seed]` builds the analysis front end cold both ways in one process and compares, line by line,
+  the object tree dq-analyze's model is built from (every type serialized, plus the conversion diagnostics) and DreamChecker's
+  native input (types, vars, proc values, body indexes, body statements); a compile with the variable set must give the same
+  `.dmb`. The dm-tree test `shuffled_slots_keep_every_declaration_order_view` checks the tree's own views (members, owner rosters,
+  selectors, targets, inventory answers) by declaration position.
+- Readers switched to the order array: the dm-analysis tree export (member keys, member rows, member queries), the paged member
+  roster (`ordinal` is the declaration position; `previous_ordinal` too), the `"member"` fields of `dmbc analyze` body rows and the
+  source body model query (declaration position, not slot); retained storage facts (`storage_inventory.rs` zipped declaration-order
+  keys with slot order: under shuffled slots it silently fell back to a full fact pass, now keys are mapped by slot); the dependency
+  graph's dependant edges (`MetadataDependencies::capture` and `adjacency::bind`, declaration order); `DMB_SPLICE_VERIFY`'s
+  `first_difference` and the tests that compared trees slot by slot now compare by declaration position.
+- Readers checked and left alone: the inventory reduce, callable names, `source_checks`, the census, counts (order-free); the
+  callable roster (body order); `analysis_tree::matched` and DreamChecker input (they walk `declarations()`); `retained_output`'s
+  body cache key keeps the slot (a stable key is what a cache key wants).
+- dm-tree tests that still fail under `DMB_MEMBER_SLOT_SHUFFLE` assert chunk sharing of the arena (copy-on-write tests), which a
+  shuffled arena does not have by construction.
+
+Proof: `slot-shuffle-check` equal (53,281 object tree lines, 173,754 DreamChecker input lines); production compile with slots
+shuffled (seed 7, 301,960 members) byte-identical to an ordinary one and to the published master compiler's (`afb48125...`), same
+warnings; `analyze check --raw --no-cache` and `analyze dreamchecker --json` (in process) identical shuffled and plain (one shuffled
+`check` run once reported three `ALLOW(decl)` annotations as unused; a second shuffled run and two plain runs did not, and the object
+tree is identical, so it is a flake of that lint's unused-annotation accounting, not slot order); `analysis-parity --tree` 1168027 of
+1168027, `analysis-parity` 105882 of 105882; dm-tree 318, dm-analysis 18 and dmbc 1135 unit tests pass.
+
+### Increment 3: the splice keeps slots (stable-slot path)
+
+`MetadataDependencies::splice` (`metadata_splice.rs`) now has two paths sharing one core (`rebind`: effective kinds of the fresh
+rows, the changed groups' chains, the descendant groups, inherited predecessors, the dirty cone) and one tail (`finish`: owner
+selections, callable names, the changed names' inventory, ancestry):
+
+- **Stable-slot path** (rows only added or changed in place, nothing removed, no type row changed, retained rows in the same
+  order, and every owner of an added row has a row of its own before the added one, so no type's first encounter moves and the
+  type roster cannot change): `stable_rows` walks the previous and current rosters in step (owners whose contribution is the same
+  allocation are compared by handle, the rest by key) and yields the current declaration targets with each added row's member
+  position, owner-local index and row index. Every retained slot keeps its node (the arena is shared chunk by chunk; a changed row
+  replaces its node in place); an added member is pushed into a new slot (`MemberArena::push`: a shared last chunk stays shared,
+  the node starts a new chunk); the order array gets one insert per added member; owner rosters change only for the owners of
+  added members; `direct` is the previous map plus the cone's edits. The type replay (`splice_types`, 0.15-0.18 s) is skipped.
+- **Renumbering path** (removals, type rows, a moved first encounter): unchanged from before (the arena rebuilt in authored order).
+
+After a stable splice the dependency graph is updated, not captured (`metadata_stable_graph.rs`,
+`MetadataDependencies::after_stable_splice`): rows and shapes inserted, nodes inserted at their member positions, the projection
+renumbered and the new keys inserted, `by_slot` (slot -> node, new) rebuilt, and only the predecessors whose dependants can differ
+(the old and new `previous` of every relinked or added slot) get their lists again, in declaration order. The graph's whole-tree
+resolution order is gone: `changed()` orders the dirty cone itself (Kahn over the cone's own edges, declaration order among
+ready nodes), so neither a capture nor a body edit walks 374k keys for it. `DMB_FRONTEND_VERIFY=1` captures afresh beside the
+update and logs `frontend verify: stable-slot dependency graph equals a fresh capture` (or the first difference).
+
+The callable roster survives a stable splice that touched only vars (`CallableRoster::rebind_after_stable_splice`: same types and
+ancestry, every indexed callable the same node): the outcome line says `callable roster after stable splice (N touched): kept`.
+
+### Increment 4 (started): cold tree passes on every core
+
+`build_with_intrinsic_members_structural` takes the request's executor (`adapter::finish_execution` passes it). The per-owner
+passes that read only their own rows run in order-preserving parallel chunks (`frontend::parallel::chunked_map_above`, results
+joined in owner order): callable anchors (`RetainedCallables::collect`) and local shapes (`RetainedLocal::prepare`), above 1,024
+owners. Metadata inheritance (`RetainedMetadata::resolve`) runs depth by depth: a member's predecessor is in its own owner or an
+ancestor, so the owners of one depth are independent once the shallower depths are applied; each owner resolves over the shared
+members through its own overlay (`OwnerOverlay`), and the overlays are applied in owner order before the next depth (above 256
+owners in a depth). Test: `parallel_owner_passes_build_the_serial_tree` (1,500 owners per depth, 8 workers against 1).

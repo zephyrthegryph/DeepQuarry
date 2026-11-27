@@ -19,6 +19,8 @@ mod host_declaration_selection;
 pub mod initializers;
 pub mod maps;
 mod member_arena;
+pub mod member_order;
+pub use member_order::MemberOrder;
 mod member_binding;
 use member_binding::{MemberRead, MemberWrite};
 mod member_normalization;
@@ -136,7 +138,10 @@ pub enum Target {
 pub struct SemanticTree {
     symbols: Arc<SymbolTable>,
     types: Arc<[TypeNode]>,
+    /// Member storage by slot (`MemberId`); slot numbers are not declaration order.
     members: MemberArena,
+    /// Slots in declaration order: the one source of member declaration order.
+    member_order: MemberOrder,
     host_selections: Arc<host_declaration_selection::Selections>,
     member_callable_names: Arc<std::collections::BTreeMap<SymbolId, u8>>,
     owner_ancestry: Arc<std::collections::BTreeMap<SymbolId, Arc<[SymbolId]>>>,
@@ -281,8 +286,26 @@ impl SemanticTree {
     pub fn shared_types(&self) -> Arc<[TypeNode]> {
         Arc::clone(&self.types)
     }
+    /// Member storage by slot. Iterating it gives slot order, which is not
+    /// declaration order: walk `member_order()` (or `members_in_order()`) for that.
     pub fn members(&self) -> &MemberArena {
         &self.members
+    }
+    /// Member slots in declaration order.
+    pub fn member_order(&self) -> &MemberOrder {
+        &self.member_order
+    }
+    /// Number of declared members.
+    pub fn member_count(&self) -> usize {
+        self.member_order.len()
+    }
+    /// Members in declaration order, with their slots.
+    pub fn members_in_order(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = (MemberId, &MemberNode)> + ExactSizeIterator + '_ {
+        self.member_order
+            .iter()
+            .map(|id| (id, &self.members[id.index()]))
     }
     pub fn type_node(&self, id: TypeId) -> Option<&TypeNode> {
         self.types.get(id.index())
@@ -484,6 +507,7 @@ pub(crate) fn build_with_intrinsic_members_indexed_publication(
         rebuild_inventory,
         normalization,
         None,
+        None,
     )
 }
 pub(crate) fn build_with_intrinsic_members_structural(
@@ -497,6 +521,7 @@ pub(crate) fn build_with_intrinsic_members_structural(
         &owner_normalization::RetainedNormalization,
     )>,
     structural: Option<metadata_update::StructuralMetadata<'_>>,
+    executor: Option<&dm_exec::BuildExecutor>,
 ) -> Result<SemanticTree, TreeError> {
     let mut paths = Vec::new();
     let mut by_path = HashMap::new();
@@ -627,6 +652,7 @@ pub(crate) fn build_with_intrinsic_members_structural(
         symbols: Arc::new(symbols),
         types: types.into(),
         members: MemberArena::default(),
+        member_order: MemberOrder::default(),
         host_selections: Arc::new(Default::default()),
         member_callable_names: Arc::new(Default::default()),
         owner_ancestry: Arc::new(Default::default()),
@@ -689,12 +715,12 @@ pub(crate) fn build_with_intrinsic_members_structural(
     let callable_kinds = if let Some((declarations, retained)) = normalization {
         retained
             .callables
-            .collect(&tree, declarations, intrinsics)?
+            .collect(&tree, declarations, intrinsics, executor)?
     } else {
         callable_namespace::collect_view(skeletons, intrinsics)?
     };
     let local_owners = normalization.map(|(declarations, retained)| {
-        retained.local.prepare(&tree, declarations, &callable_kinds)
+        retained.local.prepare(&tree, declarations, &callable_kinds, executor)
     });
     let local_members = local_owners.as_ref().and_then(|owners| {
         let (declarations, _) = normalization?;
@@ -844,6 +870,7 @@ pub(crate) fn build_with_intrinsic_members_structural(
                     .as_ref()
                     .expect("normalized rows have current projection"),
                 structural.map(|prior| (prior, normalization.unwrap().0)),
+                executor,
             )
         } else {
             metadata_update::resolve_metadata(&tree, &mut members, &order);
@@ -862,6 +889,13 @@ pub(crate) fn build_with_intrinsic_members_structural(
         Some((_, retained)) => retained.publish_members(&members, member_projection.as_ref()),
         None => members.bind_all(),
     };
+    tree.member_order = MemberOrder::identity(tree.members.len());
+    tree.declaration_targets = targets.into();
+    if let Some(seed) = member_order::shuffle::seed() {
+        tree.shuffle_member_slots(seed);
+        // Verification mode only (DMB_MEMBER_SLOT_SHUFFLE): say that it is in force.
+        eprintln!("dm-tree: member slots shuffled (seed {seed}, {} members)", tree.members.len());
+    }
     tree.refresh_member_callable_names();
     if rebuild_inventory {
         if let Some((index, retained)) = normalization {
@@ -870,7 +904,6 @@ pub(crate) fn build_with_intrinsic_members_structural(
             tree.rebuild_inventory();
         }
     }
-    tree.declaration_targets = targets.into();
     drop(publish_timer);
     let identity_profile = dm_profile::stage("frontend.tree.identity");
     tree.identity = if let Some((index, _)) = normalization {
@@ -976,3 +1009,8 @@ mod shared_indexes_tests;
 
 #[cfg(test)]
 mod declaration_chain_tests;
+
+/// `DMB_FRONTEND_VERIFY=1`: incremental steps also compute their full answer and log any difference.
+pub(crate) fn frontend_verify_enabled() -> bool {
+    std::env::var_os("DMB_FRONTEND_VERIFY").is_some_and(|value| value == "1")
+}

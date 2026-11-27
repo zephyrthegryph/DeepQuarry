@@ -40,6 +40,11 @@ pub(crate) fn build_frontend_with(dme: &Path, defines: BTreeMap<String, String>)
 static LAST: std::sync::Mutex<Option<(std::path::PathBuf, FrontendRevision)>> = std::sync::Mutex::new(None);
 static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Drops [`LAST`]: the next request builds its front end (`slot-shuffle-check` builds the same tree twice under different slot orders).
+pub(crate) fn forget_last() {
+    *LAST.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 /// [`LAST`] when it is of `dme` and every text it read is still what the disk holds (read the way the front end reads it). Any doubt is a
 /// rebuild.
 fn remembered(dme: &Path) -> Option<FrontendRevision> {

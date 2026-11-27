@@ -8,6 +8,7 @@ pub(crate) mod artifact_publication_store;
 pub mod syntax_coverage;
 pub mod analysis_frontend;
 pub mod analysis_tree;
+pub mod slot_shuffle_check;
 pub mod dreamchecker_input;
 mod dreamchecker_delta;
 pub mod cache_flush;
