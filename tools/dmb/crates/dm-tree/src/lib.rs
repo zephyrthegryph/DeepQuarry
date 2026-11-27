@@ -10,6 +10,7 @@ mod skeleton_roster;
 pub(crate) use adapter::SharedAdaptedDeclarations;
 mod callable_namespace;
 pub mod change_set;
+pub mod chunked;
 pub mod constant_resolution;
 pub mod constants;
 pub mod declaration_contributions;
@@ -413,7 +414,8 @@ pub struct Occurrence {
 #[derive(Clone, Debug)]
 pub struct OccurrenceTable {
     tree_identity: u128,
-    occurrences: Arc<[Occurrence]>,
+    /// Region chunks (`chunked.rs`): a revision shares the previous revision's chunk of every region the plan copied.
+    occurrences: chunked::Chunked<Occurrence>,
     index: Arc<occurrence_index::TargetOccurrenceIndex>,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]

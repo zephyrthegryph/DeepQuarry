@@ -721,12 +721,20 @@ impl SharedAdaptedDeclarations {
         )>,
         structural: Option<crate::metadata_update::StructuralMetadata<'_>>,
     ) -> Result<TreeSnapshot, SnapshotError> {
-        let origins = self.origins.into_owned();
+        let origins = self.origins;
+        // Diagnostics read the origins flat (only on the error path).
+        // An owned roster is lent as it is (the observer sees the exact ledger); a chunked one is flattened.
+        fn flat(origins: &crate::relative_origins::OriginRoster) -> std::borrow::Cow<'_, [Provenance]> {
+            match origins {
+                crate::relative_origins::OriginRoster::Owned(rows) => std::borrow::Cow::Borrowed(rows.as_slice()),
+                other => std::borrow::Cow::Owned(other.clone().into_owned()),
+            }
+        }
         let mut skeletons = crate::skeleton_roster::SkeletonRoster::default();
         let seed_timer = dm_profile::detail_timer("tree.seed_hierarchy");
         let hierarchy = seed_hierarchy_rows(self.skeletons.iter(), seed).map_err(|error| {
             let error = SnapshotError::Tree(error);
-            on_error(&error, &self.skeletons.view().diagnostic_rows(), &origins);
+            on_error(&error, &self.skeletons.view().diagnostic_rows(), &flat(&origins));
             error
         })?;
         if let Some(hierarchy) = &hierarchy {
@@ -766,7 +774,7 @@ impl SharedAdaptedDeclarations {
                     .view()
                     .slice(engine_count..skeletons.len())
                     .diagnostic_rows(),
-                &origins,
+                &flat(&origins),
             );
             error
         })?;
@@ -806,14 +814,14 @@ impl SharedAdaptedDeclarations {
                         .view()
                         .slice(engine_count..skeletons.len())
                         .diagnostic_rows(),
-                    &origins,
+                    &flat(&origins),
                 );
                 error
             })?;
         }
         drop(intrinsics_timer);
         let _occurrence_timer = dm_profile::detail_timer("tree.occurrence_table");
-        let occurrences = Arc::new(crate::OccurrenceTable::build(&tree, origins).map_err(
+        let occurrences = Arc::new(crate::OccurrenceTable::build_from_roster(&tree, origins, None).map_err(
             |error| {
                 let error = SnapshotError::Origins(error);
                 // Origin validation errors carry their own exact error value;

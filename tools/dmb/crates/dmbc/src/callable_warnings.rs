@@ -96,8 +96,12 @@ fn owner_declared_proc_before(
     owner: dm_ir::TypeId,
 ) -> bool {
     let tree = &frontend.snapshot.tree;
-    frontend.snapshot.occurrences.source_order()[..first_override]
+    frontend
+        .snapshot
+        .occurrences
+        .source_order()
         .iter()
+        .take(first_override)
         .any(|occurrence| {
             let Target::Member(id) = occurrence.target else {
                 return false;

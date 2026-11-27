@@ -424,7 +424,7 @@ impl RetainedSemanticTree {
         {
             adapted.symbol_catalog = None;
         }
-        let origins = std::mem::replace(&mut adapted.origins, Vec::new().into()).into_owned();
+        let origins = std::mem::replace(&mut adapted.origins, Vec::new().into());
         let shared_catalog = self.entry.as_ref().is_some_and(|entry| {
             entry
                 .symbol_catalog
@@ -442,7 +442,7 @@ impl RetainedSemanticTree {
         tick!("prepare");
         if let Some(entry) = reusable {
             let tree = Arc::clone(&entry.tree);
-            let occurrences = crate::OccurrenceTable::build_with_index(
+            let occurrences = crate::OccurrenceTable::build_from_roster(
                 &tree,
                 origins,
                 Some(&entry.occurrence_index),
@@ -569,7 +569,7 @@ impl RetainedSemanticTree {
                 )
                 .map_err(|error| {
                     let error = SnapshotError::Tree(error);
-                    on_error(&error, &adapted.skeletons.to_vec(), &origins);
+                    on_error(&error, &adapted.skeletons.to_vec(), &origins.clone().into_owned());
                     error
                 })?;
                 tick!("identity_rows");
@@ -582,7 +582,7 @@ impl RetainedSemanticTree {
                 .as_ref()
                 .expect("metadata update has retained entry");
             let occurrence_timer = dm_profile::detail_timer("tree.update.occurrences");
-            let occurrences = crate::OccurrenceTable::build_with_index(
+            let occurrences = crate::OccurrenceTable::build_from_roster(
                 &tree,
                 origins,
                 Some(&prior_index.occurrence_index),
@@ -693,7 +693,7 @@ impl RetainedSemanticTree {
 
         let symbol_catalog = adapted.symbol_catalog.clone();
         let leaves = adapted.skeletons.clone();
-        adapted.origins = origins.into();
+        adapted.origins = origins;
         let mut snapshot = adapted.finish_with_engine_normalization(
             engine,
             on_error,

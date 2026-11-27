@@ -522,13 +522,58 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
         .and_then(|base| super::origin_reuse::plan(base, &plan_reuse.regions, &expanded.receipts, &expanded_spans));
     let reused_count = reused_origins.as_ref().map_or(0, |rows| rows.iter().filter(|row| row.is_some()).count());
     let reuse_plan_elapsed = origins_started.elapsed();
-    // Every declaration's origin, in parallel chunks (each with its own lookup hints), joined in declaration order.
+    // A run of reused declarations that is the whole of a previous revision's region chunk, with the same include
+    // occurrence, is that chunk (shared by handle; the occurrence table checks its targets): its rows are not built.
+    let shared_runs: Vec<(usize, usize, Arc<[crate::Occurrence]>)> = match (origin_base, reused_origins.as_ref()) {
+        (Some(base), Some(rows)) => {
+            let previous = base.snapshot.occurrences.source_order();
+            let mut runs = Vec::new();
+            let mut first = 0usize;
+            while first < rows.len() {
+                let Some((region, old)) = rows[first] else {
+                    first += 1;
+                    continue;
+                };
+                let mut end = first + 1;
+                while end < rows.len()
+                    && matches!(rows[end], Some((r, o)) if r == region && o as usize == old as usize + (end - first))
+                {
+                    end += 1;
+                }
+                if let Some((chunk, 0)) = previous.locate(old as usize) {
+                    let chunk = &previous.chunks()[chunk];
+                    if chunk.len() == end - first
+                        && plan
+                            .regions
+                            .get(region)
+                            .is_some_and(|now| chunk[0].provenance.include_occurrence as usize == now.occurrence)
+                    {
+                        runs.push((first, end - first, Arc::clone(chunk)));
+                    }
+                }
+                first = end;
+            }
+            runs
+        }
+        _ => Vec::new(),
+    };
+    let mut in_shared_run = vec![false; expanded_spans.len()];
+    for (first, len, _) in &shared_runs {
+        in_shared_run[*first..first + len].iter_mut().for_each(|row| *row = true);
+    }
+    let shared_run_rows: usize = shared_runs.iter().map(|(_, len, _)| len).sum();
+    // Every other declaration's origin, in parallel chunks (each with its own lookup hints), joined in declaration order.
     let parts = mapping.parts();
-    let (declaration_regions, current_origins): (Vec<usize>, Vec<crate::Provenance>) = super::parallel::chunked_columns(executor, &expanded_spans, |first, part| {
+    let (declaration_regions, current_origins): (Vec<usize>, Vec<Option<crate::Provenance>>) = super::parallel::chunked_columns(executor, &expanded_spans, |first, part| {
     let mapping = parts.mapping();
     let (mut regions, mut rows) = (Vec::with_capacity(part.len()), Vec::with_capacity(part.len()));
     for (index, origin_span) in (first..).zip(part) {
         if let Some((region, old)) = reused_origins.as_ref().and_then(|rows| rows[index]) {
+            regions.push(region);
+            if in_shared_run[index] {
+                rows.push(None);
+                continue;
+            }
             let base = origin_base.expect("reused origins have a base");
             let mut provenance = base
                 .snapshot
@@ -539,8 +584,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
                 .clone();
             provenance.include_occurrence = u32::try_from(plan.regions[region].occurrence)
                 .map_err(|_| vec![internal("too many include occurrences")])?;
-            regions.push(region);
-            rows.push(provenance);
+            rows.push(Some(provenance));
             continue;
         }
         let expanded_origin = mapping
@@ -558,20 +602,50 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
         let region = region_hashes[expanded_origin.region];
         let expansion_stack = mapping.expansion_stack(expanded_origin.macro_expansions)?;
         regions.push(expanded_origin.region);
-        rows.push(crate::Provenance {
+        rows.push(Some(crate::Provenance {
             span,
             include_occurrence,
             region,
             expansion_stack,
-        });
+        }));
     }
     Ok::<_, Vec<Diagnostic>>((regions, rows))
     })?;
     let rows_elapsed = origins_started.elapsed();
+    // Region chunks: each run of declarations of one region is a chunk; a shared run is the previous revision's chunk.
+    let origin_count = current_origins.len();
+    let origin_chunks = {
+        use crate::relative_origins::OriginChunk;
+        let mut chunks = Vec::new();
+        let mut shared = shared_runs.into_iter().peekable();
+        let mut rows = current_origins.into_iter().enumerate().peekable();
+        while let Some(&(first, _)) = rows.peek() {
+            if let Some((_, len, chunk)) = shared.next_if(|(at, _, _)| *at == first) {
+                for _ in 0..len {
+                    rows.next();
+                }
+                chunks.push(OriginChunk::Shared(chunk));
+                continue;
+            }
+            let region = declaration_regions[first];
+            let mut fresh = Vec::new();
+            while let Some((index, _)) = rows.peek() {
+                let index = *index;
+                if declaration_regions[index] != region || shared.peek().is_some_and(|(at, _, _)| *at == index) {
+                    break;
+                }
+                let (_, row) = rows.next().expect("peeked");
+                fresh.push(row.ok_or_else(|| vec![internal("an origin row outside a shared run was not built")])?);
+            }
+            chunks.push(OriginChunk::Fresh(fresh));
+        }
+        crate::relative_origins::OriginRoster::Chunked { chunks, len: origin_count }
+    };
     if verify_enabled() && reused_count > 0 {
-        // The full lookup for every declaration: a reused origin must equal it.
+        // The full lookup for every declaration: a reused origin (and every row of a shared chunk) must equal it.
         let full = mapping.parts().mapping();
-        let mismatch = expanded_spans.iter().zip(&current_origins).zip(&declaration_regions).position(|((span, reused), region)| {
+        let mismatch = expanded_spans.iter().zip(origin_chunks.iter()).zip(&declaration_regions).position(|((span, reused), region)| {
+            let reused = reused.provenance();
             full.origin(span.start as usize).is_none_or(|origin| {
                 origin.region != *region
                     || full.file_of(origin.origin.path).is_none_or(|file| {
@@ -592,14 +666,14 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     }
     timings.reused_origins = reused_count;
     crate::change_set::record_outcome(format!(
-        "frontend origins: {reused_count} of {} reused from the previous revision; spans={:.3}s reuse_plan={:.3}s rows={:.3}s rest={:.3}s",
-        current_origins.len(),
+        "frontend origins: {reused_count} of {} reused from the previous revision ({shared_run_rows} in shared region chunks); spans={:.3}s reuse_plan={:.3}s rows={:.3}s rest={:.3}s",
+        origin_count,
         spans_elapsed.as_secs_f64(),
         reuse_plan_elapsed.as_secs_f64(),
         (rows_elapsed - reuse_plan_elapsed).as_secs_f64(),
         (origins_started.elapsed() - rows_elapsed).as_secs_f64(),
     ));
-    adapted.origins = current_origins.into();
+    adapted.origins = origin_chunks;
     timings.phase("origins", origins_started);
     timings.provenance_and_body_indexing += provenance_start.elapsed();
     observe(
@@ -668,12 +742,11 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     if declaration_starts_now.windows(2).any(|pair| pair[0].0 > pair[1].0) {
         declaration_starts_now.sort_by_key(|&(start, _)| start);
     }
-    // The previous revision's bodies stand for the bodies of declarations whose origin was reused, when the tree is the
-    // previous one (member ids are the same).
+    // The previous revision's bodies stand for the bodies of declarations whose origin was reused. A body's location
+    // is its declaration's origin (reused, so the same) and its member is checked body by body (`BodyReuse::source`):
+    // after a splice that kept member slots (a new var or proc) every other body keeps its slot and is reused too.
     let body_reuse = match (origin_base, reused_origins.as_ref()) {
-        (Some(base), Some(origins)) if Arc::ptr_eq(&base.snapshot.tree, &snapshot.tree) => {
-            Some(BodyReuse { base, origins, plan: &plan })
-        }
+        (Some(base), Some(origins)) => Some(BodyReuse { base, origins, plan: &plan }),
         _ => None,
     };
     timings.phase("body_starts", provenance_start);

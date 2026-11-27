@@ -521,11 +521,9 @@ impl HeapCensus {
             self.unknown(owner, "private resolver inventories, by_path/direct hash tables, and intrinsic field map backing");
         }
         if self.arc_object("semantic_occurrences", &snapshot.occurrences) {
-            self.slice(
-                "semantic_occurrences",
-                snapshot.occurrences.source_order(),
-                true,
-            );
+            for chunk in snapshot.occurrences.source_order().chunks() {
+                self.slice("semantic_occurrences", chunk, true);
+            }
             for occurrence in snapshot.occurrences.source_order() {
                 self.slice(
                     "semantic_occurrences",

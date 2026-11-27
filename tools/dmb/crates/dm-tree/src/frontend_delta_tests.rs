@@ -173,6 +173,12 @@ fn same_origins(incremental: &ColdFrontend, cold: &ColdFrontend) {
             cold.snapshot.occurrences.get(id).map(|o| &o.provenance),
             "declaration {index}"
         );
+        // A shared chunk's targets are this tree's.
+        assert_eq!(
+            incremental.snapshot.occurrences.get(id).map(|o| o.target),
+            Some(incremental.snapshot.tree.declarations()[index]),
+            "declaration {index} target"
+        );
     }
     assert_eq!(incremental.declaration_regions, cold.declaration_regions);
     assert_eq!(incremental.bodies.len(), cold.bodies.len());
@@ -220,7 +226,7 @@ fn reused_origins_through_edits(stride: u64) {
     let mut state = RetainedSemanticTree::new();
     let memo = Memo::default();
     let mut files = Files { a: A.into(), b: many.clone() };
-    build_revised(Some((&mut state, &memo)), &files, stride, &[]);
+    let mut previous = build_revised(Some((&mut state, &memo)), &files, stride, &[]);
     let steps: Vec<(String, String, Vec<&str>)> = vec![
         (A.replace("return 1", "return 7"), many.clone(), vec!["a.dm"]),
         (A.replace("return 1", "return 7").replace("/datum/a/proc/other()", "// shift\n/datum/a/proc/other()"), many.clone(), vec!["a.dm"]),
@@ -231,6 +237,7 @@ fn reused_origins_through_edits(stride: u64) {
     let mut reused = 0;
     let mut carried = 0;
     let mut terminations = 0;
+    let mut shared_chunks = 0;
     for (revision, (a, b, changed)) in steps.into_iter().enumerate() {
         files = Files { a, b };
         let revision = (revision as u64 + 2) * stride;
@@ -238,10 +245,18 @@ fn reused_origins_through_edits(stride: u64) {
         reused += incremental.timings.reused_origins;
         carried += incremental.timings.declaration_reuse.carried_chunks;
         terminations += incremental.timings.reused_terminations;
+        // Region chunks of the occurrence table the plan copied are the previous revision's (by handle).
+        shared_chunks += incremental
+            .snapshot
+            .occurrences
+            .source_order()
+            .shared_chunks_with(previous.snapshot.occurrences.source_order());
         let cold = build_revised(None, &files, revision, &[]);
         same_origins(&incremental, &cold);
         same_declarations(&incremental, &cold);
+        previous = incremental;
     }
+    assert!(shared_chunks > 0, "no occurrence chunk was shared with the previous revision");
     // The reuse ran: an unchanged file's origins came from the previous revision.
     assert!(reused > 0);
     // Chunks the expansion copied took their key and contribution from the previous request's chunk table (the patch

@@ -83,6 +83,61 @@ impl OccurrenceTable {
             .collect();
         Ok(Self {
             tree_identity: tree.identity(),
+            occurrences: crate::chunked::Chunked::from_chunks(vec![occurrences]),
+            index,
+        })
+    }
+    /// The table of a roster: region chunks (`OriginRoster::Chunked`) keep a shared previous chunk whose targets are this
+    /// tree's at the same rows (compared row by row: a few ns each), and give every other chunk this tree's targets; any
+    /// other roster is one flat chunk.
+    pub(crate) fn build_from_roster(
+        tree: &SemanticTree,
+        origins: crate::relative_origins::OriginRoster,
+        prior: Option<&Arc<TargetOccurrenceIndex>>,
+    ) -> Result<Self, OccurrenceCountMismatch> {
+        use crate::relative_origins::{OriginChunk, OriginRoster};
+        let OriginRoster::Chunked { chunks, len } = origins else {
+            return Self::build_with_index(tree, origins.into_owned(), prior);
+        };
+        let targets = tree.declarations();
+        if len != targets.len() || chunks.iter().map(OriginChunk::len).sum::<usize>() != len {
+            return Err(OccurrenceCountMismatch {
+                declarations: targets.len(),
+                origins: len,
+            });
+        }
+        let index = prior
+            .filter(|index| index.admits(tree))
+            .map_or_else(|| TargetOccurrenceIndex::capture(tree), Arc::clone);
+        let (mut out, mut at, mut shared) = (Vec::with_capacity(chunks.len()), 0usize, 0usize);
+        for chunk in chunks {
+            let rows = &targets[at..at + chunk.len()];
+            at += chunk.len();
+            out.push(match chunk {
+                OriginChunk::Shared(previous) if previous.iter().zip(rows).all(|(was, now)| was.target == *now) => {
+                    shared += 1;
+                    previous
+                }
+                OriginChunk::Shared(previous) => previous
+                    .iter()
+                    .zip(rows)
+                    .map(|(was, &target)| Occurrence { target, provenance: was.provenance.clone() })
+                    .collect(),
+                OriginChunk::Fresh(origins) => rows
+                    .iter()
+                    .copied()
+                    .zip(origins)
+                    .map(|(target, provenance)| Occurrence { target, provenance })
+                    .collect(),
+            });
+        }
+        let occurrences = crate::chunked::Chunked::from_chunks(out);
+        crate::change_set::record_outcome(format!(
+            "frontend occurrences: {shared} of {} region chunks shared with the previous revision",
+            occurrences.chunks().len()
+        ));
+        Ok(Self {
+            tree_identity: tree.identity(),
             occurrences,
             index,
         })
@@ -97,7 +152,8 @@ impl OccurrenceTable {
     pub fn tree_identity(&self) -> u128 {
         self.tree_identity
     }
-    pub fn source_order(&self) -> &[Occurrence] {
+    /// Every occurrence in declaration order, as region chunks (indexable and iterable like a slice).
+    pub fn source_order(&self) -> &crate::chunked::Chunked<Occurrence> {
         &self.occurrences
     }
     pub fn get(&self, id: OccurrenceId) -> Option<&Occurrence> {
@@ -161,7 +217,7 @@ mod tests {
             OccurrenceTable::build_with_index(&tree, origins(&tree, 80), Some(&first.index))
                 .unwrap();
         assert!(Arc::ptr_eq(&first.index, &current.index));
-        assert!(!Arc::ptr_eq(&first.occurrences, &current.occurrences));
+        assert!(!first.occurrences.ptr_eq(&current.occurrences));
         let target = tree.declarations()[0];
         assert_eq!(
             current.for_target(target),
