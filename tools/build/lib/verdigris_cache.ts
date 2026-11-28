@@ -39,7 +39,7 @@ export function verdigrisCacheDir(): string | null {
 }
 
 function git(root: string, args: string[]): string | null {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = spawnSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8' });
   return r.error || r.status !== 0 ? null : r.stdout.trim();
 }
 

@@ -158,6 +158,7 @@ function findDreamChecker(): string | null {
 
   for (const candidate of candidates) {
     const probe = spawnSync(candidate, ['--version'], {
+      windowsHide: true,
       stdio: 'ignore',
       shell: candidate === 'dreamchecker',
     });
@@ -181,7 +182,7 @@ Juke.chdir('../..', import.meta.url);
   const real = (p: string) => fs.realpathSync.native(path.resolve(p)).toLowerCase();
   const scriptRoot = path.resolve(path.dirname(process.argv[1] ?? '.'), '../..');
   const expected = process.env.DQ_BUILD_ROOT || scriptRoot;
-  const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: expected, encoding: 'utf-8' });
+  const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { windowsHide: true, cwd: expected, encoding: 'utf-8' });
   const toplevel = top.status === 0 ? top.stdout.trim() : expected;
   const roots = { cwd: process.cwd(), argv: scriptRoot, DQ_BUILD_ROOT: expected, git: toplevel };
   const distinct = new Set(Object.values(roots).map(real));
@@ -730,6 +731,7 @@ const makeVerdigrisTarget = (chooseProfile: () => VerdigrisProfile) => new Juke.
     }
     if (verdigrisCacheHit(profile)) return false;
     const probe = spawnSync('cargo', ['--version'], {
+      windowsHide: true,
       stdio: 'ignore',
       shell: true,
     });
@@ -972,7 +974,7 @@ export const AnalyzeBuildTarget = new Juke.Target({
       Juke.logger.info(`analyze cache: hit ${key} (${cache})`);
       return false;
     }
-    const probe = spawnSync('cargo', ['--version'], { stdio: 'ignore', shell: true });
+    const probe = spawnSync('cargo', ['--version'], { windowsHide: true, stdio: 'ignore', shell: true });
     const cargoOk = !probe.error && probe.status === 0;
     if (!cargoOk) {
       if (!fs.existsSync(ANALYZE_BIN)) {
@@ -1341,7 +1343,7 @@ export const DmbcTarget = new Juke.Target({
       // that exists in the source is missing ("no method named evict_to_budget") is stale incremental or fingerprint state, not a
       // code error: drop the workspace crates' artifacts and the incremental cache and build once more, non-incrementally.
       Juke.logger.warn('dmbc: the cargo build failed with a stale-artifact signature; cleaning the workspace crates and retrying once');
-      const meta = spawnSync('cargo', ['metadata', '--no-deps', '--format-version', '1', '--manifest-path', 'tools/dmb/Cargo.toml'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CARGO_TARGET_DIR: target } });
+      const meta = spawnSync('cargo', ['metadata', '--no-deps', '--format-version', '1', '--manifest-path', 'tools/dmb/Cargo.toml'], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CARGO_TARGET_DIR: target } });
       let names: string[] = [];
       try {
         names = (JSON.parse(meta.stdout).packages as { name: string }[]).map((pkg) => pkg.name);
@@ -2334,7 +2336,7 @@ function enumerateUnitTestsWithDomain(): { name: string; file: string; domain: s
  * tree's own uncommitted changes if there's no `master` ref to diff
  * against -- e.g. a shallow clone). */
 function changedFiles(): string[] {
-  const run = (args: string[]) => spawnSync('git', args, { encoding: 'utf-8', cwd: process.cwd() });
+  const run = (args: string[]) => spawnSync('git', args, { windowsHide: true, encoding: 'utf-8', cwd: process.cwd() });
   const base = run(['merge-base', 'master', 'HEAD']);
   if (base.status === 0) {
     const diff = run(['diff', '--name-only', base.stdout.trim()]);
@@ -3265,7 +3267,7 @@ export const TestBaselineTarget = new Juke.Target({
   parameters: [RefParameter, DefineParameter],
   executes: async ({ get }) => {
     const ref = get(RefParameter) || 'HEAD';
-    const commit = spawnSync('git', ['rev-parse', '--short=10', ref], { encoding: 'utf-8' }).stdout.trim();
+    const commit = spawnSync('git', ['rev-parse', '--short=10', ref], { windowsHide: true, encoding: 'utf-8' }).stdout.trim();
     if (!commit) {
       Juke.logger.error(`Unknown git ref '${ref}'.`);
       throw new Juke.ExitCode(1);
@@ -3610,7 +3612,7 @@ export const BenchBaselineTarget = new Juke.Target({
   parameters: [RefParameter, ScenarioParameter, RunsParameter, WarmupParameter, DefineParameter],
   executes: async ({ get }) => {
     const ref = get(RefParameter) || 'master';
-    const commit = spawnSync('git', ['rev-parse', '--short=10', ref], { encoding: 'utf-8' }).stdout.trim();
+    const commit = spawnSync('git', ['rev-parse', '--short=10', ref], { windowsHide: true, encoding: 'utf-8' }).stdout.trim();
     if (!commit) {
       Juke.logger.error(`Unknown git ref '${ref}'.`);
       throw new Juke.ExitCode(1);

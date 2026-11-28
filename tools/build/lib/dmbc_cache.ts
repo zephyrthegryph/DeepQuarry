@@ -149,7 +149,7 @@ export function dmbcBinOverride(): string | undefined {
 }
 
 function git(root: string, args: string[]): string | null {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return r.error || r.status !== 0 ? null : r.stdout.trim();
 }
 
@@ -214,7 +214,7 @@ function revParse(root: string, ref: string): string | null {
  * all of master's history when the answer was no (a lane with commits of its own, asked whether it is in master): 3 s per
  * call on this repository, twice per build start (2026-11-28); merge-base stops where the two histories meet (0.16 s). */
 function isAncestor(root: string, ancestor: string, descendant: string): boolean {
-  const base = spawnSync('git', ['merge-base', ancestor, descendant], { cwd: root, encoding: 'utf8' });
+  const base = spawnSync('git', ['merge-base', ancestor, descendant], { windowsHide: true, cwd: root, encoding: 'utf8' });
   if (base.error || base.status !== 0) return false; // no common history
   const full = /^[0-9a-f]{40}$/.test(ancestor) ? ancestor : revParse(root, ancestor);
   return !!full && base.stdout.trim() === full;
@@ -231,7 +231,7 @@ export function publishableCommit(root: string, commit: string, masterRef: strin
   const master = revParse(root, masterRef);
   if (!master) return commit;
   if (isAncestor(root, commit, master)) return commit;
-  const diff = spawnSync('git', ['diff', '--quiet', commit, master, '--', ...DMBC_CACHE_INPUTS], { cwd: root, encoding: 'utf8' });
+  const diff = spawnSync('git', ['diff', '--quiet', commit, master, '--', ...DMBC_CACHE_INPUTS], { windowsHide: true, cwd: root, encoding: 'utf8' });
   return diff.status === 0 ? master : null;
 }
 
@@ -259,7 +259,7 @@ export function mayAdvanceCurrent(root: string, commit: string, binDir: string =
   if (master && !isAncestor(root, recorded, master)) {
     // current names a commit that is on no path of master: it can never advance by ancestry. Replace it from a checkout whose
     // compiler sources are master's (or master's own commit at the tip).
-    const same = pub === master || spawnSync('git', ['diff', '--quiet', pub, master, '--', ...DMBC_CACHE_INPUTS], { cwd: root }).status === 0;
+    const same = pub === master || spawnSync('git', ['diff', '--quiet', pub, master, '--', ...DMBC_CACHE_INPUTS], { windowsHide: true, cwd: root }).status === 0;
     console.log(`dmbc: current.commit ${recorded.slice(0, 10)} is not in ${masterRef}; ${same ? 'replacing it' : 'keeping it (this tree is behind master compiler sources)'}`);
     return same;
   }

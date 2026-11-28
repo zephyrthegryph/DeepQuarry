@@ -17,6 +17,7 @@ export const mainCheckoutRoot = (cwd: string): string | null => {
   if (override === 'off') return null;
   if (override) return path.resolve(override);
   const r = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+    windowsHide: true,
     cwd,
     encoding: 'utf-8',
   });

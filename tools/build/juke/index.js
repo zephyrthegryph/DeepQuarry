@@ -4404,7 +4404,8 @@ var exec = (executable, args = [], options = {}) => {
     if (process.env.JUKE_DEBUG) {
       console.log(import_chalk.default.grey("$", executable, ...args));
     }
-    const child = (0, import_child_process.spawn)(executable, args, spawnOptions);
+    // DeepQuarry: no console window per child when the build runs without one (a caller may still pass windowsHide: false).
+    const child = (0, import_child_process.spawn)(executable, args, { windowsHide: true, ...spawnOptions });
     children.add(child);
     // Heartbeat: a step that runs over 60 s prints `still running` every 60 s so a long cargo
     // build or compile is not mistaken for a hang.

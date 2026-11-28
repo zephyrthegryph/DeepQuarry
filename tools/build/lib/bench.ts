@@ -30,7 +30,7 @@ export type RunIdentity = {
 };
 
 export function git(...args: string[]): string {
-  const result = spawnSync('git', args, { encoding: 'utf-8' });
+  const result = spawnSync('git', args, { windowsHide: true, encoding: 'utf-8' });
   return result.status === 0 ? result.stdout.trim() : '';
 }
 
@@ -583,7 +583,7 @@ export class LoadSampler {
     } else {
       const sampleOnce = () => {
         try {
-          const psOut = spawnSync('ps', ['-eo', 'comm='], { encoding: 'utf-8' }).stdout ?? '';
+          const psOut = spawnSync('ps', ['-eo', 'comm='], { windowsHide: true, encoding: 'utf-8' }).stdout ?? '';
           const names = psOut.split(/\r?\n/).map((n) => n.trim().toLowerCase());
           const dd = names.filter((n) => n.includes('dreamdaemon')).length;
           const dmc = names.filter((n) => n === 'dm' || n === 'dreammaker').length;

@@ -173,7 +173,7 @@ def ignored_files(root: str, roots: list[str]) -> set[str]:
 
     try:
         out = subprocess.run(["git", "-C", root, "ls-files", "--others", "--ignored", "--exclude-standard", "--", *roots],
-                             capture_output=True, text=True, timeout=60)
+                             capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
         return set()
     if out.returncode != 0:

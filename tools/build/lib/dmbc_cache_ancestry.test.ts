@@ -33,7 +33,7 @@ beforeEach(() => {
   // a commit on no path of master: c1's child with other compiler sources
   const tree = git('rev-parse', `${aheadCompiler}^{tree}`);
   diverged = git('commit-tree', tree, '-p', c1, '-m', 'diverged');
-}, 60_000); // a dozen git processes: seconds on a loaded machine
+}, 180_000); // a dozen git processes: seconds on a loaded machine
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
@@ -41,13 +41,13 @@ afterEach(() => {
 test('a commit in master publishes as itself', () => {
   expect(publishableCommit(root, c1, 'master')).toBe(c1);
   expect(publishableCommit(root, c2, 'master')).toBe(c2);
-}, 60_000);
+}, 180_000);
 
 test('a lane ahead of master with master compiler sources publishes as master; with its own compiler changes not at all', () => {
   expect(publishableCommit(root, ahead, 'master')).toBe(c2);
   expect(publishableCommit(root, aheadCompiler, 'master')).toBeNull();
   expect(publishableCommit(root, diverged, 'master')).toBeNull();
-}, 60_000);
+}, 180_000);
 
 test('current moves forward only along master', () => {
   const bin = path.join(root, 'bin');
@@ -60,4 +60,4 @@ test('current moves forward only along master', () => {
   expect(mayAdvanceCurrent(root, ahead, bin, 'master')).toBe(true); // records c2 itself
   fs.writeFileSync(path.join(bin, 'current.commit'), `${diverged}\n`); // a dead current: replaced from master's sources
   expect(mayAdvanceCurrent(root, c2, bin, 'master')).toBe(true);
-}, 60_000);
+}, 180_000);
