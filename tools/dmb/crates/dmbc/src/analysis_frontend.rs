@@ -81,7 +81,11 @@ pub fn frontend(dme: &Path) -> Result<FrontendRevision, String> {
                 Some(revision) => revision,
                 None => {
                     let revision = FrontendRevision::new(build_frontend_with(dme, defines).map_err(|e| e.to_string())?);
-                    *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some((dme.to_path_buf(), revision.clone()));
+                    // A host (the daemon, building cold only under `DQ_ANALYZE_HOSTED_FRONTEND=0`) keeps nothing past the request:
+                    // a whole front end left here would stay resident beside the retained session until the next cold request.
+                    if !dq_hostio::host_process() {
+                        *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some((dme.to_path_buf(), revision.clone()));
+                    }
                     revision
                 }
             }

@@ -89,6 +89,7 @@ pub struct Model {
 impl Model {
     pub fn new(rev: FrontendRevision, root: &Path) -> Model {
         let started = std::time::Instant::now();
+        expr::interpolations_next_generation();
         let tree = &rev.snapshot.tree;
         let symbols = tree.symbols();
         let paths: Vec<Arc<str>> = tree

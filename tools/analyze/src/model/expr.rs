@@ -469,17 +469,41 @@ pub struct InterpPart {
 
 const INTERP_SHARDS: usize = 32;
 
-/// Every interpolated string token read so far, by its text: decoding the token and parsing its parts is a function of the text, and the
-/// walks meet the same tokens again and again (and the next model of the process the same ones).
-static INTERPOLATIONS: std::sync::LazyLock<Vec<std::sync::RwLock<std::collections::HashMap<Box<str>, Option<std::sync::Arc<Vec<InterpPart>>>>>>> =
+type InterpMap = std::collections::HashMap<Box<str>, Option<std::sync::Arc<Vec<InterpPart>>>>;
+
+/// The interpolated string tokens read by this model and the one before it, by their text: decoding the token and parsing its parts is a
+/// function of the text, and the walks meet the same tokens again and again (and the next model of the process the same ones). Each shard
+/// is (this generation, the previous one); [`interpolations_next_generation`] (a new model) drops the older one, so a host process keeps at
+/// most two models' tokens, never every token it ever read.
+static INTERPOLATIONS: std::sync::LazyLock<Vec<std::sync::RwLock<(InterpMap, InterpMap)>>> =
     std::sync::LazyLock::new(|| (0..INTERP_SHARDS).map(|_| Default::default()).collect());
+
+/// Starts a new generation of [`INTERPOLATIONS`]: what the last model read moves to the previous generation (taken back on its first
+/// read), and what only the model before it read is dropped.
+pub(crate) fn interpolations_next_generation() {
+    for shard in INTERPOLATIONS.iter() {
+        let mut g = shard.write().unwrap_or_else(|e| e.into_inner());
+        let current = std::mem::take(&mut g.0);
+        g.1 = current;
+    }
+}
 
 /// The parts of the string token `text` when it is an interpolated string (`"a[b]c"`), none for any other literal. Offsets are relative to
 /// the token's start.
 pub fn interpolation(text: &str) -> Option<std::sync::Arc<Vec<InterpPart>>> {
     let shard = &INTERPOLATIONS[text.bytes().fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize)) & (INTERP_SHARDS - 1)];
-    if let Some(hit) = shard.read().unwrap_or_else(|e| e.into_inner()).get(text) {
+    if let Some(hit) = shard.read().unwrap_or_else(|e| e.into_inner()).0.get(text) {
         return hit.clone();
+    }
+    {
+        let mut g = shard.write().unwrap_or_else(|e| e.into_inner());
+        if let Some(hit) = g.0.get(text) {
+            return hit.clone();
+        }
+        if let Some((key, hit)) = g.1.remove_entry(text) {
+            g.0.insert(key, hit.clone());
+            return hit;
+        }
     }
     let made = match literal(text) {
         Lit::Interp(interp) => Some(std::sync::Arc::new(
@@ -487,7 +511,7 @@ pub fn interpolation(text: &str) -> Option<std::sync::Arc<Vec<InterpPart>>> {
         )),
         _ => None,
     };
-    shard.write().unwrap_or_else(|e| e.into_inner()).insert(text.into(), made.clone());
+    shard.write().unwrap_or_else(|e| e.into_inner()).0.insert(text.into(), made.clone());
     made
 }
 
