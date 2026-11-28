@@ -93,7 +93,7 @@ import {
   verdigrisCacheKey,
 } from './lib/verdigris_cache';
 import { cargoWithIceRetry as runCargoWithIceRetry } from './lib/cargo_ice';
-import { cachedDmbcDir, compilerSourcesDirty, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
+import { cachedDmbcDir, compilerSourcesDirty, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, dmbcCacheKeyOnce, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
 import { planPrewarm, runPrewarmBuild, warmAndPromote, type PrewarmDecision } from './lib/dmbc_prewarm';
 
 // Every build runs below normal priority, and so does everything it starts (DreamMaker, DreamChecker, dmbc and its daemon, cargo and
@@ -1185,7 +1185,7 @@ const dmbcCacheHit = (): boolean => {
   if (compilerSourcesDirty()) return false;
   const cache = dmbcCacheDir();
   if (!cache) return false;
-  const k = dmbcCacheKey(process.cwd());
+  const k = dmbcCacheKeyOnce(process.cwd());
   if ('bypass' in k) {
     Juke.logger.info(`dmbc cache: bypassed (${k.bypass})`);
     return false;

@@ -107,10 +107,22 @@ export function devCompilerDir(root: string = process.env.DQ_BUILD_ROOT ?? proce
 }
 
 const dirtyMemo = new Map<string, boolean>();
+const keyMemo = new Map<string, CacheKey>();
+/** dmbcCacheKey, computed once per process and checkout (three git calls, 0.2-0.3 s on a loaded machine). The build's start asked it
+ * twice (here and in build.ts's cache check) for the same sources; a build never changes its own HEAD or compiler sources. */
+export function dmbcCacheKeyOnce(root: string = process.env.DQ_BUILD_ROOT ?? process.cwd()): CacheKey {
+  const id = path.resolve(root).toLowerCase();
+  let key = keyMemo.get(id);
+  if (!key) {
+    key = dmbcCacheKey(root);
+    keyMemo.set(id, key);
+  }
+  return key;
+}
 /** True when the checkout's compiler sources differ from HEAD (compiler development). Decided once per process. */
 export function compilerSourcesDirty(root: string = process.env.DQ_BUILD_ROOT ?? process.cwd()): boolean {
   if (!dirtyMemo.has(root)) {
-    const key = dmbcCacheKey(root);
+    const key = dmbcCacheKeyOnce(root);
     dirtyMemo.set(root, 'bypass' in key && key.bypass.startsWith('uncommitted'));
   }
   return dirtyMemo.get(root) ?? false;
