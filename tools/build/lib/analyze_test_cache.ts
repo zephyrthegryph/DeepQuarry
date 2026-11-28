@@ -62,7 +62,7 @@ export function evictAnalyzeTestCache(cache: string, keep: string, budgetBytes: 
 
 export const runTestCommand: TestCommand = (command, args, options) => new Promise((resolve, reject) => {
   // stderr is piped and echoed so a compiler panic (rustc's ICE banner) can be recognised after the fact.
-  const child = spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ['ignore', options.capture ? 'pipe' : 'inherit', 'pipe'] });
+  const child = spawn(command, args, { windowsHide: true, cwd: options.cwd, env: options.env, stdio: ['ignore', options.capture ? 'pipe' : 'inherit', 'pipe'] });
   let stdout = '';
   let stderr = '';
   child.stdout?.on('data', (bytes) => { stdout += bytes.toString(); });

@@ -254,8 +254,24 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
     if let Some(env) = child_env() {
         cmd.env_clear().envs(env);
     }
+    hide_console_window(&mut cmd);
     cmd
 }
+
+/// A host (the daemon) runs without a console, so Windows gives a console child such as `git` a new, visible console window for
+/// as long as it runs: one flashing window per child. CREATE_NO_WINDOW starts the child without one; its piped or inherited
+/// output is unaffected. A standalone run keeps its console and its children share it, so nothing changes there.
+#[cfg(windows)]
+fn hide_console_window(cmd: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    if host_process() {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+}
+
+#[cfg(not(windows))]
+fn hide_console_window(_cmd: &mut std::process::Command) {}
 
 /// Variable names compare case-insensitively on Windows.
 fn same_name(a: &str, b: &str) -> bool {

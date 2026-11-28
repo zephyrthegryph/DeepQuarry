@@ -458,7 +458,7 @@ function registerWorldProcess(pid: number | undefined, imageName: string): () =>
 /** Force-kill a process tree cross-platform. */
 function killProcessTree(pid: number): void {
   if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(pid), '/t', '/f'], { stdio: 'ignore' });
+    spawnSync('taskkill', ['/pid', String(pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' });
   } else {
     try {
       process.kill(-pid, 'SIGKILL');

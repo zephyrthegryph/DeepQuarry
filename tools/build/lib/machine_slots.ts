@@ -508,6 +508,6 @@ export function slotsStatus(classes: string[] = ['dm_compile', 'test_world', 'ca
 
 /** `git rev-parse --show-toplevel` of a directory, for callers that do not run under build.sh (DQ_BUILD_ROOT). */
 export function toplevelOf(cwd: string): string {
-  const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf-8' });
+  const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { windowsHide: true, cwd, encoding: 'utf-8' });
   return r.status === 0 ? r.stdout.trim() : cwd;
 }
