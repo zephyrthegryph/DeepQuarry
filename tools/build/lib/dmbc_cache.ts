@@ -209,8 +209,15 @@ function revParse(root: string, ref: string): string | null {
   return out && /^[0-9a-f]{40}$/.test(out) ? out : null;
 }
 
+/** Whether `ancestor` is an ancestor of (or equal to) `descendant`, as `git merge-base --is-ancestor` answers it, but in one
+ * `git merge-base` call: an ancestor of the descendant is exactly its own best common ancestor with it. `--is-ancestor` walked
+ * all of master's history when the answer was no (a lane with commits of its own, asked whether it is in master): 3 s per
+ * call on this repository, twice per build start (2026-11-28); merge-base stops where the two histories meet (0.16 s). */
 function isAncestor(root: string, ancestor: string, descendant: string): boolean {
-  return spawnSync('git', ['merge-base', '--is-ancestor', ancestor, descendant], { cwd: root, encoding: 'utf8' }).status === 0;
+  const base = spawnSync('git', ['merge-base', ancestor, descendant], { cwd: root, encoding: 'utf8' });
+  if (base.error || base.status !== 0) return false; // no common history
+  const full = /^[0-9a-f]{40}$/.test(ancestor) ? ancestor : revParse(root, ancestor);
+  return !!full && base.stdout.trim() === full;
 }
 
 /**
