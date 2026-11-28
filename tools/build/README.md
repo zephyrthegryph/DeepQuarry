@@ -33,6 +33,21 @@ the tgui interface types are written by `analyze gen` and gitignored. With no an
 generated files that may come from another branch; `DQ_ALLOW_STALE_GEN=1` compiles the copy on disk anyway, `DQ_SKIP_GEN=1` skips the
 step.
 
+## Edit-loop cost (what `build.sh dm` does before the compiler)
+
+Every step that compiles or lints DM is keyed on what it reads (`lib/tree_key.ts`: git's index and status of the paths, plus the stat
+of ignored output) and skipped when the key matches its last passing record in `data/` (`dme-gen.json`, `analyze-gen.json`,
+`validate-dme.json`, `verdigris-bindings-check.json`); `DQ_FULL_CHECKS=1` or `CI` runs them all. What was removed from the edit loop
+on 2026-11-28 (2 workers, Idle priority, a game running; numbers are noisy):
+
+- Juke globbed and stat-ed a target's inputs before noticing it declares no outputs (so it always runs): the native `dm` target's
+  `code/**`, `icons/**`, `sound/**` walk was about 7 s of every build. Inputs are now resolved only for targets with outputs.
+- In a lane with commits of its own the dmbc cache check asked `git merge-base --is-ancestor HEAD origin/master` twice; the "no" answer
+  walks all of master's history (3 s per call). It is one `git merge-base` now (0.16 s).
+- `analyze gen` waited for the whole manifest generation; it now starts once `gen_dme.py` has written `deepquarry.dme` and runs beside
+  `gen_mapping_dme.py` (`generateDme` in build.ts says what each reads of the other and when one runs again).
+- The manifest generators' `.dm` walk computed a relative path per file (half the walk); now per directory.
+
 ## Named BYOND versions
 
 To use a BYOND installation outside the standard locations, list it in `tools/build/dm_versions.json` (read by `lib/byond.ts`).
