@@ -79,7 +79,32 @@ impl Drop for RecordTimer {
     }
 }
 pub fn run_build(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
-    run_build_with_host(request, &mut crate::runner_host::BuildHost::one_shot())
+    if !one_shot_keeps_patch_base(&request) {
+        return run_build_with_host(request, &mut crate::runner_host::BuildHost::one_shot());
+    }
+    // A one-shot compile (`--no-daemon`) with the disk cache builds through a session host of its own, for this one request:
+    // the variant's stored patch base (`variant_spill`, the file a daemon writes before it drops a base) is restored and
+    // admitted exactly as in a daemon, so a body edit patches instead of compiling whole, and the base this build leaves is
+    // stored before the process exits, for the next process. Everything else of the session dies with the process.
+    let mut host = crate::runner_host::BuildHost::default();
+    let result = run_build_with_host(request, &mut host);
+    if result.is_ok() {
+        let started = Instant::now();
+        host.spill_patch_base_of_new_text();
+        crate::composition::RetainedGeneration::wait_for_spills();
+        dmbc::daemon_eprintln!("native one-shot: patch base stored in {:.2}s", started.elapsed().as_secs_f64());
+    }
+    result
+}
+/// A one-shot compile keeps its patch base on disk unless it runs without the cache, records or replays inputs (verification
+/// captures compile whole by design), or `DMB_ONE_SHOT_PATCH_BASE=0`.
+fn one_shot_keeps_patch_base(request: &BuildRequest) -> bool {
+    request.command == BuildCommand::Compile
+        && !request.no_cache
+        && request.record_inputs.is_none()
+        && request.replay_inputs.is_none()
+        && crate::variant_spill::enabled()
+        && std::env::var_os("DMB_ONE_SHOT_PATCH_BASE").is_none_or(|value| value != "0")
 }
 pub fn run_build_with_host(
     request: BuildRequest,

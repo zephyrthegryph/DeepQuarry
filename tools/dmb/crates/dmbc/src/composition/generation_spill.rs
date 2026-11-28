@@ -16,6 +16,13 @@ pub(super) struct SpillState {
 }
 
 impl RetainedGeneration {
+    /// Wait for every replaced base still being written (`spill_replaced`): a one-shot process joins them before it exits.
+    pub fn wait_for_spills() {
+        let pending = std::mem::take(&mut *PENDING.lock().unwrap_or_else(|e| e.into_inner()));
+        for handle in pending {
+            let _ = handle.join();
+        }
+    }
     /// Tell this generation which file holds its variant's stored patch base (the directory is the cache root's spill
     /// directory, the key says which variant). Idempotent per request; looks at the file's header once per target.
     pub fn attach_spill(&self, directory: PathBuf, key: u128) {
@@ -82,6 +89,24 @@ impl RetainedGeneration {
         };
         crate::daemon_eprintln!("native variant spill: {message}");
         Some(message)
+    }
+
+    /// Store the published patch base unless the variant's file already holds a base of the same program text (the text
+    /// outside procedure bodies and the body roster, `SourceShape::text_key`). A body edit patches from that older base just as
+    /// well (its bodies are compared with the request's like any base's), so after a body-only build nothing is written and a
+    /// declaration change writes once. Run after every successful build (the daemon after its reply, a one-shot before it
+    /// exits), so a later process finds a base even when this one never drops its own (a crash, a kill, a reboot).
+    pub(crate) fn spill_patch_base_of_new_text(&self, workers: usize) -> Option<String> {
+        let slot = self
+            .publication
+            .with_published(|old| old.patch.lock().unwrap_or_else(|e| e.into_inner()).clone())
+            .unwrap_or_else(|| self.patch.lock().unwrap_or_else(|e| e.into_inner()).clone());
+        let text = slot.base.as_ref()?.text_key();
+        let stored = self.spill.lock().unwrap_or_else(|e| e.into_inner()).stored.as_ref().map(|header| header.text_key);
+        if stored == Some((text.0, text.1 as u64)) {
+            return Some("a base of this program text is already stored".into());
+        }
+        self.spill_patch_base(workers)
     }
 
     /// Store a base a full build replaced (its program text differs from the new base's), keyed by that text, on a thread

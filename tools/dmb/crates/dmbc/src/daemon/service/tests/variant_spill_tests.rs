@@ -228,3 +228,42 @@ fn a_retiring_daemon_and_the_idle_housekeeping_pass_store_the_base_before_they_d
     shared.housekeep(Instant::now(), true, true);
     assert_eq!(spill_files(&roots).len(), 1, "the idle pass stores the patch base of the session it releases");
 }
+
+/// A one-shot compile (`run_build`, what `--no-daemon` runs) with the disk cache: no daemon and no session survive it, yet the
+/// next one-shot edit patches the base the earlier process stored, and its output is byte-identical to a fresh compile. A
+/// declaration edit falls back to a whole compile (the stored base's program text differs).
+#[test]
+fn a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored() {
+    let roots = Roots::new();
+    roots.edit(0, TREE);
+    let applied = || crate::retained_output::applied(&roots.manifest(0));
+    let one_shot = |roots: &Roots| {
+        let mut request = request(roots, 0, false);
+        request.no_cache = false;
+        let destination = request.artifact_directory.as_ref().unwrap().clone();
+        let _binding = control::bind(control::Cancellation::default());
+        published(crate::request_runner::run_build(request).unwrap(), &destination)
+    };
+    let initial = one_shot(&roots);
+    assert_eq!(spill_files(&roots).len(), 1, "the one-shot whole compile stored its patch base");
+    let start = applied();
+
+    roots.edit(0, &TREE.replace("return a + 1", "return a + 2"));
+    let patched = one_shot(&roots);
+    assert_ne!(initial.0, patched.0, "the edit must publish a new image");
+    assert_eq!(applied(), start + 1, "a one-shot body edit patches the stored base, not a whole-program compile");
+    let oracle = fresh(&roots);
+    assert_eq!((&patched.1, &patched.2), (&oracle.1, &oracle.2), "one-shot patch vs a fresh compile: byte-identical");
+
+    roots.edit(0, &TREE.replace("return a + 1", "return a + 3"));
+    let again = one_shot(&roots);
+    assert_eq!(applied(), start + 2, "the next one-shot patches the base the previous one-shot stored");
+    let oracle = fresh(&roots);
+    assert_eq!((&again.1, &again.2), (&oracle.1, &oracle.2), "second one-shot patch vs a fresh compile: byte-identical");
+
+    roots.edit(0, &format!("{}/proc/added()\n    return 9\n", TREE.replace("return a + 1", "return a + 3")));
+    let whole = one_shot(&roots);
+    assert_eq!(applied(), start + 2, "a declaration edit compiles whole");
+    let oracle = fresh(&roots);
+    assert_eq!((&whole.1, &whole.2), (&oracle.1, &oracle.2), "declaration edit vs a fresh compile: byte-identical");
+}
