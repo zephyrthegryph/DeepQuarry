@@ -1037,16 +1037,23 @@ const DME_GEN_PATHS = [
   'tools/build/dme_spec.txt', 'tools/build/dme_moves.txt', 'tools/ci/check_variants.py', 'tools/ci/variant_census.py',
 ];
 /** The manifest generation (gen_dme.py, then gen_mapping_dme.py), once per build process: DmeTarget and GenTarget share it, so
- * `analyze gen` can run beside it (GenTarget). `force` runs it again even when its key record matches (after `analyze gen` rewrote
- * generated files the mapping generator reads). */
+ * `analyze gen` can run beside the mapping generator (GenTarget). `manifestSettled` resolves once deepquarry.dme is final for this
+ * build (gen_dme.py has finished, or the generation was skipped or failed); only gen_dme.py writes it. `force` runs the generation
+ * again even when its key record matches (after `analyze gen` rewrote generated files the mapping generator reads). */
 let dmeGeneration: Promise<boolean> | null = null;
+let manifestSettled: Promise<void> = Promise.resolve();
 const generateDme = (force = false): Promise<boolean> => {
-  if (!dmeGeneration) dmeGeneration = runDmeGeneration(false);
-  else if (force) dmeGeneration = dmeGeneration.catch(() => false).then(() => runDmeGeneration(true));
+  if (dmeGeneration && !force) return dmeGeneration;
+  let settle = () => {};
+  manifestSettled = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  const previous = dmeGeneration ? dmeGeneration.catch(() => false) : Promise.resolve(false);
+  dmeGeneration = previous.then(() => runDmeGeneration(force, settle)).finally(settle);
   return dmeGeneration;
 };
-/** Resolves true when the generators ran, false when skipped. */
-async function runDmeGeneration(force: boolean): Promise<boolean> {
+/** Resolves true when the generators ran, false when skipped. Calls `settled` once deepquarry.dme will not change again. */
+async function runDmeGeneration(force: boolean, settled: () => void = () => {}): Promise<boolean> {
   if (process.env.DQ_DME_GEN === '0') {
     Juke.logger.warn(`dme: DQ_DME_GEN=0, not regenerating ${DME_NAME}.dme`);
     return false;
@@ -1073,6 +1080,7 @@ async function runDmeGeneration(force: boolean): Promise<boolean> {
     throw new Juke.ExitCode(1);
   }
   if (out) Juke.logger.info(out);
+  settled(); // gen_mapping_dme.py reads deepquarry.dme and writes only the mapping manifest and its stubs
   // deepquarry.mapping.dme is deepquarry.dme plus the variant stubs: regenerate it with the manifest so the two never drift.
   const mapping = await runCaptured(python, ['tools/build/gen_mapping_dme.py']);
   const mapOut = mapping.out.trim();
@@ -1098,12 +1106,13 @@ export const DmeTarget = new Juke.Target({
 // `analyze gen` reads the gitignored `_bindings.dm` (the reads generator follows calls into the vg_* binds: without it
 // `rust_push(nameof(vg_entity))` is missing from three generated reads), so it runs after the bindings are current, never beside them.
 //
-// It runs BESIDE the manifest generation (generateDme), not after it: on an edit build the two took 3-4 s and 5 s back to back
-// (2026-11-28). What each reads of the other, and how the result stays what the serial order gave:
-// - `analyze gen` reads deepquarry.dme (a generated file the manifest lacks is an error) and keys its skip record on it. If the
-//   manifest's bytes differ once the generation has finished, the run beside it (its verdict, output and record) is discarded and
-//   `analyze gen` runs again on the new manifest. Its record is written only after that check, so it never names a manifest it did
-//   not read.
+// It runs BESIDE the mapping half of the manifest generation (generateDme), not after all of it: on an edit build the two took
+// 3-4 s and 5 s back to back (2026-11-28). What each reads of the other, and how the result stays what the serial order gave:
+// - `analyze gen` reads deepquarry.dme (a generated file the manifest lacks is an error) and keys its skip record on it, so it
+//   starts only once the manifest is final (`manifestSettled`: gen_dme.py done). Starting it beside gen_dme.py too and redoing it
+//   when the manifest changed cost an added or deleted file a second whole analyze gen (62 s against 41 s serial, 2026-11-28).
+//   The manifest's bytes are still compared before and after; a difference (nothing else writes it) runs analyze gen again, and
+//   the record is written only after that check.
 // - gen_mapping_dme.py reads the generated DM (its declared types). If `analyze gen` rewrote a file while the generators ran, the
 //   generation runs again (forced) once gen is done, so the mapping manifest never reads a half-written or older generated file.
 //   gen_dme.py follows no generated file's includes (they are `file` lines) and gen_test_includes.py scans only code/tests.
@@ -1162,11 +1171,12 @@ export const GenTarget = new Juke.Target({
       const lines = result.out.split(/\r?\n/).filter((l) => l && !l.startsWith('fresh '));
       return { skipped: false, ok: !result.error && result.status === 0, lines, written: lines.filter((l) => l.startsWith('wrote ')) };
     };
+    await manifestSettled;
     const before = manifestBytes();
     let run = await runOnce();
     const dmeRan = await dme; // a manifest failure fails gen too, as when gen ran after it
     if (manifestBytes() !== before) {
-      Juke.logger.info(`gen: ${DME_NAME}.dme changed while analyze gen ran beside its generation; running analyze gen again on the new manifest`);
+      Juke.logger.info(`gen: ${DME_NAME}.dme changed while analyze gen ran; running analyze gen again on the new manifest`);
       run = await runOnce();
     }
     if (!run.skipped && run.written.length > 0 && dmeRan) {
