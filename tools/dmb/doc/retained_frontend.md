@@ -1241,3 +1241,21 @@ owners. Metadata inheritance (`RetainedMetadata::resolve`) runs depth by depth: 
 ancestor, so the owners of one depth are independent once the shallower depths are applied; each owner resolves over the shared
 members through its own overlay (`OwnerOverlay`), and the overlays are applied in owner order before the next depth (above 256
 owners in a depth). Test: `parallel_owner_passes_build_the_serial_tree` (1,500 owners per depth, 8 workers against 1).
+
+## First edit after a record hit (lane `compiler/edit-loop-speed`, 2026-11-28): measured
+
+2 workers, Idle priority, the user gaming; a fresh private daemon per run (`DMB_DAEMON_NAMESPACE`), the shared disk cache. After the
+daemon starts, unchanged builds are answered from the stored record (`hit session=miss(no-session)` 5-10 s, then
+`hit session=miss(no-patch-base)` 4.7-6.0 s, private under 0.6 GB). What the first new tree costs depends on the edit:
+- **A body edit** patches from the stored patch base (`native variant spill: stored patch base found ... restored patch base
+  ... 74.1 MB in 0.69s`): `patch session=miss(no-patch-base) wall=29.85s`, private 1.67 -> 5.44 GB. Most of it is rebuilding what
+  the spill does not hold: `native ABI waves: recomputed_or_receipted=105882 ... changed_layouts=105882` (startup capture plus
+  ABI preparation from 28.1 s to 53.6 s of the build log). The next edits patch hot in 8.2-9.2 s.
+- **An added file** (a declaration change) is a whole compile: `full session=miss(no-patch-base) wall=121.49s ...
+  reason="incremental output declined: no retained output"`, private 1.76 -> 7.78 GB; the edit after it patches (20.5 s, then 10.6 s).
+
+Considered and not built: re-running a hit's request in the daemon after the reply to leave a session behind. It is unsound with
+the shared compile roots: `tools/build/lib/compile_root.ts` links the root's inputs to one worktree only while a client holds the
+root and unlinks them when the client's compile returns, so a build started after the reply reads a root being unlinked or
+re-pointed. The open work is the rest of the session on disk (the retained front end and the ABI/startup artifacts beside the
+spilled patch base), validated against the current inputs like the in-memory session.

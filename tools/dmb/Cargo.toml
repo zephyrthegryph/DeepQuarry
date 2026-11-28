@@ -23,3 +23,23 @@ path = "src/lib.rs"
 lto = "thin"
 debug = "line-tables-only"
 codegen-units = 16
+
+# Compiler development: `cargo build --profile dev-fast -p dmbc --manifest-path tools/dmb/Cargo.toml` (tools/dmb/target/dev-fast/dmbc.exe,
+# run it with DQ_DMBC_BIN). Release optimisation (opt-level 3) but no LTO, 256 codegen units and incremental, so a one-line edit to
+# dmbc or dq-analyze recompiles the changed units only: measured 2026-11-28 (8 jobs, exclusive) a dmbc edit rebuilt in 11.5 s against
+# 5 min 7 s for release (96 s front end + 208 s thin-LTO codegen and link). Never published: the shared compiler is always `release`.
+[profile.dev-fast]
+inherits = "release"
+lto = "off"
+codegen-units = 256
+incremental = true
+
+# Registry dependencies and the vendored parser are built once: release code generation, no incremental.
+[profile.dev-fast.package."*"]
+codegen-units = 16
+incremental = false
+
+# The analyzer is a path dependency outside this workspace, which `package."*"` would otherwise cover.
+[profile.dev-fast.package.dq-analyze]
+codegen-units = 256
+incremental = true

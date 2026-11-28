@@ -43,13 +43,17 @@ def walk(top: str, root: str, suffix: str = ".dm"):
             entries = sorted(os.scandir(d), key=lambda e: e.name)
         except OSError:
             return []
+        # One relpath per directory, not per file: relpath(join(d, name), root) is relpath(d, root) joined with name (".": just
+        # name). Per file it was about half the walk (0.5 of 0.84 s over 16.8k files, 2026-11-28).
+        rel_d = os.path.relpath(d, root).replace("\\", "/")
+        prefix = "" if rel_d == "." else rel_d + "/"
         for e in entries:
             try:
                 if e.is_dir(follow_symlinks=False):
                     dirs.append(e.path)
                 elif e.name.endswith(suffix):
                     st = e.stat()
-                    out.append((os.path.relpath(e.path, root).replace("\\", "/"), e.path, st.st_size, st.st_mtime_ns))
+                    out.append((prefix + e.name, e.path, st.st_size, st.st_mtime_ns))
             except OSError:
                 continue
         return dirs

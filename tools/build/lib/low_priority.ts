@@ -17,7 +17,7 @@ export function lowPriorityLevel(env: NodeJS.ProcessEnv = process.env): number |
  */
 export function execLowPriority(command: string, args: string[], options: { cwd?: string } = {}): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: options.cwd, stdio: 'inherit' });
+    const child = spawn(command, args, { windowsHide: true, cwd: options.cwd, stdio: 'inherit' });
     const level = lowPriorityLevel();
     if (level !== null && child.pid !== undefined) {
       try { os.setPriority(child.pid, level); } catch { /* the OS refused; the tool still runs at normal priority */ }

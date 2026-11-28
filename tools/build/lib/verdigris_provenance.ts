@@ -131,6 +131,7 @@ export function missingVerdigrisExports(
     actual = windowsExports(library);
   } else {
     const result = spawnSync('nm', ['-D', '--defined-only', library], {
+      windowsHide: true,
       encoding: 'utf8',
     });
     if (result.error || result.status !== 0)
