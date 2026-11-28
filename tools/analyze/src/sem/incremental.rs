@@ -1,6 +1,6 @@
-//! Reusing the semantic results across runs, so a one-file edit does not re-parse the tree.
+//! Reusing the semantic results across runs, so a one-file edit does not re-run the semantic lints.
 //!
-//! The full model (dreammaker over every included file) takes 7 to 8 s. What the semantic lints
+//! What the semantic lints
 //! derive from it depends on very little of it: the type, var and proc *structure* of the tree,
 //! the bodies and declarations of the few procs the analysis actually walked (the **footprint**,
 //! recorded by [`Sem`](super::Sem) as it answers), and which var names any body writes. So after a
@@ -18,12 +18,12 @@
 //!    `#include`d `.dm` the tree does not hold, and every file under `code/__defines/`;
 //! 2. the file set; and every file whose content changed is
 //! 3. outside the footprint, free of `#define`/`#undef`/`#include` (before and after), and its shape and
-//!    written names, read back from a parse of just that file plus the defines, equal the stored
+//!    written names, read back from the model of the tree as it is now, equal the stored
 //!    ones, and the set of types it creates neither gains an unknown type nor loses one it was the
 //!    location of.
 //!
-//! Any doubt is a miss, never a stale hit: a changed file the partial parse reads differently
-//! (a macro from some other file, an `#ifdef`) simply fails step 3 and the full model runs.
+//! Any doubt is a miss, never a stale hit. Step 3 reads the full model (the compiler's front end refuses a tree of only the
+//! changed files and the defines); the run's other consumers share it, and a hit spares the semantic lints' walks.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -250,48 +250,42 @@ pub(crate) fn collect_with(sem: &Sem, with_writes: bool) -> Collected {
 
 fn collect_in(sem: &Sem, with_writes: bool, only: Option<&HashSet<String>>) -> Collected {
     // `file_of`, restricted to `only` when given: what lies outside is not collected.
-    let file_of = |loc: dreammaker::Location| -> Option<&str> { sem.file_of(loc).filter(|f| only.is_none_or(|o| o.contains(*f))) };
+    let file_of = |site: Option<crate::model::Site>| -> Option<String> { sem.file_of(site).filter(|f| only.is_none_or(|o| o.contains(f))) };
+    let folded = sem.m().folded();
     let mut c = Collected { shape: HashMap::new(), writes: HashMap::new(), types: HashMap::new() };
-    let mut procs: Vec<(dreammaker::objtree::ProcRef, &str)> = Vec::new();
-    for ty in sem.objtree.iter_types() {
-        let t = ty.get();
-        let path = if t.path.is_empty() { "/".to_string() } else { t.path.clone() };
-        if let Some(f) = file_of(t.location) {
-            c.types.entry(f.to_string()).or_default().insert(path.clone());
+    let mut procs: Vec<(crate::model::procs::Proc, String)> = Vec::new();
+    for ty in sem.m().types() {
+        let path = ty.path().to_string();
+        if let Some(f) = file_of(ty.site()) {
+            c.types.entry(f).or_default().insert(path.clone());
         }
-        for (name, v) in &t.vars {
-            if let Some(d) = &v.declaration {
-                if let Some(f) = file_of(d.location) {
-                    let mut e = format!("V|{}|{}|{:?}|{}", path, name, d.var_type.flags, d.var_type.type_path.join("/"));
+        for name in ty.var_names() {
+            let members: Vec<_> = ty.own_vars_named(&name).collect();
+            let constant = || format!("{:?}", folded.values.get(&(ty.id, name.clone())));
+            if let Some(d) = members.iter().find(|m| m.declares()) {
+                if let Some(f) = file_of(d.site()) {
+                    let mut e = format!("V|{}|{}|{}|{}", path, name, d.flags(), d.declared_type());
                     if name == "parent_type" {
-                        e.push_str(&format!("|{:?}", v.value.constant));
+                        e.push_str(&format!("|{}", constant()));
                     }
-                    c.shape.entry(f.to_string()).or_default().push(e);
-                }
-            } else if name == "parent_type" {
-                if let Some(f) = file_of(v.value.location) {
-                    c.shape.entry(f.to_string()).or_default().push(format!("PT|{}|{:?}", path, v.value.constant));
+                    c.shape.entry(f).or_default().push(e);
                 }
             }
         }
-        for (name, tp) in &t.procs {
-            if let Some(d) = &tp.declaration {
-                if let Some(f) = file_of(d.location) {
-                    c.shape.entry(f.to_string()).or_default().push(format!("D|{}|{}|{:?}", path, name, d.kind));
-                }
-            }
-            for v in &tp.value {
-                if let Some(f) = file_of(v.location) {
-                    let params: Vec<String> = v.parameters.iter().map(|p| format!("{}:{:?}:{}", p.name, p.var_type.flags, p.var_type.type_path.join("/"))).collect();
-                    c.shape.entry(f.to_string()).or_default().push(format!("P|{}|{}|{}|{}", path, name, params.join(","), v.code.has_body()));
-                }
+        // `parent_type = /x`: the type's explicit parent.
+        if let Some((parent, site)) = ty.explicit_parent() {
+            if let Some(f) = file_of(site) {
+                c.shape.entry(f).or_default().push(format!("PT|{}|{}", path, parent.path()));
             }
         }
-        for p in ty.iter_self_procs() {
-            if p.is_builtin() {
-                continue;
-            }
-            if let Some(f) = file_of(p.get().location) {
+        for name in ty.proc_names() {
+            for p in ty.proc_definitions(name) {
+                let Some(f) = file_of(p.site()) else { continue };
+                if p.declares() {
+                    c.shape.entry(f.clone()).or_default().push(format!("D|{}|{}|{:?}", path, name, p.declared_verb()));
+                }
+                let params: Vec<String> = p.parameters().iter().map(|q| format!("{}:{}", q.name, q.declared())).collect();
+                c.shape.entry(f.clone()).or_default().push(format!("P|{}|{}|{}|{}", path, name, params.join(","), p.body().is_some()));
                 procs.push((p, f));
             }
         }
@@ -370,8 +364,12 @@ fn validate(tree: &Tree) -> Option<Record> {
     }
     let Some(type_loc) = load_types(&rec.stamp, rec.env) else { return miss(10) };
     rec.type_loc = type_loc;
-    let sem = Sem::build_partial(&tree.root, tree, &changed).ok()?;
-    let got = collect(&sem);
+    // The changed files' facts, read off the full model: the compiler's front end refuses a tree of only the changed files and the
+    // defines (an override of a var another file declares), so there is no cheaper partial parse; the full model is the one the
+    // run's other consumers share, and its facts of a file are exactly the ones the record was made from.
+    let Some(model) = super::sem_for(tree) else { return miss(11) };
+    let only: HashSet<String> = changed.iter().cloned().collect();
+    let got = collect_files(&model, &only);
     for rel in &changed {
         let old = &rec.files[rel];
         if shape_hash(got.shape.get(rel)) != old.shape {
@@ -417,7 +415,7 @@ fn pending(tree: &Tree) -> Arc<Pending> {
 /// stored record describes exactly this tree already (another consumer of the model ran first) its
 /// results are kept and the footprint is widened by what this run consulted.
 /// Off for `analyze gen`: the record's footprint is every file the walks reached, nearly the whole tree, so after an edit it is never
-/// valid there; the parsed model and the walks are kept by `model_store` and `walk_cache` instead. The lints (`analyze check`) keep it.
+/// valid there; the front end and the walks are kept by the daemon's session and `walk_cache` instead. The lints (`analyze check`) keep it.
 static CAPTURE_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether this is an `analyze gen` run (the lints' facts are not needed).

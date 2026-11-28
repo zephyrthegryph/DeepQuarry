@@ -10,7 +10,7 @@ pub(crate) mod parallel;
 mod delta;
 #[path = "frontend_origin_reuse.rs"]
 mod origin_reuse;
-pub use delta::{Change, DeclarationKey, FrontendDelta};
+pub use delta::{declaration_keys, Change, DeclarationKey, FrontendDelta};
 #[cfg(test)]
 #[path = "frontend_delta_tests.rs"]
 mod delta_tests;
@@ -256,6 +256,9 @@ pub struct ColdFrontend {
     pub files: Arc<[SourceFile]>,
     source_by_path: Arc<HashMap<PathBuf, FileId>>,
     pub bodies: Arc<[BodyOccurrence]>,
+    /// Each declaration occurrence's item in the expanded arena (indexed by `OccurrenceId`): where analysis reads a declaration's
+    /// header (its initializer, parameters and site) without matching spellings again. The provenance spans are the source spans.
+    pub declaration_spans: Arc<[dm_ir::Span]>,
     callable_roster: Arc<CallableRoster>,
     abi_settings_complete: bool,
     body_by_declaration: Arc<BodyIndex>,

@@ -2,7 +2,7 @@
 //!
 //! Builds the analysis front end of `dme` cold twice in this process, once with member slots numbered in declaration order and
 //! once with them shuffled (`dm_tree::member_order::shuffle`), and compares what analysis reads from each: the object tree
-//! dq-analyze's model is built from (`analysis_tree::parse_from_front`, with its diagnostics) and DreamChecker's native input
+//! dq-analyze's model view reads (`dq_analyze::model::Model`: types, members in order, sites, declarations, bodies) and DreamChecker's native input
 //! (`dreamchecker_input::with_input`: types, declarations, values, body indexes and body statements). Every line must be equal;
 //! the first differences are printed. The compile side is checked by compiling with `DMB_MEMBER_SLOT_SHUFFLE=<seed>` and
 //! comparing the output with an ordinary compile.
@@ -46,19 +46,38 @@ fn lines(dme: &Path) -> Result<Lines, String> {
         checker.push(format!("registered {} hints", registered.len()));
         checker.push(format!("stats {} bodies {} vars {} procs", stats.bodies, stats.vars, stats.procs));
     });
-    let parsed = crate::analysis_tree::parse_from_front(front, true);
-    dq_analyze::sem::model_store::ensure_codec();
+    // What dq-analyze reads: its model view over the same front end (types, each type's own members in its order, sites, declarations,
+    // parameters, initializers and bodies).
+    let model = dq_analyze::model::Model::new(front.frontend.clone(), &front.root);
+    model.prewarm();
+    let place = |site: Option<dq_analyze::model::Site>| site.and_then(|s| model.line_column(s));
+    let digest = |text: String| xxhash_rust::xxh3::xxh3_128(text.as_bytes());
     let mut analysis = Vec::new();
-    for ty in parsed.objtree.iter_types() {
-        analysis.push(serde_json::to_string(ty.get()).map_err(|e| e.to_string())?);
+    for ty in model.types() {
+        analysis.push(format!(
+            "type {} parent {:?} synthetic {} at {:?} explicit {:?}",
+            ty.path(),
+            ty.parent().map(|p| p.path()),
+            ty.synthetic(),
+            place(ty.site()),
+            ty.explicit_parent().map(|(p, at)| (p.path(), place(at)))
+        ));
+        for member in ty.members() {
+            analysis.push(format!(
+                "  {:?} {} declares {} type {:?} flags {} at {:?} params {:?} value {:x} body {:x}",
+                member.kind(),
+                member.name(),
+                member.declares(),
+                member.declared_type(),
+                member.flags(),
+                place(member.site()),
+                member.parameter_names(),
+                digest(format!("{:?}", member.initializer())),
+                digest(format!("{:?}", member.body()))
+            ));
+        }
     }
-    analysis.extend(parsed.errors.iter().map(|e| format!("error {e}")));
-    if let Some(raw) = &parsed.raw {
-        analysis.extend(raw.stream.iter().map(|e| format!("stream {e}")));
-        analysis.extend(raw.finish.iter().map(|e| format!("finish {e}")));
-        analysis.push(format!("summary {:?}", raw.summary));
-    }
-    eprintln!("slot-shuffle-check: converted in {:.1?}", started.elapsed());
+    eprintln!("slot-shuffle-check: model read in {:.1?}", started.elapsed());
     Ok(Lines { analysis, checker })
 }
 
@@ -82,9 +101,11 @@ pub fn run(dme: &Path, seed: u64) -> Result<(), Box<dyn std::error::Error>> {
     dm_tree::member_order::shuffle::set_process_seed(0);
     let plain = lines(dme)?;
     dm_tree::member_order::shuffle::set_process_seed(seed);
+    // The process keeps its last front end while the texts hold: the shuffled one must be built, not handed back.
+    crate::analysis_frontend::forget_last();
     let shuffled = lines(dme)?;
     dm_tree::member_order::shuffle::set_process_seed(0);
-    let differences = compare("analysis object tree", &plain.analysis, &shuffled.analysis)
+    let differences = compare("analysis model", &plain.analysis, &shuffled.analysis)
         + compare("dreamchecker input", &plain.checker, &shuffled.checker);
     if differences != 0 {
         return Err(format!("{differences} lines depend on member slot numbers (seed {seed})").into());

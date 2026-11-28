@@ -8,6 +8,8 @@ use crate::run::{Engine, Options};
 
 use super::decls::Decls;
 use super::reads::{Annotations, ReadKind, ReadsEngine};
+use crate::model::consts::Value;
+use crate::model::expr::{form, literal, Form, Lit, Root};
 
 /// Engine-internal directories the reads walk does not enter (dispatchers that read `vars[]` by design).
 pub const DEFAULT_OPAQUE: &[&str] = &["code/library/sys/", "code/datums/om/", "code/library/ui/tgui/", "code/library/capabilities/", "code/library/reactions/", "code/library/ownership/", "code/engine/", "code/__defines/verdigris/"];
@@ -59,21 +61,38 @@ pub fn run(args: &[String], root: &Path) -> ExitCode {
             // One JSON object per line: every wearable type and its resolved (inherited) art vars. tools/clothing_channels reads this.
             const ROOTS: [&str; 3] = ["/obj/item/clothing", "/obj/item/storage/belt", "/obj/item/storage/backpack"];
             const VARS: [&str; 8] = ["icon", "icon_state", "item_state", "worn_state", "icon_override", "item_icons", "sprite_sheets", "item_state_slots"];
-            for t in sem.objtree.iter_types() {
-                if !ROOTS.iter().any(|r| t.path == *r || t.path.starts_with(&format!("{r}/"))) {
+            let folded = sem.m().folded();
+            for t in sem.m().types() {
+                let path = t.path();
+                if !ROOTS.iter().any(|r| path == *r || path.starts_with(&format!("{r}/"))) {
                     continue;
                 }
                 let mut vars = serde_json::Map::new();
                 for name in VARS {
-                    let Some(v) = t.get_value(name) else { continue };
-                    let text = match (&v.constant, &v.expression) {
-                        (Some(c), _) => format!("{c:?}"),
-                        (None, Some(e)) => format!("{e:?}"),
-                        (None, None) => continue,
+                    // The nearest type (this one first) that gives the var an entry, as the old tree's `get_value` found it.
+                    let mut cur = Some(t);
+                    let mut found = None;
+                    while let Some(c) = cur {
+                        if c.has_own_var(name) {
+                            found = Some(c);
+                            break;
+                        }
+                        cur = c.parent();
+                    }
+                    let Some(c) = found else { continue };
+                    let text = match folded.values.get(&(c.id, name.to_string())).cloned().flatten() {
+                        Some(Value::String(s)) => format!("String({s:?})"),
+                        Some(Value::Resource(s)) => format!("Resource({s:?})"),
+                        Some(Value::Float(f)) => format!("Float({f:?})"),
+                        Some(Value::Null(_)) => "Null".to_string(),
+                        _ => match c.own_vars_named(name).last().and_then(|m| m.initializer()) {
+                            Some(e) => dump_value(e),
+                            None => continue,
+                        },
                     };
                     vars.insert(name.to_string(), serde_json::Value::String(text));
                 }
-                println!("{}", serde_json::json!({"path": t.path, "vars": vars}));
+                println!("{}", serde_json::json!({"path": path, "vars": vars}));
             }
             ExitCode::SUCCESS
         }
@@ -127,6 +146,37 @@ pub fn run(args: &[String], root: &Path) -> ExitCode {
             println!("analyze sem reads /type proc | analyze sem oracle [--all] | analyze sem closure [--write] | analyze sem clothing-dump");
             ExitCode::SUCCESS
         }
+    }
+}
+
+/// A var's initializer as the `clothing-dump` text (`tools/clothing_channels/generate.py` reads `String("..")`, `Resource("..")` and the
+/// `Some(String(".."))` values of an association list): the literal kinds and `list(...)`, anything else as `Expr`.
+fn dump_value(e: &dm_syntax::Expr) -> String {
+    let Form::Chain(c) = form(e) else { return "Expr".to_string() };
+    if !c.hops.is_empty() {
+        return "Expr".to_string();
+    }
+    match &c.root {
+        Root::Literal(t) => match literal(t) {
+            Lit::String(s) => format!("String({s:?})"),
+            Lit::Resource(s) => format!("Resource({s:?})"),
+            Lit::Int(i) => format!("Float({:?})", i as f32),
+            Lit::Float(f) => format!("Float({f:?})"),
+            Lit::Null => "Null".to_string(),
+            _ => "Expr".to_string(),
+        },
+        Root::List(args) => {
+            let items: Vec<String> = args
+                .iter()
+                .map(|a| match form(a) {
+                    Form::Assign { op: "=", lhs, rhs } => format!("({}, Some({}))", dump_value(lhs), dump_value(rhs)),
+                    _ => format!("({}, None)", dump_value(a)),
+                })
+                .collect();
+            format!("List([{}])", items.join(", "))
+        }
+        Root::Ident(n) => format!("Ident({n:?})"),
+        _ => "Expr".to_string(),
     }
 }
 
@@ -303,9 +353,7 @@ fn file_digest(path: &Path) -> Option<u128> {
 }
 
 fn engine_stamp() -> String {
-    // A model from dmbc's front end (`DQ_ANALYZE_PARSE=dmbc`) is its own engine: its outputs are neither the memo nor the shared store's.
-    let parse = if crate::sem::provided_parse_selected() { "|parse=dmbc" } else { "" };
-    format!("gen-v1|{}{}", crate::cache::ENGINE_HASH, parse)
+    format!("gen-v1|{}", crate::cache::ENGINE_HASH)
 }
 
 /// The outputs of the last converged run when nothing they depend on changed (None = run the generators).
@@ -391,6 +439,32 @@ fn ensure_generated_includes(root: &Path) -> Vec<std::path::PathBuf> {
     created
 }
 
+/// A digest of what each stage 1 generator's DM output declares (its types, vars and procs, not their values or bodies), as it is on
+/// disk: the structure another stage 1 generator reads through the model.
+fn stage1_declarations(root: &Path) -> Vec<(String, u128)> {
+    let mut files: Vec<String> = super::gen::registry()
+        .iter()
+        .filter(|g| g.stage() == 1 && !g.output().is_empty())
+        .map(|g| format!("{}/{}", super::gen::OUT_DIR, g.output()))
+        .collect();
+    // `derived_reads` writes its DM outside the generated directory.
+    files.push(crate::lints::derived_reads::GENERATED_REL.to_string());
+    files
+        .into_iter()
+        .map(|rel| {
+            let text = std::fs::read_to_string(root.join(&rel)).unwrap_or_default();
+            let mut h = blake3::Hasher::new();
+            // A line in column 0 that starts a path declares a type, var or proc: its identity is the text before any `(` or `=`.
+            for line in text.lines().filter(|l| l.starts_with('/') && !l.starts_with("//")) {
+                let end = line.find(['(', '=']).unwrap_or(line.len());
+                h.update(line[..end].trim_end().as_bytes());
+                h.update(b"\n");
+            }
+            (rel, u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap()))
+        })
+        .collect()
+}
+
 pub fn gen(args: &[String], root: &Path) -> ExitCode {
     super::incremental::disable_capture();
     let stubs = if args.iter().any(|a| a == "--check") { Vec::new() } else { ensure_generated_includes(root) };
@@ -409,7 +483,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
     let order: Vec<&'static str> = super::gen::registry().iter().map(|g| g.name()).collect();
     // The stage 1 results of the pass that ran it: its files were written, and the next pass only proves stage 0 is still fresh.
     let mut stage1_results: Option<Vec<super::gen::GenResult>> = None;
-    for pass in 0..5 {
+    for pass in 0..6 {
         let o = Options { root: root.to_path_buf(), lints: vec!["sem/keys".to_string()], ..Default::default() };
         let engine = match Engine::new(crate::run::registry(), o) {
             Ok(e) => e,
@@ -474,9 +548,9 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
             continue;
         }
         if let Some(s1) = stage1_results.take() {
-            // Stage 0 is still fresh against the files stage 1 wrote. Stage 1's own output is not an input of any generator
-            // (the tests prove a stage 1 pass from any starting content writes the same files), so it is not run again: that
-            // would parse the full model a second time to prove the same thing.
+            // Stage 0 is still fresh against the files stage 1 wrote, and those writes left every stage 1 file's declarations as they
+            // were (a change there runs stage 1 again, below): stage 1 is not run again, which would parse the full model a second time
+            // to prove the same thing.
             let mut all = r0;
             all.extend(s1);
             all.sort_by_key(|r| order.iter().position(|n| *n == r.name).unwrap_or(usize::MAX));
@@ -484,6 +558,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
             last_tree = Some(engine);
             break;
         }
+        let declared_before = stage1_declarations(root);
         let r1 = super::gen::run_stage(root, &engine.tree, &names, check, Some(1));
         let wrote1: Vec<_> = r1.iter().filter(|r| r.state == super::gen::State::Written).map(|r| r.path.clone()).collect();
         // Report in registry order, as a single pass always did.
@@ -499,6 +574,17 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
             eprintln!("analyze: gen pass {}: stage 1 wrote {} file(s); checking that stage 0 is still fresh", pass + 1, wrote1.len());
         }
         written.extend(wrote1);
+        if stage1_declarations(root) != declared_before {
+            // A stage 1 file declares what the model holds (`tracked_lists.dm`'s `<list>_version` vars and setters, which `plans` keys
+            // on): another stage 1 generator read the model before those declarations were there (a cold `gen` from empty stubs). Run
+            // stage 1 again on the reloaded tree.
+            if trace {
+                eprintln!("analyze: gen pass {}: stage 1 changed declarations; running it again on the reloaded tree", pass + 1);
+            }
+            results = all;
+            stage1_results = None;
+            continue;
+        }
         let (s1, s0): (Vec<_>, Vec<_>) = all.into_iter().partition(|r| stages.get(r.name).copied().unwrap_or(0) == 1);
         results = s0;
         stage1_results = Some(s1);

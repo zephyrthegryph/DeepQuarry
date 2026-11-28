@@ -144,6 +144,246 @@ Cold `gen` under dmbc (first model before the generated files exist) is not done
 `if(1)` one column right of dreammaker; the real tree has no DreamChecker diagnostic, so no printed output changes today) and a missing included
 file (dreammaker reports an error and continues, dmbc refuses the whole model, as the compile does; no tree on master has one).
 
+## Workstream 2a LINTS: dq-analyze on dmbc's own tree (2026-11-27)
+
+Branch `compiler/lints-native-tree`. Goal: the semantic model (`sem/`), the `dm/` helpers and every lint and generator read dmbc's front end
+(`dm_tree::frontend::ColdFrontend`: the semantic tree, the declaration occurrences, the typed bodies, the site map) through borrowed views,
+with no dreammaker-shaped intermediate. Then `analysis_tree.rs`, `analysis_bridge.rs`, the parity converter, `DQ_ANALYZE_PARSE` and analyze's
+dependency on dreammaker's parser go. `dreamchecker.rs` keeps the converter until workstream 2b ports the checker.
+
+### Inventory (what reads dreammaker shapes, and what for)
+
+31 files name `dreammaker::` (15.9 k lines). About 60 more reach the shapes through `sem`: `Sem::objtree`, `ty()`, `proc_ref()`,
+`proc_body()` and the `sem::ast` walkers. Grouped by what they need:
+
+| Group | Files | Needs from the tree | Port |
+|---|---|---|---|
+| Model hub | `sem/mod.rs` (`Sem`, `VarSig`, `ProcBody`, `rel`/`file_of`/`location_key`/`def_at`) | types and parents; own vars (declared type, static/const/tmp, initializer, line); procs (definition chain, verb or proc, parameters, body, line); the file of a location | rewrite on the view; the dreammaker parse pipeline is deleted |
+| Persistence of dreammaker's tree | `sem/model_store.rs`, `sem/incremental.rs` (shape digest), `sem/body_facts.rs` (keyed by `location_key`), `host.rs` reset, `cli.rs` decode probes, `frontend/mod.rs` `DreamMakerFrontend` | nothing: they exist because dreammaker's parse is slow and unretained | deleted; per-file and per-member keys come from the front end (`SourceFile` text, `MemberNode::content`) |
+| Shared walkers | `sem/ast.rs` (`walk_expr`, `walk_block`, `stmt_exprs`, `stmt_blocks`, `as_call`, `as_ident`, `strip_parens`, `calls_in`) | pre-order expression and statement walks, each expression with its statement's line | rewritten first, over `dm_syntax` |
+| Body interpreters and write scanners | `sem/reads.rs` (3.2 k), `dm/value_procs.rs` (1.5 k), `gens/auto_tracked.rs`, `sem/globals.rs`, `sem/checks.rs`, `lints/stored_refs.rs` | receiver chains (`term` plus `follow[..n]`); call forms (bare, method, `..()`, `global.f()`, `call()()`); `new`, `list()`; locals from `var`/`for`; literals (Int vs Float, decoded strings); statement lines. `checks.rs` also reads columns | large; the chain view below replaces every `follow` slice |
+| Pattern lints | `lints/{base_vars,untyped_refs,untyped_member,image_dir_after_build,rel_write_undeclared,weak_raw_read,setter_publishes,player_link}.rs`, `base_vars_dead.rs`, `sem/{layering,ctor_args,actor_tests,oracle,procs,ui_windows}.rs` | one shape each: an empty `list()` initializer, `nameof(x)`, `key = x` at statement level, `set SpacemanDMM_return_type`, a string constant up the type chain | small each |
+| Codemod | `codemod/mod.rs` | the start (line, column) of a bare call in the source file; the text itself is rescanned | small, needs columns |
+| DreamChecker | `dreamchecker.rs` | a real dreammaker `ObjectTree` and `Context` | workstream 2b |
+
+Precision: every lint reads lines only, except `sem/checks.rs` (two position rules) and the codemod (the call's start column). `FileId` is used
+only to map a location to its repo-relative path. No lint reads docs or body ranges. `weak_raw_read` keys nodes by address, so the view must
+hand out the same node every time (it borrows; it never rebuilds).
+
+### The view (`dq_analyze::model`)
+
+dq-analyze depends on `dm-tree`, `dm-syntax` and `dm-ir`, for their types only. dmbc still builds the front end, so there is no cycle. The
+registered provider returns the front end itself (`FrontendRevision`), from the daemon's retained session or built cold; nothing is converted.
+
+- `Model { rev: FrontendRevision, bodies, types, files }`.
+  - `bodies[member]` is the compiler's own typed body (`Arc<StatementBody>` from `BodyArena`), parsed once per revision.
+  - `types` maps a path to its `TypeId` and holds the children.
+  - `files` maps a `dm_tree::FileId` to the repo-relative path and a content key.
+  - Nothing in it copies a body, an initializer or a declaration: the handles borrow from the revision.
+- Handles, all `Copy` and borrowed:
+  - `Ty<'m>`: path, parent, own vars, own procs, `var(name)` and `proc(name)` up the chain.
+  - `Proc<'m>`: owner, name, verb or proc, definition ordinal and `parent_proc()`, parameters (`dm_ir::Parameter`, the default as a parsed
+    `dm_syntax::Expr`), `body() -> Option<&[dm_syntax::Statement]>`, `site()`.
+  - `Var<'m>`: declared type text, flags from `DeclarationMeaning::flags`, the initializer as a parsed `Expr`, the resolved constant from
+    `resolved_constant`, `site()`.
+- `Site(u32)` is an expanded-text offset. Lines and columns are computed when asked (`Model::line(site)`, one `SiteMapper` per worker), not for
+  every node. The converter's 6.6 M location lookups were most of its cost; lints ask for a line only for what they report or key.
+- Where the tree lacks something a lint reads, dm-tree gains it rather than analyze re-deriving it:
+  - each member's declaration site (the occurrence the converter recovers today by matching spellings);
+  - the initializer and parameter defaults as parsed expressions (the semantic tree keeps them lowered to `SymbolicExpression`);
+  - the SpacemanDMM flags (`SpacemanDMM_private`, `_protected`, `_final`) as declaration flags.
+- Expressions: `model::expr` gives a borrowed chain view, `Chain { root: &Expr, hops: [Hop] }` with `Hop::Field`, `Hop::Call`, `Hop::Index` and
+  `Hop::Static`, peeled once from the outermost `Member`/`Call`/`Index` node.
+  - Code written as "term, then follows" ports as "root, then hops", with `hops[..n]` slices and no rebuilt prefix.
+  - The call forms dmbc spells as calls (`new`, `list`, `locate`, `input`, `pick`, `..()`, `global.f()`, `call()()`, `.proc/x`) are classified
+    once there, by the rules `analysis_bridge.rs` encodes today.
+  - Literals decode through `dm_syntax::decode_literal`, which keeps Int vs Float.
+  - The walkers visit a chain as one unit, as dreammaker visits a `Base`, so nested `Member`/`Call` nodes are not counted twice.
+- Identities the ENGINE workstream keys queries on:
+  - a proc is `(owner path, name, definition ordinal)`, a file is its repo-relative path;
+  - a body's content key is the hash of its expanded text, its file key and its place in the file (the key the converter's `tree-bodies`
+    entries use today);
+  - a declaration's key is `MemberNode::content` plus its site.
+
+### Plan and landing
+
+1. Build the view beside the converted tree under `DQ_ANALYZE_PARSE=dmbc`, with a parity check against the converted `ObjectTree`: types,
+   parents, own vars and procs in the same order, declared types, flags, every declaration's file and line, and parameters. The converted tree
+   is the oracle for what each lint will read. The dm-tree additions land with dmbc unit tests.
+2. Port in groups: `sem::ast` first, then the hub, the interpreters, the pattern lints and the codemod. Each group is proven byte-identical
+   against master under `DQ_ANALYZE_PARSE=dmbc` (`check --raw --no-cache` and `gen`, on master and on the seeded trees).
+3. Cutover: the view becomes the only model. The converter, `DQ_ANALYZE_PARSE`, `model_store`, the dreammaker parse pipeline and the tests'
+   `set_var` go.
+
+A ported group cannot run on dreammaker's default parse. Building the front end beside it on the default path would make master slower: the
+front end alone is 7-11 s cold. So the groups are proven and pushed on the branch, with master merged into it often, and they land with the
+cutover, measured against master's cold, one-line-edit and no-op times. What lands before the cutover is what is useful on its own: the dm-tree
+additions, the view and its parity check, and the cold `gen` fix.
+
+Oracle on the branch base (820811dfc9, `DQ_ANALYZE_DAEMON=0`, shared machine, single runs): `gen` cold 4 min 40 s (model 22 s), 416 generated
+files; `check --raw --no-cache` 1606 lines, model 6.7-9.5 s per build.
+
+### 2a progress (2026-11-27)
+
+Landed on the branch, not on master:
+
+- dm-tree keeps each declaration occurrence's expanded item span (`ColdFrontend::declaration_spans`, indexed by `OccurrenceId`). The spans
+  were computed for body indexing and then dropped; analysis reads a declaration's header and site from them, with no spelling matching.
+- The dmbc provider hands the front end itself to dq-analyze (`Parsed::native`). `Sem::model()` builds `crate::model::Model` over it on
+  first use: types, each type's own members in emission order, member sites. It takes 2.2-5.2 s on the whole tree (53255 types, 321247
+  members, 120473 bodies).
+- `analyze sem model-parity` (needs `DQ_ANALYZE_PARSE=dmbc`) compares the view with the converted tree.
+
+First parity run, before the view fixes:
+
+| Category | Compared | Differ |
+|---|---|---|
+| Types present, parents | 53255 | 0 |
+| Var declaration lines, flags, value lines | 31394 / 31394 / 198518 | 0 |
+| Proc definition counts | 120417 | 0 |
+| Proc lines | 120473 | 156 |
+| Proc parameters | 120473 | 127 |
+| Proc kind | 120417 | 371 |
+| Var declared types | 31394 | 508 |
+| Var names | 199161 | 643 |
+| Var declared | 198518 | 16 |
+| Type sites | 49529 | 203 |
+
+The differences, and what each needs:
+
+- Proc parameters (127 -> 4): the variadic `...` tail was missing; the view spells it now. The 4 left, and the 156 proc lines, are procs
+  defined in several files (`/datum/__capabilities`, `/mob/set_viewsize`): their definitions come in another order than dreammaker's
+  include order, and emission order did not fix it. The next step is to order definitions by the override chain (`MemberNode::previous`).
+- Proc kind (371 -> 39): the 332 were builtin global procs, which have no code definition; the parity now skips them.
+- Var declared types (508 -> 267): typed lists, `/list` plus `list_element_type`, which the view now joins. The rest are the
+  `SpacemanDMM_private`, `_protected` and `_final` flags, which the semantic tree reads as a type path. That needs a dm-tree change: parse
+  those three as declaration flags.
+- Var names (643) and var declared (16): builtin vars (`AREA_LAYER`, `/atom/layer`, `/world/fps`) that dreammaker's builtin table declares
+  and the semantic tree does not hold as members. The view needs the builtin member catalog (the engine seed's intrinsics) to answer
+  `var_decl` for them.
+- Type sites (203): dreammaker places a type at its first type block, and the view uses the first occurrence, which can be a macro-expanded
+  member path (`MATERIAL_MIX(/obj/item/radio, ...)` one line above the `/obj/item/radio` block). The rule to adopt is the converter's
+  `type_sites` rule.
+
+After the fixes (merged master, 16cd549182): 1328 differences, from 2024.
+
+Cold `gen` on the compiler front end: master's 6b7ead2416 declares the generated-only parent types in the stub. On this branch's base, a
+model-less first pass and a bootstrap that wrote the no-model generators first both converged to the same output, and both differ from
+dreammaker's cold and warm output in `plans.dm` (about 2000 `CGK_*` keys and their rows missing, such as `ckeys_version` and the `/area`
+vars). The dmbc run's own `gen --check plans` with a fresh cache then reports that `plans.dm` stale. So inside a cold dmbc `gen`, a stage-1
+result is computed from state that no longer matches its inputs. dreammaker's cold `gen` (caches and the gen store off) matches its warm
+output exactly. Not yet re-checked after 6b7ead2416.
+### 2a cutover (2026-11-27): the lints read dmbc's tree, the converter is gone
+
+The view reached parity 0 before the port (`analyze sem model-parity`, since removed with the converter): every type, parent and site,
+every declaration (lines, flags, declared types, builtin members), every var initializer and folded constant, proc resolution and
+override chains, and the expression walk of all 120472 proc bodies identical to the converted tree. What that took:
+
+- dm-tree: each declaration occurrence's expanded span is kept (`ColdFrontend::declaration_spans`), and `SpacemanDMM_private`,
+  `_protected` and `_final` are declaration flags (bits 8-10), not type path segments (only analysis builds define `SPACEMAN_DMM`).
+- The view: a type's definitions in the order dreammaker listed them (the declaring definition first, then source order); a proc placed
+  at its parameter list; type sites from the first type block; `parent_type` assignments; nested and sized list types; BYOND's builtin
+  members from `tools/analyze/src/model/builtins.tsv` (written once from SpacemanDMM's table); a constant folder with SpacemanDMM's
+  rules (`model::consts`); `model::expr` (a chain as a root and hops, borrowed) and `model::walk` (statements and walks).
+
+Then `sem/mod.rs` was rewritten on the view (`Sem::m()`), and every file that read dreammaker shapes was ported (sem, dm, lints, gens,
+codemod, frontend). Deleted: `dmbc::analysis_bridge`, `analysis_parity`, `daemon/analysis_model`, the converted-tree half of
+`analysis_tree` (what DreamChecker's native input reads stays), `DQ_ANALYZE_PARSE` and the provided-parse hook, `sem::ast`,
+`sem/model_store.rs` (the stored dreammaker model), the dreammaker parse pipeline in `sem/mod.rs`, `DreamMakerFrontend` (frontend-diff
+compares the text scanner with the compiler front end). The dreammaker crate stays only for DreamChecker's diagnostics types.
+
+Two behaviour points, both kept byte-identical:
+
+- `sem/handlers`' structural pass built a partial model (the candidate files and `code/__defines`); dmbc refuses a partial tree (macros of
+  `code/__*.dm`, types the other files declare), so the pass reads the full model. The partial model never expanded the test macros
+  (`TEST_ASSERT` returns early), so it never judged the unit tests; they are exempt by path in `tools/ci/lint_scopes.toml` (master had 0
+  findings there).
+- `sem/incremental`'s record validation read a changed file's facts off a partial model (the file and the defines); dmbc refuses that
+  tree too (an override of a var another file declares), and the record then always missed: a one-line edit re-ran every semantic
+  lint (87 s against master's 29 s, measured below). The validation now reads the changed files' facts off the full model, which the
+  run's other consumers share (`Sem::build_partial` is gone).
+- Fixtures: a tree the compiler's front end reads must be valid DM. Fixtures that wrote `GLOBAL_LIST_INIT(...)` with no macro, or a
+  var only a subtype declared, define the macro (`code/__defines/...`) or declare the var; `tests/common` registers dmbc's front end
+  and the native DreamChecker input for every test, and the unit tests register it under `cfg(test)`.
+
+#### Performance of the view (2026-11-27)
+
+The first port was correct and slow (a cold `gen --check deps` 127 s against master's 36 s). Sampling the run (`cdb -pv` attached a
+few dozen times, stacks aggregated; there is no ETW without admin) found three causes, all fixed:
+
+- A proc's site (its parameter list `(`) lexed the whole item, body included, on every first ask: two thirds of the busy samples.
+  It is now a byte scan for the first `(` (the lexer only when a quote or comment comes first, never in a header the compiler accepted).
+- The typed bodies, var initializers and folded constants were built lazily in a `OnceLock` that the first parallel walk reached:
+  the one thread building it ran its `par_iter` while every other rayon worker blocked on the lock, so 120 k bodies parsed on one
+  core. `Model::prewarm` builds them when the model is made (bodies and initializers side by side).
+- Smaller: proc parameter and site caches sharded (`RwLock` per shard, was one `Mutex`), every included path resolved to its
+  repo-relative spelling once when the model is made (each site miss took a global `Mutex`), and statement lines looked up once per
+  block (`model::Block`) instead of on every visit.
+
+Measured (`DQ_ANALYZE_DAEMON=0`, caches and the gen store off, single runs on a machine other lanes kept at 60-100 % CPU, so wall times
+swing 2x between runs; CPU time is the steadier figure):
+
+| Run | master (dreammaker parse) | branch |
+|---|---|---|
+| cold `gen --check deps` | 36 s | 47 s (127 s before the fixes) |
+| cold `gen` (3 model builds), wall | 128 s, 260 s, 215 s | 302 s |
+| cold `gen`, CPU | 125 s, 129 s | 280 s |
+| model build per round, wall | 29 s / 82 s / 59 s | 67 s (two front ends) / 26 s / 25 s |
+| `check --raw --no-cache` | 149 s, 304 s, 253 s | 171 s, 235 s, 349 s |
+| cold `gen`, machine at 94-100 % (p6) | 314 s, CPU 131 s | 644 s, CPU 287 s |
+| `check` warm no-op | 10.7 s | 1.9-9.1 s |
+| `check` after a one-line body edit (standalone) | 28.6 s | 67-253 s |
+| front end alone (`dreamchecker --parse-only`, its body parse included) | | wall 65 s, CPU 31.5 s |
+
+The front end is parallel where dreammaker's parse is one thread: under load a model build is faster on the branch (rounds 2 and 3
+above), and it costs about twice the CPU (about 46 s per build against 22 s, the front end's own share). The rest of the extra CPU is
+the walks (`sem/handlers` 13-17 s against 3-6 s): the view builds a chain (`model::expr::chain`, a root and a `Vec` of hops) on every
+visit where dreammaker's AST was matched in place. A cold `gen` from nothing builds the front end twice in its first round: the first
+build fails on the parent types the generated files declare (`build_bootstrapping` then declares them in the stub and builds again).
+
+On this machine, where other lanes keep every core busy, CPU is what a run costs, and the branch's model build costs about twice
+master's: the front end alone takes about 20 CPU-s (dreammaker's whole parse took 20-22, on one thread), the typed bodies another 10,
+then initializers, folding and the index. A cold `gen` builds the model three times. Standalone, a one-line edit pays a whole front
+end and model (master kept its dreammaker model on disk, `sem/model_store.rs`, deleted here, and re-parsed one file); the daemon's
+retained front end is the replacement for that, and standalone runs do not use it. Proof p6 (after every change above, master at
+c2e3abdc08's merge base): cold `gen` identical (410 files), `check --raw --no-cache` identical (1605 lines).
+
+Tried and dropped: keeping a retained front end session in the analysis process (the daemon's `hosted_frontend` path on a
+process-local `BuildHost`), so a `gen`'s second and third model builds would be incremental. The retained cold build took 206 s (the
+one-shot cold build 15-20 s) and the incremental ones 11-23 s after the generated files changed, so it was reverted.
+
+
+Proof: master's `dmbc` (merge base) against the branch, `DQ_ANALYZE_DAEMON=0`, caches and the gen store off: a cold `gen` (all three
+generated directories deleted first) writes identical files (410), and `check --raw --no-cache` is identical (1604 lines).
+
+#### Read recording (the contract for per-file and per-proc queries)
+
+`dq_analyze::model::reads` (branch `compiler/lints-native-tree`). A judgement (one file's findings, one proc's walk) runs under
+`reads::recording(|| ...)` and gets back its result and a `Receipt`: the set of `Read`s it made. Every accessor of the view that answers
+from the model notes one read when a recording is open on the thread; with none open, a note is one thread-local check and builds nothing.
+
+Keys are the front end delta's stable identities (`dm_tree::frontend::DeclarationKey`: file semantic path, owner type path, member name
+and kind, ordinal among the same owner, name and kind in the file; `dm_tree::frontend::declaration_keys` gives every occurrence's key in
+a revision), so a receipt made on one revision is judged against the next revision's `FrontendDelta` (`RetainedSemanticTree::changes_since`).
+
+| Read | Noted by | Stale when the delta has |
+|---|---|---|
+| `Declaration(key)` | `Member::initializer`, `initializer_at`, `parameters`, `declared_type`, `flags` | the key `Added`/`Removed`/`Changed` |
+| `Body(key)` | `Member::body` (and `Proc::body`) | the body's key `Added`/`Removed`/`Changed` |
+| `Site(key)` | `Member::site` (any file or line answer about a definition) | the key in the declarations or the bodies, `Moved` included |
+| `Lookup { owner, name, kind }` | `Ty::var_declaration`, `Ty::proc`, `Ty::proc_definitions`, `own_vars_named`, `own_procs_named` | any declaration of `name` of that kind `Added`/`Removed`/`Changed`, or any type declaration changed |
+| `Parents(owner)` | `Ty::parent` (so `is_subtype_of`, every walk up the chain) | any type declaration changed |
+| `Everything` | `Model::types`, `Ty::members`/`vars`/`procs` (listings), `Model::folded` | any declaration added or removed, or any type declaration changed |
+
+- A miss is a read: a lookup that finds nothing notes the same `Lookup` it would have noted on a hit, so a declaration that appears later
+  invalidates it. A member without a key (none in the tree) notes `Everything`.
+- Lookups are judged by name (any owner): a declaration of `name` anywhere invalidates, which is conservative and needs no ancestry walk.
+- Work a recorded judgement hands to other threads is not recorded: a recorded judgement reads on its own thread (rayon inside it must be
+  avoided or its reads noted by the caller).
+- The view's own caches (sites, declarations, statements, folded constants) are pure functions of the revision; they note on every
+  access, hit or miss, so caching never hides a read.
+- `Receipt::holds(&delta)` is the reuse test; an empty delta holds everything, and no delta (a cold revision) means recompute.
+
 ## 2b DREAMCHECKER: the checker on dmbc's own tree (2026-11-27, branch `compiler/dreamchecker-native`)
 
 ### What landed

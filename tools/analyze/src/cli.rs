@@ -29,7 +29,7 @@ USAGE
   analyze dreamchecker [-e DME] [-c TOML] [--json] [--parse-only]
       DreamChecker on this process's own parse; same output and exit code as the standalone binary.
   analyze list                          The registered lints.
-  analyze frontend-diff                 Compare the text scanner with the dreammaker parser.
+  analyze frontend-diff                 Compare the text scanner with the compiler front end.
   analyze gen [--check] [NAME...]       Write (or check) the generated DM under code/engine/_generated/.
   analyze codemod list | NAME [--check|--apply|--revert] [--path PREFIX...] [--write-residue]
       AST-aware rewriters (phase 2.5); `analyze codemod help`.
@@ -263,7 +263,6 @@ pub fn run_hosted(argv: Vec<String>, env: std::collections::HashMap<String, Stri
             if held.as_deref() != Some(root.as_path()) {
                 if held.is_some() {
                     crate::host::reset_run_state();
-                    crate::sem::model_store::shed();
                 }
                 *held = None;
             }
@@ -419,7 +418,6 @@ pub fn shed_hosted() -> bool {
         return true;
     }
     crate::host::reset_run_state();
-    crate::sem::model_store::shed();
     *held = None;
     true
 }
@@ -457,12 +455,6 @@ fn run_answer(argv: Vec<String>) -> u8 {
         eprintln!("analyze: {}", crate::incr::stats());
     }
     crate::util::cpu_account_report();
-    if dq_hostio::var_os("DQ_ANALYZE_TRACE").is_some() {
-        eprintln!("analyze: {} stored proc bodies decoded", dreammaker::objtree::decoded_count());
-        for (k, n) in dreammaker::objtree::decode_probes() {
-            eprintln!("BODY {} {}", n, k);
-        }
-    }
     for (k, n) in crate::tree::TEXT_PROBE.lock().unwrap().iter() {
         eprintln!("TEXT {} {}", n, k);
     }
@@ -479,15 +471,12 @@ fn finish_run() {
     let t1 = t0.elapsed();
     crate::shared::publish();
     let t2 = t0.elapsed();
-    crate::sem::model_store::finish();
-    let t3 = t0.elapsed();
     crate::sem::walk_cache::finish();
     if crate::incr::hosted() {
         crate::sem::walk_cache::release_model();
-        crate::sem::model_store::keep_resident();
     }
     if trace {
-        eprintln!("analyze: end of run: stores {:.1?}, shared {:.1?}, model store {:.1?}, walk store {:.1?}", t1, t2 - t1, t3 - t2, t0.elapsed() - t3);
+        eprintln!("analyze: end of run: stores {:.1?}, shared {:.1?}, walk store {:.1?}", t1, t2 - t1, t0.elapsed() - t2);
     }
 }
 
@@ -507,9 +496,6 @@ static RUN_ARGV: crate::host::RunCell<Vec<String>> = crate::host::RunCell::new()
 
 fn real_main(argv: Vec<String>) -> ExitCode {
     let _ = RUN_ARGV.set(argv.clone());
-    if dq_hostio::var_os("DQ_BODY_PROBE").is_some() {
-        dreammaker::objtree::PROBE.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
     crate::tree::start_watchdog();
     let args = parse(argv);
     let root = find_root(args.root.clone());
@@ -743,12 +729,12 @@ fn real_main(argv: Vec<String>) -> ExitCode {
             let text = frontend::TextFrontend.analyze(&root, &engine.tree);
             println!("text frontend: {:?}", t.elapsed());
             let t = Instant::now();
-            let dm = frontend::DreamMakerFrontend::default().analyze(&root, &engine.tree);
-            println!("dreammaker frontend: {:?}", t.elapsed());
+            let dm = frontend::ModelFrontend.analyze(&root, &engine.tree);
+            println!("compiler frontend: {:?}", t.elapsed());
             match (text, dm) {
                 (Ok(a), Ok(b)) => {
                     println!("text: {} types, {} procs, {} vars", a.types.len(), a.proc_count(), a.var_count());
-                    println!("dreammaker: {} types, {} procs, {} vars, {} parse errors", b.types.len(), b.proc_count(), b.var_count(), b.diagnostics.len());
+                    println!("compiler: {} types, {} procs, {} vars, {} errors", b.types.len(), b.proc_count(), b.var_count(), b.diagnostics.len());
                     for l in frontend::diff(&a, &b, 60) {
                         println!("{}", l);
                     }

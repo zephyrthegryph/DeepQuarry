@@ -871,6 +871,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     let declaration_regions: Arc<[u32]> = declaration_regions.iter().map(|&region| region as u32).collect();
     let declaration_starts: Arc<[u32]> = expanded_spans.iter().map(|span| span.start).collect();
     let mut frontend = ColdFrontend {
+        declaration_spans: expanded_spans.into(),
         declaration_regions,
         declaration_starts,
         region_hashes: region_hashes.into(),
