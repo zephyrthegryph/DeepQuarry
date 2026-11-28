@@ -5021,8 +5021,11 @@ var Worker = class {
       const paths = optionalPaths.filter((path2) => typeof path2 === "string");
       return paths.flatMap((path2) => path2.includes("*") ? new Glob(path2).toFiles() : new File(path2));
     };
-    const inputs = await fileMapper(this.target.inputs);
+    // DeepQuarry: outputs first. With no outputs the comparison below always rebuilds ("no targets were specified", or "no known
+    // sources or targets"), so globbing and stat-ing the inputs decides nothing; skip it. The native `dm` target declares
+    // code/**, icons/**, sound/** ... with no outputs, and that walk cost about 7 s of every build (2026-11-28, 2 workers, Idle).
     const outputs = await fileMapper(this.target.outputs);
+    const inputs = outputs.length > 0 ? await fileMapper(this.target.inputs) : [];
     if (inputs.length > 0) {
       const needsRebuild = compareFiles(inputs, outputs);
       if (!needsRebuild) {
