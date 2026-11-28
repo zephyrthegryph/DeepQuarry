@@ -266,4 +266,12 @@ fn a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored() {
     assert_eq!(applied(), start + 2, "a declaration edit compiles whole");
     let oracle = fresh(&roots);
     assert_eq!((&whole.1, &whole.2), (&oracle.1, &oracle.2), "declaration edit vs a fresh compile: byte-identical");
+    assert_eq!(spill_files(&roots).len(), 2, "the new program text's base is stored beside the first");
+
+    // Back to the first declaration set with another body: the base stored for that text is restored and patched.
+    roots.edit(0, &TREE.replace("return a + 1", "return a + 4"));
+    let reverted = one_shot(&roots);
+    assert_eq!(applied(), start + 3, "a revert to an earlier program text patches that text's stored base");
+    let oracle = fresh(&roots);
+    assert_eq!((&reverted.1, &reverted.2), (&oracle.1, &oracle.2), "revert vs a fresh compile: byte-identical");
 }
