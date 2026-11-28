@@ -88,11 +88,21 @@ pub fn run_build(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::err
     // stored before the process exits, for the next process. Everything else of the session dies with the process.
     let mut host = crate::runner_host::BuildHost::default();
     let result = run_build_with_host(request, &mut host);
+    // A session host defers the request's cache batch (the per-unit records a later process reuses) to a background flush,
+    // as a daemon does after its reply; this process exits next, so it waits for the flush, as the one-shot host's inline
+    // publication did. Without it nothing this process compiled reached the disk cache (a later declaration edit then
+    // relowered all 105,883 bodies: 66 s against 28 s).
+    let started = Instant::now();
+    dmbc::cache_flush::wait_all();
+    let flushed = started.elapsed().as_secs_f64();
     if result.is_ok() {
         let started = Instant::now();
         host.spill_patch_base_of_new_text();
         crate::composition::RetainedGeneration::wait_for_spills();
-        dmbc::daemon_eprintln!("native one-shot: patch base stored in {:.2}s", started.elapsed().as_secs_f64());
+        dmbc::daemon_eprintln!(
+            "native one-shot: cache batch flushed in {flushed:.2}s, patch base stored in {:.2}s",
+            started.elapsed().as_secs_f64()
+        );
     }
     result
 }
