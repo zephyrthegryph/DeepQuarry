@@ -93,7 +93,7 @@ import {
   verdigrisCacheKey,
 } from './lib/verdigris_cache';
 import { cargoWithIceRetry as runCargoWithIceRetry } from './lib/cargo_ice';
-import { cachedDmbcDir, compilerSourcesDirty, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, dmbcCacheKeyOnce, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
+import { cachedDmbcDir, cargoProfileArgs, compilerSourcesDirty, privateDmbcProfile, currentIsCommit, devCompilerDir, dmbcBinOverride, dmbcCacheDir, dmbcCacheKey, dmbcCacheKeyOnce, mayAdvanceCurrent, pruneDmbcVersions, publishDmbc, publishDmbcVersion, stageDmbcVersion, sharedDmbcBinDir, sharedDmbcBuildTarget, sharedDmbcExe, staleCargoArtifactSignature, storeDmbc } from './lib/dmbc_cache';
 import { planPrewarm, runPrewarmBuild, warmAndPromote, type PrewarmDecision } from './lib/dmbc_prewarm';
 
 // Every build runs below normal priority, and so does everything it starts (DreamMaker, DreamChecker, dmbc and its daemon, cargo and
@@ -1329,9 +1329,14 @@ export const DmbcTarget = new Juke.Target({
     }
     // One cargo build at a time machine-wide; the slot script queues and reclaims crashed holders.
     const slots = 'tools/dq_machine_slots.sh';
-    const cargo = ['cargo', 'build', '--release', '-p', 'dmbc', '--manifest-path', 'tools/dmb/Cargo.toml'];
-    // Compiler development builds into a private target and publishes nothing; every other build shares one target.
+    // Compiler development builds into a private target and publishes nothing; every other build shares one target. A private build
+    // may use the fast development profile (DQ_DMBC_PROFILE=dev-fast, tools/dmb/README.md "Build profiles"); a published one never does.
     const privateBuild = compilerSourcesDirty();
+    const profile = privateBuild ? privateDmbcProfile() : 'release';
+    if (!privateBuild && process.env.DQ_DMBC_PROFILE && process.env.DQ_DMBC_PROFILE !== 'release') {
+      Juke.logger.warn(`dmbc: DQ_DMBC_PROFILE=${process.env.DQ_DMBC_PROFILE} applies only to a private build (uncommitted compiler sources); building the published compiler with release`);
+    }
+    const cargo = ['cargo', 'build', ...cargoProfileArgs(profile), '-p', 'dmbc', '--manifest-path', 'tools/dmb/Cargo.toml'];
     const target = privateBuild ? devCompilerDir() : sharedDmbcBuildTarget();
     const runCargo = (args: string[], extraEnv: Record<string, string> = {}) =>
       fs.existsSync(slots)
@@ -1350,13 +1355,13 @@ export const DmbcTarget = new Juke.Target({
       } catch {
         // no metadata: the incremental directory removal below still applies
       }
-      fs.rmSync(`${target}/release/incremental`, { recursive: true, force: true });
-      if (names.length) await runCargo(['cargo', 'clean', '--release', '--manifest-path', 'tools/dmb/Cargo.toml', ...names.flatMap((n) => ['-p', n])]);
+      fs.rmSync(`${target}/${profile}/incremental`, { recursive: true, force: true });
+      if (names.length) await runCargo(['cargo', 'clean', ...cargoProfileArgs(profile), '--manifest-path', 'tools/dmb/Cargo.toml', ...names.flatMap((n) => ['-p', n])]);
       result = await runCargo(cargo, { CARGO_INCREMENTAL: '0' });
     }
     if (result.code !== 0) throw new Error(`dmbc: cargo build failed (exit ${result.code})`);
     if (privateBuild) {
-      Juke.logger.info(`dmbc: private compiler build at ${target}/release (not published; this checkout runs it)`);
+      Juke.logger.info(`dmbc: private compiler build at ${target}/${profile} (profile ${profile}; not published; this checkout runs it)`);
       return;
     }
     const published = dmbcCacheKey(process.cwd());

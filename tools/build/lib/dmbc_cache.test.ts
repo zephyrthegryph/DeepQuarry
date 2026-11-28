@@ -4,7 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
+  cargoProfileArgs,
   currentIsCommit,
+  devCompilerDir,
+  privateDmbcProfile,
   dmbcVersionDir,
   mayAdvanceCurrent,
   publishableCommit,
@@ -264,5 +267,34 @@ describe('stale cargo artifact signature', () => {
     expect(staleCargoArtifactSignature("error[E0599]: no method named `evict_to_budget` found for struct `Cache`")).toBe(true);
     expect(staleCargoArtifactSignature('error: internal compiler error: encountered incremental compilation error')).toBe(true);
     expect(staleCargoArtifactSignature('error[E0308]: mismatched types')).toBe(false);
+  });
+});
+
+describe('private build profile', () => {
+  const saved = { profile: process.env.DQ_DMBC_PROFILE, dir: process.env.DQ_DMBC_DEV_DIR };
+  afterEach(() => {
+    for (const [k, v] of [['DQ_DMBC_PROFILE', saved.profile], ['DQ_DMBC_DEV_DIR', saved.dir]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  test('release unless dev-fast is asked for; anything else is release', () => {
+    delete process.env.DQ_DMBC_PROFILE;
+    expect(privateDmbcProfile()).toBe('release');
+    process.env.DQ_DMBC_PROFILE = 'dev-fast';
+    expect(privateDmbcProfile()).toBe('dev-fast');
+    process.env.DQ_DMBC_PROFILE = 'debug';
+    expect(privateDmbcProfile()).toBe('release');
+  });
+
+  test('cargo arguments name the profile', () => {
+    expect(cargoProfileArgs('release')).toEqual(['--release']);
+    expect(cargoProfileArgs('dev-fast')).toEqual(['--profile', 'dev-fast']);
+  });
+
+  test('DQ_DMBC_DEV_DIR places the private target', () => {
+    process.env.DQ_DMBC_DEV_DIR = path.join(tmp, 'lane-target');
+    expect(devCompilerDir()).toBe(path.resolve(tmp, 'lane-target').split(path.sep).join('/'));
   });
 });
