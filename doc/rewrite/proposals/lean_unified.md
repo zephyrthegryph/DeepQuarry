@@ -384,6 +384,69 @@ a revision), so a receipt made on one revision is judged against the next revisi
   access, hit or miss, so caching never hides a read.
 - `Receipt::holds(&delta)` is the reuse test; an empty delta holds everything, and no delta (a cold revision) means recompute.
 
+### 2a parked (2026-11-28, branch `compiler/lints-native-tree-3`): correct, slower and larger in the daemon
+
+Branch `compiler/lints-native-tree-3` (`compiler/lints-native-tree-2` plus master up to 0b97d2262d) is the cutover, proven, and **not
+landed**. The daemon-hosted edit loop is slower than master's and the daemon is larger, because the analyzer keeps a second dmbc front end
+beside the compile session. Parked until the compiler can share unchanged files between define variants (`feature_modules.md`).
+
+What the branch adds over `-2`: the cold `gen` fixed point (below); a two-generation bound on the interpolated-string cache (it grew with
+every token a host ever read); the cold front-end memo `LAST` is no longer kept in a host process; `tests/gen_fixpoint.rs` asserts that a
+cold run's `plans.dm` keys the version vars `tracked_lists` declares (it fails with the re-run disabled).
+
+Proof (master c22b8f98fa against the branch, release builds, standalone, caches and the gen store off):
+
+- `check --raw --no-cache`: identical (1605 lines, md5 806d1394).
+- Cold `gen` (the three generated directories deleted first): 409 of 410 files identical. `plans.dm` differs: the branch has 7 more keys
+  (`CGK_ckeys_version`, `data_cache_version`, `shortcut_cat_order_version`, `valid_{ear,grad,tail,wing}styles_version`). Master's own cold
+  `gen` does not settle: master's `gen` run again on master's cold output rewrites `plans.dm` to exactly the branch's cold file, and master
+  leaves the branch's file fresh. The branch runs stage 1 again when a stage 1 write changed the declarations another stage 1 generator
+  reads (`sem/cli.rs`, `stage1_declarations`), so its cold output is master's converged output. Kept on purpose.
+
+Measured, hosted (dmbc client and daemon pinned to 8 cores, BelowNormal, `RAYON_NUM_THREADS=8`, own namespace, fresh analysis cache and
+stores, exclusive `.measure-lock`; machine load 33-77 % from other work, so compare CPU):
+
+| hosted | master | branch |
+|---|---|---|
+| `check --raw` cold | 65-96 s, 402-415 CPU-s | 90-101 s, 464-468 CPU-s |
+| `check` no-op | 0.15-1.1 s (answered from memory) | 0.13-0.20 s |
+| `check` first body edit | 7.8-15.4 s, 43-63 CPU-s | 14.2-18.5 s, 66-70 CPU-s |
+| `check` later edits | 3.6-6.3 s, 13-16 CPU-s | 6.8-14.1 s, 28-34 CPU-s |
+| `gen` first request (files present) | 16.2 s, 44 CPU-s | 28.7 s, 87 CPU-s |
+| `gen` no-op | 0.29-0.32 s | 0.33-0.34 s |
+| `gen` body edit | 3.1-4.2 s, 7.5-9.0 CPU-s | 6.2-6.9 s, 13-15 CPU-s |
+| `build.sh dm` cold / edit / revert (one daemon) | 91 / 20 / 11 s | 79 / 52 / 33 s |
+
+Standalone cold (8 threads, other load): `gen` from deleted directories master 85 s / 112 CPU-s, branch 152 s / 249 CPU-s (five front-end
+builds: the first fails on parent types only the generated files declare, then four rounds, one of them the stage 1 re-run, which master
+needs a second whole `gen` for); `check --raw --no-cache` master 86 s / 413 CPU-s, branch 99 s / 454 CPU-s.
+
+Memory (the daemon's private bytes):
+
+- Hosted `check` over 8 edits: master 2.8 GB cold, then 3.7-4.3 GB flat; branch 6.2 GB cold, then 7.0-7.25 GB flat. Both grow once on the
+  first edit and stay flat (no model generation is kept per edit).
+- By owner on the branch: the analysis front-end session alone 3.3 GB (`dreamchecker --parse-only` on a fresh daemon; the same on master,
+  which builds it only for DreamChecker); the view's kept typed bodies and initializers about 1.1 GB (`DQ_MODEL_BODY_REUSE=0`: 4.70 against
+  5.84 GB after a cold check); the rest (result stores, walk store, allocator slack after each request's peak) inferred, not split.
+- `build.sh dm` with edits: master 6.75 / 6.79 / 6.68 GB (the 6.8 GB of 2026-11-27). Branch 7.11 / 7.46 / 4.60 GB: the compile session and
+  the analysis session do not fit the daemon's 8 GB session budget together, so each request evicts the other (`released least recently
+  used idle session`, then `miss(evicted:memory-budget)`), and every branch compile after the first was a full compile (52 s, 33 s).
+- With a production session resident (6.10 GB) the analysis front end added 1.9 GB (to 8.0 GB, then the budget released the compile
+  session), against 3.3 GB alone: about 1.4 GB came from the shared store or what was resident (memo records 24 350 / 548 MB to
+  31 095 / 812 MB).
+
+Why one shared copy is not reachable today: the hosted analyzer keeps its own session (`daemon::service::hosted_frontend`, `SessionKey {
+bootstrap: true }`, the pinned target's defines plus `SPACEMAN_DMM`, the engine's bootstrap catalog); asking the compile's session would
+replace its engine and drop its patch base. And the analysis tree is a different preprocessed program from every compile variant:
+`deepquarry.dme` includes `code/tests/_tests.dm` (30 files, 4 014 lines) and `code/tests/unit_tests/_unit_tests.dm` (1 527 files, 221 539
+lines) under `#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)`, and 33 other files hold guarded blocks: 120 473 proc bodies against
+production's 105 882 (14 591, 13.8 %, only in the analysis variant). Lints judged on the production session would judge other code (not
+byte-identical); the test variant differs too (`UNIT_TESTS`-only guards, `BENCHMARK`). One copy needs the compiler to share every file whose
+inputs are equal between variants, which it does not yet.
+
+Measured but not attempted on the branch: the edit's whole-program cost (28-34 against 13-16 CPU-s; not the front end, whose delta applies
+in 0.15-0.19 s) and making the view's caches sheddable under the read-ahead rules (10 minutes idle, under 8 GB free).
+
 ## 2b DREAMCHECKER: the checker on dmbc's own tree (2026-11-27, branch `compiler/dreamchecker-native`)
 
 ### What landed
