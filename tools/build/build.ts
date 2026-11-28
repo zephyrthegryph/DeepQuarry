@@ -1036,59 +1036,93 @@ const DME_GEN_PATHS = [
   'code', 'interface', 'maps', `${DME_NAME}.dme`, `${DME_NAME}.mapping.dme`, 'tools/build/gen_dme.py', 'tools/build/gen_mapping_dme.py',
   'tools/build/dme_spec.txt', 'tools/build/dme_moves.txt', 'tools/ci/check_variants.py', 'tools/ci/variant_census.py',
 ];
+/** The manifest generation (gen_dme.py, then gen_mapping_dme.py), once per build process: DmeTarget and GenTarget share it, so
+ * `analyze gen` can run beside it (GenTarget). `force` runs it again even when its key record matches (after `analyze gen` rewrote
+ * generated files the mapping generator reads). */
+let dmeGeneration: Promise<boolean> | null = null;
+const generateDme = (force = false): Promise<boolean> => {
+  if (!dmeGeneration) dmeGeneration = runDmeGeneration(false);
+  else if (force) dmeGeneration = dmeGeneration.catch(() => false).then(() => runDmeGeneration(true));
+  return dmeGeneration;
+};
+/** Resolves true when the generators ran, false when skipped. */
+async function runDmeGeneration(force: boolean): Promise<boolean> {
+  if (process.env.DQ_DME_GEN === '0') {
+    Juke.logger.warn(`dme: DQ_DME_GEN=0, not regenerating ${DME_NAME}.dme`);
+    return false;
+  }
+  // The two generators read every scanned .dm file (9-90 s on a loaded machine). Skipped when nothing they read or write changed
+  // since they last passed here (lib/tree_key.ts); DQ_FULL_CHECKS / CI always run them. They run as child processes awaited
+  // asynchronously: spawnSync here blocked Bun's event loop, so every target beside it (icon-repack's "95-151 s" for a 1.7 s
+  // repack, the bindings check) could not finish until both generators had.
+  const useCache = !process.env.DQ_FULL_CHECKS && !process.env.CI;
+  const t0 = Date.now();
+  if (useCache && !force) {
+    const key = await gitTreeKey(process.cwd(), 'dme-gen', DME_GEN_PATHS, [], false);
+    if (key && readKeyRecord(DME_GEN_RECORD) === key) {
+      Juke.logger.info(`dme: inputs unchanged since the last generation (key ${key.slice(0, 12)}, ${Date.now() - t0} ms); skipped`);
+      return false;
+    }
+  }
+  const python = process.platform === 'win32' ? 'python' : 'python3';
+  const result = await runCaptured(python, ['tools/build/gen_dme.py']);
+  const out = result.out.trim();
+  if (result.error || result.status !== 0) {
+    if (out) console.log(out);
+    Juke.logger.error(`dme: tools/build/gen_dme.py failed${result.error ? ` (${result.error.message})` : ''}; fix tools/build/dme_spec.txt`);
+    throw new Juke.ExitCode(1);
+  }
+  if (out) Juke.logger.info(out);
+  // deepquarry.mapping.dme is deepquarry.dme plus the variant stubs: regenerate it with the manifest so the two never drift.
+  const mapping = await runCaptured(python, ['tools/build/gen_mapping_dme.py']);
+  const mapOut = mapping.out.trim();
+  if (mapping.error || mapping.status !== 0) {
+    if (mapOut) console.log(mapOut);
+    Juke.logger.error(`dme: tools/build/gen_mapping_dme.py failed${mapping.error ? ` (${mapping.error.message})` : ''}`);
+    throw new Juke.ExitCode(1);
+  }
+  if (mapOut) Juke.logger.info(mapOut);
+  if (useCache) {
+    const after = await gitTreeKey(process.cwd(), 'dme-gen', DME_GEN_PATHS, [], false);
+    if (after) writeKeyRecord(DME_GEN_RECORD, after);
+  }
+  Juke.logger.info(`dme: generated in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return true;
+}
 export const DmeTarget = new Juke.Target({
   executes: async () => {
-    if (process.env.DQ_DME_GEN === '0') {
-      Juke.logger.warn(`dme: DQ_DME_GEN=0, not regenerating ${DME_NAME}.dme`);
-      return;
-    }
-    // The two generators read every scanned .dm file (9-90 s on a loaded machine). Skipped when nothing they read or write changed
-    // since they last passed here (lib/tree_key.ts); DQ_FULL_CHECKS / CI always run them. They run as child processes awaited
-    // asynchronously: spawnSync here blocked Bun's event loop, so every target beside it (icon-repack's "95-151 s" for a 1.7 s
-    // repack, the bindings check) could not finish until both generators had.
-    const useCache = !process.env.DQ_FULL_CHECKS && !process.env.CI;
-    const t0 = Date.now();
-    if (useCache) {
-      const key = await gitTreeKey(process.cwd(), 'dme-gen', DME_GEN_PATHS, [], false);
-      if (key && readKeyRecord(DME_GEN_RECORD) === key) {
-        Juke.logger.info(`dme: inputs unchanged since the last generation (key ${key.slice(0, 12)}, ${Date.now() - t0} ms); skipped`);
-        return;
-      }
-    }
-    const python = process.platform === 'win32' ? 'python' : 'python3';
-    const result = await runCaptured(python, ['tools/build/gen_dme.py']);
-    const out = result.out.trim();
-    if (result.error || result.status !== 0) {
-      if (out) console.log(out);
-      Juke.logger.error(`dme: tools/build/gen_dme.py failed${result.error ? ` (${result.error.message})` : ''}; fix tools/build/dme_spec.txt`);
-      throw new Juke.ExitCode(1);
-    }
-    if (out) Juke.logger.info(out);
-    // deepquarry.mapping.dme is deepquarry.dme plus the variant stubs: regenerate it with the manifest so the two never drift.
-    const mapping = await runCaptured(python, ['tools/build/gen_mapping_dme.py']);
-    const mapOut = mapping.out.trim();
-    if (mapping.error || mapping.status !== 0) {
-      if (mapOut) console.log(mapOut);
-      Juke.logger.error(`dme: tools/build/gen_mapping_dme.py failed${mapping.error ? ` (${mapping.error.message})` : ''}`);
-      throw new Juke.ExitCode(1);
-    }
-    if (mapOut) Juke.logger.info(mapOut);
-    if (useCache) {
-      const after = await gitTreeKey(process.cwd(), 'dme-gen', DME_GEN_PATHS, [], false);
-      if (after) writeKeyRecord(DME_GEN_RECORD, after);
-    }
-    Juke.logger.info(`dme: generated in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    await generateDme();
   },
 });
 
 // `analyze gen` reads the gitignored `_bindings.dm` (the reads generator follows calls into the vg_* binds: without it
 // `rust_push(nameof(vg_entity))` is missing from three generated reads), so it runs after the bindings are current, never beside them.
+//
+// It runs BESIDE the manifest generation (generateDme), not after it: on an edit build the two took 3-4 s and 5 s back to back
+// (2026-11-28). What each reads of the other, and how the result stays what the serial order gave:
+// - `analyze gen` reads deepquarry.dme (a generated file the manifest lacks is an error) and keys its skip record on it. If the
+//   manifest's bytes differ once the generation has finished, the run beside it (its verdict, output and record) is discarded and
+//   `analyze gen` runs again on the new manifest. Its record is written only after that check, so it never names a manifest it did
+//   not read.
+// - gen_mapping_dme.py reads the generated DM (its declared types). If `analyze gen` rewrote a file while the generators ran, the
+//   generation runs again (forced) once gen is done, so the mapping manifest never reads a half-written or older generated file.
+//   gen_dme.py follows no generated file's includes (they are `file` lines) and gen_test_includes.py scans only code/tests.
 const GEN_RECORD = 'data/analyze-gen.json';
+const manifestBytes = (): string => {
+  try {
+    return createHash('sha256').update(fs.readFileSync(`${DME_NAME}.dme`)).digest('hex');
+  } catch {
+    return 'missing';
+  }
+};
 export const GenTarget = new Juke.Target({
-  dependsOn: [AnalyzeBuildTarget, DmeTarget, VerdigrisBindingsCheckTarget],
+  dependsOn: [AnalyzeBuildTarget, VerdigrisBindingsCheckTarget],
   executes: async () => {
+    const dme = generateDme();
+    dme.catch(() => undefined); // awaited on every path below; this only keeps an early throw here from leaving it unhandled
     if (process.env.DQ_SKIP_GEN === '1') {
       Juke.logger.warn('gen: DQ_SKIP_GEN=1, not regenerating code/engine/_generated');
+      await dme;
       return;
     }
     if (!fs.existsSync(ANALYZE_BIN)) {
@@ -1096,6 +1130,7 @@ export const GenTarget = new Juke.Target({
       // generated code disagrees with its source, and that shows up only as odd runtime behaviour. So this is an error unless
       // the caller opts in by name.
       const onDisk = fs.existsSync('code/engine/_generated/declare.dm');
+      await dme;
       if (onDisk && process.env.DQ_ALLOW_STALE_GEN === '1') {
         Juke.logger.warn(`gen: no analyze binary (${ANALYZE_BIN}); DQ_ALLOW_STALE_GEN=1, compiling the generated files already on disk, which may be stale`);
         return;
@@ -1113,29 +1148,48 @@ export const GenTarget = new Juke.Target({
     // sources and binary, and the TypeScript it writes. DQ_FULL_CHECKS / CI always run it.
     const useCache = !process.env.DQ_FULL_CHECKS && !process.env.CI;
     const genPaths = ['code', 'interface', 'maps', `${DME_NAME}.dme`, 'tools/ci/lint_scopes.toml', 'tools/analyze/src', 'tools/analyze/Cargo.toml', 'tgui/packages/tgui/interfaces/generated'];
-    if (useCache) {
-      const key = await gitTreeKey(process.cwd(), 'analyze-gen', genPaths, [ANALYZE_BIN]);
-      if (key && readKeyRecord(GEN_RECORD) === key) {
-        Juke.logger.info(`gen: inputs unchanged since the last run (key ${key.slice(0, 12)}, ${Date.now() - started} ms); skipped`);
-        return;
+    type GenRun = { skipped: true } | { skipped: false; ok: boolean; lines: string[]; written: string[] };
+    const runOnce = async (): Promise<GenRun> => {
+      if (useCache) {
+        const key = await gitTreeKey(process.cwd(), 'analyze-gen', genPaths, [ANALYZE_BIN]);
+        if (key && readKeyRecord(GEN_RECORD) === key) {
+          Juke.logger.info(`gen: inputs unchanged since the last run (key ${key.slice(0, 12)}, ${Date.now() - started} ms); skipped`);
+          return { skipped: true };
+        }
+      }
+      // Awaited, not spawnSync: a synchronous spawn blocked Bun's event loop for the whole run, stalling every target beside it.
+      const result = await runCaptured(ANALYZE_BIN, ['gen']);
+      const lines = result.out.split(/\r?\n/).filter((l) => l && !l.startsWith('fresh '));
+      return { skipped: false, ok: !result.error && result.status === 0, lines, written: lines.filter((l) => l.startsWith('wrote ')) };
+    };
+    const before = manifestBytes();
+    let run = await runOnce();
+    const dmeRan = await dme; // a manifest failure fails gen too, as when gen ran after it
+    if (manifestBytes() !== before) {
+      Juke.logger.info(`gen: ${DME_NAME}.dme changed while analyze gen ran beside its generation; running analyze gen again on the new manifest`);
+      run = await runOnce();
+    }
+    if (!run.skipped && run.written.length > 0 && dmeRan) {
+      // The mapping generator read the generated DM while analyze gen was rewriting it: generate again from the finished files.
+      const mid = manifestBytes();
+      await generateDme(true);
+      if (manifestBytes() !== mid) {
+        Juke.logger.info(`gen: ${DME_NAME}.dme changed in the regeneration; running analyze gen again`);
+        run = await runOnce();
       }
     }
-    // Awaited, not spawnSync: a synchronous spawn blocked Bun's event loop for the whole run, stalling every target beside it.
-    const result = await runCaptured(ANALYZE_BIN, ['gen']);
-    const lines = result.out.split(/\r?\n/).filter((l) => l && !l.startsWith('fresh '));
-    const written = lines.filter((l) => l.startsWith('wrote '));
-    const other = lines.filter((l) => !l.startsWith('wrote '));
-    if (result.error || result.status !== 0) {
-      for (const line of lines) console.log(line);
+    if (run.skipped) return;
+    if (!run.ok) {
+      for (const line of run.lines) console.log(line);
       Juke.logger.error('gen: `analyze gen` failed (see the diagnostics above)');
       throw new Juke.ExitCode(1);
     }
-    for (const line of other) console.log(line);
+    for (const line of run.lines.filter((l) => !l.startsWith('wrote '))) console.log(line);
     if (useCache) {
       const after = await gitTreeKey(process.cwd(), 'analyze-gen', genPaths, [ANALYZE_BIN]);
       if (after) writeKeyRecord(GEN_RECORD, after);
     }
-    Juke.logger.info(`gen: ${written.length} generated file(s) rewritten in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    Juke.logger.info(`gen: ${run.written.length} generated file(s) rewritten in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   },
 });
 
