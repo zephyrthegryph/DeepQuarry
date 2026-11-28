@@ -391,6 +391,32 @@ fn ensure_generated_includes(root: &Path) -> Vec<std::path::PathBuf> {
     created
 }
 
+/// A digest of what each stage 1 generator's DM output declares (its types, vars and procs, not their values or bodies), as it is on
+/// disk: the structure another stage 1 generator reads through the model.
+fn stage1_declarations(root: &Path) -> Vec<(String, u128)> {
+    let mut files: Vec<String> = super::gen::registry()
+        .iter()
+        .filter(|g| g.stage() == 1 && !g.output().is_empty())
+        .map(|g| format!("{}/{}", super::gen::OUT_DIR, g.output()))
+        .collect();
+    // `derived_reads` writes its DM outside the generated directory.
+    files.push(crate::lints::derived_reads::GENERATED_REL.to_string());
+    files
+        .into_iter()
+        .map(|rel| {
+            let text = std::fs::read_to_string(root.join(&rel)).unwrap_or_default();
+            let mut h = blake3::Hasher::new();
+            // A line in column 0 that starts a path declares a type, var or proc: its identity is the text before any `(` or `=`.
+            for line in text.lines().filter(|l| l.starts_with('/') && !l.starts_with("//")) {
+                let end = line.find(['(', '=']).unwrap_or(line.len());
+                h.update(line[..end].trim_end().as_bytes());
+                h.update(b"\n");
+            }
+            (rel, u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap()))
+        })
+        .collect()
+}
+
 pub fn gen(args: &[String], root: &Path) -> ExitCode {
     super::incremental::disable_capture();
     let stubs = if args.iter().any(|a| a == "--check") { Vec::new() } else { ensure_generated_includes(root) };
@@ -409,7 +435,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
     let order: Vec<&'static str> = super::gen::registry().iter().map(|g| g.name()).collect();
     // The stage 1 results of the pass that ran it: its files were written, and the next pass only proves stage 0 is still fresh.
     let mut stage1_results: Option<Vec<super::gen::GenResult>> = None;
-    for pass in 0..5 {
+    for pass in 0..6 {
         let o = Options { root: root.to_path_buf(), lints: vec!["sem/keys".to_string()], ..Default::default() };
         let engine = match Engine::new(crate::run::registry(), o) {
             Ok(e) => e,
@@ -474,9 +500,9 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
             continue;
         }
         if let Some(s1) = stage1_results.take() {
-            // Stage 0 is still fresh against the files stage 1 wrote. Stage 1's own output is not an input of any generator
-            // (the tests prove a stage 1 pass from any starting content writes the same files), so it is not run again: that
-            // would parse the full model a second time to prove the same thing.
+            // Stage 0 is still fresh against the files stage 1 wrote, and those writes left every stage 1 file's declarations as they
+            // were (a change there runs stage 1 again, below): stage 1 is not run again, which would parse the full model a second time
+            // to prove the same thing.
             let mut all = r0;
             all.extend(s1);
             all.sort_by_key(|r| order.iter().position(|n| *n == r.name).unwrap_or(usize::MAX));
@@ -484,6 +510,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
             last_tree = Some(engine);
             break;
         }
+        let declared_before = stage1_declarations(root);
         let r1 = super::gen::run_stage(root, &engine.tree, &names, check, Some(1));
         let wrote1: Vec<_> = r1.iter().filter(|r| r.state == super::gen::State::Written).map(|r| r.path.clone()).collect();
         // Report in registry order, as a single pass always did.
@@ -499,6 +526,17 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
             eprintln!("analyze: gen pass {}: stage 1 wrote {} file(s); checking that stage 0 is still fresh", pass + 1, wrote1.len());
         }
         written.extend(wrote1);
+        if stage1_declarations(root) != declared_before {
+            // A stage 1 file declares what the model holds (`tracked_lists.dm`'s `<list>_version` vars and setters, which `plans` keys
+            // on): another stage 1 generator read the model before those declarations were there (a cold `gen` from empty stubs). Run
+            // stage 1 again on the reloaded tree.
+            if trace {
+                eprintln!("analyze: gen pass {}: stage 1 changed declarations; running it again on the reloaded tree", pass + 1);
+            }
+            results = all;
+            stage1_results = None;
+            continue;
+        }
         let (s1, s0): (Vec<_>, Vec<_>) = all.into_iter().partition(|r| stages.get(r.name).copied().unwrap_or(0) == 1);
         results = s0;
         stage1_results = Some(s1);
