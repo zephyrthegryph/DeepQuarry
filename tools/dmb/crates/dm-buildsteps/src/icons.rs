@@ -464,10 +464,8 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
     let cache = cache_root();
     let done = Mutex::new(Vec::<(String, Result<(Entry, Origin), String>)>::new());
     let rejected = AtomicUsize::new(0);
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(workers).build().expect("icon repack pool");
-    pool.install(|| {
-        work.par_iter().for_each(|(k, input)| {
-            let (toml, png_rel, out_rel) = &pairs[*k];
+    let one = |k: usize, input: &String| {
+            let (toml, png_rel, out_rel) = &pairs[k];
             let out_path = root.join(out_rel);
             let finish = |bytes: &[u8], from: Origin| -> Result<(Entry, Origin), String> {
                 write_atomic(&out_path, bytes).map_err(|e| format!("writing {out_rel}: {e}"))?;
@@ -514,7 +512,22 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
                 })(),
             };
             done.lock().unwrap().push((toml.clone(), result));
-        })
+    };
+    // `workers` sheets in flight at once (memory), biggest first so a 300 MB sheet never starts last; each sheet's filtering and
+    // deflate segments run on one shared pool of at most 8 threads, so the big ones use the threads the small ones leave idle.
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(8).build().expect("icon repack pool");
+    let png_size = |k: usize| listing[&pairs[k].1].split(':').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
+    let mut work = work;
+    work.sort_by_key(|(k, _)| std::cmp::Reverse(png_size(*k)));
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..workers.min(work.len()) {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some((k, input)) = work.get(i) else { break };
+                pool.install(|| one(*k, input));
+            });
+        }
     });
     s.seed_rejected = rejected.into_inner();
     for (toml, r) in done.into_inner().unwrap() {
