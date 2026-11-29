@@ -14,14 +14,18 @@
 //! Outputs are written to a temporary file in the same directory, flushed to disk (`sync_all`) and renamed over the old one, so a
 //! crash or power loss leaves either the old file or the new one; the record is written the same way after the outputs.
 //!
+//! The output store: a missing or stale output whose input hash is in the machine-wide store of generated outputs ([`cache_root`],
+//! keyed by generator and input hash) is copied from it once its bytes check out; every output encoded here is added to it, so only
+//! the first worktree to see an input encodes it.
+//!
 //! Seeding: a missing or stale output whose inputs match the seed tree's record (`DQ_ICON_SEED`, else the main checkout's own
 //! output tree when this is a worktree) is copied from it, but only when the seed's generator is ours and the seed file's bytes hash
 //! to the seed's recorded output hash and validate; anything else is regenerated.
 //!
 //! Then outputs without a source (and their legacy `.hash` sidecars, and temporary files a killed run left) are deleted.
 //! `--check` only reports: exit 10 when there is work to do, 0 when none (the old contract). `DQ_ICON_FORCE_HASH=1` ignores the
-//! fingerprints (hashes every input and output). `DQ_ICON_WORKERS` (1-32, default 4) bounds the regenerations run at once (each
-//! holds a whole sheet; some are hundreds of MB). `DQ_BUILD_PID` names the build process: the step exits when it does.
+//! fingerprints (hashes every input and output). `DQ_ICON_WORKERS` (1-32, default 4) is the regeneration pool: at most that many
+//! sheets in memory (some are hundreds of MB) and that many threads (a big sheet's deflate segments share them); the checks use 8. `DQ_BUILD_PID` names the build process: the step exits when it does.
 
 use crate::{png, py, repack};
 use rayon::prelude::*;
@@ -244,6 +248,66 @@ unsafe fn libc_kill(pid: i32, sig: i32) -> i32 {
     unsafe { kill(pid, sig) }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Origin {
+    Cache,
+    Seed,
+    Regenerated,
+}
+
+/// The machine-wide store of generated outputs, shared by every worktree: `<root>/<generator id>/<input hash[..2]>/<input
+/// hash>-<output hash>.dmi`. `DQ_ICON_CACHE` names the root (`off` disables it); the default is `<DQ_CACHE_ROOT or
+/// E:/dq-cache>/icons-cas` on Windows and none elsewhere. A file is used only when its bytes hash to the output hash in its name
+/// and pass [`png::validate`] (a bad one is deleted); a use refreshes its mtime (tools/ci/disk_budget.toml evicts by age and LRU;
+/// a miss only costs a regeneration).
+pub fn cache_root() -> Option<PathBuf> {
+    let root = match std::env::var("DQ_ICON_CACHE") {
+        Ok(v) if v == "off" || v == "0" => return None,
+        Ok(v) if !v.is_empty() => PathBuf::from(v),
+        _ if cfg!(windows) => {
+            PathBuf::from(std::env::var("DQ_CACHE_ROOT").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "E:/dq-cache".into())).join("icons-cas")
+        }
+        _ => return None,
+    };
+    let generator = sha256_hex(&[png::GENERATOR.as_bytes()]);
+    Some(root.join(&generator[..16]))
+}
+
+fn cache_find(dir: &Path, input: &str) -> Option<(PathBuf, String)> {
+    let prefix = format!("{input}-");
+    std::fs::read_dir(dir.join(input.get(..2)?)).ok()?.filter_map(Result::ok).find_map(|e| {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let out = name.strip_prefix(&prefix)?.strip_suffix(".dmi")?.to_string();
+        Some((e.path(), out))
+    })
+}
+
+fn cache_has(dir: &Path, input: &str) -> bool {
+    cache_find(dir, input).is_some()
+}
+
+fn cache_get(dir: &Path, input: &str) -> Option<Vec<u8>> {
+    let (path, out) = cache_find(dir, input)?;
+    let bytes = std::fs::read(&path).ok()?;
+    if sha256_hex(&[&bytes]) != out || png::validate(&bytes).is_err() {
+        eprintln!("icon-repack: stored output {} is corrupt; deleted, regenerating", path.display());
+        let _ = std::fs::remove_file(&path);
+        return None;
+    }
+    if let Ok(f) = std::fs::File::options().write(true).open(&path) {
+        let _ = f.set_modified(std::time::SystemTime::now());
+    }
+    Some(bytes)
+}
+
+fn cache_put(dir: &Path, input: &str, output: &str, bytes: &[u8]) {
+    let Some(shard) = input.get(..2) else { return };
+    let path = dir.join(shard).join(format!("{input}-{output}.dmi"));
+    if !path.exists() {
+        let _ = write_atomic(&path, bytes); // best effort: a missing entry only costs another regeneration
+    }
+}
+
 enum Verdict {
     Current(Entry),
     /// Regenerate (or seed); the input hash, and why.
@@ -257,6 +321,8 @@ pub struct Summary {
     pub rehashed: usize,
     pub regenerated: usize,
     pub seeded: usize,
+    pub cached: usize,
+    pub published: usize,
     pub seed_rejected: usize,
     pub pruned: usize,
     pub failures: Vec<(String, String)>,
@@ -279,6 +345,7 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
     if !opts.check_only {
         watch_build();
     }
+    let t0 = std::time::Instant::now();
     let mut tomls = Vec::new();
     let mut listing = HashMap::new();
     for r in roots {
@@ -286,6 +353,7 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
     }
     tomls.sort();
     tomls.dedup();
+    crate::trace("icons: sources walked", t0);
     let record_path = root.join(output).join(RECORD_NAME);
     let old = Record::load(&record_path);
     s.upgraded = old.is_none();
@@ -293,6 +361,7 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
     let mut out_dmis = HashMap::new();
     let mut out_others = Vec::new();
     walk_outputs(root, output, &mut out_dmis, &mut out_others);
+    crate::trace("icons: record read, outputs walked", t0);
 
     // Pairs: (toml, png, out_dmi).
     let pairs: Vec<(String, String, String)> = tomls
@@ -305,7 +374,9 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
     s.sources = pairs.len();
 
     // Pass 1: decide (parallel; reads only what a moved fingerprint asks for).
-    let verdicts: Vec<Result<Verdict, String>> = pairs
+    // At most 8 threads for the checks (the machine is also a desktop), `workers` for the regenerations.
+    let check_pool = rayon::ThreadPoolBuilder::new().num_threads(8).build().expect("icon check pool");
+    let verdicts: Vec<Result<Verdict, String>> = check_pool.install(|| pairs
         .par_iter()
         .map(|(toml, png_rel, out_rel)| {
             let src = format!("{}|{}", listing[png_rel], listing[toml]);
@@ -344,8 +415,9 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
             let meta = std::fs::metadata(root.join(out_rel)).map_err(|e| format!("{out_rel}: {e}"))?;
             Ok(Verdict::Current(Entry { input, output: e.output.clone(), size: e.size, src, dmi: sig(&meta) }))
         })
-        .collect();
+        .collect());
 
+    crate::trace("icons: checked", t0);
     let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
     let mut work: Vec<(usize, String)> = Vec::new();
     for (k, v) in verdicts.into_iter().enumerate() {
@@ -389,19 +461,30 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
     let seed = if work.is_empty() { None } else { seed_root(root, output) };
     let seed_record = seed.as_ref().and_then(|d| Record::load(&d.join(RECORD_NAME)));
     let seed_output_prefix = format!("{output}/");
-    let done = Mutex::new(Vec::<(String, Result<(Entry, bool), String>)>::new());
+    let cache = cache_root();
+    let done = Mutex::new(Vec::<(String, Result<(Entry, Origin), String>)>::new());
     let rejected = AtomicUsize::new(0);
     let pool = rayon::ThreadPoolBuilder::new().num_threads(workers).build().expect("icon repack pool");
     pool.install(|| {
         work.par_iter().for_each(|(k, input)| {
             let (toml, png_rel, out_rel) = &pairs[*k];
             let out_path = root.join(out_rel);
-            let finish = |bytes: &[u8], seeded: bool| -> Result<(Entry, bool), String> {
+            let finish = |bytes: &[u8], from: Origin| -> Result<(Entry, Origin), String> {
                 write_atomic(&out_path, bytes).map_err(|e| format!("writing {out_rel}: {e}"))?;
                 let meta = std::fs::metadata(&out_path).map_err(|e| format!("{out_rel}: {e}"))?;
                 let src = format!("{}|{}", listing[png_rel], listing[toml]);
-                Ok((Entry { input: input.clone(), output: sha256_hex(&[bytes]), size: bytes.len() as u64, src, dmi: sig(&meta) }, seeded))
+                let output = sha256_hex(&[bytes]);
+                if from != Origin::Cache {
+                    if let Some(c) = &cache {
+                        cache_put(c, input, &output, bytes);
+                    }
+                }
+                Ok((Entry { input: input.clone(), output, size: bytes.len() as u64, src, dmi: sig(&meta) }, from))
             };
+            if let Some(b) = cache.as_ref().and_then(|c| cache_get(c, input)) {
+                done.lock().unwrap().push((toml.clone(), finish(&b, Origin::Cache)));
+                return;
+            }
             let seeded = (|| {
                 let (dir, rec) = (seed.as_ref()?, seed_record.as_ref()?);
                 let e = rec.entries.get(toml).filter(|e| &e.input == input)?;
@@ -418,7 +501,7 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
                 }
             })();
             let result = match seeded {
-                Some(b) => finish(&b, true),
+                Some(b) => finish(&b, Origin::Seed),
                 None => (|| {
                     let p = std::fs::read(root.join(png_rel)).map_err(|e| format!("{png_rel}: {e}"))?;
                     let t = std::fs::read(root.join(toml)).map_err(|e| format!("{toml}: {e}"))?;
@@ -427,7 +510,7 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
                     }
                     let text = String::from_utf8(t).map_err(|_| format!("{toml}: not UTF-8"))?;
                     let bytes = repack::repack(&text, &p).map_err(|e| format!("{toml}: {e}"))?;
-                    finish(&bytes, false)
+                    finish(&bytes, Origin::Regenerated)
                 })(),
             };
             done.lock().unwrap().push((toml.clone(), result));
@@ -436,15 +519,33 @@ pub fn run(root: &Path, output: &str, roots: &[String], opts: &Options) -> (i32,
     s.seed_rejected = rejected.into_inner();
     for (toml, r) in done.into_inner().unwrap() {
         match r {
-            Ok((e, seeded)) => {
-                if seeded {
-                    s.seeded += 1;
-                } else {
-                    s.regenerated += 1;
+            Ok((e, from)) => {
+                match from {
+                    Origin::Cache => s.cached += 1,
+                    Origin::Seed => s.seeded += 1,
+                    Origin::Regenerated => s.regenerated += 1,
                 }
                 entries.insert(toml, e);
             }
             Err(e) => s.failures.push((toml, e)),
+        }
+    }
+    // --verify read every current output: publish the ones the store lacks (a tree generated before the store existed).
+    if opts.verify {
+        if let Some(c) = &cache {
+            s.published = check_pool.install(|| {
+                pairs
+                    .par_iter()
+                    .filter_map(|(toml, _, out_rel)| {
+                        let e = entries.get(toml)?;
+                        if cache_has(c, &e.input) {
+                            return None;
+                        }
+                        let b = std::fs::read(root.join(out_rel)).ok()?;
+                        (sha256_hex(&[&b]) == e.output).then(|| cache_put(c, &e.input, &e.output, &b)).map(|_| 1usize)
+                    })
+                    .sum()
+            });
         }
     }
     if entries != old.entries || s.upgraded {

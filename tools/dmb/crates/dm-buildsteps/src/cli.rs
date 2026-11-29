@@ -143,13 +143,14 @@ pub fn run_icons(root: &Path, output: &str, roots: &[String], opts: &icons::Opti
         } else if code == 0 {
             println!("icon-repack: up to date ({} sources checked natively in {} ms)", s.sources, ms(t0));
         }
-    } else if s.regenerated + s.seeded + s.pruned + s.rehashed == 0 && s.failures.is_empty() {
+    } else if s.regenerated + s.seeded + s.cached + s.pruned + s.rehashed + s.published == 0 && s.failures.is_empty() {
         println!("icon-repack: up to date ({} sources checked natively in {} ms{})", s.sources, ms(t0), if opts.verify { ", every output verified" } else { "" });
     } else {
         let reasons: Vec<String> = s.reasons.iter().map(|(why, n)| format!("{n} {why}")).collect();
         println!(
-            "icon-repack: {} regenerated, {} seeded{}, {} up to date ({} by stat, {} re-hashed), {} stale pruned, {} failed in {secs:.1}s{}{}",
+            "icon-repack: {} regenerated, {} from the output store, {} seeded{}, {} up to date ({} by stat, {} re-hashed), {} stale pruned, {} failed in {secs:.1}s{}{}",
             s.regenerated,
+            s.cached,
             s.seeded,
             if s.seed_rejected > 0 { format!(" ({} seed copies rejected)", s.seed_rejected) } else { String::new() },
             s.by_stat + s.rehashed,
@@ -158,8 +159,11 @@ pub fn run_icons(root: &Path, output: &str, roots: &[String], opts: &icons::Opti
             s.pruned,
             s.failures.len(),
             if reasons.is_empty() { String::new() } else { format!(" [{}]", reasons.join(", ")) },
-            if s.upgraded { " (new record format or generator: every output regenerated once)" } else { "" },
+            if s.upgraded { " (new record format or generator: every output rebuilt once)" } else { "" },
         );
+        if s.published > 0 {
+            println!("icon-repack: {} verified outputs added to the output store", s.published);
+        }
     }
     for (p, msg) in s.failures.iter().take(20) {
         println!("  FAIL {p}: {msg}");
@@ -191,6 +195,12 @@ pub fn main(args: &[String]) -> i32 {
         return 2;
     };
     let icon_roots: Vec<String> = if roots.is_empty() { vec!["icons".into(), "maps".into()] } else { roots.to_vec() };
+    if command == "icons" {
+        // The icon step keeps its own record; the manifest store (a few MB of JSON) is not opened for it.
+        let code = run_icons(&root, &output, &icon_roots, &icon_opts);
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+        return code;
+    }
     let mut tree = Tree::default();
     let t = Instant::now();
     let mut store = Store::open(&root);
@@ -217,7 +227,6 @@ pub fn main(args: &[String]) -> i32 {
             store.save_with(true, |rel| tree.borrow_mut().present(rel));
             c
         }
-        "icons" => run_icons(&root, &output, &icon_roots, &icon_opts),
         "pre" => {
             let c = manifest(&root, &mut tree, &mut store);
             store.save(false);

@@ -273,8 +273,9 @@ def icon_parity(binary: str) -> list[str]:
     """The native repack (`dmbc steps icons`) against the Python one (tools/dq_icons/repack.py, the reference semantics): every
     output decodes to the Python output's description and pixels. Then the step's own contract: `--check` answers 10 exactly when a
     run would do something, a second run touches nothing, two generations give the same bytes, a torn, zeroed or missing output is
-    regenerated, `--verify` finds a torn output whose stat was kept, a seed copy is used only when it matches its record, a
-    removed source's output and a stray output are pruned, and an output rewritten by the Python fallback is regenerated."""
+    regenerated, `--verify` finds a torn output whose stat was kept, a seed copy is used only when it matches its record, the
+    machine-wide output store serves verified copies and drops a corrupt one, a removed source's output and a stray output are
+    pruned, and an output rewritten by the Python fallback is regenerated."""
     import re
     from pathlib import Path
 
@@ -314,12 +315,13 @@ def icon_parity(binary: str) -> list[str]:
         make_tree(tree)
         nope = os.path.join(tree, "no-seed")
 
-        def native(*extra: str, at: str = tree, seed: str = nope) -> tuple[int, str]:
-            os.environ["DQ_ICON_SEED"] = seed
+        def native(*extra: str, at: str = tree, seed: str = nope, store: str = "off") -> tuple[int, str]:
+            # The machine-wide output store is off unless a case names a scratch one: the cases count regenerations.
+            os.environ["DQ_ICON_SEED"], os.environ["DQ_ICON_CACHE"] = seed, store
             try:
                 return run_native(binary, at, "icons", "--output", "icons/gen", *extra, "icons")
             finally:
-                del os.environ["DQ_ICON_SEED"]
+                del os.environ["DQ_ICON_SEED"], os.environ["DQ_ICON_CACHE"]
 
         def check(name: str, want: int, at: str = tree) -> None:
             got = native("--check", at=at)[0]
@@ -407,6 +409,26 @@ def icon_parity(binary: str) -> list[str]:
            regenerated(out) == 1 and f"{len(sources) - 1} seeded" in out and "1 seed copies rejected" in out
            and outputs(tree2) == first, out.strip())
         native("--verify")  # repair the first tree's planted hole
+
+        # The output store: the first tree's --verify publishes its outputs; a second tree with no outputs copies them all; a stored
+        # file whose bytes no longer match the hash in its name is deleted and that output encoded again.
+        store = os.path.join(tree, "store")
+        code, out = native("--verify", store=store)
+        ok("--verify publishes verified outputs to the output store", f"{len(sources)} verified outputs added" in out, out.strip())
+        shutil.rmtree(os.path.join(tree2, "icons", "gen"))
+        code, out = native(at=tree2, store=store)
+        ok("a tree with no outputs copies them all from the store", f"{len(sources)} from the output store" in out
+           and regenerated(out) == 0 and outputs(tree2) == first, out.strip())
+        stored = [os.path.join(dp, f) for dp, _d, fs in os.walk(store) for f in fs if f.endswith(".dmi")]
+        tear(sorted(stored)[0], keep_stat=True)
+        shutil.rmtree(os.path.join(tree2, "icons", "gen"))
+        code, out = native(at=tree2, store=store)
+        ok("a corrupt stored output is rejected, deleted and encoded again",
+           regenerated(out) == 1 and f"{len(sources) - 1} from the output store" in out and outputs(tree2) == first
+           and "is corrupt; deleted" in out, out.strip())
+        code, out = native(at=tree2, store=store)
+        ok("the store holds the re-encoded output again", "up to date" in out and len(
+            [f for _dp, _d, fs in os.walk(store) for f in fs if f.endswith(".dmi")]) == len(sources), out.strip())
 
         os.remove(os.path.join(tree, sub + ".dmi.toml"))
         check("a source removed", 10)

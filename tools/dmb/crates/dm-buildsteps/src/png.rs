@@ -8,13 +8,13 @@
 //! * [`encode_dmi`]: the canonical container: signature, `IHDR` (8-bit RGBA, no interlace), one `zTXt` (or `iTXt` when the text
 //!   is not Latin-1, as Pillow chooses) holding the DMI description, ONE `IDAT`, `IEND`. Rows are filtered per row by the minimum
 //!   sum of absolute signed bytes over the five PNG filters (ties to the lowest filter number), and every zlib stream is
-//!   miniz_oxide at [`LEVEL`] (version pinned by Cargo.lock; [`GENERATOR`] names both, so a change regenerates every output once).
+//!   miniz_oxide at [`LEVEL`] in independent 1 MiB segments ([`zlib`]) (version pinned by Cargo.lock; [`GENERATOR`] names both, so a change regenerates every output once).
 //! * [`validate`]: the cheap integrity check for an output: signature, every chunk's length and CRC, IHDR first, an IDAT, IEND last
 //!   and nothing after it. A torn write (a page of zeros) or an all-zero file fails it.
 
 /// Names the encoder and its settings. Stored in `<output>/.icons-record.json`; a different value regenerates every output.
-pub const GENERATOR: &str = "dq-icons-native/1 miniz_oxide-0.9 level-9 minsum-filter single-idat";
-pub const LEVEL: u8 = 9;
+pub const GENERATOR: &str = "dq-icons-native/1 miniz_oxide-0.9 level-6 segment-1MiB minsum-filter single-idat";
+pub const LEVEL: u8 = 6;
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
 
@@ -131,18 +131,36 @@ pub fn decode_rgba(bytes: &[u8]) -> Result<Rgba, String> {
         let (done, rest) = data.split_at_mut(y * stride);
         let prev = if y > 0 { &done[(y - 1) * stride..] } else { &[][..] };
         let cur = &mut rest[..stride];
-        for x in 0..stride {
-            let a = if x >= channels { cur[x - channels] } else { 0 };
-            let b = if y > 0 { prev[x] } else { 0 };
-            let c = if y > 0 && x >= channels { prev[x - channels] } else { 0 };
-            cur[x] = src[x].wrapping_add(match filter {
-                0 => 0,
-                1 => a,
-                2 => b,
-                3 => ((a as u16 + b as u16) / 2) as u8,
-                4 => paeth(a, b, c),
-                f => return Err(format!("row {y}: unknown filter type {f}")),
-            });
+        let bpp = channels;
+        match filter {
+            0 => cur.copy_from_slice(src),
+            1 => {
+                cur[..bpp].copy_from_slice(&src[..bpp]);
+                for x in bpp..stride {
+                    cur[x] = src[x].wrapping_add(cur[x - bpp]);
+                }
+            }
+            2 if y == 0 => cur.copy_from_slice(src),
+            2 => {
+                for x in 0..stride {
+                    cur[x] = src[x].wrapping_add(prev[x]);
+                }
+            }
+            3 => {
+                for x in 0..stride {
+                    let a = if x >= bpp { cur[x - bpp] as u16 } else { 0 };
+                    let b = if y > 0 { prev[x] as u16 } else { 0 };
+                    cur[x] = src[x].wrapping_add(((a + b) / 2) as u8);
+                }
+            }
+            4 => {
+                for x in 0..stride {
+                    let a = if x >= bpp { cur[x - bpp] } else { 0 };
+                    let (b, c) = if y > 0 { (prev[x], if x >= bpp { prev[x - bpp] } else { 0 }) } else { (0, 0) };
+                    cur[x] = src[x].wrapping_add(paeth(a, b, c));
+                }
+            }
+            f => return Err(format!("row {y}: unknown filter type {f}")),
         }
     }
     let pixels = match colour {
@@ -174,6 +192,71 @@ pub fn decode_rgba(bytes: &[u8]) -> Result<Rgba, String> {
     Ok(Rgba { width, height, pixels })
 }
 
+/// Bytes of filtered image data per deflate segment. Each segment is compressed by its own compressor (no shared dictionary) and
+/// ends in a sync flush, so segments compress in parallel and the stream is the same whatever the thread count (pigz's scheme).
+pub const SEGMENT: usize = 1 << 20;
+
+fn adler32(data: &[u8]) -> u32 {
+    let (mut a, mut b) = (1u32, 0u32);
+    for chunk in data.chunks(5552) {
+        for &x in chunk {
+            a += x as u32;
+            b += a;
+        }
+        a %= 65521;
+        b %= 65521;
+    }
+    (b << 16) | a
+}
+
+fn deflate_segment(data: &[u8], last: bool, level: u8) -> Vec<u8> {
+    use miniz_oxide::deflate::core::{compress, create_comp_flags_from_zip_params, CompressorOxide, TDEFLFlush, TDEFLStatus};
+    let mut c = CompressorOxide::new(create_comp_flags_from_zip_params(level as i32, -15, 0));
+    let mut out = vec![0u8; data.len() / 2 + 64];
+    let (mut input, mut pos) = (data, 0usize);
+    let flush = if last { TDEFLFlush::Finish } else { TDEFLFlush::Sync };
+    loop {
+        let (status, used, wrote) = compress(&mut c, input, &mut out[pos..], flush);
+        pos += wrote;
+        input = &input[used..];
+        match status {
+            TDEFLStatus::Done => break,
+            TDEFLStatus::Okay if input.is_empty() && !last && out.len() - pos >= 64 => break,
+            TDEFLStatus::Okay => {
+                if out.len() - pos < 64 {
+                    let n = out.len() * 2;
+                    out.resize(n, 0);
+                }
+            }
+            other => panic!("deflate failed: {other:?}"),
+        }
+    }
+    out.truncate(pos);
+    out
+}
+
+/// A zlib stream of `data`: header, the segments (see [`SEGMENT`]) deflated in parallel, Adler-32.
+pub fn zlib(data: &[u8]) -> Vec<u8> {
+    zlib_at(data, LEVEL)
+}
+
+/// [`zlib`] at another level (measurements only; outputs use [`LEVEL`]).
+pub fn zlib_at(data: &[u8], level: u8) -> Vec<u8> {
+    use rayon::prelude::*;
+    let n = data.len().div_ceil(SEGMENT).max(1);
+    let parts: Vec<Vec<u8>> = (0..n)
+        .into_par_iter()
+        .map(|i| deflate_segment(&data[(i * SEGMENT).min(data.len())..((i + 1) * SEGMENT).min(data.len())], i + 1 == n, level))
+        .collect();
+    let mut out = Vec::with_capacity(parts.iter().map(Vec::len).sum::<usize>() + 6);
+    out.extend_from_slice(&[0x78, 0xDA]);
+    for p in &parts {
+        out.extend_from_slice(p);
+    }
+    out.extend_from_slice(&adler32(data).to_be_bytes());
+    out
+}
+
 fn put_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&(data.len() as u32).to_be_bytes());
     let start = out.len();
@@ -183,39 +266,66 @@ fn put_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&crc.to_be_bytes());
 }
 
-fn filter_rows(img: &Rgba) -> Vec<u8> {
+/// Each row filtered with the filter whose output has the least sum of absolute signed bytes (ties: the lowest filter number). A
+/// row's choice reads only that row and the one above, so bands of rows are filtered in parallel with the same result.
+pub fn filter_rows(img: &Rgba) -> Vec<u8> {
+    use rayon::prelude::*;
     let stride = img.width as usize * 4;
     let h = img.height as usize;
-    let mut out = Vec::with_capacity(h * (stride + 1));
-    let mut cand: [Vec<u8>; 5] = std::array::from_fn(|_| vec![0u8; stride]);
-    let zero = vec![0u8; stride];
-    for y in 0..h {
-        let cur = &img.pixels[y * stride..(y + 1) * stride];
-        let prev = if y > 0 { &img.pixels[(y - 1) * stride..y * stride] } else { &zero[..] };
-        for x in 0..stride {
-            let a = if x >= 4 { cur[x - 4] } else { 0 };
-            let b = prev[x];
-            let c = if x >= 4 { prev[x - 4] } else { 0 };
-            let v = cur[x];
-            cand[0][x] = v;
-            cand[1][x] = v.wrapping_sub(a);
-            cand[2][x] = v.wrapping_sub(b);
-            cand[3][x] = v.wrapping_sub(((a as u16 + b as u16) / 2) as u8);
-            cand[4][x] = v.wrapping_sub(paeth(a, b, c));
-        }
-        let mut best = 0usize;
-        let mut best_sum = u64::MAX;
-        for (f, row) in cand.iter().enumerate() {
-            let sum: u64 = row.iter().map(|&b| (b as i8).unsigned_abs() as u64).sum();
-            if sum < best_sum {
-                best = f;
-                best_sum = sum;
+    let mut out = vec![0u8; h * (stride + 1)];
+    if stride == 0 {
+        return out;
+    }
+    let band = (SEGMENT / (stride + 1)).max(1);
+    out.par_chunks_mut(band * (stride + 1)).enumerate().for_each(|(b, dst)| {
+        let zero = vec![0u8; stride];
+        for (r, row_out) in dst.chunks_mut(stride + 1).enumerate() {
+            let y = b * band + r;
+            let cur = &img.pixels[y * stride..(y + 1) * stride];
+            let prev = if y > 0 { &img.pixels[(y - 1) * stride..y * stride] } else { &zero[..] };
+            // One pass for the five sums, a second writes the chosen filter.
+            let mut sums = [0u64; 5];
+            let abs = |v: u8| (v as i8).unsigned_abs() as u64;
+            for x in 0..stride {
+                let a = if x >= 4 { cur[x - 4] } else { 0 };
+                let b = prev[x];
+                let c = if x >= 4 { prev[x - 4] } else { 0 };
+                let v = cur[x];
+                sums[0] += abs(v);
+                sums[1] += abs(v.wrapping_sub(a));
+                sums[2] += abs(v.wrapping_sub(b));
+                sums[3] += abs(v.wrapping_sub(((a as u16 + b as u16) / 2) as u8));
+                sums[4] += abs(v.wrapping_sub(paeth(a, b, c)));
+            }
+            let mut best = 0usize;
+            for f in 1..5 {
+                if sums[f] < sums[best] {
+                    best = f;
+                }
+            }
+            row_out[0] = best as u8;
+            let dst = &mut row_out[1..];
+            for x in 0..stride {
+                let a = if x >= 4 { cur[x - 4] } else { 0 };
+                let b = prev[x];
+                let c = if x >= 4 { prev[x - 4] } else { 0 };
+                let v = cur[x];
+                dst[x] = match best {
+                    0 => v,
+                    1 => v.wrapping_sub(a),
+                    2 => v.wrapping_sub(b),
+                    3 => v.wrapping_sub(((a as u16 + b as u16) / 2) as u8),
+                    _ => v.wrapping_sub(paeth(a, b, c)),
+                };
             }
         }
-        out.push(best as u8);
-        out.extend_from_slice(&cand[best]);
-    }
+    });
     out
+}
+
+/// The IDAT payload of an image at a deflate level (measurements only).
+pub fn idat_at(img: &Rgba, level: u8) -> Vec<u8> {
+    zlib_at(&filter_rows(img), level)
 }
 
 /// The canonical `.dmi` bytes for an RGBA sheet and its DMI description text.
@@ -233,16 +343,16 @@ pub fn encode_dmi(img: &Rgba, description: &str) -> Vec<u8> {
     match latin1 {
         Some(bytes) => {
             text.push(0);
-            text.extend_from_slice(&miniz_oxide::deflate::compress_to_vec_zlib(&bytes, LEVEL));
+            text.extend_from_slice(&zlib(&bytes));
             put_chunk(&mut out, b"zTXt", &text);
         }
         None => {
             text.extend_from_slice(&[1, 0, 0, 0]); // compressed, method 0, empty language tag, empty translated keyword
-            text.extend_from_slice(&miniz_oxide::deflate::compress_to_vec_zlib(description.as_bytes(), LEVEL));
+            text.extend_from_slice(&zlib(description.as_bytes()));
             put_chunk(&mut out, b"iTXt", &text);
         }
     }
-    let idat = miniz_oxide::deflate::compress_to_vec_zlib(&filter_rows(img), LEVEL);
+    let idat = zlib(&filter_rows(img));
     put_chunk(&mut out, b"IDAT", &idat);
     put_chunk(&mut out, b"IEND", &[]);
     out
@@ -268,5 +378,26 @@ mod tests {
         assert!(validate(&torn).is_err(), "a zero hole fails the CRC");
         assert!(validate(&vec![0u8; bytes.len()]).is_err(), "an all-zero file fails");
         assert!(validate(&bytes[..bytes.len() - 1]).is_err(), "a truncated file fails");
+        // An image of several filter bands and deflate segments, with every kind of row, round-trips.
+        let (w, h) = (700u32, 900u32);
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        for (i, p) in px.iter_mut().enumerate() {
+            let (x, y) = ((i / 4) as u32 % w, (i / 4) as u32 / w);
+            *p = match y % 4 {
+                0 => (x * 3 + y) as u8,
+                1 => ((x ^ y) * 31) as u8,
+                2 => if x % 50 < 25 { 255 } else { 0 },
+                _ => ((i as u64 * 2654435761) >> 13) as u8,
+            };
+        }
+        let big_img = Rgba { width: w, height: h, pixels: px.clone() };
+        let enc = encode_dmi(&big_img, "d");
+        assert!(validate(&enc).is_ok());
+        assert_eq!(decode_rgba(&enc).unwrap().pixels, px);
+        // A stream of several segments inflates to its input (and the empty one too).
+        let big: Vec<u8> = (0..(SEGMENT * 2 + 12345)).map(|i| ((i / 7) % 253) as u8).collect();
+        for data in [&big[..], &[][..], &b"abc"[..]] {
+            assert_eq!(miniz_oxide::inflate::decompress_to_vec_zlib(&zlib(data)).unwrap(), data);
+        }
     }
 }

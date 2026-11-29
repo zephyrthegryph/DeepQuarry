@@ -231,6 +231,17 @@ cap_gb = 2
 keep = 2
 age_days = 14
 
+[cache.icons-cas]
+# The icon repack's store of generated outputs (dmbc steps icons, tools/dmb/crates/dm-buildsteps/src/icons.rs): <generator id>/<xx>/
+# <input hash>-<output hash>.dmi, shared by every worktree so an icon is encoded once per machine. Each file stands alone and is
+# checked against the hash in its name before use; a missing one is a miss (the icon is encoded again). One generator's set is about
+# 390 MB; a use refreshes the mtime, so the LRU keeps the live generator's files.
+policy = files-lru
+glob = *.dmi
+depth = 3
+cap_gb = 2
+age_days = 30
+
 [cache.tree-proofs]
 # File level is safe: each .proof/.tests.json stands alone and a missing one means "not proven yet" (re-proved).
 policy = files-lru
