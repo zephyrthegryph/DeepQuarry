@@ -1360,3 +1360,20 @@ by size: ABI preparation 6.0, front end 5.7-5.9, resources and maps 2.4, stored-
 startup capture and admission are another lane's (`compiler/patch-pass-proportional`); the front end in a new process (per-file
 results on disk, keyed by content and the macro environment read), read and lex, resources and maps, and process teardown
 are this lane's next work.
+
+## One-shot teardown left to the process exit (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+A CLI build in its own process (`--no-daemon`, `--trace`: `request_runner::run_build_in_exiting_process`) no longer frees its
+host after a successful build: once the cache batch is flushed and the base stored, the host is forgotten and the exit releases
+the address space. Freeing it walked the whole program's state: 1.5-1.8 s of a patched body edit, 2.5 s of a whole compile
+through the patch-capable host (dev-fast, measured inside the process). The one effect of a freed handle that must outlive the
+process is kept: the cache segments the build's snapshots read are touched first (`runner_disk::touch_open_snapshots`, test
+`a_handle_left_to_the_process_exit_still_touches_what_it_read`), so the size budget still evicts by last use. A failed build
+and every in-process caller (`run_build`, the tests) still free it.
+
+Measured (release, one binary with a temporary switch that freed the host as before, interleaved per sample, 8 workers, Below
+Normal, CPU load 9-74%, no rv-cli builds running): patched one-shot body edit, freed / left: wall 17.2 / 14.5, 17.5 / 15.6,
+18.4 / 16.7 s; CPU 37.3 / 34.0, 36.5 / 34.5, 38.5 / 36.6 s; peak private 4.94-5.00 GB both. Declaration edit (plain one-shot
+host, whole compile): wall 27.7 / 26.1, 37.1 (load 9%, an outlier) / 27.1, 27.7 / 26.6 s; CPU 59.9-63.5 s both (the plain
+host holds little); peak 5.60-5.62 GB both. What is left outside `run_build_one_shot` is about 0.5 s (the cache budget pass at
+exit, `cache_maintenance::finish_process`, 0.3-0.4 s when the build wrote records, and the exit itself).
