@@ -405,6 +405,20 @@ pub fn run(root: &Path, tree: &Tree, names: &[String], check: bool) -> Vec<GenRe
 
 /// [`run`] limited to the generators of one [`Generator::stage`] (all stages when None).
 pub fn run_stage(root: &Path, tree: &Tree, names: &[String], check: bool, stage: Option<u8>) -> Vec<GenResult> {
+    commit_stage(root, render_stage(root, tree, names, stage), check)
+}
+
+/// What one stage's generators rendered, not yet compared with the files on disk or written ([`commit_stage`]). Rendering reads only
+/// the tree, so a stage can be rendered beside another one and committed only if the other one left the tree as it was.
+pub struct StageRender {
+    gens: Vec<Box<dyn Generator>>,
+    rendered: Vec<((String, Vec<GenDiag>), Vec<(String, String)>, GenOut)>,
+    dme: String,
+    test_types: std::collections::BTreeSet<String>,
+}
+
+/// Renders the generators of `stage` (all of them for None) on `tree`.
+pub fn render_stage(root: &Path, tree: &Tree, names: &[String], stage: Option<u8>) -> StageRender {
     let trace = dq_hostio::var("DQ_ANALYZE_TRACE").is_ok();
     let began = std::time::Instant::now();
     // Reading and stripping every file up front pays only when most of them are read: a cold run. A run with a stored model reads the
@@ -413,7 +427,6 @@ pub fn run_stage(root: &Path, tree: &Tree, names: &[String], check: bool, stage:
         tree.prewarm_dm();
     }
     let dme = std::fs::read_to_string(root.join("deepquarry.dme")).unwrap_or_default();
-    let mut out = Vec::new();
     let test_types = test_only_types(tree);
     if trace {
         eprintln!("analyze: gen test-only types {} ms (cumulative {} ms)", began.elapsed().as_millis(), began.elapsed().as_millis());
@@ -454,6 +467,13 @@ pub fn run_stage(root: &Path, tree: &Tree, names: &[String], check: bool, stage:
             .collect();
         handles.into_iter().map(|h| h.join().expect("a generator thread panicked")).collect()
     });
+    StageRender { gens, rendered, dme, test_types }
+}
+
+/// Compares a stage's rendered files with the files on disk and writes the ones that differ (none with `check`).
+pub fn commit_stage(root: &Path, stage: StageRender, check: bool) -> Vec<GenResult> {
+    let StageRender { gens, rendered, dme, test_types } = stage;
+    let mut out = Vec::new();
     for (g, ((text, diags), files, file_out)) in gens.iter().zip(rendered) {
         let mut diags = diags;
         diags.extend(file_out.diags);

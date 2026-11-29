@@ -487,7 +487,20 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
                 }
             }
         }
-        let r0 = super::gen::run_stage(root, &engine.tree, &names, check, Some(0));
+        // Stage 1 renders beside stage 0 on the same tree when this pass would run it next: it is committed only if stage 0 wrote
+        // nothing (the tree it read is then the tree a serial pass would hand it), else dropped and rendered again on the reloaded tree.
+        let speculate = stage1_results.is_none() && dq_hostio::var("DQ_GEN_SERIAL").is_err();
+        let (r0, spec1) = std::thread::scope(|s| {
+            let spec = speculate.then(|| {
+                std::thread::Builder::new()
+                    .name("gen-stage1".into())
+                    .stack_size(64 << 20)
+                    .spawn_scoped(s, || super::gen::render_stage(root, &engine.tree, &names, Some(1)))
+                    .expect("spawn the stage 1 render")
+            });
+            let r0 = super::gen::run_stage(root, &engine.tree, &names, check, Some(0));
+            (r0, spec.map(|h| h.join().expect("the stage 1 render panicked")))
+        });
         let wrote0: Vec<_> = r0.iter().filter(|r| r.state == super::gen::State::Written).map(|r| r.path.clone()).collect();
         if !check && !wrote0.is_empty() {
             // Stage 1 reads these files: reload the tree and start over.
@@ -511,7 +524,10 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
             break;
         }
         let declared_before = stage1_declarations(root);
-        let r1 = super::gen::run_stage(root, &engine.tree, &names, check, Some(1));
+        let r1 = match spec1 {
+            Some(rendered) => super::gen::commit_stage(root, rendered, check),
+            None => super::gen::run_stage(root, &engine.tree, &names, check, Some(1)),
+        };
         let wrote1: Vec<_> = r1.iter().filter(|r| r.state == super::gen::State::Written).map(|r| r.path.clone()).collect();
         // Report in registry order, as a single pass always did.
         let mut all = r0;
@@ -523,7 +539,18 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
             break;
         }
         if trace {
-            eprintln!("analyze: gen pass {}: stage 1 wrote {} file(s); checking that stage 0 is still fresh", pass + 1, wrote1.len());
+            let names: Vec<String> = wrote1.iter().map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect();
+            eprintln!("analyze: gen pass {}: stage 1 wrote {} file(s) ({}); checking that stage 0 is still fresh", pass + 1, wrote1.len(), names.join(", "));
+            if let Some(dir) = dq_hostio::var_os("DQ_GEN_PASS_DUMP") {
+                // Debugging a pass loop: each pass's stage 1 files, as written.
+                let dir = std::path::PathBuf::from(dir).join(format!("pass{}", pass + 1));
+                let _ = std::fs::create_dir_all(&dir);
+                for p in &wrote1 {
+                    if let Some(n) = p.file_name() {
+                        let _ = std::fs::copy(p, dir.join(n));
+                    }
+                }
+            }
         }
         written.extend(wrote1);
         if stage1_declarations(root) != declared_before {
