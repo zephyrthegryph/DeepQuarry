@@ -1402,6 +1402,22 @@ after them are EQUIVALENT; the appended proc and the edit after it differ only i
 at the end of the proc table, position 105949 against 44151 in the fresh compile), EQUIVALENT with `--ignore-order`. This is
 master's behaviour too (same bytes).
 
+### Step 2: stored records of another image than the patch base (same lane, 2026-11-29)
+
+A session with a patch base serves only a stored record of the image that base describes (a record of another image would leave
+the base behind; `request_runner` skipped it after proving it). Each of the up to four recent records was still proven in full
+first (10,767 files, 1,689 folders, 13,824 negative probes; about 0.13 s each). The record observer now reads the pair manifest's
+image hash (`PairStore::recorded_dmb_hash`: a hint that only rules a pair out; a served pair is still verified) and leaves a record
+of another image unvalidated. Test: `records_of_another_image_than_the_patch_base_are_not_proven`.
+
+Measured (release, hot daemon numeric body edits, interleaved per state, master be08b5b3fa (A) against steps 1+2 (B), private
+caches, 8 workers, Below Normal, CPU load 77-100% from other sessions, five samples each): daemon CPU per edit A 9.53-10.08 s,
+B 8.73-9.30 s. Per pass (wall, A / B): stored-record checks 0.58-0.82 / 0.29-0.49 s; startup 0.58-0.88 / 0.61-0.85 s (this
+session began with a whole compile, so it had startup hits before step 1 too); ABI preparation 0.89-2.06 / 0.92-1.25 s (rows
+proven earlier: all 105,882; validation 0.12-0.22 s, the rest is the store visit 0.27-0.48 s, the callable roster 0.16 s, the
+store prune 0.12 s); admit and patch 0.30-0.66 / 0.33-0.40 s. Proof: numeric sequence byte-identical to fresh (release B), and
+the string and appended-proc history with private caches byte-identical to master's at all six steps.
+
 ### What a patch's bytes are, against a fresh compile (the invariant as of 2026-11-29)
 
 A patched output is always equivalent to a fresh compile of the same tree (same code, tables and resources; `dmb-equiv --all
