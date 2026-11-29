@@ -806,6 +806,13 @@ impl BuildHost {
             Self::spill_generation(state.generation.as_ref());
         }
     }
+    /// After a successful build: store the active variant's patch base when no base of its program text is stored yet
+    /// (`RetainedGeneration::spill_patch_base_of_new_text`).
+    pub(crate) fn spill_patch_base_of_new_text(&self) {
+        if let Some((_, generation)) = self.generation.as_ref() {
+            generation.spill_patch_base_of_new_text(SPILL_WORKERS);
+        }
+    }
     /// Store the patch base of the active variant and of every stashed one, before the session or its compiler artifacts
     /// are released. A base already stored is not written again.
     pub(crate) fn spill_patch_bases(&self) {

@@ -12,6 +12,11 @@ set -uo pipefail
 # Below normal priority, for this script and everything it starts (cargo and rustc, the analyzer, git): the machine is also the user's desktop.
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dq_below_normal.sh"
 die() { echo "dq_land: REFUSED: $*" >&2; exit 1; }
+# Whether $1 is an ancestor of (or equal to) $2, as `git merge-base --is-ancestor` answers it, in one `git merge-base`: an ancestor is
+# exactly its own best common ancestor with the other. `--is-ancestor` walks all of master's history when the answer is no (a lane
+# with commits of its own, asked whether it is in master): 3 s per call on a quiet machine, and over 13 minutes under heavy disk load
+# (2026-11-28, a land that timed out); merge-base stops where the two histories meet (0.25 s).
+is_ancestor() { local base; base="$(git merge-base "$1" "$2" 2>/dev/null)" || return 1; [ "$base" = "$(git rev-parse -q --verify "$1^{commit}")" ]; }
 # Regenerates deepquarry.dme (and the mapping manifest) when the lane's change against master touches what they list, and commits the difference.
 regen_manifests() {
 	[ -f tools/build/gen_dme.py ] || return 0
@@ -44,22 +49,22 @@ for round in 1 2 3 4 5 6; do
 	git fetch -q origin || die "git fetch failed"
 	saves="$(git diff --name-only origin/master...HEAD -- 'data/player_saves' 'data/player_saves/*' | head -n 3 | tr '\n' ' ')"
 	[ -z "$saves" ] || die "the lane commits user save data ($saves)"
-	if git merge-base --is-ancestor HEAD origin/master; then echo "dq_land: $branch is already in origin/master"; exit 0; fi
-	if ! git merge-base --is-ancestor origin/master HEAD; then
+	if is_ancestor HEAD origin/master; then echo "dq_land: $branch is already in origin/master"; exit 0; fi
+	if ! is_ancestor origin/master HEAD; then
 		git merge -q --no-edit origin/master || die "a merge conflict with master: resolve and commit it, then run this again"
 	fi
 	regen_manifests
 	sha="$(git rev-parse HEAD)"
 	if git push -q origin "$sha:refs/heads/master"; then
 		git fetch -q origin
-		git merge-base --is-ancestor "$sha" origin/master || die "the push returned 0 but origin/master does not hold ${sha:0:12}"
+		is_ancestor "$sha" origin/master || die "the push returned 0 but origin/master does not hold ${sha:0:12}"
 		echo "dq_land: landed $branch as ${sha:0:12} in $(( $(date +%s) - t0 )) s (round $round)"
 		bash "$(dirname "${BASH_SOURCE[0]}")/dq_post_push_check.sh" start 2>/dev/null || true # report only, returns at once
 		cat "${DQ_HEALTH_STATE:-E:/dq-cache/health}/MASTER_BROKEN.txt" 2>/dev/null >&2 || true
 		exit 0
 	fi
 	git fetch -q origin 2>/dev/null || true
-	if git merge-base --is-ancestor origin/master "$sha" 2>/dev/null; then die "the push failed although origin/master is behind ${sha:0:12}: not a lost race (auth, hook or network); git's message is above"; fi
+	if is_ancestor origin/master "$sha" 2>/dev/null; then die "the push failed although origin/master is behind ${sha:0:12}: not a lost race (auth, hook or network); git's message is above"; fi
 	echo "dq_land: lost a race for master (round $round); merging again"
 done
 die "master kept moving for 6 rounds; run this again"

@@ -1173,6 +1173,17 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                 &reply,
             );
             dm_profile::request_marks_end("daemon.replied");
+            // The client has its reply. A build of new program text leaves its patch base on disk now, not only when the session
+            // is dropped, so a later daemon (after a crash, a kill or a reboot) or a one-shot compile finds it. Only the
+            // in-memory base is written (no project input is read), and a body-only build writes nothing.
+            if result.is_ok() && matches!(reply, Reply::Completed(_)) {
+                let started = Instant::now();
+                host.spill_patch_base_of_new_text();
+                let seconds = started.elapsed().as_secs_f64();
+                if seconds >= 0.05 {
+                    super::emit_stderr(format_args!("dmbd stored the patch base after the reply in {seconds:.2}s"));
+                }
+            }
             result
         }
         _ => Err(io::Error::other(
