@@ -1016,9 +1016,13 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
         }
         Request::Build(request) => {
             dm_profile::request_marks_begin();
+            // Steps before the request's output binding exists, emitted to the client once it does (`daemon.accepted_sent`).
+            let received = Instant::now();
+            let mut early: Vec<(&'static str, f64)> = Vec::new();
             crate::cache_maintenance::begin_request();
             // A death during this build is quoted from here by the next daemon start of this namespace.
             super::crash_trace::note_request(&format!("build project={}", request.project.display()));
+            early.push(("daemon.request_noted", received.elapsed().as_secs_f64()));
             if discovery {
                 return protocol::send(
                     &mut stream,
@@ -1051,6 +1055,7 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
             }
             transport::set_timeout(&mut stream, transport::BUILD_DEADLINE)?;
             let path = std::fs::canonicalize(&request.project)?;
+            early.push(("daemon.project_canonical", received.elapsed().as_secs_f64()));
             let accepted = match shared.accept_request() {
                 Ok(accepted) => accepted,
                 Err(error) => {
@@ -1060,9 +1065,11 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                     );
                 }
             };
+            early.push(("daemon.request_accepted", received.elapsed().as_secs_f64()));
             let key = RequestKey::of(&request, &path);
             let session_key = SessionKey::of(path.clone(), Some(&request));
             let session_state = shared.probe(&session_key);
+            early.push(("daemon.session_probed", received.elapsed().as_secs_f64()));
             let session_state_hot = session_state.hot;
             let stats_context = (
                 request.command == crate::request::BuildCommand::Compile,
@@ -1073,9 +1080,16 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
             let slot = shared.slot(path, Some(&request));
             let token = control::Cancellation::default();
             let _latest = LatestRequest::register(&slot, key, token.clone());
+            early.push(("daemon.slot_registered", received.elapsed().as_secs_f64()));
             protocol::send(&mut stream, &Reply::Accepted)?;
+            early.push(("daemon.accepted_sent", received.elapsed().as_secs_f64()));
             let stream = Arc::new(Mutex::new(stream));
             let _output = super::output_binding(Arc::clone(&stream));
+            if dm_profile::detail_enabled() {
+                for (label, seconds) in early {
+                    super::emit_stderr(format_args!("detail rmark {label}: {seconds:.3}s"));
+                }
+            }
             let _binding = control::bind(token);
             let admission = admission_deadline::AdmissionDeadline::new(Instant::now());
             let _serial = match slot.lock_request_until(&admission) {
@@ -1089,12 +1103,14 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                     )
                 }
             };
+            dm_profile::request_mark("daemon.request_serial");
             if let Err(error) = shared.await_memory(&session_key, session_state_hot) {
                 return protocol::send(
                     &mut *stream.lock().unwrap_or_else(|e| e.into_inner()),
                     &Reply::Rejected(crate::request_failure::RequestFailure::from_error(&error)),
                 );
             }
+            dm_profile::request_mark("daemon.memory_admitted");
             let _permit = match shared.acquire_accepted_until(&accepted, request.workers, &admission) {
                 Ok(permit) => permit,
                 Err(error) => {
@@ -1106,6 +1122,7 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                     )
                 }
             };
+            dm_profile::request_mark("daemon.workers_admitted");
             let mut host = match slot.lock_host_until(&admission) {
                 Ok(host) => host,
                 Err(error) => {
