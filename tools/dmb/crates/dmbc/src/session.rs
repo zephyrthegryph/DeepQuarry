@@ -574,6 +574,7 @@ impl SessionRecords {
             },
             &mut None,
             &mut Vec::new(),
+            &mut 0,
         )
     }
     /// As above, sharing one directory-proof capture across the records of a
@@ -590,6 +591,8 @@ impl SessionRecords {
         observer: impl FnOnce(&Record) -> bool,
         shared: &mut Option<std::sync::Arc<crate::filesystem_proofs::BulkFileSystemProofs>>,
         rejected: &mut Vec<(PathBuf, u128)>,
+        // The most files any rejected record found re-stamped (`Validation::restamped`).
+        restamped: &mut usize,
     ) -> io::Result<Option<ValidatedRecord>> {
         let started = std::time::Instant::now();
         let Some(mut record) = self.prior(id)? else {
@@ -644,6 +647,7 @@ impl SessionRecords {
         dm_profile::request_mark("session.inputs_validated");
         timings.proofs = proofs.counts();
         if !validation.unchanged() {
+            *restamped = (*restamped).max(validation.restamped);
             for path in &validation.changed {
                 if let Some(content) = record.inputs.recorded_content(path) {
                     rejected.push((path.clone(), content));
