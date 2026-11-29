@@ -3,7 +3,7 @@ name = "dm-buildsteps"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "The build tool's pre-compile steps, native: manifest generation, validate-dme, the icon repack's change detection"
+description = "The build tool's pre-compile steps, native: manifest generation, validate-dme, the icon repack"
 
 [dependencies]
 regex = "1"
@@ -11,3 +11,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 rayon = "1.12"
+# The icon repack's encoder, pinned by Cargo.lock: a version change changes output bytes (bump png::GENERATOR with it).
+miniz_oxide = "0.9"
+crc32fast = "1.5"
+toml = "0.8"

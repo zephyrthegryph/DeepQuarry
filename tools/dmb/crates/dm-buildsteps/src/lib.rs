@@ -4,7 +4,7 @@
 //! * `manifest`: `deepquarry.dme`, the test tree's include lists and the mapping manifest (formerly tools/build/gen_dme.py,
 //!   gen_test_includes.py and gen_mapping_dme.py, whose output this reproduces byte for byte).
 //! * `validate`: every `.dm` file under `code/` is reachable from the manifest (formerly the build tool's validate-dme).
-//! * `icons`: whether the icon repack (tools/dq_icons/build_step.py) would do anything; the build tool starts it only then.
+//! * `icons`: the icon repack (formerly tools/dq_icons/build_step.py): stale or corrupt outputs regenerated with a pinned encoder.
 
 #[cfg(test)]
 #[path = "../../../shared/test_scratch.rs"]
@@ -17,7 +17,9 @@ pub mod glob;
 pub mod icons;
 pub mod ignored;
 pub mod mapping;
+pub mod png;
 pub mod py;
+pub mod repack;
 pub mod store;
 pub mod tree;
 pub mod validate;

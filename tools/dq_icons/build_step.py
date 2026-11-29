@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Build-time step: regenerate stale .dmi files into a build-output tree.
 
+FALLBACK ONLY. The live step is native, `dmbc steps icons` (tools/dmb/crates/dm-buildsteps/src/icons.rs): it records each
+output's hash, regenerates a missing, changed or corrupt output, and writes canonical bytes with a pinned encoder. The build
+runs this module only when the compiler predates that (it answers exit 10). Outputs written here are not canonical; the native
+step regenerates them on its next run because their bytes no longer match its record.
+
 For each foo.dmi.toml + foo.png pair under one of the source roots, emit
 the corresponding .dmi into the build-output tree at the same relative
 path. Example:
@@ -56,11 +61,15 @@ from . import repack as repack_mod  # noqa: E402
 _DEFAULT_REPACK_WORKERS = 4
 
 
-def _repack_worker_count() -> int:
-    raw = os.environ.get("DQ_ICON_WORKERS", "")
-    if raw.isdigit() and int(raw) > 0:
-        return int(raw)
-    return max(1, min(_DEFAULT_REPACK_WORKERS, os.cpu_count() or 4))
+def configured_workers(env) -> int:
+    """DQ_ICON_WORKERS: a plain decimal 1-32 (no sign, padding or leading zero), default 4; the same rule as the native step
+    (dm-buildsteps/src/icons.rs, configured_workers)."""
+    raw = env.get("DQ_ICON_WORKERS")
+    if raw is None:
+        return _DEFAULT_REPACK_WORKERS
+    if not (0 < len(raw) <= 2 and raw.isascii() and raw.isdigit() and not raw.startswith("0") and 1 <= int(raw) <= 32):
+        raise ValueError(f"DQ_ICON_WORKERS must be a whole number from 1 to 32, not {raw[:20]!r}")
+    return int(raw)
 
 
 def _pid_alive_waiter(pid: int):
@@ -208,11 +217,21 @@ def _repack_one(args: tuple[Path, Path, str]) -> tuple[Path, str | None]:
     Returns (toml, error_str_or_None).
     """
     toml, out_dmi, input_hash = args
+    tmp = out_dmi.with_name(f".{out_dmi.name}.{os.getpid()}-py.tmp")
     try:
-        repack_mod.repack(toml, out_path=out_dmi)
+        # Atomic: a temporary file beside the output, flushed to disk, renamed over it (a crash leaves the old file or the new
+        # one, never a torn one).
+        repack_mod.repack(toml, out_path=tmp)
+        with open(tmp, "rb+") as f:
+            os.fsync(f.fileno())
+        os.replace(tmp, out_dmi)
         _hash_sidecar_path(out_dmi).write_text(input_hash, encoding="ascii")
         return toml, None
     except Exception as e:  # noqa: BLE001
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
         return toml, f"{type(e).__name__}: {e}"
 
 
@@ -327,6 +346,7 @@ def _sweep_stale(output_root: Path, live_dmis: set[Path]) -> int:
 
 
 def run(roots: list[Path], output_root: Path) -> int:
+    repack_workers = configured_workers(os.environ)  # before the scan: a bad value fails at once
     tomls = _gather_tomls(roots, output_root)
     if not tomls:
         return 0
@@ -350,7 +370,7 @@ def run(roots: list[Path], output_root: Path) -> int:
             pending.append((toml, out_dmi))
     stat_skipped = skipped
     # 4x CPUs is a sweet spot for I/O bound work with cheap CPU per item.
-    check_workers = (os.cpu_count() or 4) * 4
+    check_workers = min(16, 4 * repack_workers)
     with ThreadPoolExecutor(max_workers=check_workers) as pool:
         for toml, out_dmi, is_dirty, current_hash in pool.map(
             _check_one, pending, chunksize=32
@@ -379,7 +399,6 @@ def run(roots: list[Path], output_root: Path) -> int:
                 else:
                     repacked += 1
         else:
-            repack_workers = _repack_worker_count()
             with ProcessPoolExecutor(
                 max_workers=repack_workers,
                 initializer=_worker_init,

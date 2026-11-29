@@ -1457,6 +1457,12 @@ fn run_build_attempt(
         dm_profile::request_mark("finalization.declarations_published");
         if let Some(generation) = &generation {
             generation.publish_successful();
+            if !retains_query_owners {
+                // A one-request host uses nothing of the generation after this but its patch slot (the base it stores
+                // before the process exits): the composition plan, the encoded image and the wire memo (about 0.2 GB)
+                // are freed before the cache batch is finished, where this host's private peak was.
+                generation.clear();
+            }
         }
         dm_profile::request_mark("finalization.generation_published");
         if let Some(memo) = procedure_memo.as_ref() {

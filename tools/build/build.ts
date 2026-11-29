@@ -239,31 +239,32 @@ export const DmMapsIncludeTarget = new Juke.Target({
   },
 });
 
-// regenerate .dmi files from their PNG + .dmi.toml sources
-// before DM compile. Architecture A migration: every DMI has editable
-// PNG + TOML sources alongside it; this target re-packs them when stale.
+// regenerate .dmi files from their PNG + .dmi.toml sources before the DM compile: every DMI has editable PNG + TOML sources, and
+// this target repacks them into icons/gen/ when stale.
 //
-// inputs/outputs are declared so Juke can validate freshness: when no
-// *.dmi.toml or *.png source is newer than any icons/gen/**/*.dmi output
-// Juke skips the target entirely, giving a ~0.9s speedup on clean builds.
-// build_step.py's own BLAKE2b dirty-check is the authoritative per-file
-// gate; Juke's coarser mtime check is the outer skip-entirely gate.
+// The repack runs inside the compiler (`dmbc steps icons`, dm-buildsteps/src/icons.rs): stat fingerprints against
+// icons/gen/.icons-record.json decide what to look at, so a build where nothing changed reads no file; an output whose input hash
+// changed, or whose bytes are missing, differ from the recorded hash or fail the PNG check, is regenerated with the pinned encoder
+// (the same bytes on every machine) and written atomically. tools/dq_icons/build_step.py is the fallback for a compiler that
+// predates the native repack (it answers exit 10, "work to do").
 export const IconRepackTarget = new Juke.Target({
-  // The compiler decides first whether the repack has anything to do (`dmbc steps icons`, dm-buildsteps/src/icons.rs: the stat
-  // fingerprints of every source pair against build_step.py's own .stat-manifest.json, and no output without a source), so a build
-  // where no icon changed never starts Python. Otherwise build_step.py runs as before (its BLAKE2b check is the authority).
   dependsOn: () => (analyzeStandalone() ? [] : [DmbcTarget]),
   executes: async () => {
     const t0 = Date.now();
     const roots = ['icons', 'maps'];
     if (fs.existsSync(stepsExe())) {
-      const check = await runSteps('icon-repack', ['icons', '--output', 'icons/gen', ...roots]);
+      // The step watches this pid and exits when the build dies; Windows does not kill child processes with their parent.
+      const check = await runSteps('icon-repack', ['icons', '--output', 'icons/gen', ...roots], { DQ_BUILD_PID: String(process.pid) });
       if (check.status === 0) {
         Juke.logger.info(check.out.trim());
         return;
       }
-      if (check.status !== 10) Juke.logger.warn(`icon-repack: the native check failed (exit ${check.status}): ${check.out.trim()}; repacking`);
-      else Juke.logger.info(check.out.trim());
+      if (check.status === 1 || check.status === 2) {
+        Juke.logger.error(check.out.trim());
+        throw new Juke.ExitCode(1);
+      }
+      if (check.status !== 10) Juke.logger.warn(`icon-repack: the native step failed (exit ${check.status}): ${check.out.trim()}; repacking in Python`);
+      else Juke.logger.info(`${check.out.trim()} (this compiler predates the native repack: repacking in Python)`);
     }
     // The wall time is logged beside the repack's own figure: a gap between them is time outside the repack (27 October: 231 s against a
     // 9.7 s repack, from a synchronous target beside it blocking the event loop; see VerdigrisBindingsCheckTarget).
@@ -926,13 +927,13 @@ export const AnalyzeBuildTarget = new Juke.Target({
 // (deepquarry.dme and the test lists) then `steps mapping`, so `analyze gen` can start once the manifest is final (see GenTarget).
 /** The compiler executable that runs the build steps (`dmbc steps ...`). */
 const stepsExe = (): string => path.resolve(dmbcBinOverride() || sharedDmbcExe('dmbc'));
-const runSteps = async (label: string, args: string[]): Promise<{ status: number | null; out: string }> => {
+const runSteps = async (label: string, args: string[], env?: NodeJS.ProcessEnv): Promise<{ status: number | null; out: string }> => {
   const exe = stepsExe();
   if (!fs.existsSync(exe)) {
     Juke.logger.error(`${label}: the compiler ${exe} is missing; the build steps run inside it (build the dmbc target)`);
     throw new Juke.ExitCode(1);
   }
-  const result = await runCaptured(exe, ['steps', ...args], { drainMs: 50 });
+  const result = await runCaptured(exe, ['steps', ...args], { drainMs: 50, ...(env ? { env: { ...process.env, ...env } } : {}) });
   if (result.error) {
     Juke.logger.error(`${label}: could not run ${exe} steps: ${result.error.message}`);
     throw new Juke.ExitCode(1);

@@ -326,11 +326,14 @@ dependencies = [
 name = "dm-buildsteps"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
+ "miniz_oxide",
  "rayon",
  "regex",
  "serde",
  "serde_json",
  "sha2",
+ "toml 0.8.23",
 ]
 
 [[package]]
