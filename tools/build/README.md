@@ -41,8 +41,9 @@ repack records each output's SHA-256 and size beside its input hash in `icons/ge
 differs from its record or fails the PNG check (every chunk CRC) is regenerated, with a pinned encoder (miniz_oxide from Cargo.lock,
 one IDAT, fixed filter and level: the same bytes on every machine) and an atomic write (temporary file, fsync, rename). Stat
 fingerprints keep the no-change run free of reads; `dmbc steps icons --verify` hashes and checks every output, `--check` only
-answers (exit 10: work to do). A seed (`DQ_ICON_SEED`, or the main checkout's `icons/gen`) is copied only when its bytes match the
-seed's record. Python `tools/dq_icons/build_step.py` is the fallback for a compiler that predates the native repack. `DQ_STEPS_TRACE=1` prints the phase timings. `code/engine/_generated/`, `code/_generated/reads.dm` and
+answers (exit 10: work to do). Generated outputs are shared machine-wide in `E:/dq-cache/icons-cas`
+(`DQ_ICON_CACHE`; keyed by generator and input hash, checked against the output hash before use), so an icon is encoded once per
+machine. A seed (`DQ_ICON_SEED`, or the main checkout's `icons/gen`) is copied only when its bytes match the seed's record. Python `tools/dq_icons/build_step.py` is the fallback for a compiler that predates the native repack. `DQ_STEPS_TRACE=1` prints the phase timings. `code/engine/_generated/`, `code/_generated/reads.dm` and
 the tgui interface types are written by `analyze gen` and gitignored. With no analyze binary the gen step fails rather than compile
 generated files that may come from another branch; `DQ_ALLOW_STALE_GEN=1` compiles the copy on disk anyway, `DQ_SKIP_GEN=1` skips the
 step.

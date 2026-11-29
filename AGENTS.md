@@ -249,8 +249,8 @@ Always enter through `build.sh`/`build.bat`: they pin `DQ_BUILD_ROOT` to their o
 - **Icon repack** (`dmbc steps icons`, `tools/dmb/crates/dm-buildsteps/src/icons.rs`; reference semantics `tools/dq_icons/`):
   `png` + `dmi.toml` into `icons/gen/`. Each output's hash is recorded (`icons/gen/.icons-record.json`); a missing, changed or
   corrupt output is regenerated, written atomically, with canonical bytes (the same on every machine). `dmbc steps icons --verify`
-  checks every output. A fresh worktree seeds `icons/gen/` from the main checkout's copy (or `DQ_ICON_SEED`), copying only files
-  that match the seed's record. At most 4 icons regenerate at once (`DQ_ICON_WORKERS`), and the step exits when the build that
+  checks every output. Outputs are shared machine-wide (`E:/dq-cache/icons-cas`, checked before use), so a fresh worktree copies
+  instead of encoding; it also seeds from the main checkout's copy (or `DQ_ICON_SEED`), only files that match the seed's record. At most 4 icons regenerate at once (`DQ_ICON_WORKERS`), and the step exits when the build that
   started it dies.
   Runtime DMI reads resolve the `icons/gen/` copy automatically.
 - **verdigris** (`VerdigrisTarget`): builds `verdigris.dll` / `libverdigris.so` when source is
