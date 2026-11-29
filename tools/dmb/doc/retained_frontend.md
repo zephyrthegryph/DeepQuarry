@@ -1475,6 +1475,11 @@ frontend (`CapturedStartup::plan`, `StartupFacts::plan_for`, which checks the fr
 `PlanMode::Eager`, as before. Target: startup 0.39-0.51 s -> about 0.2 s on a hot patched edit. No dm-tree change (the symbol
 overlay is computed in dmbc exactly as `assemble_procedure_rows` builds it, and the plan's own table is replaced by that one).
 
+Measured (release, hot daemon, paired and interleaved with step 4, numeric body edits n1-n5, load 25-74%): startup 0.43-0.49 s ->
+0.28-0.36 s; the four passes 1.38-1.83 s -> 1.22-1.75 s (records, the next item, dominated the high sample); daemon CPU per edit
+6.2-7.6 s -> 5.8-8.0 s. Bytes: identical to step 4 at every state, and the string and append history (one-shot base, three string
+edits, added proc, body edit after it) is byte-identical to step 4's at all six images.
+
 ### What a patch's bytes are, against a fresh compile (the invariant as of 2026-11-29)
 
 A patched output is always equivalent to a fresh compile of the same tree (same code, tables and resources; `dmb-equiv --all
