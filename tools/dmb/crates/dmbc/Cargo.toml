@@ -35,6 +35,8 @@ dm-codegen-byond = { path = "../dm-codegen-byond" }
 dm-link = { path = "../dm-link" }
 
 dm-resources = { path = "../dm-resources" }
+# The build tool's pre-compile steps (`dmbc steps ...`: manifest generation, validate-dme, the icon repack's change detection).
+dm-buildsteps = { path = "../dm-buildsteps" }
 # The lint and analysis engine: `dmbc analyze ...` (one program for compile and analysis).
 dq-analyze = { path = "../../../analyze" }
 dq-hostio = { path = "../../../analyze/hostio" }

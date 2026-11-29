@@ -1,0 +1,210 @@
+//! `dmbc steps <manifest|dme|mapping|validate|icons|pre> [--root DIR] ...`. Exit status: 0 done (or nothing to do), 1 a check failed, 2 a
+//! spec error; `manifest` is `dme` then `mapping`; `icons` exits 10 when the Python repack has work to do. `pre` is `manifest` then `icons` in one process.
+
+use crate::{dme, icons, mapping, py, store::Store, tree::Tree, validate};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+fn ms(t: Instant) -> u128 {
+    t.elapsed().as_millis()
+}
+
+/// `gen_dme.main` (no flags) then `gen_mapping_dme.main`: writes what changed. Returns the exit status.
+pub fn manifest(root: &Path, tree: &mut Tree, store: &mut Store) -> i32 {
+    let t0 = Instant::now();
+    let code = dme_step(root, tree, store);
+    if code != 0 {
+        return code;
+    }
+    let t1 = Instant::now();
+    let code = mapping_step(root, tree, store);
+    println!("steps manifest: {} ms (dme {} ms, mapping {} ms; {} files walked, {} read)", ms(t0), (t1 - t0).as_millis(), ms(t1), tree.walked, store.reads);
+    code
+}
+
+/// `gen_dme.main` (no flags): deepquarry.dme and the test tree's include lists.
+pub fn dme_step(root: &Path, tree: &mut Tree, store: &mut Store) -> i32 {
+    let spec_text = match std::fs::read_to_string(root.join(dme::SPEC)) {
+        Ok(t) => py::universal(t),
+        Err(e) => {
+            eprintln!("gen_dme: {}: {e}", dme::SPEC);
+            return 2;
+        }
+    };
+    let text = match dme::generate(root, tree, store, &spec_text, false) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("gen_dme: {e}");
+            return 2;
+        }
+    };
+    // The test tree's lists are written with the manifest (gen_dme.py runs gen_test_includes.main first).
+    let mut tests_rc = 0;
+    match std::fs::read_to_string(root.join(dme::TSPEC)).map(py::universal) {
+        Err(e) => {
+            eprintln!("gen_test_includes: {}: {e}", dme::TSPEC);
+            tests_rc = 2;
+        }
+        Ok(tspec) => match { let t = Instant::now(); let r = dme::generate_tests(root, tree, &tspec); crate::trace("tests", t); r } {
+            Err(e) => {
+                eprintln!("gen_test_includes: {e}");
+                tests_rc = 2;
+            }
+            Ok(texts) => {
+                for (path, text) in texts {
+                    match py::write_if_changed(&root.join(&path), &text) {
+                        Ok(true) => println!(
+                            "gen_test_includes: wrote {path} ({} includes)",
+                            text.matches("\n#include").count() + usize::from(text.starts_with("#include"))
+                        ),
+                        Ok(false) => {}
+                        Err(e) => {
+                            eprintln!("gen_test_includes: {path}: {e}");
+                            tests_rc = 1;
+                        }
+                    }
+                }
+            }
+        },
+    }
+    match py::write_if_changed(&root.join(dme::DME), &text) {
+        Ok(true) => println!("gen_dme: wrote {} ({} includes)", dme::DME, text.matches("\n#include").count()),
+        Ok(false) => {}
+        Err(e) => {
+            eprintln!("gen_dme: {}: {e}", dme::DME);
+            return 1;
+        }
+    }
+    if tests_rc != 0 {
+        return 1;
+    }
+    0
+}
+
+/// `gen_mapping_dme.main` (no flags): deepquarry.mapping.dme and the variant stubs.
+pub fn mapping_step(root: &Path, tree: &mut Tree, store: &mut Store) -> i32 {
+    let out = match mapping::build(root, tree, store) {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("gen_mapping_dme: {e}");
+            return 1;
+        }
+    };
+    let wrote_stubs = py::write_if_changed(&root.join(mapping::STUBS), &out.stubs);
+    let wrote_dme = py::write_if_changed(&root.join(mapping::MAPPING_DME), &out.mapping);
+    match (wrote_stubs, wrote_dme) {
+        (Ok(a), Ok(b)) => {
+            if a || b {
+                println!("wrote {} and {} ({} stub types)", mapping::STUBS, mapping::MAPPING_DME, out.count);
+            }
+        }
+        (Err(e), _) | (_, Err(e)) => {
+            eprintln!("gen_mapping_dme: {e}");
+            return 1;
+        }
+    }
+    0
+}
+
+pub fn run_validate(root: &Path, tree: &mut Tree, store: &mut Store) -> i32 {
+    let t0 = Instant::now();
+    let verdict = match validate::validate(root, tree, store) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("validate-dme: {e}");
+            return 1;
+        }
+    };
+    let wip = std::env::var_os("DQ_WIP_TREE").is_some_and(|v| !v.is_empty()) || std::env::var_os("DQ_ALLOW_UNREACHABLE_DM").is_some_and(|v| !v.is_empty());
+    if !verdict.missing.is_empty() {
+        let list: String = verdict.missing.iter().map(|f| format!("\n  {f}")).collect();
+        if wip {
+            println!("DQ_WIP_TREE is set: ignoring {} .dm file(s) not reachable from {}:{list}", verdict.missing.len(), dme::DME);
+            return 0;
+        }
+        eprintln!(
+            "{} .dm file(s) under code/ are not reachable from {} via the #include graph (silently uncompiled):{list}\n\nAdd each file to deepquarry.dme (or an included aggregator), or delete it if unused.",
+            verdict.missing.len(),
+            dme::DME
+        );
+        return 1;
+    }
+    println!("validate-dme: all {} code/ .dm files are reachable from the DME ({} ms, {} read).", verdict.checked, ms(t0), store.reads);
+    0
+}
+
+pub fn run_icons(root: &Path, output: &str, roots: &[String]) -> i32 {
+    let t0 = Instant::now();
+    match icons::check(root, output, roots) {
+        icons::IconState::UpToDate { sources } => {
+            println!("icon-repack: up to date ({sources} sources checked natively in {} ms)", ms(t0));
+            0
+        }
+        icons::IconState::Stale { why } => {
+            println!("icon-repack: work to do ({why}; checked in {} ms)", ms(t0));
+            10
+        }
+    }
+}
+
+/// `args` are the words after `steps`.
+pub fn main(args: &[String]) -> i32 {
+    let mut root = PathBuf::from(".");
+    let mut output = "icons/gen".to_string();
+    let mut rest: Vec<String> = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--root" => root = PathBuf::from(it.next().cloned().unwrap_or_default()),
+            "--output" => output = it.next().cloned().unwrap_or_default(),
+            _ => rest.push(a.clone()),
+        }
+    }
+    let Some((command, roots)) = rest.split_first() else {
+        eprintln!("usage: dmbc steps <manifest|dme|mapping|validate|icons|pre> [--root DIR] [--output icons/gen] [icon roots...]");
+        return 2;
+    };
+    let icon_roots: Vec<String> = if roots.is_empty() { vec!["icons".into(), "maps".into()] } else { roots.to_vec() };
+    let mut tree = Tree::default();
+    let t = Instant::now();
+    let mut store = Store::open(&root);
+    crate::trace("store open", t);
+    let code = match command.as_str() {
+        "manifest" => {
+            let c = manifest(&root, &mut tree, &mut store);
+            store.save(false);
+            c
+        }
+        "dme" | "mapping" => {
+            let t0 = Instant::now();
+            let c = if command == "dme" { dme_step(&root, &mut tree, &mut store) } else { mapping_step(&root, &mut tree, &mut store) };
+            let ts = Instant::now();
+            let tree = std::cell::RefCell::new(&mut tree);
+            store.save_with(true, |rel| tree.borrow_mut().present(rel));
+            crate::trace("store save", ts);
+            println!("steps {command}: {} ms ({} files walked, {} read)", ms(t0), tree.borrow().walked, store.reads);
+            c
+        }
+        "validate" => {
+            let c = run_validate(&root, &mut tree, &mut store);
+            let tree = std::cell::RefCell::new(&mut tree);
+            store.save_with(true, |rel| tree.borrow_mut().present(rel));
+            c
+        }
+        "icons" => run_icons(&root, &output, &icon_roots),
+        "pre" => {
+            let c = manifest(&root, &mut tree, &mut store);
+            store.save(false);
+            if c != 0 {
+                return c;
+            }
+            run_icons(&root, &output, &icon_roots)
+        }
+        other => {
+            eprintln!("dmbc steps: unknown step {other}");
+            2
+        }
+    };
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+    code
+}

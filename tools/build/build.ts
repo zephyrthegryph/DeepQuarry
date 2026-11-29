@@ -182,8 +182,10 @@ Juke.chdir('../..', import.meta.url);
   const real = (p: string) => fs.realpathSync.native(path.resolve(p)).toLowerCase();
   const scriptRoot = path.resolve(path.dirname(process.argv[1] ?? '.'), '../..');
   const expected = process.env.DQ_BUILD_ROOT || scriptRoot;
-  const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { windowsHide: true, cwd: expected, encoding: 'utf-8' });
-  const toplevel = top.status === 0 ? top.stdout.trim() : expected;
+  // build.sh derived DQ_BUILD_ROOT from git itself (DQ_BUILD_ROOT_FROM_GIT names the same path): no second git start for it.
+  const fromGit = process.env.DQ_BUILD_ROOT_FROM_GIT && process.env.DQ_BUILD_ROOT_FROM_GIT === process.env.DQ_BUILD_ROOT;
+  const top = fromGit ? null : spawnSync('git', ['rev-parse', '--show-toplevel'], { windowsHide: true, cwd: expected, encoding: 'utf-8' });
+  const toplevel = fromGit ? expected : top && top.status === 0 ? top.stdout.trim() : expected;
   const roots = { cwd: process.cwd(), argv: scriptRoot, DQ_BUILD_ROOT: expected, git: toplevel };
   const distinct = new Set(Object.values(roots).map(real));
   if (distinct.size !== 1) {
@@ -247,21 +249,33 @@ export const DmMapsIncludeTarget = new Juke.Target({
 // build_step.py's own BLAKE2b dirty-check is the authoritative per-file
 // gate; Juke's coarser mtime check is the outer skip-entirely gate.
 export const IconRepackTarget = new Juke.Target({
-  // No Juke inputs/outputs: build_step.py does its own BLAKE2b dirty-check, and
-  // declaring an 'icons/gen/**/*.dmi' output makes Juke try to touch outputs
-  // that may not exist yet, crashing the build. Let the python step gate itself.
+  // The compiler decides first whether the repack has anything to do (`dmbc steps icons`, dm-buildsteps/src/icons.rs: the stat
+  // fingerprints of every source pair against build_step.py's own .stat-manifest.json, and no output without a source), so a build
+  // where no icon changed never starts Python. Otherwise build_step.py runs as before (its BLAKE2b check is the authority).
+  dependsOn: () => (analyzeStandalone() ? [] : [DmbcTarget]),
   executes: async () => {
+    const t0 = Date.now();
+    const roots = ['icons', 'maps'];
+    if (fs.existsSync(stepsExe())) {
+      const check = await runSteps('icon-repack', ['icons', '--output', 'icons/gen', ...roots]);
+      if (check.status === 0) {
+        Juke.logger.info(check.out.trim());
+        return;
+      }
+      if (check.status !== 10) Juke.logger.warn(`icon-repack: the native check failed (exit ${check.status}): ${check.out.trim()}; repacking`);
+      else Juke.logger.info(check.out.trim());
+    }
     // The wall time is logged beside the repack's own figure: a gap between them is time outside the repack (27 October: 231 s against a
     // 9.7 s repack, from a synchronous target beside it blocking the event loop; see VerdigrisBindingsCheckTarget).
-    const t0 = Date.now();
     await Juke.exec('python3', [
       '-m', 'tools.dq_icons.build_step',
       '--output', 'icons/gen',
-      'icons', 'maps',
+      ...roots,
     ], {
       // The repack watches this pid and exits (with its worker pool) when the build
       // dies; Windows does not kill child processes with their parent.
       env: { ...process.env, DQ_BUILD_PID: String(process.pid) },
+      windowsHide: true,
     });
     Juke.logger.info(`icon-repack: wall ${((Date.now() - t0) / 1000).toFixed(1)}s (process start to exit)`);
   },
@@ -295,148 +309,22 @@ export const MapBoundsTarget = new Juke.Target({
   },
 });
 
-// validate that every .dm file under code/ is included in
-// deepquarry.dme. Runs before the DM compile so missing includes are caught
-// with a helpful error rather than silently-uncompiled code.
-// Key of the last passing validation (deepquarry.dme, the .dm file list and their stats); see lib/seed.ts.
-const VALIDATE_DME_RECORD = 'data/validate-dme.json';
+// validate that every .dm file under code/ is reachable from deepquarry.dme through the transitive #include graph (an aggregator's
+// files count; a commented-out `// #include "x.dm"` is an intentional disable; code/tests/unit_tests/ compiles only in the test
+// manifest), so missing includes fail here rather than as silently uncompiled code. Native (`dmbc steps validate`,
+// tools/dmb/crates/dm-buildsteps/src/validate.rs): it reads the manifest, the listing of code/ and the include lines of each file it
+// reaches, kept by stat, so a run after an edit reads one file (well under a second). DQ_WIP_TREE / DQ_ALLOW_UNREACHABLE_DM only warn.
 export const ValidateDmeTarget = new Juke.Target({
   // Generates code/engine/_generated first (GenTarget, defined below: hence the function form).
   dependsOn: () => [GenTarget],
-  // No Juke `inputs`: without outputs Juke globbed and stat-ed all of code/**/*.dm (synchronously) only to always run the target.
   executes: async () => {
-    // A .dm file is "compiled" if it is reachable from the .dme through the
-    // transitive #include graph — NOT just if it appears literally in the .dme.
-    // Many files are pulled in by intermediate aggregators (e.g.
-    // code/world/tgs/includes.dm includes its core/v5 subfiles; code/__odlint.dm
-    // includes __pragmas.dm). A naive "is it in the .dme" check false-positives
-    // on every such transitively-included file, so we walk the graph.
-    //
-    // #include paths in the .dme are relative to the repo root; #include paths
-    // inside a .dm file are relative to that file's own directory. Both may use
-    // either slash style.
-
-    // Resolve an #include target to a repo-root-relative, forward-slash path.
-    const resolveInclude = (baseDir: string, raw: string): string => {
-      const combined = baseDir === '.' ? raw : `${baseDir}/${raw}`;
-      const out: string[] = [];
-      for (const seg of combined.replace(/\\/g, '/').split('/')) {
-        if (seg === '' || seg === '.') continue;
-        if (seg === '..') { out.pop(); continue; }
-        out.push(seg);
-      }
-      return out.join('/');
-    };
-    const dirOf = (file: string): string => {
-      const i = file.lastIndexOf('/');
-      return i === -1 ? '.' : file.slice(0, i);
-    };
-
-    const ACTIVE_INCLUDE = /^[ \t]*#include\s+"([^"]+\.dm)"/gm;
-    const COMMENTED_INCLUDE = /^[ \t]*\/\/\s*#include\s+"([^"]+\.dm)"/gm;
-
-    const reachable = new Set<string>();  // compiled (transitively included)
-    const disabled = new Set<string>();   // intentionally commented-out includes
-    const queue: string[] = [];
-
-    const seed = (content: string, baseDir: string) => {
-      for (const m of content.matchAll(ACTIVE_INCLUDE)) {
-        queue.push(resolveInclude(baseDir, m[1]));
-      }
-      for (const m of content.matchAll(COMMENTED_INCLUDE)) {
-        disabled.add(resolveInclude(baseDir, m[1]));
-      }
-    };
-
-    const dmeText = fs.readFileSync(`${DME_NAME}.dme`, 'utf-8');
-    // Keyed by git (lib/tree_key.ts: the index already holds every file's stat), not by walking and stat-ing the 8k files here.
-    const t0 = Date.now();
-    const dmeKey = (await gitTreeKey(process.cwd(), 'validate-dme', ['code', `${DME_NAME}.dme`])) ?? `nokey-${Date.now()}`;
-    if (!process.env.DQ_FULL_CHECKS && !process.env.CI && readKeyRecord(VALIDATE_DME_RECORD) === dmeKey) {
-      Juke.logger.info(`validate-dme: up to date (key ${dmeKey.slice(0, 12)}, ${Date.now() - t0} ms); skipped`);
-      return;
-    }
-    const dmFiles = Juke.glob('code/**/*.dm');
-
-    // Reading ~8k files took 190 s on a loaded machine (a restart after a merge), so each file's include lists are kept in
-    // data/dme-gen-cache/validate-dme.json by size and mtime: only files edited since the last run are read. The result is the same as a read.
-    type IncludeFacts = { size: number; mtimeMs: number; active: string[]; commented: string[] };
-    const factsFile = 'data/dme-gen-cache/validate-dme.json';
-    let facts: Record<string, IncludeFacts> = {};
-    if (!process.env.DQ_FULL_CHECKS && !process.env.CI) {
-      try {
-        facts = JSON.parse(fs.readFileSync(factsFile, 'utf-8'));
-      } catch {
-        facts = {};
-      }
-    }
-    const usedFacts: Record<string, IncludeFacts> = {};
-    seed(dmeText, '.');
-    while (queue.length > 0) {
-      const file = queue.pop() as string;
-      if (reachable.has(file)) continue;
-      reachable.add(file);
-      let st: fs.Stats;
-      try {
-        st = fs.statSync(file);
-      } catch {
-        continue; // missing include target: DM compile will report it
-      }
-      let f = facts[file];
-      if (!f || f.size !== st.size || f.mtimeMs !== st.mtimeMs) {
-        const content = fs.readFileSync(file, 'utf-8');
-        f = {
-          size: st.size,
-          mtimeMs: st.mtimeMs,
-          active: [...content.matchAll(ACTIVE_INCLUDE)].map((m) => m[1]),
-          commented: [...content.matchAll(COMMENTED_INCLUDE)].map((m) => m[1]),
-        };
-      }
-      usedFacts[file] = f;
-      for (const raw of f.active) queue.push(resolveInclude(dirOf(file), raw));
-      for (const raw of f.commented) disabled.add(resolveInclude(dirOf(file), raw));
-    }
-    try {
-      fs.mkdirSync('data/dme-gen-cache', { recursive: true });
-      fs.writeFileSync(factsFile, JSON.stringify(usedFacts));
-    } catch {
-      // the cache is optional
-    }
-
-    // Unit-test files are compiled only under a separate test .dme, never from
-    // deepquarry.dme — exclude them from the "is it wired into the build" check.
-    const EXCLUDED_PREFIXES = [
-      'code/tests/unit_tests/',
-      'code/tests/unit_tests/',
-    ];
-
-    const missing: string[] = [];
-    for (const file of dmFiles) {
-      const normalized = file.replace(/\\/g, '/');
-      if (reachable.has(normalized) || disabled.has(normalized)) continue;
-      if (EXCLUDED_PREFIXES.some((p) => normalized.startsWith(p))) continue;
-      missing.push(normalized);
-    }
-
-    if (missing.length > 0 && (process.env.DQ_WIP_TREE || process.env.DQ_ALLOW_UNREACHABLE_DM)) {
-      Juke.logger.warn(
-        `DQ_WIP_TREE is set: ignoring ${missing.length} .dm file(s) not reachable from ${DME_NAME}.dme:\n`
-        + missing.map((f) => `  ${f}`).join('\n'),
-      );
-      return;
-    }
-    if (missing.length > 0) {
-      Juke.logger.error(
-        `${missing.length} .dm file(s) under code/ are not reachable from ${DME_NAME}.dme `
-          + 'via the #include graph (silently uncompiled):\n'
-        + missing.map((f) => `  ${f}`).join('\n')
-        + '\n\nAdd each file to deepquarry.dme (or an included aggregator), or delete it if unused.',
-      );
+    const result = await runSteps('validate-dme', ['validate']);
+    const out = result.out.trim();
+    if (result.status !== 0) {
+      if (out) console.log(out);
       throw new Juke.ExitCode(1);
     }
-    fs.mkdirSync('data', { recursive: true });
-    fs.writeFileSync(VALIDATE_DME_RECORD, JSON.stringify({ key: dmeKey, checkedAt: new Date().toISOString() }));
-    Juke.logger.info(`ValidateDme: (hash ${dmeKey.slice(0, 12)}) all ${dmFiles.length} code/ .dm files are reachable from the DME.`);
+    if (out) Juke.logger.info(out);
   },
 });
 
@@ -1027,21 +915,39 @@ export const AnalyzeBuildTarget = new Juke.Target({
 // tree keeps its mtimes and the .dmb caches hold) and caches its parse per file in data/analyze-cache:
 // about 3 s warm, 18 s cold. It fails on a generator diagnostic (a bad declaration) or a generated
 // file missing from deepquarry.dme. DQ_SKIP_GEN=1 skips it (the files must already exist); with no analyze binary the step fails unless DQ_ALLOW_STALE_GEN=1.
-// deepquarry.dme is generated (tools/build/gen_dme.py, from the .dm files on disk and the ordering spec tools/build/dme_spec.txt): every
-// target that compiles or lints DM writes it first, so adding, moving or deleting a file never needs a hand edit of the manifest.
-// The file stays committed (DreamMaker, DreamChecker and CI read it); `gen_dme.py --check` (tools/ci/check_ratchets.sh) fails when the
-// committed one is stale. DQ_DME_GEN=0 leaves the manifest alone (tools/ci/dme_order_equiv.sh compiles a reference order with it).
-const DME_GEN_RECORD = 'data/dme-gen.json';
-// What gen_dme.py and gen_mapping_dme.py read and write: the scanned trees (code, interface, maps), their own sources and specs, and
-// the manifests themselves (so a hand edit or a switch that changes them runs the generators again).
-const DME_GEN_PATHS = [
-  'code', 'interface', 'maps', `${DME_NAME}.dme`, `${DME_NAME}.mapping.dme`, 'tools/build/gen_dme.py', 'tools/build/gen_mapping_dme.py',
-  'tools/build/dme_spec.txt', 'tools/build/dme_moves.txt', 'tools/ci/check_variants.py', 'tools/ci/variant_census.py',
-];
-/** The manifest generation (gen_dme.py, then gen_mapping_dme.py), once per build process: DmeTarget and GenTarget share it, so
+// deepquarry.dme is generated (from the .dm files on disk and the ordering spec tools/build/dme_spec.txt): every target that compiles
+// or lints DM writes it first, so adding, moving or deleting a file never needs a hand edit of the manifest. The file stays committed
+// (DreamMaker, DreamChecker and CI read it); `gen_dme.py --check` (tools/ci/check_ratchets.sh) fails when the committed one is stale.
+// DQ_DME_GEN=0 leaves the manifest alone (tools/ci/dme_order_equiv.sh compiles a reference order with it).
+// The build runs the compiler's native generator (`dmbc steps manifest`, tools/dmb/crates/dm-buildsteps): the manifest, the test
+// tree's include lists and the mapping manifest in one process, byte for byte what tools/build/gen_dme.py, gen_test_includes.py and
+// gen_mapping_dme.py write (tools/build/native_steps_parity.py proves it). It keeps each file's facts by stat, so an edit costs a
+// directory walk and a read of the edited file (about 0.2 s); there is no separate skip key. It runs in two calls, `steps dme`
+// (deepquarry.dme and the test lists) then `steps mapping`, so `analyze gen` can start once the manifest is final (see GenTarget).
+/** The compiler executable that runs the build steps (`dmbc steps ...`). */
+const stepsExe = (): string => path.resolve(dmbcBinOverride() || sharedDmbcExe('dmbc'));
+const runSteps = async (label: string, args: string[]): Promise<{ status: number | null; out: string }> => {
+  const exe = stepsExe();
+  if (!fs.existsSync(exe)) {
+    Juke.logger.error(`${label}: the compiler ${exe} is missing; the build steps run inside it (build the dmbc target)`);
+    throw new Juke.ExitCode(1);
+  }
+  const result = await runCaptured(exe, ['steps', ...args], { drainMs: 50 });
+  if (result.error) {
+    Juke.logger.error(`${label}: could not run ${exe} steps: ${result.error.message}`);
+    throw new Juke.ExitCode(1);
+  }
+  // A compiler built before `dmbc steps` existed (an old DQ_DMBC_BIN) answers with its command-line usage.
+  if (result.status !== 0 && /expected analyze, compile/.test(result.out)) {
+    Juke.logger.error(`${label}: ${exe} predates \`dmbc steps\`; rebuild it from this tree (build.sh dmbc) or unset DQ_DMBC_BIN`);
+    throw new Juke.ExitCode(1);
+  }
+  return result;
+};
+/** The manifest generation (`steps dme`, then `steps mapping`), once per build process: DmeTarget and GenTarget share it, so
  * `analyze gen` can run beside the mapping generator (GenTarget). `manifestSettled` resolves once deepquarry.dme is final for this
- * build (gen_dme.py has finished, or the generation was skipped or failed); only gen_dme.py writes it. `force` runs the generation
- * again even when its key record matches (after `analyze gen` rewrote generated files the mapping generator reads). */
+ * build (`steps dme` has finished, or the generation was skipped or failed); only that step writes it. `force` runs the generation
+ * again (after `analyze gen` rewrote generated files the mapping step reads). */
 let dmeGeneration: Promise<boolean> | null = null;
 let manifestSettled: Promise<void> = Promise.resolve();
 const generateDme = (force = false): Promise<boolean> => {
@@ -1054,52 +960,31 @@ const generateDme = (force = false): Promise<boolean> => {
   dmeGeneration = previous.then(() => runDmeGeneration(force, settle)).finally(settle);
   return dmeGeneration;
 };
-/** Resolves true when the generators ran, false when skipped. Calls `settled` once deepquarry.dme will not change again. */
-async function runDmeGeneration(force: boolean, settled: () => void = () => {}): Promise<boolean> {
+/** Resolves true when the generation ran, false when skipped. Calls `settled` once deepquarry.dme will not change again. */
+async function runDmeGeneration(_force: boolean, settled: () => void = () => {}): Promise<boolean> {
   if (process.env.DQ_DME_GEN === '0') {
     Juke.logger.warn(`dme: DQ_DME_GEN=0, not regenerating ${DME_NAME}.dme`);
     return false;
   }
-  // The two generators read every scanned .dm file (9-90 s on a loaded machine). Skipped when nothing they read or write changed
-  // since they last passed here (lib/tree_key.ts); DQ_FULL_CHECKS / CI always run them. They run as child processes awaited
-  // asynchronously: spawnSync here blocked Bun's event loop, so every target beside it (icon-repack's "95-151 s" for a 1.7 s
-  // repack, the bindings check) could not finish until both generators had.
-  const useCache = !process.env.DQ_FULL_CHECKS && !process.env.CI;
   const t0 = Date.now();
-  if (useCache && !force) {
-    const key = await gitTreeKey(process.cwd(), 'dme-gen', DME_GEN_PATHS, [], false);
-    if (key && readKeyRecord(DME_GEN_RECORD) === key) {
-      Juke.logger.info(`dme: inputs unchanged since the last generation (key ${key.slice(0, 12)}, ${Date.now() - t0} ms); skipped`);
-      return false;
+  const report = (what: string, result: { status: number | null; out: string }): void => {
+    const out = result.out.trim();
+    if (result.status !== 0) {
+      if (out) console.log(out);
+      Juke.logger.error(`dme: ${what} failed; fix tools/build/dme_spec.txt (or the include it names)`);
+      throw new Juke.ExitCode(1);
     }
-  }
-  const python = process.platform === 'win32' ? 'python' : 'python3';
-  const result = await runCaptured(python, ['tools/build/gen_dme.py']);
-  const out = result.out.trim();
-  if (result.error || result.status !== 0) {
-    if (out) console.log(out);
-    Juke.logger.error(`dme: tools/build/gen_dme.py failed${result.error ? ` (${result.error.message})` : ''}; fix tools/build/dme_spec.txt`);
-    throw new Juke.ExitCode(1);
-  }
-  if (out) Juke.logger.info(out);
-  settled(); // gen_mapping_dme.py reads deepquarry.dme and writes only the mapping manifest and its stubs
+    if (out) Juke.logger.info(out);
+  };
+  report('generating deepquarry.dme', await runSteps('dme', ['dme']));
+  settled(); // the mapping step reads deepquarry.dme and writes only the mapping manifest and its stubs
   // deepquarry.mapping.dme is deepquarry.dme plus the variant stubs: regenerate it with the manifest so the two never drift.
-  const mapping = await runCaptured(python, ['tools/build/gen_mapping_dme.py']);
-  const mapOut = mapping.out.trim();
-  if (mapping.error || mapping.status !== 0) {
-    if (mapOut) console.log(mapOut);
-    Juke.logger.error(`dme: tools/build/gen_mapping_dme.py failed${mapping.error ? ` (${mapping.error.message})` : ''}`);
-    throw new Juke.ExitCode(1);
-  }
-  if (mapOut) Juke.logger.info(mapOut);
-  if (useCache) {
-    const after = await gitTreeKey(process.cwd(), 'dme-gen', DME_GEN_PATHS, [], false);
-    if (after) writeKeyRecord(DME_GEN_RECORD, after);
-  }
-  Juke.logger.info(`dme: generated in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  report('generating deepquarry.mapping.dme', await runSteps('dme', ['mapping']));
+  Juke.logger.info(`dme: generated in ${((Date.now() - t0) / 1000).toFixed(2)} s`);
   return true;
 }
 export const DmeTarget = new Juke.Target({
+  dependsOn: () => (analyzeStandalone() ? [] : [DmbcTarget]),
   executes: async () => {
     await generateDme();
   },

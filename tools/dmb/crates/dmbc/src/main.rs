@@ -63,6 +63,12 @@ fn main_inner() {
     if analyze_alias() && std::env::args().nth(1).as_deref() != Some("--serve-daemon") {
         run_analyze_alias();
     }
+    // `dmbc steps ...`: the build tool's pre-compile steps (crates/dm-buildsteps). No daemon, no forwarding: a short file-tree job.
+    if std::env::args().nth(1).as_deref() == Some("steps") {
+        dmbc::priority::apply_from_env();
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(dm_buildsteps::cli::main(&rest));
+    }
     // One latest compiler: an executable of a superseded published version hands the whole invocation to the current one (same
     // arguments, same standard streams and exit status), so a process that resolved an older version still reaches the one
     // daemon. A daemon never forwards (it retires itself), and the forwarded process is never forwarded again.
