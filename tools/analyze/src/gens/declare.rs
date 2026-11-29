@@ -164,6 +164,11 @@ impl Generator for Ids {
         "ids.dm"
     }
 
+    /// The markers and the ids defined by hand.
+    fn fold_inputs(&self, cx: &GenCx) -> Option<crate::incr::FoldInputs> {
+        Some(crate::incr::FoldInputs::new().key("markers", cx.decls().markers_key()).value("defined", &defined_elsewhere(cx, "code/engine/_generated/ids.dm")))
+    }
+
     fn generate(&self, cx: &GenCx, out: &mut GenOut) {
         let defined = defined_elsewhere(cx, "code/engine/_generated/ids.dm");
         let caps = capabilities(cx, out);
@@ -296,20 +301,28 @@ fn global_constructors(cx: &GenCx, caps: &[Cap]) -> BTreeSet<String> {
     set.extend(static_kinds(cx));
     // `every` keeps its legacy body in code/library/reactions (the system form) and dispatches a capability's every(interval, then(...)) to the engine.
     set.insert("every".to_string());
-    for f in cx.tree.select(&crate::tree::CODE_DM) {
-        if !f.rel.starts_with("code/engine/") {
-            continue;
-        }
-        for line in f.text().lines() {
-            if let Some(rest) = line.strip_prefix("/proc/") {
-                let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-                if !name.is_empty() && rest[name.len()..].trim_start().starts_with('(') {
-                    set.insert(name);
+    set.extend(engine_procs(cx).iter().cloned());
+    set
+}
+
+/// Every `/proc/name(` of the engine (code/engine/): per file, kept by content.
+fn engine_procs(cx: &GenCx) -> std::sync::Arc<BTreeSet<String>> {
+    cx.tree.memo("declare/engine-procs", || {
+        let files: Vec<&crate::tree::SourceFile> = cx.tree.select(&crate::tree::CODE_DM).into_iter().filter(|f| f.rel.starts_with("code/engine/")).collect();
+        let per: Vec<Vec<String>> = crate::incr::facts("declare-engine-procs", &files, |f| {
+            let mut names = Vec::new();
+            for line in f.text().lines() {
+                if let Some(rest) = line.strip_prefix("/proc/") {
+                    let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                    if !name.is_empty() && rest[name.len()..].trim_start().starts_with('(') {
+                        names.push(name);
+                    }
                 }
             }
-        }
-    }
-    set
+            names
+        });
+        per.into_iter().flatten().collect()
+    })
 }
 
 /// The entry kinds that are read without an instance: `STATIC_ENTRY(loot)` in DM names a constructor `loot(...)` whose entries a
@@ -454,6 +467,21 @@ impl Generator for Declare {
         "declare.dm"
     }
 
+    /// The markers (`Decls::key`), the engine's global procs and each file's op tags; the model answers the relation var types
+    /// ([`Generator::lookup`]). Nothing else is read.
+    fn fold_inputs(&self, cx: &GenCx) -> Option<crate::incr::FoldInputs> {
+        let tags = op_tag_facts(cx);
+        Some(crate::incr::FoldInputs::new().key("markers", cx.decls().markers_key()).value("engine-procs", &*engine_procs(cx)).value("op-tags", &*tags))
+    }
+
+    fn lookup(&self, cx: &GenCx, q: &[String]) -> Vec<u8> {
+        match q {
+            [kind] if kind == "model" => crate::incr::ser(&cx.sem().is_some()).unwrap_or_default(),
+            [kind, owner, var] if kind == "rel_var_type" => crate::incr::ser(&rel_var_type(cx, owner, var)).unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
     fn generate(&self, cx: &GenCx, out: &mut GenOut) {
         let t0 = std::time::Instant::now();
         let tr = dq_hostio::var_os("DQ_UI_TRACE").is_some();
@@ -567,40 +595,20 @@ fn static_blocks(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<
 /// from `declared_op_tags()` when a table is built.
 fn op_tags(cx: &GenCx, out: &mut GenOut) {
     const IMPLICIT: &[&str] = &["TAG_UI", "TAG_TOPIC"];
-    let tag_re = crate::pat!(r"\btag\(\s*(TAG_[A-Z0-9_]+)\s*\)");
-    let extend_re = crate::pat!(r"\bextend\(\s*(TAG_[A-Z0-9_]+)\s*,");
     let mut prod: BTreeSet<String> = IMPLICIT.iter().map(|s| s.to_string()).collect();
     let mut test: BTreeSet<String> = BTreeSet::new();
     let mut extends: Vec<(String, u32, String, bool)> = Vec::new();
-    // Each file's tags and extends are a function of its text: kept per file (`crate::incr`), folded in file order.
-    let files: Vec<&crate::tree::SourceFile> = cx.tree.select(&crate::tree::CODE_DM).into_iter().filter(|f| !f.rel.starts_with("code/engine/_generated/")).collect();
-    let per_file: Vec<(Vec<String>, Vec<(u32, String)>)> = crate::incr::facts("declare-op-tags", &files, |f| {
-        let mut tags = Vec::new();
-        let mut ext = Vec::new();
-        let text = &f.code().text;
-        if !text.contains("TAG_") {
-            return (tags, ext);
-        }
-        for (n, line) in text.lines().enumerate() {
-            if line.trim_start().starts_with("#define") {
-                continue;
-            }
-            for c in tag_re.captures_iter(line) {
-                tags.push(c.s(1).to_string());
-            }
-            for c in extend_re.captures_iter(line) {
-                ext.push((n as u32 + 1, c.s(1).to_string()));
-            }
-        }
-        (tags, ext)
-    });
-    for (f, (tags, ext)) in files.iter().zip(per_file) {
-        let test_only = crate::sem::gen::test_only(&f.rel);
+    for (rel, (tags, ext)) in op_tag_facts(cx).iter() {
+        let test_only = crate::sem::gen::test_only(rel);
         for name in tags {
-            if test_only { test.insert(name); } else { prod.insert(name); }
+            if test_only {
+                test.insert(name.clone());
+            } else {
+                prod.insert(name.clone());
+            }
         }
         for (line, name) in ext {
-            extends.push((f.rel.clone(), line, name, test_only));
+            extends.push((rel.clone(), *line, name.clone(), test_only));
         }
     }
     for (rel, line, name, test_only) in &extends {
@@ -626,6 +634,37 @@ fn op_tags(cx: &GenCx, out: &mut GenOut) {
     }
     out.line("\treturn tags");
     out.blank();
+}
+
+/// Each file's op tags and `extend(TAG_X, ...)` lines (file, (tags, (line, tag) extends)), in file order, files with neither left out: a
+/// function of its text, kept per file (`crate::incr`).
+fn op_tag_facts(cx: &GenCx) -> std::sync::Arc<Vec<(String, (Vec<String>, Vec<(u32, String)>))>> {
+    cx.tree.memo("declare/op-tags", || {
+        let tag_re = crate::pat!(r"\btag\(\s*(TAG_[A-Z0-9_]+)\s*\)");
+        let extend_re = crate::pat!(r"\bextend\(\s*(TAG_[A-Z0-9_]+)\s*,");
+        let files: Vec<&crate::tree::SourceFile> = cx.tree.select(&crate::tree::CODE_DM).into_iter().filter(|f| !f.rel.starts_with("code/engine/_generated/")).collect();
+        let per_file: Vec<(Vec<String>, Vec<(u32, String)>)> = crate::incr::facts("declare-op-tags", &files, |f| {
+            let mut tags = Vec::new();
+            let mut ext = Vec::new();
+            let text = &f.code().text;
+            if !text.contains("TAG_") {
+                return (tags, ext);
+            }
+            for (n, line) in text.lines().enumerate() {
+                if line.trim_start().starts_with("#define") {
+                    continue;
+                }
+                for c in tag_re.captures_iter(line) {
+                    tags.push(c.s(1).to_string());
+                }
+                for c in extend_re.captures_iter(line) {
+                    ext.push((n as u32 + 1, c.s(1).to_string()));
+                }
+            }
+            (tags, ext)
+        });
+        files.iter().zip(per_file).filter(|(_, (t, e))| !t.is_empty() || !e.is_empty()).map(|(f, p)| (f.rel.clone(), p)).collect()
+    })
 }
 
 /// The proc a type's CAPABILITIES block is generated into: a definition unique to the type (`declared_block_obj_item`), called by its
@@ -907,8 +946,32 @@ fn lazy_write_proc(out: &mut GenOut, feature: &str) {
 /// The declared type of each single-valued relation var whose entry names no type: DM does not check a typed var, so a test build compares what is
 /// written with it (own_type_ok(), rel_var_type_note()). Test builds only: a relation that names its type is already refused at runtime.
 fn rel_var_types(cx: &GenCx, out: &mut GenOut) {
+    let Some(rows) = rel_var_rows(cx) else { return };
+    out.line(crate::sem::gen::TEST_GUARD);
+    out.doc("declared_rel_var_types(): \"holder type|var\" -> the var's declared type, for the relations whose entry names none.");
+    out.line("/proc/declared_rel_var_types()");
+    out.line("	. = list()");
+    for (key, ty) in &rows {
+        out.line(format!("	.[{}] = {}", quote(key), ty));
+    }
+    out.line("#endif");
+    out.blank();
+}
+
+/// The model's answer for one relation var of [`rel_var_types`]: None without a model, Some(None) for a var that is not a single object.
+fn rel_var_type(cx: &GenCx, owner: &str, var: &str) -> Option<Option<String>> {
+    let sem = cx.sem()?;
+    Some(sem.var_decl(owner, var).filter(|sig| sig.is_object() && !sig.is_list()).map(|sig| sig.declared.clone()))
+}
+
+/// [`rel_var_types`]' rows: "holder type|var" -> the var's declared type, for each untyped single relation whose var is an object (None
+/// without a model). Each var's type is a lookup ([`GenCx::ask`]).
+fn rel_var_rows(cx: &GenCx) -> Option<BTreeMap<String, String>> {
     use std::cell::RefCell;
-    let Some(sem) = cx.sem() else { return };
+    if !cx.ask::<bool>(&["model".to_string()]) {
+        return None;
+    }
+    let model = std::cell::Cell::new(true);
     let rows: RefCell<BTreeMap<String, String>> = RefCell::new(BTreeMap::new());
     for m in cx.markers("CAPABILITIES") {
         let Some(owner) = m.args.first().map(|s| s.trim().to_string()) else { continue };
@@ -918,10 +981,12 @@ fn rel_var_types(cx: &GenCx, out: &mut GenOut) {
                     let var = args.first().and_then(|v| v.trim().strip_prefix("nameof(").and_then(|s| s.strip_suffix(')')).map(|s| s.trim().to_string()));
                     let typed = args.get(1).is_some_and(|t| split_opt(t).is_none());
                     if let (Some(var), false) = (var, typed) {
-                        if let Some(sig) = sem.var_decl(&owner, &var) {
-                            if sig.is_object() && !sig.is_list() {
-                                rows.borrow_mut().insert(format!("{}|{}", owner, var), sig.declared.clone());
+                        match cx.ask::<Option<Option<String>>>(&["rel_var_type".to_string(), owner.clone(), var.clone()]) {
+                            Some(Some(declared)) => {
+                                rows.borrow_mut().insert(format!("{}|{}", owner, var), declared);
                             }
+                            Some(None) => {}
+                            None => model.set(false),
                         }
                     }
                     String::new()
@@ -929,15 +994,7 @@ fn rel_var_types(cx: &GenCx, out: &mut GenOut) {
             }
         }
     }
-    out.line(crate::sem::gen::TEST_GUARD);
-    out.doc("declared_rel_var_types(): \"holder type|var\" -> the var's declared type, for the relations whose entry names none.");
-    out.line("/proc/declared_rel_var_types()");
-    out.line("	. = list()");
-    for (key, ty) in rows.into_inner() {
-        out.line(format!("	.[{}] = {}", quote(&key), ty));
-    }
-    out.line("#endif");
-    out.blank();
+    model.get().then(|| rows.into_inner())
 }
 
 /// The keyed relations the CAPABILITIES lists declare (`ref_one(nameof(v), /type, by = nameof(id))`): the type the holder finds and the id var both

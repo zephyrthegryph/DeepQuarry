@@ -206,6 +206,8 @@ pub struct Decls {
     pub entry_ops: Vec<(String, String)>,
     /// A digest of everything above as read from the files (the cache key of results derived from it).
     pub key: u128,
+    /// [`Decls::markers_key`], once asked.
+    markers_digest: std::sync::OnceLock<u128>,
 }
 
 /// What a key literal names, by the call it sits in (doc/rewrite/final_api.html section 4,
@@ -250,6 +252,32 @@ pub fn dme_include_order(root: &std::path::Path) -> HashMap<String, usize> {
 }
 
 impl Decls {
+    /// A digest of the markers alone (name, file, line, text, arguments, part and the line of every line of the text), in order: the
+    /// input of a generator that reads only markers. Unlike [`Decls::key`] it ignores the key literals, defines and publishers a body
+    /// edit can move.
+    pub fn markers_key(&self) -> u128 {
+        *self.markers_digest.get_or_init(|| {
+            let mut h = blake3::Hasher::new();
+            for m in &self.markers {
+                for part in [m.name.as_str(), m.rel.as_str(), m.body.as_str(), m.part.as_deref().unwrap_or("\u{1}")] {
+                    h.update(part.as_bytes());
+                    h.update(&[0xff]);
+                }
+                h.update(&m.line.to_le_bytes());
+                for a in &m.args {
+                    h.update(a.as_bytes());
+                    h.update(&[0xfe]);
+                }
+                h.update(&m.line_at(0).to_le_bytes());
+                for (i, _) in m.body.match_indices('\n') {
+                    h.update(&m.line_at(i + 1).to_le_bytes());
+                }
+                h.update(b"\n");
+            }
+            u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap())
+        })
+    }
+
     pub fn get(tree: &Tree) -> Arc<Decls> {
         tree.memo("sem/decls", || {
             let t_decls = std::time::Instant::now();

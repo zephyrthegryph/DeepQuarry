@@ -7,6 +7,7 @@
 //!   one-line edit that changes no fact leaves the key alone, so every other file's result is the one already held.
 //! * [`two_phase`]: both, wired together: facts, merge, judge.
 //! * [`cached`]: one value under one key.
+//! * [`fold`]: a whole-tree fold's result (a generator's output) under the digest of what it folded ([`FoldInputs`]).
 //! * [`keyed_reading`]: `f(file)` that reads an [`Index`] entry by entry through a [`Reads`] accessor: each entry it reads is recorded
 //!   with its digest, and the file's result is kept while every entry it read digests the same (an entry it found missing counts as
 //!   read too). A judgement that reads a few entries of a large index is then not re-run when other entries change.
@@ -648,6 +649,176 @@ where
             None => panic!("incr::cached({name}): the value was computed but could not be kept"),
         },
     }
+}
+
+/// What a fold read: the digests of the per-file facts it folds, the keys of the indexes it reads and the answers of the model lookups it
+/// made, each named. Built by a whole-tree generator before it renders ([`fold`]); two runs whose inputs digest the same render the same text.
+pub struct FoldInputs {
+    parts: Vec<(&'static str, Hash)>,
+}
+
+impl FoldInputs {
+    pub fn new() -> FoldInputs {
+        FoldInputs { parts: Vec::new() }
+    }
+
+    /// A key that already digests what it names (`Decls::key`, a [`ctx_key`]).
+    pub fn key(mut self, what: &'static str, key: Hash) -> FoldInputs {
+        self.parts.push((what, key));
+        self
+    }
+
+    /// Any serializable value the fold reads: a merged set of facts, the answers of the model lookups it made.
+    pub fn value<T: Serialize + ?Sized>(self, what: &'static str, v: &T) -> FoldInputs {
+        let k = ctx_key(v);
+        self.key(what, k)
+    }
+
+    /// The facts of a file list, each with its file (a file's facts at another path are other facts); files with no facts are left out,
+    /// so adding or removing a file that has none leaves the digest alone.
+    pub fn facts<F: Serialize + Default + PartialEq>(self, what: &'static str, files: &[&SourceFile], facts: &[F]) -> FoldInputs {
+        let none = F::default();
+        let rows: Vec<(&str, &F)> = files.iter().zip(facts).filter(|(_, f)| **f != none).map(|(file, f)| (file.rel.as_str(), f)).collect();
+        self.value(what, &rows)
+    }
+
+    pub fn digest(&self) -> Hash {
+        let mut x = blake3::Hasher::new();
+        for (what, k) in &self.parts {
+            x.update(what.as_bytes());
+            x.update(&[0xff]);
+            x.update(&k.to_le_bytes());
+        }
+        u128::from_le_bytes(x.finalize().as_bytes()[..16].try_into().unwrap())
+    }
+}
+
+impl Default for FoldInputs {
+    fn default() -> FoldInputs {
+        FoldInputs::new()
+    }
+}
+
+/// The result of a whole-tree fold (a generator's rendered files and findings), kept with the digest of its [`FoldInputs`] and the
+/// lookups it made, in a store of its own (`fold-<name>`, the latest few records: one per tree state a host serves) whose stamp is the
+/// engine's (a new analyzer build renders afresh).
+///
+/// `render` returns the result and the lookups it made with their answers (questions to something its inputs do not cover, the
+/// semantic model: a var's declared type, a var's value on each subtype), each encoded as `answer` encodes it. A later run whose inputs
+/// digest the same asks the recorded lookups again through `answer`; the result is held while every answer is the same (a render is a
+/// function of its inputs and the answers it got, so it would ask the same lookups again and render the same). An edit that changes no
+/// input and no answer renders nothing and writes nothing. `DQ_FOLD_VERIFY=1` renders anyway and reports a held result that differs
+/// from the render (a fold that read something its inputs and lookups do not name), and returns the render.
+pub fn fold<T, Q>(name: &str, inputs: &FoldInputs, answer: impl Fn(&Q) -> Vec<u8> + Sync, render: impl Fn() -> (T, Vec<(Q, Vec<u8>)>)) -> T
+where
+    T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
+    Q: Serialize + DeserializeOwned + Clone + Send + Sync + std::fmt::Debug + 'static,
+{
+    #[derive(Serialize, Deserialize)]
+    struct Record<T, Q> {
+        asks: Vec<Q>,
+        answers: Vec<Vec<u8>>,
+        out: T,
+    }
+    if fold_off(name) {
+        return render().0;
+    }
+    let store = format!("fold-{name}");
+    let digest = inputs.digest();
+    let trace = dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() || trace_on();
+    let mut why = "no record";
+    let mut held: Option<(T, usize)> = None;
+    if let Some(rec) = record_get(&store, digest).and_then(|b| de::<Record<T, Q>>(&b).ok()) {
+        let answers: Vec<Vec<u8>> = rec.asks.par_iter().map(|q| answer(q)).collect();
+        if answers == rec.answers {
+            held = Some((rec.out, rec.asks.len()));
+        } else {
+            why = "a lookup answers differently";
+            if trace {
+                let changed: Vec<&Q> = rec.asks.iter().zip(answers.iter().zip(&rec.answers)).filter(|(_, (a, b))| a != b).map(|(q, _)| q).collect();
+                eprintln!("analyze: fold {}: {} of {} lookups answer differently, first {:?}", name, changed.len(), rec.asks.len(), changed.iter().take(3).collect::<Vec<_>>());
+            }
+        }
+    }
+    let rendered = held.is_none();
+    *LAST_FOLD.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).entry(name.to_string()).or_default() += usize::from(rendered);
+    match held {
+        Some((out, asks)) => {
+            if trace {
+                eprintln!("analyze: fold {}: held (inputs {:032x}, {} lookups)", name, digest, asks);
+            }
+            if dq_hostio::var("DQ_FOLD_VERIFY").is_ok_and(|v| v == "1") {
+                let fresh = render().0;
+                if ser(&fresh).ok() != ser(&out).ok() {
+                    eprintln!("analyze: fold {}: VERIFY FAILED: the held result differs from a render under the same inputs and answers", name);
+                    VERIFY_FAILED.store(true, Ordering::SeqCst);
+                    return fresh;
+                }
+                eprintln!("analyze: fold {}: verified", name);
+            }
+            out
+        }
+        None => {
+            let (out, asked) = render();
+            let (asks, answers): (Vec<Q>, Vec<Vec<u8>>) = asked.into_iter().unzip();
+            let rec = Record { answers, asks, out };
+            if trace {
+                eprintln!("analyze: fold {}: rendered ({}; inputs {:032x}, {} lookups)", name, why, digest, rec.asks.len());
+            }
+            if let Ok(b) = ser(&rec) {
+                record_put(&store, digest, b);
+            }
+            rec.out
+        }
+    }
+}
+
+/// `DQ_FOLD_OFF=name,...` (or `all`) renders those folds every run, as before folds were kept (for measurement and bisection).
+fn fold_off(name: &str) -> bool {
+    dq_hostio::var("DQ_FOLD_OFF").is_ok_and(|v| v.split(',').map(str::trim).any(|n| n == name || n == "all"))
+}
+
+/// How many records a fold store keeps (one per tree state: the worktrees a daemon serves alternate).
+const FOLD_RECORDS: usize = 4;
+
+/// The record kept under `key` in `store` (renewing its lease), if any.
+fn record_get(store: &str, key: Hash) -> Option<Arc<[u8]>> {
+    let s = session()?;
+    let slot = s.slot(store);
+    let (run, lease) = (s.run.load(Ordering::Relaxed), s.lease.load(Ordering::Relaxed));
+    let mut g = slot.lock().unwrap_or_else(|e| e.into_inner());
+    let it = g.items.get_mut(&(key, 0))?;
+    it.seen = run;
+    it.leases |= lease;
+    it.bytes.clone()
+}
+
+/// Keeps `bytes` under `key` in `store`, replacing what the key held; past [`FOLD_RECORDS`] the least recently asked record goes.
+fn record_put(store: &str, key: Hash, bytes: Vec<u8>) {
+    let Some(s) = session() else { return };
+    let slot = s.slot(store);
+    s.keep(&slot, (key, 0), Some(bytes.into()));
+    let mut g = slot.lock().unwrap_or_else(|e| e.into_inner());
+    while g.items.len() > FOLD_RECORDS {
+        let Some(oldest) = g.items.iter().filter(|(k, _)| **k != (key, 0)).min_by_key(|(_, it)| it.seen).map(|(k, _)| *k) else { break };
+        if let Some(it) = g.items.remove(&oldest) {
+            s.bytes.fetch_sub(item_bytes(&it.bytes), Ordering::Relaxed);
+        }
+    }
+}
+
+static LAST_FOLD: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
+
+/// How many times [`fold`] rendered `name` in this process (a held result is not a render).
+pub fn fold_renders(name: &str) -> usize {
+    LAST_FOLD.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(name).copied()).unwrap_or(0)
+}
+
+static VERIFY_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether a `DQ_FOLD_VERIFY` run found a held fold that differs from its render.
+pub fn fold_verify_failed() -> bool {
+    VERIFY_FAILED.load(Ordering::SeqCst)
 }
 
 fn trace_on() -> bool {
