@@ -42,6 +42,8 @@ fn next_session_id() -> u64 {
 pub struct BuildHost {
     // Diagnostic lifecycle markers, never semantic cache admission or output identity.
     session_id: u64,
+    /// Serves one request (an opted-in one-shot compile): its memo keeps lowered units on disk only.
+    request_local_memo: bool,
     engine_generation: u64,
     rich_generation: u64,
     procedure_generation: u64,
@@ -143,6 +145,7 @@ impl Default for BuildHost {
     fn default() -> Self {
         Self {
             session_id: next_session_id(),
+            request_local_memo: false,
             query_db: Default::default(),
             watched_sources: Default::default(),
             engine_generation: 0,
@@ -286,6 +289,7 @@ impl BuildHost {
         Self {
             prepared_sources: None,
             semantic: None,
+            request_local_memo: true,
             ..Self::default()
         }
     }
@@ -293,6 +297,7 @@ impl BuildHost {
     pub fn one_shot() -> Self {
         Self {
             session_id: next_session_id(),
+            request_local_memo: false,
             query_db: Default::default(),
             watched_sources: Default::default(),
             engine_generation: 0,
@@ -522,6 +527,9 @@ impl BuildHost {
             disk,
             publishable,
         );
+        if self.request_local_memo {
+            memo.set_disk_only();
+        }
         memo.share_dep_index(dep_index.clone());
         memo.symbolic = Some(self.symbolic.as_ref().unwrap().1.for_request(publishable));
         memo.initializers = Some(
