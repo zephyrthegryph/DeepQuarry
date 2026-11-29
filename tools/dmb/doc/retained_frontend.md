@@ -1418,6 +1418,29 @@ proven earlier: all 105,882; validation 0.12-0.22 s, the rest is the store visit
 store prune 0.12 s); admit and patch 0.30-0.66 / 0.33-0.40 s. Proof: numeric sequence byte-identical to fresh (release B), and
 the string and appended-proc history with private caches byte-identical to master's at all six steps.
 
+### Step 3: an appended proc takes its fresh procedure-table index (same lane, 2026-11-29)
+
+The procedure table order is runtime-observable: `typesof(/T/proc)` lists a type's procs in table order, and `callHook`
+(`code/world/controllers/hooks.dm`) runs every `/hook/<name>/proc` in that order, so an appended startup hook ran last instead of
+at its source position. The appended-callable patch gave a new proc the next free index. It now renumbers the table to the order
+a fresh build assigns (`fresh_procedure_map`: declared callables in emission order, then overrides, as `class_inventory` and
+`MethodRoster` order them; each appended proc goes right after the nearest earlier retained proc in that order, and the retained
+procs' own order is checked against it). `Dmb::remap_procedures` rewrites every procedure reference in place (code rows, class
+proc/verb/init lists, typed values, instances, the world's procs) and refuses a list row shared between a procedure role and
+another; `LinkTables::renumbered` renumbers the retained link tables with it. Both were written for the 2026-10-14 append path
+and were lost when it moved to `retained_output_append`. Test: `appended_procs_take_their_fresh_procedure_table_index` (added type
+proc, `/hook` proc, global proc, verb, override, tail proc; each patched, a body edit after it and a revert; dmb-equiv against a
+fresh compile with no procedure-table order difference; fails without the remap). The remap rewrites code rows on up to 8
+threads: 0.36-0.70 s per append on the production tree (1.0-1.3 s on one thread).
+
+Proof, production tree, dev-fast: daemon from a whole compile, then for an added type proc (`/datum/proc`), an added `/hook/startup`
+proc, an added global proc and an added `/mob` verb: the append is patched ("1 procedures ... appended"), the patched output and the
+numeric body edit after it are `dmb-equiv --all --ignore-debug` EQUIVALENT to a fresh compile without `--ignore-order`, and the
+revert equals the fresh bytes. One-shot (`DMB_ONE_SHOT_PATCH_BASE=1`), the same eight states: byte-identical to fresh. String
+history with private caches (one-shot whole compile, string edit, string edit, numeric edit, added proc, body edit after it):
+the string and numeric states byte-identical to master's; the added proc and the edit after it now EQUIVALENT to fresh without
+`--ignore-order` (master's were not).
+
 ### What a patch's bytes are, against a fresh compile (the invariant as of 2026-11-29)
 
 A patched output is always equivalent to a fresh compile of the same tree (same code, tables and resources; `dmb-equiv --all
@@ -1429,9 +1452,10 @@ the two things that keep stable numbering:
   edit after it, revert). A revert of a string edit within the same declarations patches the live base and keeps its
   strings (not measured byte-for-byte; equivalent).
 - **Equivalent up to order, different bytes:** a body edit that introduces a new string literal (it is appended to the retained string
-  table and the literal it replaced stays as an unreferenced entry), and the daemon's appended proc or var
-  (`retained_output_append.rs`: new procedures and records take the next free table indexes; dmb-equiv reports the proc
-  table order, equivalent with `--ignore-order`). Each later patch builds on
+  table and the literal it replaced stays as an unreferenced entry), and the daemon's appended proc, verb or var
+  (`retained_output_append.rs`). Since step 3 below an appended proc or verb takes its fresh procedure-table index, so
+  dmb-equiv finds the patched output EQUIVALENT including table order; its list rows, strings and var records are still
+  placed at the end of their tables, so the bytes differ. Each later patch builds on
   that image, so the difference carries forward through every patch, the stored patch base and the whole-build records made
   from it.
 - **Reset:** the next whole compile (a declaration change the patch does not admit, `--no-cache`, or a new session without
