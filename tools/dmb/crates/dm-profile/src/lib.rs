@@ -16,6 +16,7 @@ mod allocator;
 #[cfg(feature = "allocation-sites")]
 pub mod allocation_sites;
 mod clock;
+pub mod thread_cpu;
 mod internal_observer;
 mod memory;
 mod names;

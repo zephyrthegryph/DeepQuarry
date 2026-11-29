@@ -60,8 +60,11 @@ impl dm_tree::frontend::StoredTrees for FrontendTreeDisk {
     /// production tree) is packed into the spool there and freed, instead of being held until the request's cache flush.
     fn store(&self, key: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {
         let disk = Arc::clone(&self.disk);
+        let request = dm_profile::RequestContext::capture();
         let handle = std::thread::Builder::new().name("dmb-tree-encode".into()).spawn(move || {
             lower_current_thread();
+            let _request = request.as_ref().and_then(|request| request.enter().ok());
+            let _stage = _request.as_ref().map(|_| dm_profile::stage("frontend_tree.encode"));
             let Some(payload) = encode() else {
                 return Ok(());
             };
