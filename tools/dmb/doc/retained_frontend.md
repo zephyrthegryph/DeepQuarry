@@ -1726,3 +1726,32 @@ Proof (a), release B, one-shot patched against a fresh `--no-daemon --no-cache` 
 proc, body, revert): `.dmb` and `.rsc` identical at all six.
 Proof (b), string-literal body edits (prime, body, body, revert): B byte-identical to master's build of the same history at all
 four steps, and `dmb-equiv --all --ignore-debug` EQUIVALENT against a fresh compile at all four.
+
+## Heap census: the patch-capable host's whole compile (2026-11-29, lane `compiler/one-shot-frontend-disk`; item 5, findings only)
+
+Allocation-counting dev-fast build (`--features allocation-counting`, own target), one whole compile each (a declaration edit,
+the same tree), `DMB_HEAP_CENSUS_PATH`: P = `DMB_ONE_SHOT_PATCH_BASE=1`, N = the plain host. Live requested Rust bytes per census
+boundary (MB):
+
+| boundary | P | N | P - N |
+|---|---|---|---|
+| frontend.ready | 2054 | 2808 | -753 |
+| startup.ready | 2712 | 3673 | -960 |
+| lowering.ready | 3959 | 4902 | -944 |
+| request_resolver_memo.before_drop | 4094 | 5018 | -924 |
+| composition.model | 4195 | 3910 | +285 |
+| composition.encoded | 4299 | 3838 | +462 |
+| publication.ready | 4270 | 3749 | +521 |
+| cache_batch.staged | 4249 | 3741 | +508 |
+
+So the two hosts trade places at the request resolver memo: N carries about 0.9 GB more through lowering and linking (the
+request's resolver memo and the frontend owners it keeps: macro expansions +73 MB, body arena +124 MB, grammar output text
++49 MB) and drops 1.1 GB there; P never held that memo but keeps, to the end of the build, the output it installs as the patch
+base (owners only P has at publication: procedure code and debug words 56 MB, retained inherited-field headers 41 MB, DMB
+strings 32 MB, composition plan 17 MB, list words 12 MB, procedures 12 MB, classes 9 MB, cache batch descriptors 25 MB) plus about
+0.3 GB the census does not name. After `publication.ready` P then encodes and writes the 135.5 MB base
+(`variant spill: stored the base of this whole compile`) while all of that is alive: P's process peak (release 6.54 GB against
+5.71 GB) is at that point. The way to remove it: store the base from what the base needs alone (release the request's other
+owners, the frontend, the procedure memo's units, before `spill_patch_base_of_new_text` encodes), or encode the base
+incrementally into the file instead of one 135 MB buffer. Both are in the base-store path (`request_runner::run_build_one_shot`,
+`RetainedGeneration::spill_patch_base_of_new_text`), which the patch-pass lane is also changing; not done here.
