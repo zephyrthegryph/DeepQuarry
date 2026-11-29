@@ -1377,3 +1377,52 @@ Normal, CPU load 9-74%, no rv-cli builds running): patched one-shot body edit, f
 host, whole compile): wall 27.7 / 26.1, 37.1 (load 9%, an outlier) / 27.1, 27.7 / 26.6 s; CPU 59.9-63.5 s both (the plain
 host holds little); peak 5.60-5.62 GB both. What is left outside `run_build_one_shot` is about 0.5 s (the cache budget pass at
 exit, `cache_maintenance::finish_process`, 0.3-0.4 s when the build wrote records, and the exit itself).
+
+## Stage breakdown of a hot daemon body edit (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+Release build of master be08b5b3fa plus the teardown change above (`target/meas-77bc608586-0051`, the after-reply hang fixed),
+a private daemon (`DMB_DAEMON_NAMESPACE`), `dmbc compile deepquarry.dme --progress --workers 8`, 8 rayon threads, Below Normal,
+`.measure-lock` held, CPU load 10-80% before each sample, rv-cli builds running (5-11 processes). The daemon starts from the stored
+base (a patch, 18-31 s), one warm-up body edit, then five body edits of one line (`return N` in `code/content/admin/topic.dm`),
+each a `patch session=hit`. Stages come from the request's `DMB_TIMINGS_DETAIL=1` marks (each stage runs from the previous mark
+to its own; seconds, median and range of the five edits); the last row is the client's wall minus the daemon's reply mark, so
+the rows sum to the client wall of each edit.
+
+| Stage (one hot body edit) | seconds | sized by |
+|---|---|---|
+| daemon admission and request setup | 0.00 (0.00-0.00) | edit |
+| stored-record checks (4 records: load, directory proofs, input validation) | 0.44 (0.43-0.49) | program |
+| engine capture, frontend context | 0.00 (0.00-0.00) | edit |
+| input scan (prepared-source owner: validate 6,922 entries) | 0.21 (0.19-0.29) | program |
+| source context (query db revise) | 0.09 (0.08-0.12) | program |
+| front end (retained: plan adoption, tree reuse) | 0.08 (0.07-0.10) | edit |
+| query capture | 0.10 (0.09-0.13) | program |
+| source checks (bodies, text, braces) | 0.32 (0.30-0.39) | program |
+| source shape / text key | 0.06 (0.05-0.08) | program |
+| captured facts | 0.00 (0.00-0.00) | edit |
+| resources and maps | 0.36 (0.32-0.40) | program |
+| linking inputs | 0.05 (0.04-0.06) | program |
+| early admission | 0.07 (0.06-0.45) | program |
+| startup capture | 0.92 (0.82-1.04) | program |
+| ABI preparation | 0.66 (0.60-0.72) | program |
+| admit, lower, splice | 0.23 (0.20-0.27) | edit |
+| compilation tail | 0.07 (0.06-0.07) | edit |
+| cache flush hand-off | 0.00 (0.00-0.00) | edit |
+| publication (pair store, install, manifest) | 0.43 (0.40-0.81) | program |
+| finalization (telemetry, host prune) | 0.01 (0.01-0.01) | edit |
+| reply | 0.09 (0.08-0.11) | edit |
+| client start, connect, reply read, exit (client wall minus daemon) | 0.19 (0.09-0.29) | edit |
+| total (client wall) | 4.60 (4.10-5.20) | |
+
+The detail marks cost nothing measurable: five edits with `DMB_TIMINGS_DETAIL=0` in a second daemon took 4.23-5.39 s of daemon
+time (median 4.51) against 3.79-5.01 s (median 4.23) with them; client wall 4.5-5.7 s (one 9.4 s sample whose daemon time was
+4.23 s: the client side stalled) against 4.1-5.2 s. Daemon CPU per edit 9.0-11.0 s (8 workers), private 3.97-4.05 GB.
+
+Edit-sized work (admission, the front end's retained reuse, the one body's lowering and splice, the reply) is under 0.5 s; the
+rest is proportional to the program although nothing but one body changed. Largest first: startup capture 0.9, ABI preparation
+0.65 (105,882 units looked up), stored-record checks 0.45 (four stored session records, each proving all 10,767 files, 1,689
+folders and 13,824 negative probes before the session hit is taken), publication 0.4 (the whole 74 MB `.dmb` and the manifest),
+resources and maps 0.35, source checks 0.3, input scan 0.2 (validating every prepared-source entry). The stored-record checks,
+startup capture and ABI preparation are lane `compiler/patch-pass-proportional`'s. Of those, the stored-record checks are the
+clearest waste: a hot session proves four stored whole-build records against every input (0.45 s) before it answers the edit
+from its own retained session (`session=hit`) anyway.
