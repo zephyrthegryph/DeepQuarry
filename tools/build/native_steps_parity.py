@@ -8,8 +8,9 @@ The scratch tree is a copy of what the generators read (code/, interface/, the s
 generator sources). Each case changes the copy, runs gen_dme.py then gen_mapping_dme.py (the old build step), puts the outputs back,
 runs `dmbc steps manifest`, and compares the five outputs (deepquarry.dme, deepquarry.mapping.dme, maps/~mapping/variant_stubs.dm and
 the two test aggregators) and the exit status. Both keep their warm per-file caches from case to case, so the incremental paths are
-what is compared; a last case runs the native step with a cold store. The icon cases run tools/dq_icons/build_step.py on a small copy
-of icon sources and check that `dmbc steps icons` says "up to date" exactly when the repack would do nothing. validate-dme is
+what is compared; a last case runs the native step with a cold store. The icon cases run the native repack (`dmbc steps icons`) on a
+small copy of icon sources: its outputs decode to what tools/dq_icons/repack.py makes of the same sources, and the step regenerates
+exactly what is missing, changed or corrupt (see icon_parity). validate-dme is
 compared with the build tool's former TypeScript check on the same cases (`--validate-ts FILE`, the old function as a Bun script).
 """
 from __future__ import annotations
@@ -228,70 +229,214 @@ def real_parity(binary: str) -> list[str]:
     return failures
 
 
+def _icon_sources() -> list[str]:
+    """A few small icon sources that between them use every TOML field the repack reads: several dirs, more frames than delays,
+    float delays, loop, rewind, movement, hotspots."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # pragma: no cover
+        import tomli as tomllib  # type: ignore
+    picked: list[str] = []
+    wanted = {"dirs", "float delay", "loop", "rewind", "movement", "hotspots", "short delays"}
+    found: set[str] = set()
+    for dp, dirs, files in os.walk(os.path.join(ROOT, "icons")):
+        dirs[:] = sorted(d for d in dirs if d != "gen")
+        for f in sorted(files):
+            if not f.endswith(".dmi.toml"):
+                continue
+            png = os.path.join(dp, f[:-len(".dmi.toml")] + ".png")
+            if not os.path.exists(png) or os.path.getsize(png) > 200_000:
+                continue
+            with open(os.path.join(dp, f), "rb") as fh:
+                data = tomllib.loads(fh.read().decode("utf-8"))
+            has: set[str] = set()
+            for st in data.get("state") or []:
+                if st.get("dirs", 1) > 1:
+                    has.add("dirs")
+                d = st.get("delays") or []
+                if any(isinstance(x, float) for x in d):
+                    has.add("float delay")
+                if st.get("frames", 1) > 1 and len(d) < st["frames"]:
+                    has.add("short delays")
+                for k in ("loop", "rewind", "movement", "hotspots"):
+                    if st.get(k):
+                        has.add(k)
+            if has - found or len(picked) < 3:
+                found |= has
+                picked.append(os.path.relpath(os.path.join(dp, f[:-len(".dmi.toml")]), ROOT).replace(os.sep, "/"))
+            if found >= wanted and len(picked) >= 3:
+                return picked
+    return picked
+
+
 def icon_parity(binary: str) -> list[str]:
+    """The native repack (`dmbc steps icons`) against the Python one (tools/dq_icons/repack.py, the reference semantics): every
+    output decodes to the Python output's description and pixels. Then the step's own contract: `--check` answers 10 exactly when a
+    run would do something, a second run touches nothing, two generations give the same bytes, a torn, zeroed or missing output is
+    regenerated, `--verify` finds a torn output whose stat was kept, a seed copy is used only when it matches its record, a
+    removed source's output and a stray output are pruned, and an output rewritten by the Python fallback is regenerated."""
+    import re
+    from pathlib import Path
+
     failures: list[str] = []
-    sources = sorted(f[:-len(".dmi.toml")] for f in os.listdir(os.path.join(ROOT, "icons")) if f.endswith(".dmi.toml")
-                     and os.path.exists(os.path.join(ROOT, "icons", f[:-len(".dmi.toml")] + ".png")))[:3]
-    with scratch("icons-") as tree:
-        os.makedirs(os.path.join(tree, "icons", "sub"))
+    sources = _icon_sources()
+    sys.path.insert(0, ROOT)
+    from tools.dq_icons import compare_outputs, repack as py_repack
+
+    def ok(name: str, cond: bool, detail: str = "") -> None:
+        print(f"{'ok  ' if cond else 'FAIL'} icons: {name}{(' (' + detail + ')') if detail else ''}")
+        if not cond:
+            failures.append(f"icons: {name}")
+
+    sub = sources[2].replace("icons/", "icons/sub/", 1)
+
+    def make_tree(tree: str) -> None:
         for i, s in enumerate(sources):
-            sub = "sub/" if i == 2 else ""
+            dst = sub if i == 2 else s
+            os.makedirs(os.path.dirname(os.path.join(tree, dst)), exist_ok=True)
             for ext in (".dmi.toml", ".png"):
-                shutil.copy2(os.path.join(ROOT, "icons", s + ext), os.path.join(tree, "icons", sub + s + ext))
+                shutil.copy2(os.path.join(ROOT, s + ext), os.path.join(tree, dst + ext))
+
+    def outputs(tree: str) -> dict[str, bytes]:
+        gen = os.path.join(tree, "icons", "gen")
+        got = {}
+        for dp, _d, files in os.walk(gen):
+            for f in files:
+                if f.endswith(".dmi"):
+                    got[os.path.relpath(os.path.join(dp, f), gen).replace(os.sep, "/")] = read(os.path.join(dp, f)) or b""
+        return got
+
+    def regenerated(out: str) -> int:
+        m = re.search(r"(\d+) regenerated", out)
+        return int(m.group(1)) if m else 0
+
+    with scratch("icons-") as tree, scratch("icons-seeded-") as tree2:
+        make_tree(tree)
+        nope = os.path.join(tree, "no-seed")
+
+        def native(*extra: str, at: str = tree, seed: str = nope) -> tuple[int, str]:
+            os.environ["DQ_ICON_SEED"] = seed
+            try:
+                return run_native(binary, at, "icons", "--output", "icons/gen", *extra, "icons")
+            finally:
+                del os.environ["DQ_ICON_SEED"]
+
+        def check(name: str, want: int, at: str = tree) -> None:
+            got = native("--check", at=at)[0]
+            ok(name, got == want, f"--check exit {got}, want {want}")
+
+        print(f"     icons: sources {', '.join(sources)}")
+        check("nothing built yet", 10)
+        code, out = native()
+        ok("the first run regenerates every output", code == 0 and regenerated(out) == len(sources), out.strip())
+        check("after a run", 0)
+        first = outputs(tree)
+        # Parity with the Python repack: the same description text, sheet size and pixels for every output.
+        same = True
+        for rel, data in first.items():
+            ref_path = Path(tree, "py-ref.dmi")
+            py_repack.repack(Path(tree, rel + ".toml"), out_path=ref_path)
+            if compare_outputs.decode(ref_path.read_bytes()) != compare_outputs.decode(data):
+                same = False
+                print(f"     {rel}: native and Python outputs decode differently")
+            ref_path.unlink()
+        ok("native outputs decode to the Python repack's description and pixels", same and len(first) == len(sources),
+           f"{len(first)} outputs")
+        code, out = native()
+        ok("a second run touches nothing", code == 0 and "up to date" in out and outputs(tree) == first, out.strip())
+
+        shutil.rmtree(os.path.join(tree, "icons", "gen"))
+        native()
+        ok("two generations give identical bytes", outputs(tree) == first)
+
+        png = os.path.join(tree, sources[0] + ".png")
+        os.utime(png, None)
+        check("a source touched (same bytes)", 10)
+        code, out = native()
+        ok("the touch costs a hash, not a repack", regenerated(out) == 0 and "1 re-hashed" in out, out.strip())
+        check("after the touch is recorded", 0)
+        with open(png, "ab") as fh:
+            fh.write(b"\0")  # trailing bytes after IEND: a new input hash, the same pixels
+        check("an icon changed", 10)
+        code, out = native()
+        ok("the changed icon is regenerated", regenerated(out) == 1 and outputs(tree) == first, out.strip())
+        check("after the changed icon is repacked", 0)
+
+        victim = os.path.join(tree, "icons", "gen", sources[1] + ".dmi")
+        good = read(victim) or b""
+
+        def tear(path: str, keep_stat: bool, all_zero: bool = False) -> None:
+            """A lost write as a crash leaves it: a run of zero bytes (page-aligned when the file is big enough), same size."""
+            st = os.stat(path)
+            data = bytearray(read(path) or b"")
+            if all_zero:
+                data = bytearray(len(data))
+            else:
+                lo = (len(data) // 2) & ~0xFFF if len(data) > 3 * 4096 else len(data) // 3
+                hi = min(lo + 4096, len(data) - 12)
+                data[lo:hi] = bytes(hi - lo)
+            with open(path, "wb") as fh:
+                fh.write(bytes(data))
+            if keep_stat:
+                os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+        tear(victim, keep_stat=False)
+        check("a torn output (zero hole, same size)", 10)
+        code, out = native()
+        ok("the torn output is regenerated", regenerated(out) == 1 and read(victim) == good, out.strip())
+        tear(victim, keep_stat=False, all_zero=True)
+        code, out = native()
+        ok("an all-zero output is regenerated", regenerated(out) == 1 and read(victim) == good, out.strip())
+        tear(victim, keep_stat=True)
+        code, out = native()
+        ok("a torn output that kept its size and mtime passes the stat check (what --verify is for)", regenerated(out) == 0,
+           out.strip())
+        code, out = native("--verify")
+        ok("--verify finds it and regenerates it", regenerated(out) == 1 and read(victim) == good, out.strip())
+        os.remove(victim)
+        code, out = native()
+        ok("a missing output is regenerated", regenerated(out) == 1 and read(victim) == good, out.strip())
+
+        # Seeding: a second tree copies the first tree's outputs, except one whose bytes no longer match the seed's record.
+        make_tree(tree2)
+        with open(os.path.join(tree2, sources[0] + ".png"), "ab") as fh:
+            fh.write(b"\0")  # the same input as the first tree's, which has the trailing byte too
+        tear(victim, keep_stat=True)
+        code, out = native(at=tree2, seed=os.path.join(tree, "icons", "gen"))
+        ok("a seed copy of a corrupt file is rejected and that output regenerated",
+           regenerated(out) == 1 and f"{len(sources) - 1} seeded" in out and "1 seed copies rejected" in out
+           and outputs(tree2) == first, out.strip())
+        native("--verify")  # repair the first tree's planted hole
+
+        os.remove(os.path.join(tree, sub + ".dmi.toml"))
+        check("a source removed", 10)
+        code, out = native()
+        ok("the removed source's output is pruned", "1 stale pruned" in out, out.strip())
+        check("after the stale output is pruned", 0)
+        stray = os.path.join(tree, "icons", "gen", "icons", "stray.dmi")
+        with open(stray, "wb") as fh:
+            fh.write(b"x")
+        check("an output without a source", 10)
+        native()
+        ok("the stray output is swept", not os.path.exists(stray))
+        check("after the sweep", 0)
+        os.environ["DQ_ICON_FORCE_HASH"] = "1"
+        check("DQ_ICON_FORCE_HASH=1 hashes everything and finds nothing to do", 0)
+        del os.environ["DQ_ICON_FORCE_HASH"]
+
+        # The Python fallback (for a compiler that predates the native repack) rewrites outputs with Pillow; the native step then
+        # sees bytes that differ from its record and writes the canonical ones back.
         shutil.copytree(os.path.join(ROOT, "tools", "dq_icons"), os.path.join(tree, "tools", "dq_icons"))
         shutil.copytree(os.path.join(ROOT, "tools", "dmi"), os.path.join(tree, "tools", "dmi"))
         open(os.path.join(tree, "tools", "__init__.py"), "w").close()
-
-        def repack() -> str:
-            env = dict(os.environ, DQ_ICON_NO_PARENT_WATCH="1", DQ_ICON_SEED=os.path.join(tree, "no-seed"))
-            r = subprocess.run([sys.executable, "-m", "tools.dq_icons.build_step", "--output", "icons/gen", "icons"], cwd=tree,
-                               capture_output=True, text=True, env=env, **HIDDEN)
-            return r.stdout + r.stderr
-
-        def native() -> int:
-            return run_native(binary, tree, "icons", "--output", "icons/gen", "icons")[0]
-
-        def expect(name: str, want: int) -> None:
-            got = native()
-            ok = got == want
-            print(f"{'ok  ' if ok else 'FAIL'} icons: {name} (native exit {got}, want {want})")
-            if not ok:
-                failures.append(f"icons: {name}")
-
-        expect("nothing built yet", 10)
-        out = repack()
-        expect("after a repack", 0)
-        # The Python step agrees: a second run regenerates nothing and hashes nothing.
-        out = repack()
-        quiet = "0 regenerated" in out and "0 stale pruned" in out and f"({len(sources)} by stat)" in out
-        print(f"{'ok  ' if quiet else 'FAIL'} icons: the repack itself finds nothing to do ({out.strip()})")
-        if not quiet:
-            failures.append("icons: repack not quiet")
-        png = os.path.join(tree, "icons", sources[0] + ".png")
-        os.utime(png, None)
-        expect("a source touched (same bytes)", 10)
-        repack()
-        expect("after the touch is recorded", 0)
-        with open(png, "ab") as fh:
-            fh.write(b"\0")
-        expect("an icon changed", 10)
-        repack()
-        expect("after the changed icon is repacked", 0)
-        toml = os.path.join(tree, "icons", "sub", sources[2] + ".dmi.toml")
-        os.remove(toml)
-        expect("a source removed", 10)
-        repack()
-        expect("after the stale output is pruned", 0)
-        stray = os.path.join(tree, "icons", "gen", "icons", "stray.dmi")
-        os.makedirs(os.path.dirname(stray), exist_ok=True)
-        with open(stray, "wb") as fh:
-            fh.write(b"x")
-        expect("an output without a source", 10)
-        repack()
-        expect("after the sweep", 0)
-        os.environ["DQ_ICON_FORCE_HASH"] = "1"
-        expect("DQ_ICON_FORCE_HASH=1", 10)
-        del os.environ["DQ_ICON_FORCE_HASH"]
+        env = dict(os.environ, DQ_ICON_NO_PARENT_WATCH="1", DQ_ICON_SEED=nope, DQ_ICON_FORCE_HASH="1")
+        r = subprocess.run([sys.executable, "-m", "tools.dq_icons.build_step", "--output", "icons/gen", "icons"], cwd=tree,
+                           capture_output=True, text=True, env=env, **HIDDEN)
+        ok("the Python fallback still repacks", r.returncode == 0, (r.stdout + r.stderr).strip())
+        check("after the Python fallback rewrote the outputs", 10)
+        code, out = native()
+        want = {k: v for k, v in first.items() if not k.startswith(sub)}
+        ok("the native step restores the canonical bytes", code == 0 and outputs(tree) == want, out.strip())
     return failures
 
 

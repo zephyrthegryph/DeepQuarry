@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Build-time step: regenerate stale .dmi files into a build-output tree.
 
+FALLBACK ONLY. The live step is native, `dmbc steps icons` (tools/dmb/crates/dm-buildsteps/src/icons.rs): it records each
+output's hash, regenerates a missing, changed or corrupt output, and writes canonical bytes with a pinned encoder. The build
+runs this module only when the compiler predates that (it answers exit 10). Outputs written here are not canonical; the native
+step regenerates them on its next run because their bytes no longer match its record.
+
 For each foo.dmi.toml + foo.png pair under one of the source roots, emit
 the corresponding .dmi into the build-output tree at the same relative
 path. Example:
@@ -208,11 +213,21 @@ def _repack_one(args: tuple[Path, Path, str]) -> tuple[Path, str | None]:
     Returns (toml, error_str_or_None).
     """
     toml, out_dmi, input_hash = args
+    tmp = out_dmi.with_name(f".{out_dmi.name}.{os.getpid()}-py.tmp")
     try:
-        repack_mod.repack(toml, out_path=out_dmi)
+        # Atomic: a temporary file beside the output, flushed to disk, renamed over it (a crash leaves the old file or the new
+        # one, never a torn one).
+        repack_mod.repack(toml, out_path=tmp)
+        with open(tmp, "rb+") as f:
+            os.fsync(f.fileno())
+        os.replace(tmp, out_dmi)
         _hash_sidecar_path(out_dmi).write_text(input_hash, encoding="ascii")
         return toml, None
     except Exception as e:  # noqa: BLE001
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
         return toml, f"{type(e).__name__}: {e}"
 
 

@@ -246,10 +246,12 @@ Always enter through `build.sh`/`build.bat`: they pin `DQ_BUILD_ROOT` to their o
   session per project root, evicts the least recently used past its memory budget and shares decoded values across sessions. Never kill a
   daemon process by hand (an evicted session just pays one full compile); only a `DMB_DAEMON_NAMESPACE` you set yourself isolates a caller
   (a benchmark or experiment). Variables: `doc/env_vars.md`; design: `tools/dmb/doc/retained_frontend.md`, `tools/build/lib/dmbc_daemons.ts`.
-- **Icon repack** (`tools/dq_icons/`): `png` + `dmi.toml` into `icons/gen/`, dirty-checked.
-  A fresh worktree seeds `icons/gen/` from the main checkout's copy (or `DQ_ICON_SEED`), so only
-  changed icons repack. The repack pool is 4 workers (`DQ_ICON_WORKERS`), and the repack exits with
-  its workers when the build that started it dies.
+- **Icon repack** (`dmbc steps icons`, `tools/dmb/crates/dm-buildsteps/src/icons.rs`; reference semantics `tools/dq_icons/`):
+  `png` + `dmi.toml` into `icons/gen/`. Each output's hash is recorded (`icons/gen/.icons-record.json`); a missing, changed or
+  corrupt output is regenerated, written atomically, with canonical bytes (the same on every machine). `dmbc steps icons --verify`
+  checks every output. A fresh worktree seeds `icons/gen/` from the main checkout's copy (or `DQ_ICON_SEED`), copying only files
+  that match the seed's record. At most 4 icons regenerate at once (`DQ_ICON_WORKERS`), and the step exits when the build that
+  started it dies.
   Runtime DMI reads resolve the `icons/gen/` copy automatically.
 - **verdigris** (`VerdigrisTarget`): builds `verdigris.dll` / `libverdigris.so` when source is
   stale; or run `verdigris/build-windows.sh` / `build-linux.sh`. It is a gitignored
