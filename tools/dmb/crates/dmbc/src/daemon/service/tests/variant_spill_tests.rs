@@ -333,3 +333,38 @@ fn assert_equivalent_bytes(
         assert_equivalent_outputs(got, fresh, context);
     }
 }
+
+/// A patched request publishes its startup capture: a session that began from a restored base (it never compiled the whole
+/// program) recaptured every static-bearing body on each edit before, since only a whole compile published the startup store.
+#[test]
+fn a_session_on_a_restored_base_reuses_its_startup_capture_after_the_first_patch() {
+    let (roots, shared) = started();
+    let tree = format!("{TREE}/proc/counter()\n    var/static/calls = 0\n    calls += 1\n    return calls\n");
+    let applied = || crate::retained_output::applied(&roots.manifest(0));
+    let hits = || {
+        let probe = request(&roots, 0, false);
+        shared.slot(probe.project.clone(), Some(&probe)).lock_host().unwrap().startup_hits()
+    };
+    roots.edit(0, &tree);
+    build(&shared, &roots);
+    roots.edit(0, &tree.replace("return a + 1", "return a + 2"));
+    build(&shared, &roots);
+    release_session(&shared, &roots);
+    let start = applied();
+    // The first edit on the restored base captures every static-bearing body (the released session's store is gone).
+    roots.edit(0, &tree.replace("return a + 1", "return a + 3"));
+    let first = build(&shared, &roots);
+    assert_eq!(applied(), start + 1, "the edit after the release patches the restored base");
+    assert_equivalent_outputs(&first, &fresh(&roots), "first edit on the restored base vs a fresh compile");
+    let before = hits();
+    // The next edit finds the capture the patched request published.
+    roots.edit(0, &tree.replace("return a + 1", "return a + 4"));
+    let second = build(&shared, &roots);
+    assert_eq!(applied(), start + 2, "the second edit patches in memory");
+    assert!(hits() > before, "the second patch reuses the startup capture the first one published");
+    assert_equivalent_outputs(&second, &fresh(&roots), "second edit on the restored base vs a fresh compile");
+    // A changed startup input (the static's initial value) is captured again and still equals a fresh compile.
+    roots.edit(0, &tree.replace("var/static/calls = 0", "var/static/calls = 5"));
+    let restarted = build(&shared, &roots);
+    assert_equivalent_outputs(&restarted, &fresh(&roots), "a changed static vs a fresh compile");
+}

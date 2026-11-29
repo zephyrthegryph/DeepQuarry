@@ -23,6 +23,17 @@ impl<Q, A, D> Clone for Receipt<Q, A, D> {
         }
     }
 }
+impl<Q, A, D> Receipt<Q, A, D> {
+    /// Whether both are the same stored receipt (one allocation), not merely equal reads.
+    pub fn same_storage(&self, other: &Self) -> bool {
+        self.len == other.len
+            && match (&self.storage, &other.storage) {
+                (Storage::Flat(a), Storage::Flat(b)) => Arc::ptr_eq(a, b),
+                (Storage::Groups(a), Storage::Groups(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
+    }
+}
 pub enum ReceiptStorageView<'a, Q, A, D> {
     Flat(&'a Arc<[Observation<Q, A, D>]>),
     Groups(&'a Arc<[Arc<[Observation<Q, A, D>]>]>),

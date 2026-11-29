@@ -300,10 +300,13 @@ struct AnswerRequest {
     /// Every (declaration identity, world) pair a slot of the table may name; index 0 is (0, 0). Only grows, except
     /// when the table is cleared.
     stamps: Vec<(u128, u128)>,
+    /// The (declaration identity, world) pair the last [`QueryDb::begin_answers`] bound: a request binding another pair moves
+    /// [`Answers::generation`].
+    bound: Option<(u128, u128)>,
 }
 impl Default for AnswerRequest {
     fn default() -> Self {
-        Self { request: 0, tree: None, world: 0, stamp: 0, stamps: vec![(0, 0)] }
+        Self { request: 0, tree: None, world: 0, stamp: 0, stamps: vec![(0, 0)], bound: None }
     }
 }
 impl AnswerRequest {
@@ -347,6 +350,11 @@ struct Answers {
     /// Every resource search the table holds: the world version does not cover the filesystem,
     /// so these are proven again when a request opens (see [`QueryDb::begin_answers`]).
     resource_queries: Mutex<std::collections::HashMap<u128, dm_ir::ResolveQuery>>,
+    /// Moves whenever an answer the table gives may differ from the one it gave before: another (declaration identity,
+    /// world) pair is bound, a held slot is answered with another value (a resource search, or any answer resolved again),
+    /// or the table is dropped. Equal generations at two points therefore mean every answer asked at the first gives the
+    /// same value at the second (`QueryDb::answers_generation`).
+    generation: std::sync::atomic::AtomicU64,
 }
 impl Default for Answers {
     fn default() -> Self {
@@ -364,6 +372,7 @@ impl Default for Answers {
             marked_drops: Default::default(),
             epoch: Default::default(),
             resource_queries: Default::default(),
+            generation: Default::default(),
         }
     }
 }
@@ -394,6 +403,7 @@ impl Answers {
         self.carried.store(0, Ordering::Relaxed);
     }
     fn clear(&self) {
+        self.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let request = self.current.read().unwrap_or_else(|error| error.into_inner()).request;
         self.cleared.store(request, std::sync::atomic::Ordering::Relaxed);
         self.drops.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -614,8 +624,11 @@ impl RequestAnswers<'_> {
         drop(timer);
         let value = answers.values.intern(id, query, &meaning);
         let prior = shard.lock().unwrap_or_else(|error| error.into_inner()).get(&id).cloned();
-        if prior.is_some() {
+        if let Some(prior) = &prior {
             answers.replaced.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if prior.value.hash != value.hash {
+                answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
         }
         let slot = AnswerSlot::replaced_by(
             prior,
@@ -760,6 +773,11 @@ impl QueryDb {
             let mut current =
                 self.answers.current.write().unwrap_or_else(|error| error.into_inner());
             current.bind(Some(Arc::clone(tree)), world);
+            let pair = (current.identity(), world);
+            if world == 0 || current.bound != Some(pair) {
+                self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            current.bound = Some(pair);
             (current.request, current.stamp)
         };
         let queries: Vec<(u128, dm_ir::ResolveQuery)> = self
@@ -776,6 +794,9 @@ impl QueryDb {
             let shard = &self.answers.shards[(id as usize) % ANSWER_SHARDS];
             let mut slots = shard.lock().unwrap_or_else(|error| error.into_inner());
             let prior = slots.get(&id).cloned();
+            if prior.as_ref().is_some_and(|prior| prior.value.hash != value.hash) {
+                self.answers.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
             slots.insert(
                 id,
                 AnswerSlot::replaced_by(
@@ -794,6 +815,15 @@ impl QueryDb {
     pub(crate) fn answers_bound_to(&self, tree: &dm_tree::SemanticTree) -> bool {
         let current = self.answers.current.read().unwrap_or_else(|error| error.into_inner());
         current.tree.as_deref().is_some_and(|bound| std::ptr::eq(bound, tree))
+    }
+    /// The answer generation (see `Answers::generation`), None while no versioned world is bound. A result computed from
+    /// answers at generation `g` stands, as far as answers go, at any later point whose generation is still `g`.
+    pub(crate) fn answers_generation(&self) -> Option<(u64, u64)> {
+        let current = self.answers.current.read().unwrap_or_else(|error| error.into_inner());
+        if current.world == 0 || current.identity() == 0 {
+            return None;
+        }
+        Some((self.id, self.answers.generation.load(std::sync::atomic::Ordering::SeqCst)))
     }
     pub(crate) fn answers_version(&self) -> Option<u128> {
         self.answer_facts().map(|facts| facts.version())
@@ -1344,6 +1374,46 @@ mod tests {
         unversioned.next_request();
         unversioned.begin_answers(&tree, None, &|query| dm_ir::Resolver::resolve(tree.as_ref(), *query));
         assert!(unversioned.answer_facts().is_none() && unversioned.answers_version().is_none());
+    }
+
+    #[test]
+    fn the_answer_generation_stands_exactly_while_no_answer_can_differ() {
+        let searches = ["icons/a.dmi"];
+        let db = QueryDb::default();
+        open_with_searches(&db, BASE, 9, true, &asked(), &searches);
+        let first = db.answers_generation().expect("a bound tree and a versioned world");
+        // The same declarations and world again, then a body edit: no answer can differ.
+        open_with_searches(&db, BASE, 9, true, &asked(), &searches);
+        assert_eq!(db.answers_generation(), Some(first));
+        open_with_searches(&db, &BASE.replace("return 1", "return 2"), 9, true, &asked(), &searches);
+        assert_eq!(db.answers_generation(), Some(first), "a body edit");
+        // A declaration edit, a var (layout) edit, another answer world (a changed startup input), a resource search that
+        // answers otherwise and a dropped table each move it; asking again under the same pair keeps the new one.
+        let mut seen = vec![first];
+        let mut moved = |label: &str, generation: Option<(u64, u64)>| {
+            let generation = generation.expect("still versioned");
+            assert!(!seen.contains(&generation), "{label} moves the answer generation");
+            seen.push(generation);
+            generation
+        };
+        open_with_searches(&db, &BASE.replace("= 25", "= 26"), 9, true, &asked(), &searches);
+        let declaration = moved("a declaration edit", db.answers_generation());
+        open_with_searches(&db, &BASE.replace("= 25", "= 26"), 9, true, &asked(), &searches);
+        assert_eq!(db.answers_generation(), Some(declaration), "the same declarations again");
+        let layout = format!("{BASE}/datum/a\n\tvar/added = 1\n");
+        open_with_searches(&db, &layout, 9, true, &asked(), &searches);
+        moved("an added var", db.answers_generation());
+        open_with_searches(&db, &layout, 10, true, &asked(), &searches);
+        moved("another answer world", db.answers_generation());
+        open_with_searches(&db, &layout, 10, false, &asked(), &searches);
+        moved("a resource search that answers otherwise", db.answers_generation());
+        db.answers.clear();
+        moved("a dropped table", db.answers_generation());
+        // No versioned world, no generation: nothing may be reused on it.
+        let tree = tree(BASE);
+        db.next_request();
+        db.begin_answers(&tree, None, &|query| dm_ir::Resolver::resolve(tree.as_ref(), *query));
+        assert!(db.answers_generation().is_none());
     }
 
     #[test]

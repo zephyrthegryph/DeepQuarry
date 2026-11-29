@@ -59,6 +59,15 @@ impl<'host, Q: Clone, A: Eq, D, H: ObservationHost<Q, A, D>>
             leaves: Mutex::new(BTreeMap::new()),
         }
     }
+    /// Deliver `leaf` as admitted without proving it again, for a caller that proved this very leaf earlier under answers
+    /// it knows cannot have changed since: the host sees the same admitted reads it sees after a proof.
+    pub fn deliver_proven(&self, leaf: &Arc<[Observation<Q, A, D>]>) {
+        AdmittedLeaf {
+            host: self.host,
+            owner: leaf,
+        }
+        .deliver();
+    }
     /// The ordinary artifact admission rule: every recorded answer is proven, by the oracle when the request has one
     /// and holds it, else by replaying it through the host, in canonical order. A partial success never seeds the
     /// full-answer leaf verdict cache used by `first_changed`.

@@ -1285,7 +1285,11 @@ Proof: `variant_spill::a_one_shot_edit_patches_the_base_an_earlier_one_shot_stor
 declaration edit compiles whole, a revert to the first declaration set patches; each byte-identical, `.dmb` and `.rsc`, to a
 fresh `--no-cache` compile). Production tree, one-shot from the lane checkout, this lane's compiler (N) against the published
 one (P) on the same trees: body edit, body edit, added proc (declaration), body edit after it, revert: `.dmb` and `.rsc` hashes
-identical at all five (dev-fast N), and at both body edits with the release N.
+identical at all five (dev-fast N), and at both body edits with the release N. That compared N with P on the same patch
+history, not with a fresh compile: those body edits changed a string literal, and a patch appends a new literal to the retained
+string table and leaves the old one unreferenced, so after a string edit the patched output differs in bytes from a fresh
+compile (it is equivalent: same code and tables, one extra string, a different string order). Byte identity with a fresh
+compile holds for edits that add no string literal (measured 2026-11-29, lane `compiler/patch-pass-proportional`, below).
 
 Measured (release build, 8 workers, Below Normal; batch 16:07, CPU load 13% before it, one rv-cli build running; N without
 the cache-flush fix): body edit, one-shot: N 23.3 s and 18.9 s (patch: `restored the stored patch base`, `changed_bodies=1`)
@@ -1360,3 +1364,59 @@ by size: ABI preparation 6.0, front end 5.7-5.9, resources and maps 2.4, stored-
 startup capture and admission are another lane's (`compiler/patch-pass-proportional`); the front end in a new process (per-file
 results on disk, keyed by content and the macro environment read), read and lex, resources and maps, and process teardown
 are this lane's next work.
+
+## Patch passes proportional to the edit, step 1: ABI rows and the startup store (lane `compiler/patch-pass-proportional`, 2026-11-29)
+
+Measured before (release, master b9e0e92a11, hot daemon body edit, 8 workers, load 27-65%): stored-record checks 0.4-0.55 s,
+startup capture about 1.0 s (`startup reuse: hits=0 recomputed=6202` on every edit), ABI preparation 0.73-0.75 s, admit and
+patch 0.42-0.46 s.
+
+- **ABI rows proven earlier.** Every hot edit asked every retained ABI row's semantic receipt again (`admission.iterate`,
+  212k receipts). `QueryDb::answers_generation` is a counter that moves whenever an answer the table gives may differ from the
+  one it gave before: another (declaration identity, answer world) pair is bound, a held slot is answered with another value
+  (a resource search, or anything resolved again), or the table is dropped. The scheduler remembers the rows it proved and the
+  generation it proved them at (`AbiArtifacts::proven`, `ProvenRows`); while the generation stands, the same stored unit with
+  the same receipt (`Receipt::same_storage`) has its semantic leaves delivered as admitted (`ReceiptAdmission::deliver_proven`)
+  and only its producer inputs (definition, ancestry, metadata, predecessor, boundary, engine, policies) compared again
+  (`abi_admission::changed_after_proof`). Rows are remembered only when the generation was the same before and after
+  validation. Tests: `the_answer_generation_stands_exactly_while_no_answer_can_differ` (a body edit keeps it; a declaration
+  edit, an added var, another answer world, a resource search that answers otherwise and a dropped table each move it),
+  `rows_proved_at_the_same_answer_generation_are_not_asked_again` (a body edit admits every proven row; a default edit, an
+  added var and a new proc static each prove every row again; each result equals a fresh preparation).
+- **The startup store is published after a patch.** A patched request never published the procedure memo (publishing it
+  would evict every resident record it did not relower), and the startup store is part of it, so a session that began from a
+  restored patch base never had a startup hit. `ProcedureMemo::publish_after_patch` publishes the startup store alone: its
+  request view covers every current body, as a whole compile's does. Test:
+  `a_session_on_a_restored_base_reuses_its_startup_capture_after_the_first_patch` (fails without it).
+- The ABI schedule line (with collect and validate times) now reaches a daemon client: it was printed on a pool worker.
+
+Proof, production tree, this lane's dev-fast build. Byte identity with a fresh `--no-daemon --no-cache` compile, `.dmb` and
+`.rsc`, on edits that add no string literal: daemon (from a whole compile) and one-shot (`DMB_ONE_SHOT_PATCH_BASE=1`): body
+edit, body edit, revert: identical in both. Added proc and the body edit after it: one-shot identical (the added proc compiles
+whole, the edit after it patches); the daemon admits the added proc as an appended callable, whose stable numbering (next
+free table index) differs from a fresh compile's by design, so it is covered by the second proof. Second proof, for string
+edits and the appended proc: with private caches (`DMB_CACHE_DIR`), the same patch history (one-shot whole compile, then
+daemon: string edit, string edit, numeric edit, added proc, body edit after it) built by master and by this lane gives the
+same bytes at every step. Against a fresh compile (`dmb-equiv --all --ignore-debug`): the string edits and the numeric edit
+after them are EQUIVALENT; the appended proc and the edit after it differ only in `order.proc_table` (the appended proc sits
+at the end of the proc table, position 105949 against 44151 in the fresh compile), EQUIVALENT with `--ignore-order`. This is
+master's behaviour too (same bytes).
+
+### What a patch's bytes are, against a fresh compile (the invariant as of 2026-11-29)
+
+A patched output is always equivalent to a fresh compile of the same tree (same code, tables and resources; `dmb-equiv --all
+--ignore-debug` EQUIVALENT). Its bytes equal the fresh compile's exactly when no patch since the last whole compile did one of
+the two things that keep stable numbering:
+- **Fresh-identical:** body edits that add no string literal (numeric and other non-string changes), and a one-shot patch
+  from a base whose history has neither of the two below. A revert to the declarations of an earlier stored base (after an
+  added proc) restores that base, so it is fresh-identical when that base was (measured: whole compile, added proc, body
+  edit after it, revert). A revert of a string edit within the same declarations patches the live base and keeps its
+  strings (not measured byte-for-byte; equivalent).
+- **Equivalent up to order, different bytes:** a body edit that introduces a new string literal (it is appended to the retained string
+  table and the literal it replaced stays as an unreferenced entry), and the daemon's appended proc or var
+  (`retained_output_append.rs`: new procedures and records take the next free table indexes; dmb-equiv reports the proc
+  table order, equivalent with `--ignore-order`). Each later patch builds on
+  that image, so the difference carries forward through every patch, the stored patch base and the whole-build records made
+  from it.
+- **Reset:** the next whole compile (a declaration change the patch does not admit, `--no-cache`, or a new session without
+  a stored base) produces fresh bytes again, and the base stored after it starts a fresh-identical history.
