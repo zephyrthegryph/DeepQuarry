@@ -285,14 +285,19 @@ impl MapMemo {
             return Ok(value);
         }
         let persist = self.disk.is_some() || self.publisher.is_some();
+        let key_timer = dm_profile::detail_timer("maps.geometry.disk_key");
         let key = if persist {
             geometry_key(self.policy, maps, defaults)
         } else {
             Vec::new()
         };
-        if let Some(((value, reads), _)) = self.disk(&key, true, |bytes| {
+        drop(key_timer);
+        let disk_timer = dm_profile::detail_timer("maps.geometry.disk_admission");
+        let stored = self.disk(&key, true, |bytes| {
             wire::admit_geometry(bytes, &key, maps, defaults, host)
-        }) {
+        });
+        drop(disk_timer);
+        if let Some(((value, reads), _)) = stored {
             if verify {
                 self.verify_geometry(maps, defaults, host, &value, &reads)?;
             }

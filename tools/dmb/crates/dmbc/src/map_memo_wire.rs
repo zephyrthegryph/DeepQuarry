@@ -483,11 +483,14 @@ pub(super) fn admit_geometry<R: Resolver>(
     host: &R,
 ) -> Result<Option<(Projection, Vec<ResolverRead>)>, String> {
     let (stored, json) = envelope(bytes).ok_or_else(invalid)?;
+    let decode_timer = dm_profile::detail_timer("maps.geometry.decode");
     let payload: Geometry = dm_wire::decode(1, json, json.len())?;
     check_geometry(&payload)?;
+    drop(decode_timer);
     if stored != key {
         return Ok(None);
     }
+    let _replay_timer = dm_profile::detail_timer("maps.geometry.replay");
     Ok(replay_geometry(payload, maps, defaults, host))
 }
 fn replay_geometry<R: Resolver>(
