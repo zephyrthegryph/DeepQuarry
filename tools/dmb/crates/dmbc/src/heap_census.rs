@@ -701,9 +701,12 @@ impl HeapCensus {
             self.unknown("startup.unit_members", "private BTreeMap node capacity excluded; one shared authoritative procedure identity index");
         }
         startup_artifacts::inventory(self, startup.static_inventory());
-        let plan = startup.plan();
-        self.snapshot(&plan.source);
-        self.symbols(&plan.symbols);
+        self.snapshot(startup.source());
+        self.symbols(startup.symbols());
+        // A patched request defers the initializer plan and never builds it: nothing is held for it then.
+        let Some(plan) = startup.deferred_plan() else {
+            return;
+        };
         self.slice("startup", &plan.writes, true);
         self.slice("startup", &plan.origins, true);
         for write in plan.writes.iter() {

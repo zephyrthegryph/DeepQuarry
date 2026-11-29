@@ -1457,6 +1457,24 @@ itself 0.13-0.17 s: store visit 0.05-0.08, validation 0.07-0.08; prune 0.02 s, w
 daemon CPU per edit A 7.16-8.91 s, B 6.27-6.64 s; wall A 3.31-5.81 s, B 2.81-3.02 s. Bytes equal at every step (A = B, and the
 numeric states equal a fresh compile).
 
+### Step 5: the patch path defers the startup initializer plan (same lane, 2026-11-29)
+
+Design. Startup capture produced, for every request, the static captures of every body, the static inventory, the symbol overlay
+(tree symbols, the captures' local spellings, the compilation spellings) and the ordered declaration ledger (`InitializerPlan`:
+`capture_declaration_draft` + `finish_declaration_draft`, 0.21-0.27 s hot). The ledger's writes and origins carry expanded spans and
+positions, so no key over unchanged inputs survives an ordinary body edit (one edit that changes a body's length shifts every later
+span); it cannot be reused, only not built. It is read only by the initializer stage of a whole compile (`class_initialization`,
+`field_placements`, `initializer_lowering`, the modified-initializer seeds) and by heap census. A patched request reads the
+inventory, the captures, the unit members and the symbols; `StartupFacts::resolver`'s identity check reads the snapshot.
+
+So `StartupFacts` keeps the snapshot and the symbol table itself (`source()`, `symbols()`; the plan shares the same table) and holds
+the plan in a `OnceLock`. The patch-capable path (`cold::prepare_captured_classified_with_pinned_abi_memo_revision` with a retained
+output) captures with `PlanMode::Deferred`; when the patch declines, the whole-program path calls `CapturedStartup::complete_plan`
+first (a failure is the capture error it would have been), and every other reader builds it on first use from the capture's
+frontend (`CapturedStartup::plan`, `StartupFacts::plan_for`, which checks the frontend's tree identity). Every other capture is
+`PlanMode::Eager`, as before. Target: startup 0.39-0.51 s -> about 0.2 s on a hot patched edit. No dm-tree change (the symbol
+overlay is computed in dmbc exactly as `assemble_procedure_rows` builds it, and the plan's own table is replaced by that one).
+
 ### What a patch's bytes are, against a fresh compile (the invariant as of 2026-11-29)
 
 A patched output is always equivalent to a fresh compile of the same tree (same code, tables and resources; `dmb-equiv --all

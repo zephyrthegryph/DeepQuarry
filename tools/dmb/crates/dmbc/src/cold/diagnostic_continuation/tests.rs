@@ -63,7 +63,7 @@ fn initializer_source_rejection_collects_actual_current_body_errors_without_memo
         pure_calls: None,
         resource_search_context: None,
         resolver: &host,
-        symbols: startup.plan().symbols.as_ref(),
+        symbols: startup.symbols().as_ref(),
     };
     let error =
         crate::initializer_lowering::lower_captured(&frontend, &startup, &evaluator, &host, None)

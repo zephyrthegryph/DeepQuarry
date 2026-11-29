@@ -324,6 +324,9 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
         &bodies,
         memo.and_then(|memo| memo.startup.as_deref()),
         &roster,
+        // A request that may patch the retained output never reads the initializer plan unless it falls back to the
+        // whole program (built there, below).
+        if retained.is_some() { crate::startup::PlanMode::Deferred } else { crate::startup::PlanMode::Eager },
     )
     .map_err(|error| static_diagnostics::capture_error(frontend, &bodies, error))?;
     measurement.complete();
@@ -380,6 +383,10 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
             Err(reason) => {
                 crate::compile_stats::note_full(format!("incremental output declined: {reason}"));
                 crate::daemon_eprintln!("native incremental output: declined, whole program: {reason}");
+                // The whole-program path reads the initializer plan the patch attempt deferred.
+                startup
+                    .complete_plan()
+                    .map_err(|error| static_diagnostics::capture_error(frontend, &bodies, error))?;
                 // The attempt consumed the parsed bodies it lowered; the whole-program path needs them all.
                 let renewed = bodies.renew();
                 crate::daemon_eprintln!("native body arena: renewed {renewed} slots after the declined patch");
@@ -452,12 +459,12 @@ fn incremental_output<'f, R: Resolver, P: AbiPolicy>(
     )?;
     dm_profile::request_mark("incremental.admitted");
     let admit_seconds = admit_started.elapsed().as_secs_f64();
-    let plan = startup.plan();
+    let symbols = startup.symbols();
     let source_bindings = roster
         .source_bindings(frontend)
         .ok_or("current prepared symbolic namespace absent")?;
     let complete = |unit: crate::lowering::CompletedInput| {
-        unit.prepare(plan.symbols.as_ref(), source_bindings, links.references, false)
+        unit.prepare(symbols.as_ref(), source_bindings, links.references, false)
     };
     let selected: Vec<_> = admitted
         .changed

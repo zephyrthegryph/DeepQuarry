@@ -37,8 +37,8 @@ fn changed_inventory_is_retained_after_success_and_failed_attempt_keeps_old_owne
     let successful = owner.for_request(true);
     let current = observe(&changed, &pool, Some(&successful));
     let fresh = observe(&changed, &pool, None);
-    assert_eq!(current.plan.writes, fresh.plan.writes);
-    assert_eq!(current.plan.origins, fresh.plan.origins);
+    assert_eq!(current.plan().writes, fresh.plan().writes);
+    assert_eq!(current.plan().origins, fresh.plan().origins);
     assert!(successful.publish_successful());
     let next = owner.for_request(true);
     let reused = observe(&changed, &pool, Some(&next));
@@ -49,6 +49,6 @@ fn changed_inventory_is_retained_after_success_and_failed_attempt_keeps_old_owne
     assert_eq!(next.inventory_hits.load(Ordering::Relaxed), 1);
     assert_eq!(next.inventory_recomputed.load(Ordering::Relaxed), 0);
     let old_oracle = observe(&original, &pool, None);
-    assert_eq!(old.plan.writes, old_oracle.plan.writes);
-    assert_eq!(old.plan.origins, old_oracle.plan.origins); // escaped old facts unchanged
+    assert_eq!(old.plan().writes, old_oracle.plan().writes);
+    assert_eq!(old.plan().origins, old_oracle.plan().origins); // escaped old facts unchanged
 }
