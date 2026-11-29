@@ -220,6 +220,8 @@ impl Session {
             if self.read_bytes(&destination)? != bytes {
                 return Err(invalid("session content ID collision"));
             }
+            // The same record again is still the newest one (`latest` lists it first).
+            self.order_newest(&destination);
             return Ok(id);
         }
         let temporary = self
@@ -238,8 +240,33 @@ impl Session {
             let _ = fs::remove_file(&temporary);
         }
         result?;
+        self.order_newest(&destination);
         self.trim_directory(RETAINED_RECORDS, id);
         Ok(id)
+    }
+
+    /// Make `record` strictly the newest record of the namespace by modification time, the order `latest` and
+    /// `trim_directory` read. Two records written within one timestamp tick (or a rename that kept an older stamp) tied,
+    /// and the tie fell to the content hash: `latest` could list an older record first and `trim_directory` could keep an
+    /// older one over a newer. Best effort: a stamp that cannot be set leaves the order as the filesystem gives it.
+    fn order_newest(&self, record: &std::path::Path) {
+        let Ok(own) = fs::metadata(record).and_then(|metadata| metadata.modified()) else { return };
+        let newest_other = fs::read_dir(&self.directory)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|entry| {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                name.len() == 36 && name.ends_with(".bin") && entry.path() != record
+            })
+            .filter_map(|entry| entry.metadata().ok()?.modified().ok())
+            .max();
+        let Some(newest_other) = newest_other.filter(|other| *other >= own) else { return };
+        let stamp = newest_other + std::time::Duration::from_micros(1);
+        if let Ok(file) = OpenOptions::new().write(true).open(record) {
+            let _ = file.set_modified(stamp);
+        }
     }
 
     /// Keep only the newest `keep` records of this namespace (never `protect`, the one just written) and drop abandoned
@@ -536,7 +563,18 @@ impl SessionRecords {
         generated_outputs: &std::collections::BTreeSet<std::path::PathBuf>,
         observer: impl FnOnce(&Record),
     ) -> io::Result<Option<ValidatedRecord>> {
-        self.validate_filesystem_shared(id, exact, now_ns, generated_outputs, observer, &mut None, &mut Vec::new())
+        self.validate_filesystem_shared(
+            id,
+            exact,
+            now_ns,
+            generated_outputs,
+            |record| {
+                observer(record);
+                true
+            },
+            &mut None,
+            &mut Vec::new(),
+        )
     }
     /// As above, sharing one directory-proof capture across the records of a
     /// request: the first record's capture answers later records (paths outside
@@ -548,7 +586,8 @@ impl SessionRecords {
         exact: bool,
         now_ns: u128,
         generated_outputs: &std::collections::BTreeSet<std::path::PathBuf>,
-        observer: impl FnOnce(&Record),
+        // Sees the decoded record first; false leaves it unvalidated (`Ok(None)`): the caller knows it cannot be served.
+        observer: impl FnOnce(&Record) -> bool,
         shared: &mut Option<std::sync::Arc<crate::filesystem_proofs::BulkFileSystemProofs>>,
         rejected: &mut Vec<(PathBuf, u128)>,
     ) -> io::Result<Option<ValidatedRecord>> {
@@ -560,8 +599,13 @@ impl SessionRecords {
             record_decode: started.elapsed(),
             ..ValidationTimings::default()
         };
-        observer(&record);
+        let wanted = observer(&record);
         dm_profile::request_mark("session.record_loaded");
+        if !wanted {
+            return Ok(None);
+        }
+        #[cfg(test)]
+        RECORDS_PROVEN.with(|proven| proven.set(proven.get() + 1));
         // An earlier record of this request was rejected because a file's content differs from the disk. A record that
         // recorded that file with the same content differs from the disk there too, so its whole input proof (a stamp pass over
         // every input, about 0.1 s) cannot succeed: skip it. A record that recorded another content still gets its full proof.
@@ -614,6 +658,12 @@ impl SessionRecords {
             timings,
         }))
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Records whose inputs this thread proved (`validate_filesystem_shared`), for tests.
+    pub(crate) static RECORDS_PROVEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn invalid(error: impl std::fmt::Display) -> io::Error {
@@ -738,6 +788,52 @@ mod tests {
             .unwrap()
             .is_none());
         drop(session);
+    }
+    /// Records written within one timestamp tick tied on modification time and `latest` broke the tie by content hash, so
+    /// the record just written was not always listed first (the trim test failed about 1 run in 10). Every store, and a
+    /// store of a record already held, now makes its record strictly the newest.
+    #[test]
+    fn the_record_stored_last_is_listed_first_even_within_one_timestamp_tick() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp = Temporary(std::env::temp_dir().join(format!(
+            "dmbc-order-session-{}-{unique}",
+            std::process::id()
+        )));
+        fs::create_dir_all(&temp.0).unwrap();
+        let manifest = temp.0.join("project.dme");
+        let configuration =
+            Configuration::new(&temp.0, &manifest, BTreeMap::new(), 1, 2, 3).unwrap();
+        let request = Session::acquire(configuration).unwrap();
+        let host = Host {
+            bytes: b"source".to_vec(),
+        };
+        let store = |pair: u128| {
+            let mut inputs = InputSnapshot::new(10_000_000_000);
+            inputs
+                .record_file(&manifest, host.stamp(&manifest).unwrap(), &host.bytes)
+                .unwrap();
+            request
+                .store(Record { warnings: Vec::new(), inputs, pair, outputs: None, resource_manifest: None })
+                .unwrap()
+        };
+        let first = store(1);
+        store(2);
+        // Every record in the namespace carries the same stamp, as records written within one tick do, and it is ahead of
+        // the clock (a stamp the next write cannot pass by itself).
+        let stamp = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        for entry in fs::read_dir(&request.records().directory).unwrap().flatten() {
+            if entry.file_name().to_string_lossy().ends_with(".bin") {
+                OpenOptions::new().write(true).open(entry.path()).unwrap().set_modified(stamp).unwrap();
+            }
+        }
+        let third = store(3);
+        assert_eq!(request.records().latest(1).unwrap(), vec![third], "the record stored last is the newest");
+        // Storing a record the namespace already holds makes it the newest again.
+        assert_eq!(store(1), first);
+        assert_eq!(request.records().latest(1).unwrap(), vec![first], "a record stored again is the newest");
     }
     #[test]
     fn a_namespace_keeps_only_its_newest_records_and_never_the_one_just_written() {
