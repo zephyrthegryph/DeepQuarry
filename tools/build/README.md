@@ -36,9 +36,14 @@ manifest` is both), which writes byte for byte what `gen_dme.py`,
 scratch copy of the tree: files added, removed, renamed with and without the move log, an aggregator include, a map, test files, spec
 rules, a stale rule, variant rows, a stub declared for real, CRLF text, a cold store). It keeps what it learned from each file by size
 and mtime in `data/dme-gen-cache/native-steps.json`, so after an edit it walks the directories and reads only the edited files.
-validate-dme (`dmbc steps validate`) and the icon repack's "is there anything to do" check (`dmbc steps icons`; Python
-`tools/dq_icons/build_step.py` runs only when a source pair changed, a source was removed or an output lacks a source) run the same
-way. `DQ_STEPS_TRACE=1` prints the phase timings. `code/engine/_generated/`, `code/_generated/reads.dm` and
+validate-dme (`dmbc steps validate`) and the icon repack (`dmbc steps icons`, `dm-buildsteps/src/icons.rs`) run the same way. The
+repack records each output's SHA-256 and size beside its input hash in `icons/gen/.icons-record.json`; an output that is missing,
+differs from its record or fails the PNG check (every chunk CRC) is regenerated, with a pinned encoder (miniz_oxide from Cargo.lock,
+one IDAT, fixed filter and level: the same bytes on every machine) and an atomic write (temporary file, fsync, rename). Stat
+fingerprints keep the no-change run free of reads; `dmbc steps icons --verify` hashes and checks every output, `--check` only
+answers (exit 10: work to do). Generated outputs are shared machine-wide in `E:/dq-cache/icons-cas`
+(`DQ_ICON_CACHE`; keyed by generator and input hash, checked against the output hash before use), so an icon is encoded once per
+machine. A seed (`DQ_ICON_SEED`, or the main checkout's `icons/gen`) is copied only when its bytes match the seed's record. Python `tools/dq_icons/build_step.py` is the fallback for a compiler that predates the native repack. `DQ_STEPS_TRACE=1` prints the phase timings. `code/engine/_generated/`, `code/_generated/reads.dm` and
 the tgui interface types are written by `analyze gen` and gitignored. With no analyze binary the gen step fails rather than compile
 generated files that may come from another branch; `DQ_ALLOW_STALE_GEN=1` compiles the copy on disk anyway, `DQ_SKIP_GEN=1` skips the
 step.

@@ -29,7 +29,7 @@ class IconWorkerTests(unittest.TestCase):
         pools = []
 
         class FakePool:
-            def __init__(self, kind, max_workers):
+            def __init__(self, kind, max_workers, **unused):  # the process pool also takes the parent-watch initializer
                 pools.append((kind, max_workers))
 
             def __enter__(self):
