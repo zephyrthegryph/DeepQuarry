@@ -142,17 +142,19 @@ fn build_keeping_patch_base(
     dmbc::compile_stats::begin();
     let mut host = crate::runner_host::BuildHost::one_shot_with_patch_base();
     let result = run_build_with_host(request, &mut host);
-    // A session host defers the request's cache batch (the per-unit records a later process reuses) to a background flush,
-    // as a daemon does after its reply; this process exits next, so it waits for the flush, as the one-shot host's inline
-    // publication did. Without it nothing this process compiled reached the disk cache (a later declaration edit then
-    // relowered all 105,883 bodies: 66 s against 28 s).
+    dm_profile::request_mark("one_shot.built");
+    // This host publishes its cache batch in place (`BuildHost::serves_later_requests`); a flush something else deferred
+    // (a held batch, `lazy_disk_batch::PendingBatch`) must still reach the disk before the process exits, or a later
+    // declaration edit relowers every body (66 s against 28 s).
     let started = Instant::now();
     dmbc::cache_flush::wait_all();
     let flushed = started.elapsed().as_secs_f64();
+    dm_profile::request_mark("one_shot.flushed");
     if result.is_ok() {
         let started = Instant::now();
         host.spill_patch_base_after_whole_compile(dmbc::compile_stats::taken_path());
         crate::composition::RetainedGeneration::wait_for_spills();
+        dm_profile::request_mark("one_shot.base_stored");
         dmbc::daemon_eprintln!(
             "native one-shot: cache batch flushed in {flushed:.2}s, patch base stored in {:.2}s",
             started.elapsed().as_secs_f64()
@@ -192,11 +194,9 @@ fn run_build_attempt(
     request: BuildRequest,
     host: &mut crate::runner_host::BuildHost,
 ) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
-    let retains_query_owners = host.retains_artifacts();
-    let mut query_attempt = crate::runner_host::query_snapshot::QueryAttempt::new(
-        host.query_state(),
-        host.retains_artifacts(),
-    );
+    let retains_query_owners = host.serves_later_requests();
+    let mut query_attempt =
+        crate::runner_host::query_snapshot::QueryAttempt::new(host.query_state(), retains_query_owners);
     let _build_profile = dm_profile::stage("build");
     // A retried attempt reports its own diagnostics; count only those.
     dmbc::diagnostics::begin(request.warnings.clone());
@@ -386,7 +386,7 @@ fn run_build_attempt(
         dm_profile::request_mark("session.watch_synced");
     }
     // Daemon sessions retain artifacts; only they outlive the request and may publish the cache batch afterwards.
-    let defer_cache_batch = host.retains_artifacts();
+    let defer_cache_batch = host.serves_later_requests();
     let compiler = if executable && (!no_cache || host.retains_artifacts()) {
         let compiler = dmbc::daemon::compiler_identity()?;
         let mut policy_bytes = b"native-lowering-policy-v1\0".to_vec();
@@ -1130,7 +1130,9 @@ fn run_build_attempt(
                     .map_err(|error|dmbc::cold::ColdError::InitializerInvariant(format!("query host capture: {error}")))?;
             } else { drop(resolver); }
 
-            let patch_records = patch_shape.as_ref().and_then(|_| prepared.take_patch_records());
+            let patch_records = patch_shape.as_ref().and_then(|_| prepared.take_patch_records()).map(|(records, warnings)| {
+                (dmbc::retained_output::OutputBase::unit_digests(records), warnings)
+            });
             let composition = prepared.seal(
                 &frontend,
                 Arc::clone(bytes),
@@ -1324,10 +1326,10 @@ fn run_build_attempt(
         };
         dm_profile::request_mark("publication.pair_stored");
         // A whole-program build leaves its output for the next request to build on.
-        if let (Some(generation), Some(shape), Some((records, warnings))) = (&generation, &patch_shape, patch_records) {
+        if let (Some(generation), Some(shape), Some((digests, warnings))) = (&generation, &patch_shape, patch_records) {
             match dmbc::retained_output::OutputBase::of_full_build(
                 Arc::clone(shape),
-                records,
+                digests,
                 publication_inputs.clone(),
                 publication.archive.identity(),
                 warnings,

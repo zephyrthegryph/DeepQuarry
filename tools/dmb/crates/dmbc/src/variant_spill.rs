@@ -33,7 +33,7 @@ use std::{
 };
 
 /// Bump with any change to the stored layout or to a stored type: an old file is then ignored (and ages out).
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 const MAGIC: &[u8; 8] = b"DMBSPIL1";
 const EXTENSION: &str = "spill";
 const DEFAULT_BUDGET_GB: u64 = 4;
@@ -69,14 +69,25 @@ pub(crate) fn key(project: &Path, defines: &BTreeMap<String, String>, policy: u1
     hash.digest128()
 }
 
-/// The file of a variant's base with this program text (`OutputBase::text_key`): a base a full build replaced with one of
-/// other text, kept so a compile root that alternates between trees with different declarations finds it again.
-pub(crate) fn text_key(variant: u128, text: (u128, usize)) -> u128 {
+/// The file of a variant's base with this program text (`OutputBase::text_key`) and declaration identity
+/// (`OutputBase::declarations`): a base a full build replaced with one of other text, kept so a compile root that alternates
+/// between trees with different declarations finds it again. The text key leaves procedure names out, so two declaration
+/// sets can share it; a restored base is admitted only by its own declarations, so each set has a file of its own (one
+/// shared file was overwritten by every rename and restored, decoded and declined by the next: about 1 GB held through
+/// that whole compile).
+pub(crate) fn text_key(variant: u128, text: (u128, usize), declarations: Option<u128>) -> u128 {
     let mut hash = xxhash_rust::xxh3::Xxh3::new();
-    hash.update(b"dm-variant-spill-text-v1\0");
+    hash.update(b"dm-variant-spill-text-v2\0");
     hash.update(&variant.to_le_bytes());
     hash.update(&text.0.to_le_bytes());
     hash.update(&(text.1 as u64).to_le_bytes());
+    match declarations {
+        Some(identity) => {
+            hash.update(&[1]);
+            hash.update(&identity.to_le_bytes());
+        }
+        None => hash.update(&[0]),
+    }
     hash.digest128()
 }
 
@@ -93,6 +104,8 @@ pub(crate) struct Header {
     pub dmb_hash: u128,
     /// `SourceShape::text_key` and body count of the stored build: a request whose program text differs cannot patch on it.
     pub text_key: (u128, u64),
+    /// `OutputBase::declarations` of the stored build: a request of other declarations cannot be admitted on it.
+    pub declarations: Option<u128>,
     pub image_bytes: u64,
     pub written_unix: u64,
 }
@@ -226,6 +239,7 @@ pub(crate) fn write(
             let (text, bodies) = base.text_key();
             (text, bodies as u64)
         },
+        declarations: base.declarations(),
         image_bytes: image.rows.image().len() as u64,
         written_unix: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
     };
@@ -245,8 +259,11 @@ pub(crate) fn write(
         // One part at a time: each is built, written and dropped before the next, so a store made under memory
         // pressure holds one part's copy beside the retained state, not all of them.
         total += frame(&mut out, 1, &base.to_parts(workers).ok_or("the source half cannot be stored")?)?;
+        dm_profile::request_mark("variant_spill.source_half");
         total += frame(&mut out, 2, &link_parts(link, fields, initializers))?;
+        dm_profile::request_mark("variant_spill.link");
         total += frame(&mut out, 3, &image_parts(image)?)?;
+        dm_profile::request_mark("variant_spill.image_parts");
         let bytes = image.rows.image().bytes();
         out.write_all(&(bytes.len() as u64).to_le_bytes()).map_err(|e| e.to_string())?;
         out.write_all(bytes).map_err(|e| e.to_string())?;

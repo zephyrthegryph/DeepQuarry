@@ -407,6 +407,14 @@ impl BuildHost {
     pub(crate) fn retains_artifacts(&self) -> bool {
         self.memo.is_some()
     }
+    /// True when a later request of this host may reuse what this one leaves: a session host, not the one-request host of
+    /// an opted-in one-shot compile (`one_shot_with_patch_base`). Only such a host captures the query owners (the
+    /// request's resolver, ABI units and startup facts, about 1 GB through composition on the production tree), arms the
+    /// file watcher, decodes the stored session record for the next request, and defers its cache batch to a background
+    /// flush; the one-request host frees them where the plain one-shot host does and publishes its batch in place.
+    pub(crate) fn serves_later_requests(&self) -> bool {
+        self.retains_artifacts() && !self.request_local_memo
+    }
     /// True when the next edit can take the body-patch path: a retained generation with an installed patch base.
     /// A session that only answered an unchanged-input hit retains artifacts but no patch base.
     pub(crate) fn retains_patch_base(&self) -> bool {
@@ -652,6 +660,19 @@ impl BuildHost {
             self.stages = Some((policy, Arc::new(Default::default())));
         }
         memo.stages = Some(self.stages.as_ref().unwrap().1.for_request(publishable));
+        if self.request_local_memo {
+            // Resident-only stores (no disk tier) serve a later request of the same host and nothing in this one: a
+            // one-request host goes without them, as the plain one-shot facade does (`initializers::one_shot`), instead of
+            // holding every class projection, required-type roster, link binding and stage result to the end of the build.
+            memo.class_projections = None;
+            memo.required_types = None;
+            memo.link_bindings = None;
+            memo.stages = None;
+            self.class_projections = None;
+            self.required_types = None;
+            self.link_bindings = None;
+            self.stages = None;
+        }
         Some(memo)
     }
 
@@ -717,9 +738,11 @@ impl BuildHost {
         } else {
             HostExecution::OneShot(dm_exec::BuildExecutor::new(workers)?)
         };
+        // A one-request host keeps no expansion inputs for a later request: it reads the disk records as the plain
+        // one-shot host does (the resident admissions held about 0.2 GB through the build).
         let memo = match &self.memo {
-            Some(resident) => Some(resident.with_disk(disk)),
-            None => disk.map(memo::MemoView::disk_only),
+            Some(resident) if !self.request_local_memo => Some(resident.with_disk(disk)),
+            _ => disk.map(memo::MemoView::disk_only),
         };
         Ok((memo, execution, self.semantic.as_mut()))
     }
