@@ -276,19 +276,43 @@ fn a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored() {
     assert_eq!((&reverted.1, &reverted.2), (&oracle.1, &oracle.2), "revert vs a fresh compile: byte-identical");
 }
 
-/// Without `DMB_ONE_SHOT_PATCH_BASE=1` a one-shot compile is the plain one-shot host: it stores no patch base.
+/// A one-shot compile takes the patch-capable host by default: it stores its base and the next one-shot body edit patches
+/// on it. `DMB_ONE_SHOT_PATCH_BASE=0` (and only `0`) takes the plain one-shot host.
 #[test]
-fn a_one_shot_compile_is_the_plain_host_unless_opted_in() {
+fn a_one_shot_compile_stores_and_patches_a_base_unless_opted_out() {
+    use std::ffi::OsStr;
+    assert!(crate::request_runner::one_shot_patch_base_enabled(None), "unset: on");
+    assert!(crate::request_runner::one_shot_patch_base_enabled(Some(OsStr::new("1"))));
+    assert!(!crate::request_runner::one_shot_patch_base_enabled(Some(OsStr::new("0"))), "0: the plain host");
     if std::env::var_os("DMB_ONE_SHOT_PATCH_BASE").is_some() {
-        return; // the environment chose; this test checks the default
+        return; // the environment chose; the rest checks the default
     }
     let roots = Roots::new();
     roots.edit(0, TREE);
-    let mut request = request(&roots, 0, false);
+    let applied = || crate::retained_output::applied(&roots.manifest(0));
+    let one_shot = |roots: &Roots| {
+        let mut request = request(roots, 0, false);
+        request.no_cache = false;
+        let destination = request.artifact_directory.as_ref().unwrap().clone();
+        let _binding = control::bind(control::Cancellation::default());
+        published(crate::request_runner::run_build(request).unwrap(), &destination)
+    };
+    one_shot(&roots);
+    assert_eq!(spill_files(&roots).len(), 1, "the default one-shot compile stored its patch base");
+    let start = applied();
+    roots.edit(0, &TREE.replace("return a + 1", "return a + 2"));
+    let patched = one_shot(&roots);
+    assert_eq!(applied(), start + 1, "the default one-shot body edit restored and patched the stored base");
+    let oracle = fresh(&roots);
+    assert_eq!((&patched.1, &patched.2), (&oracle.1, &oracle.2), "default one-shot patch vs a fresh compile");
+
+    let plain = Roots::new();
+    plain.edit(0, TREE);
+    let mut request = request(&plain, 0, false);
     request.no_cache = false;
     let _binding = control::bind(control::Cancellation::default());
-    crate::request_runner::run_build(request).unwrap();
-    assert!(spill_files(&roots).is_empty(), "the default one-shot compile stored a patch base");
+    crate::request_runner::run_build_plain_one_shot(request).unwrap();
+    assert!(spill_files(&plain).is_empty(), "DMB_ONE_SHOT_PATCH_BASE=0 is the plain host: no patch base stored");
 }
 
 /// A renamed procedure that nothing calls, body unchanged: the program-text key (`SourceShape::text_key`) does not see the

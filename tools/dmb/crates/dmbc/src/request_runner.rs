@@ -109,12 +109,22 @@ fn run_build_one_shot(
     request: BuildRequest,
     teardown: HostTeardown,
 ) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
-    // Off by default (`DMB_ONE_SHOT_PATCH_BASE=1` turns it on): a one-shot compile takes the plain one-shot host. Through the
-    // session host a whole compile (a cold build, any new program text) cost more CPU and peak memory than the plain host
-    // (5.9-7.3 GB against 4.8 GB peak private; 64.8 s against 33.6 s once, dev-fast under load), and every build of a user who runs
-    // without a daemon is a one-shot compile, so a body edit's gain must not be paid for by every declaration edit.
-    let opted_in = std::env::var_os("DMB_ONE_SHOT_PATCH_BASE").is_some_and(|value| value == "1");
-    if !opted_in || !one_shot_keeps_patch_base(&request) {
+    // On by default (user decision, 2026-11-29: "Enable disk reuse"); `DMB_ONE_SHOT_PATCH_BASE=0` takes the plain one-shot
+    // host, which never stores or restores a base.
+    let enabled = one_shot_patch_base_enabled(std::env::var_os("DMB_ONE_SHOT_PATCH_BASE").as_deref());
+    run_build_one_shot_switched(request, teardown, enabled)
+}
+/// The plain one-shot compile with the switch off (`DMB_ONE_SHOT_PATCH_BASE=0`), for the test.
+#[cfg(test)]
+pub(crate) fn run_build_plain_one_shot(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
+    run_build_one_shot_switched(request, HostTeardown::Free, false)
+}
+fn run_build_one_shot_switched(
+    request: BuildRequest,
+    teardown: HostTeardown,
+    enabled: bool,
+) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
+    if !enabled || !one_shot_keeps_patch_base(&request) {
         let mut host = crate::runner_host::BuildHost::one_shot();
         let result = run_build_with_host(request, &mut host);
         teardown.finish(host, result.is_ok());
@@ -124,7 +134,11 @@ fn run_build_one_shot(
     teardown.finish(host, result.is_ok());
     result
 }
-/// A one-shot compile through a session host of its own (`DMB_ONE_SHOT_PATCH_BASE=1`; the test calls it directly).
+/// Whether a one-shot compile goes through the patch-capable host: unless `DMB_ONE_SHOT_PATCH_BASE` is `0`.
+pub(crate) fn one_shot_patch_base_enabled(value: Option<&std::ffi::OsStr>) -> bool {
+    value.is_none_or(|value| value != "0")
+}
+/// A one-shot compile through a session host of its own (the default one-shot path; the test calls it directly).
 #[cfg(test)]
 pub(crate) fn run_build_keeping_patch_base(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
     build_keeping_patch_base(request).0
