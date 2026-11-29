@@ -261,6 +261,13 @@ impl PairStore {
     /// authenticated boot receipt with unchanged file identities and stamps.
     /// Exact mode deliberately hashes every use.
     /// The store lock covers validation and use, including future eviction.
+    /// The image hash a stored pair's manifest names, read without verifying the pair: a hint that may only rule a pair
+    /// out (a caller that serves the pair still verifies it).
+    pub fn recorded_dmb_hash(&self, id: u128) -> Option<u128> {
+        let source = self.root.join("pairs").join(format!("{id:032x}"));
+        let pair: OutputPair = serde_json::from_slice(&fs::read(source.join("pair.json")).ok()?).ok()?;
+        (pair.version == 1 && pair.id == id).then_some(pair.dmb_hash)
+    }
     pub fn verify(&self, id: u128, exact: bool) -> io::Result<OutputPair> {
         let _lock = self.lock()?;
         self.verify_locked(id, exact)

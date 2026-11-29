@@ -95,3 +95,31 @@ fn a_bulk_edit_and_the_edit_back_never_corrupt_the_retained_session() {
     let fresh = published(crate::request_runner::run_build(fresh_request).unwrap(), &destination);
     assert_equivalent_outputs(&reshaped_build, &fresh, "reshaped tree vs a fresh compile");
 }
+
+/// A session with a patch base serves only a stored record of the base's image, so a record of another image is ruled out
+/// from its pair manifest before its inputs are proven: the revert proves only the edited build's record (the base's image),
+/// not the initial one, and is still patched from the base and equal to a fresh compile.
+#[test]
+fn records_of_another_image_than_the_patch_base_are_not_proven() {
+    let tree = "/proc/anchor()\n    return 0\n/proc/first(a)\n    return a + 1\n";
+    let roots = Roots::new();
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+    roots.edit(0, tree);
+    build(&shared, &roots);
+    let applied = || crate::retained_output::applied(&roots.manifest(0));
+    roots.edit(0, &tree.replace("return a + 1", "return a + 2"));
+    build(&shared, &roots);
+    let start = applied();
+    roots.edit(0, tree);
+    let proven = crate::session::RECORDS_PROVEN.with(|proven| proven.get());
+    let reverted = build(&shared, &roots);
+    let proven = crate::session::RECORDS_PROVEN.with(|counted| counted.get()) - proven;
+    assert_eq!(proven, 1, "only the record of the patch base's image is proven");
+    assert_eq!(applied(), start + 1, "the revert is applied from the patch base");
+    let fresh_request = request(&roots, 0, true);
+    let destination = fresh_request.artifact_directory.as_ref().unwrap().clone();
+    let _oracle = control::bind(control::Cancellation::default());
+    let fresh = published(crate::request_runner::run_build(fresh_request).unwrap(), &destination);
+    assert_equivalent_outputs(&reverted, &fresh, "revert vs a fresh compile");
+}

@@ -416,6 +416,9 @@ fn run_build_attempt(
                 .map(Ok)
                 .unwrap_or_else(|| dmbc::publish::default_store_path(&project))?,
         )?;
+        // A session with a patch base serves only a record of the image that base describes (below); a record whose pair
+        // names another image is ruled out from its manifest before its inputs are proven (about 0.13 s a record).
+        let base_image = host.patch_base_image_hash();
         for id in configured.latest(if verification_capture { 0 } else { 4 })? {
             let _record_timer = progress_enabled.then(|| RecordTimer(id, Instant::now()));
             if let Some(mut validated) = configured
@@ -449,6 +452,9 @@ fn run_build_attempt(
                                     Some((record.pair, std::sync::Arc::new(manifest.clone())));
                             }
                         }
+                        base_image.is_none_or(|base| {
+                            store.recorded_dmb_hash(record.pair).is_none_or(|image| image == base)
+                        })
                     },
                     &mut shared_proofs,
                     &mut rejected_contents,

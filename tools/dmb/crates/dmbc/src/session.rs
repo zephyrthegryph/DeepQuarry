@@ -536,7 +536,18 @@ impl SessionRecords {
         generated_outputs: &std::collections::BTreeSet<std::path::PathBuf>,
         observer: impl FnOnce(&Record),
     ) -> io::Result<Option<ValidatedRecord>> {
-        self.validate_filesystem_shared(id, exact, now_ns, generated_outputs, observer, &mut None, &mut Vec::new())
+        self.validate_filesystem_shared(
+            id,
+            exact,
+            now_ns,
+            generated_outputs,
+            |record| {
+                observer(record);
+                true
+            },
+            &mut None,
+            &mut Vec::new(),
+        )
     }
     /// As above, sharing one directory-proof capture across the records of a
     /// request: the first record's capture answers later records (paths outside
@@ -548,7 +559,8 @@ impl SessionRecords {
         exact: bool,
         now_ns: u128,
         generated_outputs: &std::collections::BTreeSet<std::path::PathBuf>,
-        observer: impl FnOnce(&Record),
+        // Sees the decoded record first; false leaves it unvalidated (`Ok(None)`): the caller knows it cannot be served.
+        observer: impl FnOnce(&Record) -> bool,
         shared: &mut Option<std::sync::Arc<crate::filesystem_proofs::BulkFileSystemProofs>>,
         rejected: &mut Vec<(PathBuf, u128)>,
     ) -> io::Result<Option<ValidatedRecord>> {
@@ -560,8 +572,13 @@ impl SessionRecords {
             record_decode: started.elapsed(),
             ..ValidationTimings::default()
         };
-        observer(&record);
+        let wanted = observer(&record);
         dm_profile::request_mark("session.record_loaded");
+        if !wanted {
+            return Ok(None);
+        }
+        #[cfg(test)]
+        RECORDS_PROVEN.with(|proven| proven.set(proven.get() + 1));
         // An earlier record of this request was rejected because a file's content differs from the disk. A record that
         // recorded that file with the same content differs from the disk there too, so its whole input proof (a stamp pass over
         // every input, about 0.1 s) cannot succeed: skip it. A record that recorded another content still gets its full proof.
@@ -614,6 +631,12 @@ impl SessionRecords {
             timings,
         }))
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Records whose inputs this thread proved (`validate_filesystem_shared`), for tests.
+    pub(crate) static RECORDS_PROVEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn invalid(error: impl std::fmt::Display) -> io::Error {
