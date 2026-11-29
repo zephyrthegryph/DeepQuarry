@@ -275,11 +275,32 @@ pub struct GenCx<'a> {
     decls: Arc<Decls>,
     /// The full model, once a generator asked for it (its output is then cached with the semantic record).
     used_sem: std::sync::Mutex<Option<SemHandle>>,
+    /// The generator this context renders, which answers its lookups ([`GenCx::ask`]).
+    gen: Option<&'a dyn Generator>,
+    /// The lookups asked through [`GenCx::ask`] and their encoded answers, in order.
+    asked: std::sync::Mutex<Vec<(Vec<String>, Vec<u8>)>>,
 }
 
 impl<'a> GenCx<'a> {
     pub fn new(tree: &'a Tree, root: &'a Path) -> GenCx<'a> {
-        GenCx { tree, root, decls: Decls::get(tree), used_sem: std::sync::Mutex::new(None) }
+        GenCx { tree, root, decls: Decls::get(tree), used_sem: std::sync::Mutex::new(None), gen: None, asked: std::sync::Mutex::new(Vec::new()) }
+    }
+
+    /// A context for rendering `g`, whose [`Generator::lookup`] answers [`GenCx::ask`].
+    pub fn for_gen(tree: &'a Tree, root: &'a Path, g: &'a dyn Generator) -> GenCx<'a> {
+        GenCx { gen: Some(g), ..GenCx::new(tree, root) }
+    }
+
+    /// A lookup the generator answers ([`Generator::lookup`]: a question to the model), recorded: a generator with [`Generator::fold_inputs`]
+    /// is held on a later run while every lookup it made answers the same. Which lookups a render asks must follow from its fold inputs.
+    pub fn ask<A: serde::de::DeserializeOwned + Default>(&self, q: &[String]) -> A {
+        let bytes = match self.gen {
+            Some(g) => g.lookup(self, q),
+            None => Vec::new(),
+        };
+        let a = crate::incr::de(&bytes).unwrap_or_default();
+        self.asked.lock().unwrap().push((q.to_vec(), bytes));
+        a
     }
 
     pub fn decls(&self) -> &Decls {
@@ -333,6 +354,58 @@ pub trait Generator: Send + Sync {
     fn files(&self, _cx: &GenCx, _out: &mut GenOut) -> Vec<(String, String)> {
         Vec::new()
     }
+    /// For a generator whose output is a fold of per-file facts, declarations and model lookups: everything it reads, digested
+    /// ([`crate::incr::FoldInputs`]). Its rendered files and findings are then kept under that digest ([`crate::incr::fold`]), and a run
+    /// whose inputs digest the same renders nothing. None (the default): rendered every run.
+    fn fold_inputs(&self, _cx: &GenCx) -> Option<crate::incr::FoldInputs> {
+        None
+    }
+    /// The answer to one lookup the generator asks through [`GenCx::ask`], encoded with [`crate::incr::ser`]: asked while rendering, and
+    /// again on a later run whose fold inputs are unchanged, to decide whether the held render still stands.
+    fn lookup(&self, _cx: &GenCx, _q: &[String]) -> Vec<u8> {
+        Vec::new()
+    }
+}
+
+/// What [`render_folded`] keeps of a generator's run: the DM file and its findings, the other files and theirs.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Folded {
+    text: String,
+    diags: Vec<(String, u32, String)>,
+    files: Vec<(String, String)>,
+    file_diags: Vec<(String, u32, String)>,
+}
+
+fn diag_rows(d: &[GenDiag]) -> Vec<(String, u32, String)> {
+    d.iter().map(|d| (d.rel.clone(), d.line, d.msg.clone())).collect()
+}
+
+fn diags_of(rows: Vec<(String, u32, String)>) -> Vec<GenDiag> {
+    rows.into_iter().map(|(rel, line, msg)| GenDiag { rel, line, msg }).collect()
+}
+
+/// A generator's [`render`] and [`Generator::files`], from the fold store when it names its inputs ([`Generator::fold_inputs`]).
+fn render_folded(g: &dyn Generator, cx: &GenCx) -> ((String, Vec<GenDiag>), Vec<(String, String)>, GenOut) {
+    let plain = || {
+        let r = render(g, cx);
+        let mut file_out = GenOut::default();
+        let files = g.files(cx, &mut file_out);
+        (r, files, file_out)
+    };
+    let Some(inputs) = g.fold_inputs(cx) else { return plain() };
+    let f = crate::incr::fold(
+        g.name(),
+        &inputs,
+        |q: &Vec<String>| g.lookup(cx, q),
+        || {
+            cx.asked.lock().unwrap().clear();
+            let ((text, diags), files, file_out) = plain();
+            let asked = std::mem::take(&mut *cx.asked.lock().unwrap());
+            (Folded { text, diags: diag_rows(&diags), files, file_diags: diag_rows(&file_out.diags) }, asked)
+        },
+    );
+    let file_out = GenOut { body: String::new(), diags: diags_of(f.file_diags) };
+    ((f.text, diags_of(f.diags)), f.files, file_out)
 }
 
 pub fn registry() -> Vec<Box<dyn Generator>> {
@@ -448,14 +521,11 @@ pub fn render_stage(root: &Path, tree: &Tree, names: &[String], stage: Option<u8
                     .stack_size(256 << 20)
                     .spawn_scoped(s, || {
                         let c0 = crate::util::thread_cpu_ms();
-                        let cx = GenCx::new(tree, root);
+                        let cx = GenCx::for_gen(tree, root, g.as_ref());
                         let step = std::time::Instant::now();
-                        let r = render(g.as_ref(), &cx);
-                        let rendered = step.elapsed().as_millis();
-                        let mut file_out = GenOut::default();
-                        let files = g.files(&cx, &mut file_out);
+                        let (r, files, file_out) = render_folded(g.as_ref(), &cx);
                         if trace {
-                            eprintln!("analyze: gen {}: render {} ms, files() {} ms (cumulative {} ms, cpu {} ms)", g.name(), rendered, step.elapsed().as_millis() - rendered, began.elapsed().as_millis(), crate::util::cpu_ms());
+                            eprintln!("analyze: gen {}: render and files() {} ms (cumulative {} ms, cpu {} ms)", g.name(), step.elapsed().as_millis(), began.elapsed().as_millis(), crate::util::cpu_ms());
                         }
                         if crate::util::cpu_accounting() {
                             crate::util::cpu_account(format!("gen {} (own thread)", g.name()), crate::util::thread_cpu_ms().saturating_sub(c0));

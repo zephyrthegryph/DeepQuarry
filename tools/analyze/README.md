@@ -261,6 +261,14 @@ each result with their digests, so after an edit only the walks that touched the
 `DQ_WALK_CACHE=off` disable them. `analyze gen` after a one-file DM edit: about 4-5 s (30 s before, 57 s at the start of
 `tools/analyze-speed`).
 
+**Generator folds** (`incr::fold`, November 2026). A whole-tree generator that names what it reads (`Generator::fold_inputs`: the
+declarations' key, merged per-file facts) and asks the model only through recorded lookups (`GenCx::ask`, answered by
+`Generator::lookup`: a var's declared type) keeps its rendered files and findings in `fold-<name>` with the lookups and their
+answers. A run whose inputs digest the same asks the lookups again and, while every answer is the same, takes the held render: a body
+edit that changes no fact renders nothing and writes nothing. `declare` and `declare_ids` fold this way. `DQ_FOLD_VERIFY=1` renders a
+held fold anyway and reports a difference (`VERIFY FAILED`: something read that the inputs and lookups do not name); `DQ_FOLD_OFF=name,...`
+(or `all`) renders those every run.
+
 **The machine-wide lint cache.** `src/shared.rs`: the per-file results in `data/analyze-cache/` are keyed by content, so a worktree whose
 cache is stamped for another analyzer build or scope list first copies the files of `E:/dq-cache/analyze-cache/<stamp>/`
 (`DQ_ANALYZE_SHARED_CACHE`, `off` disables), and every run publishes the files it rewrote there. A fresh worktree's first `analyze check`
