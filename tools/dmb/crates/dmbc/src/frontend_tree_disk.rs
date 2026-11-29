@@ -11,7 +11,7 @@ const TREE_STAGE: u32 = 14;
 
 pub struct FrontendTreeDisk {
     disk: Arc<crate::runner_disk::LazyDisk>,
-    encodes: Mutex<Vec<(u128, std::thread::JoinHandle<Option<Vec<u8>>>)>>,
+    encodes: Mutex<Vec<std::thread::JoinHandle<Result<(), String>>>>,
 }
 impl FrontendTreeDisk {
     pub fn new(disk: Arc<crate::runner_disk::LazyDisk>) -> Self {
@@ -20,16 +20,18 @@ impl FrontendTreeDisk {
     fn record_key(key: u128) -> dm_cache::RecordKey {
         dm_cache::RecordKey { stage: TREE_STAGE, version: dm_tree::frontend::STORED_TREE_VERSION, content: key }
     }
-    /// The staged records: waits for the encodes still running.
+    /// Waits for the encodes still running (each stages its record into the request's batch itself). Nothing is left
+    /// pending here; the result keeps the shape of the other stores' `take_pending`.
     pub fn take_pending(&self) -> Vec<dm_cache::Record> {
         let encodes = std::mem::take(&mut *self.encodes.lock().unwrap_or_else(|error| error.into_inner()));
-        encodes
-            .into_iter()
-            .filter_map(|(key, handle)| {
-                let payload = handle.join().ok().flatten()?;
-                Some(dm_cache::Record { key: Self::record_key(key), symbols: Vec::new(), payload: payload.into() })
-            })
-            .collect()
+        for handle in encodes {
+            match handle.join() {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => crate::daemon_eprintln!("frontend stored tree staging skipped: {error}"),
+                Err(_) => crate::daemon_eprintln!("frontend stored tree staging skipped: the encode panicked"),
+            }
+        }
+        Vec::new()
     }
 }
 impl dm_tree::frontend::StoredTrees for FrontendTreeDisk {
@@ -54,10 +56,37 @@ impl dm_tree::frontend::StoredTrees for FrontendTreeDisk {
             ));
         }
     }
+    /// Encodes and stages on a helper thread at low priority, while the request goes on: the record (130 MB for the
+    /// production tree) is packed into the spool there and freed, instead of being held until the request's cache flush.
     fn store(&self, key: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {
-        let handle = std::thread::Builder::new().name("dmb-tree-encode".into()).spawn(encode);
+        let disk = Arc::clone(&self.disk);
+        let handle = std::thread::Builder::new().name("dmb-tree-encode".into()).spawn(move || {
+            lower_current_thread();
+            let Some(payload) = encode() else {
+                return Ok(());
+            };
+            let record = dm_cache::Record { key: Self::record_key(key), symbols: Vec::new(), payload: payload.into() };
+            disk.append_records(vec![record])
+        });
         if let Ok(handle) = handle {
-            self.encodes.lock().unwrap_or_else(|error| error.into_inner()).push((key, handle));
+            self.encodes.lock().unwrap_or_else(|error| error.into_inner()).push(handle);
         }
     }
 }
+
+/// THREAD_PRIORITY_LOWEST for the encode thread: it must not take time from the request's lowering workers.
+#[cfg(windows)]
+fn lower_current_thread() {
+    use std::ffi::c_void;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentThread() -> *mut c_void;
+        fn SetThreadPriority(thread: *mut c_void, priority: i32) -> i32;
+    }
+    // SAFETY: the pseudo handle of the calling thread; a failure leaves the default priority.
+    unsafe {
+        SetThreadPriority(GetCurrentThread(), -2);
+    }
+}
+#[cfg(not(windows))]
+fn lower_current_thread() {}
