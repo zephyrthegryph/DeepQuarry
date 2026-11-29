@@ -271,6 +271,9 @@ impl Reader<'_> {
                 }
                 b'[' => return Ok((from_utf8_or_latin1(buf), true)),
                 b'\\' => backslash = true,
+                // DreamMaker drops every carriage return from a literal (as codegen's `string_literal_parts` does), so a
+                // CRLF checkout of a file has the value, and the declaration identity, of its LF checkout.
+                b'\r' => {}
                 ch => buf.push(ch),
             }
         }
@@ -344,6 +347,8 @@ impl Reader<'_> {
         let mut buf = Vec::new();
         loop {
             match self.next() {
+                // Carriage returns are dropped from raw strings too (see `string_segment`).
+                Some(b'\r') => continue,
                 Some(ch) => buf.push(ch),
                 None => {
                     let value = Literal::String(from_utf8_or_latin1(buf));
@@ -468,6 +473,12 @@ mod tests {
         assert_eq!(ok("{\"a\nb\"}"), s("a\nb"));
     }
 
+    #[test]
+    fn carriage_returns_are_dropped_like_dreammaker() {
+        assert_eq!(ok("{\"one\r\ntwo\"}"), s("one\ntwo"));
+        assert_eq!(ok("\"a\rb\""), s("ab"));
+        assert_eq!(ok("@{\"x\r\ny\"}"), s("x\ny"));
+    }
     #[test]
     fn block_strings() {
         assert_eq!(ok(r#"{"a "quoted" b"}"#), s(r#"a "quoted" b"#));
