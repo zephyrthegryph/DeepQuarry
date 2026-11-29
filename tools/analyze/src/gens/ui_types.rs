@@ -50,7 +50,11 @@ impl Generator for UiTypes {
         }
         NAMED.with(|cell| *cell.borrow_mut() = named.clone());
         // The window model (crate::sem::ui_windows): each window's holders and the ui_act() ops they answer, capabilities and bundles included.
+        let t0 = std::time::Instant::now();
         let model = crate::sem::ui_windows::windows(cx.tree, cx.decls());
+        if dq_hostio::var_os("DQ_UI_TRACE").is_some() {
+            eprintln!("ui_types: windows {:.1?}", t0.elapsed());
+        }
         let mut windows: BTreeMap<String, Window> = BTreeMap::new();
         for (name, wm) in &model {
             let mut w = Window { owner: wm.owner.clone(), rel: wm.rel.clone(), line: wm.line, fields: Vec::new(), acts: Vec::new(), open: wm.open.clone() };
@@ -90,6 +94,9 @@ impl Generator for UiTypes {
                 w.acts.push(act);
             }
             windows.insert(name.clone(), w);
+        }
+        if dq_hostio::var_os("DQ_UI_TRACE").is_some() {
+            eprintln!("ui_types: window table {:.1?}", t0.elapsed());
         }
         let mut files = Vec::new();
         if !named.is_empty() {

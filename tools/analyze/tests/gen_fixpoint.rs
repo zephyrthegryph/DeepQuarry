@@ -17,6 +17,9 @@ const SOURCE: &str = "/datum/look
 \tvar/hue = 1
 /obj/thing/draw(datum/look/look)
 \tlook.state(\"x[items]-[glow]\")
+\trefill()
+/obj/thing/proc/refill()
+\tadd_items(0)
 /obj/thing/proc/put(x)
 \titems += x
 \tglow = 1
@@ -60,6 +63,10 @@ fn gen_output_is_the_same_fresh_seeded_and_on_a_second_run() {
     let _ = dq_analyze::sem::cli::gen(&[], &fresh);
     let want = read_all(&fresh);
     assert!(want.get("code/engine/_generated/tracked_lists.dm").is_some_and(|t| t.contains("add_items")), "the fixture must make stage 1 write list mutators");
+    // The fixture's draw calls a generated list mutator (`add_items`), so what `reads` and `plans` write depends on what `tracked_lists`
+    // (all stage 1) declares: a cold run writes `tracked_lists.dm`, then `reads.dm`, then `plans.dm` in successive stage 1 passes. A cold
+    // run that stopped after one stage 1 pass (master's, 2026-11-28) left `reads.dm` and `plans.dm` behind, and the second run below
+    // rewrote them.
 
     // A second run on the same tree: nothing changes.
     std::env::set_var("DQ_ANALYZE_CACHE", base.join("cache-second"));

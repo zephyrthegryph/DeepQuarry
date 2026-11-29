@@ -110,10 +110,14 @@ fn text_of(s: &str, defines: &HashMap<String, String>) -> Option<String> {
 
 /// Every window the declarations open, by name.
 pub fn windows(tree: &Tree, decls: &Decls) -> BTreeMap<String, WinModel> {
+    let t0 = std::time::Instant::now();
+    let tr = dq_hostio::var_os("DQ_UI_TRACE").is_some();
     let defines = text_defines(tree);
+    if tr { eprintln!("ui_windows: text_defines {:.1?}", t0.elapsed()); }
     // The ops each block composes, its capabilities' and bundles' included (lints/op_order.rs reads the same composition).
     let composed: HashMap<(String, u32), Vec<String>> =
         crate::lints::op_order::composed_ops(tree, decls).into_iter().map(|(_, rel, line, ops)| ((rel, line), ops)).collect();
+    if tr { eprintln!("ui_windows: composed_ops {:.1?}", t0.elapsed()); }
     let bundles: BTreeMap<String, Vec<String>> =
         decls.markers_named(ENTRY_PROC).filter_map(|m| m.args.first().map(|n| (n.trim().to_string(), m.args[1..].to_vec()))).collect();
     let mut blocks: Vec<Block> = Vec::new();
@@ -130,6 +134,7 @@ pub fn windows(tree: &Tree, decls: &Decls) -> BTreeMap<String, WinModel> {
         }
         blocks.push(b);
     }
+    if tr { eprintln!("ui_windows: blocks {} {:.1?}", blocks.len(), t0.elapsed()); }
     // The window each type declares itself.
     let mut declared: HashMap<String, Result<String, Option<String>>> = HashMap::new();
     for b in &blocks {
@@ -154,6 +159,7 @@ pub fn windows(tree: &Tree, decls: &Decls) -> BTreeMap<String, WinModel> {
             }
         }
     }
+    if tr { eprintln!("ui_windows: by_var {} {:.1?}", by_var.len(), t0.elapsed()); }
     let window_of = |t: &str| -> Option<Result<String, Option<String>>> {
         let found = lineage(t).iter().find_map(|a| declared.get(a).cloned())?;
         Some(match found {
@@ -259,6 +265,7 @@ pub fn windows(tree: &Tree, decls: &Decls) -> BTreeMap<String, WinModel> {
             }
         }
     }
+    if tr { eprintln!("ui_windows: done {:.1?}", t0.elapsed()); }
     out
 }
 

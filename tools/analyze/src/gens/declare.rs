@@ -455,13 +455,23 @@ impl Generator for Declare {
     }
 
     fn generate(&self, cx: &GenCx, out: &mut GenOut) {
+        let t0 = std::time::Instant::now();
+        let tr = dq_hostio::var_os("DQ_UI_TRACE").is_some();
+        let lap = |what: &str| {
+            if tr {
+                eprintln!("declare: {} at {:.1?}", what, t0.elapsed());
+            }
+        };
         let caps = capabilities(cx, out);
         let globals = global_constructors(cx, &caps);
         let statics = static_kinds(cx);
+        lap("caps+globals+statics");
         section(cx, out, &caps, &globals, &statics, false);
+        lap("section");
         // What the test fixtures declare (files under code/tests/ and code/tests/unit_tests/, see `test_only`) is compiled in test builds only.
         let mut tests = GenOut::default();
         section(cx, &mut tests, &caps, &globals, &statics, true);
+        lap("test section");
         if !tests.text().trim().is_empty() {
             out.line(crate::sem::gen::TEST_GUARD);
             out.blank();
@@ -470,18 +480,27 @@ impl Generator for Declare {
             out.line("#endif");
         }
         keyed_targets(cx, out);
+        lap("keyed_targets");
         rel_var_types(cx, out);
+        lap("rel_var_types (model)");
         weak_accessors(cx, out);
+        lap("weak_accessors");
         lazy_accessors(cx, out);
+        lap("lazy_accessors");
         static_blocks(cx, out, &caps, &globals, &statics);
+        lap("static_blocks");
         block_types(cx, out);
+        lap("block_types");
         op_tags(cx, out);
+        lap("op_tags");
         make_procs(cx, out);
+        lap("make_procs");
         for d in std::mem::take(&mut tests.diags) {
             out.diag(&d.rel, d.line, d.msg);
         }
     }
 }
+
 
 /// The entries of the static kinds (`STATIC_ENTRY`), by type: the library reads them at world setup without making an instance of the type
 /// (a map-time resolver and a loot table belong to a type that is never made). Each row is the block's file, the line of the block, and its
@@ -553,26 +572,35 @@ fn op_tags(cx: &GenCx, out: &mut GenOut) {
     let mut prod: BTreeSet<String> = IMPLICIT.iter().map(|s| s.to_string()).collect();
     let mut test: BTreeSet<String> = BTreeSet::new();
     let mut extends: Vec<(String, u32, String, bool)> = Vec::new();
-    for f in cx.tree.select(&crate::tree::CODE_DM) {
-        if f.rel.starts_with("code/engine/_generated/") {
-            continue;
-        }
-        let test_only = crate::sem::gen::test_only(&f.rel);
+    // Each file's tags and extends are a function of its text: kept per file (`crate::incr`), folded in file order.
+    let files: Vec<&crate::tree::SourceFile> = cx.tree.select(&crate::tree::CODE_DM).into_iter().filter(|f| !f.rel.starts_with("code/engine/_generated/")).collect();
+    let per_file: Vec<(Vec<String>, Vec<(u32, String)>)> = crate::incr::facts("declare-op-tags", &files, |f| {
+        let mut tags = Vec::new();
+        let mut ext = Vec::new();
         let text = &f.code().text;
         if !text.contains("TAG_") {
-            continue;
+            return (tags, ext);
         }
         for (n, line) in text.lines().enumerate() {
             if line.trim_start().starts_with("#define") {
                 continue;
             }
             for c in tag_re.captures_iter(line) {
-                let name = c.s(1).to_string();
-                if test_only { test.insert(name); } else { prod.insert(name); }
+                tags.push(c.s(1).to_string());
             }
             for c in extend_re.captures_iter(line) {
-                extends.push((f.rel.clone(), n as u32 + 1, c.s(1).to_string(), test_only));
+                ext.push((n as u32 + 1, c.s(1).to_string()));
             }
+        }
+        (tags, ext)
+    });
+    for (f, (tags, ext)) in files.iter().zip(per_file) {
+        let test_only = crate::sem::gen::test_only(&f.rel);
+        for name in tags {
+            if test_only { test.insert(name); } else { prod.insert(name); }
+        }
+        for (line, name) in ext {
+            extends.push((f.rel.clone(), line, name, test_only));
         }
     }
     for (rel, line, name, test_only) in &extends {

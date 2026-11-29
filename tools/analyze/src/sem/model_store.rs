@@ -6,8 +6,8 @@
 //! compares the keys:
 //!
 //! * nothing changed: the stored tree is the model;
-//! * a few `.dm` files changed, none of them under `code/__defines/` and none holding a `#define`, `#undef` or `#include` before or
-//!   after: each is parsed again on its own, after the files whose preprocessor state it can see (the `.dme` itself and every earlier
+//! * a few `.dm` files changed, none of them under `code/__defines/`, none holding an `#include`, and none whose `#define`, `#undef` and
+//!   conditional directives changed (a body edit in a file that defines macros keeps them: [`directive_digest`]): each is parsed again on its own, after the files whose preprocessor state it can see (the `.dme` itself and every earlier
 //!   file holding such a directive), with the file table pre-registered so its locations name the same file ids. What the file now
 //!   contributes ([`FilePatch`](dreammaker::objtree::FilePatch)) replaces what it contributed
 //!   ([`ObjectTree::splice_patch`](dreammaker::objtree::ObjectTree::splice_patch)); a change of structure (a definition added, removed or
@@ -76,6 +76,7 @@ struct StoredRef<'a> {
     paths: &'a [PathBuf],
     keys: &'a [Hash],
     directive: &'a [bool],
+    dlines: &'a [Hash],
     env: Hash,
     structure: u128,
     errors: &'a [String],
@@ -93,6 +94,8 @@ struct Stored {
     paths: Vec<PathBuf>,
     keys: Vec<Hash>,
     directive: Vec<bool>,
+    /// For a file holding a directive, the digest of its directives as the preprocessor reads them ([`directive_digest`]).
+    dlines: Vec<Hash>,
     env: Hash,
     structure: u128,
     errors: Vec<String>,
@@ -108,6 +111,8 @@ struct Base {
     paths: Vec<PathBuf>,
     keys: Vec<Hash>,
     directive: Vec<bool>,
+    /// For a file holding a directive, the digest of its directives as the preprocessor reads them ([`directive_digest`]).
+    dlines: Vec<Hash>,
     env: Hash,
     structure: u128,
     errors: Vec<String>,
@@ -131,6 +136,8 @@ struct Meta {
     paths: Vec<PathBuf>,
     keys: Vec<Hash>,
     directive: Vec<bool>,
+    /// For a file holding a directive, the digest of its directives as the preprocessor reads them ([`directive_digest`]).
+    dlines: Vec<Hash>,
     env: Hash,
     errors: Vec<String>,
 }
@@ -156,6 +163,8 @@ struct ResidentMeta {
     paths: Vec<PathBuf>,
     keys: Vec<Hash>,
     directive: Vec<bool>,
+    /// For a file holding a directive, the digest of its directives as the preprocessor reads them ([`directive_digest`]).
+    dlines: Vec<Hash>,
     env: Hash,
     structure: u128,
     errors: Vec<String>,
@@ -166,6 +175,17 @@ struct ResidentMeta {
 }
 
 static RESIDENT: Mutex<Option<Resident>> = Mutex::new(None);
+/// How the last `obtain` made its model: "full: <why>", "reused: <parsed> parsed, <patched> patched" or "resident: ..." (tests read it).
+static OUTCOME: Mutex<String> = Mutex::new(String::new());
+
+/// [`OUTCOME`].
+pub fn last_outcome() -> String {
+    OUTCOME.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+fn set_outcome(s: String) {
+    *OUTCOME.lock().unwrap_or_else(|e| e.into_inner()) = s;
+}
 static PENDING_RESIDENT: Mutex<Option<ResidentMeta>> = Mutex::new(None);
 /// The run's model, for [`keep_resident`] (set by [`save_later`]).
 static RUN_MODEL: Mutex<Option<std::sync::Arc<super::SemBox>>> = Mutex::new(None);
@@ -182,7 +202,7 @@ fn enabled() -> bool {
 }
 
 fn engine() -> String {
-    format!("{}|model-v2", crate::cache::ENGINE_HASH)
+    format!("{}|model-v3", crate::cache::ENGINE_HASH)
 }
 
 fn h128(bytes: &[u8]) -> Hash {
@@ -218,6 +238,45 @@ fn mutates_macros(text: &str) -> bool {
     })
 }
 
+/// What a file's directives are to the preprocessor: every `#` directive's tokens in order, lexed as the preprocessor lexes them (a
+/// `#define` inside a comment or a string is not one, a continuation line is part of its directive). Two texts with one digest leave the
+/// same macro state after them from the same state before, whatever else differs: a body edit in a file that defines macros leaves it.
+pub(crate) fn directive_digest(text: &str) -> Hash {
+    use dreammaker::lexer::{Punctuation, Token};
+    let ctx = dreammaker::Context::default();
+    let fid = ctx.register_file(Path::new("directives.dm"));
+    let mut h = blake3::Hasher::new();
+    let mut inside = false;
+    for t in dreammaker::lexer::Lexer::new(&ctx, fid, text.as_bytes()) {
+        match &t.token {
+            Token::Punct(Punctuation::Hash) => {
+                inside = true;
+                h.update(b"#");
+            }
+            Token::Punct(Punctuation::Newline) if inside => {
+                inside = false;
+                h.update(b"\n");
+            }
+            tok if inside => {
+                h.update(format!("{:?}", tok).as_bytes());
+                h.update(b"\x1f");
+            }
+            _ => {}
+        }
+    }
+    h128(h.finalize().as_bytes())
+}
+
+/// A file's text as it is on disk (the tree's text has its strings and comments blanked, and a `#define`'s value is in a string).
+fn raw_text(root: &Path, path: &Path) -> Option<String> {
+    std::fs::read(abs_in(root, path)).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+/// Whether a file's directives include an `#include` (its included text would be parsed into it: never spliced).
+fn includes_files(text: &str) -> bool {
+    text.lines().any(|l| l.trim_start().strip_prefix('#').is_some_and(|d| d.trim_start().starts_with("include")))
+}
+
 fn text_of(tree: &Tree, root: &Path, path: &Path) -> Option<String> {
     let rel = crate::util::rel_slash(&abs_in(root, path), root);
     match tree.get(&rel) {
@@ -233,10 +292,11 @@ fn norm_in(root: &Path, p: &Path) -> String {
 
 /// The macro environment of a full model: the `.dme` and every registered file holding a `#define`, `#undef` or `#include`. Two models
 /// of one environment parse a file's text the same way, so a proc body is a function of its file's content (`walk_cache`).
-fn environment_of(root: &Path, dme: Hash, paths: &[PathBuf], keys: &[Hash], directive: &[bool]) -> Hash {
+fn environment_of(root: &Path, dme: Hash, paths: &[PathBuf], dlines: &[Hash], directive: &[bool]) -> Hash {
     let mut h = blake3::Hasher::new();
     h.update(&dme.to_le_bytes());
-    for ((p, k), d) in paths.iter().zip(keys).zip(directive) {
+    // A directive file counts by its directives ([`directive_digest`]), not its whole text: a body edit there keeps the environment.
+    for ((p, k), d) in paths.iter().zip(dlines).zip(directive) {
         if *d {
             h.update(norm_in(root, p).as_bytes());
             h.update(&k.to_le_bytes());
@@ -249,14 +309,30 @@ fn environment_of(root: &Path, dme: Hash, paths: &[PathBuf], keys: &[Hash], dire
 pub fn environment(tree: &Tree, root: &Path, dme_path: &Path, files: &dreammaker::FileList) -> Hash {
     let mut paths = Vec::new();
     files.for_each(|p| paths.push(p.to_path_buf()));
-    let (keys, directive) = table(tree, root, &paths);
-    environment_of(root, std::fs::read(dme_path).map(|b| h128(&b)).unwrap_or(0), &paths, &keys, &directive)
+    let (_keys, directive, dlines) = table(tree, root, &paths);
+    environment_of(root, std::fs::read(dme_path).map(|b| h128(&b)).unwrap_or(0), &paths, &dlines, &directive)
 }
 
-/// Each file's content key and directive flag, on all cores.
-fn table(tree: &Tree, root: &Path, paths: &[PathBuf]) -> (Vec<Hash>, Vec<bool>) {
-    let rows: Vec<(Hash, bool)> = super::par_map(paths, |p| (key_of(tree, root, p), text_of(tree, root, p).map(|t| mutates_macros(&t)).unwrap_or(true)));
-    rows.into_iter().unzip()
+/// Each file's content key, directive flag and directive digest (0 for a file without a directive), on all cores.
+fn table(tree: &Tree, root: &Path, paths: &[PathBuf]) -> (Vec<Hash>, Vec<bool>, Vec<Hash>) {
+    let rows: Vec<(Hash, bool, Hash)> = super::par_map(paths, |p| {
+        let key = key_of(tree, root, p);
+        match text_of(tree, root, p) {
+            Some(t) if mutates_macros(&t) => (key, true, raw_text(root, p).map(|r| directive_digest(&r)).unwrap_or(key)),
+            Some(_) => (key, false, 0),
+            // Unreadable: a directive file whose directives are its whole content.
+            None => (key, true, key),
+        }
+    });
+    let mut keys = Vec::with_capacity(rows.len());
+    let mut directive = Vec::with_capacity(rows.len());
+    let mut dlines = Vec::with_capacity(rows.len());
+    for (k, d, l) in rows {
+        keys.push(k);
+        directive.push(d);
+        dlines.push(l);
+    }
+    (keys, directive, dlines)
 }
 
 fn base_id(s: &Base) -> Hash {
@@ -334,6 +410,7 @@ pub fn obtain(root: &Path, tree: &Tree, dme_path: &Path) -> Result<Parsed, Strin
         let disk = Disk { id: r.disk_id, keys: r.disk_keys, known: r.disk_patches };
         match update(root, tree, dme_path, r.base, disk) {
             Ok((p, parsed, patched)) => {
+                set_outcome(format!("resident: {} parsed, {} patched", parsed, patched));
                 if trace() {
                     eprintln!("analyze: model store: brought the model kept in memory up to date, {} patch(es) applied, {} file(s) re-parsed, in {:.1?}", patched, parsed, t0.elapsed());
                 }
@@ -370,12 +447,14 @@ pub fn obtain(root: &Path, tree: &Tree, dme_path: &Path) -> Result<Parsed, Strin
     };
     match reused {
         Ok((p, parsed, patched)) => {
+            set_outcome(format!("reused: {} parsed, {} patched", parsed, patched));
             if trace() {
                 eprintln!("analyze: model store: reused the stored model, {} patch(es) applied, {} file(s) re-parsed, in {:.1?}", patched, parsed, t0.elapsed());
             }
             Ok(p)
         }
         Err(why) => {
+            set_outcome(format!("full: {}", why));
             if trace() {
                 eprintln!("analyze: model store: full parse ({})", why);
             }
@@ -383,11 +462,11 @@ pub fn obtain(root: &Path, tree: &Tree, dme_path: &Path) -> Result<Parsed, Strin
             let mut parsed = super::parse_source(dme_path, &[], super::Source::Dme(None), true, None)?;
             let mut paths = Vec::new();
             parsed.files.for_each(|p| paths.push(p.to_path_buf()));
-            let (keys, directive) = table(tree, root, &paths);
-            let env = environment_of(root, dme_hash, &paths, &keys, &directive);
+            let (keys, directive, dlines) = table(tree, root, &paths);
+            let env = environment_of(root, dme_hash, &paths, &dlines, &directive);
             parsed.env = Some(env);
             let defines = parsed.defines.take();
-            *PENDING_META.lock().unwrap() = Some(Meta { path: store, defines, dme: dme_hash, paths, keys, directive, env, errors: parsed.errors.clone() });
+            *PENDING_META.lock().unwrap() = Some(Meta { path: store, defines, dme: dme_hash, paths, keys, directive, dlines, env, errors: parsed.errors.clone() });
             Ok(parsed)
         }
     }
@@ -419,7 +498,7 @@ fn load(path: &Path) -> Option<Base> {
         v
     });
     let slices: Option<Vec<_>> = slices.into_iter().collect();
-    Some(Base { engine: s.engine, dme: s.dme, paths: s.paths, keys: s.keys, directive: s.directive, env: s.env, structure: s.structure, errors: s.errors, generation: s.generation, objtree: ObjectTree::from_parts(slices?, s.types) })
+    Some(Base { engine: s.engine, dme: s.dme, paths: s.paths, keys: s.keys, directive: s.directive, dlines: s.dlines, env: s.env, structure: s.structure, errors: s.errors, generation: s.generation, objtree: ObjectTree::from_parts(slices?, s.types) })
 }
 
 fn file_list(paths: &[PathBuf]) -> dreammaker::FileList {
@@ -513,12 +592,20 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk) ->
             return Err(format!("{} changed", rel));
         }
         let Some(text) = text_of(tree, root, p) else { return Err(format!("{} unreadable", rel)) };
-        // One that held a directive before changed what later files saw; one that holds one now would.
-        if mutates_macros(&text) || s.directive.get(i).copied().unwrap_or(true) {
-            return Err(format!("{} holds a preprocessor directive", rel));
+        // A file whose directives changed changes what later files see: a directive added, removed or edited (a `#define` value, an
+        // `#undef`, an `#if` around one), or one that holds or held none on only one side. One whose directives are as they were (a
+        // body edit in a file that defines macros) is parsed alone like any other: from the macro state at its start, through its own
+        // directives. An `#include` would parse another file's text into it.
+        let has = mutates_macros(&text);
+        let had = s.directive.get(i).copied().unwrap_or(true);
+        if has || had {
+            let same = has && had && !includes_files(&text) && raw_text(root, p).is_some_and(|r| s.dlines.get(i).is_some_and(|d| *d == directive_digest(&r)));
+            if !same {
+                return Err(format!("{} changed a preprocessor directive", rel));
+            }
         }
     }
-    // The patched files hold no directive either (checked when their patch was made), so the base's flags are the tree's.
+    // The patched files' directives are the base's (checked when their patch was made), so the base's flags and digests are the tree's.
     let parsed = to_parse.len();
     if !to_parse.is_empty() {
         let hist = load_defines(&crate::incr::dir().ok_or("no cache dir")?.join(FILE), s.generation).ok_or("no stored macro history")?;
@@ -588,6 +675,7 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk) ->
             paths: s.paths.clone(),
             keys: now.clone(),
             directive: s.directive.clone(),
+            dlines: s.dlines.clone(),
             env,
             structure: s.structure,
             errors: s.errors.clone(),
@@ -599,11 +687,11 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk) ->
     }
     if rebase {
         // Fold the patches into a new base (written on a side thread once the model is in the memo).
-        let (keys, directive) = (now, s.directive.clone());
+        let (keys, directive, dlines) = (now, s.directive.clone(), s.dlines.clone());
         let dir = crate::incr::dir().ok_or("no cache dir")?;
         let _ = std::fs::remove_file(dir.join(DELTA));
         let defines = load_defines(&dir.join(FILE), s.generation).map(|d| (*d).clone());
-        *PENDING_META.lock().unwrap() = Some(Meta { path: dir.join(FILE), defines, dme: s.dme, paths: s.paths.clone(), keys, directive, env, errors: s.errors.clone() });
+        *PENDING_META.lock().unwrap() = Some(Meta { path: dir.join(FILE), defines, dme: s.dme, paths: s.paths.clone(), keys, directive, dlines, env, errors: s.errors.clone() });
     } else if delta_changed {
         // The delta now describes exactly the files that differ from the base (a file back at its base content needs no patch).
         if let Some(dir) = crate::incr::dir() {
@@ -661,7 +749,7 @@ pub fn save_later(handle: std::sync::Arc<super::SemBox>) {
                 return;
             }
         }
-        let r = StoredRef { engine: &engine(), dme: meta.dme, paths: &meta.paths, keys: &meta.keys, directive: &meta.directive, env: meta.env, structure: sem.structure_digest(), errors: &meta.errors, slices: slices.len(), generation, types };
+        let r = StoredRef { engine: &engine(), dme: meta.dme, paths: &meta.paths, keys: &meta.keys, directive: &meta.directive, dlines: &meta.dlines, env: meta.env, structure: sem.structure_digest(), errors: &meta.errors, slices: slices.len(), generation, types };
         let Ok(bytes) = bincode::serialize(&r) else { return };
         let tmp = meta.path.with_extension(format!("tmp{}", std::process::id()));
         if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, &meta.path).is_err() {
@@ -715,6 +803,7 @@ pub fn keep_resident() {
         paths: meta.paths,
         keys: meta.keys,
         directive: meta.directive,
+        dlines: meta.dlines,
         env: meta.env,
         structure: meta.structure,
         errors: meta.errors,
@@ -748,4 +837,35 @@ pub(crate) fn reset() {
     *PENDING_META.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *PENDING_RESIDENT.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *RUN_MODEL.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+#[cfg(test)]
+mod directive_tests {
+    use super::directive_digest;
+
+    const BASE: &str = "#define FOO \"a\"\n/proc/p()\n\treturn FOO\n#ifdef FOO\n/proc/q()\n\treturn 1\n#endif\n#undef FOO\n";
+
+    #[test]
+    fn a_body_edit_keeps_the_digest() {
+        let edited = BASE.replace("return 1", "return 2 // and more\n\tworld.log << \"x\"");
+        assert_eq!(directive_digest(BASE), directive_digest(&edited));
+    }
+
+    #[test]
+    fn a_directive_change_moves_the_digest() {
+        assert_ne!(directive_digest(BASE), directive_digest(&BASE.replace("\"a\"", "\"b\"")), "a #define value");
+        assert_ne!(directive_digest(BASE), directive_digest(&format!("{BASE}#undef BAR\n")), "an added #undef");
+        assert_ne!(directive_digest(BASE), directive_digest(&BASE.replace("#ifdef FOO", "#ifndef FOO")), "a condition");
+        assert_ne!(directive_digest(BASE), directive_digest(&BASE.replace("#define FOO \"a\"", "#define FOO(x) \"a\"")), "a function-like macro");
+    }
+
+    #[test]
+    fn a_directive_inside_a_comment_or_string_is_not_one() {
+        let commented = BASE.replace("/proc/p()", "/*\n#define BAR 1\n*/\n/proc/p()");
+        assert_eq!(directive_digest(BASE), directive_digest(&commented));
+        let block = BASE.replace("return FOO", "return {\"\n#define BAR 1\n\"}");
+        assert_eq!(directive_digest(BASE), directive_digest(&block));
+        // Commenting a real #define out is a change.
+        assert_ne!(directive_digest(BASE), directive_digest(&BASE.replace("#undef FOO", "/*\n#undef FOO\n*/")));
+    }
 }

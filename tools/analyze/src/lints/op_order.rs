@@ -356,30 +356,27 @@ impl Model {
         // entries() bodies by datum type, global proc bodies by name
         let mut entries: HashMap<String, String> = HashMap::new();
         let mut procs: HashMap<String, (Vec<String>, String)> = HashMap::new();
-        for f in tree.select(&CODE_DM) {
-            if f.rel.starts_with("code/engine/_generated/") {
-                continue;
-            }
+        // Each file's entries() and global proc bodies are a function of its text: kept per file (`crate::incr`; reading and stripping
+        // every file took 1.5-1.9 s on one core per run), folded in file order (a later definition of a name wins, as before).
+        let files: Vec<&crate::tree::SourceFile> = tree.select(&CODE_DM).into_iter().filter(|f| !f.rel.starts_with("code/engine/_generated/")).collect();
+        let per_file: Vec<Vec<(bool, String, Vec<String>, String)>> = crate::incr::facts("op-order-bodies", &files, |f| {
+            let mut found: Vec<(bool, String, Vec<String>, String)> = Vec::new();
             let text = f.text();
             if !text.contains("entries()") && !text.contains("/proc/") {
-                continue;
+                return found;
             }
             let stripped = strip_comments_keep_strings(text);
             let mut cur: Option<(bool, String, Vec<String>)> = None;
             let mut body = String::new();
-            let mut flush = |cur: &mut Option<(bool, String, Vec<String>)>, body: &mut String| {
+            let flush = |cur: &mut Option<(bool, String, Vec<String>)>, body: &mut String, found: &mut Vec<(bool, String, Vec<String>, String)>| {
                 if let Some((is_entries, name, params)) = cur.take() {
-                    if is_entries {
-                        entries.insert(name, std::mem::take(body));
-                    } else {
-                        procs.insert(name, (params, std::mem::take(body)));
-                    }
+                    found.push((is_entries, name, params, std::mem::take(body)));
                 }
                 body.clear();
             };
             for line in stripped.split('\n') {
                 if !line.is_empty() && !line.starts_with(|c: char| c.is_whitespace()) {
-                    flush(&mut cur, &mut body);
+                    flush(&mut cur, &mut body, &mut found);
                     if let Some(m) = crate::pat_match!(r"^(/datum/[\w/]+)/entries\(\)").captures(line) {
                         cur = Some((true, m.s(1).to_string(), Vec::new()));
                     } else if let Some(m) = crate::pat_match!(r"^/proc/(\w+)\(([^)]*)\)").captures(line) {
@@ -398,7 +395,17 @@ impl Model {
                     body.push('\n');
                 }
             }
-            flush(&mut cur, &mut body);
+            flush(&mut cur, &mut body, &mut found);
+            found
+        });
+        for found in per_file {
+            for (is_entries, name, params, body) in found {
+                if is_entries {
+                    entries.insert(name, body);
+                } else {
+                    procs.insert(name, (params, body));
+                }
+            }
         }
         let mut caps = HashMap::new();
         for m in decls.markers.iter().filter(|m| m.name == "CAPABILITY_TYPE" || m.name == "CAPABILITY_DEF") {
