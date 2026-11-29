@@ -42,17 +42,57 @@ pub(super) fn admitted(
     };
     let started = std::time::Instant::now();
     let collect_stage = dm_profile::stage("abi.sched.collect");
-    let mut candidates = BTreeMap::new();
     let Ok(Some(current_roster)) = frontend.callable_abi_roster() else {
         return Admitted::default();
     };
     let entries = current_roster.entries();
+    // Rows proved at the answer table's current generation need no answer asked again (`ProvenRows`): only a row whose
+    // own unit or receipt is new, or any row after an answer moved, is proved against the table. The generation is read
+    // before and after validation; rows are remembered only when no answer moved in between. A proven row is also this
+    // request's candidate for its unit (the store holds the same variant: rows recomputed since are forgotten,
+    // `forget_recomputed`), so only the other units are looked up in the store.
+    let generation = store
+        .query_db
+        .as_ref()
+        .and_then(|db| db.answers_generation())
+        .filter(|_| admission.is_some_and(|admission| admission.has_oracle()));
+    let proven = {
+        let mut held = store.proven.lock().unwrap_or_else(|error| error.into_inner());
+        if generation.is_some() && held.generation == generation {
+            std::mem::take(&mut held.rows)
+        } else {
+            *held = Default::default();
+            Default::default()
+        }
+    };
+    let identities: Vec<UnitIdentity> = entries.iter().map(|entry| identity(entry.identity)).collect();
+    let mut unit_keys: Vec<Arc<[u8]>> = Vec::with_capacity(entries.len());
+    let mut candidates: Vec<Option<Candidate>> = Vec::with_capacity(entries.len());
+    let mut proven_row = vec![false; entries.len()];
+    // The units left to the store, by key.
+    let mut wanted: HashMap<Arc<[u8]>, usize> = HashMap::new();
+    for (ordinal, unit_identity) in identities.iter().enumerate() {
+        match proven.get(unit_identity) {
+            Some(row) => {
+                unit_keys.push(Arc::clone(&row.key));
+                candidates.push(Some(Candidate {
+                    unit: Arc::clone(&row.unit),
+                    value: row.value.clone(),
+                    reads: row.reads.clone(),
+                }));
+                proven_row[ordinal] = true;
+            }
+            None => {
+                let key = abi_artifacts::observations::locator(*unit_identity);
+                wanted.insert(Arc::clone(&key), ordinal);
+                unit_keys.push(key);
+                candidates.push(None);
+            }
+        }
+    }
+    drop(proven);
     // The existing batch is a source of candidates, never an admission verdict.
     // Structural roster changes retain exact per-unit receipts on that same owner.
-    let current_keys: BTreeSet<_> = entries
-        .iter()
-        .map(|entry| abi_artifacts::observations::locator(identity(entry.identity)))
-        .collect();
     store
         .store
         .visit_candidates(std::iter::once(abi_artifacts::batch::KEY), |view, _| {
@@ -60,15 +100,12 @@ pub(super) fn admitted(
                 if let Artifact::Batch(recipe) = value.as_ref() {
                     for row in recipe.rows.iter() {
                         let key = abi_artifacts::observations::locator(identity(row.identity));
-                        if current_keys.contains(&key) {
-                            candidates.insert(
-                                key,
-                                Candidate {
-                                    unit: row.unit.clone(),
-                                    value: None,
-                                    reads: row.reads.clone(),
-                                },
-                            );
+                        if let Some(&ordinal) = wanted.get(&key) {
+                            candidates[ordinal] = Some(Candidate {
+                                unit: row.unit.clone(),
+                                value: None,
+                                reads: row.reads.clone(),
+                            });
                             store
                                 .batch_rows_selected
                                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -77,17 +114,18 @@ pub(super) fn admitted(
                 }
             }
         });
-    let missing: Vec<_> = current_keys
+    let mut missing: Vec<(usize, Arc<[u8]>)> = wanted
         .iter()
-        .filter(|key| !candidates.contains_key(*key))
-        .cloned()
+        .filter(|(_, &ordinal)| candidates[ordinal].is_none())
+        .map(|(key, &ordinal)| (ordinal, Arc::clone(key)))
         .collect();
+    missing.sort_unstable_by_key(|(ordinal, _)| *ordinal);
     let mut claimed: BTreeSet<Arc<[u8]>> = BTreeSet::new();
     // Snapshot only actual current callable candidates, using the existing exact
     // key bucket index. No other artifact/batch/output owner is cloned or scanned.
     store
         .store
-        .visit_candidates(missing.iter().map(|key| key.as_ref()), |view, held| {
+        .visit_candidates(missing.iter().map(|(_, key)| key.as_ref()), |view, held| {
             if let ObservedArtifactStorageView::Entry {
                 key,
                 reads,
@@ -96,6 +134,9 @@ pub(super) fn admitted(
             } = view
             {
                 let Artifact::Unit(unit) = value.as_ref() else {
+                    return;
+                };
+                let Some(&ordinal) = wanted.get(key) else {
                     return;
                 };
                 store
@@ -111,20 +152,16 @@ pub(super) fn admitted(
                 if held {
                     claimed.insert(key.clone());
                 }
-                candidates.insert(
-                    key.clone(),
-                    Candidate {
-                        unit: unit.clone(),
-                        value: Some(Arc::clone(value)),
-                        reads: reads.clone(),
-                    },
-                );
+                candidates[ordinal] = Some(Candidate {
+                    unit: unit.clone(),
+                    value: Some(Arc::clone(value)),
+                    reads: reads.clone(),
+                });
             }
         });
     let mut layouts = HashMap::new();
-    for entry in entries {
-        let identity = identity(entry.identity);
-        if let Some(candidate) = candidates.get(&abi_artifacts::observations::locator(identity)) {
+    for (entry, candidate) in entries.iter().zip(&candidates) {
+        if let Some(candidate) = candidate {
             layouts.insert(entry.member, candidate.unit.abi.clone());
         }
     }
@@ -142,33 +179,14 @@ pub(super) fn admitted(
     };
     let mut accepted = BTreeMap::new();
     let mut dirty = BTreeSet::new();
-    // Rows proved at the answer table's current generation need no answer asked again (`ProvenRows`): only a row whose
-    // own unit or receipt is new, or any row after an answer moved, is proved against the table. The generation is read
-    // before and after validation; rows are remembered only when no answer moved in between.
-    let generation = store
-        .query_db
-        .as_ref()
-        .and_then(|db| db.answers_generation())
-        .filter(|_| admission.is_some_and(|admission| admission.has_oracle()));
-    let proven = {
-        let mut held = store.proven.lock().unwrap_or_else(|error| error.into_inner());
-        if generation.is_some() && held.generation == generation {
-            std::mem::take(&mut held.rows)
-        } else {
-            *held = Default::default();
-            Default::default()
-        }
-    };
     let proven_hits = std::sync::atomic::AtomicUsize::new(0);
     // Every row takes full, independent validation against the session's current answers.
     // Decline reasons: no candidate, predecessor lookup, predecessor moved,
     // inherited admission, changed receipt read.
     let mut reasons = [0usize; 5];
     let validate_full = |ordinal: usize, entry: &dm_tree::frontend::CallableAbiEntry| -> Result<Candidate, usize> {
-        let identity = identity(entry.identity);
-        let key = abi_artifacts::observations::locator(identity);
-        let candidate = candidates.get(&key);
-            let Some(candidate) = candidate else {
+        let identity = identities[ordinal];
+            let Some(candidate) = candidates[ordinal].as_ref() else {
                 return Err(0);
             };
             let Ok(predecessor) = inherited.source_predecessor(entry.member) else {
@@ -210,11 +228,7 @@ pub(super) fn admitted(
             }
             drop(inherited_stage);
             let _changed_stage = dm_profile::stage("abi.sched.changed");
-            let proven_admission = admission.filter(|_| {
-                proven.get(&key).is_some_and(|(unit, reads)| {
-                    Arc::ptr_eq(unit, &candidate.unit) && reads.same_storage(&candidate.reads)
-                })
-            });
+            let proven_admission = admission.filter(|_| proven_row[ordinal]);
             let changed = match proven_admission {
                 Some(admission) => {
                     proven_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -234,15 +248,20 @@ pub(super) fn admitted(
         .map(|(ordinal, entry)| validate_full(ordinal, entry))
         .collect();
     let generation_after = store.query_db.as_ref().and_then(|db| db.answers_generation());
-    let mut proved = std::collections::HashMap::new();
+    let mut proved = BTreeMap::new();
     let remember = generation.is_some() && generation_after == generation;
     for (ordinal, valid) in parallel.into_iter().enumerate() {
         match valid {
             Ok(candidate) => {
                 if remember {
                     proved.insert(
-                        abi_artifacts::observations::locator(identity(entries[ordinal].identity)),
-                        (Arc::clone(&candidate.unit), candidate.reads.clone()),
+                        identities[ordinal],
+                        abi_artifacts::ProvenRow {
+                            key: Arc::clone(&unit_keys[ordinal]),
+                            unit: Arc::clone(&candidate.unit),
+                            reads: candidate.reads.clone(),
+                            value: candidate.value.clone(),
+                        },
                     );
                 }
                 accepted.insert(ordinal, candidate);
@@ -253,7 +272,6 @@ pub(super) fn admitted(
             }
         }
     }
-    drop(proven);
     store
         .proven_reused
         .fetch_add(proven_hits.load(std::sync::atomic::Ordering::Relaxed), std::sync::atomic::Ordering::Relaxed);
@@ -299,7 +317,8 @@ pub(super) fn admitted(
                 ordinal,
                 Provisional {
                     candidate,
-                    identity: identity(entries[ordinal].identity),
+                    identity: identities[ordinal],
+                    key: Arc::clone(&unit_keys[ordinal]),
                     parents: [
                         tree.member(member).and_then(|node| node.previous),
                         entries[ordinal].predecessor,
@@ -314,7 +333,7 @@ pub(super) fn admitted(
     let report = format!(
         "native ABI schedule: entries={} candidates={} proven_earlier={} accepted={} dirty_roots={} propagated_provisional={} dirty_total={} declines(no_candidate,predecessor_lookup,predecessor_moved,inherited,changed)={:?} collect={collected:.3}s validate={:.3}s total={:.3}s",
         entries.len(),
-        candidates.len(),
+        candidates.iter().filter(|candidate| candidate.is_some()).count(),
         proven_hits.load(std::sync::atomic::Ordering::Relaxed),
         accepted_now.len(),
         dirty_roots,
@@ -327,8 +346,7 @@ pub(super) fn admitted(
     let accepted = accepted_now
         .into_iter()
         .map(|(ordinal, candidate)| {
-            let identity = identity(entries[ordinal].identity);
-            (ordinal, finish(store, keys, capture, identity, &candidate))
+            (ordinal, finish(store, keys, capture, identities[ordinal], &unit_keys[ordinal], &candidate))
         })
         .collect();
     Admitted {
@@ -336,6 +354,15 @@ pub(super) fn admitted(
         provisional,
         candidate_layouts: layouts,
         report,
+    }
+}
+
+/// Forget the proven rows of units the waves recomputed this request: the store now holds their new variant, which is
+/// this request's (and the next one's) candidate, not the remembered one.
+pub(super) fn forget_recomputed(store: &AbiArtifacts, recomputed: impl IntoIterator<Item = UnitIdentity>) {
+    let mut held = store.proven.lock().unwrap_or_else(|error| error.into_inner());
+    for unit in recomputed {
+        held.rows.remove(&unit);
     }
 }
 
@@ -353,6 +380,7 @@ pub(super) struct Admitted {
 pub(super) struct Provisional {
     candidate: Candidate,
     identity: UnitIdentity,
+    key: Arc<[u8]>,
     /// Immediate (`previous`) and formal predecessor members.
     pub(super) parents: [Option<MemberId>; 2],
 }
@@ -367,7 +395,7 @@ impl Provisional {
         store
             .provisional_reused
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        finish(store, keys, capture, self.identity, &self.candidate)
+        finish(store, keys, capture, self.identity, &self.key, &self.candidate)
     }
 }
 
@@ -376,14 +404,14 @@ fn finish(
     keys: &Mutex<Vec<Arc<[u8]>>>,
     capture: Option<&abi_artifacts::batch::Capture>,
     identity: UnitIdentity,
+    key: &Arc<[u8]>,
     candidate: &Candidate,
 ) -> crate::procedure_policy::PreparedUnit {
     let unit = &candidate.unit;
-    let key = abi_artifacts::observations::locator(identity);
     if let Some(value) = &candidate.value {
-        store.store.claim(&key, value);
+        store.store.claim(key, value);
     }
-    keys.lock().unwrap_or_else(|e| e.into_inner()).push(key);
+    keys.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::clone(key));
     abi_artifacts::batch::record(capture, identity, unit, &candidate.reads);
     store
         .scheduled_reused
