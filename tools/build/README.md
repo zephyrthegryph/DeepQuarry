@@ -22,13 +22,23 @@ The versions are pinned in `dependencies.sh`.
 - Rust (`cargo`): the analyzer (`tools/analyze`), the native DM compiler (`tools/dmb`) and verdigris (`verdigris/`, with the i686
   targets from `verdigris/rust-toolchain.toml`). Without cargo, a build that needs regenerated DM fails (see below), and
   verdigris is skipped with a warning (atmospherics and cave generation then fail at runtime).
-- Python 3: `tools/build/gen_dme.py` and the icon repack.
+- Python 3: the icon repack when a source icon changed, and the tools outside the build that still run the Python generators (the merge
+  driver, `dq_land.sh`, `dq_merge_master.sh`, `check_ratchets.sh`).
 - git.
 
 ## Generated DM
 
 `deepquarry.dme` and the test tree's include lists (`code/tests/_tests.dm`, `code/tests/unit_tests/_unit_tests.dm`) are generated
-from the files on disk (`gen_dme.py`, `gen_test_includes.py`) and committed. `code/engine/_generated/`, `code/_generated/reads.dm` and
+from the files on disk and committed; `deepquarry.mapping.dme` and `maps/~mapping/variant_stubs.dm` with them. The build runs the
+compiler's native generator (`tools/dmb/crates/dm-buildsteps`: `dmbc steps dme`, then `steps mapping` beside `analyze gen`; `steps
+manifest` is both), which writes byte for byte what `gen_dme.py`,
+`gen_test_includes.py` and `gen_mapping_dme.py` write (`python3 tools/build/native_steps_parity.py --bin <dmbc>` compares them on a
+scratch copy of the tree: files added, removed, renamed with and without the move log, an aggregator include, a map, test files, spec
+rules, a stale rule, variant rows, a stub declared for real, CRLF text, a cold store). It keeps what it learned from each file by size
+and mtime in `data/dme-gen-cache/native-steps.json`, so after an edit it walks the directories and reads only the edited files.
+validate-dme (`dmbc steps validate`) and the icon repack's "is there anything to do" check (`dmbc steps icons`; Python
+`tools/dq_icons/build_step.py` runs only when a source pair changed, a source was removed or an output lacks a source) run the same
+way. `DQ_STEPS_TRACE=1` prints the phase timings. `code/engine/_generated/`, `code/_generated/reads.dm` and
 the tgui interface types are written by `analyze gen` and gitignored. With no analyze binary the gen step fails rather than compile
 generated files that may come from another branch; `DQ_ALLOW_STALE_GEN=1` compiles the copy on disk anyway, `DQ_SKIP_GEN=1` skips the
 step.
