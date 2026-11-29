@@ -1325,3 +1325,38 @@ old "a base of this text is stored" skip kept a base admission then declined ("a
 compiled whole. The key is only a hint everywhere (base selection, spill file names); admission re-checks the answers and, for a
 restored base, the declaration identity (`retained_output.rs` admit, `QueryDb::prove_facts`). Test:
 `a_renamed_uncalled_procedure_never_reuses_the_old_name`.
+
+## Wall-time breakdown of a one-shot edit (2026-11-29, lane `compiler/one-shot-default-off`)
+
+Release build 38bc0bfe94, `dmbc compile deepquarry.dme --no-daemon --progress --workers 8 --trace <one fixed path>`, 8 rayon
+threads, Below Normal, `.measure-lock` held, CPU load 31-79% before each sample (another session's builds), 3 samples each,
+interleaved. "Patched body edit" is `DMB_ONE_SHOT_PATCH_BASE=1` with a stored base of the same program text; "whole compile" is
+the default plain host on a declaration edit (new program text, warm disk cache). Seconds of main-thread wall from the trace
+(`build` and its children), plus the process wall around it. The trace itself costs time (an untraced patched run was 18.9 s,
+traced 23.1-23.9 s), so shares, not totals, are the reading. The trace path must not change between runs: it is one of the
+request's generated outputs, and a base recorded with another path is declined ("non-text input changed: generated outputs").
+
+| Stage (main thread) | patched body edit | whole compile | sized by |
+|---|---|---|---|
+| process start, CLI, profiler setup and flush, exit (outside `build`) | 1.0-1.7 | 0.8 | program (teardown frees the whole-program state) |
+| `session_validation`: stored-record decode and input proof | 2.0-2.35 | 2.2 | program (every input of every stored record) |
+| `input_scan`: read and lex the sources | 1.0-1.1 | 1.0 | program (6,922 files) |
+| `frontend` (plan 0.7-0.8, expansion 0.6-0.8, declaration parsing 1.1, tree resolution 2.6-2.9, body indexing 0.2) | 5.7-5.9 | 5.6 | program: a new process has no retained front end |
+| `request.frontend_handoff` (source shape 0.06, the rest untraced) | 0.7-0.8 | 0.7 | program |
+| `resources_maps` (map projection 0.9-1.1, reuse validation 0.3, resource order 0.3, map initializers 0.25) | 2.4-2.5 | 2.2 | program |
+| `request.compilation`: startup capture | 0.87 | 0.93 | program |
+| `request.compilation`: ABI preparation | 6.0 | 6.1 | program (105,882 units looked up) |
+| `request.compilation`: restore base, admit, patch (untraced inside) | 1.3 | 0.7 | base restore program-sized (74 MB), patch edit-sized |
+| `request.compilation`: lowering, initializers, linking, composition | - | 6.4 + 3.2 + 2.5 + 2.3 | program |
+| `publication` (install image 0.15-0.18; `.dmb` 74.1 MB, `.rsc` 217 MB) | 0.43-0.52 | 0.48 | program (the whole pair is published) |
+| untraced inside `build` | 0.5 | 1.9 | - |
+| total, process wall | 23.1-23.9 | 36.0-37.6 | |
+
+CPU per run (process): patched 57.2-59.8 s, whole 95.9-97.7 s; peak private 5.06-5.13 GB against 5.77-5.79 GB.
+
+Every stage of the patched edit except the admission and the one changed body is proportional to the whole program. Ranked
+by size: ABI preparation 6.0, front end 5.7-5.9, resources and maps 2.4, stored-record checks 2.0-2.35, process start and exit
+1.0-1.7, read and lex 1.0, startup capture 0.9, handoff 0.7, base restore and patch 1.3. ABI preparation, the record checks,
+startup capture and admission are another lane's (`compiler/patch-pass-proportional`); the front end in a new process (per-file
+results on disk, keyed by content and the macro environment read), read and lex, resources and maps, and process teardown
+are this lane's next work.

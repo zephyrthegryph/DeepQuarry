@@ -531,7 +531,15 @@ impl BuildHost {
             memo.set_disk_only();
         }
         memo.share_dep_index(dep_index.clone());
-        memo.symbolic = Some(self.symbolic.as_ref().unwrap().1.for_request(publishable));
+        if self.request_local_memo {
+            // A host that serves one request keeps no symbolic units for a later one: it proves its answers through the
+            // session's table, as the one-shot facade does through its own (`runner_host_initializers::one_shot`). Building
+            // the symbolic units added 4.4 s CPU to procedure lowering, about 12 s per whole compile in all, and 1.8 GB of
+            // peak private (traced, 2026-11-28).
+            memo.answers = Some(Arc::clone(&self.query_db));
+        } else {
+            memo.symbolic = Some(self.symbolic.as_ref().unwrap().1.for_request(publishable));
+        }
         memo.initializers = Some(
             self.initializers
                 .as_ref()

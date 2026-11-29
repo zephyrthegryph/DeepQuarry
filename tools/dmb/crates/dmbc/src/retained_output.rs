@@ -523,7 +523,6 @@ impl OutputWarnings {
 /// (a restored output has nothing else, and a patch compares nothing else: relinking uses the request's own records).
 #[derive(Clone)]
 pub(crate) enum UnitBase {
-    Record(crate::symbolic::PreparedPatchRecord),
     Digest(UnitDigest),
 }
 #[derive(Clone)]
@@ -532,15 +531,19 @@ pub(crate) struct UnitDigest {
     modified: bool,
 }
 impl UnitBase {
+    /// What a base keeps of a unit: its link footprint and modified flag, the only parts any patch or the spill reads. Keeping
+    /// the whole record held each unit's lowered contribution alive (Arc copies) for as long as the base: about 1 GB of peak
+    /// private in a whole compile that stores a base (2026-11-28), and for the life of a daemon session.
+    pub(crate) fn of_record(record: &crate::symbolic::PreparedPatchRecord) -> Self {
+        Self::Digest(UnitDigest { footprint: record.footprint(), modified: record.modified })
+    }
     pub(crate) fn footprint(&self) -> crate::symbolic::Footprint {
         match self {
-            Self::Record(record) => record.footprint(),
             Self::Digest(digest) => digest.footprint.clone(),
         }
     }
     pub(crate) fn modified(&self) -> bool {
         match self {
-            Self::Record(record) => record.modified,
             Self::Digest(digest) => digest.modified,
         }
     }
@@ -584,10 +587,15 @@ impl OutputBase {
         facts: Option<crate::query_db::AnswerFacts>,
         dmb_hash: u128,
     ) -> Option<Self> {
+        let digests: Vec<(UnitIdentity, UnitBase)> = {
+            use rayon::prelude::*;
+            records.par_iter().with_min_len(1024).map(|record| (record.record.identity(), UnitBase::of_record(record))).collect()
+        };
+        drop(records);
         let mut units = BTreeMap::new();
-        for record in records {
+        for (identity, unit) in digests {
             // Duplicate identities never splice; the linker rejects them anyway.
-            if units.insert(record.record.identity(), UnitBase::Record(record)).is_some() {
+            if units.insert(identity, unit).is_some() {
                 return None;
             }
         }
@@ -1276,7 +1284,7 @@ pub(crate) fn splice(
     } else {
         let mut units = (*base.units).clone();
         for (identity, record) in string_units {
-            units.insert(identity, UnitBase::Record(record));
+            units.insert(identity, UnitBase::of_record(&record));
         }
         Arc::new(units)
     };

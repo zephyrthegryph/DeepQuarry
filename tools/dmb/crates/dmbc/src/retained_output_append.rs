@@ -598,7 +598,7 @@ pub(super) fn splice_appended(
     let mut units = (*base.units).clone();
     let mut new_procedures = Vec::new();
     for (_, record, procedure) in procedures {
-        units.insert(record.record.identity(), crate::retained_output::UnitBase::Record(record));
+        units.insert(record.record.identity(), crate::retained_output::UnitBase::of_record(&record));
         new_procedures.push(procedure);
     }
     let next = OutputBase {
