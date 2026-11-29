@@ -242,7 +242,7 @@ fn a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored() {
         request.no_cache = false;
         let destination = request.artifact_directory.as_ref().unwrap().clone();
         let _binding = control::bind(control::Cancellation::default());
-        published(crate::request_runner::run_build(request).unwrap(), &destination)
+        published(crate::request_runner::run_build_keeping_patch_base(request).unwrap(), &destination)
     };
     let initial = one_shot(&roots);
     assert_eq!(spill_files(&roots).len(), 1, "the one-shot whole compile stored its patch base");
@@ -274,4 +274,19 @@ fn a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored() {
     assert_eq!(applied(), start + 3, "a revert to an earlier program text patches that text's stored base");
     let oracle = fresh(&roots);
     assert_eq!((&reverted.1, &reverted.2), (&oracle.1, &oracle.2), "revert vs a fresh compile: byte-identical");
+}
+
+/// Without `DMB_ONE_SHOT_PATCH_BASE=1` a one-shot compile is the plain one-shot host: it stores no patch base.
+#[test]
+fn a_one_shot_compile_is_the_plain_host_unless_opted_in() {
+    if std::env::var_os("DMB_ONE_SHOT_PATCH_BASE").is_some() {
+        return; // the environment chose; this test checks the default
+    }
+    let roots = Roots::new();
+    roots.edit(0, TREE);
+    let mut request = request(&roots, 0, false);
+    request.no_cache = false;
+    let _binding = control::bind(control::Cancellation::default());
+    crate::request_runner::run_build(request).unwrap();
+    assert!(spill_files(&roots).is_empty(), "the default one-shot compile stored a patch base");
 }

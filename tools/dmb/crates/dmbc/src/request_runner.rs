@@ -79,9 +79,18 @@ impl Drop for RecordTimer {
     }
 }
 pub fn run_build(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
-    if !one_shot_keeps_patch_base(&request) {
+    // Off by default (`DMB_ONE_SHOT_PATCH_BASE=1` turns it on): a one-shot compile takes the plain one-shot host. Through the
+    // session host a whole compile (a cold build, any new program text) cost more CPU and peak memory than the plain host
+    // (5.9-7.3 GB against 4.8 GB peak private; 64.8 s against 33.6 s once, dev-fast under load), and every build of a user who runs
+    // without a daemon is a one-shot compile, so a body edit's gain must not be paid for by every declaration edit.
+    let opted_in = std::env::var_os("DMB_ONE_SHOT_PATCH_BASE").is_some_and(|value| value == "1");
+    if !opted_in || !one_shot_keeps_patch_base(&request) {
         return run_build_with_host(request, &mut crate::runner_host::BuildHost::one_shot());
     }
+    run_build_keeping_patch_base(request)
+}
+/// A one-shot compile through a session host of its own (`DMB_ONE_SHOT_PATCH_BASE=1`; the test calls it directly).
+pub(crate) fn run_build_keeping_patch_base(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
     // A one-shot compile (`--no-daemon`) with the disk cache builds through a session host of its own, for this one request:
     // the variant's stored patch base (`variant_spill`, the file a daemon writes before it drops a base) is restored and
     // admitted exactly as in a daemon, so a body edit patches instead of compiling whole, and the base this build leaves is
@@ -106,15 +115,14 @@ pub fn run_build(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::err
     }
     result
 }
-/// A one-shot compile keeps its patch base on disk unless it runs without the cache, records or replays inputs (verification
-/// captures compile whole by design), or `DMB_ONE_SHOT_PATCH_BASE=0`.
+/// Whether an opted-in one-shot compile may use its patch base: not without the cache, not when it records or replays inputs
+/// (verification captures compile whole by design), not with `DMB_VARIANT_SPILL=0`.
 fn one_shot_keeps_patch_base(request: &BuildRequest) -> bool {
     request.command == BuildCommand::Compile
         && !request.no_cache
         && request.record_inputs.is_none()
         && request.replay_inputs.is_none()
         && crate::variant_spill::enabled()
-        && std::env::var_os("DMB_ONE_SHOT_PATCH_BASE").is_none_or(|value| value != "0")
 }
 pub fn run_build_with_host(
     request: BuildRequest,
