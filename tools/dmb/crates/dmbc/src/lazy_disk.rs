@@ -16,6 +16,22 @@ pub struct LazyDisk {
 /// A segment that served a record is touched (at most hourly) when the request that used it ends, so the cache directory's
 /// modification times mean "last used" and the daemon's size budget (`daemon::cache_gc`) evicts what nothing has used lately.
 const TOUCH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3600);
+/// Every snapshot a handle opened in this process and still alive, for a process that leaves its state to the exit
+/// (`touch_open_snapshots`). Dropped handles touched theirs already; their entries no longer upgrade and are pruned.
+static OPENED: Mutex<Vec<std::sync::Weak<dm_cache::CacheSnapshot>>> = Mutex::new(Vec::new());
+/// Touch the used segments of every snapshot still open, as dropping its handles would: for a process that exits without
+/// freeing them (`request_runner::run_build_in_exiting_process`).
+pub fn touch_open_snapshots() {
+    let opened: Vec<_> = OPENED
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .iter()
+        .filter_map(std::sync::Weak::upgrade)
+        .collect();
+    for snapshot in opened {
+        snapshot.touch_used_segments(std::time::SystemTime::now(), TOUCH_INTERVAL);
+    }
+}
 impl Drop for LazyDisk {
     fn drop(&mut self) {
         if let Some(Some(snapshot)) = self.snapshot.get() {
@@ -72,7 +88,13 @@ impl LazyDisk {
                     .map_err(str::to_owned)
                     .and_then(|cache| cache.snapshot().map_err(|error| error.to_string()));
                 match result {
-                    Ok(snapshot) => Some(Arc::new(snapshot)),
+                    Ok(snapshot) => {
+                        let snapshot = Arc::new(snapshot);
+                        let mut opened = OPENED.lock().unwrap_or_else(|error| error.into_inner());
+                        opened.retain(|held| held.strong_count() > 0);
+                        opened.push(Arc::downgrade(&snapshot));
+                        Some(snapshot)
+                    }
                     Err(error) => {
                         crate::daemon_eprintln!(
                             "native cache unavailable: {error}; compiling fresh"
@@ -172,6 +194,47 @@ mod tests {
         assert!(opened_rx.recv_timeout(std::time::Duration::from_millis(300)).is_err(), "the cache opened during the flush");
         release.send(()).unwrap();
         assert!(opened_rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap(), "opened before the flush finished");
+    }
+    /// A process that leaves its handles to the exit (`run_build_in_exiting_process`) still marks the segments it read.
+    #[test]
+    fn a_handle_left_to_the_process_exit_still_touches_what_it_read() {
+        let directory = Temporary::new();
+        let record = dm_cache::Record {
+            key: dm_cache::RecordKey { stage: 1, version: 1, content: 11 },
+            symbols: Vec::new(),
+            payload: Arc::from(&b"read later"[..]),
+        };
+        LazyDisk::new(directory.0.clone()).publish(&[record.clone()]).unwrap();
+        fn files(root: &std::path::Path, out: &mut Vec<PathBuf>) {
+            for entry in std::fs::read_dir(root).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    files(&path, out);
+                } else {
+                    out.push(path);
+                }
+            }
+        }
+        let mut all = Vec::new();
+        files(&directory.0, &mut all);
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(4 * 3600);
+        for path in &all {
+            std::fs::OpenOptions::new().write(true).open(path).unwrap().set_modified(old).unwrap();
+        }
+        let recent = |all: &[PathBuf]| {
+            all.iter().any(|path| {
+                std::fs::metadata(path).unwrap().modified().unwrap() > old + std::time::Duration::from_secs(3600)
+            })
+        };
+        let disk = LazyDisk::new(directory.0.clone());
+        assert_eq!(
+            disk.snapshot().unwrap().get(record.key, |_, _| Ok(())).unwrap().payload,
+            record.payload.as_ref()
+        );
+        std::mem::forget(disk);
+        assert!(!recent(&all), "nothing touched before the exit hook");
+        touch_open_snapshots();
+        assert!(recent(&all), "the segment that served the record was not touched");
     }
     #[test]
     fn failed_open_is_attempted_once_and_next_request_can_retry() {
