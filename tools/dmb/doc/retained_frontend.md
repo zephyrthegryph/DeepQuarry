@@ -1259,3 +1259,40 @@ the shared compile roots: `tools/build/lib/compile_root.ts` links the root's inp
 root and unlinks them when the client's compile returns, so a build started after the reply reads a root being unlinked or
 re-pointed. The open work is the rest of the session on disk (the retained front end and the ABI/startup artifacts beside the
 spilled patch base), validated against the current inputs like the in-memory session.
+
+## One-shot compiles patch from disk; every new program text leaves its base (lane `compiler/edit-loop-speed`, 2026-11-28)
+
+What is on disk after a build, and what a later process could reuse from it, before this lane: (a) the whole-build record
+(session records, `Session::validate_filesystem_shared`), (b) per-unit compiled records (lowering, ABI, initializers, the
+dependency index, directive and chunk facts), and half of (c): the patch base, but only when a daemon dropped a session
+(`variant_spill`, 2026-10-24). A one-shot compile (`--no-daemon`) ran on `BuildHost::one_shot()`: no memo, no generation, so it
+never looked at a spilled base and every edit was a whole compile (105,883 bodies).
+
+Landed (`request_runner::run_build`, `RetainedGeneration::spill_patch_base_of_new_text`):
+- A one-shot compile with the disk cache builds through a session host of its own for its one request (`BuildHost::default()`).
+  The stored base of the request's program text is restored and admitted exactly as in a daemon (`restore_patch_base`, then the
+  ordinary admission: the restored source half is compared with the request; anything that differs falls back to the whole
+  path). Off with `--no-cache`, `--record-inputs`/`--replay-inputs`, `DMB_ONE_SHOT_PATCH_BASE=0` or `DMB_VARIANT_SPILL=0`.
+- Before it exits it waits for the deferred cache batch (`cache_flush::wait_all`; without it the session host's records never
+  reached disk, and a later declaration edit relowered every body: 66 s against 28 s) and stores its base if no base of that
+  program text is stored yet.
+- Each new program text is stored once, to the file of its text (`variant_spill::text_key`), which `restore_patch_base` looks
+  up: a body-only build writes nothing, a declaration change writes one file (124-136 MB, 1.2-3.2 s), and a revert to an earlier
+  declaration set finds its base again. The daemon does the same right after each reply, so a crashed or killed daemon still
+  leaves a base (before, only a session drop wrote one).
+
+Proof: `variant_spill::a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored` (two one-shot body edits patch, a
+declaration edit compiles whole, a revert to the first declaration set patches; each byte-identical, `.dmb` and `.rsc`, to a
+fresh `--no-cache` compile). Production tree, one-shot from the lane checkout, this lane's compiler (N) against the published
+one (P) on the same trees: body edit, body edit, added proc (declaration), body edit after it, revert: `.dmb` and `.rsc` hashes
+identical at all five (dev-fast N), and at both body edits with the release N.
+
+Measured (release build, 8 workers, Below Normal; batch 16:07, CPU load 13% before it, one rv-cli build running; N without
+the cache-flush fix): body edit, one-shot: N 23.3 s and 18.9 s (patch: `restored the stored patch base`, `changed_bodies=1`)
+against P 38.2 s and 25.2 s (whole); peak private N 3.8-3.9 GB, P 4.2-4.7 GB. The 17:50 batch ran at 96% load (rv-cli builds)
+and is not reported. Where the patch spends it (N, 8 workers): stored-record checks 1.2 s, input preparation 0.9 s, front end
+about 8 s (plan 0.8, expansion 1.6, declaration parsing 2.7, tree 2.4), startup 0.8 s, ABI 2.2 s, admit and patch 1.2 s.
+
+Not done: the front end and prepared inputs are still rebuilt in every new process (the next slice: per-file results on disk,
+keyed by the file's content and the macro environment it read, not by variant); a declaration edit in a new process still
+compiles whole.

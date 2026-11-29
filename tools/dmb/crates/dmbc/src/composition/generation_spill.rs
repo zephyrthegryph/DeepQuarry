@@ -16,6 +16,13 @@ pub(super) struct SpillState {
 }
 
 impl RetainedGeneration {
+    /// Wait for every replaced base still being written (`spill_replaced`): a one-shot process joins them before it exits.
+    pub fn wait_for_spills() {
+        let pending = std::mem::take(&mut *PENDING.lock().unwrap_or_else(|e| e.into_inner()));
+        for handle in pending {
+            let _ = handle.join();
+        }
+    }
     /// Tell this generation which file holds its variant's stored patch base (the directory is the cache root's spill
     /// directory, the key says which variant). Idempotent per request; looks at the file's header once per target.
     pub fn attach_spill(&self, directory: PathBuf, key: u128) {
@@ -79,6 +86,48 @@ impl RetainedGeneration {
                 )
             }
             Err(error) => format!("not stored: {error}"),
+        };
+        crate::daemon_eprintln!("native variant spill: {message}");
+        Some(message)
+    }
+
+    /// Store the published patch base unless a base of the same program text (the text outside procedure bodies and the body
+    /// roster, `SourceShape::text_key`) is stored already, as the variant's file or as the file of that text. A body edit
+    /// patches from that older base just as well (its bodies are compared with the request's like any base's), so after a
+    /// body-only build nothing is written and each new program text is written once, to the file of its text
+    /// (`variant_spill::text_key`), which `restore_patch_base` looks up: a revert to an earlier declaration set patches again.
+    /// Run after every successful build (the daemon after its reply, a one-shot before it exits), so a later process finds a
+    /// base even when this one never drops its own (a crash, a kill, a reboot).
+    pub(crate) fn spill_patch_base_of_new_text(&self, workers: usize) -> Option<String> {
+        let (directory, key) = self.spill.lock().unwrap_or_else(|e| e.into_inner()).target.clone()?;
+        let slot = self
+            .publication
+            .with_published(|old| old.patch.lock().unwrap_or_else(|e| e.into_inner()).clone())
+            .unwrap_or_else(|| self.patch.lock().unwrap_or_else(|e| e.into_inner()).clone());
+        let (Some(base), Some(link), Some(image)) = (slot.base.as_ref(), slot.link.as_ref(), slot.image.as_ref()) else {
+            return None;
+        };
+        let text = base.text_key();
+        let wanted = (text.0, text.1 as u64);
+        let file = crate::variant_spill::text_key(key, text);
+        if [key, file].into_iter().any(|stored| {
+            crate::variant_spill::peek(&directory, stored).is_some_and(|header| header.text_key == wanted)
+        }) {
+            return Some("a base of this program text is already stored".into());
+        }
+        let message = match crate::variant_spill::write(&directory, file, base, link, slot.fields.as_ref(), image, workers) {
+            Ok(written) => {
+                let evicted = crate::variant_spill::evict(&directory, None);
+                format!(
+                    "stored the base of new program text bodies={} {:.1} MB in {:.2}s{}{}",
+                    text.1,
+                    written.bytes as f64 / 1e6,
+                    written.seconds,
+                    if evicted.is_empty() { "" } else { "; " },
+                    evicted
+                )
+            }
+            Err(error) => format!("base of new program text not stored: {error}"),
         };
         crate::daemon_eprintln!("native variant spill: {message}");
         Some(message)
