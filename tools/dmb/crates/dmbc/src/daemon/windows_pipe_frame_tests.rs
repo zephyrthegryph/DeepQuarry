@@ -56,3 +56,40 @@ fn large_frames_cross_pipe_quota_in_both_directions_and_preserve_following_frame
     ack_send.send(()).unwrap();
     worker.join().unwrap();
 }
+
+/// A request's output stops at its reply: the client exits on the reply, and a line written to its closing pipe retried
+/// ERROR_NO_DATA until the stream's deadline (the build deadline, 30 min) while the request's slot stayed held, so every request
+/// after a whole compile waited behind the patch-base spill's post-reply line.
+#[test]
+fn a_line_after_the_reply_never_writes_to_the_departed_client() {
+    let endpoint = endpoint();
+    let listener = listener(&endpoint).unwrap();
+    let worker = std::thread::spawn(move || {
+        let mut stream = listener.accept().unwrap();
+        // Long enough that a write retried against the closed pipe is unmistakable, short enough to fail the test, not hang it.
+        set_timeout(&mut stream, Duration::from_secs(20)).unwrap();
+        let stream = std::sync::Arc::new(std::sync::Mutex::new(stream));
+        let output = crate::daemon::output_binding(std::sync::Arc::clone(&stream));
+        crate::daemon_eprintln!("during the request");
+        crate::daemon::reply_and_detach(&stream, &protocol::Reply::Accepted, output).unwrap();
+        // The client has gone; give its close time to reach this end of the pipe.
+        std::thread::sleep(Duration::from_millis(200));
+        let started = std::time::Instant::now();
+        crate::daemon_eprintln!("after the reply");
+        started.elapsed()
+    });
+    let mut stream = client(&endpoint);
+    set_timeout(&mut stream, Duration::from_secs(5)).unwrap();
+    let mut diagnostics = Vec::new();
+    loop {
+        match protocol::receive::<protocol::Reply>(&mut stream).unwrap() {
+            protocol::Reply::Diagnostic { stdout: false, bytes } => diagnostics.extend(bytes),
+            protocol::Reply::Accepted => break,
+            _ => panic!("only the request's line and its reply reach the client"),
+        }
+    }
+    assert_eq!(diagnostics, b"during the request\n");
+    drop(stream);
+    let elapsed = worker.join().expect("a post-reply line must not fail on the departed client's pipe");
+    assert!(elapsed < Duration::from_secs(2), "a post-reply line waited {elapsed:?} on the departed client's pipe");
+}

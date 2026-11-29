@@ -1171,10 +1171,9 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                 }
             };
             dm_profile::request_mark("daemon.build_returned");
-            let result = protocol::send(
-                &mut *stream.lock().unwrap_or_else(|e| e.into_inner()),
-                &reply,
-            );
+            // The timer totals reach the client before its reply (nothing written after it does).
+            dm_profile::detail_summary();
+            let result = super::reply_and_detach(&stream, &reply, _output);
             dm_profile::request_marks_end("daemon.replied");
             // The client has its reply. A build of new program text leaves its patch base on disk now, not only when the session
             // is dropped, so a later daemon (after a crash, a kill or a reboot) or a one-shot compile finds it. Only the

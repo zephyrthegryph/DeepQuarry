@@ -960,6 +960,18 @@ pub struct DetailTimer {
     label: &'static str,
     started: Option<Instant>,
 }
+static DETAIL_WRITER: std::sync::OnceLock<fn(std::fmt::Arguments<'_>)> = std::sync::OnceLock::new();
+/// Where `DMB_TIMINGS_DETAIL=1` lines go (default: this process's stderr). The compiler daemon sends them to the request's
+/// client, whose build output is the only place a daemon request's timeline can be read.
+pub fn set_detail_writer(writer: fn(std::fmt::Arguments<'_>)) {
+    let _ = DETAIL_WRITER.set(writer);
+}
+fn detail_line(line: std::fmt::Arguments<'_>) {
+    match DETAIL_WRITER.get() {
+        Some(writer) => writer(line),
+        None => eprintln!("{line}"),
+    }
+}
 /// Starts a [`DetailTimer`]; free when detail timings are disabled.
 pub fn detail_timer(label: &'static str) -> DetailTimer {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -979,7 +991,7 @@ impl Drop for DetailTimer {
         if let Some(started) = self.started {
             let elapsed = started.elapsed();
             if elapsed.as_secs_f64() > DETAIL_PRINT_ABOVE_SECS {
-                eprintln!("detail {}: {:.3}s", self.label, elapsed.as_secs_f64());
+                detail_line(format_args!("detail {}: {:.3}s", self.label, elapsed.as_secs_f64()));
                 return;
             }
             let mut sums = DETAIL_SUMS.lock().unwrap_or_else(|e| e.into_inner());
@@ -1000,9 +1012,9 @@ pub fn detail_summary() {
         return;
     }
     sums.sort_by(|a, b| b.1.cmp(&a.1));
-    eprintln!("detail summary (timers of at most {DETAIL_PRINT_ABOVE_SECS} s, summed over threads):");
+    detail_line(format_args!("detail summary (timers of at most {DETAIL_PRINT_ABOVE_SECS} s, summed over threads):"));
     for (label, nanos, calls) in sums {
-        eprintln!("detail   {label}: {:.3}s over {calls} calls", nanos as f64 / 1e9);
+        detail_line(format_args!("detail   {label}: {:.3}s over {calls} calls", nanos as f64 / 1e9));
     }
 }
 
@@ -1011,7 +1023,7 @@ pub fn detail_summary() {
 pub fn detail_mark(label: &'static str, start: Instant) {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *ENABLED.get_or_init(|| std::env::var_os("DMB_TIMINGS_DETAIL").is_some_and(|v| v == "1")) {
-        eprintln!("detail mark {label}: {:.3}s", start.elapsed().as_secs_f64());
+        detail_line(format_args!("detail mark {label}: {:.3}s", start.elapsed().as_secs_f64()));
         request_mark(label);
     }
 }
@@ -1052,7 +1064,7 @@ pub fn request_mark(label: &'static str) {
     memory_mark(label);
     if detail_enabled() {
         if let Some(origin) = *REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) {
-            eprintln!("detail rmark {label}: {:.3}s", origin.elapsed().as_secs_f64());
+            detail_line(format_args!("detail rmark {label}: {:.3}s", origin.elapsed().as_secs_f64()));
         }
     }
 }
