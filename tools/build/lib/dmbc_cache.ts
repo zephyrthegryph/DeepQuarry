@@ -101,6 +101,8 @@ export function unpinDmbcVersion(_binDir: string = sharedDmbcBinDir()): void {}
 
 /** Private build directory of a checkout that develops the compiler (never shared, never published). */
 export function devCompilerDir(root: string = process.env.DQ_BUILD_ROOT ?? process.cwd()): string {
+  // DQ_DMBC_DEV_DIR: the cargo target of the private build (a lane's own tools/dmb/target, where its incremental state lives).
+  if (process.env.DQ_DMBC_DEV_DIR) return path.resolve(process.env.DQ_DMBC_DEV_DIR).split(path.sep).join('/');
   const normal = path.resolve(root).split(path.sep).join('/').toLowerCase();
   const base = process.platform === 'win32' && fs.existsSync('E:/dq-cache') ? 'E:/dq-cache' : path.join(os.homedir(), '.cache', 'dq');
   return `${base.split(path.sep).join('/')}/dmb-dev/${createHash('sha256').update(normal).digest('hex').slice(0, 16)}`;
@@ -128,9 +130,24 @@ export function compilerSourcesDirty(root: string = process.env.DQ_BUILD_ROOT ??
   return dirtyMemo.get(root) ?? false;
 }
 
+/**
+ * The cargo profile of a checkout's private compiler build (tools/dmb/README.md "Build profiles"). `DQ_DMBC_PROFILE=dev-fast`: release
+ * optimisation without LTO, 256 codegen units and incremental, so a one-line edit rebuilds in a fraction of the release time. Only a
+ * private build (uncommitted compiler sources) takes it; the published compiler every other checkout runs is always `release`.
+ */
+export const DMBC_PROFILES = ['release', 'dev-fast'] as const;
+export type DmbcProfile = (typeof DMBC_PROFILES)[number];
+export function privateDmbcProfile(): DmbcProfile {
+  const want = process.env.DQ_DMBC_PROFILE || 'release';
+  return (DMBC_PROFILES as readonly string[]).includes(want) ? (want as DmbcProfile) : 'release';
+}
+
+/** `cargo build` arguments that select a profile. */
+export const cargoProfileArgs = (profile: DmbcProfile): string[] => (profile === 'release' ? ['--release'] : ['--profile', profile]);
+
 export function sharedDmbcExe(name: 'dmbc' | 'dmbd' = 'dmbc'): string {
   if (compilerSourcesDirty()) {
-    const own = `${devCompilerDir()}/release/${name}${EXE_SUFFIX}`;
+    const own = `${devCompilerDir()}/${privateDmbcProfile()}/${name}${EXE_SUFFIX}`;
     if (fs.existsSync(own)) return own;
   }
   const binDir = sharedDmbcBinDir();

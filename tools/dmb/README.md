@@ -61,6 +61,45 @@ before routing. Session and worker admission share a bounded wait; cancellation
 or expiry returns status 75. These safeguards do not establish the six-worktree
 concurrency acceptance gate.
 
+## Build profiles
+
+| Profile | Command | Use it for |
+|---|---|---|
+| `release` | `cargo build --release -p dmbc` | The published compiler every checkout runs (the build tool always builds this one for publication), CI, benchmarks and any compile-speed or memory number. Thin LTO, 16 codegen units, not incremental. |
+| `dev-fast` | `cargo build --profile dev-fast -p dmbc` | Compiler development: the edit, rebuild, run loop. Release optimisation (`opt-level = 3`) without LTO, 256 codegen units and incremental for the workspace crates and `dq-analyze`; registry dependencies and the vendored parser stay at release code generation. Never published. |
+
+Run a dev-fast build with `DQ_DMBC_BIN=<target>/dev-fast/dmbc.exe` (it takes a private daemon namespace by itself), or let the build tool
+build it: a checkout with uncommitted compiler sources builds privately, and `DQ_DMBC_PROFILE=dev-fast bash tools/build/build.sh dmbc`
+(or any target that needs the compiler) makes that private build dev-fast; `DQ_DMBC_DEV_DIR=<lane>/tools/dmb/target` keeps it in the
+lane's own target, where its incremental state is not evicted (the default private target is under `E:/dq-cache/dmb-dev`, capped at
+4 GB for all checkouts). A committed tree always builds and publishes `release`, whatever `DQ_DMBC_PROFILE` says.
+
+Measured 2026-11-28 on the 5070 Ti machine, `CARGO_BUILD_JOBS=8`, below-normal priority, exclusive (no other build running):
+
+Rebuild after a one-line edit (a log string inside a function), `cargo build -p dmbc` wall time:
+
+| Edit in | `release` | `dev-fast` 1st / 2nd / 3rd |
+|---|---|---|
+| `crates/dmbc` (lib) | 5 min 7 s | 11.5 s / 10.4 s / 9.8 s |
+| `tools/analyze` | 5 min 37 s | 15.7 s / 15.4 s / 15.6 s |
+
+`release` is not incremental, so every release rebuild repeats the same work; dev-fast pays from the first rebuild after a dev-fast
+build of the same tree (its incremental cache is written by that build). From scratch: `release` 13 min 32 s, `dev-fast` 6 min 2 s
+(not exclusive). Target directory: `release` 2.0 GB, `dev-fast` 2.9 GB (1.5 GB of it incremental state).
+
+Where a release rebuild goes (`cargo build --timings`): after a dmbc edit, the `dmbc` library front end 96 s, then the `dmbc` binary
+208 s (thin-LTO code generation of the whole program and the link; the libraries emit only bitcode, so this step is the program's code
+generation), `dmbd` 5 s. After an analyzer edit: `dq-analyze` front end 59 s, `dmbc` library front end 76 s (it depends on
+`dq-analyze`, so it is checked again), `dmbc` binary 201 s. In dev-fast the same edits cost: `dmbc` 7-8 s (front end 5-6 s,
+code generation 2 s), `dq-analyze` 6.5 s, the link 2-2.4 s. Splitting crates would not pay: under release the 200 s whole-program
+code generation stays whatever the crate graph is (a split saves at most part of the 60-100 s front end of the untouched half, about
+a fifth of the rebuild); under dev-fast the whole rebuild is 10-16 s and a split could save a few seconds of front end.
+
+The dev-fast binary is slower: compiling `deepquarry.dme` through a private daemon (`build.sh dm`, interleaved runs), a full cold
+compile took 111-112 s of daemon CPU with release and 143-148 s with dev-fast (wall 52-85 s against 71-80 s: too noisy to rank); a
+body edit 13.6-17.9 s CPU (5.8-6.5 s wall) against 20.4-23.1 s CPU (7.4 s wall); a no-change compile 3.3 s against 4.0 s. About 30%
+more CPU: use dev-fast to iterate, release for every number you report.
+
 ## Preserved compiler reference
 
 The original prototype's usage and measurements are archived in
