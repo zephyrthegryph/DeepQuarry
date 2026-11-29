@@ -1410,8 +1410,12 @@ fn run_build_attempt(
             generation.publish_successful();
         }
         dm_profile::request_mark("finalization.generation_published");
-        if let Some(memo) = procedure_memo.as_ref().filter(|_| !built_on_retained) {
-            memo.publish_successful();
+        if let Some(memo) = procedure_memo.as_ref() {
+            if built_on_retained {
+                memo.publish_after_patch();
+            } else {
+                memo.publish_successful();
+            }
         }
         dm_profile::request_mark("finalization.procedure_memo_published");
         if let Some(memo) = &map_memo {

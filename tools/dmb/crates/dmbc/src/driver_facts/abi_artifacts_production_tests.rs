@@ -48,6 +48,16 @@ pub(super) fn prepared(
     engine: &EngineSnapshot,
     store: Option<&AbiArtifacts>,
 ) -> PreparedPinnedSourceAbi {
+    prepared_with_answers(front, engine, store, None)
+}
+/// [`prepared`] in a request of `db`: the request opens and binds its answers to this frontend's tree and answer world
+/// first, as a session request does (`cold::begin_answers`).
+fn prepared_with_answers(
+    front: &ColdFrontend,
+    engine: &EngineSnapshot,
+    store: Option<&AbiArtifacts>,
+    db: Option<&crate::query_db::QueryDb>,
+) -> PreparedPinnedSourceAbi {
     let startup = crate::startup::capture(front).unwrap();
     let mut symbols = front.snapshot.tree.symbols().clone();
     let constants = crate::engine_host::ConstantCatalog::native_516_1687(&mut symbols).unwrap();
@@ -77,6 +87,13 @@ pub(super) fn prepared(
         !startup.resolver(front, &host).unwrap().observes_reads(),
         "pinned ABI static overlay must retain immutable host admission"
     );
+    if let Some(db) = db {
+        let statics = startup.resolver(front, &host).unwrap();
+        let world = dm_ir::Resolver::answer_world(&statics);
+        assert!(world.is_some(), "the pinned static resolver versions its answers");
+        db.next_request();
+        db.begin_answers(&front.snapshot.tree, world, &|query| statics.resolve(*query));
+    }
     let pool = dm_exec::BuildExecutor::new(2).unwrap();
     prepare_pinned_source_abi_with_startup_on_executor_with_artifacts(
         front, engine, &host, &startup, None, &pool, store,
@@ -164,6 +181,54 @@ fn structural_abi_scheduler_reuses_unrelated_owner_and_rebinds_formal_wave() {
     );
     for (_, unit) in retained.prepared.units().iter().take(3) {
         assert_eq!(unit.abi.as_ref().unwrap().layout.invisibility, Some(9));
+    }
+}
+/// A row the scheduler proved against the session's answers is not asked again while the answer generation stands: a body
+/// edit proves only what is new, and a declaration edit, a var (layout) edit or a changed startup input (a proc static, part
+/// of the answer world) moves the generation, after which every row is proved again. Each result equals a fresh preparation.
+#[test]
+fn rows_proved_at_the_same_answer_generation_are_not_asked_again() {
+    let owner = crate::runner_host::EnginePayload::capture(
+        include_bytes!("../../../../fixtures/native_template.bin").to_vec(),
+        1,
+        true,
+        0,
+    )
+    .unwrap();
+    let engine = &owner.snapshot;
+    let db = Arc::new(crate::query_db::QueryDb::default());
+    let store = AbiArtifacts::with_engine_owner(owner.clone()).with_query_db(&db);
+    let mut state = dm_tree::frontend::RetainedSemanticTree::new();
+    const BASE: &str = "/datum/a/proc/p(x=1)\n    return x\n/datum/a/mid/p(x=2)\n    return ..()\n/datum/b/proc/q(y)\n    return y\n/datum/b/proc/r(z)\n    return z\n";
+    let mut request = |text: &str| {
+        let front = retained_frontend(text, engine, &mut state);
+        let before = (store.proven_reused(), db.answers_generation());
+        let retained = prepared_with_answers(&front, engine, Some(&store), Some(&db));
+        same(&retained, &prepared(&front, engine, None));
+        (store.proven_reused() - before.0, before.1, db.answers_generation())
+    };
+    // First the rows are computed, then proved once against the table: nothing was proved before either.
+    assert_eq!(request(BASE).0, 0);
+    let (proven, _, at) = request(BASE);
+    assert_eq!(proven, 0, "no row was proved before this request");
+    // A body edit leaves every answer where it was: each row proved last request is admitted without asking again.
+    let (proven, before, after) = request(&BASE.replace("return y", "return y + 1"));
+    assert_eq!((before, after), (at, at), "a body edit moves no answer");
+    // p, mid and r at least (q's own row may be recomputed for its new body, and is then proved next time).
+    assert!(proven >= 3, "every row proved at this generation stands ({proven})");
+    let (proven, _, _) = request(&BASE.replace("return y", "return y + 2"));
+    assert!(proven >= 3, "{proven}");
+    // Each edit that can move an answer moves the generation, and every row is proved against the table again.
+    for edit in [
+        BASE.replace("(x=1)", "(x=5)"),
+        format!("{BASE}/datum/b\n    var/added = 3\n"),
+        BASE.replace("return z", "var/static/held = 1\n    return z + held"),
+    ] {
+        request(BASE);
+        request(BASE);
+        let (proven, before, after) = request(&edit);
+        assert_ne!(before, after, "{edit:?} moves the answer generation");
+        assert_eq!(proven, 0, "{edit:?}: no row is admitted on an earlier proof");
     }
 }
 #[test]

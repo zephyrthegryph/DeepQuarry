@@ -562,7 +562,11 @@ fn prepare_source_abi_mode_on_executor(
         accepted: scheduled,
         provisional,
         candidate_layouts,
+        report,
     } = scheduled;
+    if !report.is_empty() {
+        crate::daemon_eprintln!("{report}");
+    }
     dm_profile::request_mark("abi.scheduled");
     let abi_scheduler::Seed {
         mut layouts,
