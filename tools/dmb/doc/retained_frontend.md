@@ -1451,3 +1451,10 @@ a fresh compile in bytes by the known string-table order (new literals appended,
 `compiler/patch-pass-proportional` owns the fix), so the proof there is: `dmb-equiv --all --ignore-debug` EQUIVALENT against the
 fresh compile at all four steps, and the `.dmb`/`.rsc` byte-identical at all four to master's compiler (release `be08b5b3fa` plus
 the teardown change, which has no prepared-input tier) building the same patch history.
+
+Measured (release, master's compiler A = `meas-77bc608586` against this change B = `meas-24f50be842`, patched one-shot body
+edits interleaved, 8 workers, Below Normal, CPU load 37-88%, 5 rv-cli processes running): input preparation A 1.16, 0.82,
+1.04 s against B 0.71, 0.76, 0.82 s (6,921 entries from disk, 2 files read); process CPU A 39.0, 40.5, 39.0 s against B 36.1,
+35.8, 35.0 s; wall A 19.6, 32.6 (a 16.9 s resources stall), 17.7 s against B 16.2, 16.6, 16.5 s; peak private 4.98-5.00 against
+5.00-5.08 GB. What is left of the stage on a hit is validation (0.4 CPU-s) and preparing the text again (1.7 CPU-s over 8
+threads); storing the prepared line tables would remove the second.
