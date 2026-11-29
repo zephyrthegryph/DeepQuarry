@@ -1458,3 +1458,14 @@ edits interleaved, 8 workers, Below Normal, CPU load 37-88%, 5 rv-cli processes 
 35.8, 35.0 s; wall A 19.6, 32.6 (a 16.9 s resources stall), 17.7 s against B 16.2, 16.6, 16.5 s; peak private 4.98-5.00 against
 5.00-5.08 GB. What is left of the stage on a hit is validation (0.4 CPU-s) and preparing the text again (1.7 CPU-s over 8
 threads); storing the prepared line tables would remove the second.
+
+## Stored map geometry: admission was quadratic (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+A one-shot patched body edit spent 0.9-1.1 s in `MapProjection` although the geometry came from disk: the detail timers
+(`maps.geometry.disk_key`, `disk_admission`, `decode`, `replay`) put 0.99 s of 1.0 s in `replay_geometry`, which looked up each
+instance's `Type` and `Ancestry` reads with a linear `find` over all reads, for every instance. The first read of each query is
+now indexed once (the same reads admitted, the same projection). `MapProjection` 1.04 s -> 0.11 s (dev-fast, patched one-shot);
+`.dmb`/`.rsc` byte-identical to a fresh `--no-daemon --no-cache` compile at prime, two body edits and the revert (numeric edits).
+What remains of a one-shot's resources and maps (about 1.3 s): resource input validation 0.38 s (proving the resource snapshot),
+retained resource order 0.30 s (`resources.order.collect` 0.26), map initializers 0.26 s, resource demand 0.15 s, non-text
+parsing 0.15 s.
