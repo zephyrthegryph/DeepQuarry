@@ -56,7 +56,7 @@ pub fn run(request: Command) -> Result<CommandOutcome, Box<dyn std::error::Error
         Command::Verify(arguments) => {
             dmbc::verification::run_cli(&arguments).map(|()| CommandOutcome::Completed)
         }
-        Command::Build(request) => run_build(*request).map(CommandOutcome::Build),
+        Command::Build(request) => run_build_in_exiting_process(*request).map(CommandOutcome::Build),
     }
 }
 fn inspect(project: PathBuf, target: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
@@ -79,18 +79,62 @@ impl Drop for RecordTimer {
     }
 }
 pub fn run_build(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
+    run_build_one_shot(request, HostTeardown::Free)
+}
+/// What the CLI runs for a build in its own process (`--no-daemon`, `--trace`): `run_build`, except that after a successful
+/// build, once its cache writes are flushed, the host is left to the process exit instead of being freed. Freeing it walks
+/// the whole program's state (1.5-1.8 s of a one-shot body edit, 2.5 s of a whole compile through the patch-capable host) only
+/// for the exit to release the address space anyway. Tests and every in-process caller keep `run_build`, which frees it.
+pub(crate) fn run_build_in_exiting_process(
+    request: BuildRequest,
+) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
+    run_build_one_shot(request, HostTeardown::LeaveToProcessExit)
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HostTeardown {
+    Free,
+    LeaveToProcessExit,
+}
+impl HostTeardown {
+    /// Ends `host` after its build. Only a success is left to the exit: a failure's caller may still report or retry.
+    fn finish(self, host: crate::runner_host::BuildHost, succeeded: bool) {
+        if self == HostTeardown::LeaveToProcessExit && succeeded {
+            // What a freed cache handle does on drop must still happen: mark the segments this build read as used.
+            crate::runner_disk::touch_open_snapshots();
+            std::mem::forget(host);
+        }
+    }
+}
+fn run_build_one_shot(
+    request: BuildRequest,
+    teardown: HostTeardown,
+) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
     // Off by default (`DMB_ONE_SHOT_PATCH_BASE=1` turns it on): a one-shot compile takes the plain one-shot host. Through the
     // session host a whole compile (a cold build, any new program text) cost more CPU and peak memory than the plain host
     // (5.9-7.3 GB against 4.8 GB peak private; 64.8 s against 33.6 s once, dev-fast under load), and every build of a user who runs
     // without a daemon is a one-shot compile, so a body edit's gain must not be paid for by every declaration edit.
     let opted_in = std::env::var_os("DMB_ONE_SHOT_PATCH_BASE").is_some_and(|value| value == "1");
     if !opted_in || !one_shot_keeps_patch_base(&request) {
-        return run_build_with_host(request, &mut crate::runner_host::BuildHost::one_shot());
+        let mut host = crate::runner_host::BuildHost::one_shot();
+        let result = run_build_with_host(request, &mut host);
+        teardown.finish(host, result.is_ok());
+        return result;
     }
-    run_build_keeping_patch_base(request)
+    let (result, host) = build_keeping_patch_base(request);
+    teardown.finish(host, result.is_ok());
+    result
 }
 /// A one-shot compile through a session host of its own (`DMB_ONE_SHOT_PATCH_BASE=1`; the test calls it directly).
+#[cfg(test)]
 pub(crate) fn run_build_keeping_patch_base(request: BuildRequest) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
+    build_keeping_patch_base(request).0
+}
+fn build_keeping_patch_base(
+    request: BuildRequest,
+) -> (
+    Result<BuildOutcome, Box<dyn std::error::Error>>,
+    crate::runner_host::BuildHost,
+) {
     // A one-shot compile (`--no-daemon`) with the disk cache builds through a session host of its own, for this one request:
     // the variant's stored patch base (`variant_spill`, the file a daemon writes before it drops a base) is restored and
     // admitted exactly as in a daemon, so a body edit patches instead of compiling whole, and the base this build leaves is
@@ -114,7 +158,7 @@ pub(crate) fn run_build_keeping_patch_base(request: BuildRequest) -> Result<Buil
             started.elapsed().as_secs_f64()
         );
     }
-    result
+    (result, host)
 }
 /// Whether an opted-in one-shot compile may use its patch base: not without the cache, not when it records or replays inputs
 /// (verification captures compile whole by design), not with `DMB_VARIANT_SPILL=0`.
