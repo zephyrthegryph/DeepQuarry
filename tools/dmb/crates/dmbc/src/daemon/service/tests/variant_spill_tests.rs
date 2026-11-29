@@ -290,3 +290,46 @@ fn a_one_shot_compile_is_the_plain_host_unless_opted_in() {
     crate::request_runner::run_build(request).unwrap();
     assert!(spill_files(&roots).is_empty(), "the default one-shot compile stored a patch base");
 }
+
+/// A renamed procedure that nothing calls, body unchanged: the program-text key (`SourceShape::text_key`) does not see the
+/// name (the header line is in the body's span), so every base selection by that key matches. The output must still be the
+/// fresh compile's, in a hot session, after a release (restored base) and in an opted-in one-shot compile.
+#[test]
+fn a_renamed_uncalled_procedure_never_reuses_the_old_name() {
+    let (roots, shared) = started();
+    let renamed = TREE.replace("/proc/second(a)", "/proc/second_renamed(a)");
+    build(&shared, &roots);
+    roots.edit(0, &renamed);
+    let hot = build(&shared, &roots);
+    assert_equivalent_bytes(&hot, &fresh(&roots), "hot session, renamed procedure");
+
+    roots.edit(0, TREE);
+    build(&shared, &roots);
+    release_session(&shared, &roots);
+    roots.edit(0, &renamed);
+    let restored = build(&shared, &roots);
+    assert_equivalent_bytes(&restored, &fresh(&roots), "restored base, renamed procedure");
+
+    roots.edit(0, TREE);
+    let one_shot = |roots: &Roots| {
+        let mut request = request(roots, 0, false);
+        request.no_cache = false;
+        let destination = request.artifact_directory.as_ref().unwrap().clone();
+        let _binding = control::bind(control::Cancellation::default());
+        published(crate::request_runner::run_build_keeping_patch_base(request).unwrap(), &destination)
+    };
+    one_shot(&roots);
+    roots.edit(0, &TREE.replace("/proc/second(a)", "/proc/second_other(a)"));
+    let shot = one_shot(&roots);
+    assert_equivalent_bytes(&shot, &fresh(&roots), "one-shot, renamed procedure");
+}
+
+fn assert_equivalent_bytes(
+    got: &(crate::publish::OutputPair, Vec<u8>, Vec<u8>),
+    fresh: &(crate::publish::OutputPair, Vec<u8>, Vec<u8>),
+    context: &str,
+) {
+    if got.1 != fresh.1 || got.2 != fresh.2 {
+        assert_equivalent_outputs(got, fresh, context);
+    }
+}
