@@ -122,6 +122,18 @@ fn output_binding(stream: Arc<Mutex<transport::Stream>>) -> OutputBinding {
     });
     OutputBinding
 }
+/// Send a request's last reply and stop sending it output. Nothing after the reply goes to the client: it exits on the reply, and
+/// a write to its closing pipe retries `ERROR_NO_DATA` until the build deadline (30 min) while the request's slot stays held, so
+/// the next request waited behind a post-reply line (the patch-base spill's). Later lines go to the daemon's own log.
+fn reply_and_detach(
+    stream: &Mutex<transport::Stream>,
+    reply: &protocol::Reply,
+    output: OutputBinding,
+) -> io::Result<()> {
+    let result = protocol::send(&mut *stream.lock().unwrap_or_else(|e| e.into_inner()), reply);
+    drop(output);
+    result
+}
 pub fn serve() -> io::Result<()> {
     // Held until a clean return: leaving it behind marks this daemon as having died.
     let _trace = crash_trace::install();
@@ -129,6 +141,8 @@ pub fn serve() -> io::Result<()> {
     dm_session::release_replaced_in_background(true);
     // A resident process reads compressed segments into private heap that lives as long as the segment is open: it writes plain ones.
     dm_cache::set_compress_writes(false);
+    // A request's `DMB_TIMINGS_DETAIL=1` timeline goes to its client with the rest of its output (the daemon's own stderr is not kept).
+    dm_profile::set_detail_writer(emit_stderr);
     service::serve()
 }
 pub fn compiler_identity() -> io::Result<u128> {
