@@ -1426,3 +1426,28 @@ resources and maps 0.35, source checks 0.3, input scan 0.2 (validating every pre
 startup capture and ABI preparation are lane `compiler/patch-pass-proportional`'s. Of those, the stored-record checks are the
 clearest waste: a hot session proves four stored whole-build records against every input (0.45 s) before it answers the edit
 from its own retained session (`session=hit`) anyway.
+
+## Prepared inputs on disk (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+Every request now has a prepared-input owner (the session's retained one, else one for the request alone), and an owner miss
+looks in the disk cache before it reads the file: `input_snapshot::PreparedSourceDisk`, cache stage 13. An entry is a file's
+decoded text plus the one-file input snapshot that proved it, keyed by the canonical path and the file's stamp (size,
+modification time, file identity; no entry without an identity). A miss looks up the key of the file's current stamp (from
+the session validation's directory proofs where they exist) and admits the stored entry only after its snapshot validates
+exactly as an owner entry does (`validate_for_reuse`: a racy or identity-less entry is re-hashed, `--exact-inputs` re-hashes
+all), then prepares the text again (a pure function of it; `shared_prepared`). An edited file has another stamp, hence another
+key: it is read and its entry staged with the request's cache batch (published only when the build publishes). Off for
+verification captures (`--record-inputs`/`--replay-inputs`), which must observe every read. The daemon takes the same path: a
+new session's first request reads nothing that an earlier process stored.
+
+Test: `input_snapshot::prepared::tests::a_new_owner_admits_the_stored_prepared_input_and_an_edit_reads_the_file_again`
+(unchanged: no read; same stamp with other bytes under exact reuse: declined and read; a size change: a new key, read once,
+then admitted). Production tree, one-shot patched (`DMB_ONE_SHOT_PATCH_BASE=1`, dev-fast) against a fresh `--no-daemon
+--no-cache` compile of the same binary, `.dmb` and `.rsc` hashes: identical at all six steps (prime, body edit, body edit, added
+proc, body edit after it, revert); every step after the prime took 6,921 entries from disk and read 2 files
+(`prepared inputs: disk_hits=6921 misses=2`). The edits there are numeric (`return N`), so byte identity is the proof.
+With string literals in the edited body (`return "p3 proof N"`: prime, body edit, body edit, revert), the patch path differs from
+a fresh compile in bytes by the known string-table order (new literals appended, not numbered in source order; lane
+`compiler/patch-pass-proportional` owns the fix), so the proof there is: `dmb-equiv --all --ignore-debug` EQUIVALENT against the
+fresh compile at all four steps, and the `.dmb`/`.rsc` byte-identical at all four to master's compiler (release `be08b5b3fa` plus
+the teardown change, which has no prepared-input tier) building the same patch history.

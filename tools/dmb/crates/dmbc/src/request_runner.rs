@@ -283,10 +283,32 @@ fn run_build_attempt(
     let generated_paths =
         dmbc::input_snapshot::SnapshotProvider::generated_outputs(&generated_provider)
             .expect("explicit generated output policy");
-    let prepared_sources = host.prepared_sources();
+    let memo_cache = if executable && !no_cache {
+        match cache_root.clone().map_or_else(dm_cache::Cache::default_root, Ok) {
+            Ok(root) => Some(Arc::new(dmbc::runner_disk::LazyDisk::new(root))),
+            Err(error) => {
+                dmbc::daemon_eprintln!("native cache unavailable: {error}; compiling fresh");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    // Prepared inputs: the host's retained owner (a daemon session), else one for this request alone; an owner miss looks in
+    // the stored prepared inputs before it reads the file (`PreparedSourceDisk`). Verification captures read every input.
+    let prepared_disk = memo_cache
+        .as_ref()
+        .filter(|_| !verification_capture)
+        .map(|cache| Arc::new(dmbc::input_snapshot::PreparedSourceDisk::new(Arc::clone(cache))));
+    let prepared_sources = host.prepared_sources().or_else(|| {
+        prepared_disk
+            .is_some()
+            .then(|| Arc::new(dmbc::input_snapshot::PreparedInputArtifacts::default()))
+    });
     let inputs_capture = dmbc::input_snapshot::RecordingInputs::new(&generated_provider, now_ns())
         .with_exact_reuse(exact_inputs)
-        .with_prepared_sources(prepared_sources.clone());
+        .with_prepared_sources(prepared_sources.clone())
+        .with_prepared_disk(prepared_disk.clone());
     drop(request_profile);
     dm_profile::detail_mark("request.prepare", total);
     let engine_input_profile = dm_profile::stage("engine_input");
@@ -547,17 +569,6 @@ fn run_build_attempt(
                 dmbc::variant_spill::key(&project, &defines, memo_policy),
             )
         });
-    let memo_cache = if executable && !no_cache {
-        match cache_root.map_or_else(dm_cache::Cache::default_root, Ok) {
-            Ok(root) => Some(Arc::new(dmbc::runner_disk::LazyDisk::new(root))),
-            Err(error) => {
-                dmbc::daemon_eprintln!("native cache unavailable: {error}; compiling fresh");
-                None
-            }
-        }
-    } else {
-        None
-    };
     let _cache_batch_attempt = memo_cache.as_ref().map(|cache| cache.batch_attempt());
     // The shared handle stays unopened until resident fallback or computed staging.
     let cache_snapshot = memo_cache.clone();
@@ -1211,6 +1222,13 @@ fn run_build_attempt(
             let errors = memo.staging_errors();
             if !errors.is_empty() {
                 dmbc::daemon_eprintln!("cache population skipped: {}", errors.join("; "));
+            }
+        }
+        if let (Some(cache), Some(disk)) = (&memo_cache, &prepared_disk) {
+            publish_cache_records(cache, disk.take_pending());
+            let errors = disk.staging_errors();
+            if !errors.is_empty() {
+                dmbc::daemon_eprintln!("prepared input cache population skipped: {}", errors.join("; "));
             }
         }
         if let (Some(cache), Some(memo)) = (&memo_cache, &expansion_memo) {
