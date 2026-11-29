@@ -110,6 +110,17 @@ fn text_of(s: &str, defines: &HashMap<String, String>) -> Option<String> {
 
 /// Every window the declarations open, by name.
 pub fn windows(tree: &Tree, decls: &Decls) -> BTreeMap<String, WinModel> {
+    windows_resolving(tree, decls, &|owner, var| window_var_values(tree, owner, var))
+}
+
+/// The model's answer for a window named by a var (`window_var = nameof(var)` on `owner`): every type at or below `owner` and the
+/// window its value of the var names (None without a model).
+pub fn window_var_values(tree: &Tree, owner: &str, var: &str) -> Option<Vec<(String, String)>> {
+    crate::sem::sem_for(tree).map(|sem| resolve_window_var(&sem, owner, var))
+}
+
+/// [`windows`] with the var-named windows answered by `resolve` ([`window_var_values`], or a recorded lookup of it).
+pub fn windows_resolving(tree: &Tree, decls: &Decls, resolve: &dyn Fn(&str, &str) -> Option<Vec<(String, String)>>) -> BTreeMap<String, WinModel> {
     let t0 = std::time::Instant::now();
     let tr = dq_hostio::var_os("DQ_UI_TRACE").is_some();
     let defines = text_defines(tree);
@@ -146,10 +157,10 @@ pub fn windows(tree: &Tree, decls: &Decls) -> BTreeMap<String, WinModel> {
     // var's value on that type (a finite set: each subtype sets its own text).
     let mut by_var: BTreeMap<String, (String, usize)> = BTreeMap::new();
     if declared.values().any(|w| matches!(w, Err(Some(_)))) {
-        if let Some(sem) = crate::sem::sem_for(tree) {
+        {
             for (i, b) in blocks.iter().enumerate() {
                 if let Some(Err(Some(var))) = &b.window {
-                    for (t, name) in resolve_window_var(&sem, &b.owner, var) {
+                    for (t, name) in resolve(&b.owner, var).unwrap_or_default() {
                         // The nearest declaring block wins (a subtype that declares its own interface()).
                         if lineage(&t).iter().find(|a| declared.contains_key(a.as_str())).map(|a| a.as_str()) == Some(b.owner.as_str()) {
                             by_var.insert(t, (name, i));

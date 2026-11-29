@@ -215,7 +215,7 @@ pub(crate) use handle::{isolated_output_stamp, stamp_handle};
 mod nontext;
 #[path = "input_prepared.rs"]
 pub mod prepared;
-pub use prepared::{PreparedInputArtifacts, PreparedInputPayload};
+pub use prepared::{PreparedInputArtifacts, PreparedInputPayload, PreparedSourceDisk};
 
 pub struct RecordingInputs<P = FileSystemInputs> {
     provider: P,
@@ -224,6 +224,8 @@ pub struct RecordingInputs<P = FileSystemInputs> {
     snapshot: Mutex<InputSnapshot>,
     exact_reuse: bool,
     prepared: Option<std::sync::Arc<PreparedInputArtifacts>>,
+    /// Where an owner miss looks before it reads the file (`prepared::PreparedSourceDisk`).
+    prepared_disk: Option<std::sync::Arc<prepared::PreparedSourceDisk>>,
     prepared_keys: Mutex<Vec<std::sync::Arc<[u8]>>>,
 }
 impl<P: SnapshotProvider> RecordingInputs<P> {
@@ -239,6 +241,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             snapshot: Mutex::new(snapshot),
             exact_reuse: false,
             prepared: None,
+            prepared_disk: None,
             prepared_keys: Mutex::new(Vec::new()),
         }
     }

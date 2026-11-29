@@ -7,6 +7,8 @@ use std::sync::Arc;
 pub mod counters {
     use std::sync::atomic::{AtomicU64, Ordering};
     pub static HITS: AtomicU64 = AtomicU64::new(0);
+    /// Owner misses answered by a stored prepared input (`PreparedSourceDisk`) instead of a read.
+    pub static DISK_HITS: AtomicU64 = AtomicU64::new(0);
     pub static MISSES: AtomicU64 = AtomicU64::new(0);
     pub static CALLED: AtomicU64 = AtomicU64::new(0);
     pub static UNCHANGED_NO: AtomicU64 = AtomicU64::new(0);
@@ -17,8 +19,9 @@ pub mod counters {
     pub fn take() -> String {
         let n = |c: &AtomicU64| c.swap(0, Ordering::Relaxed);
         format!(
-            "prepared inputs: hits={} misses={} called={} unchanged_no={} errors={} validate_cpu={:.3}s read_cpu={:.3}s lexical_cpu={:.3}s",
+            "prepared inputs: hits={} disk_hits={} misses={} called={} unchanged_no={} errors={} validate_cpu={:.3}s read_cpu={:.3}s lexical_cpu={:.3}s",
             n(&HITS),
+            n(&DISK_HITS),
             n(&MISSES),
             n(&CALLED),
             n(&UNCHANGED_NO),
@@ -37,6 +40,156 @@ struct NoSemanticReads;
 impl dm_ir::Resolver for NoSemanticReads {
     fn resolve(&self, query: dm_ir::ResolveQuery) -> dm_ir::ResolvedMeaning {
         dm_ir::ResolvedMeaning::Unsupported(query)
+    }
+}
+/// Prepared inputs on disk (cache stage 13): for each source a request read, its decoded text and the one-file input snapshot
+/// that proved it, keyed by the file's canonical path and its stamp (size, modification time, file identity). An owner miss (a
+/// new process, a session that never read the file) looks up the key of the file's current stamp and admits a stored entry
+/// only after its snapshot validates exactly as an owner entry's does (`InputSnapshot::validate_for_reuse`, which re-hashes a
+/// racy or identity-less entry); the text is then prepared again (a pure function of it) and the file is not read. A changed
+/// file has another stamp, so another key: it is read, and its entry is stored for the next process. Off for verification
+/// captures, which must observe every read.
+pub struct PreparedSourceDisk {
+    disk: Arc<crate::runner_disk::LazyDisk>,
+    pending: std::sync::Mutex<dm_cache::PendingRecords>,
+    errors: std::sync::Mutex<Vec<String>>,
+}
+const PREPARED_STAGE: u32 = 13;
+const PREPARED_VERSION: u32 = 1;
+impl PreparedSourceDisk {
+    pub fn new(disk: Arc<crate::runner_disk::LazyDisk>) -> Self {
+        Self {
+            disk,
+            pending: Default::default(),
+            errors: Default::default(),
+        }
+    }
+    fn key(path: &Path, stamp: &Stamp) -> Option<dm_cache::RecordKey> {
+        // Without a file identity a stamp proves nothing (validation would re-read the file anyway).
+        let file_id = stamp.file_id?;
+        let mut bytes = Vec::with_capacity(path.as_os_str().len() + 48);
+        bytes.extend_from_slice(path.as_os_str().as_encoded_bytes());
+        bytes.push(0);
+        bytes.extend_from_slice(&stamp.size.to_le_bytes());
+        bytes.extend_from_slice(&stamp.modified_ns.to_le_bytes());
+        bytes.extend_from_slice(&file_id.to_le_bytes());
+        Some(dm_cache::RecordKey {
+            stage: PREPARED_STAGE,
+            version: PREPARED_VERSION,
+            content: xxhash_rust::xxh3::xxh3_128(&bytes),
+        })
+    }
+    fn encode(inputs: &InputSnapshot, text: &str) -> Result<Vec<u8>, String> {
+        let snapshot = serde_json::to_vec(inputs).map_err(|error| error.to_string())?;
+        let mut bytes = Vec::with_capacity(4 + snapshot.len() + text.len());
+        bytes.extend_from_slice(&u32::try_from(snapshot.len()).map_err(|_| "snapshot too large")?.to_le_bytes());
+        bytes.extend_from_slice(&snapshot);
+        bytes.extend_from_slice(text.as_bytes());
+        Ok(bytes)
+    }
+    /// `Err` only for bytes this version could not have written (the cache rejects the segment).
+    fn decode(bytes: &[u8]) -> Result<(InputSnapshot, &str), String> {
+        let length = bytes
+            .get(..4)
+            .ok_or("prepared input record too short")?
+            .try_into()
+            .map(u32::from_le_bytes)
+            .map_err(|_| "prepared input record header")? as usize;
+        let snapshot = bytes.get(4..4 + length).ok_or("prepared input record snapshot truncated")?;
+        let inputs: InputSnapshot = serde_json::from_slice(snapshot).map_err(|error| error.to_string())?;
+        let text = std::str::from_utf8(&bytes[4 + length..]).map_err(|error| error.to_string())?;
+        Ok((inputs, text))
+    }
+    /// The stored text of `path` and its refreshed one-file snapshot, when an entry of the file's current stamp holds.
+    pub(super) fn admit(
+        &self,
+        path: &Path,
+        provider: &impl SnapshotProvider,
+        exact: bool,
+        now: u128,
+    ) -> io::Result<Option<(String, InputSnapshot)>> {
+        let stamp = match provider.stamp(path) {
+            Ok(stamp) => stamp,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let Some(key) = Self::key(path, &stamp) else {
+            return Ok(None);
+        };
+        let Some(snapshot) = self.disk.snapshot() else {
+            return Ok(None);
+        };
+        let admitted = std::cell::RefCell::new(None);
+        let failure = std::cell::RefCell::new(None);
+        snapshot.get_candidate(key, |bytes, _| {
+            let (inputs, text) = Self::decode(bytes)?;
+            // The entry describes exactly this file; anything else is another file's record under a colliding key.
+            if inputs.files.len() != 1 || !inputs.files.contains_key(path) || !inputs.folders.is_empty() {
+                return Ok(false);
+            }
+            match inputs.validate_for_reuse(provider, exact, now) {
+                Ok(Some((_, refreshed))) => {
+                    *admitted.borrow_mut() = Some((text.to_owned(), refreshed));
+                    Ok(true)
+                }
+                Ok(None) => Ok(false),
+                Err(error) => {
+                    *failure.borrow_mut() = Some(error);
+                    Ok(false)
+                }
+            }
+        });
+        if let Some(error) = failure.into_inner() {
+            return Err(error);
+        }
+        Ok(admitted.into_inner())
+    }
+    /// Stage the entry of a file this request read (published with the request's cache batch, `take_pending`).
+    pub(super) fn store(&self, path: &Path, inputs: &InputSnapshot, text: &str) {
+        let Some(stamp) = inputs.files.get(path).map(|file| &file.stamp) else {
+            return;
+        };
+        let Some(key) = Self::key(path, stamp) else {
+            return;
+        };
+        let record = match Self::encode(inputs, text) {
+            Ok(payload) => dm_cache::Record {
+                key,
+                symbols: Vec::new(),
+                payload: payload.into(),
+            },
+            Err(error) => return self.record_error(format!("prepared input encoding failed: {error}")),
+        };
+        let ready = self
+            .pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(record, 16 * 1024 * 1024);
+        match ready {
+            Ok(batches) => {
+                for batch in batches {
+                    if let Err(error) = self.disk.append_records(batch) {
+                        self.record_error(format!("prepared input staging failed: {error}"));
+                    }
+                }
+            }
+            Err(error) => self.record_error(format!("prepared input staging failed: {error}")),
+        }
+    }
+    fn record_error(&self, message: String) {
+        let mut errors = self.errors.lock().unwrap_or_else(|error| error.into_inner());
+        if errors.len() < 8 {
+            errors.push(message);
+        }
+    }
+    pub fn take_pending(&self) -> Vec<dm_cache::Record> {
+        self.pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+    }
+    pub fn staging_errors(&self) -> Vec<String> {
+        self.errors.lock().unwrap_or_else(|error| error.into_inner()).clone()
     }
 }
 /// Current source roster only. Store charges are not decoded heap estimates.
@@ -69,6 +222,11 @@ impl Default for PreparedInputArtifacts {
 impl<P: SnapshotProvider> RecordingInputs<P> {
     pub fn with_prepared_sources(mut self, owner: Option<Arc<PreparedInputArtifacts>>) -> Self {
         self.prepared = owner;
+        self
+    }
+    /// The stored prepared inputs an owner miss consults before reading the file (`PreparedSourceDisk`).
+    pub fn with_prepared_disk(mut self, disk: Option<Arc<PreparedSourceDisk>>) -> Self {
+        self.prepared_disk = disk;
         self
     }
     /// Paths prepared by the previous request on this retained owner (its
@@ -181,6 +339,38 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
                 });
             return Ok(Some(source));
         }
+        if let Some(disk) = &self.prepared_disk {
+            let validate_started = std::time::Instant::now();
+            let stored = disk.admit(&path, &self.provider, self.exact_reuse, now)?;
+            counters::VALIDATE_NS.fetch_add(
+                validate_started.elapsed().as_nanos() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            if let Some((text, refreshed)) = stored {
+                counters::DISK_HITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                refreshed.check_structure()?;
+                self.snapshot
+                    .lock()
+                    .map_err(|_| invalid("input capture mutex poisoned"))?
+                    .merge(&refreshed)?;
+                let prepare_started = std::time::Instant::now();
+                let source = {
+                    let _stage = dm_profile::stage("input_scan.lexical_prepare");
+                    dm_preprocess::regions::prepared_source::shared_prepared(text.into())
+                };
+                counters::PREPARE_NS.fetch_add(
+                    prepare_started.elapsed().as_nanos() as u64,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+                owner
+                    .values
+                    .insert_with(key, Vec::new(), 0, || PreparedInputPayload {
+                        source: Arc::clone(&source),
+                        inputs: refreshed,
+                    });
+                return Ok(Some(source));
+            }
+        }
         counters::MISSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let read_started = std::time::Instant::now();
         let bytes = {
@@ -209,7 +399,10 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             .cloned()
             .ok_or_else(|| invalid("prepared input capture missing"))?;
         let mut inputs = InputSnapshot::new(now);
-        inputs.files.insert(path, fact);
+        inputs.files.insert(path.clone(), fact);
+        if let Some(disk) = &self.prepared_disk {
+            disk.store(&path, &inputs, source.original().as_str());
+        }
         owner
             .values
             .insert_with(key, Vec::new(), 0, || PreparedInputPayload {
@@ -279,6 +472,51 @@ mod tests {
             &changed.prepared_source(path).unwrap()
         ));
         assert_eq!(files.reads.get(), 3);
+    }
+    /// The request that read a file stored its prepared input; a later request (a new process: a new owner, a new cache handle)
+    /// admits it from disk without reading the file, and every change that must invalidate it does.
+    #[test]
+    fn a_new_owner_admits_the_stored_prepared_input_and_an_edit_reads_the_file_again() {
+        let root = crate::test_scratch::dir("prepared-disk");
+        let path = Path::new("source.dm");
+        let mut files = Files {
+            bytes: b"/proc/a()\n\treturn 1\n".to_vec(),
+            reads: Cell::new(0),
+        };
+        // One request: a fresh owner and cache handle, the batch published as a request publishes it.
+        let request = |files: &Files, now: u128, exact: bool| {
+            let disk = Arc::new(crate::runner_disk::LazyDisk::new(root.clone()));
+            let attempt = disk.batch_attempt();
+            let store = Arc::new(PreparedSourceDisk::new(Arc::clone(&disk)));
+            let capture = RecordingInputs::new(files, now)
+                .with_exact_reuse(exact)
+                .with_prepared_sources(Some(Arc::new(PreparedInputArtifacts::default())))
+                .with_prepared_disk(Some(Arc::clone(&store)));
+            let source = capture.prepared_source(path).unwrap();
+            assert!(capture.snapshot().unwrap().contains_file(path));
+            capture.finish_prepared().unwrap();
+            disk.append_records(store.take_pending()).unwrap();
+            disk.finish_batch().unwrap();
+            drop(attempt);
+            assert!(store.staging_errors().is_empty());
+            source.original().as_str().to_owned()
+        };
+        assert_eq!(request(&files, 10_000_000_000, false), "/proc/a()\n\treturn 1\n");
+        assert_eq!(files.reads.get(), 1);
+        // Unchanged: answered from disk, nothing read.
+        assert_eq!(request(&files, 20_000_000_000, false), "/proc/a()\n\treturn 1\n");
+        assert_eq!(files.reads.get(), 1, "an unchanged file was read although its prepared input is stored");
+        // Same stamp, other bytes, exact reuse: the stored snapshot is re-hashed and declined, the file is read.
+        files.bytes = b"/proc/a()\n\treturn 2\n".to_vec();
+        assert_eq!(request(&files, 30_000_000_000, true), "/proc/a()\n\treturn 2\n");
+        assert!(files.reads.get() >= 2);
+        // An edit that changes the stamp (the size) is another key: read, stored, and admitted from disk next time.
+        files.bytes = b"/proc/a()\n\treturn 300\n".to_vec();
+        let before = files.reads.get();
+        assert_eq!(request(&files, 40_000_000_000, false), "/proc/a()\n\treturn 300\n");
+        assert_eq!(files.reads.get(), before + 1);
+        assert_eq!(request(&files, 50_000_000_000, false), "/proc/a()\n\treturn 300\n");
+        assert_eq!(files.reads.get(), before + 1);
     }
     #[test]
     fn one_shot_has_no_preparation_owner() {

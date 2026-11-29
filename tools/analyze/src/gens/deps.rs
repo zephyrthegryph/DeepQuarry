@@ -59,7 +59,7 @@ fn is_generated_setter(eng: &ReadsEngine, callee: &str) -> bool {
 }
 
 /// One untracked read of a consumer: what it is, and where the read sits.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Untracked {
     pub what: String,
     /// The type that declares the var read (empty when the finding is not a var read).
@@ -124,7 +124,7 @@ pub fn untracked_of(set: &ReadSet, eng: &ReadsEngine, written: &WriteIndex, outp
 }
 
 /// A `nameof(v)` a declaration names as a stat input: inside contributes()/contributes_to()/factors(), or inside a when() that wraps one.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Leaf {
     pub owner: String,
     pub var: String,
@@ -245,6 +245,7 @@ pub fn marker_driven_vars(m: &Marker) -> Vec<String> {
 }
 
 /// Every consumer of a stat or a draw and its untracked reads, computed once per tree (the generator and the lint share it).
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct DepsAnalysis {
     /// "<type>::<proc>" -> its untracked reads.
     pub consumers: BTreeMap<String, Vec<Untracked>>,
@@ -281,21 +282,130 @@ pub struct DepsAnalysis {
 /// calls the union of their overrides, global procs walked like any proc and global state classified (`sem/globals.rs`). The `untracked_inputs`
 /// lint and the generated `deps.dm` read this.
 pub fn analyzed(tree: &crate::tree::Tree) -> std::sync::Arc<Option<DepsAnalysis>> {
-    tree.memo("gen/deps", || compute(tree, true))
+    tree.memo("gen/deps", || folded(tree))
+}
+
+/// [`compute`] over the closed walk, kept as a fold (`crate::incr::fold`): its inputs are the declarations, the setter calls and the
+/// presentation reactions' reads (text facts); its lookups are the walk context (structure, annotations, globals, the write index), the
+/// writes outside setters, the setter-call candidates, which files define the procs it walks by name, and a proof of every walk it reads
+/// ([`crate::sem::walk_cache::proof`]). A body edit no walk entered and that adds no write keeps every answer: the analysis is held.
+fn folded(tree: &crate::tree::Tree) -> Option<DepsAnalysis> {
+    let sem = crate::sem::sem_for(tree)?;
+    if !sem.cacheable() || !crate::sem::walk_cache::on() {
+        return compute(tree, true).0;
+    }
+    drop(sem);
+    let decls = Decls::get(tree);
+    let inputs = crate::incr::FoldInputs::new()
+        .key("decls", decls.key)
+        .value("set-calls", &*super::auto_tracked::set_calls(tree))
+        .value("reactions", &*reaction_pairs(tree))
+        .value("gen-mode", &crate::sem::incremental::gen_mode());
+    crate::incr::fold("deps-analysis", &inputs, |q: &Vec<String>| answer(tree, q), || {
+        let (an, walks) = compute(tree, true);
+        let mut asked: Vec<(Vec<String>, Vec<u8>)> = Vec::new();
+        let mut ask = |q: Vec<String>| {
+            let a = answer(tree, &q);
+            asked.push((q, a));
+        };
+        for q in FIXED_LOOKUPS {
+            ask(q.iter().map(|s| s.to_string()).collect());
+        }
+        for k in walks {
+            ask(vec!["walk".to_string(), k]);
+        }
+        (an, asked)
+    })
+}
+
+/// The lookups every [`folded`] render makes besides its walks.
+const FIXED_LOOKUPS: &[&[&str]] = &[
+    &["context"],
+    &["outside"],
+    &["called"],
+    &["auto_rel"],
+    &["defs", "draw"],
+    &["defs", "hidden_verbs", "granted_verbs"],
+    &["defs", "ui_data", "ui_static_data", "tgui_data"],
+];
+
+fn enc<T: serde::Serialize + ?Sized>(v: &T) -> Vec<u8> {
+    crate::incr::ser(v).unwrap_or_default()
+}
+
+/// The model's answer to one of [`folded`]'s lookups, encoded.
+fn answer(tree: &crate::tree::Tree, q: &[String]) -> Vec<u8> {
+    let Some(sem) = crate::sem::sem_for(tree) else { return Vec::new() };
+    let decls = Decls::get(tree);
+    match q.first().map(|s| s.as_str()) {
+        Some("context") => {
+            let ann = Annotations::shared(tree, &sem, &decls);
+            enc(&ReadsEngine::new(&sem, &decls, &ann).closed_shared(tree).context())
+        }
+        Some("outside") => enc(&super::auto_tracked::writes_outside_setters_of(tree, &sem).digest()),
+        Some("called") => {
+            let ann = Annotations::shared(tree, &sem, &decls);
+            let eng = ReadsEngine::new(&sem, &decls, &ann).closed_shared(tree);
+            let outside = super::auto_tracked::writes_outside_setters_of(tree, &sem);
+            enc(&super::auto_tracked::called_candidates(tree, &sem, &eng, &outside, &super::auto_tracked::set_calls(tree)))
+        }
+        Some("auto_rel") => {
+            let mut procs: Vec<String> = Vec::new();
+            for t in sem.objtree.iter_types() {
+                for (name, tp) in &t.get().procs {
+                    if tp.value.iter().any(|v| sem.file_of(v.location) == Some(super::auto_tracked::AUTO_REL)) {
+                        procs.push(format!("{}::{}", t.get().path, name));
+                    }
+                }
+            }
+            procs.sort();
+            enc(&procs)
+        }
+        Some("defs") => {
+            let mut rows: Vec<(String, String, String)> = Vec::new();
+            for t in sem.objtree.iter_types() {
+                for name in &q[1..] {
+                    let Some(tp) = t.get().procs.get(name.as_str()) else { continue };
+                    for v in tp.value.iter().filter(|v| v.code.has_body()) {
+                        rows.push((t.get().path.clone(), name.clone(), sem.file_of(v.location).unwrap_or("").to_string()));
+                    }
+                }
+            }
+            rows.sort();
+            enc(&rows)
+        }
+        Some("walk") => enc(&q.get(1).map(|k| crate::sem::walk_cache::proof(k, &sem)).unwrap_or(0)),
+        _ => Vec::new(),
+    }
+}
+
+/// The presentation reactions' reads (Life steps, HUD, sight, canmove): from the text alone, once per tree.
+fn reaction_pairs(tree: &crate::tree::Tree) -> std::sync::Arc<BTreeSet<(String, String)>> {
+    tree.memo("gen/deps-reaction-pairs", || crate::lints::derived_reads::reaction_read_pairs(tree, &tree.select(&crate::tree::CODE_DM)))
 }
 
 /// The same analysis over the walk the lints used before the closed walk replaced it (engine directories opaque, a call followed on the receiver's
 /// static type, a global proc followed only through `READS_FROM`). `analyze sem closure` compares the two; no lint reads it.
 pub fn analyzed_legacy(tree: &crate::tree::Tree) -> std::sync::Arc<Option<DepsAnalysis>> {
-    tree.memo("gen/deps-legacy", || compute(tree, false))
+    tree.memo("gen/deps-legacy", || compute(tree, false).0)
 }
 
-fn compute(tree: &crate::tree::Tree, closed: bool) -> Option<DepsAnalysis> {
+/// The analysis, and the walk cache keys of the closed walks it read (empty for the legacy walk).
+fn compute(tree: &crate::tree::Tree, closed: bool) -> (Option<DepsAnalysis>, Vec<String>) {
+    let mut walks: Vec<String> = Vec::new();
+    let an = compute_into(tree, closed, &mut walks);
+    if !closed {
+        walks.clear();
+    }
+    (an, walks)
+}
+
+fn compute_into(tree: &crate::tree::Tree, closed: bool, walks: &mut Vec<String>) -> Option<DepsAnalysis> {
     let started = std::time::Instant::now();
     let trace = dq_hostio::var("DQ_ANALYZE_TRACE").is_ok();
     // The presentation reactions' reads come from the text alone: found while the model loads.
     let (reaction_pairs, sem) = std::thread::scope(|s| {
-        let pairs = std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || crate::lints::derived_reads::reaction_read_pairs(tree, &tree.select(&crate::tree::CODE_DM))).expect("spawn");
+        let pairs = std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || reaction_pairs(tree)).expect("spawn");
         let sem = crate::sem::sem_for(tree);
         (pairs.join().expect("reaction reads"), sem)
     });
@@ -359,6 +469,7 @@ fn compute(tree: &crate::tree::Tree, closed: bool) -> Option<DepsAnalysis> {
                 (Some(set), u)
             }
         });
+        walks.extend(firsts.iter().map(|a| eng.walk_key_handler(&a.on, &a.h.proc, a.h.ctx.type_path())));
         for (a, (set, untracked)) in firsts.into_iter().zip(judged) {
             let walked = match &set {
                 Some(set) => set,
@@ -395,6 +506,7 @@ fn compute(tree: &crate::tree::Tree, closed: bool) -> Option<DepsAnalysis> {
             let untracked = untracked_of(&set, &eng, &written, h.role == crate::sem::hooks::Role::Output);
             (set, untracked)
         });
+        walks.extend(work.iter().map(|(_, h)| eng.walk_key_handler(&h.owner, &h.proc, h.ctx.type_path())));
         for ((id, h), (set, untracked)) in work.into_iter().zip(walked) {
             note_reads(&set, &mut reads);
             if matches!(h.role, crate::sem::hooks::Role::Contribution | crate::sem::hooks::Role::Condition) {
@@ -422,6 +534,7 @@ fn compute(tree: &crate::tree::Tree, closed: bool) -> Option<DepsAnalysis> {
             let untracked = untracked_of(&set, &eng, &written, false);
             (set, untracked)
         });
+        walks.extend(work.iter().map(|(owner, name)| eng.walk_key_handler(owner, name, "/datum/act/eval")));
         for ((owner, name), (set, untracked)) in work.into_iter().zip(walked) {
             note_reads(&set, &mut reads);
             note_stat_reads(&set, &mut stat_reads);
@@ -433,9 +546,9 @@ fn compute(tree: &crate::tree::Tree, closed: bool) -> Option<DepsAnalysis> {
     }
     // The presentation reactions (Life steps, HUD, sight, canmove) read holder vars too: reactive code the handler roles do not cover.
     {
-        for (owner, var) in reaction_pairs {
-            if let Some(declaring) = sem.var_owner(&owner, &var) {
-                reads.insert((declaring, var));
+        for (owner, var) in reaction_pairs.iter() {
+            if let Some(declaring) = sem.var_owner(owner, var) {
+                reads.insert((declaring, var.clone()));
             }
         }
     }
@@ -467,6 +580,7 @@ fn compute(tree: &crate::tree::Tree, closed: bool) -> Option<DepsAnalysis> {
         let untracked = untracked_of(&set, &eng, &written, true);
         (set, untracked)
     });
+    walks.extend(draw_work.iter().map(|(owner, _)| eng.walk_key(owner, "draw")));
     for ((owner, id), (set, untracked)) in draw_work.into_iter().zip(draw_walked) {
         note_reads(&set, &mut reads);
         if !set.sampled.is_empty() {
@@ -511,6 +625,7 @@ fn compute(tree: &crate::tree::Tree, closed: bool) -> Option<DepsAnalysis> {
         let untracked = untracked_of(&set, &eng, &written, true);
         (set, untracked)
     });
+    walks.extend(verb_work.iter().map(|(owner, name)| eng.walk_key(owner, name)));
     let mut verb_reads: BTreeMap<String, (BTreeSet<String>, bool)> = BTreeMap::new();
     for ((owner, name), (set, untracked)) in verb_work.into_iter().zip(verb_walked) {
         note_reads(&set, &mut reads);
@@ -533,6 +648,7 @@ fn compute(tree: &crate::tree::Tree, closed: bool) -> Option<DepsAnalysis> {
             if d.owner == "/" || d.owner == "/datum" || d.rel.starts_with("code/engine/") || !seen_ui.insert(format!("{}::{}", d.owner, d.name)) {
                 continue;
             }
+            walks.push(eng.walk_key_handler(&d.owner, &d.name, "/datum/act/eval"));
             let set = eng.analyze_handler(&d.owner, &d.name, "/datum/act/eval");
             // The base /datum's own vars (open_tguis, rx, the weakref, ...) are the framework's bookkeeping, reached from a window's data only through
             // a helper such as update_static_data_for_all_viewers(): a host's window data is its own type's vars, never these.

@@ -31,6 +31,26 @@ impl Generator for UiTypes {
 
     fn generate(&self, _cx: &GenCx, _out: &mut GenOut) {}
 
+    /// The markers (schemas, blocks, bundles, capabilities), the text defines, the `entries()` and global proc bodies blocks compose
+    /// ops from; the model answers the var-named windows ([`Generator::lookup`]).
+    fn fold_inputs(&self, cx: &GenCx) -> Option<crate::incr::FoldInputs> {
+        let all = crate::sem::ui_windows::text_defines(cx.tree);
+        let defines: BTreeMap<&String, &String> = all.iter().collect();
+        Some(
+            crate::incr::FoldInputs::new()
+                .key("markers", cx.decls().markers_key())
+                .value("text-defines", &defines)
+                .value("op-bodies", &*crate::lints::op_order::body_facts(cx.tree)),
+        )
+    }
+
+    fn lookup(&self, cx: &GenCx, q: &[String]) -> Vec<u8> {
+        match q {
+            [kind, owner, var] if kind == "window_var" => crate::incr::ser(&crate::sem::ui_windows::window_var_values(cx.tree, owner, var)).unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
     fn files(&self, cx: &GenCx, out: &mut GenOut) -> Vec<(String, String)> {
         // The schemas: (type, var) -> the schema expression as written.
         let mut schemas: BTreeMap<(String, String), String> = BTreeMap::new();
@@ -51,7 +71,9 @@ impl Generator for UiTypes {
         NAMED.with(|cell| *cell.borrow_mut() = named.clone());
         // The window model (crate::sem::ui_windows): each window's holders and the ui_act() ops they answer, capabilities and bundles included.
         let t0 = std::time::Instant::now();
-        let model = crate::sem::ui_windows::windows(cx.tree, cx.decls());
+        let model = crate::sem::ui_windows::windows_resolving(cx.tree, cx.decls(), &|owner, var| {
+            cx.ask::<Option<Vec<(String, String)>>>(&["window_var".to_string(), owner.to_string(), var.to_string()])
+        });
         if dq_hostio::var_os("DQ_UI_TRACE").is_some() {
             eprintln!("ui_types: windows {:.1?}", t0.elapsed());
         }

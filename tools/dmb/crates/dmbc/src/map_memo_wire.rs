@@ -483,11 +483,14 @@ pub(super) fn admit_geometry<R: Resolver>(
     host: &R,
 ) -> Result<Option<(Projection, Vec<ResolverRead>)>, String> {
     let (stored, json) = envelope(bytes).ok_or_else(invalid)?;
+    let decode_timer = dm_profile::detail_timer("maps.geometry.decode");
     let payload: Geometry = dm_wire::decode(1, json, json.len())?;
     check_geometry(&payload)?;
+    drop(decode_timer);
     if stored != key {
         return Ok(None);
     }
+    let _replay_timer = dm_profile::detail_timer("maps.geometry.replay");
     Ok(replay_geometry(payload, maps, defaults, host))
 }
 fn replay_geometry<R: Resolver>(
@@ -511,6 +514,12 @@ fn replay_geometry<R: Resolver>(
             query,
             answer,
         });
+    }
+    // The first read of each query, as the linear `find` over `reads` answered it: looked up for every instance, the scan
+    // was quadratic (0.99 s of a one-shot body edit's 1.0 s map projection).
+    let mut first_read = std::collections::HashMap::with_capacity(reads.len());
+    for (position, read) in reads.iter().enumerate() {
+        first_read.entry(read.query).or_insert(position);
     }
     let mut instances = Vec::new();
     for (index, (tag, path, origin)) in payload.instances.into_iter().enumerate() {
@@ -554,16 +563,12 @@ fn replay_geometry<R: Resolver>(
         };
         // Every issued kind must be backed by fresh validated classification
         // reads, even if an externally altered record deleted its read ledger.
-        let type_read = reads
-            .iter()
-            .find(|read| read.query == ResolveQuery::Type(atom.type_path))?;
+        let type_read = &reads[*first_read.get(&ResolveQuery::Type(atom.type_path))?];
         if !matches!(&type_read.answer,dm_ir::ResolvedMeaning::Symbol(actual) if *actual==atom.type_path)
         {
             return None;
         }
-        let ancestry = reads
-            .iter()
-            .find(|read| read.query == ResolveQuery::Ancestry(atom.type_path))?;
+        let ancestry = &reads[*first_read.get(&ResolveQuery::Ancestry(atom.type_path))?];
         let dm_ir::ResolvedMeaning::Symbols(chain) = &ancestry.answer else {
             return None;
         };

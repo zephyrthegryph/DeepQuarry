@@ -1420,3 +1420,112 @@ the two things that keep stable numbering:
   from it.
 - **Reset:** the next whole compile (a declaration change the patch does not admit, `--no-cache`, or a new session without
   a stored base) produces fresh bytes again, and the base stored after it starts a fresh-identical history.
+
+## One-shot teardown left to the process exit (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+A CLI build in its own process (`--no-daemon`, `--trace`: `request_runner::run_build_in_exiting_process`) no longer frees its
+host after a successful build: once the cache batch is flushed and the base stored, the host is forgotten and the exit releases
+the address space. Freeing it walked the whole program's state: 1.5-1.8 s of a patched body edit, 2.5 s of a whole compile
+through the patch-capable host (dev-fast, measured inside the process). The one effect of a freed handle that must outlive the
+process is kept: the cache segments the build's snapshots read are touched first (`runner_disk::touch_open_snapshots`, test
+`a_handle_left_to_the_process_exit_still_touches_what_it_read`), so the size budget still evicts by last use. A failed build
+and every in-process caller (`run_build`, the tests) still free it.
+
+Measured (release, one binary with a temporary switch that freed the host as before, interleaved per sample, 8 workers, Below
+Normal, CPU load 9-74%, no rv-cli builds running): patched one-shot body edit, freed / left: wall 17.2 / 14.5, 17.5 / 15.6,
+18.4 / 16.7 s; CPU 37.3 / 34.0, 36.5 / 34.5, 38.5 / 36.6 s; peak private 4.94-5.00 GB both. Declaration edit (plain one-shot
+host, whole compile): wall 27.7 / 26.1, 37.1 (load 9%, an outlier) / 27.1, 27.7 / 26.6 s; CPU 59.9-63.5 s both (the plain
+host holds little); peak 5.60-5.62 GB both. What is left outside `run_build_one_shot` is about 0.5 s (the cache budget pass at
+exit, `cache_maintenance::finish_process`, 0.3-0.4 s when the build wrote records, and the exit itself).
+
+## Stage breakdown of a hot daemon body edit (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+Release build of master be08b5b3fa plus the teardown change above (`target/meas-77bc608586-0051`, the after-reply hang fixed),
+a private daemon (`DMB_DAEMON_NAMESPACE`), `dmbc compile deepquarry.dme --progress --workers 8`, 8 rayon threads, Below Normal,
+`.measure-lock` held, CPU load 10-80% before each sample, rv-cli builds running (5-11 processes). The daemon starts from the stored
+base (a patch, 18-31 s), one warm-up body edit, then five body edits of one line (`return N` in `code/content/admin/topic.dm`),
+each a `patch session=hit`. Stages come from the request's `DMB_TIMINGS_DETAIL=1` marks (each stage runs from the previous mark
+to its own; seconds, median and range of the five edits); the last row is the client's wall minus the daemon's reply mark, so
+the rows sum to the client wall of each edit.
+
+| Stage (one hot body edit) | seconds | sized by |
+|---|---|---|
+| daemon admission and request setup | 0.00 (0.00-0.00) | edit |
+| stored-record checks (4 records: load, directory proofs, input validation) | 0.44 (0.43-0.49) | program |
+| engine capture, frontend context | 0.00 (0.00-0.00) | edit |
+| input scan (prepared-source owner: validate 6,922 entries) | 0.21 (0.19-0.29) | program |
+| source context (query db revise) | 0.09 (0.08-0.12) | program |
+| front end (retained: plan adoption, tree reuse) | 0.08 (0.07-0.10) | edit |
+| query capture | 0.10 (0.09-0.13) | program |
+| source checks (bodies, text, braces) | 0.32 (0.30-0.39) | program |
+| source shape / text key | 0.06 (0.05-0.08) | program |
+| captured facts | 0.00 (0.00-0.00) | edit |
+| resources and maps | 0.36 (0.32-0.40) | program |
+| linking inputs | 0.05 (0.04-0.06) | program |
+| early admission | 0.07 (0.06-0.45) | program |
+| startup capture | 0.92 (0.82-1.04) | program |
+| ABI preparation | 0.66 (0.60-0.72) | program |
+| admit, lower, splice | 0.23 (0.20-0.27) | edit |
+| compilation tail | 0.07 (0.06-0.07) | edit |
+| cache flush hand-off | 0.00 (0.00-0.00) | edit |
+| publication (pair store, install, manifest) | 0.43 (0.40-0.81) | program |
+| finalization (telemetry, host prune) | 0.01 (0.01-0.01) | edit |
+| reply | 0.09 (0.08-0.11) | edit |
+| client start, connect, reply read, exit (client wall minus daemon) | 0.19 (0.09-0.29) | edit |
+| total (client wall) | 4.60 (4.10-5.20) | |
+
+The detail marks cost nothing measurable: five edits with `DMB_TIMINGS_DETAIL=0` in a second daemon took 4.23-5.39 s of daemon
+time (median 4.51) against 3.79-5.01 s (median 4.23) with them; client wall 4.5-5.7 s (one 9.4 s sample whose daemon time was
+4.23 s: the client side stalled) against 4.1-5.2 s. Daemon CPU per edit 9.0-11.0 s (8 workers), private 3.97-4.05 GB.
+
+Edit-sized work (admission, the front end's retained reuse, the one body's lowering and splice, the reply) is under 0.5 s; the
+rest is proportional to the program although nothing but one body changed. Largest first: startup capture 0.9, ABI preparation
+0.65 (105,882 units looked up), stored-record checks 0.45 (four stored session records, each proving all 10,767 files, 1,689
+folders and 13,824 negative probes before the session hit is taken), publication 0.4 (the whole 74 MB `.dmb` and the manifest),
+resources and maps 0.35, source checks 0.3, input scan 0.2 (validating every prepared-source entry). The stored-record checks,
+startup capture and ABI preparation are lane `compiler/patch-pass-proportional`'s. Of those, the stored-record checks are the
+clearest waste: a hot session proves four stored whole-build records against every input (0.45 s) before it answers the edit
+from its own retained session (`session=hit`) anyway.
+
+## Prepared inputs on disk (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+Every request now has a prepared-input owner (the session's retained one, else one for the request alone), and an owner miss
+looks in the disk cache before it reads the file: `input_snapshot::PreparedSourceDisk`, cache stage 13. An entry is a file's
+decoded text plus the one-file input snapshot that proved it, keyed by the canonical path and the file's stamp (size,
+modification time, file identity; no entry without an identity). A miss looks up the key of the file's current stamp (from
+the session validation's directory proofs where they exist) and admits the stored entry only after its snapshot validates
+exactly as an owner entry does (`validate_for_reuse`: a racy or identity-less entry is re-hashed, `--exact-inputs` re-hashes
+all), then prepares the text again (a pure function of it; `shared_prepared`). An edited file has another stamp, hence another
+key: it is read and its entry staged with the request's cache batch (published only when the build publishes). Off for
+verification captures (`--record-inputs`/`--replay-inputs`), which must observe every read. The daemon takes the same path: a
+new session's first request reads nothing that an earlier process stored.
+
+Test: `input_snapshot::prepared::tests::a_new_owner_admits_the_stored_prepared_input_and_an_edit_reads_the_file_again`
+(unchanged: no read; same stamp with other bytes under exact reuse: declined and read; a size change: a new key, read once,
+then admitted). Production tree, one-shot patched (`DMB_ONE_SHOT_PATCH_BASE=1`, dev-fast) against a fresh `--no-daemon
+--no-cache` compile of the same binary, `.dmb` and `.rsc` hashes: identical at all six steps (prime, body edit, body edit, added
+proc, body edit after it, revert); every step after the prime took 6,921 entries from disk and read 2 files
+(`prepared inputs: disk_hits=6921 misses=2`). The edits there are numeric (`return N`), so byte identity is the proof.
+With string literals in the edited body (`return "p3 proof N"`: prime, body edit, body edit, revert), the patch path differs from
+a fresh compile in bytes by the known string-table order (new literals appended, not numbered in source order; lane
+`compiler/patch-pass-proportional` owns the fix), so the proof there is: `dmb-equiv --all --ignore-debug` EQUIVALENT against the
+fresh compile at all four steps, and the `.dmb`/`.rsc` byte-identical at all four to master's compiler (release `be08b5b3fa` plus
+the teardown change, which has no prepared-input tier) building the same patch history.
+
+Measured (release, master's compiler A = `meas-77bc608586` against this change B = `meas-24f50be842`, patched one-shot body
+edits interleaved, 8 workers, Below Normal, CPU load 37-88%, 5 rv-cli processes running): input preparation A 1.16, 0.82,
+1.04 s against B 0.71, 0.76, 0.82 s (6,921 entries from disk, 2 files read); process CPU A 39.0, 40.5, 39.0 s against B 36.1,
+35.8, 35.0 s; wall A 19.6, 32.6 (a 16.9 s resources stall), 17.7 s against B 16.2, 16.6, 16.5 s; peak private 4.98-5.00 against
+5.00-5.08 GB. What is left of the stage on a hit is validation (0.4 CPU-s) and preparing the text again (1.7 CPU-s over 8
+threads); storing the prepared line tables would remove the second.
+
+## Stored map geometry: admission was quadratic (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+A one-shot patched body edit spent 0.9-1.1 s in `MapProjection` although the geometry came from disk: the detail timers
+(`maps.geometry.disk_key`, `disk_admission`, `decode`, `replay`) put 0.99 s of 1.0 s in `replay_geometry`, which looked up each
+instance's `Type` and `Ancestry` reads with a linear `find` over all reads, for every instance. The first read of each query is
+now indexed once (the same reads admitted, the same projection). `MapProjection` 1.04 s -> 0.11 s (dev-fast, patched one-shot);
+`.dmb`/`.rsc` byte-identical to a fresh `--no-daemon --no-cache` compile at prime, two body edits and the revert (numeric edits).
+What remains of a one-shot's resources and maps (about 1.3 s): resource input validation 0.38 s (proving the resource snapshot),
+retained resource order 0.30 s (`resources.order.collect` 0.26), map initializers 0.26 s, resource demand 0.15 s, non-text
+parsing 0.15 s.

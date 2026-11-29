@@ -192,6 +192,54 @@ struct Composition {
     raw_ops: Vec<String>,
 }
 
+/// Each file's `entries()` bodies and global proc bodies (is entries, name, params, body), in file order, files with none left out:
+/// a function of its text, kept per file (`crate::incr`; reading and stripping every file took 1.5-1.9 s on one core per run).
+pub fn body_facts(tree: &crate::tree::Tree) -> std::sync::Arc<Vec<(String, Vec<(bool, String, Vec<String>, String)>)>> {
+    tree.memo("op_order/body-facts", || {
+        let files: Vec<&crate::tree::SourceFile> = tree.select(&CODE_DM).into_iter().filter(|f| !f.rel.starts_with("code/engine/_generated/")).collect();
+        let per_file: Vec<Vec<(bool, String, Vec<String>, String)>> = crate::incr::facts("op-order-bodies", &files, |f| {
+            let mut found: Vec<(bool, String, Vec<String>, String)> = Vec::new();
+            let text = f.text();
+            if !text.contains("entries()") && !text.contains("/proc/") {
+                return found;
+            }
+            let stripped = strip_comments_keep_strings(text);
+            let mut cur: Option<(bool, String, Vec<String>)> = None;
+            let mut body = String::new();
+            let flush = |cur: &mut Option<(bool, String, Vec<String>)>, body: &mut String, found: &mut Vec<(bool, String, Vec<String>, String)>| {
+                if let Some((is_entries, name, params)) = cur.take() {
+                    found.push((is_entries, name, params, std::mem::take(body)));
+                }
+                body.clear();
+            };
+            for line in stripped.split('\n') {
+                if !line.is_empty() && !line.starts_with(|c: char| c.is_whitespace()) {
+                    flush(&mut cur, &mut body, &mut found);
+                    if let Some(m) = crate::pat_match!(r"^(/datum/[\w/]+)/entries\(\)").captures(line) {
+                        cur = Some((true, m.s(1).to_string(), Vec::new()));
+                    } else if let Some(m) = crate::pat_match!(r"^/proc/(\w+)\(([^)]*)\)").captures(line) {
+                        let params = m
+                            .s(2)
+                            .split(',')
+                            .map(|p| p.split('=').next().unwrap_or("").trim().rsplit('/').next().unwrap_or("").to_string())
+                            .filter(|p| !p.is_empty())
+                            .collect();
+                        cur = Some((false, m.s(1).to_string(), params));
+                    }
+                    continue;
+                }
+                if cur.is_some() {
+                    body.push_str(line);
+                    body.push('\n');
+                }
+            }
+            flush(&mut cur, &mut body, &mut found);
+            found
+        });
+        files.iter().zip(per_file).filter(|(_, f)| !f.is_empty()).map(|(f, p)| (f.rel.clone(), p)).collect()
+    })
+}
+
 /// The `op(...)` argument texts each CAPABILITIES block composes, its capabilities' and bundles' included (params substituted): (type,
 /// rel, line, op args).
 pub fn composed_ops(tree: &crate::tree::Tree, decls: &Decls) -> Vec<(String, String, u32, Vec<String>)> {
@@ -358,48 +406,8 @@ impl Model {
         let mut procs: HashMap<String, (Vec<String>, String)> = HashMap::new();
         // Each file's entries() and global proc bodies are a function of its text: kept per file (`crate::incr`; reading and stripping
         // every file took 1.5-1.9 s on one core per run), folded in file order (a later definition of a name wins, as before).
-        let files: Vec<&crate::tree::SourceFile> = tree.select(&CODE_DM).into_iter().filter(|f| !f.rel.starts_with("code/engine/_generated/")).collect();
-        let per_file: Vec<Vec<(bool, String, Vec<String>, String)>> = crate::incr::facts("op-order-bodies", &files, |f| {
-            let mut found: Vec<(bool, String, Vec<String>, String)> = Vec::new();
-            let text = f.text();
-            if !text.contains("entries()") && !text.contains("/proc/") {
-                return found;
-            }
-            let stripped = strip_comments_keep_strings(text);
-            let mut cur: Option<(bool, String, Vec<String>)> = None;
-            let mut body = String::new();
-            let flush = |cur: &mut Option<(bool, String, Vec<String>)>, body: &mut String, found: &mut Vec<(bool, String, Vec<String>, String)>| {
-                if let Some((is_entries, name, params)) = cur.take() {
-                    found.push((is_entries, name, params, std::mem::take(body)));
-                }
-                body.clear();
-            };
-            for line in stripped.split('\n') {
-                if !line.is_empty() && !line.starts_with(|c: char| c.is_whitespace()) {
-                    flush(&mut cur, &mut body, &mut found);
-                    if let Some(m) = crate::pat_match!(r"^(/datum/[\w/]+)/entries\(\)").captures(line) {
-                        cur = Some((true, m.s(1).to_string(), Vec::new()));
-                    } else if let Some(m) = crate::pat_match!(r"^/proc/(\w+)\(([^)]*)\)").captures(line) {
-                        let params = m
-                            .s(2)
-                            .split(',')
-                            .map(|p| p.split('=').next().unwrap_or("").trim().rsplit('/').next().unwrap_or("").to_string())
-                            .filter(|p| !p.is_empty())
-                            .collect();
-                        cur = Some((false, m.s(1).to_string(), params));
-                    }
-                    continue;
-                }
-                if cur.is_some() {
-                    body.push_str(line);
-                    body.push('\n');
-                }
-            }
-            flush(&mut cur, &mut body, &mut found);
-            found
-        });
-        for found in per_file {
-            for (is_entries, name, params, body) in found {
+        for (_, found) in body_facts(tree).iter() {
+            for (is_entries, name, params, body) in found.iter().cloned() {
                 if is_entries {
                     entries.insert(name, body);
                 } else {

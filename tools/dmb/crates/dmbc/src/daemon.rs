@@ -184,7 +184,7 @@ pub fn route(
         }
     }
     if request.no_daemon || request.trace_path.is_some() {
-        return crate::request_runner::run_build(request);
+        return crate::request_runner::run_build_in_exiting_process(request);
     }
     // Supervisors may require an already-owned server and prohibit lifecycle changes.
     let allow_lifecycle = std::env::var_os("DMB_DAEMON_AUTOSTART").is_none_or(|value| value != "0");
