@@ -116,7 +116,9 @@ impl PreparedSourceDisk {
         let Some(key) = Self::key(path, &stamp) else {
             return Ok(None);
         };
-        let Some(snapshot) = self.disk.snapshot() else {
+        // Never wait for the previous request's background flush (a daemon's first edit after a whole compile waited 9.7 s):
+        // the file is read instead, as before this tier existed.
+        let Some(snapshot) = self.disk.snapshot_without_waiting() else {
             return Ok(None);
         };
         let admitted = std::cell::RefCell::new(None);

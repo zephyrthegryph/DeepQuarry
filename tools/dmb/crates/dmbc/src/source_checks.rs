@@ -25,15 +25,50 @@ pub fn check(frontend: &ColdFrontend) -> Vec<Diagnostic> {
         .collect();
     let mut bodies: Vec<&BodyOccurrence> = frontend.bodies.iter().collect();
     bodies.sort_by_key(|body| (body.source.encounter_ordinal, body.expanded_span.start));
-    let found: Vec<Vec<(usize, String, Option<SourceLocation>)>> = bodies
+    // A body's checks read only the tree and the body's own text, so a body found clean under one tree (its declaration
+    // identity) is clean again with the same text and owner: a hot body edit re-checks the bodies it changed, not all of them.
+    // Only clean results are remembered; a body with errors is checked (and reported) every time.
+    static CLEAN: std::sync::Mutex<Option<(u128, HashSet<(SymbolId, u128)>)>> = std::sync::Mutex::new(None);
+    let identity = tree.declaration_identity();
+    let clean = {
+        let mut held = CLEAN.lock().unwrap_or_else(|error| error.into_inner());
+        match held.take() {
+            Some((previous, set)) if previous == identity => set,
+            _ => HashSet::new(),
+        }
+    };
+    let checked: Vec<(Vec<(usize, String, Option<SourceLocation>)>, Option<(SymbolId, u128)>)> = bodies
         .par_iter()
         .map(|body| {
-            frontend
-                .body_input(body)
-                .map(|input| body_errors(frontend, body, input.source(), &var_names))
-                .unwrap_or_default()
+            let Ok(input) = frontend.body_input(body) else {
+                return (Vec::new(), None);
+            };
+            let owner = tree
+                .member(body.member)
+                .and_then(|member| tree.type_node(member.owner))
+                .map(|owner| owner.path);
+            let key = owner.map(|owner| (owner, xxhash_rust::xxh3::xxh3_128(input.source().as_bytes())));
+            if key.is_some_and(|key| clean.contains(&key)) {
+                return (Vec::new(), key);
+            }
+            let errors = body_errors(frontend, body, input.source(), &var_names);
+            let key = if errors.is_empty() { key } else { None };
+            (errors, key)
         })
         .collect();
+    let mut clean = clean;
+    let mut found = Vec::with_capacity(checked.len());
+    for (errors, key) in checked {
+        if let Some(key) = key {
+            clean.insert(key);
+        }
+        found.push(errors);
+    }
+    // Bounded like the other process-wide memos: a long session of distinct texts starts over.
+    if clean.len() > 1 << 20 {
+        clean.clear();
+    }
+    *CLEAN.lock().unwrap_or_else(|error| error.into_inner()) = Some((identity, clean));
     dm_profile::request_mark("source_checks.bodies");
     let mut errors = Vec::new();
     for (body, found) in bodies.iter().zip(found) {
@@ -1011,6 +1046,41 @@ mod tests {
         errors.len()
     }
 
+    struct Text(String);
+    impl dm_preprocess::SourceProvider for Text {
+        fn read(&self, _: &std::path::Path) -> Result<String, String> {
+            Ok(self.0.clone())
+        }
+    }
+    fn checked(source: &str) -> Vec<String> {
+        let front = dm_tree::frontend::build(
+            std::path::Path::new("source-check-memo.dme"),
+            &Text(source.into()),
+            &Default::default(),
+            1,
+        )
+        .unwrap();
+        super::check(&front).into_iter().map(|error| error.message).collect()
+    }
+    /// The clean-body memo (`check`) never hides an error: a body with errors is reported on every check, an edit that breaks a
+    /// clean body is reported, and a declaration change that breaks an unchanged body (another tree) is reported.
+    #[test]
+    fn remembered_clean_bodies_never_hide_an_error() {
+        let clean = "/datum/probe\n    var/const/limit = 1\n/datum/probe/proc/use()\n    return limit\n";
+        assert!(checked(clean).is_empty());
+        assert!(checked(clean).is_empty());
+        let broken = "/datum/probe\n    var/const/limit = 1\n/datum/probe/proc/use()\n    limit = 2\n    return limit\n";
+        for _ in 0..2 {
+            assert!(checked(broken).iter().any(|message| message.contains("cannot change constant value")), "{:?}", checked(broken));
+        }
+        assert!(checked(clean).is_empty());
+        // The same body text, now writing a var that became const: only the declaration changed.
+        let writes = "/datum/probe/proc/use()\n    limit = 2\n    return limit\n";
+        assert!(checked(&format!("/datum/probe\n    var/limit = 1\n{writes}")).is_empty());
+        assert!(checked(&format!("/datum/probe\n    var/const/limit = 1\n{writes}"))
+            .iter()
+            .any(|message| message.contains("cannot change constant value")));
+    }
     #[test]
     fn indent_unit_is_the_first_indented_line() {
         // Pinned 516.1681: fixtures/diagnostics/cases/tab_space_mix.

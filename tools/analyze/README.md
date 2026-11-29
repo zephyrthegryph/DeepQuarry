@@ -268,7 +268,7 @@ with the lookups and their answers. A run whose inputs digest the same asks the 
 takes the held render: a body edit that changes no fact renders nothing and writes nothing. `declare`, `declare_ids` and `ui_types`
 fold this way; `gen deps`' analysis (`deps::analyzed`, shared by `deps`, `plans`, `auto_tracked` and the lints) folds the same way
 with the walk context and a proof of every walk it read (`walk_cache::proof`) as its lookups, and `plans` folds on that analysis, the
-declarations and each file's reader lines. A folded generator renders without the semantic record (a render the record served would
+declarations and each file's reader lines; `reads` folds on the declarations with the walk contexts and the proofs of its walks. A folded generator renders without the semantic record (a render the record served would
 ask none of the fold's lookups). `DQ_FOLD_VERIFY=1` renders a
 held fold anyway and reports a difference (`VERIFY FAILED`: something read that the inputs and lookups do not name); `DQ_FOLD_OFF=name,...`
 (or `all`) renders those every run.

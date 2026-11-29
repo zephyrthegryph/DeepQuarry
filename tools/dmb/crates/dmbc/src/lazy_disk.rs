@@ -105,6 +105,17 @@ impl LazyDisk {
             })
             .as_ref()
     }
+    /// The snapshot, opening it only if that does not wait for a background flush of this root (`writer` waits for the
+    /// previous request's batch, seconds after a whole compile): for an optional reader that has a fallback of its own.
+    pub fn snapshot_without_waiting(&self) -> Option<&Arc<dm_cache::CacheSnapshot>> {
+        if self.snapshot.get().is_none()
+            && self.writer.get().is_none()
+            && self.root.as_deref().is_some_and(crate::cache_flush::in_flight)
+        {
+            return None;
+        }
+        self.snapshot()
+    }
     /// Observing used keys must never trigger a scan on a resident-only request.
     pub fn loaded_snapshot(&self) -> Option<&Arc<dm_cache::CacheSnapshot>> {
         self.snapshot.get().and_then(Option::as_ref)
@@ -235,6 +246,22 @@ mod tests {
         assert!(!recent(&all), "nothing touched before the exit hook");
         touch_open_snapshots();
         assert!(recent(&all), "the segment that served the record was not touched");
+    }
+    /// An optional reader (`PreparedSourceDisk`) never waits for the previous request's flush; once it has finished, it opens.
+    #[test]
+    fn a_reader_that_must_not_wait_skips_the_cache_while_its_flush_is_in_flight() {
+        let directory = Temporary::new();
+        let root = directory.0.clone();
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        crate::cache_flush::defer(root.clone(), "test", move || {
+            let _ = gate.recv();
+            Ok("held".into())
+        });
+        let disk = LazyDisk::new(root.clone());
+        assert!(disk.snapshot_without_waiting().is_none(), "opened while the flush was in flight");
+        release.send(()).unwrap();
+        crate::cache_flush::wait(&root);
+        assert!(disk.snapshot_without_waiting().is_some());
     }
     #[test]
     fn failed_open_is_attempted_once_and_next_request_can_retry() {
