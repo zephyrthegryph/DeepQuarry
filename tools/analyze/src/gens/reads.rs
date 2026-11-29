@@ -62,6 +62,63 @@ impl Generator for Reads {
         "reads.dm"
     }
 
+    /// The declarations (handlers, READ_LOOKUP markers, defines) and the test-only types; the model answers the walk contexts, a proof of
+    /// every walk the table reads (`walk_cache::proof`), which files define the outputs it scans and where each derive_ proc sits.
+    fn fold_inputs(&self, cx: &GenCx) -> Option<crate::incr::FoldInputs> {
+        Some(crate::incr::FoldInputs::new().key("decls", Decls::get(cx.tree).key).value("test-types", &crate::sem::gen::test_only_types(cx.tree)))
+    }
+
+    fn lookup(&self, cx: &GenCx, q: &[String]) -> Vec<u8> {
+        let Some(sem) = cx.sem() else { return Vec::new() };
+        let decls = Decls::get(cx.tree);
+        match q.first().map(|s| s.as_str()) {
+            Some("model") => crate::incr::ser(&true).unwrap_or_default(),
+            // A model whose walks are not kept has no proofs: a nonce, so a render on it is never held.
+            Some("cacheable") => {
+                let kept = sem.cacheable() && crate::sem::walk_cache::on();
+                let nonce = if kept { 0 } else { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(1) };
+                crate::incr::ser(&(kept, nonce)).unwrap_or_default()
+            }
+            Some("context") => {
+                let ann = Annotations::shared(cx.tree, &sem, &decls);
+                crate::incr::ser(&ReadsEngine::new(&sem, &decls, &ann).closed_shared(cx.tree).context()).unwrap_or_default()
+            }
+            Some("context_plain") => {
+                let ann = Annotations::shared(cx.tree, &sem, &decls);
+                crate::incr::ser(&ReadsEngine::new(&sem, &decls, &ann).context()).unwrap_or_default()
+            }
+            Some("walk") => crate::incr::ser(&q.get(1).map(|k| crate::sem::walk_cache::proof(k, &sem)).unwrap_or(0)).unwrap_or_default(),
+            Some("output_defs") => {
+                // Which files define the outputs (without proc_defs' per-file header scan): the engine's are left out of the scan.
+                let mut rows: Vec<(String, String, String)> = Vec::new();
+                for ty in sem.objtree.iter_types() {
+                    let owner = if ty.get().path.is_empty() { "/".to_string() } else { ty.get().path.clone() };
+                    for name in OUTPUT_PROCS {
+                        let Some(tp) = ty.get().procs.get(*name) else { continue };
+                        for v in tp.value.iter().filter(|v| v.code.has_body()) {
+                            if let Some(rel) = sem.file_of(v.location) {
+                                rows.push((owner.clone(), name.to_string(), rel.to_string()));
+                            }
+                        }
+                    }
+                }
+                rows.sort();
+                crate::incr::ser(&rows).unwrap_or_default()
+            }
+            Some("derive_locs") => {
+                let mut rows: Vec<(String, String, String, u32)> = Vec::new();
+                for (ty, proc) in derive_procs(&sem) {
+                    if let Some(p) = sem.proc_ref(&ty, &proc) {
+                        let b = sem.proc_body(p);
+                        rows.push((ty, proc, b.file.to_string(), b.line));
+                    }
+                }
+                crate::incr::ser(&rows).unwrap_or_default()
+            }
+            _ => Vec::new(),
+        }
+    }
+
     fn generate(&self, cx: &GenCx, out: &mut GenOut) {
         let handlers: Vec<_> = cx.handlers().into_iter().filter(|h| h.role.reads_covered() && !h.owner.is_empty()).collect();
         let mut rows: BTreeMap<String, Vec<Row>> = BTreeMap::new();
@@ -72,11 +129,15 @@ impl Generator for Reads {
         let mut per_tick: BTreeSet<String> = BTreeSet::new();
         let defines = Decls::get(cx.tree).defines.iter().cloned().collect();
         if !handlers.is_empty() || cx.markers("READ_LOOKUP").next().is_some() {
+            // Whether there is a model at all (a render without one is not held once there is).
+            let _ = cx.ask::<()>(&["model".to_string()]);
             if let Some(sem) = cx.sem() {
                 let decls = Decls::get(cx.tree);
                 let ann = Annotations::shared(cx.tree, &sem, &decls);
                 capability_keys.extend(ann.capkey_accessors.values().cloned());
                 let eng = ReadsEngine::new(&sem, &decls, &ann).closed_shared(cx.tree);
+                // Every walk the table reads, asked as a lookup once the table is built (a held render stands while each still proves the same).
+                let mut walks: Vec<String> = Vec::new();
                 for marker in decls.markers_named("READ_LOOKUP") {
                     let name = marker.args.first().and_then(|p| p.strip_prefix("/proc/"));
                     let Some(decl) = name.and_then(|n| ann.lookups.get(n)) else {
@@ -88,7 +149,9 @@ impl Generator for Reads {
                             out.diag(&marker.rel, marker.line, format!("READ_LOOKUP provider {proc_name} does not exist"));
                             continue;
                         }
-                        let body = ReadsEngine::new(&sem, &decls, &ann).analyze("/", proc_name);
+                        let plain = ReadsEngine::new(&sem, &decls, &ann);
+                        walks.push(plain.walk_key("/", proc_name));
+                        let body = plain.analyze("/", proc_name);
                         for effect in body.effects {
                             out.diag(&marker.rel, marker.line, format!("READ_LOOKUP provider {proc_name} is not pure: {} {}", effect.kind, effect.name));
                         }
@@ -108,6 +171,7 @@ impl Generator for Reads {
                         jobs.push(i);
                     }
                 }
+                walks.extend(jobs.iter().map(|&i| eng.walk_key_handler(&handlers[i].owner, &handlers[i].proc, handlers[i].ctx.type_path())));
                 let walked = crate::sem::par_map_deep(&jobs, |&i| eng.analyze_handler_shared(&handlers[i].owner, &handlers[i].proc, handlers[i].ctx.type_path()));
                 let mut walked_by_handler: std::collections::HashMap<usize, std::sync::Arc<crate::sem::reads::ReadSet>> = jobs.into_iter().zip(walked).collect();
                 for (i, h) in handlers.iter().enumerate() {
@@ -121,7 +185,10 @@ impl Generator for Reads {
                     }
                     let set = match walked_by_handler.remove(&i) {
                         Some(set) => set,
-                        None => eng.analyze_handler_shared(&h.owner, &h.proc, h.ctx.type_path()),
+                        None => {
+                            walks.push(eng.walk_key_handler(&h.owner, &h.proc, h.ctx.type_path()));
+                            eng.analyze_handler_shared(&h.owner, &h.proc, h.ctx.type_path())
+                        }
                     };
                     for d in &set.diags {
                         // The closed walk enters the engine's own bodies. What it cannot resolve there (a `vars[]` dispatcher, an unannotated engine
@@ -135,7 +202,7 @@ impl Generator for Reads {
                     v.sort();
                     rows.insert(id, v);
                 }
-                extend_lookup_outputs(&mut rows, &sem, &eng, out);
+                extend_lookup_outputs(&mut rows, &sem, &eng, out, &mut walks);
                 for reads in rows.values() {
                     for r in reads {
                         if let ReadKind::Global(g) = &r.1 {
@@ -147,7 +214,17 @@ impl Generator for Reads {
                         }
                     }
                 }
+                walks.extend(derive_procs(&sem).iter().map(|(ty, proc)| eng.walk_key(ty, proc)));
                 let graph = DepGraph::from_derives(&sem, &eng);
+                let _ = cx.ask::<(bool, u128)>(&["cacheable".to_string()]);
+                for q in ["context", "context_plain", "output_defs", "derive_locs"] {
+                    let _ = cx.ask::<()>(&[q.to_string()]);
+                }
+                walks.sort();
+                walks.dedup();
+                for k in walks {
+                    let _ = cx.ask::<u64>(&["walk".to_string(), k]);
+                }
                 match graph.ranks() {
                     Ok(r) => ranks = r,
                     Err(cycles) => {
@@ -220,16 +297,37 @@ impl Generator for Reads {
     }
 }
 
+/// The outputs [`extend_lookup_outputs`] scans for lookup reads.
+const OUTPUT_PROCS: &[&str] = &["draw", "ui_data", "ui_static_data", "tgui_data", "hidden_verbs", "push_to_rust", "should_run"];
+
+/// The `derive_<var>` procs with a body, by type, as `DepGraph::from_derives` walks them.
+fn derive_procs(sem: &crate::sem::Sem) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for ty in sem.objtree.iter_types() {
+        let path = ty.get().path.clone();
+        if path.is_empty() {
+            continue;
+        }
+        for (name, tp) in ty.get().procs.iter() {
+            if name.starts_with("derive_") && tp.value.iter().any(|v| v.code.has_body()) {
+                out.push((path.clone(), name.clone()));
+            }
+        }
+    }
+    out
+}
+
 /// Actual implicit output definitions need lookup metadata even without a declared callback.
 /// Ordinary output reads/diagnostics stay with their existing generators; only declared
 /// lookup descriptors and structured lookup-contract failures are handled here.
-fn extend_lookup_outputs(rows: &mut BTreeMap<String, Vec<Row>>, sem: &crate::sem::Sem, eng: &ReadsEngine<'_>, out: &mut GenOut) {
-    let outputs = crate::sem::procs::proc_defs(sem, &["draw", "ui_data", "ui_static_data", "tgui_data", "hidden_verbs", "push_to_rust", "should_run"]);
+fn extend_lookup_outputs(rows: &mut BTreeMap<String, Vec<Row>>, sem: &crate::sem::Sem, eng: &ReadsEngine<'_>, out: &mut GenOut, walks: &mut Vec<String>) {
+    let outputs = crate::sem::procs::proc_defs(sem, OUTPUT_PROCS);
     let mut seen = BTreeSet::new();
     for output in outputs {
         if output.owner == "/" || ENGINE_DIRS.iter().any(|prefix| output.rel.starts_with(prefix)) { continue; }
         let id = format!("{}::{}", output.owner, output.name);
         if !seen.insert(id.clone()) || rows.contains_key(&id) { continue; }
+        walks.push(eng.walk_key_handler(&output.owner, &output.name, "/datum/act/eval"));
         let set = eng.analyze_handler(&output.owner, &output.name, "/datum/act/eval");
         for diagnostic in &set.lookup_diags {
             out.diag(&diagnostic.rel, diagnostic.line, format!("{}: {}", diagnostic.rule, diagnostic.msg));

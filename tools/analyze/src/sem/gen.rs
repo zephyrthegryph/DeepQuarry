@@ -387,7 +387,7 @@ fn diags_of(rows: Vec<(String, u32, String)>) -> Vec<GenDiag> {
 /// A generator's [`render`] and [`Generator::files`], from the fold store when it names its inputs ([`Generator::fold_inputs`]).
 fn render_folded(g: &dyn Generator, cx: &GenCx) -> ((String, Vec<GenDiag>), Vec<(String, String)>, GenOut) {
     let plain = || {
-        let r = render(g, cx);
+        let r = render_with(g, cx, false);
         let mut file_out = GenOut::default();
         let files = g.files(cx, &mut file_out);
         (r, files, file_out)
@@ -416,9 +416,15 @@ pub fn registry() -> Vec<Box<dyn Generator>> {
 
 /// The file text a generator produces, header included.
 pub fn render(g: &dyn Generator, cx: &GenCx) -> (String, Vec<GenDiag>) {
+    render_with(g, cx, g.fold_inputs(cx).is_none())
+}
+
+/// [`render`], with the semantic record's stored output (`record`) or without it. A fold renders without it: a render the record
+/// served would ask none of the lookups the fold keeps, and the fold already keeps the output.
+fn render_with(g: &dyn Generator, cx: &GenCx, record: bool) -> (String, Vec<GenDiag>) {
     let mut out = GenOut::default();
     // A generator that needed the full model: reuse its stored output while the semantic record is valid.
-    if let Some(c) = super::incremental::cached_gen(cx.tree, g.name()) {
+    if let Some(c) = record.then(|| super::incremental::cached_gen(cx.tree, g.name())).flatten() {
         if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
             eprintln!("analyze: gen {} served from the semantic record", g.name());
         }
@@ -430,7 +436,7 @@ pub fn render(g: &dyn Generator, cx: &GenCx) -> (String, Vec<GenDiag>) {
         if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
             eprintln!("analyze: gen {} generated (full model used: {})", g.name(), used.is_some());
         }
-        if let Some(sem) = used {
+        if let Some(sem) = used.filter(|_| record) {
             super::incremental::capture_and_store_gen(
                 cx.tree,
                 &sem,

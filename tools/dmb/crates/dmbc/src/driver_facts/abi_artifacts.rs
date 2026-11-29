@@ -58,6 +58,19 @@ pub struct AbiArtifacts {
     pub(super) candidate_rows_collected: AtomicUsize,
     /// The retained session's query database: semantic receipts are certified by its answers.
     pub(crate) query_db: Option<Arc<crate::query_db::QueryDb>>,
+    /// Rows the scheduler proved against `query_db`'s answers, and the answer generation they were proved at
+    /// (`abi_scheduler::admitted`).
+    pub(super) proven: std::sync::Mutex<ProvenRows>,
+    /// Rows admitted without asking their answers again (`ProvenRows`), over the store's life.
+    pub(super) proven_reused: AtomicUsize,
+}
+/// Candidate rows (the stored unit and its receipt, by unit key) whose every read held at one answer generation. While the
+/// table stays at that generation no answer they read has moved, so the same unit with the same receipt needs only its
+/// producer inputs compared again.
+#[derive(Default)]
+pub(super) struct ProvenRows {
+    pub(super) generation: Option<(u64, u64)>,
+    pub(super) rows: std::collections::HashMap<Arc<[u8]>, (Arc<UnitArtifact>, admission::Reads)>,
 }
 impl Default for AbiArtifacts {
     fn default() -> Self {
@@ -81,6 +94,8 @@ impl Default for AbiArtifacts {
             batch_rows_selected: AtomicUsize::new(0),
             candidate_rows_collected: AtomicUsize::new(0),
             query_db: None,
+            proven: Default::default(),
+            proven_reused: AtomicUsize::new(0),
         }
     }
 }
@@ -91,6 +106,8 @@ impl AbiArtifacts {
         let report = self
             .store
             .prune_for_pressure(bytes, Self::compact_payload_charge);
+        // The proven rows hold their units and receipts: let what the store dropped go (the next request proves again).
+        *self.proven.lock().unwrap_or_else(|error| error.into_inner()) = ProvenRows::default();
         self.groups.prune();
         report
     }
@@ -180,6 +197,9 @@ impl AbiArtifacts {
     }
     pub fn scheduled_reused(&self) -> usize {
         self.scheduled_reused.load(Ordering::Relaxed)
+    }
+    pub fn proven_reused(&self) -> usize {
+        self.proven_reused.load(Ordering::Relaxed)
     }
     pub fn batch_reused(&self) -> usize {
         self.batch_reused.load(Ordering::Relaxed)

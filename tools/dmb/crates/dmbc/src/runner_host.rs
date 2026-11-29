@@ -392,6 +392,11 @@ impl BuildHost {
             .map(|(_, store)| crate::heap_census::owner_projection_census(store))
     }
 
+    /// Startup syntax hits of this host's retained startup store, over its life.
+    #[cfg(test)]
+    pub(crate) fn startup_hits(&self) -> u64 {
+        self.startup.as_ref().map_or(0, |(_, startup)| startup.lifetime_hits())
+    }
     /// Existing memo policy pins compiler/schema; engine() separately admits
     /// exact project/defines/bootstrap/engine bytes and clears this state on change.
     /// Moving the disk cache does not invalidate resident semantic values.
