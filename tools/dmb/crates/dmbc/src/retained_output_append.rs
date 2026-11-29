@@ -75,6 +75,139 @@ impl InsertionLines {
     }
 }
 
+/// The procedure table a fresh build of `frontend` assigns, as `map[old] = new` over the patched table (the retained
+/// procedures, then `appended` at the next free indexes): fresh named-procedure order is the declared callables in
+/// emission order, then the overrides in emission order (`class_inventory`, `MethodRoster`), and generated helpers and
+/// initializers follow them. Each appended procedure goes right after the nearest earlier retained procedure in that
+/// order; the retained ones keep their relative order, which is checked against the fresh order (a mismatch declines).
+/// None when nothing moves. A reserved index (0xffff) keeps its placeholder.
+pub(super) fn fresh_procedure_map(
+    frontend: &dm_tree::frontend::ColdFrontend,
+    tables: &dm_link::LinkTables,
+    appended: &[u32],
+) -> Result<Option<Vec<u32>>, String> {
+    let Some(&first_new) = appended.iter().min() else {
+        return Ok(None);
+    };
+    let total = appended.iter().max().map_or(0, |last| *last as usize + 1);
+    let reserved = |index: usize| dm_link::is_reserved_table_index(dm_link::Table::Procedure, index as u32);
+    let span = (first_new as usize..total).filter(|index| !reserved(*index)).count();
+    if appended.len() != span {
+        return Err("appended procedures are not the end of the procedure table".into());
+    }
+    let new: std::collections::BTreeSet<u32> = appended.iter().copied().collect();
+    let fresh = fresh_source_procedures(frontend, tables)?;
+    if new.iter().any(|index| !fresh.contains(index)) {
+        return Err("an appended procedure is not a source callable".into());
+    }
+    // Each appended procedure follows the nearest earlier retained one in fresh order.
+    let mut after: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    let mut before_all = Vec::new();
+    let mut previous: Option<u32> = None;
+    for &index in &fresh {
+        if new.contains(&index) {
+            match previous {
+                Some(old) => after.entry(old).or_default().push(index),
+                None => before_all.push(index),
+            }
+        } else {
+            if previous.is_some_and(|old| old >= index) {
+                return Err("retained procedures are not in fresh named-procedure order".into());
+            }
+            previous = Some(index);
+        }
+    }
+    let first_source = fresh.iter().copied().filter(|index| !new.contains(index)).min();
+    let mut order = Vec::with_capacity(total);
+    for old in 0..first_new {
+        if reserved(old as usize) {
+            continue;
+        }
+        if Some(old) == first_source {
+            order.extend(before_all.iter().copied());
+        }
+        order.push(old);
+        if let Some(moved) = after.get(&old) {
+            order.extend(moved.iter().copied());
+        }
+    }
+    if first_source.is_none() {
+        order.extend(before_all.iter().copied());
+    }
+    let mut map = vec![u32::MAX; total];
+    for (old, slot) in map.iter_mut().enumerate() {
+        if reserved(old) {
+            *slot = old as u32;
+        }
+    }
+    let mut next = 0usize;
+    for old in order {
+        while reserved(next) {
+            next += 1;
+        }
+        map[old as usize] = next as u32;
+        next += 1;
+    }
+    if next > total || map.iter().any(|&new| new == u32::MAX) {
+        return Err("appended procedure placement is incomplete".into());
+    }
+    if map.iter().enumerate().all(|(old, &new)| old as u32 == new) {
+        return Ok(None);
+    }
+    Ok(Some(map))
+}
+
+/// The current indexes of the source callables `tables` holds, in fresh named-procedure order: declared callables in
+/// emission order, then overrides in emission order, keyed as `class_projection::member_contribution` keys them.
+fn fresh_source_procedures(
+    frontend: &dm_tree::frontend::ColdFrontend,
+    tables: &dm_link::LinkTables,
+) -> Result<Vec<u32>, String> {
+    let tree = &frontend.snapshot.tree;
+    let mut declared = Vec::new();
+    let mut overrides = Vec::new();
+    for &id in frontend.emission_order.iter() {
+        let Some(occurrence) = frontend.snapshot.occurrences.get(id) else {
+            return Err("emission order names an unknown occurrence".into());
+        };
+        let dm_tree::Target::Member(member_id) = occurrence.target else {
+            continue;
+        };
+        let Some(member) = tree.member(member_id) else {
+            return Err("emission order names an unknown member".into());
+        };
+        let verb = match member.kind {
+            dm_tree::MemberKind::Proc => false,
+            dm_tree::MemberKind::Verb => true,
+            _ => continue,
+        };
+        let owner = tree.type_node(member.owner).ok_or("callable owner has no type")?.path;
+        let depth = tree
+            .override_chain(member_id)
+            .iter()
+            .filter(|id| {
+                tree.member(**id).is_some_and(|previous| {
+                    previous.owner == member.owner && previous.kind == member.kind && previous.name == member.name
+                })
+            })
+            .count()
+            .checked_sub(1)
+            .ok_or("callable is missing from its own override chain")?;
+        let occurrence = u32::try_from(depth).map_err(|_| "procedure occurrence overflow")?;
+        let key = if verb {
+            dm_link::Key::Verb { owner, name: member.name, occurrence }
+        } else {
+            dm_link::Key::Proc { owner, name: member.name, occurrence }
+        };
+        if member.definition == dm_tree::DefinitionMode::Declare {
+            declared.push(key);
+        } else {
+            overrides.push(key);
+        }
+    }
+    Ok(declared.into_iter().chain(overrides).filter_map(|key| tables.index(key)).collect())
+}
+
 fn mention_offsets(text: &[u8], name: &[u8]) -> Vec<usize> {
     memchr::memmem::find_iter(text, name)
         .filter(|&at| word_at(text, at, name))
@@ -537,6 +670,10 @@ pub(super) fn splice_appended(
         }));
     }
     procedures.sort_by_key(|(index, _, _)| *index);
+    // The appended procedures take the next free indexes; their fresh position is runtime-observable (typesof(/T/proc),
+    // callHook), so the table is renumbered to fresh order once they are emitted (`fresh_procedure_map`).
+    let appended_indexes: Vec<u32> = procedures.iter().map(|(index, _, _)| *index).collect();
+    let proc_map = fresh_procedure_map(frontend, &tables, &appended_indexes)?;
     // Added plain vars: one Variables record and one pair in the owner's
     // declaring-variable list each. The pair goes where a fresh build puts it:
     // authored declaration order among the owner's declared vars.
@@ -702,10 +839,24 @@ pub(super) fn splice_appended(
                 let id = crate::composition::append_list(model, replacement)?;
                 model.classes[*class].lists_and_procs[slot] = id;
             }
+            if let Some(map) = &proc_map {
+                let _timer = dm_profile::detail_timer("append.remap_procedures");
+                if map.len() != model.procs.len() {
+                    return Err(crate::composition::CompositionError::NonContiguous(
+                        "procedure map does not cover the patched procedure table".into(),
+                    ));
+                }
+                model.remap_procedures(map).map_err(|error| {
+                    crate::composition::CompositionError::NonContiguous(format!("procedure remap: {error}"))
+                })?;
+            }
             Ok(())
         },
         crate::composition::PatchLink {
-            tables: tables.clone(),
+            tables: match &proc_map {
+                Some(map) => tables.renumbered(dm_link::Table::Procedure, map),
+                None => tables.clone(),
+            },
             mobs: link.mobs.clone(),
             initializers,
         },
