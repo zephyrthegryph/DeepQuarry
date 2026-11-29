@@ -263,9 +263,10 @@ each result with their digests, so after an edit only the walks that touched the
 
 **Generator folds** (`incr::fold`, November 2026). A whole-tree generator that names what it reads (`Generator::fold_inputs`: the
 declarations' key, merged per-file facts) and asks the model only through recorded lookups (`GenCx::ask`, answered by
-`Generator::lookup`: a var's declared type) keeps its rendered files and findings in `fold-<name>` with the lookups and their
-answers. A run whose inputs digest the same asks the lookups again and, while every answer is the same, takes the held render: a body
-edit that changes no fact renders nothing and writes nothing. `declare` and `declare_ids` fold this way. `DQ_FOLD_VERIFY=1` renders a
+`Generator::lookup`: a var's declared type, a var's value on each subtype) keeps its rendered files and findings in `fold-<name>`
+with the lookups and their answers. A run whose inputs digest the same asks the lookups again and, while every answer is the same,
+takes the held render: a body edit that changes no fact renders nothing and writes nothing. `declare`, `declare_ids` and `ui_types`
+fold this way. `DQ_FOLD_VERIFY=1` renders a
 held fold anyway and reports a difference (`VERIFY FAILED`: something read that the inputs and lookups do not name); `DQ_FOLD_OFF=name,...`
 (or `all`) renders those every run.
 
