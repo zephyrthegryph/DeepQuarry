@@ -494,6 +494,44 @@ pub fn walk(key: impl FnOnce() -> String, context: impl FnOnce() -> u128, sem: &
     set
 }
 
+/// What stands behind the result a walk of `key` has this run, without decoding it: a digest of the context it was walked in and of
+/// every dependency it read with that dependency's digest now, for a walk this run made or a stored one every dependency of which still
+/// digests the same (the stored result then serves this run). Two runs with one proof for a key have one result for it. 0 when the
+/// cache is off or nothing valid is kept for the key (a later walk would walk it again).
+pub fn proof(key: &str, sem: &Sem) -> u64 {
+    if !enabled() {
+        return 0;
+    }
+    let digests = digests();
+    let of = |ctx: u128, ds: &mut Vec<(u64, u64)>| -> u64 {
+        ds.sort_unstable();
+        let mut h = blake3::Hasher::new();
+        h.update(key.as_bytes());
+        h.update(&ctx.to_le_bytes());
+        for (id, g) in ds.iter() {
+            h.update(&id.to_le_bytes());
+            h.update(&g.to_le_bytes());
+        }
+        u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().unwrap()) | 1
+    };
+    if let Some((ctx, ids)) = fresh().lock().unwrap().get(key).map(|(c, ids, _)| (*c, ids.clone())) {
+        let mut ds: Vec<(u64, u64)> = ids.iter().map(|id| (*id, digests.get(sem, *id))).collect();
+        return of(ctx, &mut ds);
+    }
+    let Some(l) = loaded() else { return 0 };
+    let Some((ctx, ds, _)) = l.delta.get(key).or_else(|| l.base.get(key)) else { return 0 };
+    if ds.iter().any(|(id, g)| digests.get(sem, *id) != *g) {
+        return 0;
+    }
+    let mut ds = ds.clone();
+    of(*ctx, &mut ds)
+}
+
+/// Whether walks are kept between runs (a [`proof`] means something).
+pub fn on() -> bool {
+    enabled()
+}
+
 static T_CTX: AtomicUsize = AtomicUsize::new(0);
 static T_LOOKUP: AtomicUsize = AtomicUsize::new(0);
 

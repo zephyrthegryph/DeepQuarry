@@ -771,7 +771,17 @@ impl<'a> ReadsEngine<'a> {
         if !self.sem.cacheable() {
             return std::sync::Arc::new(self.analyze_uncached(ty, name));
         }
-        super::walk_cache::walk(|| format!("{}|a|{}|{}", self.flavor(), ty, name), || self.context(), self.sem, super::walk_cache::digests(), || self.analyze_uncached(ty, name))
+        super::walk_cache::walk(|| self.walk_key(ty, name), || self.context(), self.sem, super::walk_cache::digests(), || self.analyze_uncached(ty, name))
+    }
+
+    /// The walk cache's key of [`analyze_shared`](Self::analyze_shared)`(ty, name)` (a [`super::walk_cache::proof`] names its result).
+    pub fn walk_key(&self, ty: &str, name: &str) -> String {
+        format!("{}|a|{}|{}", self.flavor(), ty, name)
+    }
+
+    /// The walk cache's key of [`analyze_handler_shared`](Self::analyze_handler_shared)`(ty, name, ctx_ty)`.
+    pub fn walk_key_handler(&self, ty: &str, name: &str, ctx_ty: &str) -> String {
+        format!("{}|h|{}|{}|{}", self.flavor(), ty, name, ctx_ty)
     }
 
     /// Which engine walked: the stored results of one kind never serve another.
@@ -824,7 +834,7 @@ impl<'a> ReadsEngine<'a> {
         if !self.sem.cacheable() {
             return std::sync::Arc::new(self.analyze_handler_uncached(ty, name, ctx_ty));
         }
-        super::walk_cache::walk(|| format!("{}|h|{}|{}|{}", self.flavor(), ty, name, ctx_ty), || self.context(), self.sem, super::walk_cache::digests(), || self.analyze_handler_uncached(ty, name, ctx_ty))
+        super::walk_cache::walk(|| self.walk_key_handler(ty, name, ctx_ty), || self.context(), self.sem, super::walk_cache::digests(), || self.analyze_handler_uncached(ty, name, ctx_ty))
     }
 
     fn analyze_handler_uncached(&self, ty: &str, name: &str, ctx_ty: &str) -> ReadSet {

@@ -266,7 +266,8 @@ declarations' key, merged per-file facts) and asks the model only through record
 `Generator::lookup`: a var's declared type, a var's value on each subtype) keeps its rendered files and findings in `fold-<name>`
 with the lookups and their answers. A run whose inputs digest the same asks the lookups again and, while every answer is the same,
 takes the held render: a body edit that changes no fact renders nothing and writes nothing. `declare`, `declare_ids` and `ui_types`
-fold this way. `DQ_FOLD_VERIFY=1` renders a
+fold this way; `gen deps`' analysis (`deps::analyzed`, shared by `deps`, `plans`, `auto_tracked` and the lints) folds the same way
+with the walk context and a proof of every walk it read (`walk_cache::proof`) as its lookups. `DQ_FOLD_VERIFY=1` renders a
 held fold anyway and reports a difference (`VERIFY FAILED`: something read that the inputs and lookups do not name); `DQ_FOLD_OFF=name,...`
 (or `all`) renders those every run.
 
