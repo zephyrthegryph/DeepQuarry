@@ -15,7 +15,10 @@ This path is experimental. Captured historical DeepQuarry builds complete and
 match independent fresh-native outputs; that does not establish BYOND runtime
 parity or current-master admission. Unsupported semantics fail before output
 publication. The CLI and daemon share the request pipeline; `--no-daemon` selects
-a one-shot host. Retained sessions reuse admitted source, semantic, query and
+a one-shot host. With the disk cache, a one-shot compile restores the stored patch
+base of its program text and declarations and patches a body edit on it, and a whole
+compile stores its base for the next process (on by default; `DMB_ONE_SHOT_PATCH_BASE=0`
+takes the plain one-shot host, which stores and restores nothing). Retained sessions reuse admitted source, semantic, query and
 procedure artifacts, but full output projection and several global stages remain.
 The pinned target is BYOND 516.1687; the driver
 supplies its default version macros and accepts explicit source defines.

@@ -3,6 +3,8 @@
 use super::*;
 use std::path::PathBuf;
 
+/// Restored bases dropped after their admission declined (`release_declined_restored_base`), for the tests.
+static RELEASED_DECLINED_BASES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// Writes of replaced bases still running (`spill_replaced`); a restore waits for them.
 static PENDING: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(Vec::new());
 
@@ -13,6 +15,9 @@ pub(super) struct SpillState {
     target: Option<(PathBuf, u128)>,
     /// What the file held when this generation last looked or wrote.
     stored: Option<crate::variant_spill::Header>,
+    /// The file and image digest of the base this generation last restored (`restore_patch_base`), while that base may
+    /// still be the slot's: dropping it loses nothing that file does not hold (`release_declined_restored_base`).
+    restored: Option<(u128, u128)>,
 }
 
 impl RetainedGeneration {
@@ -108,7 +113,7 @@ impl RetainedGeneration {
             return None;
         };
         let text = base.text_key();
-        let file = crate::variant_spill::text_key(key, text);
+        let file = crate::variant_spill::text_key(key, text, base.declarations());
         let hash = image.rows.image().content_hash();
         if crate::variant_spill::peek(&directory, file).is_some_and(|header| header.dmb_hash == hash) {
             return Some(format!("image {hash:032x} already stored"));
@@ -140,7 +145,7 @@ impl RetainedGeneration {
         let (Some(base), Some(link), Some(image)) = (replaced.base.clone(), replaced.link.clone(), replaced.image.clone()) else {
             return;
         };
-        let file = crate::variant_spill::text_key(key, base.text_key());
+        let file = crate::variant_spill::text_key(key, base.text_key(), base.declarations());
         if crate::variant_spill::peek(&directory, file).is_some_and(|header| header.dmb_hash == base.dmb_hash()) {
             return;
         }
@@ -165,9 +170,11 @@ impl RetainedGeneration {
     }
 
     /// Make the patch base one whose program text is the request's (`wanted`, from `OutputBase::text_key`): the live one
-    /// if it is, else the variant's stored base or the stored base of that text (written when a full build replaced it).
-    /// A live base of other text is stored before it is swapped out. Returns whether a base was installed.
-    pub(crate) fn restore_patch_base(&self, wanted: (u128, usize)) -> bool {
+    /// if it is, else the variant's stored base or the stored base of that text and of the request's declaration identity
+    /// (`declarations`; written when a full build replaced it or after a whole compile). A stored base of other
+    /// declarations is never restored: its admission would decline (`QueryDb::prove_facts`) after decoding it. A live base
+    /// of other text is stored before it is swapped out. Returns whether a base was installed.
+    pub(crate) fn restore_patch_base(&self, wanted: (u128, usize), declarations: u128) -> bool {
         let Some((directory, key)) = self.spill.lock().unwrap_or_else(|e| e.into_inner()).target.clone() else {
             return false;
         };
@@ -181,8 +188,10 @@ impl RetainedGeneration {
             let _ = handle.join();
         }
         let wanted_key = (wanted.0, wanted.1 as u64);
-        let file = [key, crate::variant_spill::text_key(key, wanted)].into_iter().find(|&file| {
-            crate::variant_spill::peek(&directory, file).is_some_and(|header| header.text_key == wanted_key)
+        let file = [key, crate::variant_spill::text_key(key, wanted, Some(declarations))].into_iter().find(|&file| {
+            crate::variant_spill::peek(&directory, file).is_some_and(|header| {
+                header.text_key == wanted_key && header.declarations.is_none_or(|stored| stored == declarations)
+            })
         });
         let Some(file) = file else {
             return false;
@@ -216,8 +225,12 @@ impl RetainedGeneration {
         if previous.base.is_some() && previous.image.is_some() && previous.link.is_some() {
             self.spill_replaced(Arc::new(previous));
         }
-        if file == key {
-            self.spill.lock().unwrap_or_else(|e| e.into_inner()).stored = Some(header.clone());
+        {
+            let mut state = self.spill.lock().unwrap_or_else(|e| e.into_inner());
+            if file == key {
+                state.stored = Some(header.clone());
+            }
+            state.restored = Some((file, header.dmb_hash));
         }
         crate::daemon_eprintln!(
             "native variant spill: restored patch base image={:032x} bodies={} {:.1} MB in {:.2}s",
@@ -226,6 +239,43 @@ impl RetainedGeneration {
             header.image_bytes as f64 / 1e6,
             started.elapsed().as_secs_f64()
         );
+        true
+    }
+
+    /// After the request declined to patch on a base this generation restored from disk: drop it from the slot now instead
+    /// of holding it through the whole compile that follows (the restored base and its decoded tables are about 1 GB on the
+    /// production tree, and the whole compile replaces it at publication anyway). Only a base its stored file still holds
+    /// is dropped, so a later request restores the same one again; a live base (built in this process) is kept, it may
+    /// exist nowhere else. The free runs on a helper thread, off the request's path.
+    /// How many restored bases this process released after a declined admission (for the tests).
+    #[cfg(test)]
+    pub(crate) fn released_declined_bases() -> u64 {
+        RELEASED_DECLINED_BASES.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    pub(crate) fn release_declined_restored_base(&self) -> bool {
+        let (target, restored) = {
+            let state = self.spill.lock().unwrap_or_else(|e| e.into_inner());
+            (state.target.clone(), state.restored)
+        };
+        let (Some((directory, _)), Some((file, hash))) = (target, restored) else {
+            return false;
+        };
+        let mut slot = self.patch.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.base.as_ref().is_none_or(|base| base.dmb_hash() != hash) {
+            return false;
+        }
+        if !crate::variant_spill::peek(&directory, file).is_some_and(|header| header.dmb_hash == hash) {
+            return false;
+        }
+        let released = std::mem::take(&mut *slot);
+        drop(slot);
+        self.spill.lock().unwrap_or_else(|e| e.into_inner()).restored = None;
+        RELEASED_DECLINED_BASES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let freed = std::thread::Builder::new().name("dmbc-free-base".into()).spawn(move || drop(released));
+        if let Err(error) = freed {
+            crate::daemon_eprintln!("native variant spill: could not free the declined base on a helper thread: {error}");
+        }
+        crate::daemon_eprintln!("native variant spill: released the declined restored base image={hash:032x}");
         true
     }
 }

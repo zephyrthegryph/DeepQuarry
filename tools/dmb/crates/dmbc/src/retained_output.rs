@@ -574,10 +574,19 @@ pub struct OutputBase {
     pub(crate) dmb_hash: u128,
 }
 impl OutputBase {
-    /// Base of a completed full build.
+    /// What a base keeps of each lowered unit (`UnitBase::of_record`), taken as soon as the build has the records: the
+    /// records hold every unit's lowered contribution, about 1.4 GB on the production tree, which a whole compile that
+    /// leaves a base otherwise held through composition and publication (the plain host frees it when it seals).
+    pub(crate) fn unit_digests(records: Vec<crate::symbolic::PreparedPatchRecord>) -> Vec<(UnitIdentity, UnitBase)> {
+        use rayon::prelude::*;
+        let digests = records.par_iter().with_min_len(1024).map(|record| (record.record.identity(), UnitBase::of_record(record))).collect();
+        drop(records);
+        digests
+    }
+    /// Base of a completed full build, from its units' digests (`unit_digests`).
     pub(crate) fn of_full_build(
         shape: Arc<SourceShape>,
-        records: Vec<crate::symbolic::PreparedPatchRecord>,
+        digests: Vec<(UnitIdentity, UnitBase)>,
         inputs: crate::input_snapshot::InputSnapshot,
         archive: crate::publish::ResourceIdentity,
         warnings: OutputWarnings,
@@ -587,11 +596,6 @@ impl OutputBase {
         facts: Option<crate::query_db::AnswerFacts>,
         dmb_hash: u128,
     ) -> Option<Self> {
-        let digests: Vec<(UnitIdentity, UnitBase)> = {
-            use rayon::prelude::*;
-            records.par_iter().with_min_len(1024).map(|record| (record.record.identity(), UnitBase::of_record(record))).collect()
-        };
-        drop(records);
         let mut units = BTreeMap::new();
         for (identity, unit) in digests {
             // Duplicate identities never splice; the linker rejects them anyway.
@@ -619,6 +623,12 @@ impl OutputBase {
     }
     pub(crate) fn dmb_hash(&self) -> u128 {
         self.dmb_hash
+    }
+    /// The declaration identity the base was built from (`AnswerFacts::tree`), when its answers kept facts. A base restored
+    /// in another process is admitted only by a tree of this identity (`QueryDb::prove_facts`), so it is part of the
+    /// stored base's file name (`variant_spill::text_key`).
+    pub(crate) fn declarations(&self) -> Option<u128> {
+        self.facts.as_ref().map(|facts| facts.tree)
     }
     pub(crate) fn with_output_hash(mut self, hash: u128) -> Self {
         self.dmb_hash = hash;
@@ -768,7 +778,7 @@ pub(crate) fn admit(
     let keeps_live = retained.generation.patch_base().is_some_and(|(live, _, _)| {
         live.text_key() == shape.text_key() || Some(live.shape.tree_identity) == edited_from
     });
-    if !keeps_live && retained.generation.restore_patch_base(shape.text_key()) {
+    if !keeps_live && retained.generation.restore_patch_base(shape.text_key(), tree.declaration_identity()) {
         crate::daemon_eprintln!("native incremental output: restored the stored patch base of this program text");
     }
     let (base, link, image) = retained

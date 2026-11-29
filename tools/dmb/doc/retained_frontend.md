@@ -1303,7 +1303,11 @@ compiles whole.
 
 ### Default off, and what a whole compile through the patch-capable host costs (2026-11-28, lanes `compiler/one-shot-default-off`)
 
-The one-shot patch base is off by default (`DMB_ONE_SHOT_PATCH_BASE=1` turns it on): every build of a user who runs without a
+**Since 2026-11-29 the one-shot patch base is on by default** (user decision: "Enable disk reuse"; `DMB_ONE_SHOT_PATCH_BASE`
+unset means on, `=0` takes the plain host; test `a_one_shot_compile_stores_and_patches_a_base_unless_opted_out`). What
+follows is the record of why it was off.
+
+The one-shot patch base was off by default (`DMB_ONE_SHOT_PATCH_BASE=1` turns it on): every build of a user who runs without a
 daemon is a one-shot compile, and a whole compile through the patch-capable host costs more than the plain one-shot host.
 Measured (release builds, 8 workers, one binary with the switch unset against `=1`, interleaved per sample; CPU load 39-100%
 from another session's builds, so CPU time and peak private are the numbers to read, wall is noise):

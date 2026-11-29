@@ -276,19 +276,43 @@ fn a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored() {
     assert_eq!((&reverted.1, &reverted.2), (&oracle.1, &oracle.2), "revert vs a fresh compile: byte-identical");
 }
 
-/// Without `DMB_ONE_SHOT_PATCH_BASE=1` a one-shot compile is the plain one-shot host: it stores no patch base.
+/// A one-shot compile takes the patch-capable host by default: it stores its base and the next one-shot body edit patches
+/// on it. `DMB_ONE_SHOT_PATCH_BASE=0` (and only `0`) takes the plain one-shot host.
 #[test]
-fn a_one_shot_compile_is_the_plain_host_unless_opted_in() {
+fn a_one_shot_compile_stores_and_patches_a_base_unless_opted_out() {
+    use std::ffi::OsStr;
+    assert!(crate::request_runner::one_shot_patch_base_enabled(None), "unset: on");
+    assert!(crate::request_runner::one_shot_patch_base_enabled(Some(OsStr::new("1"))));
+    assert!(!crate::request_runner::one_shot_patch_base_enabled(Some(OsStr::new("0"))), "0: the plain host");
     if std::env::var_os("DMB_ONE_SHOT_PATCH_BASE").is_some() {
-        return; // the environment chose; this test checks the default
+        return; // the environment chose; the rest checks the default
     }
     let roots = Roots::new();
     roots.edit(0, TREE);
-    let mut request = request(&roots, 0, false);
+    let applied = || crate::retained_output::applied(&roots.manifest(0));
+    let one_shot = |roots: &Roots| {
+        let mut request = request(roots, 0, false);
+        request.no_cache = false;
+        let destination = request.artifact_directory.as_ref().unwrap().clone();
+        let _binding = control::bind(control::Cancellation::default());
+        published(crate::request_runner::run_build(request).unwrap(), &destination)
+    };
+    one_shot(&roots);
+    assert_eq!(spill_files(&roots).len(), 1, "the default one-shot compile stored its patch base");
+    let start = applied();
+    roots.edit(0, &TREE.replace("return a + 1", "return a + 2"));
+    let patched = one_shot(&roots);
+    assert_eq!(applied(), start + 1, "the default one-shot body edit restored and patched the stored base");
+    let oracle = fresh(&roots);
+    assert_eq!((&patched.1, &patched.2), (&oracle.1, &oracle.2), "default one-shot patch vs a fresh compile");
+
+    let plain = Roots::new();
+    plain.edit(0, TREE);
+    let mut request = request(&plain, 0, false);
     request.no_cache = false;
     let _binding = control::bind(control::Cancellation::default());
-    crate::request_runner::run_build(request).unwrap();
-    assert!(spill_files(&roots).is_empty(), "the default one-shot compile stored a patch base");
+    crate::request_runner::run_build_plain_one_shot(request).unwrap();
+    assert!(spill_files(&plain).is_empty(), "DMB_ONE_SHOT_PATCH_BASE=0 is the plain host: no patch base stored");
 }
 
 /// A renamed procedure that nothing calls, body unchanged: the program-text key (`SourceShape::text_key`) does not see the
@@ -367,4 +391,88 @@ fn a_session_on_a_restored_base_reuses_its_startup_capture_after_the_first_patch
     roots.edit(0, &tree.replace("var/static/calls = 0", "var/static/calls = 5"));
     let restarted = build(&shared, &roots);
     assert_equivalent_outputs(&restarted, &fresh(&roots), "a changed static vs a fresh compile");
+}
+
+/// Two declaration sets that share a program-text key (a renamed procedure; the key leaves names out) each keep a stored base
+/// of their own (`variant_spill::text_key` takes the declaration identity), so one-shot body edits of either patch. With one
+/// file per text key, each set's whole compile overwrote the other's base, and the next edit of the other set restored that
+/// base, decoded it, declined it ("the declarations differ") and compiled whole while holding it.
+#[test]
+fn declaration_sets_that_share_a_text_key_keep_a_stored_base_each() {
+    let roots = Roots::new();
+    let applied = || crate::retained_output::applied(&roots.manifest(0));
+    let one_shot = |roots: &Roots| {
+        let mut request = request(roots, 0, false);
+        request.no_cache = false;
+        let destination = request.artifact_directory.as_ref().unwrap().clone();
+        let _binding = control::bind(control::Cancellation::default());
+        published(crate::request_runner::run_build_keeping_patch_base(request).unwrap(), &destination)
+    };
+    let renamed = TREE.replace("/proc/second(a)", "/proc/second_renamed(a)");
+    roots.edit(0, TREE);
+    one_shot(&roots);
+    roots.edit(0, &renamed);
+    let start = applied();
+    one_shot(&roots);
+    assert_eq!(applied(), start, "the renamed set has no base of its own yet: a whole compile");
+    assert_eq!(spill_files(&roots).len(), 2, "each declaration set's base has a file of its own");
+
+    roots.edit(0, &TREE.replace("return a + 1", "return a + 2"));
+    let original = one_shot(&roots);
+    assert_eq!(applied(), start + 1, "a body edit of the first set patches its own stored base");
+    let oracle = fresh(&roots);
+    assert_eq!((&original.1, &original.2), (&oracle.1, &oracle.2), "first set's patch vs a fresh compile");
+
+    roots.edit(0, &renamed.replace("return a + 1", "return a + 5"));
+    let other = one_shot(&roots);
+    assert_eq!(applied(), start + 2, "a body edit of the renamed set patches its own stored base");
+    let oracle = fresh(&roots);
+    assert_eq!((&other.1, &other.2), (&oracle.1, &oracle.2), "renamed set's patch vs a fresh compile");
+
+    roots.edit(0, &TREE.replace("/proc/second(a)", "/proc/second_third(a)"));
+    let third = one_shot(&roots);
+    assert_eq!(applied(), start + 2, "a third declaration set with the same text key compiles whole");
+    let oracle = fresh(&roots);
+    assert_eq!((&third.1, &third.2), (&oracle.1, &oracle.2), "third set vs a fresh compile");
+    assert_eq!(spill_files(&roots).len(), 3, "and stores its base beside the other two");
+}
+
+/// A stored base restored for a request whose admission then declines it (here a resource the base read changed) is
+/// dropped before the whole compile runs instead of being held through it; the whole compile is still the fresh one, and
+/// the base it stores serves the next body edit.
+#[test]
+fn a_restored_base_whose_admission_declines_is_released_and_the_next_edit_patches() {
+    let roots = Roots::new();
+    let applied = || crate::retained_output::applied(&roots.manifest(0));
+    let one_shot = |roots: &Roots| {
+        let mut request = request(roots, 0, false);
+        request.no_cache = false;
+        let destination = request.artifact_directory.as_ref().unwrap().clone();
+        let _binding = control::bind(control::Cancellation::default());
+        published(crate::request_runner::run_build_keeping_patch_base(request).unwrap(), &destination)
+    };
+    let asset = roots.0.join("root-0/asset.txt");
+    let tree = format!("{TREE}/datum/holder/var/asset = 'asset.txt'\n");
+    std::fs::write(&asset, "first").unwrap();
+    roots.edit(0, &tree);
+    one_shot(&roots);
+    let start = applied();
+    let released = crate::composition::RetainedGeneration::released_declined_bases();
+
+    std::fs::write(&asset, "second, longer").unwrap();
+    roots.edit(0, &tree.replace("return a + 1", "return a + 2"));
+    let whole = one_shot(&roots);
+    assert_eq!(applied(), start, "a changed resource declines the restored base: a whole compile");
+    assert!(
+        crate::composition::RetainedGeneration::released_declined_bases() > released,
+        "the declined restored base was released before the whole compile"
+    );
+    let oracle = fresh(&roots);
+    assert_eq!((&whole.1, &whole.2), (&oracle.1, &oracle.2), "whole compile after the release vs a fresh compile");
+
+    roots.edit(0, &tree.replace("return a + 1", "return a + 3"));
+    let patched = one_shot(&roots);
+    assert_eq!(applied(), start + 1, "the next body edit patches the base the whole compile stored");
+    let oracle = fresh(&roots);
+    assert_eq!((&patched.1, &patched.2), (&oracle.1, &oracle.2), "patch after the release vs a fresh compile");
 }

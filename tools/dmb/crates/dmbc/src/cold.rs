@@ -361,6 +361,7 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
     let abi_preparation = total.elapsed();
     dm_profile::request_mark("cold.abi_prepared");
     if let Some(retained) = retained {
+        let generation = retained.generation;
         crate::daemon_eprintln!(
             "native incremental output: before admit {:.3}s (startup + ABI preparation)",
             abi_preparation.as_secs_f64()
@@ -383,6 +384,7 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
             Err(reason) => {
                 crate::compile_stats::note_full(format!("incremental output declined: {reason}"));
                 crate::daemon_eprintln!("native incremental output: declined, whole program: {reason}");
+                generation.release_declined_restored_base();
                 // The whole-program path reads the initializer plan the patch attempt deferred.
                 startup
                     .complete_plan()
