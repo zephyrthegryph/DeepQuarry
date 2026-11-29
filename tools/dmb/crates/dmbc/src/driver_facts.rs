@@ -580,6 +580,7 @@ fn prepare_source_abi_mode_on_executor(
     let mut changed_layouts: std::collections::HashSet<MemberId> = std::collections::HashSet::new();
     let mut provisional_accepted = 0usize;
     let mut wave_recomputed = 0usize;
+    let mut recomputed_units = Vec::new();
     let mut failures = BTreeMap::new();
     // Only dirty rows enter dependency waves. Admitted immutable layouts already
     // satisfy their current predecessor edges and never re-enter worker dispatch.
@@ -704,6 +705,14 @@ fn prepare_source_abi_mode_on_executor(
                     provisional_accepted += 1;
                 } else {
                     wave_recomputed += 1;
+                    if let Some(identity) = roster.identity(ordinal) {
+                        recomputed_units.push(UnitIdentity {
+                            owner: identity.owner,
+                            name: identity.name,
+                            namespace: if identity.verb { Namespace::Verb } else { Namespace::Proc },
+                            occurrence: identity.occurrence,
+                        });
+                    }
                     let same = match (&result, candidate_layouts.get(&member)) {
                         (Ok(unit), Some(old)) => unit
                             .abi
@@ -738,6 +747,9 @@ fn prepare_source_abi_mode_on_executor(
         }
     }
 
+    if let Some(store) = artifacts {
+        abi_scheduler::forget_recomputed(store, recomputed_units);
+    }
     dm_profile::request_mark("abi.waves");
     if artifacts.is_some() {
         crate::daemon_eprintln!(

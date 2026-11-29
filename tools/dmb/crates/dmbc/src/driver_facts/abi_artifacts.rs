@@ -63,6 +63,8 @@ pub struct AbiArtifacts {
     pub(super) proven: std::sync::Mutex<ProvenRows>,
     /// Rows admitted without asking their answers again (`ProvenRows`), over the store's life.
     pub(super) proven_reused: AtomicUsize,
+    /// Fingerprint of the unit key set the store was last pruned to (`prune`); cleared by any other prune.
+    pruned: std::sync::Mutex<Option<u128>>,
 }
 /// Candidate rows (the stored unit and its receipt, by unit key) whose every read held at one answer generation. While the
 /// table stays at that generation no answer they read has moved, so the same unit with the same receipt needs only its
@@ -70,7 +72,14 @@ pub struct AbiArtifacts {
 #[derive(Default)]
 pub(super) struct ProvenRows {
     pub(super) generation: Option<(u64, u64)>,
-    pub(super) rows: std::collections::HashMap<Arc<[u8]>, (Arc<UnitArtifact>, admission::Reads)>,
+    pub(super) rows: BTreeMap<crate::lowering::UnitIdentity, ProvenRow>,
+}
+/// One proven row: the unit's store key, the stored unit with its receipt, and the variant the session claimed.
+pub(super) struct ProvenRow {
+    pub(super) key: Arc<[u8]>,
+    pub(super) unit: Arc<UnitArtifact>,
+    pub(super) reads: admission::Reads,
+    pub(super) value: Option<Arc<Artifact>>,
 }
 impl Default for AbiArtifacts {
     fn default() -> Self {
@@ -96,6 +105,7 @@ impl Default for AbiArtifacts {
             query_db: None,
             proven: Default::default(),
             proven_reused: AtomicUsize::new(0),
+            pruned: Default::default(),
         }
     }
 }
@@ -108,6 +118,7 @@ impl AbiArtifacts {
             .prune_for_pressure(bytes, Self::compact_payload_charge);
         // The proven rows hold their units and receipts: let what the store dropped go (the next request proves again).
         *self.proven.lock().unwrap_or_else(|error| error.into_inner()) = ProvenRows::default();
+        *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) = None;
         self.groups.prune();
         report
     }
@@ -210,11 +221,30 @@ impl AbiArtifacts {
             self.recomputed.load(Ordering::Relaxed),
         )
     }
+    /// Keep only this request's unit keys. A hot edit's roster is the previous one's, so the same key set is retained again:
+    /// the fingerprint of the last retained set skips that pass (a write-locked sweep of the whole store, about 0.12 s on
+    /// DeepQuarry). Only keys of the current roster are ever inserted between two prunes, so an equal set retains nothing new.
     pub(super) fn prune(&self, keys: &Mutex<Vec<Arc<[u8]>>>) {
         let keys = keys.lock().unwrap_or_else(|error| error.into_inner());
+        let fingerprint = {
+            let mut sorted: Vec<&[u8]> = keys.iter().map(|key| key.as_ref()).collect();
+            sorted.sort_unstable();
+            sorted.dedup();
+            let mut hash = xxhash_rust::xxh3::Xxh3::new();
+            for key in sorted {
+                hash.update(&(key.len() as u64).to_le_bytes());
+                hash.update(key);
+            }
+            hash.digest128()
+        };
+        if *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) == Some(fingerprint) {
+            return;
+        }
         self.prune_keys(keys.iter().map(|key| key.as_ref()));
+        *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) = Some(fingerprint);
     }
     pub(super) fn prune_keys<'a>(&self, keys: impl IntoIterator<Item = &'a [u8]>) {
+        *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) = None;
         self.store.retain_current_keys(keys);
         self.groups.prune();
     }

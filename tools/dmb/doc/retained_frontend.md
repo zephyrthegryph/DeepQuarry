@@ -1441,6 +1441,22 @@ history with private caches (one-shot whole compile, string edit, string edit, n
 the string and numeric states byte-identical to master's; the added proc and the edit after it now EQUIVALENT to fresh without
 `--ignore-order` (master's were not).
 
+### Step 4: the ABI store visit and prune proportional to the edit (same lane, 2026-11-29)
+
+After step 1 every hot row was proven earlier, and the rest of ABI preparation was the scheduler's sequential visit of the store
+for all 105,882 unit keys (0.27-0.48 s) and the store prune to the current key set (0.12 s). A proven row is now also the
+request's candidate for its unit (`ProvenRow` keeps the key, unit, receipt and the claimed variant), so only units without a
+proven row are looked up in the store; the waves forget the rows of the units they recompute (`forget_recomputed`), so a
+recomputed unit's new variant is the next candidate. The prune keeps a fingerprint of the key set it last retained and skips an
+equal set (only keys of the current roster are inserted between two prunes). Test: `rows_proved_at_the_same_answer_generation_are_not_asked_again`
+also edits a unit's own ABI (`set invisibility`) and checks the next requests against a fresh preparation.
+
+Measured (release, hot daemon numeric body edits, interleaved per state, steps 1+2 (A) against steps 1-4 (B), private caches,
+8 workers, Below Normal, CPU load 13-80%, four hot samples each): ABI preparation A 0.60-2.32 s, B 0.42-0.49 s (the schedule
+itself 0.13-0.17 s: store visit 0.05-0.08, validation 0.07-0.08; prune 0.02 s, was 0.11); the four passes A 1.53-3.48 s, B 1.29-1.53 s;
+daemon CPU per edit A 7.16-8.91 s, B 6.27-6.64 s; wall A 3.31-5.81 s, B 2.81-3.02 s. Bytes equal at every step (A = B, and the
+numeric states equal a fresh compile).
+
 ### What a patch's bytes are, against a fresh compile (the invariant as of 2026-11-29)
 
 A patched output is always equivalent to a fresh compile of the same tree (same code, tables and resources; `dmb-equiv --all

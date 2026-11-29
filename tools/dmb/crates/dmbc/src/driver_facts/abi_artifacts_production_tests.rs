@@ -218,6 +218,13 @@ fn rows_proved_at_the_same_answer_generation_are_not_asked_again() {
     assert!(proven >= 3, "every row proved at this generation stands ({proven})");
     let (proven, _, _) = request(&BASE.replace("return y", "return y + 2"));
     assert!(proven >= 3, "{proven}");
+    // A body edit that changes a unit's own ABI (its `set` settings) recomputes that unit: the remembered row is forgotten, so
+    // the next request takes the new variant from the store, not the stale proven one, and still equals a fresh preparation.
+    let settings = BASE.replace("/datum/b/proc/r(z)\n", "/datum/b/proc/r(z)\n    set invisibility = 3\n");
+    request(&settings);
+    request(&settings.replace("set invisibility = 3", "set invisibility = 4"));
+    let (proven, _, _) = request(&settings.replace("set invisibility = 3", "set invisibility = 4").replace("return y", "return y + 5"));
+    assert!(proven >= 3, "{proven}");
     // Each edit that can move an answer moves the generation, and every row is proved against the table again.
     for edit in [
         BASE.replace("(x=1)", "(x=5)"),
