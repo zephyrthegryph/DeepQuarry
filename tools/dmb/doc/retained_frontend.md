@@ -1634,3 +1634,21 @@ tree: built and stored; the edit after it restored that one).
 
 Measured (dev-fast, patched one-shot body edits, not interleaved): tree resolution 2.6-3.0 s (rebuild) -> 0.50-0.56 s
 (restore 0.46-0.53 s: record lookup and unpack 0.1, symbols and meanings 0.12-0.18, leaves 0.08, tree 0.14).
+
+Proof (b), string-literal body edits (`return "p3 proof N"`: prime, body edit, body edit, revert), release builds of this change
+(B, `98b27e0b48`) and of master `33e79020de` (A) building the same patch history: B's `.dmb`/`.rsc` byte-identical to A's at all
+four steps and `dmb-equiv --all --ignore-debug` EQUIVALENT against a fresh `--no-daemon --no-cache` compile at all four.
+
+Measured (release, A = master `33e79020de`, B = this change, interleaved per sample, 8 workers, Below Normal, `.measure-lock`
+held, CPU load 17-59% before each sample, no rv-cli builds running):
+
+| | A wall / CPU / peak private | B wall / CPU / peak private |
+|---|---|---|
+| patched one-shot body edit | 13.8 / 32.6 s / 5.05 GB; 16.5 / 35.5 / 5.04; 15.0 / 34.3 / 5.07 | 12.0 / 29.8 s / 4.79 GB; 14.4 / 30.9 / 4.74; 12.2 / 29.1 / 4.80 |
+| declaration edit (plain host, whole compile) | 25.6 / 61.1 s / 5.71 GB; 27.0 / 61.8 / 5.79; 23.9 / 56.8 / 5.74 | 26.3 / 63.7 s / 5.83 GB; 27.9 / 62.6 / 5.87; 28.2 / 59.4 / 5.84 |
+
+Tree resolution on the body edits: A 2.42-2.73 s, B 0.43-0.50 s. A whole compile pays the encode (0.53-0.63 s CPU on a helper
+thread) and the staged record (+0.08-0.12 GB peak); the third B declaration sample's 5.5 s tree rebuild is the rebuild itself
+(the same code as A), not the store. Where a B body edit's front end goes now (release): plan 0.57, expansion 0.65, source index
+0.08, declaration parsing 0.92 (chunk scan 0.33, fragment decode 0.34, symbol catalog 0.24), origins 0.05, tree 0.43 (record
+lookup and unpack 0.07, meanings 0.11, leaves 0.07, tree 0.13), body indexing 0.12: 2.8 s of the 12.2 s.
