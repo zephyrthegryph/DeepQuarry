@@ -1775,3 +1775,67 @@ strings 32 MB, composition plan 17 MB, list words 12 MB, procedures 12 MB, class
 owners, the frontend, the procedure memo's units, before `spill_patch_base_of_new_text` encodes), or encode the base
 incrementally into the file instead of one 135 MB buffer. Both are in the base-store path (`request_runner::run_build_one_shot`,
 `RetainedGeneration::spill_patch_base_of_new_text`), which the patch-pass lane is also changing; not done here.
+
+## CPU of a one-shot whole compile, stage by stage (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+Release build `67ad016867` (master `b41fd0aa3a` plus the attribution below). The run is `dmbc compile deepquarry.dme
+--no-daemon --progress --workers 8`, a declaration edit (one added proc, so new program text and a whole compile) through the
+default one-shot host (patch-capable since 2026-11-29), with a warm disk cache, 8 rayon threads and `.measure-lock` held.
+The machine was saturated: CPU load 63-99% before each sample, with 4-11 rv-cli processes running, so CPU is the figure to
+read. Each of the three samples is an untraced run (process CPU, user and kernel time) followed by a traced run
+(`--trace` at one fixed path; the stage table).
+- **Untraced process CPU: 81.9-83.8 s** (user 68.0-70.8 s, kernel 13.0-14.4 s), wall 49.1-50.5 s (one 178.8 s sample at 99%
+  load stalled), peak private 5.84-5.87 GB.
+- **Traced: 116.1-117.7 s** (user 88.3-89.4, kernel 26.7-29.3). Tracing costs about 34 s of CPU: the Chrome writer (5-7 s), the
+  per-item spans (105,883 units times several items) and about 14 s more kernel time. So the traced stage CPU overstates
+  every stage that runs per-unit items (lowering, ABI). The shares are the reading.
+
+Attribution (added here): the tree encode thread and the base store now run as stages. Rayon's global pool threads are
+named under `--trace`, and a traced run prints every live thread's CPU by name (`native thread cpu:`,
+`dm_profile::thread_cpu`). Worker CPU outside stages is the `dm-build-N` threads' CPU minus the CPU of their outermost
+spans in the Chrome trace.
+
+| Stage (traced, 3 samples) | CPU s (range) | share | main-thread wall s (untraced) | threads (CPU / wall) | redone although its inputs did not change? |
+|---|---|---|---|---|---|
+| process start, CLI, profiler setup | 0.1-0.3 | 0.2% | (in the next row) | 1 | no |
+| stored-record checks (4 records: decode, 10,767 files, 1,689 folders, 13,824 negative probes) | 1.7-3.2 | 2.0% | 2.7-4.3 (with start) | 1 | yes: proves every stored record against every input, though a declaration edit serves none of them |
+| input scan (6,921 prepared inputs from disk, 2 read; lexical restore) | 1.2-1.6 | 1.2% | 0.8-1.2 | 1-2 | partly: validation per file is required, re-preparing unchanged text is not |
+| file reads, all stages (cache segments, resources) | 3.2-4.1 | 3.2% | (inside stages) | 8 | mostly yes (cache records of unchanged units) |
+| front end: plan | 1.2-1.5 | 1.2% | 1.06-1.08 | 1.3 | yes (only the edited file's directives changed) |
+| front end: expansion | 3.3-3.6 | 3.0% | 0.95-1.0 | 3.5 | yes (per-region records from disk, joined again) |
+| front end: declaration parsing | 3.7-4.3 | 3.4% | 1.7-2.3 | 2 | yes for every chunk but the edited one |
+| front end: tree resolution | 4.5-5.4 | 4.2% | 3.9-5.7 | 1.1 | required: new declarations mean a new tree (a rebuild with no predecessor in a new process) |
+| front end: indexing, callable roster, other | 1.8-2.0 | 1.7% | 0.4 | 4 | yes |
+| source checks, handoff | 0.3-0.4 | 0.3% | 1.5-4.0 (with source shape) | 1 | no (memo seeded from disk) |
+| resources and maps | 4.3-4.4 | 3.7% | 6.8-7.1 | 0.6 | yes: resource capture and validation of unchanged assets |
+| startup capture | 2.0-2.3 | 1.8% | 1.5-2.2 | 1.2 | mostly (6,202 static-bearing bodies recaptured) |
+| ABI preparation (105,883 units, all `changed_layouts`, all receipts replayed) | 21.9-23.0 | 19.1% | 2.3-3.0 | 8 | mostly yes: a new answer world asks every unit again, though one proc was added |
+| initializers (197,154 recomputed, 0 hits) | 7.7-8.5 | 7.1% | 3.7-4.5 | 2 | yes: nothing is reused across a declaration edit |
+| lowering: 105,882 disk hits, 1 lowered | 26.9-30.2 | 24.2% | 5.6-6.3 | 5 | yes: all of it is admitting unchanged records. Item wall shares: read replay 50%, lookup and decode 22%, ABI key 16%, resident check 12% |
+| linking | 3.7-4.2 | 3.4% | 3.1-3.2 | 1.3 | required (table assignment over the whole program) |
+| composition and encode | 3.0-3.5 | 2.9% | 3.7-4.2 | 0.9 | required for a whole compile |
+| publication (.dmb 74 MB, .rsc 217 MB, install) | 0.5-0.6 | 0.5% | 0.66-1.1 | 1 | required (the whole pair is published) |
+| finalization, cache batch (published in place) | 0.8 | 0.7% | 0.8-0.9 | 1 | required (new records only) |
+| main-thread glue (`build`, `request.compilation` exclusive) | 2.0-2.1 | 1.8% | - | - | - |
+| other small stages | 0.7-0.9 | 0.7% | - | - | - |
+| report, base store (135.5 MB spill) | (in `one_shot.base_store` and the unnamed threads) | - | 1.6-1.7 | 1-8 | required once per new program text |
+| compiler workers outside stages (idle spin, unstaged work), 8 threads | 1.0-1.3 | 1.0% | - | - | - |
+| rayon global pool, 8 threads (`par_iter` outside the build executor: preparation, digests, spill parts) | 5.8-6.2 | 5.1% | - | - | mixed |
+| trace overhead (Chrome writer, memory sampler) | 5.2-7.1 | 5.1% | - | - | tracing only |
+| main thread outside stages | 0.2-0.3 | 0.2% | - | - | - |
+| **unattributed** (threads that exited before the profile ended, process exit) | 2.7-2.9 | **2.4%** | - | - | - |
+| total (process CPU, traced) | 116.1-117.7 | 100% | 46.5-60 (traced wall) | | |
+
+What a declaration edit truly requires is the new tree (about 5 s), linking, composition and publication (about 8 s): roughly
+15% of the CPU. The rest re-derives facts whose inputs did not change. Three items stand out. Admitting 105,882 unchanged
+lowering records costs 24% of the CPU, and half of that is replaying their recorded reads. Asking all 105,883 ABI units again
+costs 19%: a new answer world invalidates every receipt, though the edit added one uncalled proc. Initializer classification
+reuses nothing (7%). Allocator and free cost is not a separate line: the process frees nothing at exit (the host is left to
+the exit), and frees during the build are inside the stage that drops the value. Kernel time is 13-14 s of 82 s untraced
+(16%), mostly page faults on newly allocated memory and mapped cache segments.
+
+Cold whole compile (1 sample, empty private cache `DMB_CACHE_DIR`, the same binary, load 67%, traced): 192.4 s CPU (user
+140.3 s, kernel 52.1 s), wall 156.5 s, peak 4.57 GB. Lowering 59.6 s (31%; 105,883 lowered, 0 disk hits), ABI 22.9 s (12%),
+declaration parsing 12.6 s, initializers 13.8 s, finalization 15.9 s (8%: publishing about 1.8 GB of new records in place,
+main thread 30.5 s wall), expansion 6.5 s, file reads 7.6 s, tree 5.3 s, rayon global 6.2 s, trace overhead 9.4 s.
+Unattributed: under 1% (by the same accounting).
