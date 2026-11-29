@@ -1570,7 +1570,7 @@ What remains of a one-shot's resources and maps (about 1.3 s): resource input va
 retained resource order 0.30 s (`resources.order.collect` 0.26), map initializers 0.26 s, resource demand 0.15 s, non-text
 parsing 0.15 s.
 
-## Plan: the front end of a new process from disk (items 4 and 5 of lane `compiler/one-shot-frontend-disk`, not built yet)
+## Plan: the front end of a new process from disk (items 4 and 5 of lane `compiler/one-shot-frontend-disk`; steps 1 and 2 landed, see "The resolved tree from disk" below)
 
 A patched one-shot body edit spends 5.4-5.7 s (release, 8 workers) in the front end: tree resolution 2.8 (member build 2.0, of
 it `previous` resolution 0.87 and member install 0.49; index 0.3), declaration parsing 1.05, expansion 0.77, planning 0.69,
@@ -1616,3 +1616,63 @@ Two follow-ups (same lane):
   body edit re-checks only what changed. Hot daemon `source_checks.bodies` 0.17-0.30 s -> 0.024-0.041 s (release, two private
   daemons interleaved, 5 edits each); daemon CPU per hot edit 11.2-12.2 -> 7.9-9.0 s across the same two binaries (which also
   differ by the map-geometry index above).
+
+## The resolved tree from disk (2026-11-29, lane `compiler/one-shot-frontend-disk`; steps 1 and 2 of the plan above)
+
+A request whose semantic state has no retained entry (every one-shot compile, a daemon session's first request) restores the
+stored entry of its skeleton rows instead of resolving the tree (`RetainedSemanticTree::restore`, `dm_tree::tree_codec`,
+`dmbc::frontend_tree_disk`, cache stage 14):
+- **Encoding.** `dm_ir::exact_codec` writes every field of `DeclarationMeaning` and its parts (`SymbolicExpression` with
+  relative spans, `ProcedureMetadata`, `ArrayDeclaration`, `SemanticValue`, `OpaqueFieldBase`): `canonical_bytes` is a
+  fingerprint (it drops spans), so this is a separate exact form, round-trip tested. `tree_codec` writes the tree (types,
+  member arena by slot, member order, host selections, callable names, owner ancestry, `by_path`, `direct`, declaration
+  targets, identity, resolver inventory, intrinsic fields; maps sorted, so equal trees encode to equal bytes), the leaves, the
+  entry's symbols and the engine seed. Symbols are written by their position in the tree's sorted table; each shared
+  `Arc<DeclarationMeaning>` once (442k meanings for 346k leaves). `change_since`, `default_edits` and `appended_callables` are
+  not stored: only a tree built without a predecessor is stored, and such a tree has none. A `SemanticValue::ModifiedInstance`
+  has no stored form (encoding fails, nothing is stored; the production tree has none).
+- **Key and admission.** Key: the skeleton rows (identity fields and content hashes) plus the engine seed identity, a hint
+  only. Admission compares the stored leaves with the request's row by row (the `same_rows` equality); a stored meaning is
+  compared by bytes with the exact encoding of the request's leaf meaning (the encoding is injective), in parallel, and is then
+  replaced by the request's own `Arc`, so a restored tree shares its metadata with the current skeletons as a built one does.
+  The meanings no leaf holds (the tree's normalized ones, 140k) are decoded. Then `resolve` applies its ordinary reuse check
+  (the same ordered symbols, `same_engine`); a restored entry that fails it is dropped and the tree is built. A restored entry
+  carries no keyed declarations or dependency graph; the next request that needs them (a declaration edit in the same
+  session) builds them once (`Entry::materialize`) and takes the update or splice path.
+- **Storing.** After a rebuild with no predecessor, the entry is encoded on a helper thread (0.6-0.85 s CPU) and staged with
+  the request's cache batch (published only when the build publishes). 130.8 MB (meanings 91.5 MB, symbols 13.8 MB, tree 16.9
+  MB, leaves 8.6 MB), LZ4 in the segment.
+- `DMB_FRONTEND_VERIFY=1` also builds the tree in a fresh state and compares every field (`tree_codec::first_difference`,
+  slots included); on a difference the built tree is used. Built with no retained normalization the owner ancestry differs,
+  which is why the comparison builds in a fresh `RetainedSemanticTree`, exactly as a new process does.
+
+Tests: `tree_codec::tests` (round trip and deterministic bytes, shared metadata, truncations, other leaves declined; a new
+state restores and a body edit restores; six declaration changes each decline (another key), build and store; another tree's
+bytes under the key and a corrupt record are declined; other symbols with the same rows decline; another engine is another
+key; a restored entry takes the update path on the next declaration edit), `exact_codec::tests`.
+
+Proof (a), production tree, dev-fast, one-shot patched (`DMB_ONE_SHOT_PATCH_BASE=1`, `DMB_FRONTEND_VERIFY=1`) against a fresh
+`--no-daemon --no-cache` compile: prime, body edit, body edit, added proc, body edit after it, revert: `.dmb` and `.rsc`
+identical at all six; the restored tree equals the built tree at the five steps that restored (the added proc had no stored
+tree: built and stored; the edit after it restored that one).
+
+Measured (dev-fast, patched one-shot body edits, not interleaved): tree resolution 2.6-3.0 s (rebuild) -> 0.50-0.56 s
+(restore 0.46-0.53 s: record lookup and unpack 0.1, symbols and meanings 0.12-0.18, leaves 0.08, tree 0.14).
+
+Proof (b), string-literal body edits (`return "p3 proof N"`: prime, body edit, body edit, revert), release builds of this change
+(B, `98b27e0b48`) and of master `33e79020de` (A) building the same patch history: B's `.dmb`/`.rsc` byte-identical to A's at all
+four steps and `dmb-equiv --all --ignore-debug` EQUIVALENT against a fresh `--no-daemon --no-cache` compile at all four.
+
+Measured (release, A = master `33e79020de`, B = this change, interleaved per sample, 8 workers, Below Normal, `.measure-lock`
+held, CPU load 17-59% before each sample, no rv-cli builds running):
+
+| | A wall / CPU / peak private | B wall / CPU / peak private |
+|---|---|---|
+| patched one-shot body edit | 13.8 / 32.6 s / 5.05 GB; 16.5 / 35.5 / 5.04; 15.0 / 34.3 / 5.07 | 12.0 / 29.8 s / 4.79 GB; 14.4 / 30.9 / 4.74; 12.2 / 29.1 / 4.80 |
+| declaration edit (plain host, whole compile) | 25.6 / 61.1 s / 5.71 GB; 27.0 / 61.8 / 5.79; 23.9 / 56.8 / 5.74 | 26.3 / 63.7 s / 5.83 GB; 27.9 / 62.6 / 5.87; 28.2 / 59.4 / 5.84 |
+
+Tree resolution on the body edits: A 2.42-2.73 s, B 0.43-0.50 s. A whole compile pays the encode (0.53-0.63 s CPU on a helper
+thread) and the staged record (+0.08-0.12 GB peak); the third B declaration sample's 5.5 s tree rebuild is the rebuild itself
+(the same code as A), not the store. Where a B body edit's front end goes now (release): plan 0.57, expansion 0.65, source index
+0.08, declaration parsing 0.92 (chunk scan 0.33, fragment decode 0.34, symbol catalog 0.24), origins 0.05, tree 0.43 (record
+lookup and unpack 0.07, meanings 0.11, leaves 0.07, tree 0.13), body indexing 0.12: 2.8 s of the 12.2 s.

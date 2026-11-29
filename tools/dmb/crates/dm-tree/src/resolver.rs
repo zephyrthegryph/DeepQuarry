@@ -657,3 +657,86 @@ fn intrinsic_identity(
     }
     xxhash_rust::xxh3::xxh3_128(&bytes)
 }
+/// Exact stored form of the inventory (`tree_codec`); maps and sets are written in sorted order, so equal inventories
+/// encode to equal bytes.
+impl ResolverInventory {
+    pub(crate) fn encode_exact(&self, out: &mut dm_ir::exact_codec::Writer) {
+        use crate::tree_codec::{write_intrinsic, write_kind};
+        out.bool(self.complete);
+        out.bool(self.hierarchy_certified);
+        out.bool(self.source_identity.is_some());
+        if let Some(identity) = self.source_identity {
+            out.u128(identity);
+        }
+        out.usize(self.intrinsic.len());
+        for member in self.intrinsic.iter() {
+            write_intrinsic(out, member);
+        }
+        let mut index: Vec<_> = self.index.iter().collect();
+        index.sort_unstable_by_key(|((owner, name, kind), _)| (*owner, *name, *kind));
+        out.usize(index.len());
+        for ((owner, name, kind), member) in index {
+            out.symbol(*owner);
+            out.symbol(*name);
+            write_kind(out, *kind);
+            write_intrinsic(out, member);
+        }
+        let mut unique: Vec<_> = self.unique.iter().collect();
+        unique.sort_unstable_by_key(|(name, _)| **name);
+        out.usize(unique.len());
+        for (name, pair) in unique {
+            out.symbol(*name);
+            out.bool(pair.is_some());
+            if let Some((a, b)) = pair {
+                out.symbol(*a);
+                out.symbol(*b);
+            }
+        }
+        let mut non_unique: Vec<_> = self.non_unique.iter().copied().collect();
+        non_unique.sort_unstable();
+        out.usize(non_unique.len());
+        for name in non_unique {
+            out.symbol(name);
+        }
+    }
+    pub(crate) fn decode_exact(
+        input: &mut dm_ir::exact_codec::Reader<'_>,
+    ) -> dm_ir::exact_codec::CodecResult<Self> {
+        use crate::tree_codec::{read_intrinsic, read_kind};
+        let complete = input.bool()?;
+        let hierarchy_certified = input.bool()?;
+        let source_identity = if input.bool()? { Some(input.u128()?) } else { None };
+        let count = input.count()?;
+        let mut intrinsic = Vec::with_capacity(count);
+        for _ in 0..count {
+            intrinsic.push(read_intrinsic(input)?);
+        }
+        let count = input.count()?;
+        let mut index = HashMap::with_capacity(count);
+        for _ in 0..count {
+            let key = (input.symbol()?, input.symbol()?, read_kind(input)?);
+            index.insert(key, read_intrinsic(input)?);
+        }
+        let count = input.count()?;
+        let mut unique = HashMap::with_capacity(count);
+        for _ in 0..count {
+            let name = input.symbol()?;
+            let pair = if input.bool()? { Some((input.symbol()?, input.symbol()?)) } else { None };
+            unique.insert(name, pair);
+        }
+        let count = input.count()?;
+        let mut non_unique = HashSet::with_capacity(count);
+        for _ in 0..count {
+            non_unique.insert(input.symbol()?);
+        }
+        Ok(Self {
+            complete,
+            hierarchy_certified,
+            source_identity,
+            intrinsic: intrinsic.into(),
+            index,
+            unique,
+            non_unique,
+        })
+    }
+}

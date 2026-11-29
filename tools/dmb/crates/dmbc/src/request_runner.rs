@@ -305,6 +305,11 @@ fn run_build_attempt(
             .is_some()
             .then(|| Arc::new(dmbc::input_snapshot::PreparedInputArtifacts::default()))
     });
+    // Resolved front ends on disk: a request with no retained tree restores the stored one of its rows (`FrontendTreeDisk`).
+    let tree_disk = memo_cache
+        .as_ref()
+        .filter(|_| !verification_capture)
+        .map(|cache| Arc::new(dmbc::frontend_tree_disk::FrontendTreeDisk::new(Arc::clone(cache))));
     let inputs_capture = dmbc::input_snapshot::RecordingInputs::new(&generated_provider, now_ns())
         .with_exact_reuse(exact_inputs)
         .with_prepared_sources(prepared_sources.clone())
@@ -670,6 +675,7 @@ fn run_build_attempt(
     let semantic_state = semantic_state
         .as_deref_mut()
         .unwrap_or(&mut request_semantic);
+    semantic_state.attach_store(tree_disk.clone().map(|disk| disk as Arc<dyn dm_tree::frontend::StoredTrees>));
     let declaration_request = semantic_state.begin_declaration_request(publishable_artifacts);
     let execution_result = execution.run(|executor| -> Result<BuildOutcome, Box<dyn std::error::Error>> {
     dmbc::daemon::control::checkpoint()?;
@@ -1199,6 +1205,10 @@ fn run_build_attempt(
         drop(compilation_profile);
         dm_profile::detail_mark("compilation", total);
         let cache_flush_profile = dm_profile::stage("cache_flush");
+        // First: the stored tree's encode outcome is reported with the change-set lines below.
+        if let (Some(cache), Some(disk)) = (&memo_cache, &tree_disk) {
+            publish_cache_records(cache, disk.take_pending());
+        }
         if let (Some(cache), Some(memo)) = (&memo_cache, &procedure_memo) {
             let records = memo.take_pending();
             publish_cache_records(cache, records);
