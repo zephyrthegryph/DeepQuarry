@@ -222,6 +222,10 @@ pub struct RecordingInputs<P = FileSystemInputs> {
     /// Watcher position at creation: every fact recorded later was observed after it.
     created: Option<crate::fs_watch::WatchToken>,
     snapshot: Mutex<InputSnapshot>,
+    /// The snapshot's `scanned_ns` (the validation time of every reused input), readable without the snapshot lock: every
+    /// prepared input read it under that lock, which the merges of 6,922 entries contend for. Only `merge_snapshot` lowers
+    /// it, under the lock.
+    scanned: std::sync::atomic::AtomicU64,
     exact_reuse: bool,
     prepared: Option<std::sync::Arc<PreparedInputArtifacts>>,
     /// Where an owner miss looks before it reads the file (`prepared::PreparedSourceDisk`).
@@ -239,11 +243,23 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             created,
             provider,
             snapshot: Mutex::new(snapshot),
+            scanned: std::sync::atomic::AtomicU64::new(u64::try_from(scanned_ns).unwrap_or(u64::MAX)),
             exact_reuse: false,
             prepared: None,
             prepared_disk: None,
             prepared_keys: Mutex::new(Vec::new()),
         }
+    }
+    /// The capture's `scanned_ns`, without taking the snapshot lock.
+    pub(crate) fn scanned_ns(&self) -> u128 {
+        u128::from(self.scanned.load(std::sync::atomic::Ordering::Acquire))
+    }
+    /// Merge a refreshed part into the capture (`InputSnapshot::merge`), keeping `scanned_ns` readable without the lock.
+    pub(crate) fn merge_snapshot(&self, other: &InputSnapshot) -> io::Result<()> {
+        let mut snapshot = self.snapshot.lock().map_err(|_| invalid("input capture mutex poisoned"))?;
+        snapshot.merge(other)?;
+        self.scanned.store(u64::try_from(snapshot.scanned_ns).unwrap_or(u64::MAX), std::sync::atomic::Ordering::Release);
+        Ok(())
     }
     pub fn with_exact_reuse(mut self, exact: bool) -> Self {
         self.exact_reuse = exact;

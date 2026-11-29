@@ -125,6 +125,92 @@ impl PreparedSource {
     pub fn original(&self) -> &SourceText {
         &self.original
     }
+    /// The preparation of the text apart from the text itself (the logical lines, and the comment-stripped and joined line
+    /// arenas they view), for a stored prepared input (`from_layout`). `None` when a line views storage this cannot name.
+    pub fn encode_layout(&self) -> Option<Vec<u8>> {
+        let mut out = LAYOUT_MAGIC.to_vec();
+        let lines = self.lines.view();
+        // The other arenas the lines view, in first-use order.
+        let mut arenas: Vec<SourceText> = Vec::new();
+        let mut rows = Vec::with_capacity(lines.len());
+        for line in lines.iter() {
+            let (arena, range) = match line.text.range_in(&self.original) {
+                Some(range) => (0, range),
+                None => {
+                    let at = match arenas.iter().position(|arena| line.text.range_in(arena).is_some()) {
+                        Some(at) => at,
+                        None => {
+                            arenas.push(line.text.whole_storage());
+                            arenas.len() - 1
+                        }
+                    };
+                    (at + 1, line.text.range_in(&arenas[at])?)
+                }
+            };
+            rows.push((line.source_span, line.source_line, line.source_lines, arena, range));
+        }
+        layout::var(&mut out, arenas.len() as u64);
+        for arena in &arenas {
+            layout::var(&mut out, arena.len() as u64);
+            out.extend_from_slice(arena.as_bytes());
+        }
+        layout::var(&mut out, rows.len() as u64);
+        for (span, line, count, arena, range) in rows {
+            for value in [span.start, span.end, line, count, arena, range.start, range.end] {
+                layout::var(&mut out, value as u64);
+            }
+        }
+        Some(out)
+    }
+    /// The preparation `encode_layout` wrote for this exact text: equal to `from_text(original)`. `None` for bytes that do not
+    /// describe this text (out-of-range views, a short record); the caller then prepares the text.
+    pub fn from_layout(original: SourceText, layout: &[u8]) -> Option<Self> {
+        let mut input = layout::Input { bytes: layout.strip_prefix(LAYOUT_MAGIC)?, at: 0 };
+        let arena_count = input.usize()?;
+        if arena_count > 8 {
+            return None;
+        }
+        let mut arenas = vec![original.clone()];
+        for _ in 0..arena_count {
+            let length = input.usize()?;
+            let text = std::str::from_utf8(input.take(length)?).ok()?;
+            arenas.push(SourceText::from(text.to_owned()));
+        }
+        let count = input.usize()?;
+        if count > layout.len() {
+            return None;
+        }
+        let mut lines = Vec::with_capacity(count);
+        for _ in 0..count {
+            let [start, end, line, lines_spanned, arena, from, to] = [(); 7].map(|_| input.usize());
+            let (start, end, line, lines_spanned, arena, from, to) =
+                (start?, end?, line?, lines_spanned?, arena?, from?, to?);
+            let arena = arenas.get(arena)?;
+            if start > end || end > original.len() || from > to {
+                return None;
+            }
+            arena.as_str().get(from..to)?;
+            lines.push(PreparedLine {
+                source_span: Span::new(start, end),
+                source_line: line,
+                source_lines: lines_spanned,
+                text: arena.view(from..to),
+            });
+        }
+        if input.at != input.bytes.len() {
+            return None;
+        }
+        let mut starts = vec![0];
+        starts.extend(
+            original
+                .bytes()
+                .enumerate()
+                .filter_map(|(offset, byte)| (byte == b'\n').then_some(offset + 1)),
+        );
+        let lines = prepared_lines::LineStorage::from_lines(lines);
+        let directives = directive_index::DirectiveIndex::new(lines.view());
+        Some(Self { directives, original, line_starts: starts.into(), lines })
+    }
     pub fn line_starts(&self) -> &Arc<[usize]> {
         &self.line_starts
     }
@@ -150,11 +236,62 @@ impl PreparedSource {
     }
 }
 
+const LAYOUT_MAGIC: &[u8] = b"dm-prepared-layout-v1\0";
+mod layout {
+    pub(super) fn var(out: &mut Vec<u8>, mut value: u64) {
+        loop {
+            let byte = (value & 0x7f) as u8;
+            value >>= 7;
+            if value == 0 {
+                out.push(byte);
+                return;
+            }
+            out.push(byte | 0x80);
+        }
+    }
+    pub(super) struct Input<'a> {
+        pub(super) bytes: &'a [u8],
+        pub(super) at: usize,
+    }
+    impl<'a> Input<'a> {
+        pub(super) fn take(&mut self, length: usize) -> Option<&'a [u8]> {
+            let slice = self.bytes.get(self.at..self.at.checked_add(length)?)?;
+            self.at += length;
+            Some(slice)
+        }
+        pub(super) fn usize(&mut self) -> Option<usize> {
+            let mut value = 0u64;
+            let mut shift = 0;
+            loop {
+                let byte = *self.bytes.get(self.at)?;
+                self.at += 1;
+                if shift >= 64 {
+                    return None;
+                }
+                value |= u64::from(byte & 0x7f) << shift;
+                if byte & 0x80 == 0 {
+                    return usize::try_from(value).ok();
+                }
+                shift += 7;
+            }
+        }
+    }
+}
+/// As `shared_prepared`, preparing a text the pool does not hold from its stored layout (`PreparedSource::from_layout`)
+/// instead of from the text; a layout that does not describe the text is ignored.
+pub fn shared_prepared_from_layout(text: SourceText, layout: &[u8]) -> Arc<PreparedSource> {
+    shared_prepared_with(text, |text| {
+        PreparedSource::from_layout(text.clone(), layout).unwrap_or_else(|| PreparedSource::from_text(text))
+    })
+}
 /// Prepared sources by exact text, process-wide (the daemon holds one pool for all its sessions). Preparation is a pure
 /// function of the decoded text, so two sessions reading the same file (two worktrees, the game and the test variant of one
 /// tree) share one `PreparedSource` instead of each holding its own copy of the text, its comment-stripped view and its
 /// line tables. The pool is weak: it keeps nothing alive, and a source dies with its last session.
 pub fn shared_prepared(text: SourceText) -> Arc<PreparedSource> {
+    shared_prepared_with(text, PreparedSource::from_text)
+}
+fn shared_prepared_with(text: SourceText, prepare: impl FnOnce(SourceText) -> PreparedSource) -> Arc<PreparedSource> {
     const SHARDS: usize = 64;
     struct Shard {
         sources: std::collections::HashMap<u128, std::sync::Weak<PreparedSource>>,
@@ -185,9 +322,9 @@ pub fn shared_prepared(text: SourceText) -> Arc<PreparedSource> {
         if held.original().as_str() == text.as_str() {
             return held;
         }
-        return Arc::new(PreparedSource::from_text(text));
+        return Arc::new(prepare(text));
     }
-    let prepared = Arc::new(PreparedSource::from_text(text));
+    let prepared = Arc::new(prepare(text));
     let mut shard = shard.lock().unwrap_or_else(|error| error.into_inner());
     shard.sources.insert(digest, Arc::downgrade(&prepared));
     if shard.sources.len() >= shard.prune_at {
@@ -718,5 +855,49 @@ fn prepare_phase_bench() {
     let t = std::time::Instant::now();
     let total: usize = files.iter().map(|f| PreparedSource::from_text(SourceText::from(f.clone())).lines().len()).sum();
     let all = t.elapsed();
-    eprintln!("files={nfiles} bytes={bytes} strip={strip:?} plan={plan:?} ({planned} lines) from_text total={all:?} ({total} lines)");
+    let layouts: Vec<_> =
+        files.iter().map(|f| PreparedSource::from_text(SourceText::from(f.clone())).encode_layout().unwrap()).collect();
+    let t = std::time::Instant::now();
+    let restored: usize = files
+        .iter()
+        .zip(&layouts)
+        .map(|(f, layout)| PreparedSource::from_layout(SourceText::from(f.clone()), layout).unwrap().lines().len())
+        .sum();
+    let from_layout = t.elapsed();
+    let layout_bytes: usize = layouts.iter().map(Vec::len).sum();
+    eprintln!("files={nfiles} bytes={bytes} strip={strip:?} plan={plan:?} ({planned} lines) from_text total={all:?} ({total} lines) from_layout={from_layout:?} ({restored} lines, {layout_bytes} layout bytes)");
+}
+
+/// A stored layout restores exactly the preparation of its text, and never one of another text.
+#[test]
+fn a_prepared_layout_restores_the_same_preparation() {
+    let texts = [
+        "",
+        "/proc/p()\n    return \"λ\"\n",
+        "#define A(x) \\\n  x + 1 // comment\n/obj/a\n\tvar/b = A(2) /* block\n comment */ + 3\n#if A(1)\n#include \"b.dm\"\n#endif\n",
+        "/* unterminated\n",
+        "line one\r\nline two \\\r\ncontinued\r\n",
+    ];
+    for text in texts {
+        let built = PreparedSource::from_text(SourceText::from(text.to_owned()));
+        let layout = built.encode_layout().unwrap();
+        let restored = PreparedSource::from_layout(SourceText::from(text.to_owned()), &layout).unwrap();
+        assert_eq!(restored.line_starts(), built.line_starts());
+        assert_eq!(restored.lines().len(), built.lines().len());
+        for (index, (a, b)) in restored.lines().iter().zip(built.lines().iter()).enumerate() {
+            assert_eq!((a.source_span, a.source_line, a.source_lines), (b.source_span, b.source_line, b.source_lines));
+            assert_eq!(a.text.as_str(), b.text.as_str());
+            // A line that views the original text still does.
+            assert_eq!(a.text.range_in(restored.original()).is_some(), b.text.range_in(built.original()).is_some());
+            assert_eq!(restored.directive(index).is_some(), built.directive(index).is_some());
+            assert_eq!(restored.is_include(index), built.is_include(index));
+        }
+        assert_eq!(restored.encode_layout().unwrap(), layout, "re-encoding a restored layout changed it");
+        for length in 0..layout.len() {
+            assert!(PreparedSource::from_layout(SourceText::from(text.to_owned()), &layout[..length]).is_none());
+        }
+    }
+    // A layout of another text: its views fall outside, or it describes other lines; never accepted for a shorter text.
+    let long = PreparedSource::from_text(SourceText::from("/obj/a\n\tvar/b = 1\n".to_owned())).encode_layout().unwrap();
+    assert!(PreparedSource::from_layout(SourceText::from("x".to_owned()), &long).is_none());
 }

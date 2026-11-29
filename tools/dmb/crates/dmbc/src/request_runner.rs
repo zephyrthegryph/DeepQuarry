@@ -310,6 +310,11 @@ fn run_build_attempt(
         .as_ref()
         .filter(|_| !verification_capture)
         .map(|cache| Arc::new(dmbc::frontend_tree_disk::FrontendTreeDisk::new(Arc::clone(cache))));
+    // Source-check memos of an earlier process (`source_checks::check_with_store`).
+    let check_store = memo_cache
+        .as_ref()
+        .filter(|_| !verification_capture)
+        .map(|cache| Arc::new(dmbc::stored_records::StoredRecords::new(Arc::clone(cache))));
     let inputs_capture = dmbc::input_snapshot::RecordingInputs::new(&generated_provider, now_ns())
         .with_exact_reuse(exact_inputs)
         .with_prepared_sources(prepared_sources.clone())
@@ -793,7 +798,7 @@ fn run_build_attempt(
     dm_profile::request_mark("frontend.query_capture");
     if command == BuildCommand::Compile {
         // DreamMaker rejects these; the native pipeline would accept them.
-        let source_errors = dmbc::source_checks::check(&frontend);
+        let source_errors = dmbc::source_checks::check_with_store(&frontend, check_store.as_deref());
         if !source_errors.is_empty() {
             dmbc::diagnostics::write_diagnostics(&mut dmbc::daemon::stderr_writer(), &source_errors)?;
             dmbc::diagnostics::write_local_warnings(&mut dmbc::daemon::stderr_writer(), &frontend)?;
@@ -1239,6 +1244,9 @@ fn run_build_attempt(
             if !errors.is_empty() {
                 dmbc::daemon_eprintln!("cache population skipped: {}", errors.join("; "));
             }
+        }
+        if let (Some(cache), Some(store)) = (&memo_cache, &check_store) {
+            publish_cache_records(cache, store.take_pending());
         }
         if let (Some(cache), Some(disk)) = (&memo_cache, &prepared_disk) {
             publish_cache_records(cache, disk.take_pending());

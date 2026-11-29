@@ -55,7 +55,8 @@ pub struct PreparedSourceDisk {
     errors: std::sync::Mutex<Vec<String>>,
 }
 const PREPARED_STAGE: u32 = 13;
-const PREPARED_VERSION: u32 = 1;
+/// 2: the record also holds the text's prepared layout (`PreparedSource::encode_layout`), so a hit does not prepare it again.
+const PREPARED_VERSION: u32 = 2;
 impl PreparedSourceDisk {
     pub fn new(disk: Arc<crate::runner_disk::LazyDisk>) -> Self {
         Self {
@@ -79,26 +80,36 @@ impl PreparedSourceDisk {
             content: xxhash_rust::xxh3::xxh3_128(&bytes),
         })
     }
-    fn encode(inputs: &InputSnapshot, text: &str) -> Result<Vec<u8>, String> {
+    fn encode(inputs: &InputSnapshot, source: &PreparedSource) -> Result<Vec<u8>, String> {
         let snapshot = serde_json::to_vec(inputs).map_err(|error| error.to_string())?;
-        let mut bytes = Vec::with_capacity(4 + snapshot.len() + text.len());
+        let layout = source.encode_layout().unwrap_or_default();
+        let text = source.original().as_str();
+        let mut bytes = Vec::with_capacity(8 + snapshot.len() + layout.len() + text.len());
         bytes.extend_from_slice(&u32::try_from(snapshot.len()).map_err(|_| "snapshot too large")?.to_le_bytes());
         bytes.extend_from_slice(&snapshot);
+        bytes.extend_from_slice(&u32::try_from(layout.len()).map_err(|_| "layout too large")?.to_le_bytes());
+        bytes.extend_from_slice(&layout);
         bytes.extend_from_slice(text.as_bytes());
         Ok(bytes)
     }
-    /// `Err` only for bytes this version could not have written (the cache rejects the segment).
-    fn decode(bytes: &[u8]) -> Result<(InputSnapshot, &str), String> {
-        let length = bytes
-            .get(..4)
-            .ok_or("prepared input record too short")?
-            .try_into()
-            .map(u32::from_le_bytes)
-            .map_err(|_| "prepared input record header")? as usize;
-        let snapshot = bytes.get(4..4 + length).ok_or("prepared input record snapshot truncated")?;
+    /// `Err` only for bytes this version could not have written (the cache rejects the segment). The layout may be empty (no
+    /// stored preparation: the text is prepared).
+    fn decode(bytes: &[u8]) -> Result<(InputSnapshot, &[u8], &str), String> {
+        let part = |at: usize| -> Result<(&[u8], usize), String> {
+            let length = bytes
+                .get(at..at + 4)
+                .ok_or("prepared input record too short")?
+                .try_into()
+                .map(u32::from_le_bytes)
+                .map_err(|_| "prepared input record header")? as usize;
+            let end = at + 4 + length;
+            Ok((bytes.get(at + 4..end).ok_or("prepared input record truncated")?, end))
+        };
+        let (snapshot, at) = part(0)?;
         let inputs: InputSnapshot = serde_json::from_slice(snapshot).map_err(|error| error.to_string())?;
-        let text = std::str::from_utf8(&bytes[4 + length..]).map_err(|error| error.to_string())?;
-        Ok((inputs, text))
+        let (layout, at) = part(at)?;
+        let text = std::str::from_utf8(&bytes[at..]).map_err(|error| error.to_string())?;
+        Ok((inputs, layout, text))
     }
     /// The stored text of `path` and its refreshed one-file snapshot, when an entry of the file's current stamp holds.
     pub(super) fn admit(
@@ -107,7 +118,7 @@ impl PreparedSourceDisk {
         provider: &impl SnapshotProvider,
         exact: bool,
         now: u128,
-    ) -> io::Result<Option<(String, InputSnapshot)>> {
+    ) -> io::Result<Option<(String, Vec<u8>, InputSnapshot)>> {
         let stamp = match provider.stamp(path) {
             Ok(stamp) => stamp,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -124,14 +135,14 @@ impl PreparedSourceDisk {
         let admitted = std::cell::RefCell::new(None);
         let failure = std::cell::RefCell::new(None);
         snapshot.get_candidate(key, |bytes, _| {
-            let (inputs, text) = Self::decode(bytes)?;
+            let (inputs, layout, text) = Self::decode(bytes)?;
             // The entry describes exactly this file; anything else is another file's record under a colliding key.
             if inputs.files.len() != 1 || !inputs.files.contains_key(path) || !inputs.folders.is_empty() {
                 return Ok(false);
             }
             match inputs.validate_for_reuse(provider, exact, now) {
                 Ok(Some((_, refreshed))) => {
-                    *admitted.borrow_mut() = Some((text.to_owned(), refreshed));
+                    *admitted.borrow_mut() = Some((text.to_owned(), layout.to_vec(), refreshed));
                     Ok(true)
                 }
                 Ok(None) => Ok(false),
@@ -147,14 +158,14 @@ impl PreparedSourceDisk {
         Ok(admitted.into_inner())
     }
     /// Stage the entry of a file this request read (published with the request's cache batch, `take_pending`).
-    pub(super) fn store(&self, path: &Path, inputs: &InputSnapshot, text: &str) {
+    pub(super) fn store(&self, path: &Path, inputs: &InputSnapshot, source: &PreparedSource) {
         let Some(stamp) = inputs.files.get(path).map(|file| &file.stamp) else {
             return;
         };
         let Some(key) = Self::key(path, stamp) else {
             return;
         };
-        let record = match Self::encode(inputs, text) {
+        let record = match Self::encode(inputs, source) {
             Ok(payload) => dm_cache::Record {
                 key,
                 symbols: Vec::new(),
@@ -278,11 +289,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         static MERGE: dm_profile::Accumulator = dm_profile::Accumulator::new("prepared.merge");
         static INSERT: dm_profile::Accumulator = dm_profile::Accumulator::new("prepared.insert");
         let now_timer = NOW.time();
-        let now = self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
-            .scanned_ns;
+        let now = self.scanned_ns();
         drop(now_timer);
         let mut proof = None;
         let mut error = None;
@@ -326,10 +333,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             // shared snapshot lock, which every prepared input of the request takes.
             refreshed.check_structure()?;
             let merge_timer = MERGE.time();
-            self.snapshot
-                .lock()
-                .map_err(|_| invalid("input capture mutex poisoned"))?
-                .merge(&refreshed)?;
+            self.merge_snapshot(&refreshed)?;
             drop(merge_timer);
             let _insert_timer = INSERT.time();
             let source = Arc::clone(&hit.source);
@@ -348,17 +352,14 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
                 validate_started.elapsed().as_nanos() as u64,
                 std::sync::atomic::Ordering::Relaxed,
             );
-            if let Some((text, refreshed)) = stored {
+            if let Some((text, layout, refreshed)) = stored {
                 counters::DISK_HITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 refreshed.check_structure()?;
-                self.snapshot
-                    .lock()
-                    .map_err(|_| invalid("input capture mutex poisoned"))?
-                    .merge(&refreshed)?;
+                self.merge_snapshot(&refreshed)?;
                 let prepare_started = std::time::Instant::now();
                 let source = {
                     let _stage = dm_profile::stage("input_scan.lexical_prepare");
-                    dm_preprocess::regions::prepared_source::shared_prepared(text.into())
+                    dm_preprocess::regions::prepared_source::shared_prepared_from_layout(text.into(), &layout)
                 };
                 counters::PREPARE_NS.fetch_add(
                     prepare_started.elapsed().as_nanos() as u64,
@@ -403,7 +404,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         let mut inputs = InputSnapshot::new(now);
         inputs.files.insert(path.clone(), fact);
         if let Some(disk) = &self.prepared_disk {
-            disk.store(&path, &inputs, source.original().as_str());
+            disk.store(&path, &inputs, &source);
         }
         owner
             .values

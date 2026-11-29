@@ -1692,3 +1692,53 @@ thread) and the staged record (+0.08-0.12 GB peak); the third B declaration samp
 (the same code as A), not the store. Where a B body edit's front end goes now (release): plan 0.57, expansion 0.65, source index
 0.08, declaration parsing 0.92 (chunk scan 0.33, fragment decode 0.34, symbol catalog 0.24), origins 0.05, tree 0.43 (record
 lookup and unpack 0.07, meanings 0.11, leaves 0.07, tree 0.13), body indexing 0.12: 2.8 s of the 12.2 s.
+
+## One-shot handoff, resources and prepared inputs from disk; the stored tree's whole-compile cost (2026-11-29, lane `compiler/one-shot-frontend-disk`)
+
+- **The stored tree no longer costs a whole compile peak memory.** Five more interleaved whole-compile pairs against master
+  showed CPU within noise (A mean 66.1 s, B 65.0 s) but peak private +0.14 GB every time (5.73-5.77 against 5.88-5.91 GB): the
+  130.8 MB record was held from the tree resolution to the request's cache flush, which also packed it (LZ4) on the request
+  path (cache flush stage 0.29 s against 0.03 s). The encode thread (lowest thread priority) now stages the record into the
+  request's spool itself and frees it (`FrontendTreeDisk::store`), and canonical declaration headers in the adapter's token form
+  are written as tokens whose spellings the record's dictionary holds (`exact_codec::write_canonical`; the same bytes are
+  rebuilt): the record is 102.0 MB.
+- **Source checks seed from disk.** A process that holds no source-check memo for its tree reads the record of that tree
+  (stage 16, keyed by the declaration identity: the clean bodies of that tree plus the text memos, which are pure functions of
+  text) and stores the memos back when the request added to them (`source_checks::check_with_store`, `stored_records`).
+- **Resource phase order on disk.** The order of a `collect_key` is stored (stage 15, through the map memo's staging) and read by
+  a later process before collecting (`resource_order::archive_order`).
+- **Prepared inputs keep their layout.** A stored prepared input (stage 13, version 2) holds the text's logical-line layout and
+  its comment-stripped and joined arenas (`PreparedSource::encode_layout`); a disk hit restores them (`from_layout`, equal to
+  `from_text` of the text; a layout that does not describe the text is ignored) instead of stripping and planning lines again.
+- **Folder listings from the adopted proofs** (`ProofStampedInputs::list`), as stamps already were.
+- **Daemon batches do not wait for the previous flush.** While the previous request's batch of the root is still publishing,
+  a request holds its records in memory (up to 256 MB) instead of opening the cache, which waits for that flush; the deferred
+  flush publishes them after the one in flight (`lazy_disk_batch::PendingBatch`). A one-shot caller that finishes in place
+  spools them after the flush.
+- **The capture time is read without the snapshot lock** (`RecordingInputs::scanned_ns`, an atomic that only `merge_snapshot`
+  lowers, under the lock).
+
+Tests: `a_stored_resource_order_is_read_back_under_its_key_only`, `a_stored_source_check_memo_round_trips_and_another_tree_is_not_seeded`,
+`a_prepared_layout_restores_the_same_preparation`, `adopted_proofs_answer_listings_of_captured_directories`,
+`a_batch_staged_during_the_previous_flush_does_not_wait_and_is_published_after_it`,
+`a_held_batch_finished_in_place_is_published_after_the_flush`, the exact codec's token-form canonical cases; the focused suites
+(132 and 53 tests) pass.
+
+Measured (release, A = master `33e79020de` built in its own target, B = `1b0df1e943` (everything above except the atomic
+capture time), interleaved, 8 workers, Below Normal, CPU load 12-100%, rv-cli builds running in most samples; the first
+declaration pair of the round, a cold memo for both, is left out):
+
+| | A wall / CPU / peak private | B wall / CPU / peak private |
+|---|---|---|
+| declaration edit (plain host, whole compile) | 56.9 / 71.0 / 5.71; 27.5 / 59.3 / 5.71; 24.4 / 58.6 / 5.76; 34.6 / 67.1 / 5.76 | 36.4 / 70.5 / 5.74; 23.6 / 58.2 / 5.79; 26.1 / 62.6 / 5.77; 25.2 / 60.4 / 5.80 |
+| patched one-shot body edit | 29.3 / 34.8 / 5.08; 16.5 / 34.4 / 5.10; 16.1 / 34.6 / 5.09 | 13.0 / 26.6 / 4.70; 13.7 / 28.9 / 4.73; 12.5 / 27.4 / 4.73 |
+
+Body edit stages, A -> B (third sample): input scan 0.67 -> 0.44 s (lexical preparation 1.15 -> 0.23 CPU-s), front end 5.28 ->
+2.96, front-end handoff 0.80 -> 0.43 (source checks: bodies 0.26 -> 0.13, text 0.29 -> 0.11, braces 0.19 -> 0.04), resources and
+maps 1.51 -> 1.05 (resource order 0.33 -> 0.05; input validation 0.40 -> 0.28, the 13,824 negative probes and 1,689 folder
+comparisons themselves). Whole compile: cache flush stage 0.03-0.04 s in both; the encode is 0.73-0.87 s on its low-priority thread.
+
+Proof (a), release B, one-shot patched against a fresh `--no-daemon --no-cache` compile, numeric edits (prime, body, body, added
+proc, body, revert): `.dmb` and `.rsc` identical at all six.
+Proof (b), string-literal body edits (prime, body, body, revert): B byte-identical to master's build of the same history at all
+four steps, and `dmb-equiv --all --ignore-debug` EQUIVALENT against a fresh compile at all four.

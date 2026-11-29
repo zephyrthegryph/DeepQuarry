@@ -408,6 +408,7 @@ pub fn captured_archive_order<R: Resolver>(
     known_roots: &BTreeSet<SymbolId>,
     prefix_imports: &[Arc<str>],
     suffix_imports: &[Arc<str>],
+    store: Option<&crate::map_memo::MapMemo>,
 ) -> Result<Vec<usize>, String> {
     let aliases = captured
         .resources
@@ -428,6 +429,7 @@ pub fn captured_archive_order<R: Resolver>(
         known_roots,
         prefix_imports,
         suffix_imports,
+        store,
     )
 }
 #[allow(clippy::too_many_arguments)] // Existing resource-order boundary over payload-free facts.
@@ -439,6 +441,7 @@ pub fn metadata_archive_order<R: Resolver>(
     known_roots: &BTreeSet<SymbolId>,
     prefix: &[Arc<str>],
     suffix: &[Arc<str>],
+    store: Option<&crate::map_memo::MapMemo>,
 ) -> Result<Vec<usize>, String> {
     let aliases = catalog
         .record()
@@ -459,6 +462,7 @@ pub fn metadata_archive_order<R: Resolver>(
         known_roots,
         prefix,
         suffix,
+        store,
     )
 }
 #[allow(clippy::too_many_arguments)] // Same shared grammar traversal for cold and retained archives.
@@ -471,6 +475,7 @@ fn archive_order<R: Resolver>(
     known_roots: &BTreeSet<SymbolId>,
     prefix_imports: &[Arc<str>],
     suffix_imports: &[Arc<str>],
+    store: Option<&crate::map_memo::MapMemo>,
 ) -> Result<Vec<usize>, String> {
     use dm_resources::native_resolver::CapturedResourceOutcome;
     let mut lookups = BTreeMap::new();
@@ -529,6 +534,13 @@ fn archive_order<R: Resolver>(
         .as_ref()
         .filter(|(last, _)| *last == key)
         .map(|(_, order)| Arc::clone(order));
+    // Not in this process: the order a build of the same key stored (an earlier process), else collected and stored.
+    let cached = cached.or_else(|| {
+        let _timer = dm_profile::detail_timer("resources.order.disk");
+        let order = Arc::new(store?.stored_resource_order(key)?);
+        *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, Arc::clone(&order)));
+        Some(order)
+    });
     let ordered_aliases = match cached {
         Some(order) => order.as_ref().clone(),
         None => {
@@ -543,6 +555,9 @@ fn archive_order<R: Resolver>(
             )?;
             *LAST.lock().unwrap_or_else(|e| e.into_inner()) =
                 Some((key, Arc::new(order.clone())));
+            if let Some(store) = store {
+                store.store_resource_order(key, &order);
+            }
             order
         }
     };

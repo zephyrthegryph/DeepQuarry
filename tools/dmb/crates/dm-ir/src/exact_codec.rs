@@ -25,20 +25,44 @@ fn error<T>(message: impl Into<String>) -> CodecResult<T> {
     Err(CodecError(message.into()))
 }
 
+/// The symbols a record writes by position (`Writer::use_dictionary`), with their spellings where known: a spelling the
+/// dictionary holds (a token text in a canonical declaration form) is written by position too.
+#[derive(Debug, Default)]
+pub struct Dictionary {
+    positions: std::collections::HashMap<SymbolId, u32>,
+    ids: Vec<SymbolId>,
+    texts: Vec<Option<Arc<str>>>,
+}
+impl Dictionary {
+    pub fn new(entries: impl IntoIterator<Item = (SymbolId, Option<Arc<str>>)>) -> Arc<Self> {
+        let mut dictionary = Self::default();
+        for (id, text) in entries {
+            dictionary.positions.entry(id).or_insert(dictionary.ids.len() as u32);
+            dictionary.ids.push(id);
+            dictionary.texts.push(text);
+        }
+        Arc::new(dictionary)
+    }
+    /// The position of `text` when the dictionary holds exactly this spelling.
+    fn text_position(&self, text: &str) -> Option<u32> {
+        let at = *self.positions.get(&SymbolId::of(text))?;
+        (self.texts[at as usize].as_deref() == Some(text)).then_some(at)
+    }
+}
 /// Little-endian writer with LEB128 lengths and counts. With a dictionary (`use_dictionary`), a symbol it holds is written as
 /// its position (a varint) instead of its eight id bytes.
 #[derive(Default)]
 pub struct Writer {
     pub bytes: Vec<u8>,
-    dictionary: Option<Arc<std::collections::HashMap<SymbolId, u32>>>,
+    dictionary: Option<Arc<Dictionary>>,
 }
 impl Writer {
     pub fn with_capacity(capacity: usize) -> Self {
         Self { bytes: Vec::with_capacity(capacity), dictionary: None }
     }
     /// Write the symbols of `dictionary` by position from here on; the reader passes the same list (`Reader::use_dictionary`).
-    pub fn use_dictionary(&mut self, dictionary: impl IntoIterator<Item = SymbolId>) {
-        self.dictionary = Some(Arc::new(dictionary.into_iter().enumerate().map(|(at, id)| (id, at as u32)).collect()));
+    pub fn use_dictionary(&mut self, dictionary: Arc<Dictionary>) {
+        self.dictionary = Some(dictionary);
     }
     /// An empty writer with this writer's dictionary (to encode a part elsewhere the same way).
     pub fn sibling(&self) -> Self {
@@ -84,7 +108,7 @@ impl Writer {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
     pub fn symbol(&mut self, id: SymbolId) {
-        match self.dictionary.as_ref().and_then(|dictionary| dictionary.get(&id).copied()) {
+        match self.dictionary.as_ref().and_then(|dictionary| dictionary.positions.get(&id).copied()) {
             Some(at) => self.var(u64::from(at) + 1),
             None => {
                 if self.dictionary.is_some() {
@@ -113,23 +137,19 @@ impl Writer {
 pub struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
-    dictionary: Option<Arc<[SymbolId]>>,
+    dictionary: Option<Arc<Dictionary>>,
 }
 impl<'a> Reader<'a> {
     pub fn new(bytes: &'a [u8]) -> Self {
         Self { bytes, at: 0, dictionary: None }
     }
     /// The writer's dictionary (`Writer::use_dictionary`), from the same point of the record.
-    pub fn use_dictionary(&mut self, dictionary: impl Into<Arc<[SymbolId]>>) {
-        self.dictionary = Some(dictionary.into());
+    pub fn use_dictionary(&mut self, dictionary: Arc<Dictionary>) {
+        self.dictionary = Some(dictionary);
     }
     /// A writer that writes symbols as this reader reads them (to compare a value with stored bytes by encoding it).
     pub fn writer_for_comparison(&self) -> Writer {
-        let mut writer = Writer::default();
-        if let Some(dictionary) = &self.dictionary {
-            writer.use_dictionary(dictionary.iter().copied());
-        }
-        writer
+        Writer { bytes: Vec::new(), dictionary: self.dictionary.clone() }
     }
     /// A reader of `bytes` with this reader's dictionary.
     pub fn sibling<'b>(&self, bytes: &'b [u8]) -> Reader<'b> {
@@ -217,7 +237,7 @@ impl<'a> Reader<'a> {
         let dictionary = self.dictionary.as_ref().expect("dictionary");
         usize::try_from(at - 1)
             .ok()
-            .and_then(|at| dictionary.get(at).copied())
+            .and_then(|at| dictionary.ids.get(at).copied())
             .ok_or_else(|| CodecError(format!("symbol position {at} outside the dictionary")))
     }
     pub fn option_symbol(&mut self) -> CodecResult<Option<SymbolId>> {
@@ -232,7 +252,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn token_kind(byte: u8) -> CodecResult<TokenKind> {
+pub fn token_kind(byte: u8) -> CodecResult<TokenKind> {
     Ok(match byte {
         0 => TokenKind::Ident,
         1 => TokenKind::Number,
@@ -248,7 +268,7 @@ fn token_kind(byte: u8) -> CodecResult<TokenKind> {
         other => return error(format!("invalid token kind {other}")),
     })
 }
-fn token_kind_byte(kind: TokenKind) -> u8 {
+pub fn token_kind_byte(kind: TokenKind) -> u8 {
     match kind {
         TokenKind::Ident => 0,
         TokenKind::Number => 1,
@@ -553,6 +573,86 @@ impl OpaqueFieldBase {
     }
 }
 
+/// The token form the adapter writes for a declaration header (`dm_tree` `adapter::canonical`): this header, then per token
+/// an adjacency byte, a kind byte, the text length (u64) and the text.
+const TOKEN_HEADER: &[u8] = b"dm-declaration-tokens-v1\0";
+fn canonical_tokens(bytes: &[u8]) -> Option<Vec<(u8, u8, &str)>> {
+    let mut rest = bytes.strip_prefix(TOKEN_HEADER)?;
+    let mut tokens = Vec::new();
+    while !rest.is_empty() {
+        let (&adjacency, after) = rest.split_first()?;
+        let (&kind, after) = after.split_first()?;
+        if adjacency > 2 || kind > 15 {
+            return None;
+        }
+        let length = usize::try_from(u64::from_le_bytes(after.get(..8)?.try_into().ok()?)).ok()?;
+        let text = std::str::from_utf8(after.get(8..8usize.checked_add(length)?)?).ok()?;
+        tokens.push((adjacency, kind, text));
+        rest = &after[8 + length..];
+    }
+    Some(tokens)
+}
+/// The canonical bytes, in token form when they are one (each spelling the dictionary holds by its position), else raw. The
+/// token form rebuilds exactly the same bytes.
+fn write_canonical(out: &mut Writer, bytes: &[u8]) {
+    match canonical_tokens(bytes) {
+        Some(tokens) => {
+            out.u8(1);
+            out.usize(tokens.len());
+            for (adjacency, kind, text) in tokens {
+                out.u8(adjacency << 4 | kind);
+                match out.dictionary.as_ref().and_then(|dictionary| dictionary.text_position(text)) {
+                    Some(at) => out.var(u64::from(at) + 1),
+                    None => {
+                        out.var(0);
+                        out.str(text);
+                    }
+                }
+            }
+        }
+        None => {
+            out.u8(0);
+            out.bytes(bytes);
+        }
+    }
+}
+fn read_canonical(input: &mut Reader<'_>) -> CodecResult<Arc<[u8]>> {
+    match input.u8()? {
+        0 => Ok(Arc::from(input.bytes()?)),
+        1 => {
+            let count = input.count()?;
+            let mut bytes = TOKEN_HEADER.to_vec();
+            for _ in 0..count {
+                let packed = input.u8()?;
+                let (adjacency, kind) = (packed >> 4, packed & 15);
+                if adjacency > 2 {
+                    return error("invalid canonical token adjacency");
+                }
+                let at = input.var()?;
+                let text: &str = if at == 0 {
+                    input.str()?
+                } else {
+                    let dictionary = input.dictionary.as_ref().ok_or_else(|| CodecError("a spelling position without a dictionary".into()))?;
+                    let text = usize::try_from(at - 1)
+                        .ok()
+                        .and_then(|at| dictionary.texts.get(at))
+                        .and_then(|text| text.as_deref())
+                        .ok_or_else(|| CodecError(format!("spelling position {at} outside the dictionary")))?;
+                    bytes.extend_from_slice(&[adjacency, kind]);
+                    bytes.extend_from_slice(&(text.len() as u64).to_le_bytes());
+                    bytes.extend_from_slice(text.as_bytes());
+                    continue;
+                };
+                bytes.extend_from_slice(&[adjacency, kind]);
+                bytes.extend_from_slice(&(text.len() as u64).to_le_bytes());
+                bytes.extend_from_slice(text.as_bytes());
+            }
+            Ok(bytes.into())
+        }
+        other => error(format!("invalid canonical form {other}")),
+    }
+}
+
 impl DeclarationMeaning {
     /// `Err` when a part has no stored form (a modified-instance constant).
     pub fn encode_exact(&self, out: &mut Writer) -> CodecResult<()> {
@@ -587,7 +687,7 @@ impl DeclarationMeaning {
         if let Some(value) = &self.resolved_constant {
             value.encode_exact(out)?;
         }
-        out.bytes(&self.canonical);
+        write_canonical(out, &self.canonical);
         Ok(())
     }
     pub fn decode_exact(input: &mut Reader<'_>) -> CodecResult<Self> {
@@ -616,7 +716,7 @@ impl DeclarationMeaning {
             initializer,
             declared_initializer,
             resolved_constant: if input.bool()? { Some(SemanticValue::decode_exact(input)?) } else { None },
-            canonical: Arc::from(input.bytes()?),
+            canonical: read_canonical(input)?,
         })
     }
 }
@@ -645,18 +745,24 @@ mod tests {
     fn round_trip(meaning: &DeclarationMeaning) {
         round_trip_with(meaning, None);
         // With a dictionary holding some of the symbols: the others are written whole.
-        round_trip_with(meaning, Some(vec![SymbolId::of("/mob"), SymbolId::of("a"), SymbolId::of("Kick"), SymbolId::of("+")]));
+        round_trip_with(
+            meaning,
+            Some(Dictionary::new(
+                ["/mob", "a", "Kick", "+", "var"].map(|text| (SymbolId::of(text), Some(Arc::from(text)))).into_iter()
+                    .chain([(SymbolId::of("unspelled"), None)]),
+            )),
+        );
     }
-    fn round_trip_with(meaning: &DeclarationMeaning, dictionary: Option<Vec<SymbolId>>) {
+    fn round_trip_with(meaning: &DeclarationMeaning, dictionary: Option<Arc<Dictionary>>) {
         let mut out = Writer::default();
         if let Some(dictionary) = &dictionary {
-            out.use_dictionary(dictionary.iter().copied());
+            out.use_dictionary(Arc::clone(dictionary));
         }
         meaning.encode_exact(&mut out).unwrap();
         let reader = |bytes| {
             let mut input = Reader::new(bytes);
             if let Some(dictionary) = &dictionary {
-                input.use_dictionary(dictionary.clone());
+                input.use_dictionary(Arc::clone(dictionary));
             }
             input
         };
@@ -667,13 +773,20 @@ mod tests {
         assert_eq!(decoded.canonical_bytes(), meaning.canonical_bytes());
         let mut again = Writer::default();
         if let Some(dictionary) = &dictionary {
-            again.use_dictionary(dictionary.iter().copied());
+            again.use_dictionary(Arc::clone(dictionary));
         }
         decoded.encode_exact(&mut again).unwrap();
         assert_eq!(again.bytes, out.bytes, "re-encoding a decoded meaning changed its bytes");
         // Every truncation is an error, never a panic or a shorter value.
         for length in 0..out.bytes.len() {
             assert!(DeclarationMeaning::decode_exact(&mut reader(&out.bytes[..length])).is_err());
+        }
+    }
+    fn declared_type_flag(knowledge: &DeclaredTypeKnowledge) -> u32 {
+        match knowledge {
+            DeclaredTypeKnowledge::Known(_) => 1,
+            DeclaredTypeKnowledge::KnownUntyped => 2,
+            DeclaredTypeKnowledge::Unsupported => 3,
         }
     }
     #[test]
@@ -765,7 +878,23 @@ mod tests {
                 resolved_constant: Some(constant.clone()),
                 canonical: Arc::from(&b"canonical\0bytes"[..]),
             });
+            // A canonical header in the adapter's token form (spellings in and out of the dictionary, a zero-length one).
+            let mut tokens = TOKEN_HEADER.to_vec();
+            for (adjacency, kind, text) in [(0u8, 0u8, "var"), (1, 6, "/"), (2, 5, "+"), (0, 2, "\"text λ\""), (0, 10, "")] {
+                tokens.extend_from_slice(&[adjacency, kind]);
+                tokens.extend_from_slice(&(text.len() as u64).to_le_bytes());
+                tokens.extend_from_slice(text.as_bytes());
+            }
+            round_trip(&DeclarationMeaning {
+                canonical: tokens.into(),
+                flags: declared_type_flag(&declared_type),
+                ..DeclarationMeaning::default()
+            });
         }
+        // A token-form prefix that does not parse stays raw.
+        let mut broken = TOKEN_HEADER.to_vec();
+        broken.extend_from_slice(&[0, 0, 200]);
+        round_trip(&DeclarationMeaning { canonical: broken.into(), ..DeclarationMeaning::default() });
         // A formal default that is the initializer itself (written once) and one that is another expression.
         let shared = DeclarationMeaning {
             initializer: Some(value.clone()),

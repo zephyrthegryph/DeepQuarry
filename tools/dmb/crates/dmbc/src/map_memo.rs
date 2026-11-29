@@ -171,12 +171,11 @@ impl MapMemo {
                 return;
             }
         };
+        self.stage(dm_cache::Record { key: Self::record_key(key, geometry), symbols: Vec::new(), payload: bytes.into() });
+    }
+    /// Stage one record with the request's batch (the publisher's, else this memo's pending records).
+    fn stage(&self, record: dm_cache::Record) {
         if let Some(publisher) = &self.publisher {
-            let record = dm_cache::Record {
-                key: Self::record_key(key, geometry),
-                symbols: Vec::new(),
-                payload: bytes.into(),
-            };
             self.counts.disk_admitted.fetch_add(1, Ordering::Relaxed);
             match publisher(vec![record]) {
                 Ok(()) => {
@@ -200,14 +199,7 @@ impl MapMemo {
                 .pending_records
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .push(
-                    dm_cache::Record {
-                        key: Self::record_key(key, geometry),
-                        symbols: Vec::new(),
-                        payload: bytes.into(),
-                    },
-                    8 * 1024 * 1024,
-                );
+                .push(record, 8 * 1024 * 1024);
             self.counts.disk_admitted.fetch_add(1, Ordering::Relaxed);
             match ready {
                 Ok(batches) => {
@@ -331,6 +323,32 @@ impl MapMemo {
         }
         Ok(value)
     }
+    fn resource_order_key(key: u128) -> dm_cache::RecordKey {
+        dm_cache::RecordKey { stage: RESOURCE_ORDER_STAGE, version: 1, content: key }
+    }
+    /// The stored resource phase order of `key` (`resource_order::archive_order`'s collect key): the archive aliases in order.
+    pub(crate) fn stored_resource_order(&self, key: u128) -> Option<Vec<Arc<str>>> {
+        let found = std::cell::RefCell::new(None);
+        self.disk.as_ref()?.snapshot()?.get_candidate(Self::resource_order_key(key), |bytes, _| {
+            let order = decode_aliases(bytes)?;
+            *found.borrow_mut() = Some(order);
+            Ok(true)
+        })?;
+        found.into_inner()
+    }
+    /// Stage the resource phase order of `key` for the next process.
+    pub(crate) fn store_resource_order(&self, key: u128, order: &[Arc<str>]) {
+        if self.read_only_disk || self.disk.is_none() {
+            return;
+        }
+        let mut bytes = Vec::with_capacity(order.iter().map(|alias| alias.len() + 4).sum::<usize>() + 8);
+        bytes.extend_from_slice(&(order.len() as u64).to_le_bytes());
+        for alias in order {
+            bytes.extend_from_slice(&(alias.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(alias.as_bytes());
+        }
+        self.stage(dm_cache::Record { key: Self::resource_order_key(key), symbols: Vec::new(), payload: bytes.into() });
+    }
     /// Standalone bounded fallback records. A configured publisher drains records
     /// immediately, so this returns only records retained without a publisher.
     pub fn take_pending(&self) -> Vec<dm_cache::Record> {
@@ -339,6 +357,30 @@ impl MapMemo {
             .unwrap_or_else(|error| error.into_inner())
             .take()
     }
+}
+/// Cache stage of stored resource phase orders (`MapMemo::stored_resource_order`).
+const RESOURCE_ORDER_STAGE: u32 = 15;
+fn decode_aliases(bytes: &[u8]) -> Result<Vec<Arc<str>>, String> {
+    let take = |at: &mut usize, length: usize| -> Result<&[u8], String> {
+        let slice = bytes.get(*at..*at + length).ok_or("stored resource order truncated")?;
+        *at += length;
+        Ok(slice)
+    };
+    let mut at = 0;
+    let count = u64::from_le_bytes(take(&mut at, 8)?.try_into().expect("eight bytes")) as usize;
+    if count > bytes.len() {
+        return Err("stored resource order count exceeds the record".into());
+    }
+    let mut order = Vec::with_capacity(count);
+    for _ in 0..count {
+        let length = u32::from_le_bytes(take(&mut at, 4)?.try_into().expect("four bytes")) as usize;
+        let text = std::str::from_utf8(take(&mut at, length)?).map_err(|error| error.to_string())?;
+        order.push(Arc::from(text));
+    }
+    if at != bytes.len() {
+        return Err("trailing bytes after a stored resource order".into());
+    }
+    Ok(order)
 }
 fn frame(key: &mut Vec<u8>, bytes: &[u8]) {
     key.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
@@ -424,6 +466,37 @@ mod tests {
             area: SymbolId::of("/area"),
             minimum_dimensions: [1; 3],
         }
+    }
+    /// A resource phase order one request stored is read by a later one (a new process: a new memo and cache handle) under
+    /// the same collect key only; another key is a miss.
+    #[test]
+    fn a_stored_resource_order_is_read_back_under_its_key_only() {
+        let root = crate::test_scratch::dir("resource-order");
+        let request = |work: &dyn Fn(&MapMemo)| {
+            let disk = Arc::new(crate::runner_disk::LazyDisk::new(root.clone()));
+            let attempt = disk.batch_attempt();
+            let memo = MapMemo::with_resident(1, Arc::new(RetainedMaps::current_revision()), Some(Arc::clone(&disk)));
+            work(&memo);
+            disk.append_records(memo.take_pending()).unwrap();
+            disk.finish_batch().unwrap();
+            drop(attempt);
+        };
+        let order: Vec<Arc<str>> = vec![Arc::from("icons/a.dmi"), Arc::from("sound/b.ogg"), Arc::from("")];
+        request(&|memo| {
+            assert!(memo.stored_resource_order(7).is_none());
+            memo.store_resource_order(7, &order);
+        });
+        request(&|memo| {
+            assert_eq!(memo.stored_resource_order(7).as_deref(), Some(&order[..]));
+            assert!(memo.stored_resource_order(8).is_none(), "another collect key read a stored order");
+        });
+        // A read-only memo stores nothing.
+        request(&|memo| {
+            let memo = MapMemo::with_resident(1, Arc::new(RetainedMaps::current_revision()), memo.disk.clone()).with_read_only_disk();
+            memo.store_resource_order(9, &order);
+            assert!(memo.take_pending().is_empty());
+        });
+        assert!(decode_aliases(&[1, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, b'a']).is_err(), "a truncated record decoded");
     }
     #[test]
     fn map_streaming_publisher_preserves_records_without_pending_record_lock() {

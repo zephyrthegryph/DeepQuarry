@@ -167,6 +167,20 @@ impl SourceText {
     pub(crate) fn shares_backing(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.backing, &other.backing)
     }
+    /// This view's byte range within `arena`, when both are views of the same storage and the view lies inside it.
+    pub(crate) fn range_in(&self, arena: &SourceText) -> Option<Range<usize>> {
+        if !Arc::ptr_eq(&self.backing, &arena.backing)
+            || self.range.start < arena.range.start
+            || self.range.end > arena.range.end
+        {
+            return None;
+        }
+        Some(self.range.start - arena.range.start..self.range.end - arena.range.start)
+    }
+    /// The whole storage this view is part of.
+    pub(crate) fn whole_storage(&self) -> Self {
+        Self { backing: Arc::clone(&self.backing), range: 0..self.backing.text().len() }
+    }
     pub(crate) fn view(&self, range: Range<usize>) -> Self {
         // Views are issued only at validated UTF-8 boundaries by the planner.
         let _ = &self.as_str()[range.clone()];

@@ -16,6 +16,43 @@ use std::collections::{BTreeMap, HashSet};
 
 /// All source errors, in authored order.
 pub fn check(frontend: &ColdFrontend) -> Vec<Diagnostic> {
+    check_with_store(frontend, None)
+}
+type CleanBodies = Option<(u128, HashSet<(SymbolId, u128)>)>;
+fn clean_bodies() -> &'static std::sync::Mutex<CleanBodies> {
+    static CLEAN: std::sync::Mutex<CleanBodies> = std::sync::Mutex::new(None);
+    &CLEAN
+}
+/// As `check`; a process that holds no memo for this tree (a one-shot compile) first seeds every memo from the record an
+/// earlier build of the same tree stored (`stored`), and stores them again if this request added to them.
+pub fn check_with_store(frontend: &ColdFrontend, store: Option<&crate::stored_records::StoredRecords>) -> Vec<Diagnostic> {
+    let tree = &frontend.snapshot.tree;
+    let identity = tree.declaration_identity();
+    let fresh = clean_bodies()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .is_none_or(|(held, _)| *held != identity);
+    let seeded = match store.filter(|_| fresh) {
+        Some(store) => {
+            let _timer = dm_profile::detail_timer("source_checks.stored_load");
+            store.get(stored::key(identity), |bytes| stored::decode(bytes).ok()).map(|memo| stored::seed(identity, memo))
+        }
+        None => None,
+    };
+    let before = stored::sizes();
+    let errors = check_all(frontend);
+    if let Some(store) = store.filter(|_| fresh) {
+        if seeded.is_none() || stored::sizes() != before {
+            let _timer = dm_profile::detail_timer("source_checks.stored_save");
+            if let Some(bytes) = stored::encode(identity) {
+                store.put(stored::key(identity), bytes);
+            }
+        }
+    }
+    errors
+}
+fn check_all(frontend: &ColdFrontend) -> Vec<Diagnostic> {
     let tree = &frontend.snapshot.tree;
     let var_names: HashSet<SymbolId> = tree
         .members()
@@ -28,10 +65,9 @@ pub fn check(frontend: &ColdFrontend) -> Vec<Diagnostic> {
     // A body's checks read only the tree and the body's own text, so a body found clean under one tree (its declaration
     // identity) is clean again with the same text and owner: a hot body edit re-checks the bodies it changed, not all of them.
     // Only clean results are remembered; a body with errors is checked (and reported) every time.
-    static CLEAN: std::sync::Mutex<Option<(u128, HashSet<(SymbolId, u128)>)>> = std::sync::Mutex::new(None);
     let identity = tree.declaration_identity();
     let clean = {
-        let mut held = CLEAN.lock().unwrap_or_else(|error| error.into_inner());
+        let mut held = clean_bodies().lock().unwrap_or_else(|error| error.into_inner());
         match held.take() {
             Some((previous, set)) if previous == identity => set,
             _ => HashSet::new(),
@@ -68,7 +104,7 @@ pub fn check(frontend: &ColdFrontend) -> Vec<Diagnostic> {
     if clean.len() > 1 << 20 {
         clean.clear();
     }
-    *CLEAN.lock().unwrap_or_else(|error| error.into_inner()) = Some((identity, clean));
+    *clean_bodies().lock().unwrap_or_else(|error| error.into_inner()) = Some((identity, clean));
     dm_profile::request_mark("source_checks.bodies");
     let mut errors = Vec::new();
     for (body, found) in bodies.iter().zip(found) {
@@ -112,9 +148,7 @@ fn unclosed_braces(frontend: &ColdFrontend) -> Vec<Diagnostic> {
         .collect();
     // Open-brace state per file text, cached by text digest: an edit relexes
     // only the files it changed.
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u128, bool>>> =
-        std::sync::OnceLock::new();
-    let cache = CACHE.get_or_init(Default::default);
+    let cache = braces_cache();
     let open: Vec<bool> = candidates
         .par_iter()
         .map(|(_, _, text)| {
@@ -622,7 +656,7 @@ fn collapsed(text: &str) -> String {
 /// statement block, so no token crosses a cut). A piece with any possible
 /// error, or a boundary that could complete one, sends the request to the
 /// exact whole-text pass; a clean tree never does.
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct PieceScreen {
     candidate: bool,
     /// First two and last two significant tokens, for cross-cut lookbehind.
@@ -729,10 +763,17 @@ fn literal_break_errors(text: &str, start: usize, end: usize, token: &str) -> Ve
 }
 
 /// Offsets of plain `"text"` literals that run over a line break in one source file, cached by content.
-fn unterminated_text_offsets(text: &str) -> Vec<usize> {
+fn braces_cache() -> &'static std::sync::Mutex<std::collections::HashMap<u128, bool>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u128, bool>>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+fn unterminated_cache() -> &'static std::sync::Mutex<std::collections::HashMap<u128, Vec<usize>>> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u128, Vec<usize>>>> =
         std::sync::OnceLock::new();
-    let cache = CACHE.get_or_init(Default::default);
+    CACHE.get_or_init(Default::default)
+}
+fn unterminated_text_offsets(text: &str) -> Vec<usize> {
+    let cache = unterminated_cache();
     let digest = xxhash_rust::xxh3::xxh3_128(text.as_bytes());
     if let Some(found) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&digest) {
         return found.clone();
@@ -1259,5 +1300,194 @@ mod tests {
             assert!(!valid_escape(invalid), "{invalid}");
         }
         assert_eq!(collapsed("a\\q[src.name] b"), "a\\q[] b");
+    }
+}
+
+/// The memos of this module in the disk cache (stage 16), one record per tree declaration identity: the clean bodies of that
+/// tree and the text memos (pure functions of their text, valid under any tree).
+mod stored {
+    use super::*;
+    use dm_ir::exact_codec::{token_kind, token_kind_byte, CodecError, CodecResult, Reader, Writer};
+    const STAGE: u32 = 16;
+    const VERSION: u32 = 1;
+    pub(super) fn key(identity: u128) -> dm_cache::RecordKey {
+        dm_cache::RecordKey { stage: STAGE, version: VERSION, content: identity }
+    }
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) struct Memo {
+        identity: u128,
+        clean: Vec<(SymbolId, u128)>,
+        braces: Vec<(u128, bool)>,
+        unterminated: Vec<(u128, Vec<usize>)>,
+        pieces: Vec<(u128, PieceScreen)>,
+    }
+    /// Entry counts of every memo (a request that changed none stores nothing).
+    pub(super) fn sizes() -> [usize; 4] {
+        let lock = |count: usize| count;
+        [
+            lock(clean_bodies().lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |(_, set)| set.len())),
+            lock(braces_cache().lock().unwrap_or_else(|e| e.into_inner()).len()),
+            lock(unterminated_cache().lock().unwrap_or_else(|e| e.into_inner()).len()),
+            lock(piece_cache().lock().unwrap_or_else(|e| e.into_inner()).len()),
+        ]
+    }
+    fn write_tokens(out: &mut Writer, tokens: &[(TokenKind, String)]) {
+        out.usize(tokens.len());
+        for (kind, text) in tokens {
+            out.u8(token_kind_byte(*kind));
+            out.str(text);
+        }
+    }
+    fn read_tokens(input: &mut Reader<'_>) -> CodecResult<Vec<(TokenKind, String)>> {
+        let count = input.count()?;
+        let mut tokens = Vec::with_capacity(count);
+        for _ in 0..count {
+            tokens.push((token_kind(input.u8()?)?, input.str()?.to_owned()));
+        }
+        Ok(tokens)
+    }
+    /// The memos as they stand, for `identity`'s record (`None` when this process holds no clean set of that tree).
+    pub(super) fn encode(identity: u128) -> Option<Vec<u8>> {
+        Some(encode_memo(&snapshot(identity)?))
+    }
+    fn snapshot(identity: u128) -> Option<Memo> {
+        let clean = {
+            let held = clean_bodies().lock().unwrap_or_else(|e| e.into_inner());
+            let (held_identity, set) = held.as_ref()?;
+            if *held_identity != identity {
+                return None;
+            }
+            let mut clean: Vec<_> = set.iter().copied().collect();
+            clean.sort_unstable();
+            clean
+        };
+        let mut braces: Vec<_> =
+            braces_cache().lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(k, v)| (*k, *v)).collect();
+        braces.sort_unstable();
+        let mut unterminated: Vec<_> =
+            unterminated_cache().lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(k, v)| (*k, v.clone())).collect();
+        unterminated.sort_unstable();
+        let mut pieces: Vec<_> =
+            piece_cache().lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(k, v)| (*k, v.clone())).collect();
+        pieces.sort_unstable_by_key(|(digest, _)| *digest);
+        Some(Memo { identity, clean, braces, unterminated, pieces })
+    }
+    pub(super) fn encode_memo(memo: &Memo) -> Vec<u8> {
+        let mut out = Writer::default();
+        out.bytes.extend_from_slice(b"dmbc-source-checks-v1\0");
+        out.u128(memo.identity);
+        out.usize(memo.clean.len());
+        for (owner, digest) in &memo.clean {
+            out.symbol(*owner);
+            out.u128(*digest);
+        }
+        out.usize(memo.braces.len());
+        for (digest, open) in &memo.braces {
+            out.u128(*digest);
+            out.bool(*open);
+        }
+        out.usize(memo.unterminated.len());
+        for (digest, offsets) in &memo.unterminated {
+            out.u128(*digest);
+            out.usize(offsets.len());
+            for &offset in offsets {
+                out.usize(offset);
+            }
+        }
+        out.usize(memo.pieces.len());
+        for (digest, screen) in &memo.pieces {
+            out.u128(*digest);
+            out.bool(screen.candidate);
+            write_tokens(&mut out, &screen.head);
+            write_tokens(&mut out, &screen.tail);
+        }
+        out.bytes
+    }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn a_stored_source_check_memo_round_trips_and_another_tree_is_not_seeded() {
+            let memo = Memo {
+                identity: 41,
+                clean: vec![(SymbolId::of("/datum/a"), 7), (SymbolId::of("/obj"), u128::MAX)],
+                braces: vec![(1, true), (2, false)],
+                unterminated: vec![(3, vec![]), (4, vec![0, 17, 1 << 40])],
+                pieces: vec![(
+                    5,
+                    PieceScreen {
+                        candidate: true,
+                        head: vec![(TokenKind::Number, "0".into()), (TokenKind::Operator, "%".into())],
+                        tail: vec![(TokenKind::String, "\"x\"".into())],
+                    },
+                )],
+            };
+            let bytes = encode_memo(&memo);
+            assert_eq!(decode(&bytes).unwrap(), memo);
+            for length in 0..bytes.len() {
+                assert!(decode(&bytes[..length]).is_err(), "a memo cut at {length} bytes decoded");
+            }
+            // A record of another tree seeds nothing.
+            assert_eq!(seed(42, decode(&bytes).unwrap()), 0);
+        }
+    }
+    pub(super) fn decode(bytes: &[u8]) -> CodecResult<Memo> {
+        let mut input = Reader::new(bytes);
+        if input.bytes_exact(b"dmbc-source-checks-v1\0".len())? != b"dmbc-source-checks-v1\0" {
+            return Err(CodecError("not a stored source-check memo".into()));
+        }
+        let identity = input.u128()?;
+        let count = input.count()?;
+        let mut clean = Vec::with_capacity(count);
+        for _ in 0..count {
+            clean.push((input.symbol()?, input.u128()?));
+        }
+        let count = input.count()?;
+        let mut braces = Vec::with_capacity(count);
+        for _ in 0..count {
+            braces.push((input.u128()?, input.bool()?));
+        }
+        let count = input.count()?;
+        let mut unterminated = Vec::with_capacity(count);
+        for _ in 0..count {
+            let digest = input.u128()?;
+            let offsets = input.count()?;
+            let mut list = Vec::with_capacity(offsets);
+            for _ in 0..offsets {
+                list.push(input.usize()?);
+            }
+            unterminated.push((digest, list));
+        }
+        let count = input.count()?;
+        let mut pieces = Vec::with_capacity(count);
+        for _ in 0..count {
+            let digest = input.u128()?;
+            let candidate = input.bool()?;
+            let head = read_tokens(&mut input)?;
+            let tail = read_tokens(&mut input)?;
+            pieces.push((digest, PieceScreen { candidate, head, tail }));
+        }
+        if !input.is_empty() {
+            return Err(CodecError("trailing bytes after a stored source-check memo".into()));
+        }
+        Ok(Memo { identity, clean, braces, unterminated, pieces })
+    }
+    /// Install a stored memo of `identity` (a record of another tree is ignored). Returns the entries taken.
+    pub(super) fn seed(identity: u128, memo: Memo) -> usize {
+        if memo.identity != identity {
+            return 0;
+        }
+        let taken = memo.clean.len() + memo.braces.len() + memo.unterminated.len() + memo.pieces.len();
+        {
+            let mut held = clean_bodies().lock().unwrap_or_else(|e| e.into_inner());
+            match held.as_mut() {
+                Some((held_identity, set)) if *held_identity == identity => set.extend(memo.clean),
+                _ => *held = Some((identity, memo.clean.into_iter().collect())),
+            }
+        }
+        braces_cache().lock().unwrap_or_else(|e| e.into_inner()).extend(memo.braces);
+        unterminated_cache().lock().unwrap_or_else(|e| e.into_inner()).extend(memo.unterminated);
+        piece_cache().lock().unwrap_or_else(|e| e.into_inner()).extend(memo.pieces);
+        taken
     }
 }

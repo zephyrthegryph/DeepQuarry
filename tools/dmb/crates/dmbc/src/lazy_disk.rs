@@ -1,7 +1,7 @@
 //! Request-local disk access. Resident acceptance does not open or scan the cache.
 #[path = "lazy_disk_batch.rs"]
 mod batch;
-pub use batch::TakenBatch;
+pub use batch::{PendingBatch, TakenBatch};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, OnceLock},
@@ -262,6 +262,79 @@ mod tests {
         release.send(()).unwrap();
         crate::cache_flush::wait(&root);
         assert!(disk.snapshot_without_waiting().is_some());
+    }
+    /// A request stages its batch while the previous request's batch of the root is still being published (a daemon's first
+    /// edit after a whole compile): nothing waits for that flush, and the deferred publication of the held records lands after
+    /// it, readable by the next request.
+    #[test]
+    fn a_batch_staged_during_the_previous_flush_does_not_wait_and_is_published_after_it() {
+        let directory = Temporary::new();
+        let root = directory.0.clone();
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        crate::cache_flush::defer(root.clone(), "test", move || {
+            let _ = gate.recv();
+            Ok("held".into())
+        });
+        let record = dm_cache::Record {
+            key: dm_cache::RecordKey { stage: 1, version: 1, content: 21 },
+            symbols: Vec::new(),
+            payload: Arc::from(&b"staged during a flush"[..]),
+        };
+        let (done, done_rx) = std::sync::mpsc::channel();
+        let staged_root = root.clone();
+        let staged = record.clone();
+        std::thread::spawn(move || {
+            let disk = LazyDisk::new(staged_root.clone());
+            let attempt = disk.batch_attempt();
+            disk.append_records(vec![staged]).unwrap();
+            let taken = disk.take_batch().unwrap();
+            drop(attempt);
+            let _ = done.send(taken);
+        });
+        let taken = done_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("staging waited for the flush");
+        let batch = match taken {
+            batch::TakenBatch::Spool(batch @ batch::PendingBatch::Records { .. }) => batch,
+            batch::TakenBatch::Spool(batch::PendingBatch::Spool(_)) => panic!("the cache was opened during the flush"),
+            batch::TakenBatch::Report(_) => panic!("the staged record was dropped"),
+        };
+        // Published as a deferred flush after the one in flight.
+        crate::cache_flush::defer(root.clone(), "test", move || batch.finish().map(|report| format!("{report:?}")));
+        release.send(()).unwrap();
+        crate::cache_flush::wait(&root);
+        let next = LazyDisk::new(root);
+        assert_eq!(next.snapshot().unwrap().get(record.key, |_, _| Ok(())).unwrap().payload, record.payload.as_ref());
+    }
+    /// A one-shot caller that finishes its batch itself publishes the held records too (after the flush).
+    #[test]
+    fn a_held_batch_finished_in_place_is_published_after_the_flush() {
+        let directory = Temporary::new();
+        let root = directory.0.clone();
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        crate::cache_flush::defer(root.clone(), "test", move || {
+            let _ = gate.recv();
+            Ok("held".into())
+        });
+        let record = dm_cache::Record {
+            key: dm_cache::RecordKey { stage: 1, version: 1, content: 22 },
+            symbols: Vec::new(),
+            payload: Arc::from(&b"finished in place"[..]),
+        };
+        let disk = LazyDisk::new(root.clone());
+        let attempt = disk.batch_attempt();
+        disk.append_records(vec![record.clone()]).unwrap();
+        assert!(!disk.is_opened(), "staging opened the cache during the flush");
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            release.send(()).unwrap();
+        });
+        let report = disk.finish_batch().unwrap();
+        drop(attempt);
+        releaser.join().unwrap();
+        assert_eq!(report.records, 1);
+        assert_eq!(
+            LazyDisk::new(root).snapshot().unwrap().get(record.key, |_, _| Ok(())).unwrap().payload,
+            record.payload.as_ref()
+        );
     }
     #[test]
     fn failed_open_is_attempted_once_and_next_request_can_retry() {

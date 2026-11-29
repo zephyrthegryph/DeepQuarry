@@ -19,9 +19,9 @@ use dm_ir::{OpaqueFieldBase, SymbolId, SymbolTable, TypeId};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-const MAGIC: &[u8] = b"dm-tree-stored-v3\0";
+const MAGIC: &[u8] = b"dm-tree-stored-v4\0";
 /// The stored-record format version (part of the cache key).
-pub(crate) const VERSION: u32 = 3;
+pub(crate) const VERSION: u32 = 4;
 
 fn error<T>(message: impl Into<String>) -> CodecResult<T> {
     Err(CodecError(message.into()))
@@ -245,7 +245,9 @@ pub(crate) fn encode(
     let tree_symbols = tree.symbols.ordered();
     write_table(&mut out, &tree.symbols, None);
     // Every later symbol the tree's table holds is written by its position there.
-    out.use_dictionary(tree_symbols.iter().map(|&(id, _)| id));
+    out.use_dictionary(dm_ir::exact_codec::Dictionary::new(
+        tree_symbols.iter().map(|&(id, _)| (id, tree.symbols.shared_text(id).cloned())),
+    ));
     write_table(&mut out, symbols, Some(&tree_symbols));
     out.bool(engine.is_some());
     if let Some(engine) = engine {
@@ -413,7 +415,9 @@ pub(crate) fn decode(
         return error("not a stored front-end tree");
     }
     let (tree_symbols, texts, ids) = read_table(&mut input, None)?;
-    input.use_dictionary(ids);
+    input.use_dictionary(dm_ir::exact_codec::Dictionary::new(
+        ids.into_iter().map(|id| (id, tree_symbols.shared_text(id).cloned())),
+    ));
     let (symbols, _, _) = read_table(&mut input, Some(&texts))?;
     let engine = if input.bool()? { Some(read_engine(&mut input, &texts)?) } else { None };
     drop(texts);
