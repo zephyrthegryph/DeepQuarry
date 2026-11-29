@@ -42,6 +42,8 @@ fn next_session_id() -> u64 {
 pub struct BuildHost {
     // Diagnostic lifecycle markers, never semantic cache admission or output identity.
     session_id: u64,
+    /// Serves one request (an opted-in one-shot compile): its memo keeps lowered units on disk only.
+    request_local_memo: bool,
     engine_generation: u64,
     rich_generation: u64,
     procedure_generation: u64,
@@ -143,6 +145,7 @@ impl Default for BuildHost {
     fn default() -> Self {
         Self {
             session_id: next_session_id(),
+            request_local_memo: false,
             query_db: Default::default(),
             watched_sources: Default::default(),
             engine_generation: 0,
@@ -279,10 +282,22 @@ impl BuildHost {
             ..Self::default()
         }
     }
+    /// A one-shot compile that restores and leaves the variant's patch base (`request_runner::run_build_keeping_patch_base`):
+    /// the memo and generation a patch needs, but none of the owners that only serve a later request of the same process
+    /// (prepared inputs, the retained semantic tree), so a whole compile reads and holds what the plain one-shot host does.
+    pub fn one_shot_with_patch_base() -> Self {
+        Self {
+            prepared_sources: None,
+            semantic: None,
+            request_local_memo: true,
+            ..Self::default()
+        }
+    }
     /// CLI adapter: no resident candidates or memo-record construction without disk.
     pub fn one_shot() -> Self {
         Self {
             session_id: next_session_id(),
+            request_local_memo: false,
             query_db: Default::default(),
             watched_sources: Default::default(),
             engine_generation: 0,
@@ -512,6 +527,9 @@ impl BuildHost {
             disk,
             publishable,
         );
+        if self.request_local_memo {
+            memo.set_disk_only();
+        }
         memo.share_dep_index(dep_index.clone());
         memo.symbolic = Some(self.symbolic.as_ref().unwrap().1.for_request(publishable));
         memo.initializers = Some(
@@ -806,11 +824,17 @@ impl BuildHost {
             Self::spill_generation(state.generation.as_ref());
         }
     }
-    /// After a successful build: store the active variant's patch base when no base of its program text is stored yet
-    /// (`RetainedGeneration::spill_patch_base_of_new_text`).
-    pub(crate) fn spill_patch_base_of_new_text(&self) {
+    /// After a successful build: when it was a whole-program compile (not a hit or a patch), store the active variant's patch
+    /// base (`RetainedGeneration::spill_patch_base_after_whole_compile`).
+    pub(crate) fn spill_patch_base_after_whole_compile(&self, taken: Option<crate::compile_stats::PathTaken>) {
+        if matches!(
+            taken,
+            Some(crate::compile_stats::PathTaken::Hit | crate::compile_stats::PathTaken::Patch)
+        ) {
+            return;
+        }
         if let Some((_, generation)) = self.generation.as_ref() {
-            generation.spill_patch_base_of_new_text(SPILL_WORKERS);
+            generation.spill_patch_base_after_whole_compile(SPILL_WORKERS);
         }
     }
     /// Store the patch base of the active variant and of every stashed one, before the session or its compiler artifacts

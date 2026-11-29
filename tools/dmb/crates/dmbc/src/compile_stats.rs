@@ -62,6 +62,11 @@ thread_local! {
     static NOTES: RefCell<Notes> = RefCell::new(Notes::default());
 }
 
+/// The path this request took so far (None before a hit, patch or whole-program compile was noted; a whole compile with no
+/// patch base at all notes nothing).
+pub fn taken_path() -> Option<PathTaken> {
+    NOTES.with(|notes| notes.borrow().path)
+}
 /// Start a request: forget the previous request's notes.
 pub fn begin() {
     NOTES.with(|notes| *notes.borrow_mut() = Notes::default());

@@ -1296,3 +1296,32 @@ about 8 s (plan 0.8, expansion 1.6, declaration parsing 2.7, tree 2.4), startup 
 Not done: the front end and prepared inputs are still rebuilt in every new process (the next slice: per-file results on disk,
 keyed by the file's content and the macro environment it read, not by variant); a declaration edit in a new process still
 compiles whole.
+
+### Default off, and what a whole compile through the patch-capable host costs (2026-11-28, lanes `compiler/one-shot-default-off`)
+
+The one-shot patch base is off by default (`DMB_ONE_SHOT_PATCH_BASE=1` turns it on): every build of a user who runs without a
+daemon is a one-shot compile, and a whole compile through the patch-capable host costs more than the plain one-shot host.
+Measured (release builds, 8 workers, one binary with the switch unset against `=1`, interleaved per sample; CPU load 39-100%
+from another session's builds, so CPU time and peak private are the numbers to read, wall is noise):
+
+| | plain host | patch-capable host |
+|---|---|---|
+| declaration edit (whole compile), CPU | 69.1-73.1 s | 80.5-84.9 s |
+| declaration edit, peak private | 5.52-5.64 GB | 7.21-7.47 GB |
+| body edit, CPU | 67.7-70.5 s (whole) | 44.5-46.6 s (patch) |
+| body edit, peak private | 5.29-5.37 GB | 4.98 GB |
+
+What the extra is, by elimination: not the prepared inputs or the retained semantic tree (dropped in
+`BuildHost::one_shot_with_patch_base`: no change), not the resident lowering units (kept on disk only, `request_local_memo`:
+no change); it is the symbolic units the patch is made from (`memo.symbolic`; without it `variant_spill::a_one_shot_edit_...`
+fails: the base has no patch records) plus writing the base (135.5 MB, 1.1-1.3 s). So storing a base costs a symbolic whole
+compile, and on this design a one-shot whole compile cannot both store a base and stay within noise of the plain host. Ways
+on: decide the host from a cheap key before the front end (no such key today: `SourceShape::text_key` needs the expanded text,
+and it leaves procedure names out, see below), or make the symbolic records cheap enough to build on every whole compile.
+
+Also fixed here: a base is now stored after every whole compile (to the file of its text key) and never after a hit or a patch.
+The text key leaves a procedure's name out (its header is inside the body's span), so two declaration sets can share it; the
+old "a base of this text is stored" skip kept a base admission then declined ("answers changed"), and every later body edit
+compiled whole. The key is only a hint everywhere (base selection, spill file names); admission re-checks the answers and, for a
+restored base, the declaration identity (`retained_output.rs` admit, `QueryDb::prove_facts`). Test:
+`a_renamed_uncalled_procedure_never_reuses_the_old_name`.
