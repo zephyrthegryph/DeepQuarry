@@ -27,6 +27,7 @@ pub mod fs_watch;
 pub mod watched_sources;
 pub mod heap_census;
 pub mod input_snapshot;
+pub mod frontend_tree_disk;
 pub(crate) mod local_warnings;
 mod procedure_warnings;
 pub mod query_db;

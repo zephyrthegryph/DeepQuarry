@@ -23,6 +23,20 @@ pub struct RetainedSemanticTree {
     revisions: u64,
     /// The deltas of the last `DELTA_LOG` remembered revisions, oldest first (`changes_since`).
     deltas: std::collections::VecDeque<super::FrontendDelta>,
+    /// Where a state with no entry looks for a stored one, and where a tree built without one is stored (`StoredTrees`).
+    store: Option<Arc<dyn StoredTrees>>,
+    /// Entries restored from `store` and admitted.
+    restored: u64,
+}
+/// Resolved front ends on disk (`tree_codec`): a state with no retained entry (a new process or session) restores the
+/// stored entry of its skeleton rows and engine, admitted by the same comparison as a retained one; a tree resolved
+/// without a predecessor is stored for the next process.
+pub trait StoredTrees: Send + Sync {
+    /// Offer each stored candidate under `key` to `admit` until it accepts one.
+    fn load(&self, key: u128, admit: &mut dyn FnMut(&[u8]) -> bool);
+    /// Stage a record for `key`; `encode` builds its bytes (`None`: nothing to store) and may run off the request path,
+    /// but must finish before the request's cache batch is published.
+    fn store(&self, key: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>);
 }
 /// Remembered deltas; a consumer that last saw an older revision recomputes.
 const DELTA_LOG: usize = 64;
@@ -36,8 +50,122 @@ struct Entry {
     tree: Arc<SemanticTree>,
     occurrence_index: Arc<crate::occurrence_index::TargetOccurrenceIndex>,
     metadata_dependencies: Option<crate::metadata_update::MetadataDependencies>,
+    /// Restored from disk: `index` and `metadata_dependencies` are not built until a request needs them (`materialize`).
+    restored: bool,
+}
+impl Entry {
+    /// Build what a restored entry left out (the keyed declarations and the dependency graph the update and splice paths
+    /// read). `false` when the declarations cannot be keyed (the entry is then dropped).
+    fn materialize(&mut self) -> bool {
+        if !self.restored {
+            return true;
+        }
+        let _timer = dm_profile::detail_timer("tree.restored.materialize");
+        match crate::declaration_contributions::KeyedDeclarations::capture_view(None, self.leaves.view()) {
+            Ok((index, _)) => {
+                self.metadata_dependencies = crate::metadata_update::MetadataDependencies::capture(&self.tree, &index);
+                self.index = index;
+                self.restored = false;
+                true
+            }
+            Err(_) => false,
+        }
+    }
 }
 impl RetainedSemanticTree {
+    /// Restore and store resolved front ends through `store` (`StoredTrees`).
+    pub fn attach_store(&mut self, store: Option<Arc<dyn StoredTrees>>) {
+        self.store = store;
+    }
+    /// Entries restored from the attached store and admitted.
+    pub fn restored(&self) -> u64 {
+        self.restored
+    }
+    /// The retained entry's tree, leaves, symbols and engine (`tree_codec` tests).
+    #[cfg(test)]
+    pub(crate) fn entry_parts_for_tests(
+        &self,
+    ) -> (Arc<SemanticTree>, crate::skeleton_roster::SkeletonRoster, Arc<dm_ir::SymbolTable>, Option<EngineSeed>) {
+        let entry = self.entry.as_ref().expect("a retained entry");
+        (Arc::clone(&entry.tree), entry.leaves.clone(), Arc::clone(&entry.symbols), entry.engine.clone())
+    }
+    /// The stored entry of these leaves and engine, decoded against the request's leaves (`tree_codec::decode`).
+    fn restore(
+        &self,
+        skeletons: &crate::skeleton_roster::SkeletonRoster,
+        engine: Option<&EngineSeed>,
+        executor: &dm_exec::BuildExecutor,
+    ) -> Option<Entry> {
+        let store = self.store.as_ref()?;
+        let started = std::time::Instant::now();
+        let _timer = dm_profile::detail_timer("tree.restore");
+        let key = crate::tree_codec::key(skeletons, engine);
+        let mut restored = None;
+        let mut outcome = "no stored tree".to_string();
+        store.load(key, &mut |bytes| match crate::tree_codec::decode(bytes, skeletons, executor) {
+            Ok(Some(found)) => {
+                outcome = format!("restored ({} bytes)", bytes.len());
+                restored = Some(found);
+                true
+            }
+            Ok(None) => {
+                outcome = "stored tree declined: other rows".into();
+                false
+            }
+            Err(error) => {
+                outcome = format!("stored tree unreadable: {error}");
+                false
+            }
+        });
+        crate::change_set::record_outcome(format!(
+            "frontend stored tree: {outcome} in {:.3}s",
+            started.elapsed().as_secs_f64()
+        ));
+        let restored = restored?;
+        let tree = Arc::new(restored.tree);
+        Some(Entry {
+            index: Default::default(),
+            leaves: skeletons.clone(),
+            symbols: Arc::new(restored.symbols),
+            symbol_catalog: None,
+            engine: restored.engine,
+            occurrence_index: crate::occurrence_index::TargetOccurrenceIndex::capture(&tree),
+            tree,
+            metadata_dependencies: None,
+            restored: true,
+        })
+    }
+    /// Stage the entry just built without a predecessor for the next process (`StoredTrees::store`).
+    fn store_built(&self) {
+        let (Some(store), Some(entry)) = (self.store.as_ref(), self.entry.as_ref()) else {
+            return;
+        };
+        let key = crate::tree_codec::key(&entry.leaves, entry.engine.as_ref());
+        let tree = Arc::clone(&entry.tree);
+        let leaves = entry.leaves.clone();
+        let symbols = Arc::clone(&entry.symbols);
+        let engine = entry.engine.clone();
+        store.store(
+            key,
+            Box::new(move || {
+                let started = std::time::Instant::now();
+                match crate::tree_codec::encode(&tree, &leaves, &symbols, engine.as_ref()) {
+                    Ok(bytes) => {
+                        crate::change_set::record_outcome(format!(
+                            "frontend stored tree: encoded {} bytes in {:.3}s",
+                            bytes.len(),
+                            started.elapsed().as_secs_f64()
+                        ));
+                        Some(bytes)
+                    }
+                    Err(error) => {
+                        crate::change_set::record_outcome(format!("frontend stored tree: not stored: {error}"));
+                        None
+                    }
+                }
+            }),
+        );
+    }
     /// Remember the frontend a request published as the base of the next one.
     pub fn remember_frontend(
         &mut self,
@@ -350,7 +478,7 @@ impl RetainedSemanticTree {
         self.rebuilds
     }
     #[allow(unused_assignments)] // the stage timer is re-armed after the last tick of each path
-    pub(super) fn resolve(
+    pub(crate) fn resolve(
         &mut self,
         adapted: impl Into<crate::SharedAdaptedDeclarations>,
         engine: Option<&EngineSeed>,
@@ -389,6 +517,11 @@ impl RetainedSemanticTree {
             adapted.symbol_catalog = None;
         }
         let origins = std::mem::replace(&mut adapted.origins, Vec::new().into()).into_owned();
+        // A state with no entry (a new process or session) restores the stored one of these rows, if any.
+        let built_without_predecessor = self.entry.is_none();
+        if built_without_predecessor {
+            self.entry = self.restore(&adapted.skeletons, engine, executor);
+        }
         let shared_catalog = self.entry.as_ref().is_some_and(|entry| {
             entry
                 .symbol_catalog
@@ -405,8 +538,39 @@ impl RetainedSemanticTree {
                         .is_some_and(|symbols| entry.symbols.ordered() == *symbols))
                 && same_engine(entry.engine.as_ref(), engine)
         });
+        let mut admitted = reusable.is_some();
+        let restored_entry = self.entry.as_ref().is_some_and(|entry| entry.restored);
+        if admitted && restored_entry && crate::frontend_verify_enabled() {
+            // Build the tree as well and compare every field; on a difference the built tree is the authority.
+            let mut built = adapted.clone();
+            built.origins = origins.clone().into();
+            let stored = &self.entry.as_ref().expect("restored entry").tree;
+            // Built as a new process builds it: a fresh state, no store (a `dyn` observer: one instance of `resolve`).
+            let mut ignore_errors = |_: &SnapshotError, _: &[Skeleton], _: &[Provenance]| {};
+            let ignore: &mut dyn FnMut(&SnapshotError, &[Skeleton], &[Provenance]) = &mut ignore_errors;
+            let difference = match RetainedSemanticTree::new().resolve(built, engine, ignore, executor) {
+                Ok(snapshot) => crate::tree_codec::first_difference(stored, &snapshot.tree),
+                Err(error) => Some(format!("the built tree failed: {error:?}")),
+            };
+            crate::change_set::record_outcome(match &difference {
+                None => "frontend verify: restored tree equals the built tree".to_string(),
+                Some(difference) => {
+                    eprintln!("frontend verify: RESTORED TREE MISMATCH: {difference}");
+                    format!("frontend verify: RESTORED TREE MISMATCH: {difference}")
+                }
+            });
+            admitted = difference.is_none();
+        }
+        if restored_entry && !admitted {
+            // Restored by this request and not admitted: dropped, the tree is built as in a new process. Restored by an
+            // earlier request: the update and splice paths take it once its index and dependencies are built.
+            let entry = self.entry.as_mut().expect("restored entry");
+            if built_without_predecessor || !entry.materialize() {
+                self.entry = None;
+            }
+        }
         tick!("prepare");
-        if let Some(entry) = reusable {
+        if let Some(entry) = self.entry.as_ref().filter(|_| admitted) {
             let tree = Arc::clone(&entry.tree);
             let occurrences = crate::OccurrenceTable::build_with_index(
                 &tree,
@@ -419,8 +583,12 @@ impl RetainedSemanticTree {
                 error
             })?;
             self.hits += 1;
+            let restored = entry.restored;
+            if restored {
+                self.restored += 1;
+            }
             tick!("occurrences");
-            report!("reuse");
+            report!(if restored { "restored" } else { "reuse" });
             return Ok(TreeSnapshot {
                 tree,
                 occurrences: Arc::new(occurrences),
@@ -732,9 +900,13 @@ impl RetainedSemanticTree {
                 tree: Arc::clone(&snapshot.tree),
                 occurrence_index: snapshot.occurrences.target_index(),
                 metadata_dependencies,
+                restored: false,
             }
         });
         self.entry = next_entry;
+        if built_without_predecessor && self.entry.is_some() {
+            self.store_built();
+        }
         self.rebuilds += 1;
         tick!("rebuild");
         report!("rebuild");

@@ -720,7 +720,9 @@ mod semantic_state;
 #[path = "frontend_symbol_catalog.rs"]
 pub(crate) mod symbol_catalog;
 pub use crate::owner_normalization::NormalizationStorageView;
-pub use semantic_state::RetainedSemanticTree;
+pub use semantic_state::{RetainedSemanticTree, StoredTrees};
+/// The format version of a stored front-end tree (part of its cache key).
+pub const STORED_TREE_VERSION: u32 = crate::tree_codec::VERSION;
 #[path = "frontend_grammar_roster.rs"]
 mod grammar_roster;
 pub use grammar_roster::{GrammarAnswer, GrammarDescriptors, GrammarQuery};

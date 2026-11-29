@@ -7,6 +7,7 @@ mod adapter;
 mod occurrence_index;
 mod relative_origins;
 mod skeleton_roster;
+mod tree_codec;
 pub(crate) use adapter::SharedAdaptedDeclarations;
 mod callable_namespace;
 pub mod change_set;

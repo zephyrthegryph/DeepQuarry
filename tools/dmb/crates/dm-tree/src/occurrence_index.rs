@@ -9,7 +9,7 @@ pub(crate) struct TargetOccurrenceIndex {
     groups: std::sync::OnceLock<HashMap<Target, Arc<[OccurrenceId]>>>,
 }
 impl TargetOccurrenceIndex {
-    fn capture(tree: &SemanticTree) -> Arc<Self> {
+    pub(crate) fn capture(tree: &SemanticTree) -> Arc<Self> {
         Arc::new(Self {
             targets: Arc::clone(&tree.declaration_targets),
             groups: std::sync::OnceLock::new(),
