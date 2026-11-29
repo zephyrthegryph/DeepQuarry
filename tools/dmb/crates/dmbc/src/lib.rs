@@ -6,6 +6,7 @@
 
 pub(crate) mod artifact_publication_store;
 pub mod syntax_coverage;
+pub mod client_marks;
 pub mod analysis_bridge;
 pub mod analysis_parity;
 pub mod analysis_tree;

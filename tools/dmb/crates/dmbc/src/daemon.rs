@@ -205,13 +205,25 @@ pub fn route(
             }
         }
     }
+    crate::client_marks::mark("client.route", String::new);
     let identity = compiler_identity()?;
+    crate::client_marks::mark("client.compiler_identity", String::new);
     let endpoint = transport::Endpoint::generation(identity)?;
     let mut started = false;
+    let mut attempts = 0u32;
     let mut lifecycle = lifecycle_deadline::LifecycleDeadline::new(std::time::Instant::now());
     loop {
         let remaining = lifecycle.remaining(std::time::Instant::now())?;
+        attempts += 1;
         let connection = transport::connect(&endpoint);
+        crate::client_marks::mark("client.connect", || match &connection {
+            Ok(_) => format!("attempt={attempts} ok"),
+            Err(error) => format!(
+                "attempt={attempts} error={error} os={:?} listener_absent={} started={started}",
+                error.raw_os_error(),
+                listener_absent(error)
+            ),
+        });
         if let Ok(mut stream) = connection {
             transport::set_timeout(&mut stream, remaining)?;
             protocol::send(
@@ -221,7 +233,12 @@ pub fn route(
                     compiler: identity,
                 },
             )?;
-            match protocol::receive::<protocol::Reply>(&mut stream)? {
+            let hello = protocol::receive::<protocol::Reply>(&mut stream)?;
+            crate::client_marks::mark("client.hello_reply", || match &hello {
+                protocol::Reply::Hello { retiring, .. } => format!("retiring={retiring}"),
+                _ => "unexpected".to_owned(),
+            });
+            match hello {
                 protocol::Reply::Hello {
                     version,
                     compiler,
@@ -229,9 +246,17 @@ pub fn route(
                 } if version == protocol::VERSION && compiler == identity && !retiring => {
                     transport::set_timeout(&mut stream, transport::BUILD_DEADLINE)?;
                     protocol::send(&mut stream, &protocol::Request::Build(request))?;
+                    crate::client_marks::mark("client.request_sent", String::new);
+                    let mut first = true;
                     loop {
-                        match protocol::receive::<protocol::Reply>(&mut stream)? {
-                            protocol::Reply::Accepted => {}
+                        let reply = protocol::receive::<protocol::Reply>(&mut stream)?;
+                        if std::mem::take(&mut first) {
+                            crate::client_marks::mark("client.first_reply", String::new);
+                        }
+                        match reply {
+                            protocol::Reply::Accepted => {
+                                crate::client_marks::mark("client.accepted", String::new);
+                            }
                             protocol::Reply::Diagnostic { stdout, bytes } => {
                                 use std::io::Write;
                                 if stdout {
@@ -240,7 +265,10 @@ pub fn route(
                                     io::stderr().lock().write_all(&bytes)?;
                                 }
                             }
-                            protocol::Reply::Completed(outcome) => return Ok(outcome),
+                            protocol::Reply::Completed(outcome) => {
+                                crate::client_marks::mark("client.completed", String::new);
+                                return Ok(outcome);
+                            }
                             protocol::Reply::Rejected(error) => return Err(error.into()),
                             _ => return Err("unexpected daemon reply".into()),
                         }
@@ -277,8 +305,10 @@ pub fn route(
                 if !started && resident::same_binary_draining() {
                     // The daemon of this same executable is draining and exits as soon as its builds finish; starting a
                     // second one beside it doubled resident memory. Wait for it instead.
+                    crate::client_marks::mark("client.waiting_for_draining_daemon", String::new);
                 } else if !started {
                     // A different compiler version never retires this one: every version has its own endpoint and daemon.
+                    crate::client_marks::mark("client.daemon_start", String::new);
                     start()?;
                     started = true;
                 }

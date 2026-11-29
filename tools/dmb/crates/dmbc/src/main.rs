@@ -12,6 +12,7 @@ static ALLOCATOR: dm_profile::CountingAllocator = dm_profile::CountingAllocator;
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    dmbc::client_marks::begin();
     dmbc::cache_maintenance::install_write_accounting();
     if std::panic::catch_unwind(main_inner).is_err() {
         eprintln!("internal compiler panic");
@@ -134,6 +135,7 @@ fn main_inner() {
     }
     // Below normal priority before any worker thread or daemon exists (DMB_PRIORITY=normal opts out).
     dmbc::priority::apply_from_env();
+    dmbc::client_marks::mark("main.priority_applied", String::new);
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
     let compile_result = match dmbc::output_cli::extract_compile_result(&mut arguments) {
         Ok(path) => path,
@@ -248,6 +250,7 @@ fn main_inner() {
                         dmbc::request::CommandOutcome::Build(outcome),
                     )
                 });
+                dmbc::client_marks::mark("main.finished", || format!("ok={}", result.is_ok()));
                 if let Err(error) = result {
                     report_failure(error.as_ref());
                 }
