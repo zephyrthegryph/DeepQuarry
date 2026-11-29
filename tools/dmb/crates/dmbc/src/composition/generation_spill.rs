@@ -91,14 +91,14 @@ impl RetainedGeneration {
         Some(message)
     }
 
-    /// Store the published patch base unless a base of the same program text (the text outside procedure bodies and the body
-    /// roster, `SourceShape::text_key`) is stored already, as the variant's file or as the file of that text. A body edit
-    /// patches from that older base just as well (its bodies are compared with the request's like any base's), so after a
-    /// body-only build nothing is written and each new program text is written once, to the file of its text
-    /// (`variant_spill::text_key`), which `restore_patch_base` looks up: a revert to an earlier declaration set patches again.
-    /// Run after every successful build (the daemon after its reply, a one-shot before it exits), so a later process finds a
-    /// base even when this one never drops its own (a crash, a kill, a reboot).
-    pub(crate) fn spill_patch_base_of_new_text(&self, workers: usize) -> Option<String> {
+    /// After a whole-program compile: store its patch base to the file of its program text (`variant_spill::text_key`, which
+    /// `restore_patch_base` looks up), unless that file already holds this very image. A patch writes nothing (the base it
+    /// patched from serves the next body edit as well); every whole compile writes, because the text key is not the whole
+    /// identity of a declaration set (two sets with the same key were seen, 2026-11-28): skipping the write when a file of the
+    /// same key existed left a base admission then declined ("answers changed"), so every later edit compiled whole. Run by the
+    /// daemon after its reply and by an opted-in one-shot compile before it exits, so a later process finds a base even when this
+    /// one never drops its own (a crash, a kill, a reboot).
+    pub(crate) fn spill_patch_base_after_whole_compile(&self, workers: usize) -> Option<String> {
         let (directory, key) = self.spill.lock().unwrap_or_else(|e| e.into_inner()).target.clone()?;
         let slot = self
             .publication
@@ -108,18 +108,16 @@ impl RetainedGeneration {
             return None;
         };
         let text = base.text_key();
-        let wanted = (text.0, text.1 as u64);
         let file = crate::variant_spill::text_key(key, text);
-        if [key, file].into_iter().any(|stored| {
-            crate::variant_spill::peek(&directory, stored).is_some_and(|header| header.text_key == wanted)
-        }) {
-            return Some("a base of this program text is already stored".into());
+        let hash = image.rows.image().content_hash();
+        if crate::variant_spill::peek(&directory, file).is_some_and(|header| header.dmb_hash == hash) {
+            return Some(format!("image {hash:032x} already stored"));
         }
         let message = match crate::variant_spill::write(&directory, file, base, link, slot.fields.as_ref(), image, workers) {
             Ok(written) => {
                 let evicted = crate::variant_spill::evict(&directory, None);
                 format!(
-                    "stored the base of new program text bodies={} {:.1} MB in {:.2}s{}{}",
+                    "stored the base of this whole compile bodies={} {:.1} MB in {:.2}s{}{}",
                     text.1,
                     written.bytes as f64 / 1e6,
                     written.seconds,
@@ -127,7 +125,7 @@ impl RetainedGeneration {
                     evicted
                 )
             }
-            Err(error) => format!("base of new program text not stored: {error}"),
+            Err(error) => format!("base of this whole compile not stored: {error}"),
         };
         crate::daemon_eprintln!("native variant spill: {message}");
         Some(message)

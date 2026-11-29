@@ -95,7 +95,8 @@ pub(crate) fn run_build_keeping_patch_base(request: BuildRequest) -> Result<Buil
     // the variant's stored patch base (`variant_spill`, the file a daemon writes before it drops a base) is restored and
     // admitted exactly as in a daemon, so a body edit patches instead of compiling whole, and the base this build leaves is
     // stored before the process exits, for the next process. Everything else of the session dies with the process.
-    let mut host = crate::runner_host::BuildHost::default();
+    dmbc::compile_stats::begin();
+    let mut host = crate::runner_host::BuildHost::one_shot_with_patch_base();
     let result = run_build_with_host(request, &mut host);
     // A session host defers the request's cache batch (the per-unit records a later process reuses) to a background flush,
     // as a daemon does after its reply; this process exits next, so it waits for the flush, as the one-shot host's inline
@@ -106,7 +107,7 @@ pub(crate) fn run_build_keeping_patch_base(request: BuildRequest) -> Result<Buil
     let flushed = started.elapsed().as_secs_f64();
     if result.is_ok() {
         let started = Instant::now();
-        host.spill_patch_base_of_new_text();
+        host.spill_patch_base_after_whole_compile(dmbc::compile_stats::taken_path());
         crate::composition::RetainedGeneration::wait_for_spills();
         dmbc::daemon_eprintln!(
             "native one-shot: cache batch flushed in {flushed:.2}s, patch base stored in {:.2}s",

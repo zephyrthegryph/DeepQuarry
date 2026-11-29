@@ -1130,6 +1130,9 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                 },
             ));
             *slot.last.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+            // Read before `compile_stats::finish` takes the notes: whether this build was a whole compile (its base is stored
+            // after the reply).
+            let taken = crate::compile_stats::taken_path();
             let private_after = transport::private_bytes();
             let peak = sampler.finish().max(private_before).max(private_after);
             if let (Some(before), Some(peak)) = (private_before, peak) {
@@ -1178,7 +1181,7 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
             // in-memory base is written (no project input is read), and a body-only build writes nothing.
             if result.is_ok() && matches!(reply, Reply::Completed(_)) {
                 let started = Instant::now();
-                host.spill_patch_base_of_new_text();
+                host.spill_patch_base_after_whole_compile(taken);
                 let seconds = started.elapsed().as_secs_f64();
                 if seconds >= 0.05 {
                     super::emit_stderr(format_args!("dmbd stored the patch base after the reply in {seconds:.2}s"));
