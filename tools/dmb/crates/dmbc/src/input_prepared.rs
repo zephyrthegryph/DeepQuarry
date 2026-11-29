@@ -289,11 +289,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         static MERGE: dm_profile::Accumulator = dm_profile::Accumulator::new("prepared.merge");
         static INSERT: dm_profile::Accumulator = dm_profile::Accumulator::new("prepared.insert");
         let now_timer = NOW.time();
-        let now = self
-            .snapshot
-            .lock()
-            .map_err(|_| invalid("input capture mutex poisoned"))?
-            .scanned_ns;
+        let now = self.scanned_ns();
         drop(now_timer);
         let mut proof = None;
         let mut error = None;
@@ -337,10 +333,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             // shared snapshot lock, which every prepared input of the request takes.
             refreshed.check_structure()?;
             let merge_timer = MERGE.time();
-            self.snapshot
-                .lock()
-                .map_err(|_| invalid("input capture mutex poisoned"))?
-                .merge(&refreshed)?;
+            self.merge_snapshot(&refreshed)?;
             drop(merge_timer);
             let _insert_timer = INSERT.time();
             let source = Arc::clone(&hit.source);
@@ -362,10 +355,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             if let Some((text, layout, refreshed)) = stored {
                 counters::DISK_HITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 refreshed.check_structure()?;
-                self.snapshot
-                    .lock()
-                    .map_err(|_| invalid("input capture mutex poisoned"))?
-                    .merge(&refreshed)?;
+                self.merge_snapshot(&refreshed)?;
                 let prepare_started = std::time::Instant::now();
                 let source = {
                     let _stage = dm_profile::stage("input_scan.lexical_prepare");
