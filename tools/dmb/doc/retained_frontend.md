@@ -1504,3 +1504,15 @@ that comparison.
 4. **Order.** Encoding and its round-trip test land first with no reader; then the stored entry with
    `DMB_FRONTEND_VERIFY=1` on the production tree at the five proof steps; then per-chunk parse results. The target for a
    one-shot body edit is a front end under 1 s (decode of the stored tree about 0.3-0.5 s by the size of the arena).
+
+Two follow-ups (same lane):
+- **The disk tier never waits for a flush.** A daemon's first edit after a whole compile spent 9.7 s in input preparation: an
+  owner miss opened the cache, and `LazyDisk::writer` waits for the previous request's background batch. The tier now uses
+  `LazyDisk::snapshot_without_waiting` (no open while a flush of its root is in flight) and reads the file instead: that edit's
+  input preparation 9.7 -> 0.2 s (dev-fast). The request still waits for the flush later (its own cache publication: 4.9 s
+  of publication in that edit), as every request after a whole compile did before this tier existed; that wait is the cost of
+  the whole compile's batch, not of this tier.
+- **Source checks remember clean bodies** per tree declaration identity, owner and body text (`source_checks::check`): a hot
+  body edit re-checks only what changed. Hot daemon `source_checks.bodies` 0.17-0.30 s -> 0.024-0.041 s (release, two private
+  daemons interleaved, 5 edits each); daemon CPU per hot edit 11.2-12.2 -> 7.9-9.0 s across the same two binaries (which also
+  differ by the map-geometry index above).
