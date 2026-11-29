@@ -937,6 +937,11 @@ const runSteps = async (label: string, args: string[]): Promise<{ status: number
     Juke.logger.error(`${label}: could not run ${exe} steps: ${result.error.message}`);
     throw new Juke.ExitCode(1);
   }
+  // A compiler built before `dmbc steps` existed (an old DQ_DMBC_BIN) answers with its command-line usage.
+  if (result.status !== 0 && /expected analyze, compile/.test(result.out)) {
+    Juke.logger.error(`${label}: ${exe} predates \`dmbc steps\`; rebuild it from this tree (build.sh dmbc) or unset DQ_DMBC_BIN`);
+    throw new Juke.ExitCode(1);
+  }
   return result;
 };
 /** The manifest generation (`steps dme`, then `steps mapping`), once per build process: DmeTarget and GenTarget share it, so
