@@ -1469,3 +1469,38 @@ now indexed once (the same reads admitted, the same projection). `MapProjection`
 What remains of a one-shot's resources and maps (about 1.3 s): resource input validation 0.38 s (proving the resource snapshot),
 retained resource order 0.30 s (`resources.order.collect` 0.26), map initializers 0.26 s, resource demand 0.15 s, non-text
 parsing 0.15 s.
+
+## Plan: the front end of a new process from disk (items 4 and 5 of lane `compiler/one-shot-frontend-disk`, not built yet)
+
+A patched one-shot body edit spends 5.4-5.7 s (release, 8 workers) in the front end: tree resolution 2.8 (member build 2.0, of
+it `previous` resolution 0.87 and member install 0.49; index 0.3), declaration parsing 1.05, expansion 0.77, planning 0.69,
+callable roster 0.17, source index 0.09. A hot daemon spends 0.08 s on the same edit because `RetainedSemanticTree::resolve`
+takes its reuse branch: the retained `Entry` has the same skeleton rows (`leaves.same_rows`), the same ordered symbols and
+the same engine seed, so the tree `Arc` is reused and only the occurrence table is rebuilt from `occurrence_index`. A new
+process has no `Entry`. The one keyed path is therefore: restore an `Entry` from disk and let `resolve` admit it by exactly
+that comparison.
+
+1. **Tree encoding (dm-tree, versioned, no serde in dm-ir today).** `SemanticTree` needs an encoder/decoder for every field
+   (SymbolTable in id order; `TypeNode[]`; `MemberArena` in slot order with `MemberOrder`; `host_selections`,
+   `member_callable_names`, `owner_ancestry`, `by_path`, `direct`, `declaration_targets`, `ResolverInventory`,
+   `intrinsic_fields`, `identity`), and the member metadata is `dm_ir::DeclarationMeaning`, whose parts
+   (`SymbolicExpression`, `SemanticValue`, `ProcedureMetadata`, `ArrayDeclaration`, `OpaqueFieldBase`) have a canonical
+   byte form (`canonical_bytes`) but no decoder: write `decode` beside each `canonical_bytes` and test the round trip
+   (`decode(encode(x)) == x` and equal canonical bytes) on the production tree's 342k members. Shared `Arc` metadata must
+   stay shared after decode (an interning table in the encoding), or the restored tree costs more memory than a built one.
+   The `TargetOccurrenceIndex` and the `SkeletonRoster` leaves go in the same record.
+2. **The stored entry.** After a successful build whose tree was rebuilt (not reused), store `{leaves, ordered symbols,
+   engine seed identity, tree, occurrence index}` under a cache key of the skeleton roster's digest plus the engine seed
+   (stage 14). `resolve`, on a missing `Entry`, looks the key up; a hit becomes the `Entry` and the ordinary comparison
+   (`same_rows`, symbols, `same_engine`) decides. The stored tree's `declaration_identity` is also compared with the
+   identity computed from the current rows (as `QueryDb::prove_facts` does for a stored base). `DMB_FRONTEND_VERIFY=1`
+   builds the tree as well and asserts equality of every field and of the published identities and orders.
+3. **Per-file front-end inputs (item 4).** The skeletons still come from declaration parsing (1.05 s), and that from planning
+   and expansion (1.5 s). Expansion records, directive records and fragments are already on disk (`DiskExpansionMemo`);
+   what is rebuilt per process is the plan's regions and environments and the parsed declaration chunks. Store per chunk the
+   parse result keyed by the chunk's expanded-text digest plus the macro definitions it read (the expansion record's read
+   set), not by variant, and let `declarations` adopt a stored chunk where it adopts a retained one today
+   (`frontend parse detail: carried=`).
+4. **Order.** Encoding and its round-trip test land first with no reader; then the stored entry with
+   `DMB_FRONTEND_VERIFY=1` on the production tree at the five proof steps; then per-chunk parse results. The target for a
+   one-shot body edit is a front end under 1 s (decode of the stored tree about 0.3-0.5 s by the size of the arena).
