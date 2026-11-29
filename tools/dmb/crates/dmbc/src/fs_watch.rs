@@ -169,30 +169,75 @@ struct ChangeLog {
     seq: u64,
     /// (sequence, directory or entry key, whether everything below the key changed too).
     entries: Vec<(u64, String, bool)>,
+    /// The last sequence number that named each key (`entries` indexed), and each key whose subtree changed: what
+    /// `Changes::clean` asks per directory without copying the log.
+    last_named: BTreeMap<String, u64>,
+    last_subtree: BTreeMap<String, u64>,
 }
 /// About 20 MB of keys at most; a burst beyond it (a whole checkout switched) starts a new epoch.
 const LOG_LIMIT: usize = 200_000;
-static LOG: Mutex<ChangeLog> = Mutex::new(ChangeLog { epoch: 1, seq: 0, entries: Vec::new() });
+static LOG: Mutex<ChangeLog> = Mutex::new(ChangeLog {
+    epoch: 1,
+    seq: 0,
+    entries: Vec::new(),
+    last_named: BTreeMap::new(),
+    last_subtree: BTreeMap::new(),
+});
 fn change_log() -> std::sync::MutexGuard<'static, ChangeLog> {
     LOG.lock().unwrap_or_else(|e| e.into_inner())
 }
+impl ChangeLog {
+    fn restart(&mut self) {
+        self.epoch += 1;
+        self.entries = Vec::new();
+        self.last_named = BTreeMap::new();
+        self.last_subtree = BTreeMap::new();
+    }
+    /// Whether an event after `since` (of `epoch`) named `key`, or changed the whole subtree of `key` or of a key above it.
+    /// Events logged after the caller's token count too (that only re-proves more); another epoch proves nothing.
+    fn named_after(&self, epoch: u64, since: u64, key: &str) -> bool {
+        if self.epoch != epoch {
+            return true;
+        }
+        let after = |index: &BTreeMap<String, u64>, key: &str| index.get(key).is_some_and(|seq| *seq > since);
+        if after(&self.last_named, key) {
+            return true;
+        }
+        let mut current = key;
+        loop {
+            if after(&self.last_subtree, current) {
+                return true;
+            }
+            match current.rsplit_once('\\') {
+                Some((parent, _)) if parent.len() == 2 => {
+                    // A drive root's key keeps its separator.
+                    return after(&self.last_subtree, &format!("{parent}\\"));
+                }
+                Some((parent, _)) if !parent.is_empty() => current = parent,
+                _ => return false,
+            }
+        }
+    }
+    fn push(&mut self, seq: u64, key: &str, subtree: bool) {
+        self.entries.push((seq, key.to_string(), subtree));
+        let index = if subtree { &mut self.last_subtree } else { &mut self.last_named };
+        index.insert(key.to_string(), seq);
+    }
+}
 fn lose_log() {
-    let mut log = change_log();
-    log.epoch += 1;
-    log.entries = Vec::new();
+    change_log().restart();
 }
 fn log_change(path: &str, subtree: bool) {
     let mut log = change_log();
     if log.entries.len() + 2 > LOG_LIMIT {
-        log.epoch += 1;
-        log.entries = Vec::new();
+        log.restart();
     }
     log.seq += 1;
     let seq = log.seq;
     if let Some(parent) = path.rsplit_once('\\').map(|(parent, _)| parent) {
-        log.entries.push((seq, parent.to_string(), false));
+        log.push(seq, parent, false);
     }
-    log.entries.push((seq, path.to_string(), subtree));
+    log.push(seq, path, subtree);
 }
 
 /// The watcher's position now. A provider takes it before its first observation; `None` when the watcher is off.
@@ -210,10 +255,14 @@ pub fn earlier(a: WatchToken, b: WatchToken) -> Option<WatchToken> {
     (a.epoch == b.epoch).then(|| if a.seq <= b.seq { a } else { b })
 }
 
-/// What changed after a token: directories named by an event, and keys whose whole subtree changed.
+/// What changed after a token: directories named by an event, and keys whose whole subtree changed. A view of the change
+/// log's index (`ChangeLog::last_named`, `last_subtree`), not a copy of the log: every prepared input of a request takes one,
+/// and copying every entry logged since its token, under the log's lock, once per input (6,921 of them) is what a hot edit's
+/// input preparation spent its time on when the watched tree was busy.
 pub struct Changes {
-    dirs: std::collections::HashSet<String>,
-    subtrees: Vec<String>,
+    epoch: u64,
+    since: u64,
+    count: usize,
 }
 impl Changes {
     /// True when nothing in `dir` (its listing, its entries' stamps) can have changed: it is watched by a healthy root,
@@ -222,16 +271,11 @@ impl Changes {
         let Some(key) = key(dir) else {
             return false;
         };
-        !self.dirs.contains(&key)
-            && !self
-                .subtrees
-                .iter()
-                .any(|top| key == *top || (key.starts_with(top.as_str()) && key.as_bytes().get(top.len()) == Some(&b'\\')))
-            && covered(dir)
-            && !behind_link(&key)
+        !change_log().named_after(self.epoch, self.since, &key) && covered(dir) && !behind_link(&key)
     }
+    /// How many keys were logged after the token (directories and entries, with repeats).
     pub fn len(&self) -> usize {
-        self.dirs.len() + self.subtrees.len()
+        self.count
     }
 
     pub fn is_empty(&self) -> bool {
@@ -250,17 +294,7 @@ pub fn changes_since(since: WatchToken, now: WatchToken) -> Option<Changes> {
         return None;
     }
     let start = log.entries.partition_point(|(seq, _, _)| *seq <= since.seq);
-    let mut changes = Changes { dirs: Default::default(), subtrees: Vec::new() };
-    for (_, key, subtree) in &log.entries[start..] {
-        if *subtree {
-            if !changes.subtrees.contains(key) {
-                changes.subtrees.push(key.clone());
-            }
-        } else {
-            changes.dirs.insert(key.clone());
-        }
-    }
-    Some(changes)
+    Some(Changes { epoch: log.epoch, since: since.seq, count: log.entries.len() - start })
 }
 
 /// The entries an event named after `since` (seen from `now`), without the directories logged beside them: each event logs its
@@ -627,6 +661,35 @@ mod windows {
 mod link_tests {
     use super::*;
 
+    /// The indexed log answers exactly what scanning the entries after a token answered: a directory named after it, an entry
+    /// below a changed subtree (a drive root too), nothing before it, and nothing across an epoch.
+    #[test]
+    fn the_change_index_answers_what_the_log_after_a_token_holds() {
+        let mut log = ChangeLog { epoch: 7, seq: 0, entries: Vec::new(), last_named: BTreeMap::new(), last_subtree: BTreeMap::new() };
+        let mut event = |log: &mut ChangeLog, path: &str, subtree: bool| {
+            log.seq += 1;
+            let seq = log.seq;
+            if let Some(parent) = path.rsplit_once('\\').map(|(parent, _)| parent) {
+                log.push(seq, parent, false);
+            }
+            log.push(seq, path, subtree);
+        };
+        event(&mut log, r"e:\a\b\old.dm", false);
+        let since = log.seq;
+        assert!(!log.named_after(7, since, r"e:\a\b"), "an event before the token proves nothing changed after it");
+        event(&mut log, r"e:\a\c\new.dm", false);
+        assert!(log.named_after(7, since, r"e:\a\c"), "the directory of a changed entry");
+        assert!(!log.named_after(7, since, r"e:\a\b"), "a sibling directory");
+        assert!(!log.named_after(7, since, r"e:\a"), "a parent is not named by its child's entry");
+        event(&mut log, r"e:\a\b", true);
+        assert!(log.named_after(7, since, r"e:\a\b\deep\er"), "below a changed subtree");
+        assert!(!log.named_after(7, since, r"e:\a\bx"), "a key that only shares the prefix");
+        assert!(log.named_after(8, since, r"e:\z"), "another epoch proves nothing");
+        event(&mut log, r"e:\", true);
+        assert!(log.named_after(7, since, r"e:\q"), "below a changed drive root");
+        log.restart();
+        assert!(!log.named_after(8, log.seq, r"e:\a\c"), "a restart forgets the index with the entries");
+    }
     #[test]
     fn directories_behind_a_junction_are_never_cached() {
         let base = std::env::temp_dir().join(format!("dmbc-link-test-{}", std::process::id()));
