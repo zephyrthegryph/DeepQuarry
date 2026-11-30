@@ -1617,6 +1617,17 @@ source payload"). Tests: `a_stored_text_with_crlf_line_breaks_is_not_admitted`,
 `a_decoded_text_record_is_bound_to_the_crlf_bytes_it_was_decoded_from`,
 `a_crlf_checkout_with_a_continued_string_initializer_compiles_to_its_lf_twin`.
 
+Proof (release `838dbfed21` plus the summary line below, production tree, one-shot default host against a fresh `--no-daemon
+--no-cache` compile, numeric edits: prime, body, body, added proc, body after it, revert): `.dmb` and `.rsc` byte-identical at
+all six; the body edits and the revert restored the stored patch base (11.0, 11.6, 12.8, 18.0 s), the prime and the added proc
+compiled whole and stored a base. A repeat of the reverted state is a session hit (1.4 s). dm-preprocess 167, dm-resources 32,
+dm-tree 328 and dmbc 1161 unit tests pass.
+
+A session hit now writes the client's build summary line as a whole compile does (`native compile: total=... session=hit
+rehashed=... DMB=... RSC=... pair=...`): a one-shot client has no daemon record line, so a hit printed no `native compile:`
+line at all. `tools/dmb/bench/shared_store_probe.sh` reads the daemon record lines only and skips it, as `shared_store_equiv.sh`
+already did.
+
 ## Stored map geometry: admission was quadratic (2026-11-29, lane `compiler/one-shot-frontend-disk`)
 
 A one-shot patched body edit spent 0.9-1.1 s in `MapProjection` although the geometry came from disk: the detail timers
