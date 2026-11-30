@@ -46,14 +46,12 @@ fn expression_view(
         ) {
             continue;
         }
-        // A carriage return is never content (DreamMaker drops it from literals): the CRLF checkout of a file
-        // interns the spelling of its LF checkout.
-        let spelling = view.spelling(token);
-        let spelling: std::borrow::Cow<'_, str> =
-            if spelling.contains('\r') { spelling.replace('\r', "").into() } else { spelling.into() };
+        // The spelling is exactly the token's bytes: `SymbolicExpression::source_text` reads it back by its relative span.
+        // CRLF line breaks never reach here (prepared text has LF ones, `PreparedSource::from_text`); a lone carriage return
+        // stays in the spelling, and the literal decoder drops it from the value as DreamMaker does.
         tokens.push(ExpressionToken {
             kind: token.kind,
-            text: intern(symbols, &spelling)?,
+            text: intern(symbols, view.spelling(token))?,
             relative_span: view.relative_span(token),
         });
     }

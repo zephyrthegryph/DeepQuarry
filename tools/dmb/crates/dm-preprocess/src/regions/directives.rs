@@ -973,7 +973,10 @@ impl<P: SourceProvider> DirectivePass<'_, P> {
         let prepared = match self.provider.prepared_source(&path) {
             Some(prepared) => prepared,
             None => match self.provider.read(&path) {
-                Ok(source) => prepared_source::shared_prepared(source.into()),
+                // Decoded text has LF line breaks (`crate::canonical_line_endings`, applied by every decoding input boundary);
+                // a provider that hands over undecoded CRLF text gets the same preparation, so every token's spelling spans
+                // exactly its bytes whichever checkout the file came from.
+                Ok(source) => prepared_source::shared_prepared(crate::canonical_line_endings(source).into()),
                 Err(error) => {
                     // DreamMaker reports an unreadable include at its #include
                     // directive, naming the authored operand.

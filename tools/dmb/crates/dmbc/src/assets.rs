@@ -80,9 +80,10 @@ pub fn discover_extra(
             archive_name,
             disk_path: skin.path.as_ref().clone(),
         };
-        let encoded = dm_resources::encoding::encode_raw(
+        // The skin was read as text (decoded, canonical line endings): its payload is that text, bound to the file by it.
+        let encoded = dm_resources::encoding::encode_decoded_text(
             request.clone(),
-            skin.source.as_bytes(),
+            &skin.source,
             &dm_resources::encoding::byond516_raw_policy(),
         )
         .map_err(|source| CaptureError::Io {

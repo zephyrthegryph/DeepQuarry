@@ -129,7 +129,7 @@ fn observed_resource_coverage_uses_real_encoder_source_receipt_and_declines_chan
     let named = byond_dmb::rsc::NamedResource::from_data(6, b"picture.png".to_vec(), b"encoded".to_vec(), 0, 0).unwrap();
     let encoded = [EncodedResourceInput { input: ResourceInput { archive_name: "picture.png".into(),
         disk_path: source.clone(), content_digest: Sha256::digest(b"encoded").into(), named: named.into() },
-        source_digest: Sha256::digest(b"source").into() }];
+        source_digest: Sha256::digest(b"source").into(), consumed: Default::default() }];
     let policy = CapturePolicy::default();
     let config = CaptureConfig { policy: &policy, encoded: &encoded, additional: &[] };
     let current = demand(&root.0, "picture.png");

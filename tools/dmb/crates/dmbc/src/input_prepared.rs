@@ -56,7 +56,11 @@ pub struct PreparedSourceDisk {
 }
 const PREPARED_STAGE: u32 = 13;
 /// 2: the record also holds the text's prepared layout (`PreparedSource::encode_layout`), so a hit does not prepare it again.
-const PREPARED_VERSION: u32 = 2;
+/// 3: the stored text is decoded with canonical line endings (`dm_preprocess::canonical_line_endings`). The record holds the
+/// decoded text, not the file's bytes, and its snapshot proves only the bytes: a version-2 record of a CRLF checkout holds CRLF
+/// text that today's decoding never yields, and a compiler that admitted it built the frontend over CRLF (a backslash-continued
+/// string initializer then failed classification). Any change to what decoding yields for the same bytes bumps this.
+const PREPARED_VERSION: u32 = 3;
 impl PreparedSourceDisk {
     pub fn new(disk: Arc<crate::runner_disk::LazyDisk>) -> Self {
         Self {
@@ -138,6 +142,11 @@ impl PreparedSourceDisk {
             let (inputs, layout, text) = Self::decode(bytes)?;
             // The entry describes exactly this file; anything else is another file's record under a colliding key.
             if inputs.files.len() != 1 || !inputs.files.contains_key(path) || !inputs.folders.is_empty() {
+                return Ok(false);
+            }
+            // Decoded text never holds a CRLF line break (`decode_owned_source`); a record that does was not decoded the way
+            // this compiler decodes, so the file is read instead.
+            if text.contains("\r\n") {
                 return Ok(false);
             }
             match inputs.validate_for_reuse(provider, exact, now) {
@@ -520,6 +529,44 @@ mod tests {
         assert_eq!(files.reads.get(), before + 1);
         assert_eq!(request(&files, 50_000_000_000, false), "/proc/a()\n\treturn 300\n");
         assert_eq!(files.reads.get(), before + 1);
+    }
+    /// A record holds the decoded text, and its snapshot proves only the file's bytes. A record whose text today's decoding
+    /// never yields (CRLF line breaks: what a compiler before canonical line endings stored for a CRLF checkout, under the
+    /// same stamp) is not admitted; the file is read and decoded again.
+    #[test]
+    fn a_stored_text_with_crlf_line_breaks_is_not_admitted() {
+        let root = crate::test_scratch::dir("prepared-disk-crlf");
+        let path = Path::new("source.dm");
+        let crlf = "/datum/a\r\n\tvar/d = \"one \\\r\n\ttwo\"\r\n";
+        let files = Files {
+            bytes: crlf.as_bytes().to_vec(),
+            reads: Cell::new(0),
+        };
+        // The earlier compiler's record: this file's own snapshot (same stamp, same bytes), the CRLF text.
+        {
+            let capture = RecordingInputs::new(&files, 10_000_000_000)
+                .with_prepared_sources(Some(Arc::new(PreparedInputArtifacts::default())));
+            capture.prepared_source(path).unwrap();
+            let fact = capture.snapshot().unwrap().files.get(path).cloned().unwrap();
+            let mut inputs = InputSnapshot::new(10_000_000_000);
+            inputs.files.insert(path.to_path_buf(), fact);
+            let disk = Arc::new(crate::runner_disk::LazyDisk::new(root.clone()));
+            let attempt = disk.batch_attempt();
+            let store = PreparedSourceDisk::new(Arc::clone(&disk));
+            store.store(path, &inputs, &PreparedSource::from_text(crlf.to_owned().into()));
+            disk.append_records(store.take_pending()).unwrap();
+            disk.finish_batch().unwrap();
+            drop(attempt);
+        }
+        let reads = files.reads.get();
+        let disk = Arc::new(crate::runner_disk::LazyDisk::new(root.clone()));
+        let store = Arc::new(PreparedSourceDisk::new(Arc::clone(&disk)));
+        let capture = RecordingInputs::new(&files, 20_000_000_000)
+            .with_prepared_sources(Some(Arc::new(PreparedInputArtifacts::default())))
+            .with_prepared_disk(Some(Arc::clone(&store)));
+        let source = capture.prepared_source(path).unwrap();
+        assert_eq!(source.original().as_str(), crlf.replace("\r\n", "\n"), "the text is decoded, not the stored CRLF text");
+        assert_eq!(files.reads.get(), reads + 1, "the stored CRLF text was admitted instead of reading the file");
     }
     #[test]
     fn one_shot_has_no_preparation_owner() {

@@ -1602,6 +1602,21 @@ edits interleaved, 8 workers, Below Normal, CPU load 37-88%, 5 rv-cli processes 
 5.00-5.08 GB. What is left of the stage on a hit is validation (0.4 CPU-s) and preparing the text again (1.7 CPU-s over 8
 threads); storing the prepared line tables would remove the second.
 
+**Version 3 (2026-11-29): a record's text must be decoded the way this compiler decodes.** A record holds the decoded text,
+and its snapshot proves only the file's bytes. Compilers before canonical line endings (`dm_preprocess::canonical_line_endings`,
+d4a68310db) stored CRLF text for a CRLF checkout; a later compiler admitted it unchanged and built the frontend over CRLF, where a
+string initializer continued with a backslash (`"... \` CR LF) spelled one byte shorter than its span, and initializer
+classification failed ("captured scalar expression failed parsing") on the first whole compile after a declaration edit (one-shot,
+and a daemon session's first request alike; LF checkouts never had such records). Now the version is 3, a record whose text holds
+CRLF is not admitted, a text read through the planner's fallback (`provider.read`) gets canonical line endings too, and a token's
+spelling is exactly its bytes (no carriage return is dropped from it, so `SymbolicExpression::source_text` always reads it back).
+A skin is encoded from its decoded text, and the record says so (`ConsumedSource::DecodedText`): capture binds it to the file by
+decoding the captured bytes the same way (a CRLF `skin.dmf` failed every compile: "encoded resource did not consume the current
+source payload"). Tests: `a_stored_text_with_crlf_line_breaks_is_not_admitted`,
+`a_backslash_continued_string_initializer_spells_its_span_with_either_line_ending`,
+`a_decoded_text_record_is_bound_to_the_crlf_bytes_it_was_decoded_from`,
+`a_crlf_checkout_with_a_continued_string_initializer_compiles_to_its_lf_twin`.
+
 ## Stored map geometry: admission was quadratic (2026-11-29, lane `compiler/one-shot-frontend-disk`)
 
 A one-shot patched body edit spent 0.9-1.1 s in `MapProjection` although the geometry came from disk: the detail timers
