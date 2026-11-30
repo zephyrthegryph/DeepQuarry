@@ -290,6 +290,8 @@ export async function withSharedCompileRoot<T>(
   // The machine-wide compile slot picks the root: slot N is root N. With the class off (capacity 0) every compile uses root 1 and
   // the per-root slot below is the only limit, as before the pool.
   const pool = Math.max(slotCapacity('dm_compile'), 1);
+  // Time spent waiting for the compile slot and the root's own slot: build time a person waits through, never in the compiler's record.
+  const asked = Date.now();
   const compileSlot = await acquireSlot('dm_compile', `native compile ${family} <- ${base}`, log, { order: (usable) => rootPreference(rootsDir, family, suffix, usable) });
   const index = compileSlot && compileSlot.index <= pool ? compileSlot.index : 1;
   const key = poolRootName(family, index, suffix);
@@ -297,8 +299,9 @@ export async function withSharedCompileRoot<T>(
   try {
     return await withSlot(`dmb_root_${key}`, `compile root ${key} <- ${base}`, async () => {
       const started = Date.now();
+      const queued = started - asked;
       const report = syncCompileRoot(base, root, manifest);
-      log(`compile root ${root} (${index} of ${pool}): viewing ${base} (links ${report.linked.length} changed, files ${report.copied.length} copied, ${report.removed.length + report.unlinked.length} stale removed, ${Date.now() - started} ms)`);
+      log(`compile root ${root} (${index} of ${pool}, queued ${(queued / 1000).toFixed(1)} s for its slots): viewing ${base} (links ${report.linked.length} changed, files ${report.copied.length} copied, ${report.removed.length + report.unlinked.length} stale removed, ${Date.now() - started} ms)`);
       try {
         const result = await fn({ root, relativeManifest: path.basename(manifest) });
         if (succeeded(result)) {

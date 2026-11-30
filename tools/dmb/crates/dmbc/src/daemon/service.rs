@@ -1235,6 +1235,8 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                     build_started.elapsed().as_secs_f64(),
                     (private_before, private_after, peak),
                     error,
+                    crate::compile_stats::Mode::Daemon,
+                    Some(build_started.saturating_duration_since(received).as_secs_f64()),
                 );
                 crate::compile_stats::append(&super::resident::state_dir(), &record);
                 // The daemon's own stderr is the lifecycle log; the client sees the same line in its build output.

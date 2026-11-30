@@ -41,6 +41,18 @@ describe('which variant to prewarm', () => {
     expect(lastVariant(state, now)).toBe('production');
     expect(lastVariant(`${state}/missing`, now)).toBeNull();
   });
+
+  test('compiles of private daemons and development builds are passed over; one-shot compiles count', () => {
+    const now = Date.now();
+    const withOrigin = (variant: string, atMs: number, origin: object) => `${JSON.stringify({ at_ms: atMs, variant, error: null, origin })}\n`;
+    fs.writeFileSync(
+      `${state}/compile-stats.jsonl`,
+      withOrigin('deepquarry.test.dme', now - 50_000, { mode: 'one-shot', namespace: null, provenance: 'current' })
+        + withOrigin('deepquarry.dme', now - 20_000, { mode: 'daemon', namespace: 'bsn-release-1', provenance: 'development' })
+        + withOrigin('deepquarry.dme', now - 10_000, { mode: 'one-shot', namespace: null, provenance: 'development' }),
+    );
+    expect(lastVariant(state, now)).toBe('test');
+  });
 });
 
 describe('the prewarm lock and the decision', () => {
@@ -59,10 +71,22 @@ describe('the prewarm lock and the decision', () => {
     expect(enoughMemoryToPrewarm(30e9, 20e9)).toBe(true);
     expect(enoughMemoryToPrewarm(10e9, 20e9)).toBe(false);
     expect('skipped' in planPrewarm(bin, { DQ_DMBC_PREWARM: '0' })).toBe(true);
-    expect(planPrewarm(bin, { DQ_NATIVE_NO_DAEMON: '1', DMB_DAEMON_DIR: state })).toEqual({ skipped: 'DQ_NATIVE_NO_DAEMON=1' });
     expect(planPrewarm(bin, { DMB_DAEMON_AUTOSTART: '0', DMB_DAEMON_DIR: state })).toEqual({ skipped: 'DMB_DAEMON_AUTOSTART=0' });
     const nothing = planPrewarm(bin, { DMB_DAEMON_DIR: state });
     expect(nothing).toEqual({ skipped: 'no compile in the last 6 hours' });
+  });
+
+  test('a daemon-less caller (focused run, post-push check) prewarms one-shot, the test variant when nothing recent says otherwise', () => {
+    const env = { DQ_NATIVE_NO_DAEMON: '1', DMB_DAEMON_AUTOSTART: '0', DMB_DAEMON_DIR: state, DQ_DMBC_PREWARM_NEED_GB: '0.001' };
+    const decision = planPrewarm(bin, env);
+    expect('skipped' in decision).toBe(false);
+    if ('skipped' in decision) return;
+    expect(decision.variant).toBe('test');
+    decision.release();
+    fs.writeFileSync(`${state}/compile-stats.jsonl`, stat('deepquarry.dme', Date.now() - 1000));
+    const recorded = planPrewarm(bin, env);
+    expect('skipped' in recorded ? recorded.skipped : recorded.variant).toBe('production');
+    if (!('skipped' in recorded)) recorded.release();
   });
 });
 

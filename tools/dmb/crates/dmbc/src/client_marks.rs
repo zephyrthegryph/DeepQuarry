@@ -25,6 +25,11 @@ pub fn begin() {
     }
 }
 
+/// Seconds since `main` started (`begin`), whatever the detail setting: the process age a compile record reports.
+pub fn since_main() -> Option<f64> {
+    START.get().map(|start| start.elapsed().as_secs_f64())
+}
+
 /// One timeline line (`client mark <name>: <seconds since main> at=<epoch ms> <detail>`); free when the detail is off.
 pub fn mark(name: &str, detail: impl FnOnce() -> String) {
     if !dm_profile::detail_enabled() {

@@ -246,6 +246,9 @@ Always enter through `build.sh`/`build.bat`: they pin `DQ_BUILD_ROOT` to their o
   session per project root, evicts the least recently used past its memory budget and shares decoded values across sessions. Never kill a
   daemon process by hand (an evicted session just pays one full compile); only a `DMB_DAEMON_NAMESPACE` you set yourself isolates a caller
   (a benchmark or experiment). Variables: `doc/env_vars.md`; design: `tools/dmb/doc/retained_frontend.md`, `tools/build/lib/dmbc_daemons.ts`.
+  A new compiler is prewarmed (one compile with it, one-shot when the publisher is daemon-less, e.g. a focused run's tool prep) before it
+  becomes `current`: every disk memo is keyed by the compiler image, so without it each lane's next compile is cold (about 150 s). Every
+  compile, one-shot included, is recorded in `E:/dq-cache/dmb-daemon/compile-stats.jsonl` (`dmbc --daemon-stats` groups them by origin).
 - **Icon repack** (`dmbc steps icons`, `tools/dmb/crates/dm-buildsteps/src/icons.rs`; reference semantics `tools/dq_icons/`):
   `png` + `dmi.toml` into `icons/gen/`. Each output's hash is recorded (`icons/gen/.icons-record.json`); a missing, changed or
   corrupt output is regenerated, written atomically, with canonical bytes (the same on every machine). `dmbc steps icons --verify`

@@ -2248,3 +2248,96 @@ that do not need the whole joined text rebuilt: the declaration parser works on 
 inflate 0.39 s), the origin mapping on rows per region. Declaration parsing (1.0-1.3 s) has the same shape: its reuse path
 (`RetainedDeclarations`, the carried-text chunk table) is keyed to the previous revision's text in memory. Both need the retained
 declaration state on disk keyed by chunk content and the macro reads (item 3 of the plan above), not a stored blob.
+
+## Why builds are slow in practice (lane `compiler/slow-build-causes`, 2026-11-30)
+
+The complaint: a hot daemon body edit is about 4.6 s, yet most builds people wait for take 20-100 s. Classified from the records,
+then reproduced by hand.
+
+**Where the records are.** `E:/dq-cache/dmb-daemon/compile-stats.jsonl` (every daemon compile since 2026-10-25; no rotation yet),
+`lifecycle.log` (+ `.1`, the last three days only: it rotates at 1 MiB), the per-namespace `stderr.log` crash traces, and the
+post-push check logs `E:/dq-cache/health/log-*.log`. Lane focused-run logs are deleted when the pool slot is released. What the
+records lacked: which process served a compile (the shared daemon, a private experiment daemon, a development build), how old that
+process was, the admission wait, the stage seconds, and above all **one-shot compiles at all**: `dq_focused_test.sh` and
+`dq_post_push_check.sh` export `DQ_NATIVE_NO_DAEMON=1` (user order, 2026-10-28), so every focused-run and post-push compile runs
+in its own process and was never recorded. The 4.6 s figure never applies to them.
+
+**Daemon compiles, 2026-11-16 to 11-30** (`compile-stats.jsonl`, unit-test and probe projects excluded): 601 compiles, 22,616 s;
+249 over 20 s, 19,841 s. Almost all of them are compiler-lane experiments: the shared daemon registered three times in the
+lifecycle log's window, the rest are private namespaces (`bsn-*`, `ab-*`, `memw-*`, `conc-*`, `dev-*`) and worktree-local
+experiment roots.
+
+| Cause (compiles over 20 s) | Count | Total s | Mean s |
+|---|---|---|---|
+| whole: no session (a new daemon process: new compiler image, idle exit, experiment) | 84 | 7,927 | 94 |
+| whole: declaration edit or another declaration set | 27 | 2,375 | 88 |
+| failed (error) | 5 | 2,110 | 422 |
+| whole: non-text input differs (`icons/gen` content, resource folder listing; worktree switches) | 37 | 2,035 | 55 |
+| patch, hot session (mostly worktree switches, dev-fast builds, concurrent compiles) | 40 | 1,618 | 40 |
+| whole: session holds no patch base | 3 | 1,484 | 495 |
+| patch after restoring a stored base | 32 | 1,216 | 38 |
+| whole: session evicted for the memory budget | 11 | 556 | 51 |
+| no-op answered slowly | 10 | 522 | 52 |
+
+**One-shot compiles** (no record before this lane). The only history is the post-push checks, 2026-11-02 to 11-13 (537
+compiles, each a new master commit): all whole compiles, p50 53 s, p90 92 s; 13 of them relowered every body (a new compiler
+image: no lowering memo of that image), p50 92 s, p90 133 s. Since 11-13 the post-push check compiles nothing (since 11-28 its
+`dmbc` build fails in the health worktree, a separate problem).
+
+**The biggest cause: every compiler publish made every lane's next compile cold, and the prewarm meant to prevent that never
+ran.** Everything a compile reuses from disk is keyed by the compiler image (`daemon::compiler_identity`, a hash of the
+executable): the lowering, expansion and map memos (`memo_policy`), the stored patch base (`variant_spill::key`), the stored
+directive plan and tree. 55 master landings in the two weeks changed the compiler sources (34 on 11-29 alone); 51 of them touched
+pipeline code, so a narrower identity (docs, tests, daemon plumbing excluded) would have kept the image for 4. The prewarm on
+publish (`tools/build/lib/dmbc_prewarm.ts`) stages the new compiler as a candidate and compiles once with it before moving
+`current`, but `planPrewarm` skipped any caller with `DQ_NATIVE_NO_DAEMON=1` or `DMB_DAEMON_AUTOSTART=0` ("a prewarm would be one
+whole cold compile thrown away"), and focused runs, which build and publish most compilers in their tool-prep step, set both:
+all 537 post-push logs say `dmbc prewarm skipped: DQ_NATIVE_NO_DAEMON=1`, and no prewarm log exists in `E:/dq-cache/dmb-prewarm`
+(3-day retention). Its variant choice read only daemon records, which never held the test variant focused runs compile (the
+`DEBUG` define is in `memo_policy`, so the production variant's lowering memos do not serve it). A one-shot compile is not thrown
+away: its disk state is exactly what every later one-shot reuses.
+
+**Reproduced by hand** (2026-11-30, master `0b2deb7c54`, the published compiler `0b80003bc06c44d0` minutes after it became
+`current`; a focused run's compile: one-shot, `deepquarry.test.dme` with the test defines, 4 workers, in the worktree; the machine was
+saturated by other lanes (CPU 100%, two cargo builds and a 3.6-core Python job), so read the ratios, one sample each):
+
+| Compile | Path | Compiler total (s) | Lowering memo |
+|---|---|---|---|
+| first compile on the new image (what every lane's next focused run paid after a publish) | whole | 151.2 | 0 hits, 120,216 relowered |
+| same image, then a body edit | patch (stored base restored) | 50.7 | - |
+| then an added global proc | append patch (predecessor tree and base restored) | 62.2 | - |
+| then an added type | whole | 94.1 | 120,215 hits |
+| `build.sh prewarm --prewarm-variant=test` daemon-less, through the shared root | patch (base stored by the worktree's compile) | 34.9 | - |
+
+The cold compile costs about 1.6x a warm whole compile and 2.4-3x a warm patch; with the prewarm, the cold compile happens once per
+publish in the publisher's tool-prep step instead of once per lane. Hot-daemon timings do not apply to any of these.
+
+**Fixed.**
+- One-shot compiles are recorded (`request_runner::OneShotRecord`, only for a process the CLI started, never for in-process tests),
+  and every record carries `origin` (mode `daemon`/`one-shot`, pid, namespace, provenance, compiler image id, process age, compiles
+  the process served before), `admission_wait_s` (a daemon request's wait from arrival to admission, outside `seconds`) and
+  `stages` (the `native stages:` seconds). The summary line names them (` origin=one-shot pid=... image=... age=...s served=N`) and
+  `dmbc --daemon-stats` groups compiles by origin with the count of first compiles of their process. Old records still load.
+  `compile_root.ts` logs the time a compile queued for its slots.
+- Prewarm serves daemon-less callers: under `DQ_NATIVE_NO_DAEMON=1` it runs (the child build inherits the switch, so the warm-up is
+  a one-shot compile that leaves the image-keyed disk state and no daemon); `DMB_DAEMON_AUTOSTART=0` still skips a daemon prewarm.
+  The variant is the last recent compile served by a published compiler (records of private daemons and development builds are
+  passed over), and a daemon-less caller with no recent record warms the test variant it is about to compile. The publishing lane
+  waits for the warm-up in its tool-prep step (not counted against the focused-run cap); its own compile right after is a hit on
+  the tree the warm-up compiled, while every other lane keeps compiling with the old, warm compiler until the new one is warm.
+
+Tests: `compile_stats::tests::a_record_names_its_process_counts_what_it_served_and_keeps_its_stages` (origin, served counter,
+stages per request, the line, an old record loads, round trip, summary by origin), `dmbc_prewarm.test.ts` (daemon-less callers
+prewarm, the test variant by default, a recent record decides; private and development records are passed over).
+
+**What remains, by size.**
+- Per-tier code identity instead of the image hash, so a landing that does not change a tier's code keeps that tier's disk state
+  (lowering memo keyed by the lowering code's own sources and its inputs' keys). The right shape for query-based reuse, but every
+  memo key must then be proven to cover what its computation reads; with 51 of 55 landings touching pipeline code the gain is
+  smaller than the prewarm's, and an incomplete key is a wrong build. Estimated a multi-lane effort.
+- Declaration edits and declaration-set switches that still compile whole (removed procs, added types, changed parents; the
+  appended path declines any non-text difference): the `compiler/patch-pass-proportional` line of work.
+- Worktree switches that decline on non-text inputs (`icons/gen` contents and resource folder listings differ between worktrees on
+  one commit): 37 compiles, 2,035 s in the daemon records. Why the repacked icons differ per worktree is not yet known.
+- Path-keyed prepared inputs and session records (a root's first visit re-prepares about 6.9k inputs): not measured as a separate
+  cause here; the new `stages` field will show it (`input_preparation`).

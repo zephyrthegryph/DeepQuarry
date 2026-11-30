@@ -124,15 +124,54 @@ fn run_build_one_shot_switched(
     teardown: HostTeardown,
     enabled: bool,
 ) -> Result<BuildOutcome, Box<dyn std::error::Error>> {
-    if !enabled || !one_shot_keeps_patch_base(&request) {
+    // A compile process the CLI started (every focused test run and post-push check) is recorded like a daemon's compile, so
+    // `compile-stats.jsonl` covers the compiles people wait for; in-process callers (tests) are not.
+    let record = (teardown == HostTeardown::LeaveToProcessExit && request.command == BuildCommand::Compile)
+        .then(|| OneShotRecord::begin(&request));
+    let (result, host) = if !enabled || !one_shot_keeps_patch_base(&request) {
+        dmbc::compile_stats::begin();
         let mut host = crate::runner_host::BuildHost::one_shot();
         let result = run_build_with_host(request, &mut host);
-        teardown.finish(host, result.is_ok());
-        return result;
+        (result, host)
+    } else {
+        build_keeping_patch_base(request)
+    };
+    if let Some(record) = record {
+        record.finish(&result);
     }
-    let (result, host) = build_keeping_patch_base(request);
     teardown.finish(host, result.is_ok());
     result
+}
+/// The compile-stats record of a one-shot compile: started before the build, written once the base is stored (the process's
+/// wall up to its exit work).
+struct OneShotRecord {
+    project: std::path::PathBuf,
+    workers: usize,
+    started: Instant,
+}
+impl OneShotRecord {
+    fn begin(request: &BuildRequest) -> Self {
+        let project = std::fs::canonicalize(&request.project).unwrap_or_else(|_| request.project.clone());
+        OneShotRecord { project, workers: request.workers, started: Instant::now() }
+    }
+    fn finish(self, result: &Result<BuildOutcome, Box<dyn std::error::Error>>) {
+        let variant = self.project.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        // No retained session in a new process; whether a stored base was restored and patched is the record's `path`.
+        let session = dmbc::compile_stats::SessionState { hot: false, miss: Some("one-shot".to_string()), sessions: 0 };
+        let record = dmbc::compile_stats::finish(
+            &self.project,
+            variant,
+            self.workers,
+            session,
+            self.started.elapsed().as_secs_f64(),
+            (None, None, None),
+            result.as_ref().err().map(|error| error.to_string()),
+            dmbc::compile_stats::Mode::OneShot,
+            None,
+        );
+        dmbc::compile_stats::append(&dmbc::daemon::resident::state_dir(), &record);
+        dmbc::daemon_eprintln!("{}", record.line());
+    }
 }
 /// Whether a one-shot compile goes through the patch-capable host: unless `DMB_ONE_SHOT_PATCH_BASE` is `0`.
 pub(crate) fn one_shot_patch_base_enabled(value: Option<&std::ffi::OsStr>) -> bool {
@@ -1575,6 +1614,15 @@ fn run_build_attempt(
             &serde_json::json!({"session_hit":false,"seconds":total.elapsed().as_secs_f64(),"pair":pair.name()}),
         );
         dm_profile::request_mark("finalization.telemetry_saved");
+        dmbc::compile_stats::note_stages(&[
+            ("input_preparation", input_preparation_seconds),
+            ("frontend", frontend_report.frontend_seconds),
+            ("captured_facts", facts_seconds),
+            ("resources_maps", nontext_seconds),
+            ("linking_inputs", linking_inputs_seconds),
+            ("compilation", compilation_seconds),
+            ("publication", publication_seconds),
+        ]);
         dmbc::daemon_eprintln!("native stages: input_preparation={:.3}s frontend={:.3}s captured_facts={:.3}s resources_maps={:.3}s linking_inputs={:.3}s compilation={:.3}s publication={:.3}s",
             input_preparation_seconds, frontend_report.frontend_seconds, facts_seconds, nontext_seconds,
             linking_inputs_seconds, compilation_seconds, publication_seconds);

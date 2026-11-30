@@ -876,7 +876,11 @@ resident session (measured 8-18 s against 100-170 s cold) and the output is equi
 patched output may keep unreferenced old strings, so it is not byte-identical). The daemon now exits after 60 minutes idle (was 10), matching
 its one-hour session retention (`DMB_DAEMON_IDLE_EXIT_SECS`). The first edit after a daemon restart compiles cold: the patch base lives only in
 memory. The shared cache directory is held to `DMB_CACHE_BUDGET_GB` (default 32) by recency of use. `dmbc --daemon-stats` prints hit rate,
-paths, wall times and miss causes.
+paths, wall times and miss causes of every compile, the one-shot compiles of focused runs and post-push checks included, grouped by
+origin (one-shot, shared daemon, private daemon); each record in `E:/dq-cache/dmb-daemon/compile-stats.jsonl` names its process, compiler
+image, process age, admission wait and stage seconds. A compiler publish prewarms the new compiler before it becomes `current`, also from
+a daemon-less caller (a focused run's tool prep compiles the test variant one-shot), because every disk tier is keyed by the compiler image
+(`tools/dmb/doc/retained_frontend.md`, "Why builds are slow in practice").
 
 ### DreamChecker policy (2026-10-16)
 
