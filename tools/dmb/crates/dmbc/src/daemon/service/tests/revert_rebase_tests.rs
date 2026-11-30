@@ -124,6 +124,36 @@ fn records_of_another_image_than_the_patch_base_are_not_proven() {
     assert_equivalent_outputs(&reverted, &fresh, "revert vs a fresh compile");
 }
 
+/// A worktree switch on one shared root: the session's patch base is the other worktree's image, and this request's inputs
+/// are those of a stored record of another image. More than one file changed against the newest record, so the record is
+/// proven and answered (a hit, no compile); a hot edit of one file still leaves records of other images unproven (above).
+#[test]
+fn a_switch_back_to_a_stored_state_is_answered_from_its_record() {
+    let first = "/proc/anchor()\n    return 0\n/proc/first(a)\n    return a + 1\n";
+    let second = "/proc/second(a)\n    return a * 2\n";
+    let roots = Roots::new();
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+    let dme = roots.manifest(0);
+    std::fs::write(&dme, "#include \"probe.dm\"\n#include \"extra.dm\"\n").unwrap();
+    let extra = dme.with_file_name("extra.dm");
+    roots.edit(0, first);
+    std::fs::write(&extra, second).unwrap();
+    let state_a = build(&shared, &roots);
+    // The other worktree: both files differ.
+    roots.edit(0, &first.replace("return a + 1", "return a + 3"));
+    std::fs::write(&extra, second.replace("a * 2", "a * 5")).unwrap();
+    let state_b = build(&shared, &roots);
+    assert_ne!(state_a.0, state_b.0);
+    // Back to the first worktree's files.
+    roots.edit(0, first);
+    std::fs::write(&extra, second).unwrap();
+    crate::compile_stats::begin();
+    let back = build(&shared, &roots);
+    assert_eq!(crate::compile_stats::taken_path(), Some(crate::compile_stats::PathTaken::Hit), "the stored record answers");
+    assert_eq!(back.0, state_a.0, "the stored output of that state");
+}
+
 /// The procedure table order is runtime-observable (`typesof(/T/proc)`; `callHook` runs a hook type's procs in that order),
 /// so an appended proc or verb takes the index a fresh build gives it, not the next free one: each append below is patched
 /// (not compiled whole) and its output equals a fresh compile's without any procedure-table order difference, then a body

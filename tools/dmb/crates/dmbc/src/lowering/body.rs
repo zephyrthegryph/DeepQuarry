@@ -85,7 +85,7 @@ pub(super) fn lower_one_captured<R: Resolver, P: AbiPolicy>(
         .procedure
         .as_ref()
         .ok_or_else(|| unsupported("procedure signature metadata unsupported".into()))?;
-    let symbols = startup.map_or(tree.symbols(), |captured| captured.plan().symbols.as_ref());
+    let symbols = startup.map_or(tree.symbols(), |captured| captured.symbols().as_ref());
     let parsed = bodies.take_parsed(body).map_err(|diagnostic| {
         vec![LoweringDiagnostic {
             related: Vec::new(),

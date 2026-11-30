@@ -778,3 +778,9 @@ fn open_macro_call_never_closed_still_reports_per_line() {
     assert!(output.diagnostics[0].message.contains("missing )"));
     assert!(output.text.contains("return 2"), "{}", output.text);
 }
+#[test]
+fn decoded_sources_hold_lf_line_breaks_only() {
+    assert_eq!(decode_source_bytes(b"a\r\nb\r\n"), "a\nb\n");
+    assert_eq!(decode_source_bytes(b"\xef\xbb\xbfa\r\n\x93q\x94\r\n"), "a\n\u{201c}q\u{201d}\n");
+    assert_eq!(canonical_line_endings("lone\rcr\n".into()), "lone\rcr\n");
+}

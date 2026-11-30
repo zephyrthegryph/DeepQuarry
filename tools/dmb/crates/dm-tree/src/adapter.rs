@@ -175,8 +175,12 @@ fn canonical(text: &str) -> Result<Arc<[u8]>, String> {
         });
         previous = Some((token.kind, token.span.end));
         bytes.push(token.kind as u8);
-        bytes.extend_from_slice(&(token.text.len() as u64).to_le_bytes());
-        bytes.extend_from_slice(token.text.as_bytes());
+        // A carriage return is never content: DreamMaker drops it from literals and reads it as a blank elsewhere, so the
+        // CRLF and LF checkouts of one file declare the same thing.
+        let text: std::borrow::Cow<'_, str> =
+            if token.text.contains('\r') { token.text.replace('\r', "").into() } else { token.text.into() };
+        bytes.extend_from_slice(&(text.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(text.as_bytes());
     }
     Ok(bytes.into())
 }

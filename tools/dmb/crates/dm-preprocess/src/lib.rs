@@ -196,9 +196,24 @@ pub trait SourceProvider {
     }
 }
 
+/// A source file's line endings are not content: DreamMaker reads CRLF as a line break and drops every carriage return from
+/// a literal (a CRLF and an LF checkout of one file compile to the same .dmb), so decoded text holds LF line breaks only and
+/// everything keyed by it (declaration identity, text key, body digests, memo keys) is the same for both checkouts. Line
+/// numbers and columns are unchanged. A lone carriage return is kept.
+pub fn canonical_line_endings(text: String) -> String {
+    if text.contains("\r\n") {
+        text.replace("\r\n", "\n")
+    } else {
+        text
+    }
+}
+
 /// DM sources may contain legacy Windows-1252 bytes alongside UTF-8 text.
 /// Preserve valid UTF-8 sequences and decode only invalid bytes as legacy text.
-pub fn decode_source_bytes(mut bytes: &[u8]) -> String {
+pub fn decode_source_bytes(bytes: &[u8]) -> String {
+    canonical_line_endings(decode_source_bytes_exact(bytes))
+}
+fn decode_source_bytes_exact(mut bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
         bytes = &bytes[3..];
     }

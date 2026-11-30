@@ -441,11 +441,16 @@ fn run_build_attempt(
                 .map(Ok)
                 .unwrap_or_else(|| dmbc::publish::default_store_path(&project))?,
         )?;
-        // A session with a patch base serves only a record of the image that base describes (below); a record whose pair
-        // names another image is ruled out from its manifest before its inputs are proven (about 0.13 s a record).
+        // A session with a patch base serves a record of another image than that base describes only when the records
+        // already tried found more than one file re-stamped (a worktree switch, a state that came back): one re-stamped file is
+        // a hot edit, which the patch path takes from the base, so a record of another image is ruled out from its manifest
+        // before its inputs are proven (about 0.13 s a record). The newest record, usually the base's own image, is proven
+        // first and counts them (`Validation::restamped`).
         let base_image = host.patch_base_image_hash();
+        let mut restamped = 0usize;
         for id in configured.latest(if verification_capture { 0 } else { 4 })? {
             let _record_timer = progress_enabled.then(|| RecordTimer(id, Instant::now()));
+            let other_images = restamped > 1;
             if let Some(mut validated) = configured
                 .validate_filesystem_shared(
                     id,
@@ -477,12 +482,14 @@ fn run_build_attempt(
                                     Some((record.pair, std::sync::Arc::new(manifest.clone())));
                             }
                         }
-                        base_image.is_none_or(|base| {
-                            store.recorded_dmb_hash(record.pair).is_none_or(|image| image == base)
-                        })
+                        other_images
+                            || base_image.is_none_or(|base| {
+                                store.recorded_dmb_hash(record.pair).is_none_or(|image| image == base)
+                            })
                     },
                     &mut shared_proofs,
                     &mut rejected_contents,
+                    &mut restamped,
                 )?
             {
                 let pair_verification_started = Instant::now();
@@ -491,7 +498,9 @@ fn run_build_attempt(
                     // (an edit was reverted, or an earlier state came back) must not be answered as a hit while that base
                     // stays behind: every later edit would be compared with the wrong build and fall off the patch path. Leave
                     // this record and let the patch path take the change; its result becomes the new base.
-                    if let Some(base_image) = host.patch_base_image_hash().filter(|base| *base != pair.dmb_hash) {
+                    if let Some(base_image) =
+                        host.patch_base_image_hash().filter(|base| *base != pair.dmb_hash && !other_images)
+                    {
                         dmbc::daemon_eprintln!(
                             "native session hit skipped: stored image {:032x} differs from the patch base image {:032x}; patching from the base",
                             pair.dmb_hash,

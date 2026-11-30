@@ -379,6 +379,13 @@ pub(crate) fn accidental_assignments(source: &str) -> Vec<usize> {
     found
 }
 
+/// One body's findings: (code, name, offset in the body's text).
+/// None for a body with no findings (most bodies): the memo then holds 24 bytes for it, about 3 MB for DeepQuarry.
+type BodyFindings = Option<std::sync::Arc<Vec<(WarningCode, Option<String>, usize)>>>;
+/// The last capture's findings by body text hash, with the declaration identity they were found under (one process-wide
+/// set: the latest capture replaces it, so it holds at most one program's bodies).
+static LAST_CAPTURE: std::sync::Mutex<Option<(u128, std::collections::HashMap<u128, BodyFindings>)>> =
+    std::sync::Mutex::new(None);
 /// Current `unused_var` warnings in authored body order.
 pub(crate) fn capture(
     frontend: &ColdFrontend,
@@ -393,13 +400,29 @@ pub(crate) fn capture(
     };
     let mut bodies: Vec<&BodyOccurrence> = frontend.bodies.iter().collect();
     bodies.sort_by_key(|body| (body.source.encounter_ordinal, body.expanded_span.start));
-    let found: Vec<Vec<(WarningCode, Option<String>, usize)>> = bodies
+    // A body's findings are a function of its text and the declarations (`shared_field`, `known_type`), offsets relative to
+    // the body: the last capture's findings are reused for every body whose text is unchanged under the same declarations,
+    // so a hot edit scans only the bodies it changed (the whole scan was about 0.15 s on DeepQuarry).
+    let declarations = tree.declaration_identity();
+    let previous = {
+        let mut held = LAST_CAPTURE.lock().unwrap_or_else(|error| error.into_inner());
+        match held.take() {
+            Some((identity, found)) if identity == declarations => found,
+            _ => Default::default(),
+        }
+    };
+    let found: Vec<(u128, BodyFindings)> = bodies
         .par_iter()
         .map(|body| {
-            frontend
-                .body_input(body)
-                .map(|input| {
-                    let source = input.source();
+            let Ok(input) = frontend.body_input(body) else {
+                return (0, BodyFindings::default());
+            };
+            let source = input.source();
+            let text = xxhash_rust::xxh3::xxh3_128(source.as_bytes());
+            if let Some(found) = previous.get(&text) {
+                return (text, found.clone());
+            }
+            (text, Some(std::sync::Arc::new({
                     let mut found: Vec<_> = accidental_assignments(source)
                         .into_iter()
                         .map(|offset| (WarningCode::AccidentalAssign, None, offset))
@@ -416,10 +439,13 @@ pub(crate) fn capture(
                             .map(|(name, offset)| (WarningCode::UnusedVar, Some(name), offset)),
                     );
                     found
-                })
-                .unwrap_or_default()
+            })).filter(|found| !found.is_empty()))
         })
         .collect();
+    *LAST_CAPTURE.lock().unwrap_or_else(|error| error.into_inner()) = Some((
+        declarations,
+        found.iter().filter(|(text, _)| *text != 0).map(|(text, found)| (*text, found.clone())).collect(),
+    ));
     // `#warn` directives in active code come first, as DreamMaker reports
     // them while preprocessing.
     let mut warnings: Vec<InitializerWarning> = frontend
@@ -447,8 +473,8 @@ pub(crate) fn capture(
             }
         })
         .collect();
-    for (body, found) in bodies.iter().zip(found) {
-        for (code, name, offset) in found {
+    for (body, (_, found)) in bodies.iter().zip(found) {
+        for (code, name, offset) in found.iter().flat_map(|found| found.iter()).cloned() {
             let location = frontend
                 .location(body.expanded_span.start + offset)
                 .ok_or_else(|| {

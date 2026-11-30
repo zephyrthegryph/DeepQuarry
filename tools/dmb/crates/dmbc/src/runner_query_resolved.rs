@@ -67,9 +67,9 @@ impl ResolvedContext {
         }
     }
     pub(super) fn matches_current(&self, frontend: &dm_tree::frontend::ColdFrontend) -> bool {
-        Arc::ptr_eq(&self.startup.plan().source.tree, &frontend.snapshot.tree)
+        Arc::ptr_eq(&self.startup.source().tree, &frontend.snapshot.tree)
             && Arc::ptr_eq(
-                &self.startup.plan().source.occurrences,
+                &self.startup.source().occurrences,
                 &frontend.snapshot.occurrences,
             )
             && Arc::ptr_eq(
@@ -90,7 +90,7 @@ impl ResolvedContext {
         for query in queries {
             crate::daemon::control::checkpoint()?;
             dm_analysis::tree_export::write_queries_jsonl(
-                self.startup.plan().symbols.as_ref(),
+                self.startup.symbols().as_ref(),
                 &resolver,
                 [dm_analysis::tree_export::AnalysisQuery {
                     subject: query.subject.as_deref(),
@@ -150,7 +150,7 @@ impl ResolvedContext {
             return Err(io::Error::other("current ABI identity differs"));
         }
         inputs.procedure_identity = Some(identity);
-        let symbols = self.startup.plan().symbols.as_ref();
+        let symbols = self.startup.symbols().as_ref();
         let owner = symbols
             .text(identity.owner)
             .ok_or_else(|| io::Error::other("current owner spelling missing"))?;

@@ -398,7 +398,7 @@ pub fn prepare_pinned_source_abi_with_startup_on_executor_with_artifacts<R: Reso
         pure_calls: None,
         resource_search_context,
         resolver,
-        symbols: startup.plan().symbols.as_ref(),
+        symbols: startup.symbols().as_ref(),
     };
     let prepared = prepare_source_abi_mode_on_executor(
         frontend,

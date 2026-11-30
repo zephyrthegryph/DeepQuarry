@@ -46,9 +46,14 @@ fn expression_view(
         ) {
             continue;
         }
+        // A carriage return is never content (DreamMaker drops it from literals): the CRLF checkout of a file
+        // interns the spelling of its LF checkout.
+        let spelling = view.spelling(token);
+        let spelling: std::borrow::Cow<'_, str> =
+            if spelling.contains('\r') { spelling.replace('\r', "").into() } else { spelling.into() };
         tokens.push(ExpressionToken {
             kind: token.kind,
-            text: intern(symbols, view.spelling(token))?,
+            text: intern(symbols, &spelling)?,
             relative_span: view.relative_span(token),
         });
     }

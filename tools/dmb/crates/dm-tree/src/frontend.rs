@@ -47,6 +47,9 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 #[path = "frontend_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "frontend_eol_tests.rs"]
+mod eol_tests;
 
 #[derive(Clone, Debug)]
 pub struct SourceFile {

@@ -619,6 +619,19 @@ queue_position() { # <ticket>: 1 when it is the oldest live ticket
 	done
 }
 
+# Tracked files that .gitattributes keeps LF (`eol=lf`, LF in the index) but that a Windows tool rewrote with CRLF after the
+# checkout look clean to git (they normalize back to the index) and differ only on disk. Rewrite them to LF so every lane holds
+# the bytes git would check out (the compiler's identities read the disk). Only the compiler's text inputs (reading every file
+# of the tree for its line endings takes a minute), only this lease's own slot, after its switch.
+normalize_lane_eol() { # <worktree>
+	local wt="$1" path n=0
+	while IFS= read -r path; do
+		[ -f "$wt/$path" ] || continue
+		sed -i 's/\r$//' "$wt/$path" && n=$((n + 1))
+	done < <(git -C "$wt" ls-files --eol -- '*.dm' '*.dme' '*.dmm' '*.dmf' 2>/dev/null | awk -F'\t' '$1 ~ /^i\/lf / && $1 ~ / w\/crlf / && $1 ~ /eol=lf/ { print $2 }')
+	[ "$n" -eq 0 ] || say "rewrote $n tracked file(s) with CRLF line endings to LF (their index and .gitattributes form)"
+}
+
 cmd_lease() {
 	local wait=0 timeout_min=240 args=() ticket pos last_pos="" start rc out class="" branch="" prefix="" skip=0 a
 	while [ $# -gt 0 ]; do
@@ -767,6 +780,7 @@ lease_once() {
 	else
 		git -C "$wt" switch -q -c "$branch" "$base" || { lock_drop; die "git switch -c $branch failed in $wt"; }
 	fi
+	normalize_lane_eol "$wt"
 	now_utc
 	{
 		echo "branch=$branch"

@@ -365,7 +365,8 @@ fn decode_owned_source(bytes: Vec<u8>) -> String {
             if text.starts_with('\u{feff}') {
                 text.drain(..3);
             }
-            text
+            // CRLF and LF checkouts decode to the same text (`dm_preprocess::canonical_line_endings`).
+            dm_preprocess::canonical_line_endings(text)
         }
         Err(error) => dm_preprocess::decode_source_bytes(&error.into_bytes()),
     }
@@ -469,6 +470,9 @@ pub struct InputSnapshot {
 pub struct Validation {
     pub changed: Vec<PathBuf>,
     pub rehashed: usize,
+    /// Files whose stamp differs from the recorded one: one or two for an edit, nearly every file when another worktree's
+    /// checkout of the same tree took this one's place.
+    pub restamped: usize,
 }
 
 impl Validation {
@@ -951,6 +955,7 @@ impl InputSnapshot {
                 }
                 Err(error) => return Err(error),
             };
+            report.restamped += usize::from(stamp != old.stamp);
             if exact || old.stamp.file_id.is_none() || stamp != old.stamp || racy {
                 to_hash.push((path, old));
             } else {
