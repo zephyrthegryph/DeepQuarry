@@ -239,7 +239,9 @@ test('concurrent compiles of two worktrees take two roots, each a view of its ow
     expect(results.every((r) => r?.result.code === 0)).toBe(true);
     expect(most).toBe(2);
     // Each worktree got its own output back; no root holds a link afterwards.
-    trees.forEach((wt, tree) => expect(fs.readFileSync(path.join(wt, 'deepquarry.dmb'), 'utf8')).toBe(`OUT ${tree}`));
+    trees.forEach((wt, tree) => {
+      expect(fs.readFileSync(path.join(wt, 'deepquarry.dmb'), 'utf8')).toBe(`OUT ${tree}`);
+    });
     for (const name of fs.readdirSync(roots).filter((entry) => !entry.endsWith('.last-compile'))) {
       expect(fs.readdirSync(path.join(roots, name)).filter((entry) => fs.lstatSync(path.join(roots, name, entry)).isSymbolicLink())).toEqual([]);
     }
