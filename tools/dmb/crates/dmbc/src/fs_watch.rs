@@ -666,7 +666,7 @@ mod link_tests {
     #[test]
     fn the_change_index_answers_what_the_log_after_a_token_holds() {
         let mut log = ChangeLog { epoch: 7, seq: 0, entries: Vec::new(), last_named: BTreeMap::new(), last_subtree: BTreeMap::new() };
-        let mut event = |log: &mut ChangeLog, path: &str, subtree: bool| {
+        let event = |log: &mut ChangeLog, path: &str, subtree: bool| {
             log.seq += 1;
             let seq = log.seq;
             if let Some(parent) = path.rsplit_once('\\').map(|(parent, _)| parent) {
