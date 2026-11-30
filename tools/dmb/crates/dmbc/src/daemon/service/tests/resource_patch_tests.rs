@@ -83,18 +83,22 @@ fn a_changed_icon_or_sound_patches_and_equals_a_fresh_compile() {
     build(&shared, &roots);
     // Content keys are hashes: a changed file moves its resource across the others in the sorted table, so several
     // edits exercise both directions.
-    let steps: [(&str, &str, Option<&[u8]>); 6] = [
+    let steps: [(&str, &str, Option<&[u8]>); 7] = [
         ("icon change", "a.dmi", Some(b"another icon".as_slice())),
         ("body edit after it", "", None),
         ("sound change", "b.ogg", Some(b"another sound, longer than before".as_slice())),
         ("second icon change", "e.dmi", Some(b"e changed".as_slice())),
         ("icon revert", "a.dmi", Some(b"resource 0 a.dmi".as_slice())),
+        ("icon change with a body edit", "c.dmi", Some(b"c changed with a body".as_slice())),
         ("sound revert", "b.ogg", Some(b"resource 1 b.ogg".as_slice())),
     ];
     for (step, (context, name, bytes)) in steps.into_iter().enumerate() {
         match bytes {
             Some(bytes) => write_resource(&roots, name, bytes),
             None => roots.edit(0, &TREE.replace("return a + 1", &format!("return a + {}", step + 2))),
+        }
+        if context.ends_with("with a body edit") {
+            roots.edit(0, &TREE.replace("return a + 1", &format!("return a + {}", step + 2)));
         }
         let start = applied();
         let built = build(&shared, &roots);

@@ -96,6 +96,27 @@ fn values_list(map: &[u32], words: &[u32]) -> io::Result<Vec<u32>> {
     Ok(out)
 }
 
+/// Whether `words` reads as a whole (string id, value) list with a resource among its values.
+fn names_resources(words: &[u32], strings: usize) -> bool {
+    let mut at = 0;
+    let mut resource = false;
+    while at < words.len() {
+        if words[at] as usize >= strings {
+            return false;
+        }
+        at += 1;
+        let Ok((v, used)) = Value::decode(&words[at..]) else {
+            return false;
+        };
+        if matches!(v.kind(), ValueKind::Other(_)) {
+            return false;
+        }
+        resource |= v.kind() == ValueKind::Resource;
+        at += used;
+    }
+    resource
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
     Code,
@@ -148,6 +169,16 @@ impl Dmb {
         claim(self.variable_footer, Role::Other)?;
         for cell in &self.grid {
             claim(cell.contents, Role::Other)?;
+        }
+        // A row nothing references is dead data, but a fresh build writes it with the current indexes: one that reads as a
+        // value list naming resources (an override list a class no longer points at) is renumbered like a live one.
+        let strings = self.strings.len();
+        let dead_values: Vec<u32> = (0..self.lists.len() as u32)
+            .filter(|id| *id != NONE && !roles.contains_key(id))
+            .filter(|id| self.lists.get(*id as usize).is_some_and(|words| names_resources(words, strings)))
+            .collect();
+        for id in dead_values {
+            roles.insert(id, Role::Values);
         }
         // Rewrite rows (each once) on up to 8 threads, then write the changed ones back in row order.
         let mut rows: Vec<(u32, Role)> = roles.into_iter().filter(|(_, role)| *role != Role::Other).collect();

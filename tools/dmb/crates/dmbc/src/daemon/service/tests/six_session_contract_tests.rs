@@ -21,6 +21,8 @@ mod revert_rebase;
 mod variant_spill;
 #[path = "resource_patch_tests.rs"]
 mod resource_patch;
+#[path = "declaration_switch_tests.rs"]
+mod declaration_switch;
 
 const SOURCE: &str = "/datum/base\n    var/value = 7\n    proc/result()\n        return value\n/proc/probe()\n    var/datum/base/item = new\n    return item.result()\n";
 

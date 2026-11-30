@@ -1823,7 +1823,9 @@ permutation (`retained_output_resources.rs`):
   retained initializer whose symbolic code links a renamed resource declines (`PositionedCode::reads_resource`): it names the
   old key.
 - **Image.** On the model path, `Dmb::remap_resources` renumbers every resource reference (typed values in code rows, class
-  value lists, Variables records, the class icon, the world's client script files and skin) and the resource rows are
+  value lists, Variables records, the class icon, the world's client script files and skin, and a list row nothing references
+  that reads as a value list naming a resource: a fresh build writes such dead rows too, with current indexes, e.g. a builtin
+  override list `mouse_drag_pointer = 'x.dmi'` no class points at on the production tree) and the resource rows are
   replaced by this request's; every relinked row is written, since a row equal to the old one may hold an old index. The
   `.rsc` is the request's own archive.
 
@@ -1839,3 +1841,58 @@ both reverts; hot daemon; each byte-identical to a fresh `--no-cache` compile), 
 `a_changed_resource_that_a_retained_initializer_links_compiles_whole` (fails without the stage key fix),
 `dm_link::tests::renamed_resources_take_the_fresh_order_of_the_new_key_set`. The restored-base release test now declines
 on a split shared resource (a plain resource change patches).
+
+## Feasibility: several worktrees compiling at once on the shared root (plan, 2026-11-29, lane `compiler/patch-pass-proportional`; not built)
+
+**What serialises today.** Not only the junctions. `tools/build/lib/compile_root.ts` holds the root's machine slot because its
+links name one worktree, and behind the root the daemon keeps one `Slot` per session key (the root directory, engine,
+bootstrap: `daemon/service.rs`), whose `request_serial` and `host` mutexes admit one request at a time. Per-root state a second
+concurrent request for another worktree would corrupt or contend on, all inside that one `BuildHost` (`runner_host.rs`):
+- the answer table (`QueryDb`): one open request, one bound (tree, world) stamp, one published marking and drop counter;
+  `prove_against_base`, `marks_stand` and `answers_generation` all assume a single writer;
+- the composition generation (`RetainedGeneration`): one pending attempt, one patch slot (base, link tables, image), one
+  publication, one spill target and restored-base marker; the live base is swapped by text key (`restore_patch_base`);
+- the retained front end (the `RetainedSemanticTree` entry, the plan and expansion memo, the prepared-source owner and its
+  stamps), and the startup, ABI (`AbiArtifacts::proven` rows), initializer, map, class-projection, required-type,
+  link-binding and stage-reuse artifacts, each held for one current digest; the variant stash (up to 3 variants);
+- the resident procedure memo and its request lease (publishing a lease evicts what the request did not claim);
+- the filesystem watcher marks and `watched_sources`, the deferred cache batch (`LazyDisk`: one flush per cache root), the
+  root's published pair store and output files (`<root>/<variant>.dmb`, copied back to the worktree), the session records;
+- outside the daemon: the root's links and copied root-level files, and `DQ_SLOTS_DM_COMPILE=1` machine-wide.
+The analyzer model is per worktree (`tools/analyze` runs in the checkout), not per root.
+
+**Candidates.**
+- **(c) One session per worktree, sharing what is content-keyed (cheapest; most of it exists).** The daemon already runs
+  sessions of different roots concurrently and shares daemon-wide owners between them (engine payloads, executor pools,
+  procedure code, the `SharedStore` answer values and leaf proofs, output images), and most disk tiers are keyed by content or
+  project-relative identity (lowering, ABI, initializer, tree, expansion records). Give each worktree its own root (a root per
+  worktree instead of per variant, or no root: the request names the worktree, see (a)), and make the remaining path-keyed
+  disk tiers project-relative so a worktree's first compile restores what another worktree stored: the variant spill key
+  (it hashes the project path), the whole-build session records, and the prepared-input tier (keyed by path and stamp; it
+  needs a content-hash fallback, since another worktree's file has another identity and mtime). Measured 2026-10-27 on the
+  identical-worktree probe: a second worktree session added 1.24-1.39 GB to a 4.8 GB game session, so about a quarter of a
+  session is per-view and three quarters is shared or shareable. On today's ~6.9 GiB steady state that suggests about
+  1.7-2 GB per extra worktree; to be measured again first (most stores added since then are content-keyed).
+- **(b) One session, one view per worktree.** Split `BuildHost` into the worktree-independent stores (shared, content-keyed,
+  read-mostly) and a view (answer-table overlay, generation and patch base, retained front-end entry, prepared-source owner,
+  watch marks, artifact digests); each view single-writer, views concurrent. This is (c) plus layers 2 and 3 of the key-pool
+  plan in `incremental_core.md` (answer slots and derived tables shared per tree digest), which is where the per-view cost
+  above lives. Same parallelism as (c), more work; worth it only if the per-view memory measured under (c) is too high.
+- **(a) Real paths, root-relative identity, no junctions.** Both (b) and (c) need it for the disk tiers; it also removes the
+  links and the copy-back (outputs go straight to the worktree). On its own it does not remove the single session.
+
+**Proof rule, eviction, CPU.** Each view keeps its own patch base and history, so the byte-identity invariant holds per view:
+a view's output equals a fresh compile of that worktree under today's rules. New: a test running two requests on different
+views concurrently, each byte-identical to its fresh compile; shared stores stay content-keyed (found by the digest of their
+inputs, never as "the current" value). Eviction under the 8 GB limit: shared stores count once; the least recently used view
+goes first (store its base to disk, then drop it), never a view with a request running; a shared store goes only when no
+view reads it. CPU: the executor pools are daemon-wide, so concurrent compiles share the same 8 worker threads; throughput
+stays at the machine budget and each compile is slower. A hot body edit is mostly program-sized passes with little
+parallelism, so two or three overlap well; whole compiles contend. The machine slot and the daemon's admission permits must
+allow 2-3 compiles at the same thread cap.
+
+**Slices.** 1 (gives parallelism first): a compile root per worktree (or the request's real worktree path) and the DM compile
+slot and daemon permits raised to 2-3; concurrent sessions already work. 2: project-relative keys for the variant spill, the
+session records and the prepared-input tier (content fallback), so a worktree's first visit restores another worktree's
+state instead of compiling whole. 3: measure the memory per extra worktree on the identical-worktree probe and set the
+per-view eviction order and budget. 4, only if 3 says so: the view split of (b).
