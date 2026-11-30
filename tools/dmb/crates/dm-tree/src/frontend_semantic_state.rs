@@ -45,7 +45,8 @@ pub trait StoredTrees: Send + Sync {
     /// (`None`: nothing to store) and may run off the request path, but must finish before the request's cache batch is
     /// published.
     fn store(&self, key: u128, identity: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>);
-    /// As `load`, for stored directive plans (`dm_preprocess::regions::restore_plan`); a store without plans offers none.
+    /// As `load`, for stored directive plans (`dm_preprocess::regions::restore_plan`), newest first; a store without plans
+    /// offers none.
     fn load_plan(&self, _key: u128, _admit: &mut dyn FnMut(&[u8]) -> bool) {}
     /// As `store`, for a directive plan (`dm_preprocess::regions::encode_plan`); a store without plans drops it.
     fn store_plan(&self, _key: u128, _encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {}
@@ -106,38 +107,17 @@ impl RetainedSemanticTree {
         let started = std::time::Instant::now();
         let _timer = dm_profile::detail_timer("plan.restore");
         let key = dm_preprocess::regions::stored_plan_key(project, defines);
-        // Candidates are offered in segment order; the newest (highest sequence) is the closest to the current inputs.
-        let (mut offered, mut newest) = (0usize, None::<(u64, usize)>);
+        // The newest plan (the closest to the current inputs) is offered first; one that does not decode is passed over.
+        let (mut offered, mut restored) = (0usize, None);
+        let mut outcome = String::from("none");
         store.load_plan(key, &mut |bytes| {
-            if let Some((sequence, _)) = dm_preprocess::regions::stored_plan_header(bytes) {
-                if newest.is_none_or(|(best, _)| sequence > best) {
-                    newest = Some((sequence, offered));
-                }
-            }
             offered += 1;
-            false
-        });
-        let Some((_, chosen)) = newest else {
-            crate::change_set::record_outcome(format!(
-                "frontend stored plan: none ({offered} offered) in {:.3}s",
-                started.elapsed().as_secs_f64()
-            ));
-            return None;
-        };
-        let (mut position, mut restored) = (0usize, None);
-        let mut outcome = String::from("the chosen candidate was not offered again");
-        store.load_plan(key, &mut |bytes| {
-            let this = position;
-            position += 1;
-            if this != chosen {
-                return false;
-            }
             match dm_preprocess::regions::restore_plan(bytes, provider) {
                 Ok(found) => {
                     let digest = dm_preprocess::regions::stored_plan_header(bytes).map_or(0, |(_, digest)| digest);
                     let stats = found.stats;
                     outcome = format!(
-                        "restored ({} bytes; {} files, {} changed; {} regions without lines; {} environments; decode={:.3}s compare={:.3}s environments={:.3}s assemble={:.3}s)",
+                        "restored ({} bytes; {} files, {} changed; {} regions without lines; {} environments; decode={:.3}s compare={:.3}s (lookup={:.3}s digest={:.3}s) environments={:.3}s assemble={:.3}s)",
                         stats.bytes,
                         stats.files,
                         stats.stale_files,
@@ -145,6 +125,8 @@ impl RetainedSemanticTree {
                         stats.environments,
                         stats.decode.as_secs_f64(),
                         stats.compare.as_secs_f64(),
+                        stats.lookup.as_secs_f64(),
+                        stats.digest.as_secs_f64(),
                         stats.rebuild_environments.as_secs_f64(),
                         stats.assemble.as_secs_f64(),
                     );

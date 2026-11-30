@@ -34,8 +34,31 @@ impl FrontendTreeDisk {
         hash.update(&identity.to_le_bytes());
         Self::record_key(hash.digest128())
     }
-    fn plan_key(key: u128) -> dm_cache::RecordKey {
-        dm_cache::RecordKey { stage: PLAN_STAGE, version: dm_preprocess::regions::STORED_PLAN_VERSION, content: key }
+    /// A stage-17 key of `parts` under this compiler image. A plan is stored per image: the pass adopts what a plan says
+    /// without interpreting it again, so a plan another planner made is never a base. `None` when the image cannot be
+    /// identified (nothing is stored or read).
+    fn plan_record(kind: &[u8], parts: &[u128]) -> Option<dm_cache::RecordKey> {
+        let compiler = crate::daemon::compiler_identity().ok()?;
+        let mut hash = xxhash_rust::xxh3::Xxh3::new();
+        hash.update(kind);
+        hash.update(&compiler.to_le_bytes());
+        for part in parts {
+            hash.update(&part.to_le_bytes());
+        }
+        Some(dm_cache::RecordKey {
+            stage: PLAN_STAGE,
+            version: dm_preprocess::regions::STORED_PLAN_VERSION,
+            content: hash.digest128(),
+        })
+    }
+    /// The plan of the inputs `digest` names, for the project key `key`.
+    fn plan_key(key: u128, digest: u128) -> Option<dm_cache::RecordKey> {
+        Self::plan_record(b"dm-stored-plan-v1\0", &[key, digest])
+    }
+    /// The project's pointers: one 24-byte record (sequence, digest) per stored plan, so a lookup finds the newest plan
+    /// without reading the plans (they accumulate under the project until the cache evicts them).
+    fn pointer_key(key: u128) -> Option<dm_cache::RecordKey> {
+        Self::plan_record(b"dm-stored-plan-pointer-v1\0", &[key])
     }
     /// Offer every candidate of `key` to `admit` until it accepts one; never waits for the previous request's background
     /// flush (the caller then works without the stored value). Returns how long the first candidate took to read.
@@ -140,12 +163,55 @@ impl dm_tree::frontend::StoredTrees for FrontendTreeDisk {
             ]
         });
     }
+    /// Newest first: the pointers are read (24 bytes each), then each plan they name until `admit` accepts one.
     fn load_plan(&self, key: u128, admit: &mut dyn FnMut(&[u8]) -> bool) {
-        self.offer(Self::plan_key(key), admit);
+        let Some(pointer) = Self::pointer_key(key) else {
+            return;
+        };
+        let mut pointers = Vec::new();
+        self.offer(pointer, &mut |bytes| {
+            if let (Ok(sequence), Ok(digest)) = (<[u8; 8]>::try_from(&bytes[..bytes.len().min(8)]), <[u8; 16]>::try_from(&bytes[bytes.len().min(8)..])) {
+                pointers.push((u64::from_le_bytes(sequence), u128::from_le_bytes(digest)));
+            }
+            false
+        });
+        pointers.sort_by(|a, b| b.cmp(a));
+        let mut tried = std::collections::BTreeSet::new();
+        for (_, digest) in pointers {
+            if !tried.insert(digest) {
+                continue;
+            }
+            let Some(plan) = Self::plan_key(key, digest) else {
+                return;
+            };
+            let mut admitted = false;
+            self.offer(plan, &mut |bytes| {
+                admitted = admit(bytes);
+                admitted
+            });
+            if admitted {
+                return;
+            }
+        }
     }
+    /// The plan under its inputs' digest (read from the encoded header) and a pointer to it.
     fn store_plan(&self, key: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {
+        let (Some(pointer), Some(_)) = (Self::pointer_key(key), Self::plan_key(key, 0)) else {
+            return;
+        };
         self.stage("dmb-plan-encode", "frontend_plan.encode", encode, move |payload| {
-            vec![dm_cache::Record { key: Self::plan_key(key), symbols: Vec::new(), payload: payload.into() }]
+            let Some((sequence, digest)) = dm_preprocess::regions::stored_plan_header(&payload) else {
+                return Vec::new();
+            };
+            let Some(plan) = Self::plan_key(key, digest) else {
+                return Vec::new();
+            };
+            let mut target = sequence.to_le_bytes().to_vec();
+            target.extend_from_slice(&digest.to_le_bytes());
+            vec![
+                dm_cache::Record { key: plan, symbols: Vec::new(), payload: payload.into() },
+                dm_cache::Record { key: pointer, symbols: Vec::new(), payload: target.into() },
+            ]
         });
     }
 }

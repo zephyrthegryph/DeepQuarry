@@ -104,7 +104,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     // the project as the previous plan (`plan_codec`): the ordered pass adopts what it proves unchanged from it. Read through
     // the request's provider directly: restoring is no read of the request; adopting a subtree reads its files as usual.
     let restored_plan = match (&previous, semantic_state.as_ref()) {
-        (None, Some(state)) => state.restore_plan(project, defines, provider),
+        (None, Some(state)) if std::env::var_os("DMB_STORED_PLAN_MEASURE_OFF").is_none() => state.restore_plan(project, defines, provider),
         _ => None,
     };
     let previous_plan = previous
@@ -145,7 +145,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     }
     // The next process starts from this plan, unless this state remembers a frontend (a retained session stores none) or
     // the plan is the restored one's.
-    if previous.is_none() {
+    if previous.is_none() && std::env::var_os("DMB_STORED_PLAN_MEASURE_OFF").is_none() {
         if let Some(state) = semantic_state.as_ref() {
             state.store_plan(project, defines, plan.clone(), restored_plan.as_ref().map(|(_, digest)| *digest));
         }
@@ -155,7 +155,9 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     let seed_started = Instant::now();
     // The plan holds the text of every file it read, whether it asked the provider again or adopted the previous plan's
     // reads: a patched or adopted plan's own map is the capture (no copy of 8k paths).
-    let sources_from_plan = plan_reuse.replanned > 0 || plan_reuse.subtrees > 0;
+    // A patched plan (`rebuilt_files`) asked the provider for nothing outside its changed subtrees, which may be none at all
+    // (a restored plan of the same inputs).
+    let sources_from_plan = plan_reuse.rebuilt_files.is_some() || plan_reuse.replanned > 0 || plan_reuse.subtrees > 0;
     let seeded = seed_started.elapsed();
     crate::change_set::record_outcome(format!(
         "frontend plan: {} replanned, {} subtrees adopted ({} occurrences, {} regions of {} copied, {} more matched); declined files={} state={} context={} visits={}; {:.3}s",
@@ -535,7 +537,15 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
                 .ok_or_else(|| vec![internal("include region has no captured source")])?;
             file.text
                 .span_fingerprint(region.source_span.range())
-                .ok_or_else(|| vec![internal("include region lies outside captured source")])
+                .ok_or_else(|| {
+                    vec![internal(&format!(
+                        "include region lies outside captured source: region {index} of {} at {:?}, {} bytes captured{}",
+                        path.display(),
+                        region.source_span,
+                        file.text.len(),
+                        if file.captured { "" } else { " (no captured text)" }
+                    ))]
+                })
         })
         .collect::<Result<Vec<_>, Vec<Diagnostic>>>()?;
     timings.phase("region_hashes", provenance_start);

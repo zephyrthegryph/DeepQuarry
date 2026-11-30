@@ -593,3 +593,33 @@ fn a_stored_plan_restores_as_the_previous_plan_of_a_new_process() {
     assert_ne!(stored_plan_key(project, &BTreeMap::new()), stored_plan_key(project, &defines));
     assert_ne!(stored_plan_key(project, &BTreeMap::new()), stored_plan_key(Path::new("other.dme"), &BTreeMap::new()));
 }
+
+/// A provider that prepares every file but one, which it only reads (a file outside the request's prepared inputs).
+struct Partly<'a>(&'a Prepared, &'a str);
+impl SourceProvider for Partly<'_> {
+    fn read(&self, path: &Path) -> Result<String, String> {
+        self.0.read(path)
+    }
+    fn prepared_source(&self, path: &Path) -> Option<Arc<prepared_source::PreparedSource>> {
+        (path != Path::new(self.1)).then(|| self.0.prepared_source(path)).flatten()
+    }
+}
+
+/// A file the provider only reads (no prepared source) counts as changed: its subtree is planned again from its text.
+#[test]
+fn a_stored_plan_patches_a_file_the_provider_only_reads() {
+    let project = Path::new("project.dme");
+    let memo = Memo::default();
+    let first = Prepared::new(&defaults(), None);
+    let (plan, _) = full(&first, &memo);
+    let bytes = encode_plan(&plan, 1).unwrap();
+    for unprepared in ["dir/b_child.dm", "dir/b.dm", "tail.dm", "project.dme"] {
+        let fresh = Prepared::new(&defaults(), None).silent();
+        let partly = Partly(&fresh, unprepared);
+        let RestoredPlan { plan: restored, changed, .. } = restore_plan(&bytes, &partly).unwrap();
+        assert_eq!(changed, BTreeSet::from([PathBuf::from(unprepared)]));
+        let full_plan = plan_regions_with_memo(project, &partly, &BTreeMap::new(), &memo);
+        let (patched, _) = plan_regions_after(project, &partly, &BTreeMap::new(), Some(&memo), &restored, &changed);
+        plans_equal(&patched, &full_plan).unwrap_or_else(|why| panic!("{unprepared}: {why}"));
+    }
+}

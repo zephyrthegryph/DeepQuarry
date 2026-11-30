@@ -122,6 +122,9 @@ squeeze = no
 # The compiler's per-file lowering cache (*.seg/*.grp segments of 1-3 GB), pair stores and publication leases. This pass evicts only the
 # segments (glob_cap_gb); the pair stores (up to DMB_PAIR_BUDGET_GB, 8) are the compiler's own and bounded by its --cache-gc, so the
 # directory as a whole is bounded by cap_gb = segments + pair stores (status and the total cap count the whole directory).
+# The segments also hold the front end's stored records, evicted with them by the same size and age caps: prepared inputs
+# (stage 13), resolved trees (14, about 100 MB per new declaration set), resource order (15), source checks (16) and
+# directive plans (17, about 7 MB per stored plan and a 24-byte pointer; one per new program text a process plans).
 policy = files-lru
 tool = dmbc-cache-gc
 glob = *.seg|*.grp

@@ -499,9 +499,12 @@ pub struct PlanRestoreStats {
     pub stale_regions: usize,
     pub environments: usize,
     pub bytes: usize,
-    /// Decoding the wire form; comparing the files with the provider's; rebuilding the environments; the rest.
+    /// Decoding the wire form; comparing the files with the provider's (of it: looking them up, their digests); rebuilding
+    /// the environments; the rest.
     pub decode: std::time::Duration,
     pub compare: std::time::Duration,
+    pub lookup: std::time::Duration,
+    pub digest: std::time::Duration,
     pub rebuild_environments: std::time::Duration,
     pub assemble: std::time::Duration,
 }
@@ -578,14 +581,39 @@ pub fn restore_plan<P: SourceProvider>(bytes: &[u8], provider: &P) -> Result<Res
     let mut source_texts = BTreeMap::new();
     let mut source_line_starts = BTreeMap::new();
     let mut prepared: HashMap<u32, Arc<prepared_source::PreparedSource>> = HashMap::with_capacity(wire.files.len());
+    // The provider's prepared source of every file (serial: a provider need not be shared across threads), then the digests
+    // of those of the stored length, on scoped threads (the production tree is 66 MB of text).
+    let mut current = Vec::with_capacity(wire.files.len());
     for file in &wire.files {
         let path = decoder.path(file.path)?;
-        stats.files += 1;
-        let current = provider.prepared_source(path).filter(|source| {
-            let text = source.original();
-            text.len() as u64 == file.len && text_digest(text.as_str()) == u128::from_le_bytes(file.digest)
+        current.push(provider.prepared_source(path).filter(|source| source.original().len() as u64 == file.len));
+    }
+    stats.lookup = compare_started.elapsed();
+    let digest_started = std::time::Instant::now();
+    let same: Vec<bool> = {
+        let threads = std::thread::available_parallelism().map_or(1, |count| count.get()).clamp(1, 8);
+        let chunk = current.len().div_ceil(threads).max(1);
+        let mut same = vec![false; current.len()];
+        std::thread::scope(|scope| {
+            for (sources, (files, out)) in
+                current.chunks(chunk).zip(wire.files.chunks(chunk).zip(same.chunks_mut(chunk)))
+            {
+                scope.spawn(move || {
+                    for ((source, file), out) in sources.iter().zip(files).zip(out.iter_mut()) {
+                        *out = source.as_ref().is_some_and(|source| {
+                            text_digest(source.original().as_str()) == u128::from_le_bytes(file.digest)
+                        });
+                    }
+                });
+            }
         });
-        let Some(source) = current else {
+        same
+    };
+    stats.digest = digest_started.elapsed();
+    for ((file, source), same) in wire.files.iter().zip(current).zip(same) {
+        let path = decoder.path(file.path)?;
+        stats.files += 1;
+        let Some(source) = source.filter(|_| same) else {
             stats.stale_files += 1;
             changed.insert(path.as_ref().clone());
             continue;

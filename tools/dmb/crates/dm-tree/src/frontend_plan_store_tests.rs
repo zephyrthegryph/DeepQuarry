@@ -4,13 +4,21 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-struct Files(BTreeMap<PathBuf, String>);
+/// The files, each also served prepared (as a request's prepared inputs are) unless `read_only` is set.
+struct Files(BTreeMap<PathBuf, String>, bool);
 impl dm_preprocess::SourceProvider for Files {
     fn read(&self, path: &Path) -> Result<String, String> {
         self.0.get(path).cloned().ok_or_else(|| format!("missing {path:?}"))
     }
+    fn prepared_source(&self, path: &Path) -> Option<Arc<dm_preprocess::regions::prepared_source::PreparedSource>> {
+        if self.1 {
+            return None;
+        }
+        let text = self.0.get(path)?;
+        Some(dm_preprocess::regions::prepared_source::shared_prepared(text.as_str().into()))
+    }
 }
-/// Plans in memory, in the order they were stored; encodes run at once. Trees are not stored.
+/// Plans in memory, in the order they were stored, offered newest first; encodes run at once. Trees are not stored.
 #[derive(Default)]
 struct Memory {
     plans: Mutex<Vec<(u128, Vec<u8>)>>,
@@ -23,7 +31,7 @@ impl StoredTrees for Memory {
     fn store(&self, _: u128, _: u128, _: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {}
     fn load_plan(&self, key: u128, admit: &mut dyn FnMut(&[u8]) -> bool) {
         let plans = self.plans.lock().unwrap().clone();
-        for (_, bytes) in plans.iter().filter(|(stored, _)| *stored == key) {
+        for (_, bytes) in plans.iter().rev().filter(|(stored, _)| *stored == key) {
             if admit(bytes) {
                 *self.admitted.lock().unwrap() += 1;
                 return;
@@ -45,12 +53,18 @@ impl Memory {
     }
 }
 fn files(b_body: &str) -> Files {
-    Files(BTreeMap::from([
+    files_served(b_body, false)
+}
+fn files_served(b_body: &str, read_only: bool) -> Files {
+    Files(
+        BTreeMap::from([
         (PathBuf::from("project.dme"), "#define N 3\n#include \"a.dm\"\n#include \"b.dm\"\n#include \"c.dm\"\n".to_string()),
         (PathBuf::from("a.dm"), "/proc/a()\n\treturn N\n".to_string()),
         (PathBuf::from("b.dm"), format!("#define LOCAL 5\n/proc/b()\n\treturn {b_body}\n#undef LOCAL\n")),
         (PathBuf::from("c.dm"), "/datum/thing\n\tvar/v = N\n/datum/thing/proc/act()\n\treturn v\n".to_string()),
-    ]))
+        ]),
+        read_only,
+    )
 }
 fn build(files: &Files, store: Option<&Arc<Memory>>) -> ColdFrontend {
     let mut state = RetainedSemanticTree::one_shot();
@@ -96,13 +110,25 @@ fn a_new_state_plans_from_the_newest_stored_plan_and_stores_each_new_one_once() 
     let reverted = build(&files("LOCAL"), Some(&store));
     assert_eq!((store.stored(), store.admitted()), (3, 4));
     assert_same(&reverted, &first);
-    // An unreadable newest record: nothing is restored and the plan is made from scratch, the same as without a store.
+    // An unreadable newest record is passed over: the one before it is restored, and the plan is the same.
     let mut corrupt = store.plans.lock().unwrap()[0].1.clone();
     corrupt[8..16].copy_from_slice(&u64::MAX.to_le_bytes());
     corrupt.truncate(corrupt.len() / 2);
     let key = dm_preprocess::regions::stored_plan_key(Path::new("project.dme"), &BTreeMap::new());
     store.plans.lock().unwrap().push((key, corrupt));
     let after_corrupt = build(&files("LOCAL"), Some(&store));
-    assert_eq!(store.admitted(), 4);
+    assert_eq!(store.admitted(), 5);
     assert_same(&after_corrupt, &first);
+}
+
+/// A provider that only reads (no prepared sources): every stored file counts as changed, the manifest among them, so the
+/// ordered pass plans everything; the result is the plan without a store.
+#[test]
+fn a_provider_without_prepared_sources_plans_everything_again() {
+    let store = Arc::new(Memory::default());
+    let first = build(&files_served("LOCAL", true), Some(&store));
+    let again = build(&files_served("LOCAL", true), Some(&store));
+    assert_eq!(store.admitted(), 1);
+    assert_same(&again, &first);
+    assert_same(&build(&files_served("LOCAL + 2", true), Some(&store)), &build(&files_served("LOCAL + 2", true), None));
 }
