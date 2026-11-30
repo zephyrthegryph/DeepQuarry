@@ -451,9 +451,12 @@ fn a_restored_base_whose_admission_declines_is_released_and_the_next_edit_patche
         let _binding = control::bind(control::Cancellation::default());
         published(crate::request_runner::run_build_keeping_patch_base(request).unwrap(), &destination)
     };
+    // Two aliases with one content share one resource row: changing one of them is not a resource rename (the rows split),
+    // so the restored base declines (`retained_output_resources.rs`).
     let asset = roots.0.join("root-0/asset.txt");
-    let tree = format!("{TREE}/datum/holder/var/asset = 'asset.txt'\n");
+    let tree = format!("{TREE}/datum/holder/var/asset = 'asset.txt'\n/datum/holder/var/twin = 'twin.txt'\n");
     std::fs::write(&asset, "first").unwrap();
+    std::fs::write(roots.0.join("root-0/twin.txt"), "first").unwrap();
     roots.edit(0, &tree);
     one_shot(&roots);
     let start = applied();
@@ -462,7 +465,7 @@ fn a_restored_base_whose_admission_declines_is_released_and_the_next_edit_patche
     std::fs::write(&asset, "second, longer").unwrap();
     roots.edit(0, &tree.replace("return a + 1", "return a + 2"));
     let whole = one_shot(&roots);
-    assert_eq!(applied(), start, "a changed resource declines the restored base: a whole compile");
+    assert_eq!(applied(), start, "a split shared resource declines the restored base: a whole compile");
     assert!(
         crate::composition::RetainedGeneration::released_declined_bases() > released,
         "the declined restored base was released before the whole compile"

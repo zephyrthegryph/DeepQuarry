@@ -601,6 +601,16 @@ impl InputSnapshot {
     /// unchanged: a listing only matters through what it resolved, and an icon repack that rewrites
     /// unreferenced files changes listings without changing any resolution.
     pub(crate) fn non_text_difference_with(&self, other: &Self, listings: bool) -> Option<String> {
+        match self.non_text_content_changes(other, listings) {
+            Err(difference) => Some(difference),
+            Ok(changed) => changed.first().map(|path| format!("{} content", path.display())),
+        }
+    }
+    /// The non-text files (outside `.dm`, `.dme`) whose content differs between two snapshots that otherwise agree: the
+    /// same non-text files, the same generated outputs and, with `listings`, the same folder listings and negative lookups.
+    /// `Err` names the first other difference. A patch admits content changes it can classify (a resource whose alias
+    /// roster is unchanged, see `retained_output::resource_rename`); any other difference is a whole compile.
+    pub(crate) fn non_text_content_changes(&self, other: &Self, listings: bool) -> Result<Vec<PathBuf>, String> {
         let text = |path: &Path| {
             path.extension().is_some_and(|extension| {
                 extension.eq_ignore_ascii_case("dm") || extension.eq_ignore_ascii_case("dme")
@@ -608,32 +618,33 @@ impl InputSnapshot {
         };
         let left = self.files.iter().filter(|(path, _)| !text(path));
         let mut right = other.files.iter().filter(|(path, _)| !text(path));
+        let mut changed = Vec::new();
         for (path, file) in left {
             match right.next() {
                 Some((other_path, other_file)) if other_path == path => {
                     if other_file.content != file.content {
-                        return Some(format!("{} content", path.display()));
+                        changed.push(path.clone());
                     }
                 }
                 Some((other_path, _)) => {
-                    return Some(format!("{} / {} roster", path.display(), other_path.display()))
+                    return Err(format!("{} / {} roster", path.display(), other_path.display()))
                 }
-                None => return Some(format!("{} added", path.display())),
+                None => return Err(format!("{} added", path.display())),
             }
         }
         if let Some((path, _)) = right.next() {
-            return Some(format!("{} removed", path.display()));
+            return Err(format!("{} removed", path.display()));
         }
         if listings && self.folders != other.folders {
-            return Some("resource folder listing".into());
+            return Err("resource folder listing".into());
         }
         if listings && self.negative_files != other.negative_files {
-            return Some("negative file lookups".into());
+            return Err("negative file lookups".into());
         }
         if self.generated_outputs != other.generated_outputs {
-            return Some("generated outputs".into());
+            return Err("generated outputs".into());
         }
-        None
+        Ok(changed)
     }
     pub fn files(&self) -> impl Iterator<Item = &FileInput> {
         self.files.values()

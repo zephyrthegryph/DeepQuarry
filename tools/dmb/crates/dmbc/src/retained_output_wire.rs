@@ -54,6 +54,7 @@ pub(crate) struct BaseParts {
     units: Vec<UnitParts>,
     inputs: crate::input_snapshot::InputSnapshot,
     archive: crate::publish::ResourceIdentity,
+    resources: Vec<crate::assets::ResourceRow>,
     prefix: Vec<WarningParts>,
     unit_warnings: Vec<(dm_ir::SymbolId, dm_ir::SymbolId, bool, u32, Vec<WarningParts>)>,
     answers: Option<u128>,
@@ -200,6 +201,7 @@ impl OutputBase {
             units: units?,
             inputs: (*self.inputs).clone(),
             archive: self.archive,
+            resources: self.resources.to_vec(),
             prefix: self.warnings.prefix.iter().map(warning_parts).collect(),
             unit_warnings: self
                 .warnings
@@ -300,6 +302,7 @@ impl OutputBase {
             units: Arc::new(units),
             inputs: Arc::new(parts.inputs),
             archive: parts.archive,
+            resources: parts.resources.into(),
             warnings: Arc::new(warnings),
             answers: parts.answers,
             answers_context: parts.answers_context,

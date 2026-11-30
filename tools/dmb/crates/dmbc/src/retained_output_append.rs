@@ -743,6 +743,7 @@ pub(super) fn splice_appended(
         units: Arc::new(units),
         inputs: Arc::new(retained.inputs),
         archive: retained.archive,
+        resources: Arc::clone(&retained.resources.roster),
         warnings: Arc::new(warnings),
         answers: answered.version,
         answers_context: answered.context,

@@ -19,6 +19,8 @@ mod shared_store;
 mod revert_rebase;
 #[path = "variant_spill_tests.rs"]
 mod variant_spill;
+#[path = "resource_patch_tests.rs"]
+mod resource_patch;
 
 const SOURCE: &str = "/datum/base\n    var/value = 7\n    proc/result()\n        return value\n/proc/probe()\n    var/datum/base/item = new\n    return item.result()\n";
 

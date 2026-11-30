@@ -37,6 +37,8 @@ use xxhash_rust::xxh3::Xxh3;
 mod wire;
 #[path = "retained_output_append.rs"]
 mod append;
+#[path = "retained_output_resources.rs"]
+mod resources;
 pub(crate) use wire::BaseParts;
 
 /// At most this many relowered bodies are spliced; more compose the whole program.
@@ -556,6 +558,8 @@ pub struct OutputBase {
     pub(crate) units: Arc<BTreeMap<UnitIdentity, UnitBase>>,
     pub(crate) inputs: Arc<crate::input_snapshot::InputSnapshot>,
     pub(crate) archive: crate::publish::ResourceIdentity,
+    /// The archived aliases in archive order with their content keys (`assets::ResourceProjection::roster`).
+    pub(crate) resources: Arc<[crate::assets::ResourceRow]>,
     pub(crate) warnings: Arc<OutputWarnings>,
     /// The answer table's version when this build published (see `QueryDb::answers_version`).
     pub(crate) answers: Option<u128>,
@@ -589,6 +593,7 @@ impl OutputBase {
         digests: Vec<(UnitIdentity, UnitBase)>,
         inputs: crate::input_snapshot::InputSnapshot,
         archive: crate::publish::ResourceIdentity,
+        resources: Arc<[crate::assets::ResourceRow]>,
         warnings: OutputWarnings,
         answers: Option<u128>,
         answers_context: Option<u128>,
@@ -608,6 +613,7 @@ impl OutputBase {
             units: Arc::new(units),
             inputs: Arc::new(inputs),
             archive,
+            resources,
             warnings: Arc::new(warnings),
             answers,
             answers_context,
@@ -655,6 +661,8 @@ pub struct RetainedOutput<'a> {
     pub shape: &'a Arc<SourceShape>,
     pub inputs: crate::input_snapshot::InputSnapshot,
     pub archive: crate::publish::ResourceIdentity,
+    /// This request's resource rows and alias roster (what a resource rename patches the output to).
+    pub resources: &'a crate::assets::ResourceProjection,
 }
 
 pub(crate) fn first_root_body(frontend: &dm_tree::frontend::ColdFrontend) -> Option<usize> {
@@ -706,6 +714,9 @@ pub(crate) struct Admitted {
     /// An edit that only appended callables or plain vars (`retained_output_append.rs`); `changed` then
     /// lists the aligned bodies to relower followed by the appended ones.
     appended: Option<append::AppendAdmission>,
+    /// Resources whose content changed (`retained_output_resources.rs`): the renamed tables the changed bodies link
+    /// against and the permutation every retained resource reference takes.
+    resources: Option<resources::ResourceRename>,
 }
 /// The answer table's facts at the point an output is retained (see `OutputBase`).
 #[derive(Clone, Debug, Default)]
@@ -840,6 +851,7 @@ pub(crate) fn admit(
             lines: LineMap::identity(),
             variable_values: Vec::new(),
             appended: Some(admission),
+            resources: None,
         });
     }
     let mut variable_values = Vec::new();
@@ -854,14 +866,9 @@ pub(crate) fn admit(
     if base.shape.bodies.iter().zip(&shape.bodies).any(|(old, new)| old.path != new.path) {
         return Err("a body moved between files".into());
     }
-    if let Some(difference) = retained
-        .inputs
-        .non_text_difference_with(&base.inputs, retained.archive != base.archive)
-    {
-        return Err(format!("non-text input changed: {difference}"));
-    }
-    if retained.archive != base.archive {
-        return Err("resource archive changed".into());
+    let renames = resources::classify(retained, &base)?;
+    if renames.is_some() && !variable_values.is_empty() {
+        return Err("resources changed with the numeric defaults".into());
     }
     let lines = LineMap::between(&base.shape, shape)?;
     let changed: Vec<usize> = shape
@@ -886,7 +893,30 @@ pub(crate) fn admit(
         facts: proof.as_ref().and_then(|proof| proof.db.answer_facts()).map(Arc::new),
         restored: base.restored,
     };
-    if !variable_values.is_empty() {
+    let mut renamed = None;
+    if let Some(renames) = renames {
+        // The declarations and the answer world are the retained output's (`prove_facts_except` checks both), so every
+        // answer they determine is equal; each resource search answers as it did or with the renamed content of its file.
+        let (Some(proof), Some(stored)) = (proof.as_ref(), base.facts.as_ref()) else {
+            return Err("resources changed, the retained output kept no answer facts".into());
+        };
+        let changed = proof
+            .db
+            .prove_facts_except(proof.request, stored, &|_, recorded, current| {
+                resources::admits(&renames, recorded, current)
+            })
+            .map_err(|reason| format!("resources changed, answers differ: {reason}"))?;
+        crate::daemon_eprintln!(
+            "native incremental output: {} resources changed content, {} of {} resource searches answer the renamed content",
+            renames.len(),
+            changed.changed.len(),
+            changed.held
+        );
+        answered.version = proof.db.answers_version();
+        answered.context = proof.db.answers_context();
+        answered.facts = proof.db.answer_facts().map(Arc::new);
+        renamed = Some(resources::rename(&link, retained.resources, renames)?);
+    } else if !variable_values.is_empty() {
         // The answer world differs with the declarations by exactly the edited defaults, and no
         // text can read one (`reads_initial` found no `initial()` naming it), so no answer a
         // retained unit read has moved.
@@ -958,6 +988,7 @@ pub(crate) fn admit(
         lines,
         variable_values,
         appended: None,
+        resources: renamed,
     })
 }
 
@@ -1114,6 +1145,7 @@ pub(crate) fn splice(
         lines,
         variable_values,
         appended,
+        resources,
     } = admitted;
     if let Some(admission) = appended {
         return append::splice_appended(
@@ -1131,6 +1163,10 @@ pub(crate) fn splice(
     }
     let contributions = contributions.as_slice();
     let shape = retained.shape;
+    let projection = retained.resources;
+    // A resource rename links against the renamed tables; its retained rows are renumbered in the model, so every relinked
+    // row is written (an unchanged-looking row may hold an old index that the renumbering would move).
+    let link_tables = resources.as_ref().map_or(&link.tables, |rename| &rename.tables);
     let symbols = frontend.snapshot.tree.symbols();
     // Bodies whose text is unchanged and merely moved, by current position.
     let moved: std::collections::HashSet<(Arc<str>, usize)> = changed
@@ -1184,8 +1220,7 @@ pub(crate) fn splice(
             .generation
             .model_table_starts(base.dmb_hash)
             .ok_or("retained model released or differs from the retained output")?;
-        let (tables, added) = link
-            .tables
+        let (tables, added) = link_tables
             .extended(new_entries, &starts)
             .map_err(|error| format!("string append link: {error:?}"))?;
         for &(key, index) in &added {
@@ -1200,12 +1235,13 @@ pub(crate) fn splice(
         dm_profile::request_mark("splice.strings_extended");
         extended = Some(tables);
     }
-    let tables = extended.as_ref().unwrap_or(&link.tables);
+    let tables = extended.as_ref().unwrap_or(link_tables);
+    let renumbered = resources.is_some();
     let mut push_row = |rows: &mut Vec<(usize, Arc<Vec<u32>>)>, key, words: Arc<Vec<u32>>| {
         byond_dmb::bytecode::visit_instructions(&words, |_| {}, |_| {})
             .map_err(|error| format!("{key:?} bytecode: {error:?}"))?;
         let code = code_row(&image, tables, key)?;
-        if !image.rows.row_equals(code, &words) {
+        if renumbered || !image.rows.row_equals(code, &words) {
             rows.push((code, words));
         }
         Ok::<_, String>(())
@@ -1303,6 +1339,7 @@ pub(crate) fn splice(
         units,
         inputs: Arc::new(retained.inputs),
         archive: retained.archive,
+        resources: Arc::clone(&retained.resources.roster),
         warnings: Arc::new(warnings),
         answers: answered.version,
         answers_context: answered.context,
@@ -1311,14 +1348,19 @@ pub(crate) fn splice(
         restored: answered.restored,
         dmb_hash: 0,
     };
-    let dmb = if let Some(tables) = extended {
-        // The model path re-encodes with list-row reuse and installs the extended tables;
-        // `patch_rows` would leave the new strings out of the image.
+    let dmb = if extended.is_some() || resources.is_some() {
+        // The model path re-encodes with list-row reuse and installs the extended (or renamed) tables;
+        // `patch_rows` would leave the new strings and the renumbered resources out of the image.
+        let tables = extended.unwrap_or_else(|| link_tables.clone());
         let initializers = next_initializers.unwrap_or_else(|| link.initializers.clone());
         retained.generation.patch_model(
             base.dmb_hash,
             |model| crate::composition::append::append_table_strings(model, &new_strings),
             |model, _strings| {
+                // Renumber first: the relinked rows below already hold the new indexes.
+                if let Some(rename) = &resources {
+                    resources::apply(model, rename, projection)?;
+                }
                 for (row, words) in &rows {
                     *model.lists.get_mut(*row).ok_or_else(|| {
                         crate::composition::CompositionError::NonContiguous("code row".into())

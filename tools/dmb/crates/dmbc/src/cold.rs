@@ -723,6 +723,9 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
             key.update(&declarations.resource_search_context.unwrap_or(0).to_le_bytes());
             key.update(&[u8::from(declarations.resource_search_context.is_some())]);
             key.update(&crate::stage_reuse::declaration_inputs(frontend, executor).to_le_bytes());
+            // Initializer code links resources by content key, and the stage does not read them through the answer
+            // table: a changed resource file must run the stage again (else it links a key the tables no longer bind).
+            key.update(&non_text.and_then(|stage| stage.resource_contents()).unwrap_or(0).to_le_bytes());
             (stages, key.digest128())
         });
     let reused = initializer_stage.and_then(|(stages, key)| {

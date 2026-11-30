@@ -551,6 +551,14 @@ impl AnswerFacts {
     }
 }
 
+/// The answers a retained output was built from that this request answers differently, and were admitted to (see
+/// [`QueryDb::prove_facts_except`]): each `(query, recorded hash, current hash)`, with the number of answers proven.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ChangedAnswers {
+    pub held: usize,
+    pub changed: Vec<(dm_ir::ResolveQuery, u128, u128)>,
+}
+
 /// One request's view of the answer table: the resolver that answers a query not yet proven in
 /// this request. Every stage of a request uses the same semantic resolver.
 pub(crate) struct RequestAnswers<'a> {
@@ -869,6 +877,17 @@ impl QueryDb {
     /// equal), and each stored resource search still answers as it did. Asking a search holds it
     /// in the table, so the table afterwards holds every search the stored output read.
     pub(crate) fn prove_facts(&self, answers: &RequestAnswers<'_>, facts: &AnswerFacts) -> Result<usize, String> {
+        self.prove_facts_except(answers, facts, &|_, _, _| false).map(|changed| changed.held)
+    }
+    /// As [`Self::prove_facts`], except that a stored resource search may answer differently when `admits(query, recorded
+    /// hash, current answer)` holds: those are returned as this request's changed answers (the caller patches what reads
+    /// them). Every other search must answer as it did.
+    pub(crate) fn prove_facts_except(
+        &self,
+        answers: &RequestAnswers<'_>,
+        facts: &AnswerFacts,
+        admits: &dyn Fn(&dm_ir::ResolveQuery, u128, &dm_ir::ResolvedMeaning) -> bool,
+    ) -> Result<ChangedAnswers, String> {
         static PROVE: dm_profile::Accumulator = dm_profile::Accumulator::new("query.answer.prove_facts");
         let _timer = PROVE.time();
         {
@@ -880,11 +899,23 @@ impl QueryDb {
                 return Err("the answer world differs from the stored output's".into());
             }
         }
-        let differing = facts.searches.iter().filter(|(query, hash)| !answers.unchanged_hash(query, *hash)).count();
+        let mut changed = Vec::new();
+        let mut differing = 0usize;
+        for (query, hash) in &facts.searches {
+            if answers.unchanged_hash(query, *hash) {
+                continue;
+            }
+            let meaning = (answers.answer)(query);
+            if admits(query, *hash, &meaning) {
+                changed.push((*query, *hash, answer_hash(&meaning)));
+            } else {
+                differing += 1;
+            }
+        }
         if differing > 0 {
             return Err(format!("{differing} of {} resource searches answer differently", facts.searches.len()));
         }
-        Ok(facts.searches.len())
+        Ok(ChangedAnswers { held: facts.searches.len(), changed })
     }
     /// Whether the table still holds the answers marked as `marks`: no later marking and no drop since.
     pub(crate) fn marks_stand(&self, marks: u64) -> bool {

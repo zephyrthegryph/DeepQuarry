@@ -1798,3 +1798,44 @@ strings 32 MB, composition plan 17 MB, list words 12 MB, procedures 12 MB, class
 owners, the frontend, the procedure memo's units, before `spill_patch_base_of_new_text` encodes), or encode the base
 incrementally into the file instead of one 135 MB buffer. Both are in the base-store path (`request_runner::run_build_one_shot`,
 `RetainedGeneration::spill_patch_base_of_new_text`), which the patch-pass lane is also changing; not done here.
+
+## A changed resource file patches (lane `compiler/patch-pass-proportional`, 2026-11-29; item 1a of the worktree-switch work)
+
+Before: `retained_output::admit` declined the whole incremental output on any non-text difference
+(`input_snapshot::non_text_difference_with`), so a changed icon or sound was a whole compile (105,883 bodies relowered).
+A resource is linked by its content key (`dm_link::Key::Resource`) and the resource table is numbered in key order (no
+explicit order: the sorted-key fallback), so a changed file takes another key and another index, and every resource between
+its old and its new index moves by one. Code holds indexes, so no body needs relowering; the patch is a rename and a
+permutation (`retained_output_resources.rs`):
+- **Classification.** `InputSnapshot::non_text_content_changes` lists the non-text files whose content changed when nothing
+  else differs (same files, generated outputs and, when the archive changed, folder listings and negative lookups). Each
+  must be an archived resource (its file is in the request's alias roster, `assets::ResourceProjection::roster`: alias, file
+  and content key per archived alias in archive order, stored with the base and in its spill file, spill version 4); a
+  `.dmm` declines as "map changed", a `.dmf` as "included skin changed", any other file as "included file changed". The
+  roster must be the base's (same aliases, files, order), and the contents must pair one to one: two aliases that shared a
+  content and no longer do, or the reverse, change the number of resource rows and decline.
+- **Answers.** `QueryDb::prove_facts_except`: the declarations and the answer world are the base's (so every answer they
+  determine is equal), and each stored resource search answers as it did or with the renamed content of the same file (the
+  recorded hash is checked against the paired old content). The admitted changes come back as a changed-answer set
+  (`ChangedAnswers`: query, recorded hash, current hash), the shape the per-world answer roster will hand over.
+- **Link.** `LinkTables::with_resources` binds the new keys, takes this request's resource contents and moves every resource
+  index to the fresh order of the new key set (the base's table must have been in the fresh order of the old set). A
+  retained initializer whose symbolic code links a renamed resource declines (`PositionedCode::reads_resource`): it names the
+  old key.
+- **Image.** On the model path, `Dmb::remap_resources` renumbers every resource reference (typed values in code rows, class
+  value lists, Variables records, the class icon, the world's client script files and skin) and the resource rows are
+  replaced by this request's; every relinked row is written, since a row equal to the old one may hold an old index. The
+  `.rsc` is the request's own archive.
+
+Fixed on the way (a master bug): the whole initializer stage was reused by its key (policy, engine, search context,
+declaration inputs, answer version), but initializers resolve resources through the static resolver, not the answer table,
+so a changed resource that a class initializer links (`var/list/icons = list('c.dmi')`) left the key unchanged, the stale
+initializer code linked the old key and the compile failed (`Linking(Link(UnknownReference(Resource(..))))`). The key now
+also hashes the archived resource contents (`NonTextOutputStage::resource_contents`).
+
+Tests: `resource_patch::a_changed_icon_or_sound_patches_and_equals_a_fresh_compile` (icon, body edit, sound, second icon,
+both reverts; hot daemon; each byte-identical to a fresh `--no-cache` compile), `a_changed_icon_patches_a_restored_base_and_a_one_shot_base`,
+`resource_changes_that_are_not_a_rename_compile_whole_and_correctly` (split and merged shared content),
+`a_changed_resource_that_a_retained_initializer_links_compiles_whole` (fails without the stage key fix),
+`dm_link::tests::renamed_resources_take_the_fresh_order_of_the_new_key_set`. The restored-base release test now declines
+on a split shared resource (a plain resource change patches).

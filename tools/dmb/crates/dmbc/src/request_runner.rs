@@ -1003,6 +1003,8 @@ fn run_build_attempt(
                     as dmbc::captured_non_text_driver::ResourceCaptureEvidence<'_>),
             )?
             .into_prepared(&frontend)?;
+        // The alias roster a retained output is stored with (a later patch tells a changed resource by it).
+        let resource_roster = Arc::clone(&nontext.stage().resources().roster);
         // Only this one-shot request discards expansion execution inputs. No
         // revision issuance exists yet; shared revisions retain their full plan.
         let frontend = frontend.try_into_compile_only().unwrap_or_else(|full| full);
@@ -1083,6 +1085,7 @@ fn run_build_attempt(
                         shape,
                         inputs,
                         archive: nontext.archive_identity(),
+                        resources: nontext.stage().resources(),
                     }),
                 _ => None,
             };
@@ -1355,6 +1358,7 @@ fn run_build_attempt(
                 digests,
                 publication_inputs.clone(),
                 publication.archive.identity(),
+                resource_roster,
                 warnings,
                 procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answers_version()),
                 procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answers_context()),
