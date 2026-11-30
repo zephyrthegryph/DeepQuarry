@@ -52,14 +52,17 @@ pub(crate) fn directory(cache_root: &Path) -> PathBuf {
     cache_root.join("variant-spill")
 }
 
-/// The file of one variant: its project, defines and the compiler/engine policy (which carries the compiler identity, so a new
-/// compiler never reads an old compiler's file).
+/// The file of one variant: its manifest's name, defines and the compiler/engine policy (which carries the compiler identity, so a
+/// new compiler never reads an old compiler's file). The manifest's directory is left out: the compile roots of one project (one per
+/// concurrent compile, `tools/build/lib/compile_root.ts`) and a worktree compiled in place are one variant, so a root's first build
+/// restores the base another root stored. That is sound because a stored base is only a hint: admission compares its source half
+/// with the request exactly, whichever directory stored it.
 pub(crate) fn key(project: &Path, defines: &BTreeMap<String, String>, policy: u128) -> u128 {
     let mut hash = xxhash_rust::xxh3::Xxh3::new();
-    hash.update(b"dm-variant-spill-key-v1\0");
+    hash.update(b"dm-variant-spill-key-v2\0");
     hash.update(&VERSION.to_le_bytes());
     hash.update(&policy.to_le_bytes());
-    hash.update(project.as_os_str().as_encoded_bytes());
+    hash.update(project.file_name().unwrap_or(project.as_os_str()).as_encoded_bytes());
     for (name, value) in defines {
         hash.update(b"\0");
         hash.update(name.as_bytes());
@@ -467,7 +470,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keys_separate_projects_defines_and_policies() {
+    fn keys_separate_manifests_defines_and_policies_not_directories() {
         let none = BTreeMap::new();
         let test = BTreeMap::from([("CITESTING".to_owned(), "1".to_owned())]);
         let project = Path::new("E:/a/deepquarry.dme");
@@ -475,7 +478,9 @@ mod tests {
         assert_eq!(base, key(project, &none, 1));
         assert_ne!(base, key(project, &test, 1));
         assert_ne!(base, key(project, &none, 2));
-        assert_ne!(base, key(Path::new("E:/b/deepquarry.dme"), &none, 1));
+        assert_ne!(base, key(Path::new("E:/a/deepquarry.test.dme"), &none, 1));
+        // Another compile root of the same project is the same variant: its first build restores this root's base.
+        assert_eq!(base, key(Path::new("E:/b/deepquarry.dme"), &none, 1));
     }
 
     #[test]

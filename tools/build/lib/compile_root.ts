@@ -241,9 +241,11 @@ export function copyBackOutputs(root: string, worktree: string, stem: string): s
 
 export type SharedRootRun = { root: string; relativeManifest: string };
 
-/** The marker a compile leaves in its root when it ends (a dotfile, so `syncCompileRoot` never links or copies it): its mtime is the
- * root's last use, read by `rootPreference`. */
-export const LAST_USE_MARKER = '.dmb-last-compile';
+/** The marker a compile leaves beside its root when it ends (`<roots>/<name>.last-compile`, never inside the root: a new name in
+ * the root would change its folder listing, which the compiler compares): its mtime is the root's last use, read by `rootPreference`. */
+export function lastUseMarker(rootsDir: string, name: string): string {
+  return path.join(rootsDir, `${name}.last-compile`);
+}
 
 /** Root N of a root key: `<key>` for N = 1 (the root every compile used before the pool), `<key>-rN` beyond, with the link suffix
  * kept last so `syncCompileRoot` still recognises a link root by its name. */
@@ -254,14 +256,14 @@ export function poolRootName(key: string, index: number, linkSuffix = ''): strin
 /** The roots 1..usable of a key, most recently used first; a root never used comes after every used one, in number order. */
 export function rootPreference(rootsDir: string, key: string, linkSuffix: string, usable: number): number[] {
   const used = (index: number): number => {
-    try { return fs.statSync(path.join(rootsDir, poolRootName(key, index, linkSuffix), LAST_USE_MARKER)).mtimeMs; } catch { return -1; }
+    try { return fs.statSync(lastUseMarker(rootsDir, poolRootName(key, index, linkSuffix))).mtimeMs; } catch { return -1; }
   };
   const stamps = Array.from({ length: Math.max(usable, 0) }, (_, i) => ({ index: i + 1, at: used(i + 1) }));
   return stamps.sort((a, b) => (b.at - a.at) || (a.index - b.index)).map((entry) => entry.index);
 }
 
-function markRootUsed(root: string, worktree: string): void {
-  try { fs.writeFileSync(path.join(root, LAST_USE_MARKER), `${worktree}\n${new Date().toISOString()}\n`); } catch { /* a hint only */ }
+function markRootUsed(rootsDir: string, name: string, worktree: string): void {
+  try { fs.writeFileSync(lastUseMarker(rootsDir, name), `${worktree}\n${new Date().toISOString()}\n`); } catch { /* a hint only */ }
 }
 
 /**
@@ -305,7 +307,7 @@ export async function withSharedCompileRoot<T>(
         }
         return { result };
       } finally {
-        markRootUsed(root, base);
+        markRootUsed(rootsDir, key, base);
         releaseCompileRoot(root);
       }
     }, log);

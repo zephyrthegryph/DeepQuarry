@@ -616,35 +616,87 @@ impl InputSnapshot {
                 extension.eq_ignore_ascii_case("dm") || extension.eq_ignore_ascii_case("dme")
             })
         };
-        let left = self.files.iter().filter(|(path, _)| !text(path));
-        let mut right = other.files.iter().filter(|(path, _)| !text(path));
+        // Two compile roots of one project (one per concurrent compile, tools/build/lib/compile_root.ts) hold the same inputs
+        // under different directories: compare paths below each snapshot's project directory relative to it, so a root's first
+        // build may patch the base another root built. Paths outside the project compare as they are.
+        let (mine, theirs) = (self.project_directory(), other.project_directory());
+        let relative = |root: Option<&Path>, path: &Path| -> PathBuf {
+            root.and_then(|root| path.strip_prefix(root).ok()).map_or_else(|| path.to_path_buf(), Path::to_path_buf)
+        };
+        let same_root = mine == theirs;
+        let sorted = |root: Option<&Path>, snapshot: &Self| -> Vec<(PathBuf, PathBuf, u128)> {
+            let mut rows: Vec<_> = snapshot
+                .files
+                .iter()
+                .filter(|(path, _)| !text(path))
+                .map(|(path, file)| (relative(root, path), path.clone(), file.content))
+                .collect();
+            if !same_root {
+                rows.sort_by(|a, b| a.0.cmp(&b.0));
+            }
+            rows
+        };
+        let left = sorted(mine, self);
+        let mut right = sorted(theirs, other).into_iter();
         let mut changed = Vec::new();
-        for (path, file) in left {
+        for (key, path, content) in left {
             match right.next() {
-                Some((other_path, other_file)) if other_path == path => {
-                    if other_file.content != file.content {
-                        changed.push(path.clone());
+                Some((other_key, _, other_content)) if other_key == key => {
+                    if other_content != content {
+                        changed.push(path);
                     }
                 }
-                Some((other_path, _)) => {
-                    return Err(format!("{} / {} roster", path.display(), other_path.display()))
+                Some((other_key, _, _)) => {
+                    return Err(format!("{} / {} roster", key.display(), other_key.display()))
                 }
-                None => return Err(format!("{} added", path.display())),
+                None => return Err(format!("{} added", key.display())),
             }
         }
-        if let Some((path, _)) = right.next() {
-            return Err(format!("{} removed", path.display()));
+        if let Some((key, _, _)) = right.next() {
+            return Err(format!("{} removed", key.display()));
         }
-        if listings && self.folders != other.folders {
+        let set = |root: Option<&Path>, paths: &mut dyn Iterator<Item = &PathBuf>| -> BTreeSet<PathBuf> {
+            paths.map(|path| relative(root, path)).collect()
+        };
+        let folders_differ = || {
+            if same_root {
+                return self.folders != other.folders;
+            }
+            let map = |root: Option<&Path>, folders: &BTreeMap<PathBuf, FolderListing>| -> BTreeMap<PathBuf, FolderListing> {
+                folders.iter().map(|(path, listing)| (relative(root, path), listing.clone())).collect()
+            };
+            map(mine, &self.folders) != map(theirs, &other.folders)
+        };
+        if listings && folders_differ() {
             return Err("resource folder listing".into());
         }
-        if listings && self.negative_files != other.negative_files {
+        if listings
+            && (if same_root {
+                self.negative_files != other.negative_files
+            } else {
+                set(mine, &mut self.negative_files.iter()) != set(theirs, &mut other.negative_files.iter())
+            })
+        {
             return Err("negative file lookups".into());
         }
-        if self.generated_outputs != other.generated_outputs {
-            return Err("generated outputs".into());
+        let (outputs, other_outputs) = (set(mine, &mut self.generated_outputs.iter()), set(theirs, &mut other.generated_outputs.iter()));
+        if outputs != other_outputs {
+            let first = |a: &BTreeSet<PathBuf>, b: &BTreeSet<PathBuf>| a.difference(b).next().map(|path| path.display().to_string());
+            return Err(format!(
+                "generated outputs ({:?} / {:?})",
+                first(&outputs, &other_outputs),
+                first(&other_outputs, &outputs)
+            ));
         }
         Ok(changed)
+    }
+    /// The directory of the snapshot's manifest (its one `.dme` input), the project the other paths are relative to.
+    fn project_directory(&self) -> Option<&Path> {
+        let mut manifests = self.files.keys().filter(|path| {
+            path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("dme"))
+        });
+        let manifest = manifests.next()?;
+        manifests.next().is_none().then(|| manifest.parent()).flatten()
     }
     pub fn files(&self) -> impl Iterator<Item = &FileInput> {
         self.files.values()

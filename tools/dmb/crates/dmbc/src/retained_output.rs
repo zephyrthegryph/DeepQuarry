@@ -206,13 +206,16 @@ fn body_span(body: &dm_tree::frontend::BodyOccurrence, text: &[u8]) -> std::ops:
     start..span.end.min(text.len()).max(start)
 }
 
-fn body_shape(body: &dm_tree::frontend::BodyOccurrence, text: &[u8]) -> BodyShape {
+/// `project`: the manifest's directory; a body's file is hashed relative to it, so the compile roots of one project agree on
+/// every unchanged body (see `SourceShape::capture`).
+fn body_shape(body: &dm_tree::frontend::BodyOccurrence, text: &[u8], project: Option<&std::path::Path>) -> BodyShape {
     let body_text = &text[body_span(body, text)];
     let source = &body.source;
     let mut hash = Xxh3::new();
     hash.update(&(body_text.len() as u64).to_le_bytes());
     hash.update(body_text);
-    hash.update(source.path.as_os_str().as_encoded_bytes());
+    let file = project.and_then(|project| source.path.strip_prefix(project).ok()).unwrap_or(&source.path);
+    hash.update(file.as_os_str().as_encoded_bytes());
     hash.update(b"\0");
     hash.update(source.semantic_path.as_bytes());
     hash.update(b"\0");
@@ -320,12 +323,20 @@ impl SourceShape {
         let _profile = dm_profile::stage("retained_output.source_shape");
         let text = frontend.expanded.text.as_str().as_bytes();
         let bodies = &frontend.bodies;
+        // Files by their path relative to the project (the manifest's directory): the compile roots of one project (one per
+        // concurrent compile, tools/build/lib/compile_root.ts) hold the same program at different paths, and a root's first build
+        // patches the base another root stored (`variant_spill::key`).
+        let project = frontend
+            .files
+            .iter()
+            .find(|file| file.path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("dme")))
+            .and_then(|manifest| manifest.path.parent());
         let shapes: Vec<BodyShape> = executor.install(|| {
             use rayon::prelude::*;
             bodies
                 .par_iter()
                 .with_min_len(256)
-                .map(|body| body_shape(body, text))
+                .map(|body| body_shape(body, text, project))
                 .collect()
         });
         let mut spans: Vec<(usize, usize, usize)> = bodies
@@ -350,9 +361,10 @@ impl SourceShape {
             region_paths,
         };
         let mut key = Xxh3::new();
-        key.update(b"dmb-retained-output-text-v1\0");
+        key.update(b"dmb-retained-output-text-v2\0");
         for file in frontend.files.iter() {
-            key.update(file.path.as_os_str().as_encoded_bytes());
+            let path = project.and_then(|project| file.path.strip_prefix(project).ok()).unwrap_or(&file.path);
+            key.update(path.as_os_str().as_encoded_bytes());
             key.update(&[0, u8::from(file.captured)]);
         }
         let mut positions = Xxh3::new();

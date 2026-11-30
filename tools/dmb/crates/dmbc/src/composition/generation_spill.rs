@@ -67,14 +67,12 @@ impl RetainedGeneration {
             return None;
         };
         let hash = image.rows.image().content_hash();
-        if self
-            .spill
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .stored
-            .as_ref()
-            .is_some_and(|header| header.dmb_hash == hash)
-        {
+        // The file is read again, not taken from what this generation last saw: another compile root's session stores the same
+        // variant's file (`variant_spill::key`), so the image it last saw there may have been replaced since.
+        let stored = crate::variant_spill::peek(&directory, key);
+        let already = stored.as_ref().is_some_and(|header| header.dmb_hash == hash);
+        self.spill.lock().unwrap_or_else(|e| e.into_inner()).stored = stored;
+        if already {
             return Some(format!("image {hash:032x} already stored"));
         }
         let message = match crate::variant_spill::write(&directory, key, key, base, link, slot.fields.as_ref(), image, workers) {
@@ -194,6 +192,17 @@ impl RetainedGeneration {
             })
         });
         let Some(file) = file else {
+            if let Some(header) = crate::variant_spill::peek(&directory, key) {
+                crate::daemon_eprintln!(
+                    "native variant spill: the stored base is not this program's (text {:032x}/{} wanted {:032x}/{}, declarations {:?} wanted {:032x})",
+                    header.text_key.0,
+                    header.text_key.1,
+                    wanted_key.0,
+                    wanted_key.1,
+                    header.declarations.map(|identity| format!("{identity:032x}")),
+                    declarations
+                );
+            }
             return false;
         };
         self.install_stored(&directory, key, file, &live)

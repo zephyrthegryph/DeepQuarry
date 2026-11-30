@@ -520,3 +520,61 @@ fn a_crlf_checkout_with_a_continued_string_initializer_compiles_to_its_lf_twin()
     }
     assert!(images[0] == images[1], "the CRLF checkout's .dmb and .rsc differ from its LF twin's");
 }
+
+/// `build` for root `index` of `roots`, with root 0's cache (one cache root shared by every compile root, as on a machine).
+fn build_root(shared: &Arc<Shared>, roots: &Roots, index: usize) -> (crate::publish::OutputPair, Vec<u8>, Vec<u8>) {
+    let mut retained = request(roots, index, false);
+    retained.no_cache = false;
+    retained.cache_root = Some(roots.0.join("cache-0"));
+    // Outputs inside the root and one pair store for the machine, as compile roots have them (a generated output is compared
+    // relative to the project, or as it is outside it).
+    retained.artifact_directory = Some(retained.project.parent().unwrap().to_path_buf());
+    retained.output_store = Some(roots.0.join("store-shared"));
+    let slot = shared.slot(retained.project.clone(), Some(&retained));
+    let token = control::Cancellation::default();
+    let _latest = LatestRequest::register(&slot, RequestKey::of(&retained, &retained.project), token.clone());
+    let _binding = control::bind(token);
+    let _serial = slot
+        .lock_request_until(&admission_deadline::AdmissionDeadline::new(Instant::now()))
+        .unwrap();
+    let _permit = shared.acquire(1).unwrap();
+    let mut host = slot.lock_host().unwrap();
+    let destination = retained.artifact_directory.as_ref().unwrap().clone();
+    published(crate::request_runner::run_build_with_host(retained, &mut host).unwrap(), &destination)
+}
+
+#[test]
+fn a_second_compile_roots_first_build_patches_the_base_another_root_stored() {
+    // Several compile roots of one project (one per concurrent compile, tools/build/lib/compile_root.ts): a variant's stored base
+    // is keyed by the manifest's name, not its directory, so a root's first build restores and patches the base another root
+    // stored instead of compiling the whole program. Its output equals a fresh compile of that root.
+    let (roots, shared) = started();
+    roots.edit(1, TREE);
+    build_root(&shared, &roots, 0);
+    roots.edit(0, &TREE.replace("return a + 1", "return a + 2"));
+    build_root(&shared, &roots, 0);
+    {
+        let mut first = request(&roots, 0, false);
+        first.no_cache = false;
+        let slot = shared.slot(first.project.clone(), Some(&first));
+        slot.lock_host().unwrap().spill_patch_bases();
+    }
+    assert_eq!(spill_files(&roots).len(), 1, "root 0 stored its patch base");
+    let applied = || crate::retained_output::applied(&roots.manifest(1));
+    let start = applied();
+    roots.edit(1, &TREE.replace("return a + 1", "return a + 2").replace("var/x = a * 2", "var/x = a * 3"));
+    let patched = build_root(&shared, &roots, 1);
+    assert_eq!(applied(), start + 1, "root 1's first build patches root 0's stored base, not a whole-program compile");
+    let oracle = request(&roots, 1, true);
+    let destination = oracle.artifact_directory.as_ref().unwrap().clone();
+    let fresh = {
+        let _oracle = control::bind(control::Cancellation::default());
+        published(crate::request_runner::run_build(oracle).unwrap(), &destination)
+    };
+    assert_equivalent_outputs(&patched, &fresh, "root 1 patched on root 0's base vs a fresh compile of root 1");
+    // Root 0 is unaffected: its next edit still patches its own live base.
+    let own = crate::retained_output::applied(&roots.manifest(0));
+    roots.edit(0, &TREE.replace("return a + 1", "return a + 3"));
+    build_root(&shared, &roots, 0);
+    assert_eq!(crate::retained_output::applied(&roots.manifest(0)), own + 1);
+}

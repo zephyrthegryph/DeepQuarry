@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyBackOutputs, copyFileRetrying, LAST_USE_MARKER, LINK_ROOT_SUFFIX, poolRootName, releaseCompileRoot, removeLink, rootKey, rootPreference, sharedRootEnabled, syncCompileRoot, variantKey, withSharedCompileRoot } from './compile_root';
+import { copyBackOutputs, copyFileRetrying, LINK_ROOT_SUFFIX, lastUseMarker, poolRootName, releaseCompileRoot, removeLink, rootKey, rootPreference, sharedRootEnabled, syncCompileRoot, variantKey, withSharedCompileRoot } from './compile_root';
 import { slotOrder } from './machine_slots';
 
 const made: string[] = [];
@@ -186,10 +186,9 @@ test('root N of a key keeps the link suffix last, and the most recently used fre
   const roots = temp('roots');
   expect(rootPreference(roots, 'deepquarry', LINK_ROOT_SUFFIX, 3)).toEqual([1, 2, 3]);
   const mark = (index: number, at: number) => {
-    const dir = path.join(roots, poolRootName('deepquarry', index, LINK_ROOT_SUFFIX));
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, LAST_USE_MARKER), 'x');
-    fs.utimesSync(path.join(dir, LAST_USE_MARKER), at, at);
+    const marker = lastUseMarker(roots, poolRootName('deepquarry', index, LINK_ROOT_SUFFIX));
+    fs.writeFileSync(marker, 'x');
+    fs.utimesSync(marker, at, at);
   };
   mark(1, 1000);
   mark(3, 2000);
@@ -241,10 +240,15 @@ test('concurrent compiles of two worktrees take two roots, each a view of its ow
     expect(most).toBe(2);
     // Each worktree got its own output back; no root holds a link afterwards.
     trees.forEach((wt, tree) => expect(fs.readFileSync(path.join(wt, 'deepquarry.dmb'), 'utf8')).toBe(`OUT ${tree}`));
-    for (const name of fs.readdirSync(roots)) {
+    for (const name of fs.readdirSync(roots).filter((entry) => !entry.endsWith('.last-compile'))) {
       expect(fs.readdirSync(path.join(roots, name)).filter((entry) => fs.lstatSync(path.join(roots, name, entry)).isSymbolicLink())).toEqual([]);
     }
-    expect(fs.readdirSync(roots).sort()).toEqual([`deepquarry${LINK_ROOT_SUFFIX}`, `deepquarry-r2${LINK_ROOT_SUFFIX}`]);
+    expect(fs.readdirSync(roots).filter((name) => !name.endsWith('.last-compile')).sort()).toEqual([`deepquarry${LINK_ROOT_SUFFIX}`, `deepquarry-r2${LINK_ROOT_SUFFIX}`]);
+    // The last-use marker lives beside each root, never inside it (a new name there would change the root's folder listing).
+    for (const name of [`deepquarry${LINK_ROOT_SUFFIX}`, `deepquarry-r2${LINK_ROOT_SUFFIX}`]) {
+      expect(fs.existsSync(lastUseMarker(roots, name))).toBe(true);
+      expect(fs.readdirSync(path.join(roots, name)).some((entry) => entry.includes('last-compile'))).toBe(false);
+    }
   } finally {
     process.env.DQ_SLOTS = '0';
     for (const [key, value] of [['DQ_SLOTS_DIR', saved.dir], ['DQ_SLOTS_DM_COMPILE', saved.count], ['DQ_SLOTS_POLL_SEC', saved.poll], ['DQ_SLOT_PRIORITY', saved.prio]] as const) {
