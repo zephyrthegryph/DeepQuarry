@@ -408,6 +408,33 @@ pub(crate) fn decode(
     current: &SkeletonRoster,
     executor: &dm_exec::BuildExecutor,
 ) -> CodecResult<Option<Restored>> {
+    Ok(decode_against(bytes, Some(current), executor)?.map(|(restored, _)| restored))
+}
+
+/// Decode a stored entry with the leaves it was built from (read from the record, every meaning decoded as its own owner):
+/// the predecessor of a request whose own rows have no stored tree (`RetainedSemanticTree::hint_predecessors`).
+pub(crate) fn decode_standalone(
+    bytes: &[u8],
+    executor: &dm_exec::BuildExecutor,
+) -> CodecResult<(Restored, SkeletonRoster)> {
+    match decode_against(bytes, None, executor)? {
+        Some((restored, Some(leaves))) => Ok((restored, leaves)),
+        _ => error("a standalone decode returned no leaves"),
+    }
+}
+
+/// A stored leaf before its meaning is decoded (`decode_standalone`).
+enum StoredLeaf {
+    Type { path: SymbolId, explicit_parent: Option<SymbolId> },
+    Member { owner: SymbolId, name: SymbolId, kind: MemberKind, mode: DefinitionMode, index: u32, content: u128 },
+}
+
+/// `decode` against the request's leaves (`Some`), or `decode_standalone` (`None`: the leaves are rebuilt and returned).
+fn decode_against(
+    bytes: &[u8],
+    current: Option<&SkeletonRoster>,
+    executor: &dm_exec::BuildExecutor,
+) -> CodecResult<Option<(Restored, Option<SkeletonRoster>)>> {
     let started = std::time::Instant::now();
     let mut input = Reader::new(bytes);
     let magic = input.bytes_exact(MAGIC.len())?;
@@ -431,12 +458,32 @@ pub(crate) fn decode(
     // request's meaning (the encoding is exact, so equal bytes are equal meanings); once proven, the tree takes the request's
     // own owner of it, as a tree built from these leaves does.
     let leaf_count = input.usize()?;
-    if leaf_count != current.len() {
-        return Ok(None);
-    }
     let mut bound: Vec<Option<&Arc<MemberMetadata>>> = vec![None; parts.len()];
     // (stored meaning, request meaning) pairs still to compare by bytes.
     let mut checks: Vec<(usize, &Arc<MemberMetadata>)> = Vec::new();
+    // Without the request's leaves the stored ones are read as they are; every meaning is then decoded.
+    let Some(current) = current else {
+        let mut stored_leaves = Vec::with_capacity(leaf_count.min(1 << 24));
+        for _ in 0..leaf_count {
+            stored_leaves.push(match input.u8()? {
+                0 => StoredLeaf::Type { path: input.symbol()?, explicit_parent: input.option_symbol()? },
+                1 => StoredLeaf::Member {
+                    owner: input.symbol()?,
+                    name: input.symbol()?,
+                    kind: read_kind(&mut input)?,
+                    mode: read_mode(&mut input)?,
+                    index: input.u32()?,
+                    content: input.u128()?,
+                },
+                other => return error(format!("invalid leaf tag {other}")),
+            });
+        }
+        let leaves = DecodedHead { symbols, tree_symbols, engine, tables, started };
+        return decode_tree(input, &parts, &bound, 0, Some(stored_leaves), leaves, executor).map(Some);
+    };
+    if leaf_count != current.len() {
+        return Ok(None);
+    }
     for row in current.iter() {
         let equal = match (input.u8()?, row) {
             (0, Skeleton::Type { path, explicit_parent }) => {
@@ -480,6 +527,31 @@ pub(crate) fn decode(
     }
     let compared = checks.len();
     drop(checks);
+    let head = DecodedHead { symbols, tree_symbols, engine, tables, started };
+    decode_tree(input, &parts, &bound, compared, None, head, executor).map(Some)
+}
+
+/// What `decode_against` read before the leaves.
+struct DecodedHead {
+    symbols: SymbolTable,
+    tree_symbols: SymbolTable,
+    engine: Option<EngineSeed>,
+    tables: std::time::Duration,
+    started: std::time::Instant,
+}
+
+/// The meanings and the tree after the leaves (`decode_against`); with `stored_leaves`, the leaves are rebuilt from the
+/// record and returned with the tree.
+fn decode_tree(
+    mut input: Reader<'_>,
+    parts: &[&[u8]],
+    bound: &[Option<&Arc<MemberMetadata>>],
+    compared: usize,
+    stored_leaves: Option<Vec<StoredLeaf>>,
+    head: DecodedHead,
+    executor: &dm_exec::BuildExecutor,
+) -> CodecResult<(Restored, Option<SkeletonRoster>)> {
+    let DecodedHead { symbols, tree_symbols, engine, tables, started } = head;
     // The meanings no leaf holds (the tree's normalized ones) are decoded.
     let unbound: Vec<usize> = (0..parts.len()).filter(|&index| bound[index].is_none()).collect();
     let decoded = parallel_chunks(executor, &unbound, |chunk| {
@@ -509,6 +581,21 @@ pub(crate) fn decode(
             .get(index as usize)
             .cloned()
             .ok_or_else(|| CodecError("metadata index outside the table".into()))
+    };
+    let stored_leaves = match stored_leaves {
+        Some(rows) => Some(SkeletonRoster::from_owned(
+            rows.into_iter()
+                .map(|row| {
+                    Ok(match row {
+                        StoredLeaf::Type { path, explicit_parent } => Skeleton::Type { path, explicit_parent },
+                        StoredLeaf::Member { owner, name, kind, mode, index, content } => {
+                            Skeleton::Member { owner, name, kind, mode, metadata: metadata(index)?, content }
+                        }
+                    })
+                })
+                .collect::<CodecResult<Vec<_>>>()?,
+        )),
+        None => None,
     };
     let count = input.count()?;
     let mut types = Vec::with_capacity(count);
@@ -658,7 +745,7 @@ pub(crate) fn decode(
         leaves.as_secs_f64(),
         (started.elapsed() - tables - leaves).as_secs_f64()
     ));
-    Ok(Some(Restored { tree, symbols, engine }))
+    Ok((Restored { tree, symbols, engine }, stored_leaves))
 }
 
 /// The first field in which two trees differ, comparing every stored field exactly (slots included); `None` when equal.

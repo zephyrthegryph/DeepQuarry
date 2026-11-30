@@ -668,10 +668,13 @@ fn run_build_attempt(
     };
     // One request-local execution boundary spans input capture, parsing, ABI,
     // lowering and linking. Its Drop joins workers before the CLI profiler ends.
+    // The declaration sets of the variant's stored bases: the front end's predecessors when it has no tree of its own.
+    let mut predecessor_hints = Vec::new();
     let generation = if executable {
         host.generation(memo_policy).map(|owner| {
             if let Some((directory, key)) = &spill_target {
                 owner.attach_spill(directory.clone(), *key);
+                predecessor_hints = owner.stored_declaration_sets();
             }
             owner.for_request(publishable_artifacts)
         })
@@ -714,6 +717,9 @@ fn run_build_attempt(
         .as_deref_mut()
         .unwrap_or(&mut request_semantic);
     semantic_state.attach_store(tree_disk.clone().map(|disk| disk as Arc<dyn dm_tree::frontend::StoredTrees>));
+    if tree_disk.is_some() && !predecessor_hints.is_empty() {
+        semantic_state.hint_predecessors(predecessor_hints);
+    }
     let declaration_request = semantic_state.begin_declaration_request(publishable_artifacts);
     let execution_result = execution.run(|executor| -> Result<BuildOutcome, Box<dyn std::error::Error>> {
     dmbc::daemon::control::checkpoint()?;
@@ -1013,6 +1019,8 @@ fn run_build_attempt(
                     as dmbc::captured_non_text_driver::ResourceCaptureEvidence<'_>),
             )?
             .into_prepared(&frontend)?;
+        // The alias roster a retained output is stored with (a later patch tells a changed resource by it).
+        let resource_roster = Arc::clone(&nontext.stage().resources().roster);
         // Only this one-shot request discards expansion execution inputs. No
         // revision issuance exists yet; shared revisions retain their full plan.
         let frontend = frontend.try_into_compile_only().unwrap_or_else(|full| full);
@@ -1093,6 +1101,7 @@ fn run_build_attempt(
                         shape,
                         inputs,
                         archive: nontext.archive_identity(),
+                        resources: nontext.stage().resources(),
                     }),
                 _ => None,
             };
@@ -1365,6 +1374,7 @@ fn run_build_attempt(
                 digests,
                 publication_inputs.clone(),
                 publication.archive.identity(),
+                resource_roster,
                 warnings,
                 procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answers_version()),
                 procedure_memo.as_ref().and_then(|memo| memo.query_db()?.answers_context()),

@@ -34,6 +34,11 @@ pub trait NonTextOutputStage {
     }
     fn validate_source(&self, frontend: &dm_tree::frontend::ColdFrontend) -> Result<(), String>;
     fn apply(&self, dmb: &mut Dmb, batch: &FrozenBatch) -> Result<BTreeSet<Key>, String>;
+    /// A digest of the resource contents this stage archives (None: no resources). Initializer code links resources by
+    /// content key and its stage reuse does not read the resources through the answer table, so its key includes this.
+    fn resource_contents(&self) -> Option<u128> {
+        None
+    }
 }
 fn unsupported(message: impl Into<String>) -> CompositionError {
     CompositionError::Unsupported(message.into())

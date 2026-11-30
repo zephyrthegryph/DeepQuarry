@@ -7,6 +7,10 @@
 //! predecessor is encoded on a helper thread and staged with the request's cache batch (published only when the build
 //! publishes). The same request takes the newest stored directive plan of its project as its previous plan and stores its
 //! own plan the same way (`dm_preprocess::regions::encode_plan`). Off for verification captures and `--no-cache`.
+//!
+//! Each stored tree is also named by its declaration identity (a small alias record holding the tree's key), so a request
+//! of another declaration set can restore it as its predecessor (`RetainedSemanticTree::hint_predecessors`: the tree of
+//! a stored patch base, whose identity the base records).
 use std::sync::{Arc, Mutex};
 
 const TREE_STAGE: u32 = 14;
@@ -22,6 +26,13 @@ impl FrontendTreeDisk {
     }
     fn record_key(key: u128) -> dm_cache::RecordKey {
         dm_cache::RecordKey { stage: TREE_STAGE, version: dm_tree::frontend::STORED_TREE_VERSION, content: key }
+    }
+    /// The alias record of the tree with declaration identity `identity`: its payload is the tree's own key.
+    fn alias_key(identity: u128) -> dm_cache::RecordKey {
+        let mut hash = xxhash_rust::xxh3::Xxh3::new();
+        hash.update(b"dm-frontend-tree-by-identity-v1\0");
+        hash.update(&identity.to_le_bytes());
+        Self::record_key(hash.digest128())
     }
     fn plan_key(key: u128) -> dm_cache::RecordKey {
         dm_cache::RecordKey { stage: PLAN_STAGE, version: dm_preprocess::regions::STORED_PLAN_VERSION, content: key }
@@ -43,7 +54,14 @@ impl FrontendTreeDisk {
     }
     /// Encode and stage on a helper thread at low priority while the request goes on: the record is packed into the spool
     /// there and freed, instead of being held until the request's cache flush.
-    fn stage(&self, key: dm_cache::RecordKey, name: &str, stage: &'static str, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {
+    /// `records` makes the records to stage from the encoded payload.
+    fn stage(
+        &self,
+        name: &str,
+        stage: &'static str,
+        encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>,
+        records: impl FnOnce(Vec<u8>) -> Vec<dm_cache::Record> + Send + 'static,
+    ) {
         let disk = Arc::clone(&self.disk);
         let request = dm_profile::RequestContext::capture();
         let handle = std::thread::Builder::new().name(name.into()).spawn(move || {
@@ -53,8 +71,7 @@ impl FrontendTreeDisk {
             let Some(payload) = encode() else {
                 return Ok(());
             };
-            let record = dm_cache::Record { key, symbols: Vec::new(), payload: payload.into() };
-            disk.append_records(vec![record])
+            disk.append_records(records(payload))
         });
         if let Ok(handle) = handle {
             self.encodes.lock().unwrap_or_else(|error| error.into_inner()).push(handle);
@@ -83,15 +100,53 @@ impl dm_tree::frontend::StoredTrees for FrontendTreeDisk {
             ));
         }
     }
-    /// The production tree's record is 102 MB; encoding it costs 0.6-0.85 s of CPU, off the request path.
-    fn store(&self, key: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {
-        self.stage(Self::record_key(key), "dmb-tree-encode", "frontend_tree.encode", encode);
+    fn load_by_identity(&self, identity: u128, admit: &mut dyn FnMut(&[u8]) -> bool) {
+        let Some(snapshot) = self.disk.snapshot_without_waiting() else {
+            return;
+        };
+        let keys = std::cell::RefCell::new(Vec::new());
+        snapshot.get_candidate(Self::alias_key(identity), |bytes, _| {
+            if let Ok(key) = <[u8; 16]>::try_from(bytes) {
+                keys.borrow_mut().push(u128::from_le_bytes(key));
+            }
+            Ok(false)
+        });
+        let keys = keys.into_inner();
+        if keys.is_empty() {
+            dm_tree::change_set::record_outcome(format!("frontend stored tree of identity {identity:032x}: no alias"));
+        }
+        let mut admitted = false;
+        for key in keys {
+            self.load(key, &mut |bytes| {
+                admitted = admit(bytes);
+                admitted
+            });
+            if admitted {
+                return;
+            }
+        }
+    }
+    /// The production tree's record is about 100 MB; encoding it costs 0.6-0.85 s of CPU, off the request path. The alias
+    /// record of the tree's identity is staged with it.
+    fn store(&self, key: u128, identity: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {
+        self.stage("dmb-tree-encode", "frontend_tree.encode", encode, move |payload| {
+            vec![
+                dm_cache::Record { key: Self::record_key(key), symbols: Vec::new(), payload: payload.into() },
+                dm_cache::Record {
+                    key: Self::alias_key(identity),
+                    symbols: Vec::new(),
+                    payload: key.to_le_bytes().to_vec().into(),
+                },
+            ]
+        });
     }
     fn load_plan(&self, key: u128, admit: &mut dyn FnMut(&[u8]) -> bool) {
         self.offer(Self::plan_key(key), admit);
     }
     fn store_plan(&self, key: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {
-        self.stage(Self::plan_key(key), "dmb-plan-encode", "frontend_plan.encode", encode);
+        self.stage("dmb-plan-encode", "frontend_plan.encode", encode, move |payload| {
+            vec![dm_cache::Record { key: Self::plan_key(key), symbols: Vec::new(), payload: payload.into() }]
+        });
     }
 }
 

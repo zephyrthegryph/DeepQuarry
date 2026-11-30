@@ -19,7 +19,8 @@ struct Memory {
 }
 impl StoredTrees for Memory {
     fn load(&self, _: u128, _: &mut dyn FnMut(&[u8]) -> bool) {}
-    fn store(&self, _: u128, _: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {}
+    fn load_by_identity(&self, _: u128, _: &mut dyn FnMut(&[u8]) -> bool) {}
+    fn store(&self, _: u128, _: u128, _: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {}
     fn load_plan(&self, key: u128, admit: &mut dyn FnMut(&[u8]) -> bool) {
         let plans = self.plans.lock().unwrap().clone();
         for (_, bytes) in plans.iter().filter(|(stored, _)| *stored == key) {

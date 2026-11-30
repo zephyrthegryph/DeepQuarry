@@ -77,7 +77,7 @@ impl RetainedGeneration {
         {
             return Some(format!("image {hash:032x} already stored"));
         }
-        let message = match crate::variant_spill::write(&directory, key, base, link, slot.fields.as_ref(), image, workers) {
+        let message = match crate::variant_spill::write(&directory, key, key, base, link, slot.fields.as_ref(), image, workers) {
             Ok(written) => {
                 self.spill.lock().unwrap_or_else(|e| e.into_inner()).stored = crate::variant_spill::peek(&directory, key);
                 let evicted = crate::variant_spill::evict(&directory, None);
@@ -118,7 +118,7 @@ impl RetainedGeneration {
         if crate::variant_spill::peek(&directory, file).is_some_and(|header| header.dmb_hash == hash) {
             return Some(format!("image {hash:032x} already stored"));
         }
-        let message = match crate::variant_spill::write(&directory, file, base, link, slot.fields.as_ref(), image, workers) {
+        let message = match crate::variant_spill::write(&directory, file, key, base, link, slot.fields.as_ref(), image, workers) {
             Ok(written) => {
                 let evicted = crate::variant_spill::evict(&directory, None);
                 format!(
@@ -151,7 +151,7 @@ impl RetainedGeneration {
         }
         let fields = replaced.fields.clone();
         let spawned = std::thread::Builder::new().name("dmbc-spill".into()).spawn(move || {
-            let message = match crate::variant_spill::write(&directory, file, &base, &link, fields.as_ref(), &image, 2) {
+            let message = match crate::variant_spill::write(&directory, file, key, &base, &link, fields.as_ref(), &image, 2) {
                 Ok(written) => format!(
                     "stored the replaced base bodies={} {:.1} MB in {:.2}s",
                     base.text_key().1,
@@ -196,11 +196,60 @@ impl RetainedGeneration {
         let Some(file) = file else {
             return false;
         };
-        let Some(header) = crate::variant_spill::peek(&directory, file) else {
+        self.install_stored(&directory, key, file, &live)
+    }
+
+    /// The declaration identities of this variant's stored bases, newest first: the trees a request of the variant with
+    /// no stored base of its own program text may take as the front end's predecessor
+    /// (`RetainedSemanticTree::hint_predecessors`), so that an edit relative to one of them (appended callables) patches
+    /// that base (`restore_patch_base_of_tree`).
+    pub(crate) fn stored_declaration_sets(&self) -> Vec<u128> {
+        let Some((directory, key)) = self.spill.lock().unwrap_or_else(|e| e.into_inner()).target.clone() else {
+            return Vec::new();
+        };
+        let mut identities = Vec::new();
+        for header in crate::variant_spill::of_variant(&directory, key) {
+            if let Some(identity) = header.declarations.filter(|identity| !identities.contains(identity)) {
+                identities.push(identity);
+            }
+        }
+        identities
+    }
+
+    /// Make the patch base the variant's stored base built from the tree of declaration identity `identity` (the
+    /// predecessor the front end computed this request's edit from, `appended_callables().from_identity`), unless the live
+    /// base already is. Returns whether a base was installed.
+    pub(crate) fn restore_patch_base_of_tree(&self, identity: u128) -> bool {
+        let Some((directory, key)) = self.spill.lock().unwrap_or_else(|e| e.into_inner()).target.clone() else {
+            return false;
+        };
+        let live = self.patch.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if live.base.as_ref().is_some_and(|base| base.shape.tree_identity == identity) {
+            return false;
+        }
+        let pending = std::mem::take(&mut *PENDING.lock().unwrap_or_else(|e| e.into_inner()));
+        for handle in pending {
+            let _ = handle.join();
+        }
+        let Some(file) = crate::variant_spill::of_variant(&directory, key)
+            .into_iter()
+            .find(|header| header.declarations == Some(identity))
+            .map(|header| header.key)
+        else {
+            crate::daemon_eprintln!("native variant spill: no stored base of tree {identity:032x}");
+            return false;
+        };
+        crate::daemon_eprintln!("native variant spill: restoring the stored base of predecessor tree {identity:032x}");
+        self.install_stored(&directory, key, file, &live)
+    }
+
+    /// Read `file` and install it as the patch base in place of `live` (stored first when it is a base of its own).
+    fn install_stored(&self, directory: &std::path::Path, key: u128, file: u128, live: &PatchSlot) -> bool {
+        let Some(header) = crate::variant_spill::peek(directory, file) else {
             return false;
         };
         let started = std::time::Instant::now();
-        let restored = match crate::variant_spill::read(&directory, file) {
+        let restored = match crate::variant_spill::read(directory, file) {
             Ok(restored) => restored,
             Err(error) => {
                 crate::daemon_eprintln!("native variant spill: stored base unreadable: {error}");

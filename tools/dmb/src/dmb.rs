@@ -27,6 +27,8 @@ mod word_lists;
 mod remap;
 #[path = "dmb_renumber.rs"]
 mod renumber;
+#[path = "dmb_resource_remap.rs"]
+mod resource_remap;
 #[path = "dmb_list_rows.rs"]
 mod list_rows;
 pub use list_rows::ListRowImage;

@@ -820,6 +820,13 @@ impl PositionedCode {
             .into_iter()
             .map(|origin| (origin.semantic_path, origin.line))
     }
+    /// Whether this code links a resource whose content key is in `contents`.
+    pub(crate) fn reads_resource(&self, contents: &std::collections::BTreeMap<u128, u128>) -> bool {
+        self.frozen
+            .code()
+            .relocations()
+            .any(|relocation| matches!(relocation.reference, dm_ir::SymRef::Resource(content) if contents.contains_key(&content)))
+    }
     /// Relink with every debug line mapped through `shift(path, line)`.
     /// `None` when no line moves (the retained code list is still exact);
     /// otherwise the new words and this code with its shifted origins, which

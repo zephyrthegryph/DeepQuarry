@@ -191,6 +191,9 @@ impl crate::composition::NonTextOutputStage for OwnedModifiedStage {
     fn validate_source(&self, frontend: &ColdFrontend) -> Result<(), String> {
         self.view().validate_source(frontend)
     }
+    fn resource_contents(&self) -> Option<u128> {
+        self.view().resource_contents()
+    }
     fn apply(
         &self,
         dmb: &mut byond_dmb::dmb::Dmb,

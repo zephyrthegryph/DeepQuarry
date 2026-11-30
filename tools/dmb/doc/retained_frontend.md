@@ -1825,6 +1825,104 @@ owners, the frontend, the procedure memo's units, before `spill_patch_base_of_ne
 incrementally into the file instead of one 135 MB buffer. Both are in the base-store path (`request_runner::run_build_one_shot`,
 `RetainedGeneration::spill_patch_base_of_new_text`), which the patch-pass lane is also changing; not done here.
 
+## A changed resource file patches (lane `compiler/patch-pass-proportional`, 2026-11-29; item 1a of the worktree-switch work)
+
+Before: `retained_output::admit` declined the whole incremental output on any non-text difference
+(`input_snapshot::non_text_difference_with`), so a changed icon or sound was a whole compile (105,883 bodies relowered).
+A resource is linked by its content key (`dm_link::Key::Resource`) and the resource table is numbered in key order (no
+explicit order: the sorted-key fallback), so a changed file takes another key and another index, and every resource between
+its old and its new index moves by one. Code holds indexes, so no body needs relowering; the patch is a rename and a
+permutation (`retained_output_resources.rs`):
+- **Classification.** `InputSnapshot::non_text_content_changes` lists the non-text files whose content changed when nothing
+  else differs (same files, generated outputs and, when the archive changed, folder listings and negative lookups). Each
+  must be an archived resource (its file is in the request's alias roster, `assets::ResourceProjection::roster`: alias, file
+  and content key per archived alias in archive order, stored with the base and in its spill file, spill version 4); a
+  `.dmm` declines as "map changed", a `.dmf` as "included skin changed", any other file as "included file changed". The
+  roster must be the base's (same aliases, files, order), and the contents must pair one to one: two aliases that shared a
+  content and no longer do, or the reverse, change the number of resource rows and decline.
+- **Answers.** `QueryDb::prove_facts_except`: the declarations and the answer world are the base's (so every answer they
+  determine is equal), and each stored resource search answers as it did or with the renamed content of the same file (the
+  recorded hash is checked against the paired old content). The admitted changes come back as a changed-answer set
+  (`ChangedAnswers`: query, recorded hash, current hash), the shape the per-world answer roster will hand over.
+- **Link.** `LinkTables::with_resources` binds the new keys, takes this request's resource contents and moves every resource
+  index to the fresh order of the new key set (the base's table must have been in the fresh order of the old set). A
+  retained initializer whose symbolic code links a renamed resource declines (`PositionedCode::reads_resource`): it names the
+  old key.
+- **Image.** On the model path, `Dmb::remap_resources` renumbers every resource reference (typed values in code rows, class
+  value lists, Variables records, the class icon, the world's client script files and skin, and a list row nothing references
+  that reads as a value list naming a resource: a fresh build writes such dead rows too, with current indexes, e.g. a builtin
+  override list `mouse_drag_pointer = 'x.dmi'` no class points at on the production tree) and the resource rows are
+  replaced by this request's; every relinked row is written, since a row equal to the old one may hold an old index. The
+  `.rsc` is the request's own archive.
+
+Fixed on the way (a master bug): the whole initializer stage was reused by its key (policy, engine, search context,
+declaration inputs, answer version), but initializers resolve resources through the static resolver, not the answer table,
+so a changed resource that a class initializer links (`var/list/icons = list('c.dmi')`) left the key unchanged, the stale
+initializer code linked the old key and the compile failed (`Linking(Link(UnknownReference(Resource(..))))`). The key now
+also hashes the archived resource contents (`NonTextOutputStage::resource_contents`).
+
+Tests: `resource_patch::a_changed_icon_or_sound_patches_and_equals_a_fresh_compile` (icon, body edit, sound, second icon,
+both reverts; hot daemon; each byte-identical to a fresh `--no-cache` compile), `a_changed_icon_patches_a_restored_base_and_a_one_shot_base`,
+`resource_changes_that_are_not_a_rename_compile_whole_and_correctly` (split and merged shared content),
+`a_changed_resource_that_a_retained_initializer_links_compiles_whole` (fails without the stage key fix),
+`dm_link::tests::renamed_resources_take_the_fresh_order_of_the_new_key_set`. The restored-base release test now declines
+on a split shared resource (a plain resource change patches).
+
+## Feasibility: several worktrees compiling at once on the shared root (plan, 2026-11-29, lane `compiler/patch-pass-proportional`; not built)
+
+**What serialises today.** Not only the junctions. `tools/build/lib/compile_root.ts` holds the root's machine slot because its
+links name one worktree, and behind the root the daemon keeps one `Slot` per session key (the root directory, engine,
+bootstrap: `daemon/service.rs`), whose `request_serial` and `host` mutexes admit one request at a time. Per-root state a second
+concurrent request for another worktree would corrupt or contend on, all inside that one `BuildHost` (`runner_host.rs`):
+- the answer table (`QueryDb`): one open request, one bound (tree, world) stamp, one published marking and drop counter;
+  `prove_against_base`, `marks_stand` and `answers_generation` all assume a single writer;
+- the composition generation (`RetainedGeneration`): one pending attempt, one patch slot (base, link tables, image), one
+  publication, one spill target and restored-base marker; the live base is swapped by text key (`restore_patch_base`);
+- the retained front end (the `RetainedSemanticTree` entry, the plan and expansion memo, the prepared-source owner and its
+  stamps), and the startup, ABI (`AbiArtifacts::proven` rows), initializer, map, class-projection, required-type,
+  link-binding and stage-reuse artifacts, each held for one current digest; the variant stash (up to 3 variants);
+- the resident procedure memo and its request lease (publishing a lease evicts what the request did not claim);
+- the filesystem watcher marks and `watched_sources`, the deferred cache batch (`LazyDisk`: one flush per cache root), the
+  root's published pair store and output files (`<root>/<variant>.dmb`, copied back to the worktree), the session records;
+- outside the daemon: the root's links and copied root-level files, and `DQ_SLOTS_DM_COMPILE=1` machine-wide.
+The analyzer model is per worktree (`tools/analyze` runs in the checkout), not per root.
+
+**Candidates.**
+- **(c) One session per worktree, sharing what is content-keyed (cheapest; most of it exists).** The daemon already runs
+  sessions of different roots concurrently and shares daemon-wide owners between them (engine payloads, executor pools,
+  procedure code, the `SharedStore` answer values and leaf proofs, output images), and most disk tiers are keyed by content or
+  project-relative identity (lowering, ABI, initializer, tree, expansion records). Give each worktree its own root (a root per
+  worktree instead of per variant, or no root: the request names the worktree, see (a)), and make the remaining path-keyed
+  disk tiers project-relative so a worktree's first compile restores what another worktree stored: the variant spill key
+  (it hashes the project path), the whole-build session records, and the prepared-input tier (keyed by path and stamp; it
+  needs a content-hash fallback, since another worktree's file has another identity and mtime). Measured 2026-10-27 on the
+  identical-worktree probe: a second worktree session added 1.24-1.39 GB to a 4.8 GB game session, so about a quarter of a
+  session is per-view and three quarters is shared or shareable. On today's ~6.9 GiB steady state that suggests about
+  1.7-2 GB per extra worktree; to be measured again first (most stores added since then are content-keyed).
+- **(b) One session, one view per worktree.** Split `BuildHost` into the worktree-independent stores (shared, content-keyed,
+  read-mostly) and a view (answer-table overlay, generation and patch base, retained front-end entry, prepared-source owner,
+  watch marks, artifact digests); each view single-writer, views concurrent. This is (c) plus layers 2 and 3 of the key-pool
+  plan in `incremental_core.md` (answer slots and derived tables shared per tree digest), which is where the per-view cost
+  above lives. Same parallelism as (c), more work; worth it only if the per-view memory measured under (c) is too high.
+- **(a) Real paths, root-relative identity, no junctions.** Both (b) and (c) need it for the disk tiers; it also removes the
+  links and the copy-back (outputs go straight to the worktree). On its own it does not remove the single session.
+
+**Proof rule, eviction, CPU.** Each view keeps its own patch base and history, so the byte-identity invariant holds per view:
+a view's output equals a fresh compile of that worktree under today's rules. New: a test running two requests on different
+views concurrently, each byte-identical to its fresh compile; shared stores stay content-keyed (found by the digest of their
+inputs, never as "the current" value). Eviction under the 8 GB limit: shared stores count once; the least recently used view
+goes first (store its base to disk, then drop it), never a view with a request running; a shared store goes only when no
+view reads it. CPU: the executor pools are daemon-wide, so concurrent compiles share the same 8 worker threads; throughput
+stays at the machine budget and each compile is slower. A hot body edit is mostly program-sized passes with little
+parallelism, so two or three overlap well; whole compiles contend. The machine slot and the daemon's admission permits must
+allow 2-3 compiles at the same thread cap.
+
+**Slices.** 1 (gives parallelism first): a compile root per worktree (or the request's real worktree path) and the DM compile
+slot and daemon permits raised to 2-3; concurrent sessions already work. 2: project-relative keys for the variant spill, the
+session records and the prepared-input tier (content fallback), so a worktree's first visit restores another worktree's
+state instead of compiling whole. 3: measure the memory per extra worktree on the identical-worktree probe and set the
+per-view eviction order and budget. 4, only if 3 says so: the view split of (b).
+
 ## CPU of a one-shot whole compile, stage by stage (2026-11-29, lane `compiler/one-shot-frontend-disk`)
 
 Release build `67ad016867` (master `b41fd0aa3a` plus the attribution below). The run is `dmbc compile deepquarry.dme
@@ -1888,3 +1986,72 @@ Cold whole compile (1 sample, empty private cache `DMB_CACHE_DIR`, the same bina
 declaration parsing 12.6 s, initializers 13.8 s, finalization 15.9 s (8%: publishing about 1.8 GB of new records in place,
 main thread 30.5 s wall), expansion 6.5 s, file reads 7.6 s, tree 5.3 s, rayon global 6.2 s, trace overhead 9.4 s.
 Unattributed: under 1% (by the same accounting).
+
+## Worktree switches between declaration sets (lane `compiler/patch-pass-proportional`, 2026-11-29; item 2 of the worktree-switch work)
+
+The measurement on master `19e3007e2d` (shared root, identical icons, a fresh daemon per variant) found no whole compile after
+the first build: the "104857 bodies changed (limit 4096)" whole compile is gone. It came from line endings, not declarations:
+`BodyShape::digest` hashes the expanded body text, and a CRLF checkout and an LF checkout of the same tree had equal program
+text keys and equal body rosters but every body digest different, so the plain path saw every body changed. Since CRLF and
+LF checkouts share one declaration identity and lease rewrites CRLF copies to LF (master `d4a68310db`, `f4c803f3ab`), the
+bodies of equal trees are equal again. An added proc between worktrees takes the appended-callable path (`retained_output_append.rs`).
+
+Which switches patch (hot session, lane A and lane B alternating, each with its own body edit, every output equal to a
+fresh compile; `declaration_switch::switches_between_declaration_sets_patch_on_each_lanes_stored_base`): before this change,
+added global proc and added type proc `[whole, patch, whole, patch]`, removed proc `[patch, whole, patch, whole]`, added
+type, changed parent and edited default patched both ways. The direction that patched was the append (or the numeric default
+edit), which moves the live base to the other program text without storing the base it leaves; the way back then found no
+stored base of its text and compiled whole, every time. A patch that changes the program text now stores the base it
+replaces under that base's own text (`RetainedGeneration::left_base`, then `spill_replaced` on its helper thread, as a whole
+compile's replaced base already was), so the way back restores it (`restore_patch_base`) and patches: all six kinds patch
+in both directions.
+
+A fresh daemon's first build of a declaration set with no stored base of its text compiles whole although the variant file
+holds another set's base ("stored patch base found ... no retained output"): `restore_patch_base` restores only a base of the
+request's own program text and declaration identity, and the paths that admit another text (the appended callables, the
+numeric default edits) are computed by the front end relative to the tree it built before, which a new process does not
+have. Using the stored base of another declaration set needs that tree too (the stored tree of the base's skeleton,
+`frontend_tree_disk`, as the predecessor of the change set): done in the next section. After that one whole compile the base of the new
+text is stored and every later switch to it restores it.
+
+## A new process patches another declaration set's stored base (lane `compiler/patch-pass-proportional`, 2026-11-30; end of item 2 of the worktree-switch work)
+
+Before: a fresh daemon's or a one-shot compile's first build of a declaration set with no stored base and no stored tree of
+its own text compiled whole, although the variant's spill directory held the base of another declaration set (lane A's) and
+the cache held lane A's front-end tree. Now:
+- **Trees by identity.** `FrontendTreeDisk::store` stages, beside each tree (stage 14, keyed by its skeleton rows and engine),
+  an alias record keyed by the tree's declaration identity whose payload is the tree's key; `load_by_identity` follows it
+  (`StoredTrees` gained both). A spill header records its variant (`Header::variant`, spill version 5) so
+  `variant_spill::of_variant` lists the variant's stored bases, newest first.
+- **Predecessor.** Before the front end runs, the request hands the semantic state the declaration identities of the
+  variant's stored bases (`RetainedGeneration::stored_declaration_sets`, `RetainedSemanticTree::hint_predecessors`). A state
+  with no entry whose own rows have no stored tree restores the first hinted tree stored (`restore_predecessor`:
+  `tree_codec::decode_standalone` rebuilds the stored leaves with their meanings, the identity must match, the entry is
+  materialized) and keeps it as its entry instead of dropping it. The request's tree is then derived from it by the ordinary
+  update, splice or rebuild path, exactly as in a session that built lane A, so `appended_callables().from_identity` (and
+  `default_edits`) name lane A's tree. A tree derived from a predecessor is not stored (only trees built without one are).
+- **Base.** When no base of the request's text is stored and the edit is relative to a predecessor tree, admission restores
+  the variant's stored base built from that tree (`restore_patch_base_of_tree`, by `Header::declarations`), and the appended
+  path admits on it as it does on a live base.
+Soundness: the predecessor is the tree a session that built lane A held (it was built without a predecessor, and the stored
+form decodes to it field for field); every later step is the hot session's. The appended path's output is dmb-equiv
+EQUIVALENT to a fresh compile, not byte-identical (as on a live base); numeric default edits still decline on a restored base
+(the expanded program text is not stored), and removals, added types and changed parents still compile whole (no path admits
+another text for them).
+
+Tests: `declaration_switch::a_new_process_patches_another_declaration_sets_stored_base` (lane A whole in one daemon, lane B
+with a body edit in a new daemon and in a new one-shot process; added global proc and added type proc patch in both, every
+output equal to a fresh compile; the report lists the other four kinds, which compile whole and correctly),
+`tree_codec::tests::a_hinted_predecessor_of_other_rows_is_restored_and_the_edit_is_computed_from_it` (standalone decode equal
+to the built tree, every truncation an error, the appended edit from the hinted tree equals a fresh build, an unknown hint
+builds and stores as before). Two tests whose subject is a whole compile now edit a type instead of adding a proc
+(`a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored`,
+`a_crlf_checkout_with_a_continued_string_initializer_compiles_to_its_lf_twin`). `cargo test -p dmbc -p dm-tree`: 1167 + 329 pass.
+
+Measured, production tree (`deepquarry.dme`, release, one-shot `--no-daemon --workers 8`, private `DMB_CACHE_DIR`, one output
+directory as a worktree has, one sample each on a shared machine): lane A cold whole compile 47.1 s (stores tree 102 MB and
+base 135.8 MB); lane B = one appended global proc. Before (inherited HEAD `b2ec6981f2` build, same warm cache copy): whole
+compile, 80.9 s wall. After: 18.1 s wall: predecessor tree restored in 0.56 s (441,924 meanings decoded), splice dirty=1 in
+0.08 s, base restored in 0.79 s, 1 callable appended, 1 body lowered, admit and patch 2.2 s. Output: `.rsc` byte-identical to a
+fresh `--no-cache` compile, `.dmb` `dmb-equiv --all` EQUIVALENT (also with `--strict-order`). Not stored after such a patch:
+lane B's own base and tree, so the next new process of lane B restores lane A's again (the same path, not a whole compile).
