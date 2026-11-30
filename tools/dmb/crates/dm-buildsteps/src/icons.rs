@@ -256,17 +256,14 @@ enum Origin {
 }
 
 /// The machine-wide store of generated outputs, shared by every worktree: `<root>/<generator id>/<input hash[..2]>/<input
-/// hash>-<output hash>.dmi`. `DQ_ICON_CACHE` names the root (`off` disables it); the default is `<DQ_CACHE_ROOT or
-/// E:/dq-cache>/icons-cas` on Windows and none elsewhere. A file is used only when its bytes hash to the output hash in its name
-/// and pass [`png::validate`] (a bad one is deleted); a use refreshes its mtime (tools/ci/disk_budget.toml evicts by age and LRU;
-/// a miss only costs a regeneration).
+/// hash>-<output hash>.dmi`. `DQ_ICON_CACHE` names the root (`off` disables it); unset, there is no store. The build names the
+/// machine's store (tools/build/build.ts `sharedIconRoot`, beside its other shared stores), so a test or a hand run of the step never
+/// writes into it unasked. A file is used only when its bytes hash to the output hash in its name and pass [`png::validate`] (a bad
+/// one is deleted); a use refreshes its mtime (tools/ci/disk_budget.toml evicts by age and LRU; a miss only costs a regeneration).
 pub fn cache_root() -> Option<PathBuf> {
     let root = match std::env::var("DQ_ICON_CACHE") {
         Ok(v) if v == "off" || v == "0" => return None,
         Ok(v) if !v.is_empty() => PathBuf::from(v),
-        _ if cfg!(windows) => {
-            PathBuf::from(std::env::var("DQ_CACHE_ROOT").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "E:/dq-cache".into())).join("icons-cas")
-        }
         _ => return None,
     };
     let generator = sha256_hex(&[png::GENERATOR.as_bytes()]);
