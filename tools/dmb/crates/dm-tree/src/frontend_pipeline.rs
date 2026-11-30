@@ -100,14 +100,30 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     let previous = semantic_state
         .as_ref()
         .and_then(|state| state.previous_frontend(project, defines));
-    let (mut plan, mut plan_reuse) = dm_preprocess::regions::plan_regions_incremental(
-        project,
-        &captured,
-        defines,
-        memo,
-        previous.as_ref().map(|previous| &previous.plan),
-    );
-    if verify_enabled() && previous.is_some() {
+    // A state that remembers no frontend (a new process, a daemon session's first request) takes the newest stored plan of
+    // the project as the previous plan (`plan_codec`): the ordered pass adopts what it proves unchanged from it. Read through
+    // the request's provider directly: restoring is no read of the request; adopting a subtree reads its files as usual.
+    let restored_plan = match (&previous, semantic_state.as_ref()) {
+        (None, Some(state)) => state.restore_plan(project, defines, provider),
+        _ => None,
+    };
+    let previous_plan = previous
+        .as_ref()
+        .map(|previous| &previous.plan)
+        .or(restored_plan.as_ref().map(|(restored, _)| &restored.plan));
+    // A restored plan knows which of its files changed (their digests): the patch plans only their subtrees again.
+    let (mut plan, mut plan_reuse) = match &restored_plan {
+        Some((restored, _)) => dm_preprocess::regions::plan_regions_after(
+            project,
+            &captured,
+            defines,
+            memo,
+            &restored.plan,
+            &restored.changed,
+        ),
+        None => dm_preprocess::regions::plan_regions_incremental(project, &captured, defines, memo, previous_plan),
+    };
+    if verify_enabled() && previous_plan.is_some() {
         let full = match memo {
             Some(memo) => {
                 dm_preprocess::regions::plan_regions_with_memo(project, provider, defines, memo)
@@ -127,6 +143,14 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
             }
         }
     }
+    // The next process starts from this plan, unless this state remembers a frontend (a retained session stores none) or
+    // the plan is the restored one's.
+    if previous.is_none() {
+        if let Some(state) = semantic_state.as_ref() {
+            state.store_plan(project, defines, plan.clone(), restored_plan.as_ref().map(|(_, digest)| *digest));
+        }
+    }
+    drop(restored_plan);
     // Files a patched or adopted plan did not request from the provider are the previous plan's.
     let seed_started = Instant::now();
     // The plan holds the text of every file it read, whether it asked the provider again or adopted the previous plan's

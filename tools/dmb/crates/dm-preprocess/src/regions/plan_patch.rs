@@ -68,9 +68,20 @@ pub(super) fn patch<P: SourceProvider>(
     memo: Option<&dyn ExpansionMemo>,
     previous: &DirectivePlan,
 ) -> Option<(DirectivePlan, PlanReuse)> {
-    let started = std::time::Instant::now();
     let revision = previous.input_revision?;
     let changed = provider.changes_since(revision)?;
+    patch_changed(provider, memo, previous, &changed)
+}
+
+/// The patch for a known set of changed files: every file `previous` read that is not in `changed` has the text it had
+/// (a provider's `changes_since`, or a restored plan's digests, `plan_codec`).
+pub(super) fn patch_changed<P: SourceProvider>(
+    provider: &P,
+    memo: Option<&dyn ExpansionMemo>,
+    previous: &DirectivePlan,
+    changed: &BTreeSet<PathBuf>,
+) -> Option<(DirectivePlan, PlanReuse)> {
+    let started = std::time::Instant::now();
     let trace = previous.trace.as_ref()?;
     if !previous.diagnostics.is_empty()
         || !previous.warnings.is_empty()

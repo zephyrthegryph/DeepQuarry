@@ -117,6 +117,45 @@ impl MacroEnvironment {
         out.sort_by(|a, b| a.0.cmp(&b.0));
         Some(EnvDelta(out))
     }
+    /// The names whose binding in `self` is not the very binding `base` holds, in name order, each with its definition and
+    /// definition site in `self` (`None`: absent from `self`). `base.with_bindings(..)` of them is `self` again (the stored
+    /// plan's environment table, `plan_codec`). Shared persistent nodes are skipped, so environments of one pass cost their
+    /// differences.
+    pub(super) fn changed_bindings<'a>(
+        &'a self,
+        base: &'a Self,
+    ) -> Vec<(&'a Arc<str>, Option<(&'a Arc<Macro>, Option<&'a DefinitionOrigin>)>)> {
+        let mut out: Vec<_> = base
+            .bindings
+            .diff(&self.bindings)
+            .map(|difference| match difference {
+                im::ordmap::DiffItem::Add(name, binding) | im::ordmap::DiffItem::Update { new: (name, binding), .. } => {
+                    (name, Some((&binding.definition, binding.origin.as_ref())))
+                }
+                im::ordmap::DiffItem::Remove(name, _) => (name, None),
+            })
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(b.0));
+        out
+    }
+    /// This environment with each named binding set to the given definition and site (`None`: removed).
+    pub(super) fn with_bindings(
+        &self,
+        changes: impl IntoIterator<Item = (Arc<str>, Option<(Arc<Macro>, Option<DefinitionOrigin>)>)>,
+    ) -> Self {
+        let mut out = self.clone();
+        for (name, binding) in changes {
+            if let Some(old) = out.bindings.remove(name.as_ref()) {
+                out.fingerprint ^= binding_digest(&name, &old);
+            }
+            if let Some((definition, origin)) = binding {
+                let binding = Arc::new(Binding { definition, origin });
+                out.fingerprint ^= binding_digest(&name, &binding);
+                out.bindings.insert(name, binding);
+            }
+        }
+        out
+    }
     /// Digest of every binding; equal digests and lengths mean equal environments (a 128-bit
     /// collision aside, which `DMB_FRONTEND_VERIFY` would expose by comparing against a full pass).
     pub fn fingerprint(&self) -> u128 {

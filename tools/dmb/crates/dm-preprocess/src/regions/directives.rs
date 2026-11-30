@@ -34,6 +34,38 @@ pub(super) fn plan_incremental<P: SourceProvider>(
             return patched;
         }
     }
+    ordered(project, provider, defines, memo, previous)
+}
+
+/// As `plan_incremental`, from a previous plan whose changed files are known (`changed`: every file it read whose text
+/// differs now; a restored plan's, `plan_codec`): the patch, else the ordered pass adopting from it.
+pub(super) fn plan_after<P: SourceProvider>(
+    project: &Path,
+    provider: &P,
+    defines: &BTreeMap<String, String>,
+    memo: Option<&dyn ExpansionMemo>,
+    previous: &DirectivePlan,
+    changed: &BTreeSet<PathBuf>,
+) -> (DirectivePlan, PlanReuse) {
+    if previous.trace.is_none() {
+        return ordered(project, provider, defines, memo, None);
+    }
+    if &previous.defines == defines {
+        if let Some(patched) = patch::patch_changed(provider, memo, previous, changed) {
+            return patched;
+        }
+    }
+    ordered(project, provider, defines, memo, Some(previous))
+}
+
+/// The ordered directive pass, adopting the unchanged subtrees of `previous` (which carries a trace).
+fn ordered<P: SourceProvider>(
+    project: &Path,
+    provider: &P,
+    defines: &BTreeMap<String, String>,
+    memo: Option<&dyn ExpansionMemo>,
+    previous: Option<&DirectivePlan>,
+) -> (DirectivePlan, PlanReuse) {
     let mut pass = DirectivePass::new(
         provider,
         memo,
@@ -609,8 +641,11 @@ impl<P: SourceProvider> DirectivePass<'_, P> {
             let Some(&candidate) = previous_regions[before].get(ordinal) else {
                 continue;
             };
+            // A region of a file the previous plan holds no text of (a restored plan's changed file, `plan_codec`) is not
+            // compared: its stored lines are not known.
             if previous.occurrences[before].semantic_path
                 == self.plan.occurrences[occurrence].semantic_path
+                && previous.source_texts.contains_key(previous.occurrences[before].path.as_path())
                 && same_region(&self.plan.regions[index], &previous.regions[candidate])
             {
                 self.region_map[index] = Some(candidate);

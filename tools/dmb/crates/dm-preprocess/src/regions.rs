@@ -22,6 +22,11 @@ pub fn predefined_macros() -> Vec<(String, Option<Vec<String>>, String)> {
     functions.chain(objects).collect()
 }
 mod plan_trace;
+mod plan_codec;
+pub use plan_codec::{
+    encode_plan, plan_digest, restore_plan, stored_plan_header, stored_plan_key, PlanRestoreStats, RestoredPlan,
+    STORED_PLAN_VERSION,
+};
 pub use plan_trace::{PlanReuse, PlanTimings, PlanTrace};
 mod path_prefix;
 pub use directive_memo::{DirectiveRecord, DIRECTIVE_VERSION};
@@ -239,6 +244,20 @@ pub fn plan_regions_incremental<P: SourceProvider>(
     previous: Option<&DirectivePlan>,
 ) -> (DirectivePlan, PlanReuse) {
     directives::plan_incremental(project, provider, defines, memo, previous)
+}
+
+/// As `plan_regions_incremental`, from a previous plan whose changed files are known instead of asked of the provider:
+/// `changed` names every file `previous` read whose text differs now (a restored plan's, `restore_plan`). The result equals
+/// a full pass.
+pub fn plan_regions_after<P: SourceProvider>(
+    project: &Path,
+    provider: &P,
+    defines: &BTreeMap<String, String>,
+    memo: Option<&dyn ExpansionMemo>,
+    previous: &DirectivePlan,
+    changed: &BTreeSet<PathBuf>,
+) -> (DirectivePlan, PlanReuse) {
+    directives::plan_after(project, provider, defines, memo, previous, changed)
 }
 
 impl DirectivePlan {
