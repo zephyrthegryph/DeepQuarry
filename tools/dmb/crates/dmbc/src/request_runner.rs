@@ -561,6 +561,15 @@ fn run_build_attempt(
                         rehashed,
                         pair.name()
                     );
+                    // The client's build summary line, as a whole compile writes it (a one-shot client has no daemon record line).
+                    dmbc::daemon_eprintln!(
+                        "native compile: total={:.3}s session=hit rehashed={} DMB={} RSC={} pair={}",
+                        total.elapsed().as_secs_f64(),
+                        rehashed,
+                        pair.dmb_bytes,
+                        pair.rsc_bytes,
+                        pair.name()
+                    );
                     let _ = dmbc::telemetry::save(
                         &project,
                         "last-run",

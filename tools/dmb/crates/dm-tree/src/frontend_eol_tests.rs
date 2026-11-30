@@ -8,7 +8,7 @@ impl SourceProvider for Files {
         self.0.get(path).cloned().ok_or_else(|| format!("no {}", path.display()))
     }
 }
-fn identity(sources: &[(&str, String)], crlf: bool) -> (u128, u128) {
+fn built(sources: &[(&str, String)], crlf: bool) -> crate::frontend::ColdFrontend {
     let mut files = BTreeMap::new();
     let mut dme = String::new();
     for (name, text) in sources {
@@ -17,8 +17,37 @@ fn identity(sources: &[(&str, String)], crlf: bool) -> (u128, u128) {
         files.insert(std::path::PathBuf::from(name), text);
     }
     files.insert(std::path::PathBuf::from("project.dme"), if crlf { dme.replace('\n', "\r\n") } else { dme });
-    let frontend = crate::frontend::build(Path::new("project.dme"), &Files(files), &Default::default(), 1).expect("frontend");
+    crate::frontend::build(Path::new("project.dme"), &Files(files), &Default::default(), 1).expect("frontend")
+}
+fn identity(sources: &[(&str, String)], crlf: bool) -> (u128, u128) {
+    let frontend = built(sources, crlf);
     (frontend.snapshot.tree.declaration_identity(), frontend.snapshot.tree.identity())
+}
+
+/// A string literal continued with a backslash at the end of a line keeps the backslash and the line break in its token
+/// (the literal decoder drops them), so its spelling spans two lines. The captured initializer must still spell exactly
+/// what its relative span covers, or initializer classification cannot read it back (`source_text` declines). A lone
+/// carriage return inside a literal is content of the spelling too.
+#[test]
+fn a_backslash_continued_string_initializer_spells_its_span_with_either_line_ending() {
+    let text = "/datum/a\n\tvar/d = \"one \\\n\ttwo\"\n\tvar/e = \"x\"\n\tvar/f = \"lone\rreturn\"\n".to_owned();
+    for crlf in [false, true] {
+        let frontend = built(&[("a.dm", text.clone())], crlf);
+        let tree = &frontend.snapshot.tree;
+        let mut checked = 0;
+        for (_, member) in tree.members_in_order() {
+            let name = tree.symbols().text(member.name);
+            if !matches!(name, Some("d" | "e" | "f")) {
+                continue;
+            }
+            let initializer = member.metadata.initializer.as_ref().expect("an initializer");
+            let spelled = initializer.source_text(tree.symbols());
+            let spelled = spelled.unwrap_or_else(|| panic!("crlf={crlf}: {name:?} has no spelling of its span"));
+            assert!(dm_syntax::parse_expression(&spelled).diagnostics.is_empty(), "crlf={crlf}: {spelled:?}");
+            checked += 1;
+        }
+        assert_eq!(checked, 3, "crlf={crlf}");
+    }
 }
 const SAMPLE: &str = "#define LIMIT 3\n#define PAIR(a, b) list(a, b)\n/datum/alarm\n\tvar/name = \"alarm\"\n\tvar/list/sources = list(\n\t\t\"a\" = 1,\n\t\t\"b\" = LIMIT,\n\t)\n\tvar/static/list/pairs = PAIR(1, \\\n\t\t2)\n\tvar/text = {\"line one\nline two\"}\n\n/datum/alarm/proc/raise(level = LIMIT, list/extra)\n\tset name = \"Raise\"\n\tif(level > LIMIT)\n\t\treturn 0\n\treturn level\n\n/datum/alarm/verb/check()\n\treturn\n";
 

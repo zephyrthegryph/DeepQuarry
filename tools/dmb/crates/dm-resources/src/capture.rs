@@ -41,6 +41,18 @@ impl CapturePolicy {
 pub struct EncodedResourceInput {
     pub input: ResourceInput,
     pub source_digest: [u8; 32],
+    /// What `source_digest` is the digest of.
+    pub consumed: ConsumedSource,
+}
+/// The form of the source an encoder consumed.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ConsumedSource {
+    /// The captured file's bytes.
+    #[default]
+    Bytes,
+    /// The text `dm_preprocess::decode_source_bytes` yields for the captured bytes (canonical line endings, no BOM): a
+    /// source read as text, as a skin is. Capture decodes its own bytes the same way before comparing.
+    DecodedText,
 }
 /// Already encoded inputs are explicit authoritative records for this capture,
 /// not an old archive hint. The resolver validates their exact payload/ID/digest.
@@ -480,7 +492,13 @@ impl<P: CaptureProvider> Capture<'_, P> {
         let input = if let Some(encoded) = encoded {
             // Encoded payload may legitimately differ from source bytes. These
             // records must be supplied by the current encoding capture stage.
-            if encoded.source_digest != source_digest {
+            let current = match encoded.consumed {
+                ConsumedSource::Bytes => source_digest,
+                ConsumedSource::DecodedText => {
+                    Sha256::digest(dm_preprocess::decode_source_bytes(bytes.as_slice()).as_bytes()).into()
+                }
+            };
+            if encoded.source_digest != current {
                 return Err(CaptureError::Invalid(
                     "encoded resource did not consume the current source payload".into(),
                 ));

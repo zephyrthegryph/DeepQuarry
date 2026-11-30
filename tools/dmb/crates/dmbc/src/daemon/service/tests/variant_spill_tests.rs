@@ -480,3 +480,42 @@ fn a_restored_base_whose_admission_declines_is_released_and_the_next_edit_patche
     let oracle = fresh(&roots);
     assert_eq!((&patched.1, &patched.2), (&oracle.1, &oracle.2), "patch after the release vs a fresh compile");
 }
+
+/// A CRLF checkout compiles to the bytes of its LF twin. Its untouched file holds a string initializer continued with a
+/// backslash at the end of a line (which keeps the line break in the token); the edit adds an unrelated proc to another
+/// file, so the second compile is a whole compile from the warm disk cache the first one left (stored prepared inputs,
+/// tree, records). Before canonical line endings reached every stored text, that compile failed initializer classification
+/// ("captured scalar expression failed parsing") when the stored text was CRLF.
+#[test]
+fn a_crlf_checkout_with_a_continued_string_initializer_compiles_to_its_lf_twin() {
+    const UNTOUCHED: &str = "/datum/blob\n\tvar/name = \"fulminant\"\n\tvar/effect_desc = \"spores when \\\n\tit spreads onto a tile\"\n/proc/describe()\n\tvar/datum/blob/b = new\n\treturn b.effect_desc\n";
+    let setup = |crlf: bool| {
+        let roots = Roots::new();
+        let root = roots.0.join("root-0");
+        let line_ends = move |text: &str| if crlf { text.replace('\n', "\r\n") } else { text.to_owned() };
+        std::fs::write(root.join("probe.dme"), line_ends("#include \"blob.dm\"\n#include \"probe.dm\"\n")).unwrap();
+        std::fs::write(root.join("blob.dm"), line_ends(UNTOUCHED)).unwrap();
+        roots.edit(0, &line_ends(TREE));
+        (roots, line_ends)
+    };
+    let one_shot = |roots: &Roots| {
+        let mut request = request(roots, 0, false);
+        request.no_cache = false;
+        let destination = request.artifact_directory.as_ref().unwrap().clone();
+        let _binding = control::bind(control::Cancellation::default());
+        published(crate::request_runner::run_build(request).unwrap(), &destination)
+    };
+    let (lf, lf_ends) = setup(false);
+    let (crlf, crlf_ends) = setup(true);
+    let added = format!("{TREE}/proc/added()\n    return 9\n");
+    let mut images = Vec::new();
+    for (roots, line_ends) in [(&lf, &lf_ends), (&crlf, &crlf_ends)] {
+        let first = one_shot(roots);
+        roots.edit(0, &line_ends(&added));
+        let second = one_shot(roots);
+        let oracle = fresh(roots);
+        assert_eq!((&second.1, &second.2), (&oracle.1, &oracle.2), "whole compile from the warm cache vs a fresh compile");
+        images.push((first.1, first.2, second.1, second.2));
+    }
+    assert!(images[0] == images[1], "the CRLF checkout's .dmb and .rsc differ from its LF twin's");
+}
