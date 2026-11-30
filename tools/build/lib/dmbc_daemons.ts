@@ -138,6 +138,16 @@ function keptRoot(root: string): boolean {
  * the one machine-wide daemon and there is nothing to bookkeep (the daemon caps and retires itself). With a namespace it takes
  * a lease and evicts least-recently-used idle namespaces beyond the cap. Never throws: bookkeeping failure only loses the cap.
  */
+/** Git for Windows' bash.exe from PATH (never System32's WSL launcher or a WindowsApps alias); undefined when there is none. */
+export function gitBashPath(envPath: string = process.env.PATH ?? ''): string | undefined {
+  for (const dir of envPath.split(path.delimiter)) {
+    if (!dir || /[\\/]windows[\\/]system32/i.test(dir) || /WindowsApps/i.test(dir)) continue;
+    const candidate = path.join(dir, 'bash.exe');
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
 /**
  * The disk budget (tools/dq_disk_budget.sh, tools/ci/disk_budget.toml) is enforced whenever a compile enters a daemon scope, i.e. whenever a
  * dmbc daemon may start: detached, and the script itself throttles to once per 10 minutes, so a compile never waits for it. Never throws.
@@ -147,7 +157,15 @@ function enforceDiskBudget(root: string): void {
   try {
     const script = path.join(path.resolve(root), 'tools', 'dq_disk_budget.sh');
     if (!fs.existsSync(script)) return;
-    const child = spawn('bash', [script, 'enforce', '--quiet', '--throttle', '10'], { detached: true, stdio: 'ignore', windowsHide: true });
+    const args = [script, 'enforce', '--quiet', '--throttle', '10'];
+    // Windows: a detached child has no console, so the MSYS runtime allocates one for bash's first native child (git, when the throttle lets
+    // the enforcement run). With Windows Terminal as the default terminal that console opens as a visible window on the user's desktop for
+    // as long as the script runs. `conhost --headless` gives the script a console that has no window at all and still outlives the build.
+    // It needs Git's bash by full path: conhost resolves a bare `bash` to System32's WSL launcher.
+    const bash = process.platform === 'win32' ? gitBashPath() : undefined;
+    const child = bash
+      ? spawn('conhost.exe', ['--headless', bash, ...args], { detached: true, stdio: 'ignore', windowsHide: true })
+      : spawn('bash', args, { detached: true, stdio: 'ignore', windowsHide: true });
     child.on('error', () => { /* no bash on PATH: the lease and release hooks still enforce */ });
     child.unref();
   } catch { /* housekeeping only */ }

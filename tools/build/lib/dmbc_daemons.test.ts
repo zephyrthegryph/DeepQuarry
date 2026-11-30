@@ -48,3 +48,21 @@ describe('dmbc daemon namespaces', () => {
     expect(memoryShortfallBytes(12e9)).toBe(0);
   });
 });
+
+test('gitBashPath skips the WSL launcher and store aliases', async () => {
+  const { gitBashPath } = await import('./dmbc_daemons');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-gitbash-'));
+  try {
+    const sys = path.join(base, 'Windows', 'System32');
+    const apps = path.join(base, 'WindowsApps');
+    const git = path.join(base, 'Git', 'usr', 'bin');
+    for (const d of [sys, apps, git]) { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'bash.exe'), ''); }
+    expect(gitBashPath([sys, apps, git].join(path.delimiter))).toBe(path.join(git, 'bash.exe'));
+    expect(gitBashPath([sys, apps].join(path.delimiter))).toBeUndefined();
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
