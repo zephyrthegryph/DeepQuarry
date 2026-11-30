@@ -1960,3 +1960,30 @@ Cold whole compile (1 sample, empty private cache `DMB_CACHE_DIR`, the same bina
 declaration parsing 12.6 s, initializers 13.8 s, finalization 15.9 s (8%: publishing about 1.8 GB of new records in place,
 main thread 30.5 s wall), expansion 6.5 s, file reads 7.6 s, tree 5.3 s, rayon global 6.2 s, trace overhead 9.4 s.
 Unattributed: under 1% (by the same accounting).
+
+## Worktree switches between declaration sets (lane `compiler/patch-pass-proportional`, 2026-11-29; item 2 of the worktree-switch work)
+
+The measurement on master `19e3007e2d` (shared root, identical icons, a fresh daemon per variant) found no whole compile after
+the first build: the "104857 bodies changed (limit 4096)" whole compile is gone. It came from line endings, not declarations:
+`BodyShape::digest` hashes the expanded body text, and a CRLF checkout and an LF checkout of the same tree had equal program
+text keys and equal body rosters but every body digest different, so the plain path saw every body changed. Since CRLF and
+LF checkouts share one declaration identity and lease rewrites CRLF copies to LF (master `d4a68310db`, `f4c803f3ab`), the
+bodies of equal trees are equal again. An added proc between worktrees takes the appended-callable path (`retained_output_append.rs`).
+
+Which switches patch (hot session, lane A and lane B alternating, each with its own body edit, every output equal to a
+fresh compile; `declaration_switch::switches_between_declaration_sets_patch_on_each_lanes_stored_base`): before this change,
+added global proc and added type proc `[whole, patch, whole, patch]`, removed proc `[patch, whole, patch, whole]`, added
+type, changed parent and edited default patched both ways. The direction that patched was the append (or the numeric default
+edit), which moves the live base to the other program text without storing the base it leaves; the way back then found no
+stored base of its text and compiled whole, every time. A patch that changes the program text now stores the base it
+replaces under that base's own text (`RetainedGeneration::left_base`, then `spill_replaced` on its helper thread, as a whole
+compile's replaced base already was), so the way back restores it (`restore_patch_base`) and patches: all six kinds patch
+in both directions.
+
+A fresh daemon's first build of a declaration set with no stored base of its text compiles whole although the variant file
+holds another set's base ("stored patch base found ... no retained output"): `restore_patch_base` restores only a base of the
+request's own program text and declaration identity, and the paths that admit another text (the appended callables, the
+numeric default edits) are computed by the front end relative to the tree it built before, which a new process does not
+have. Using the stored base of another declaration set needs that tree too (the stored tree of the base's skeleton,
+`frontend_tree_disk`, as the predecessor of the change set); not done here. After that one whole compile the base of the new
+text is stored and every later switch to it restores it.
