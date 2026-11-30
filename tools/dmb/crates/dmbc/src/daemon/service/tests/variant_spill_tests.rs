@@ -507,7 +507,8 @@ fn a_crlf_checkout_with_a_continued_string_initializer_compiles_to_its_lf_twin()
     };
     let (lf, lf_ends) = setup(false);
     let (crlf, crlf_ends) = setup(true);
-    let added = format!("{TREE}/proc/added()\n    return 9\n");
+    // An added type compiles whole (an appended proc would patch on the stored base's tree, `declaration_switch`).
+    let added = format!("{TREE}/datum/added_type\n    var/k = 2\n");
     let mut images = Vec::new();
     for (roots, line_ends) in [(&lf, &lf_ends), (&crlf, &crlf_ends)] {
         let first = one_shot(roots);
