@@ -275,6 +275,7 @@ function markWaiting(): () => void {
 }
 
 const held = new Set<HeldSlot>();
+let queueSeq = 0;
 let exitHooked = false;
 
 /**
@@ -282,8 +283,21 @@ let exitHooked = false;
  * done). Resolves to null at once when the class is switched off (capacity 0) or the slot directory cannot be created: a missing
  * limiter must not stop a build.
  */
-export async function acquireSlot(cls: SlotClass, label: string, log: (m: string) => void = (m) => console.log(m)): Promise<HeldSlot | null> {
-  return (await acquireSlotGroup(cls, 1, label, log))[0] ?? null;
+export async function acquireSlot(cls: SlotClass, label: string, log: (m: string) => void = (m) => console.log(m), opts?: SlotOptions): Promise<HeldSlot | null> {
+  return (await acquireSlotGroup(cls, 1, label, log, opts))[0] ?? null;
+}
+
+/**
+ * `order`: the slot numbers to try, best first, each time the caller reaches the head of the queue (default 1..usable). A caller whose
+ * slot number selects a resource (tools/build/lib/compile_root.ts: slot N of dm_compile is compile root N) uses it to prefer the
+ * resource that is warm. Numbers outside 1..usable are ignored; numbers it leaves out are tried after it, in order.
+ */
+export type SlotOptions = { suite?: boolean; order?: (usable: number) => number[] };
+export function slotOrder(usable: number, order?: (usable: number) => number[]): number[] {
+  const all = Array.from({ length: Math.max(usable, 0) }, (_, i) => i + 1);
+  if (!order) return all;
+  const picked = order(usable).filter((i, at, list) => Number.isInteger(i) && i >= 1 && i <= usable && list.indexOf(i) === at);
+  return [...picked, ...all.filter((i) => !picked.includes(i))];
 }
 
 /** A parent that took the slots for its worlds as a group sets DQ_SLOTS_PREHELD=<class,...>: those worlds do not queue again. */
@@ -329,7 +343,7 @@ export function slotGroupSize(cls: SlotClass, want: number, opts?: { suite?: boo
  * a part, so two groups cannot each hold a part of the budget and wait on each other. Each slot is released on its own, so a sharded
  * run hands one back as its world finishes. Returns [] when the class is off.
  */
-export async function acquireSlotGroup(cls: SlotClass, want: number, label: string, log: (m: string) => void = (m) => console.log(m), opts?: { suite?: boolean }): Promise<HeldSlot[]> {
+export async function acquireSlotGroup(cls: SlotClass, want: number, label: string, log: (m: string) => void = (m) => console.log(m), opts?: SlotOptions): Promise<HeldSlot[]> {
   refuseLight(cls, worktree());
   const max = slotCapacity(cls);
   if (max <= 0 || preheld(cls)) return [];
@@ -345,7 +359,8 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
   }
   const top = worktree();
   const queued = Math.floor(Date.now() / 1000);
-  const name = `${prio}-${String(queued).padStart(13, '0')}-${process.pid}`;
+  // The sequence keeps two waits of one process (two compiles started by one build) apart; the shell never parses the name.
+  const name = `${prio}-${String(queued).padStart(13, '0')}-${process.pid}-${++queueSeq}`;
   const queueFile = path.join(dir, 'queue', name);
   const start = procStart(process.pid);
   const identity = `kind=node\npid=${process.pid}\n${start ? `start=${start}\n` : ''}winpid=${process.pid}\nworktree=${top}\nlabel=${label}\n`;
@@ -388,7 +403,8 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
       }
     }
     if (mayGo) {
-      for (let i = 1; i <= usable && taken.length < want; i++) {
+      for (const i of slotOrder(usable, opts?.order)) {
+        if (taken.length >= want) break;
         const sd = path.join(dir, `slot.${i}`);
         try {
           fs.mkdirSync(sd);
@@ -473,8 +489,8 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
 }
 
 /** Runs `fn` while holding a slot of `cls`. */
-export async function withSlot<T>(cls: SlotClass, label: string, fn: () => Promise<T>, log?: (m: string) => void): Promise<T> {
-  const slot = await acquireSlot(cls, label, log);
+export async function withSlot<T>(cls: SlotClass, label: string, fn: () => Promise<T>, log?: (m: string) => void, opts?: SlotOptions): Promise<T> {
+  const slot = await acquireSlot(cls, label, log, opts);
   try {
     return await fn();
   } finally {

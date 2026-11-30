@@ -188,8 +188,34 @@ fn take_eviction(key: &SessionKey) -> Option<String> {
     let at = ledger.iter().position(|(old, _)| old == key)?;
     ledger.remove(at).map(|(_, why)| why)
 }
-/// How long a build waits for memory before it is admitted anyway.
-const MEMORY_WAIT: Duration = Duration::from_secs(300);
+/// Release a whole idle session, storing its patch bases first (a base already stored is not written again): with several
+/// compile roots one root's session is released for another's, and its next compile restores the base instead of compiling whole.
+fn store_and_drop(key: &SessionKey, slot: Arc<Slot>) {
+    let started = Instant::now();
+    if let Ok(host) = slot.host.try_lock() {
+        host.spill_patch_bases();
+    }
+    let seconds = started.elapsed().as_secs_f64();
+    if seconds >= 0.05 {
+        super::emit_stderr(format_args!(
+            "dmbd released session {}: stored its patch bases in {seconds:.2}s",
+            key.manifest.display()
+        ));
+    }
+    drop(slot);
+}
+/// Builds admitted by memory and still running (`Shared::await_memory`), daemon-wide.
+static IN_FLIGHT: Mutex<soft_memory::InFlight> = Mutex::new(soft_memory::InFlight::EMPTY);
+fn lock_in_flight() -> std::sync::MutexGuard<'static, soft_memory::InFlight> {
+    IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// A build's place in `IN_FLIGHT`, released when the build ends (or its request fails before it starts).
+struct MemoryClaim(u64);
+impl Drop for MemoryClaim {
+    fn drop(&mut self) {
+        lock_in_flight().remove(self.0);
+    }
+}
 const HOT_GROWTH_DEFAULT: u64 = 2_000_000_000;
 const COLD_GROWTH_DEFAULT: u64 = 12_000_000_000;
 /// What the last build of each (project, hot or cold) grew the process by, so admission asks for what a build really needs.
@@ -300,32 +326,56 @@ impl Shared {
     }
     /// Admission by memory (adaptive budget only). A compile is expected to grow the process by `expected_growth` (what this
     /// session's last build of the same kind grew it, else a conservative default); it starts only while the machine would still
-    /// have the reserve free afterwards. When it would not: idle sessions of other projects are released least recently used
-    /// first, then the request waits for running builds to finish. Progress guarantee: with nothing left to release or wait for,
-    /// or after `MEMORY_WAIT`, the build is admitted anyway and the shortfall is logged, so a machine that is simply too small
-    /// slows down instead of refusing every build.
-    fn await_memory(&self, key: &SessionKey, hot: bool) -> io::Result<()> {
+    /// have the reserve free afterwards, counting what the builds already running have not grown yet (`soft_memory::InFlight`:
+    /// several compile roots build at once). When it would not: idle sessions of other projects are released least recently used
+    /// first (never a session with a build running), then the request waits for running builds to finish: a second compile queues
+    /// instead of pushing the machine into paging. Progress guarantee: with no build running and nothing left to release, the build
+    /// is admitted anyway and the shortfall is logged, so a machine that is simply too small slows down instead of refusing every
+    /// build. The claim returned is held until the build ends.
+    fn await_memory(&self, key: &SessionKey, hot: bool) -> io::Result<MemoryClaim> {
         // The daemon-wide budget applies to every mode: a build is admitted against what it is expected to add.
         self.enforce_retained_budget(Some(key), expected_growth(key, hot).min(soft_memory::retained_budget() / 2));
-        let Some(reserve) = soft_memory::adaptive_reserve() else { return Ok(()) };
         let need = expected_growth(key, hot);
-        let started = Instant::now();
-        loop {
-            let Some(available) = soft_memory::available() else { return Ok(()) };
-            if available >= reserve.saturating_add(need) {
-                return Ok(());
-            }
-            control::checkpoint()?;
+        let claim = |inflight: &mut soft_memory::InFlight, private: u64| MemoryClaim(inflight.insert(need, private));
+        let Some(reserve) = soft_memory::adaptive_reserve() else {
             let private = transport::private_bytes().unwrap_or(0);
-            if soft_memory::admission_may_shed(available, need, reserve, private, soft_memory::retained_budget())
+            return Ok(claim(&mut lock_in_flight(), private));
+        };
+        let started = Instant::now();
+        let mut reported = Duration::ZERO;
+        loop {
+            let private = transport::private_bytes().unwrap_or(0);
+            let Some(available) = soft_memory::available() else { return Ok(claim(&mut lock_in_flight(), private)) };
+            // The check and the claim happen under one lock: two requests arriving together cannot both count the same free memory.
+            let mut inflight = lock_in_flight();
+            let outstanding = inflight.outstanding(private);
+            if soft_memory::admits(available, outstanding, need, reserve) {
+                if started.elapsed() >= Duration::from_secs(1) {
+                    super::emit_stderr(format_args!(
+                        "dmbd memory admission: admitted {} {} build after {:.1}s ({:.1} GB available, {:.1} GB still expected by {} running, needs {:.1} GB above a {:.1} GB reserve)",
+                        key.manifest.display(),
+                        if hot { "hot" } else { "cold" },
+                        started.elapsed().as_secs_f64(),
+                        available as f64 / 1e9,
+                        outstanding as f64 / 1e9,
+                        inflight.len(),
+                        need as f64 / 1e9,
+                        reserve as f64 / 1e9
+                    ));
+                }
+                return Ok(claim(&mut inflight, private));
+            }
+            let running = inflight.len();
+            drop(inflight);
+            control::checkpoint()?;
+            if soft_memory::admission_may_shed(available.saturating_sub(outstanding), need, reserve, private, soft_memory::retained_budget())
                 && self.shed_one_idle(key, available, need, reserve)
             {
                 continue;
             }
-            let running = *self.running.lock().unwrap_or_else(|e| e.into_inner());
-            if running == 0 || started.elapsed() >= MEMORY_WAIT {
+            if running == 0 {
                 super::emit_stderr(format_args!(
-                    "dmbd memory admission: admitting {} {} build with {:.1} GB available, needs {:.1} GB above a {:.1} GB reserve (nothing left to release, running builds={running}, waited {:.0}s)",
+                    "dmbd memory admission: admitting {} {} build with {:.1} GB available, needs {:.1} GB above a {:.1} GB reserve (nothing left to release, no build running, waited {:.0}s)",
                     key.manifest.display(),
                     if hot { "hot" } else { "cold" },
                     available as f64 / 1e9,
@@ -333,7 +383,20 @@ impl Shared {
                     reserve as f64 / 1e9,
                     started.elapsed().as_secs_f64()
                 ));
-                return Ok(());
+                return Ok(claim(&mut lock_in_flight(), private));
+            }
+            if started.elapsed() >= reported {
+                reported += Duration::from_secs(30);
+                super::emit_stderr(format_args!(
+                    "dmbd memory admission: {} {} build waits for {running} running build(s) ({:.1} GB available, {:.1} GB still expected by them, needs {:.1} GB above a {:.1} GB reserve, waited {:.0}s)",
+                    key.manifest.display(),
+                    if hot { "hot" } else { "cold" },
+                    available as f64 / 1e9,
+                    outstanding as f64 / 1e9,
+                    need as f64 / 1e9,
+                    reserve as f64 / 1e9,
+                    started.elapsed().as_secs_f64()
+                ));
             }
             std::thread::sleep(Duration::from_millis(200));
         }
@@ -352,7 +415,7 @@ impl Shared {
         let Some((key, slot)) = victim else { return false };
         note_eviction(&key, "memory-pressure");
         let before = transport::private_bytes();
-        drop(slot);
+        store_and_drop(&key, slot);
         let after = self.reclaim_allocator(transport::private_bytes());
         super::emit_stderr(format_args!(
             "dmbd memory admission: released idle session {} for {} (available {:.1} GB, build needs {:.1} GB above a {:.1} GB reserve) private-before={before:?} private-after={after:?}",
@@ -391,7 +454,7 @@ impl Shared {
             };
             let Some((key, slot)) = victim else { return released };
             note_eviction(&key, "memory-budget");
-            drop(slot);
+            store_and_drop(&key, slot);
             let after = self.reclaim_allocator(transport::private_bytes());
             released = true;
             super::emit_stderr(format_args!(
@@ -1104,12 +1167,15 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                 }
             };
             dm_profile::request_mark("daemon.request_serial");
-            if let Err(error) = shared.await_memory(&session_key, session_state_hot) {
-                return protocol::send(
-                    &mut *stream.lock().unwrap_or_else(|e| e.into_inner()),
-                    &Reply::Rejected(crate::request_failure::RequestFailure::from_error(&error)),
-                );
-            }
+            let _memory = match shared.await_memory(&session_key, session_state_hot) {
+                Ok(claim) => claim,
+                Err(error) => {
+                    return protocol::send(
+                        &mut *stream.lock().unwrap_or_else(|e| e.into_inner()),
+                        &Reply::Rejected(crate::request_failure::RequestFailure::from_error(&error)),
+                    );
+                }
+            };
             dm_profile::request_mark("daemon.memory_admitted");
             let _permit = match shared.acquire_accepted_until(&accepted, request.workers, &admission) {
                 Ok(permit) => permit,

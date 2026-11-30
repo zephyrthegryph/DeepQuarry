@@ -17,12 +17,19 @@
  *   - the links exist only while a compile holds the root (they are removed in `finally`), so an idle root holds no link;
  *   - one compile at a time per root (a machine slot), because the links name exactly one worktree.
  * `DQ_SHARED_ROOT=0` turns the whole mechanism off (the compiler then runs on the worktree itself, as before).
+ *
+ * Several compiles at once (tools/dmb/doc/retained_frontend.md, "Several worktrees compiling at once"): each root key has a pool of
+ * roots, one per machine-wide `dm_compile` slot (DQ_SLOTS_DM_COMPILE). Holding dm_compile slot N is holding root N
+ * (`<key>` for N = 1, `<key>-rN` beyond), so N compiles run at once, each in its own root and hence its own daemon session. The
+ * slot a compile takes is the free root used most recently (`rootPreference`): the daemon's memory budget releases the least
+ * recently used idle session, so the most recently used root is the one most likely still resident. Each root is also held by its own
+ * `dmb_root_<name>` slot (capacity 1), which is what a compile from before the pool takes, so old and new callers never share a root.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { withSlot } from './machine_slots';
+import { acquireSlot, slotCapacity, withSlot } from './machine_slots';
 
 /** Top-level directories that are never compiler inputs (build tooling, docs, other languages, build output). */
 const NOT_INPUTS = new Set(['node_modules', 'data', 'tools', 'bin', 'doc', 'guides', 'SQL', 'verdigris', 'dist']);
@@ -234,6 +241,29 @@ export function copyBackOutputs(root: string, worktree: string, stem: string): s
 
 export type SharedRootRun = { root: string; relativeManifest: string };
 
+/** The marker a compile leaves in its root when it ends (a dotfile, so `syncCompileRoot` never links or copies it): its mtime is the
+ * root's last use, read by `rootPreference`. */
+export const LAST_USE_MARKER = '.dmb-last-compile';
+
+/** Root N of a root key: `<key>` for N = 1 (the root every compile used before the pool), `<key>-rN` beyond, with the link suffix
+ * kept last so `syncCompileRoot` still recognises a link root by its name. */
+export function poolRootName(key: string, index: number, linkSuffix = ''): string {
+  return `${key}${index > 1 ? `-r${index}` : ''}${linkSuffix}`;
+}
+
+/** The roots 1..usable of a key, most recently used first; a root never used comes after every used one, in number order. */
+export function rootPreference(rootsDir: string, key: string, linkSuffix: string, usable: number): number[] {
+  const used = (index: number): number => {
+    try { return fs.statSync(path.join(rootsDir, poolRootName(key, index, linkSuffix), LAST_USE_MARKER)).mtimeMs; } catch { return -1; }
+  };
+  const stamps = Array.from({ length: Math.max(usable, 0) }, (_, i) => ({ index: i + 1, at: used(i + 1) }));
+  return stamps.sort((a, b) => (b.at - a.at) || (a.index - b.index)).map((entry) => entry.index);
+}
+
+function markRootUsed(root: string, worktree: string): void {
+  try { fs.writeFileSync(path.join(root, LAST_USE_MARKER), `${worktree}\n${new Date().toISOString()}\n`); } catch { /* a hint only */ }
+}
+
 /**
  * Run `fn` with a compile root that views `worktree`, holding the root's machine slot for the duration. Returns undefined when
  * sharing does not apply (disabled, or the manifest is not a root-level file of `worktree`); the caller then compiles in place.
@@ -251,22 +281,35 @@ export async function withSharedCompileRoot<T>(
   const manifest = path.resolve(dme);
   const base = path.resolve(worktree);
   if (path.dirname(manifest).toLowerCase() !== base.toLowerCase() || !/\.dme$/i.test(manifest) || !fs.existsSync(manifest)) return undefined;
-  const key = rootKey(manifest) + (linkOutputsEnabled(env) ? LINK_ROOT_SUFFIX : '');
-  const root = path.join(compileRootsDir(env), key);
+  const suffix = linkOutputsEnabled(env) ? LINK_ROOT_SUFFIX : '';
+  const family = rootKey(manifest);
+  const rootsDir = compileRootsDir(env);
   const stem = path.basename(manifest).replace(/\.dme$/i, '');
-  return await withSlot(`dmb_root_${key}`, `compile root ${key} <- ${base}`, async () => {
-    const started = Date.now();
-    const report = syncCompileRoot(base, root, manifest);
-    log(`compile root ${root}: viewing ${base} (links ${report.linked.length} changed, files ${report.copied.length} copied, ${report.removed.length + report.unlinked.length} stale removed, ${Date.now() - started} ms)`);
-    try {
-      const result = await fn({ root, relativeManifest: path.basename(manifest) });
-      if (succeeded(result)) {
-        const copied = copyBackOutputs(root, base, stem);
-        if (copied.length) log(`compile root ${key}: copied ${copied.join(', ')} back to ${base}`);
+  // The machine-wide compile slot picks the root: slot N is root N. With the class off (capacity 0) every compile uses root 1 and
+  // the per-root slot below is the only limit, as before the pool.
+  const pool = Math.max(slotCapacity('dm_compile'), 1);
+  const compileSlot = await acquireSlot('dm_compile', `native compile ${family} <- ${base}`, log, { order: (usable) => rootPreference(rootsDir, family, suffix, usable) });
+  const index = compileSlot && compileSlot.index <= pool ? compileSlot.index : 1;
+  const key = poolRootName(family, index, suffix);
+  const root = path.join(rootsDir, key);
+  try {
+    return await withSlot(`dmb_root_${key}`, `compile root ${key} <- ${base}`, async () => {
+      const started = Date.now();
+      const report = syncCompileRoot(base, root, manifest);
+      log(`compile root ${root} (${index} of ${pool}): viewing ${base} (links ${report.linked.length} changed, files ${report.copied.length} copied, ${report.removed.length + report.unlinked.length} stale removed, ${Date.now() - started} ms)`);
+      try {
+        const result = await fn({ root, relativeManifest: path.basename(manifest) });
+        if (succeeded(result)) {
+          const copied = copyBackOutputs(root, base, stem);
+          if (copied.length) log(`compile root ${key}: copied ${copied.join(', ')} back to ${base}`);
+        }
+        return { result };
+      } finally {
+        markRootUsed(root, base);
+        releaseCompileRoot(root);
       }
-      return { result };
-    } finally {
-      releaseCompileRoot(root);
-    }
-  }, log);
+    }, log);
+  } finally {
+    compileSlot?.release();
+  }
 }

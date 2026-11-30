@@ -149,6 +149,44 @@ pub(super) fn adaptive_pressure(private: u64) -> Option<Pressure> {
     Some(classify(available()?, private, reserve))
 }
 
+/// Builds admitted by memory and not finished yet (several compile at once: one per compile root, retained_frontend.md "Several
+/// worktrees compiling at once"). Each entry is what the build was expected to add and the daemon's private bytes when it was admitted.
+/// Free memory alone does not show what a build that just started will still take, so admission subtracts what the running builds
+/// have not grown yet (`outstanding`): two compiles admitted a second apart would otherwise both see the same free memory and
+/// together push the machine under its reserve.
+#[derive(Default)]
+pub(super) struct InFlight {
+    next: u64,
+    builds: std::collections::BTreeMap<u64, (u64, u64)>,
+}
+impl InFlight {
+    pub(super) const EMPTY: Self = Self { next: 0, builds: std::collections::BTreeMap::new() };
+    pub(super) fn insert(&mut self, expected: u64, private: u64) -> u64 {
+        self.next += 1;
+        self.builds.insert(self.next, (expected, private));
+        self.next
+    }
+    pub(super) fn remove(&mut self, id: u64) {
+        self.builds.remove(&id);
+    }
+    pub(super) fn len(&self) -> usize {
+        self.builds.len()
+    }
+    /// Growth the running builds were expected to add and have not added yet: the sum of their expectations minus what the process
+    /// grew since the earliest of them was admitted. The builds share one process, so growth is not attributed build by build; a
+    /// process that shrank (a session released meanwhile) counts as no growth, which only overstates what is outstanding.
+    pub(super) fn outstanding(&self, private: u64) -> u64 {
+        let Some(earliest) = self.builds.values().map(|(_, start)| *start).min() else { return 0 };
+        let expected = self.builds.values().fold(0u64, |sum, (expected, _)| sum.saturating_add(*expected));
+        expected.saturating_sub(private.saturating_sub(earliest))
+    }
+}
+/// Whether a build that will add `need` may start: what is free once the running builds have grown (`InFlight::outstanding`) still
+/// covers it on top of the reserve.
+pub(super) fn admits(available: u64, outstanding: u64, need: u64, reserve: u64) -> bool {
+    available.saturating_sub(outstanding) >= reserve.saturating_add(need)
+}
+
 #[cfg(test)]
 mod adaptive_tests {
     use super::*;
@@ -161,6 +199,29 @@ mod adaptive_tests {
         assert!(admission_may_shed(3 * GB, GB, 4 * GB, 9 * GB, 20 * GB));
         // The budget would be passed with this build: release.
         assert!(admission_may_shed(30 * GB, 12 * GB, 4 * GB, 15 * GB, 20 * GB));
+    }
+    #[test]
+    fn running_builds_reserve_what_they_have_not_grown_yet() {
+        const GB: u64 = 1_000_000_000;
+        let mut inflight = InFlight::default();
+        assert_eq!(inflight.outstanding(7 * GB), 0);
+        // A admitted at 7 GB expecting 2 GB; at 8 GB it still has 1 GB to go.
+        let a = inflight.insert(2 * GB, 7 * GB);
+        assert_eq!(inflight.outstanding(8 * GB), GB);
+        // B admitted at 8 GB expecting 2 GB: 4 GB expected since 7 GB, 1 GB grown, 3 GB outstanding.
+        let b = inflight.insert(2 * GB, 8 * GB);
+        assert_eq!(inflight.len(), 2);
+        assert_eq!(inflight.outstanding(8 * GB), 3 * GB);
+        // Growth past the expectation is not credited back, and a process that shrank owes everything.
+        assert_eq!(inflight.outstanding(20 * GB), 0);
+        assert_eq!(inflight.outstanding(GB), 4 * GB);
+        inflight.remove(a);
+        assert_eq!(inflight.outstanding(9 * GB), GB);
+        inflight.remove(b);
+        assert_eq!((inflight.len(), inflight.outstanding(9 * GB)), (0, 0));
+        // 30 GB free and a 12 GB reserve admit a 12 GB build alone, not beside 3 GB still outstanding.
+        assert!(admits(30 * GB, 0, 12 * GB, 12 * GB));
+        assert!(!admits(30 * GB, 7 * GB, 12 * GB, 12 * GB));
     }
     #[test]
     fn budget_releases_least_recently_used_idle_session_never_the_newest() {

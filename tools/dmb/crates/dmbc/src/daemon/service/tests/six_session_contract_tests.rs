@@ -9,6 +9,8 @@ mod implied_type_recovery;
 mod declaration_error_recovery;
 #[path = "six_session_contract_tests/retirement_pipe_tests.rs"]
 mod retirement_pipe;
+#[path = "six_session_contract_tests/concurrent_roots_tests.rs"]
+mod concurrent_roots;
 #[path = "six_session_contract_tests/query_failure_state_tests.rs"]
 mod query_failure_state;
 #[path = "six_session_contract_tests/structural_change_tests.rs"]

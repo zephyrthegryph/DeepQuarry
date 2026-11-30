@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyBackOutputs, copyFileRetrying, LINK_ROOT_SUFFIX, releaseCompileRoot, removeLink, rootKey, sharedRootEnabled, syncCompileRoot, variantKey, withSharedCompileRoot } from './compile_root';
+import { copyBackOutputs, copyFileRetrying, LAST_USE_MARKER, LINK_ROOT_SUFFIX, poolRootName, releaseCompileRoot, removeLink, rootKey, rootPreference, sharedRootEnabled, syncCompileRoot, variantKey, withSharedCompileRoot } from './compile_root';
+import { slotOrder } from './machine_slots';
 
 const made: string[] = [];
 function temp(name: string): string {
@@ -176,4 +177,78 @@ test('copy back skips an archive the worktree already holds and the root carries
   expect(fs.readFileSync(path.join(wt, 'deepquarry.rsc'), 'utf8')).toBe('SAMERSC');
   syncCompileRoot(wt, root, path.join(wt, 'deepquarry.dme'));
   expect(fs.existsSync(path.join(root, '.dmb-link-outputs'))).toBe(true);
+});
+
+test('root N of a key keeps the link suffix last, and the most recently used free root is preferred', () => {
+  expect(poolRootName('deepquarry', 1, LINK_ROOT_SUFFIX)).toBe(`deepquarry${LINK_ROOT_SUFFIX}`);
+  expect(poolRootName('deepquarry', 2, LINK_ROOT_SUFFIX)).toBe(`deepquarry-r2${LINK_ROOT_SUFFIX}`);
+  expect(poolRootName('deepquarry', 3)).toBe('deepquarry-r3');
+  const roots = temp('roots');
+  expect(rootPreference(roots, 'deepquarry', LINK_ROOT_SUFFIX, 3)).toEqual([1, 2, 3]);
+  const mark = (index: number, at: number) => {
+    const dir = path.join(roots, poolRootName('deepquarry', index, LINK_ROOT_SUFFIX));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, LAST_USE_MARKER), 'x');
+    fs.utimesSync(path.join(dir, LAST_USE_MARKER), at, at);
+  };
+  mark(1, 1000);
+  mark(3, 2000);
+  expect(rootPreference(roots, 'deepquarry', LINK_ROOT_SUFFIX, 3)).toEqual([3, 1, 2]);
+  expect(rootPreference(roots, 'deepquarry', LINK_ROOT_SUFFIX, 2)).toEqual([1, 2]);
+  // The slot layer tries the preferred numbers first and every other number after them, never one out of range.
+  expect(slotOrder(3, () => [3, 9, 3, 0])).toEqual([3, 1, 2]);
+  expect(slotOrder(2)).toEqual([1, 2]);
+});
+
+test('concurrent compiles of two worktrees take two roots, each a view of its own worktree; a third waits for a free one', async () => {
+  const slotsDir = temp('slots');
+  const saved = { dir: process.env.DQ_SLOTS_DIR, count: process.env.DQ_SLOTS_DM_COMPILE, poll: process.env.DQ_SLOTS_POLL_SEC, prio: process.env.DQ_SLOT_PRIORITY };
+  process.env.DQ_SLOTS = '1';
+  process.env.DQ_SLOTS_DIR = slotsDir;
+  process.env.DQ_SLOTS_DM_COMPILE = '2';
+  process.env.DQ_SLOT_PRIORITY = '1';
+  try {
+    const roots = temp('roots');
+    const env = { DQ_COMPILE_ROOTS: roots } as NodeJS.ProcessEnv;
+    const trees = ['a', 'b', 'c'].map((name) => worktree(name, { 'deepquarry.dme': `dme ${name}`, 'code/a.dm': name.toUpperCase() }));
+    const seen: { tree: number; root: string; source: string; at: number }[] = [];
+    let open = 0;
+    let most = 0;
+    const gates: (() => void)[] = [];
+    const compile = (tree: number) => async (run: { root: string }) => {
+      open++;
+      most = Math.max(most, open);
+      seen.push({ tree, root: path.basename(run.root), source: fs.readFileSync(path.join(run.root, 'code/a.dm'), 'utf8'), at: Date.now() });
+      await new Promise<void>((resolve) => gates.push(resolve));
+      fs.writeFileSync(path.join(run.root, 'deepquarry.dmb'), `OUT ${tree}`);
+      open--;
+      return { code: 0 };
+    };
+    const runs = trees.map((wt, tree) => withSharedCompileRoot(wt, path.join(wt, 'deepquarry.dme'), (r: { code: number }) => r.code === 0, compile(tree), () => {}, env));
+    const until = async (cond: () => boolean) => { for (let i = 0; i < 400 && !cond(); i++) await new Promise((r) => setTimeout(r, 25)); expect(cond()).toBe(true); };
+    await until(() => seen.length === 2);
+    // Two run at once, in different roots, each seeing its own worktree's source; the third is queued for a compile slot.
+    expect(new Set(seen.map((entry) => entry.root)).size).toBe(2);
+    for (const entry of seen) expect(entry.source).toBe('ABC'[entry.tree]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(seen.length).toBe(2);
+    gates.shift()!();
+    await until(() => seen.length === 3);
+    expect(seen[2].source).toBe('ABC'[seen[2].tree]);
+    while (gates.length) gates.shift()!();
+    const results = await Promise.all(runs);
+    expect(results.every((r) => r?.result.code === 0)).toBe(true);
+    expect(most).toBe(2);
+    // Each worktree got its own output back; no root holds a link afterwards.
+    trees.forEach((wt, tree) => expect(fs.readFileSync(path.join(wt, 'deepquarry.dmb'), 'utf8')).toBe(`OUT ${tree}`));
+    for (const name of fs.readdirSync(roots)) {
+      expect(fs.readdirSync(path.join(roots, name)).filter((entry) => fs.lstatSync(path.join(roots, name, entry)).isSymbolicLink())).toEqual([]);
+    }
+    expect(fs.readdirSync(roots).sort()).toEqual([`deepquarry${LINK_ROOT_SUFFIX}`, `deepquarry-r2${LINK_ROOT_SUFFIX}`]);
+  } finally {
+    process.env.DQ_SLOTS = '0';
+    for (const [key, value] of [['DQ_SLOTS_DIR', saved.dir], ['DQ_SLOTS_DM_COMPILE', saved.count], ['DQ_SLOTS_POLL_SEC', saved.poll], ['DQ_SLOT_PRIORITY', saved.prio]] as const) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
 });
