@@ -33,7 +33,7 @@ afterEach(() => {
 describe('capacity', () => {
   test('defaults and the environment', () => {
     for (const k of ENV_KEYS) if (k.startsWith('DQ_SLOTS_') && k !== 'DQ_SLOTS_DIR' && k !== 'DQ_SLOTS_POLL_SEC') delete process.env[k];
-    expect(slotCapacity('dm_compile')).toBe(1);
+    expect(slotCapacity('dm_compile')).toBe(2);
     expect(slotCapacity('test_world')).toBe(defaultTestWorlds());
     expect(slotCapacity('cargo')).toBe(1);
     process.env.DQ_SLOTS_DM_COMPILE = '5';

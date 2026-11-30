@@ -1868,7 +1868,7 @@ both reverts; hot daemon; each byte-identical to a fresh `--no-cache` compile), 
 `dm_link::tests::renamed_resources_take_the_fresh_order_of_the_new_key_set`. The restored-base release test now declines
 on a split shared resource (a plain resource change patches).
 
-## Feasibility: several worktrees compiling at once on the shared root (plan, 2026-11-29, lane `compiler/patch-pass-proportional`; not built)
+## Feasibility: several worktrees compiling at once on the shared root (plan, 2026-11-29, lane `compiler/patch-pass-proportional`; slices 1-3 built 2026-11-30, next section)
 
 **What serialises today.** Not only the junctions. `tools/build/lib/compile_root.ts` holds the root's machine slot because its
 links name one worktree, and behind the root the daemon keeps one `Slot` per session key (the root directory, engine,
@@ -1922,6 +1922,110 @@ slot and daemon permits raised to 2-3; concurrent sessions already work. 2: proj
 session records and the prepared-input tier (content fallback), so a worktree's first visit restores another worktree's
 state instead of compiling whole. 3: measure the memory per extra worktree on the identical-worktree probe and set the
 per-view eviction order and budget. 4, only if 3 says so: the view split of (b).
+
+## Several worktrees compiling at once: built (lane `compiler/concurrent-compiles`, 2026-11-30; slices 1-3 of the plan above)
+
+**Slice 1: a root per concurrent compile, the slot raised.** Not a root per worktree: a pool of roots per root key, one per
+machine-wide `dm_compile` slot (`tools/build/lib/compile_root.ts`). A native compile takes a `dm_compile` slot first, and slot N is
+root N (`<key>` for 1, `<key>-rN` beyond, link suffix last: `deepquarry-l1`, `deepquarry-r2-l1`), so `DQ_SLOTS_DM_COMPILE` compiles run
+at once, each in its own root and hence its own daemon session (the daemon already ran sessions of different roots concurrently).
+Each root still takes its own `dmb_root_<name>` slot (capacity 1), which is what a compile from before the pool takes, so an older
+lane never shares a root with a newer one, and holding `dm_compile` while waiting for it cannot deadlock (an old caller holds no
+other class). A pool and not a root per worktree because the daemon's 8 GB budget keeps one session resident (below): a root per
+worktree would mean one session per lane, all but one evicted. The slot a compile takes is the free root used most recently
+(`rootPreference`, a `<roots>/<name>.last-compile` marker beside the root: never inside it, where a new name changed the root's
+folder listing and declined the next patch), because the budget releases the least recently used idle session; the slot layer
+gained an `order` option for this (`machine_slots.ts` `SlotOptions`, `slotOrder`), and a queue entry name carries a per-process
+sequence so two waits of one process stay apart. Daemon admission (`daemon/service.rs`, `soft_memory.rs`):
+- **Memory, counting the running builds.** A build is admitted only while free memory minus what the running builds are still
+  expected to add (`InFlight::outstanding`: the sum of their expected growth less what the process grew since the earliest was
+  admitted) covers its own expected growth on top of the 12 GB reserve; the check and the claim (`MemoryClaim`, held until the build
+  ends) are atomic, so two requests arriving together cannot count the same free memory. With a build running, a request that does
+  not fit waits for it (logged every 30 s) instead of being admitted after 300 s; with none running it is admitted anyway (the old
+  progress rule). Before, two compiles admitted a second apart both saw the same free memory.
+- **Workers unchanged.** At most 3 builds and 8 workers daemon-wide; a client asks 4 (`DMB_WORKERS`), so two compiles run at full
+  width and a third waits in the daemon for workers. That is the queue a third concurrent compile meets (see the table).
+- **Eviction.** A session with a build running is never released (unchanged: an `Arc` held by the request); a session released for
+  the budget or for memory now stores its patch bases first (`store_and_drop`; a base already stored is not written again), so its
+  next compile restores and patches instead of compiling whole.
+
+**Slice 2: project-relative identity, so a root's first build patches another root's base.** Three things tied a stored base to its
+root's directory: the variant spill key hashed the manifest path (`variant_spill::key` now hashes the manifest's name: every root of
+a project, and a worktree compiled in place, is one variant), the program text key and every body digest hashed absolute file paths
+(`SourceShape::capture`, `body_shape` now hash the path relative to the project, the directory of the shallowest `.dme`: the game
+includes `code/genesis_call.dme`), and the non-text input comparison compared absolute paths (`InputSnapshot::non_text_content_changes`
+compares paths below each snapshot's project relative to it when the two projects differ, and as they are outside it). Since two
+sessions now write one variant file, a session re-reads its header before skipping a store. The declines for a stored base of other
+text, for differing generated outputs and for a differing folder listing name what differed. Not done: the whole-build session
+records and the prepared-input tier stay keyed by path and stamp, so a root's first visit re-prepares its inputs (6,865 files, about
+3.4 s) and takes its front end from the stored tree; the one-shot plan/expansion work of lane `compiler/one-shot-stored-plan` is the
+next cost there.
+
+**Slice 3: memory per extra session, eviction order.** Measured below: a second session resident beside the first adds 1.5-2.4 GB at
+peak (the shared store holds the rest), so two or three sessions peak at 8.2-10.0 GB private against 7.2-8.1 GB for one, and free
+memory stayed at or above 16 GB (reserve 12 GB). The budget (8 GB, unchanged) is honoured at rest: after a concurrent batch the
+least recently used idle session is stored and released (the `evicted:memory-budget` misses below), the most recently used root
+keeps its session, and the next compile takes that root first. Eviction order is what the plan asked: never a session with a
+request running, the least recently used idle one first, its base stored before it goes. Slice 4 (one session, a view per worktree)
+is not needed for these numbers: it would only pay if a view cost well under the 1.5-2.4 GB an extra session costs now.
+
+**Tests.** `daemon::service::tests::six_session_contract::concurrent_roots::two_roots_compiling_at_once_publish_their_serial_outputs_and_a_cancelled_one_poisons_nothing`
+(two roots through the real request handler, both admitted at once (`running == 2`) before either builds; initial, body edit and
+append revisions each byte-identical to the same builds one after the other in a second daemon and equivalent to a fresh compile;
+root 0's request is held at its host and superseded (cancelled) while root 1 builds; root 1 and root 0's next build equal the
+serial daemon's; every wait bounded, permits and workers back to 0),
+`variant_spill::a_second_compile_roots_first_build_patches_the_base_another_root_stored` (one cache root, outputs in the roots, a
+nested `.dme`: root 1's first build restores and patches root 0's stored base, equivalent to a fresh compile of root 1; root 0 still
+patches its own live base), `soft_memory::adaptive_tests::running_builds_reserve_what_they_have_not_grown_yet`,
+`variant_spill::tests::keys_separate_manifests_defines_and_policies_not_directories`; `compile_root.test.ts`: two worktrees take two
+roots at once, each a view of its own worktree, a third waits until one frees, the marker lives beside the root. `cargo test -p dmbc`:
+1170 pass; `bun test lib/compile_root.test.ts lib/machine_slots.test.ts`: 26 pass; `dq_machine_slots.sh selftest`: ok.
+
+**Proof on the real project** (production `deepquarry.dme`, release build, private daemon namespace and roots): pool-c1 compiled whole
+in root 1; then pool-c2 in root 1 and, at the same time, pool-c1 with a body edit in root 2 (its first visit, a new session): root 2
+restored root 1's stored base ("restored the stored patch base of this program text"), patched 1 body, 32.3 s (the whole compile was
+73.7 s), and its `.dmb` and `.rsc` are byte-identical to a fresh `--no-daemon --no-cache` compile of the same tree (`dmb-equiv --all`
+EQUIVALENT). Before the shallowest-manifest fix the same run declined on the restored base ("goodies_lefthand.dmi roster"), compiled
+whole, and was byte-identical too: the outputs carry no root path.
+
+**Measured** (2026-11-30, release `6643ebc8b6`, production `deepquarry.dme` with `-DCBT` through `tools/build/e2e_compile.ts`, three
+worktrees pool-2, pool-c1, pool-c2 on one commit, a fresh private daemon, warm disk cache, 4 workers per compile, one sample per row;
+the machine was shared with the user's desktop session and another lane, CPU load 50% before the run, so read the ratios). An edit
+is a one-line body change in each worktree, a whole compile an added type in each. "Serial" is today's behaviour: one root, the
+three worktrees one after the other (each a worktree switch: a patch where the trees' non-text inputs agree, a whole compile where
+they do not, as between lanes). Walls are per compile, client side (slot wait included); peak is the daemon's private bytes.
+
+| Run | Compiles | Wall each (s) | Batch wall (s) | Serial batch (s) | Peak private (GB) | Min free (GB) |
+|---|---|---|---|---|---|---|
+| serial, edits (2 rounds) | 3 | 32.2, 31.8, 38.5 / 32.0, 29.2, 42.9 | 103.5 / 104.9 | - | 7.25-7.53 | 25.0 |
+| 2 edits at once (2 rounds) | 2 | 32.4, 20.1 / 9.2, 17.9 | 32.8 / 18.8 | about 64 | 8.16-8.57 | 26.2 |
+| 3 edits at once, 3 slots (2 rounds) | 3 | 39.2, 55.3, 91.2 / 13.4, 45.1, 90.2 | 92.1 / 91.4 | about 104 | 9.17-9.47 | 24.3 |
+| 3 edits submitted, 2 slots | 3 | 37.7, 56.8, 79.3 | 80.4 | about 104 | 9.18 | 25.0 |
+| serial, whole | 3 | 61.2, 74.4, 61.1 | 198.0 | - | 7.97-8.09 | 23.6 |
+| 2 whole at once | 2 | 53.2, 56.5 | 57.8 | about 136 | 9.62 | 16.0 |
+| 3 whole at once, 3 slots | 3 | 47.5, 59.5, 118.5 | 119.9 | 198.0 | 9.30-9.58 | 17.3 |
+| 3 whole submitted, 2 slots | 3 | 57.7, 73.2, 105.4 | 106.8 | 198.0 | 9.62-10.01 | 25.0 |
+
+An earlier run of the same matrix on the slice-1 build (one sample, a lighter load, my own cargo build overlapping two rows): serial
+whole 23.0-27.5 s each (78.6 s for three), two at once 35.8 s for two (1.4x), three at once 79.1 s (no gain); edits 75.9 s for three
+serial, 34.4-48.6 s for two at once, 35.2-50.2 s for three at once.
+
+Reading: two compiles at once cut a batch to 0.3-0.5 of serial for edits and to 0.4-0.7 for whole compiles. Besides the overlap,
+each worktree tends to keep a root, so fewer compiles are worktree switches (the 9.2 s and 17.9 s round patched in both roots). A
+third concurrent compile adds nothing: at 4 workers per compile the daemon's 8 workers admit two, so the third waits in the daemon
+(its wall is about the other two plus its own compile) and holds a third session's memory meanwhile; with 2 slots the same third
+compile queues for a slot instead and the batch is as fast or faster (80.4 vs 92 s edits, 106.8 vs 119.9 s whole). Memory stayed in
+bounds in every row (peak 10.0 GB, free at least 16 GB against the 12 GB reserve), and the daemon runs below normal priority as before.
+
+**Default: `DQ_SLOTS_DM_COMPILE=2`** (was 1; `tools/dq_machine_slots.sh`, `tools/build/lib/machine_slots.ts`, AGENTS.md,
+`doc/rewrite/agent_workflow.md` section 10). Two because the second compile is where the measured throughput is, a third is queued by
+the daemon's worker cap anyway and costs another 1.5-2.4 GB at peak on the user's desktop. Raising it pays only together with more
+daemon workers or fewer per compile, which this lane did not change.
+
+**What remains.** Path-keyed session records and the prepared-input tier (a root's first visit re-prepares its inputs: a content
+fallback, slice 2 of the plan, not done); root preference by worktree as well as by recency (a worktree that comes back to the root
+it last used patches without a switch; with one resident session under the budget recency wins today); slice 4 only if the per-session
+cost must fall below the budget.
 
 ## CPU of a one-shot whole compile, stage by stage (2026-11-29, lane `compiler/one-shot-frontend-disk`)
 

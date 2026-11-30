@@ -13,7 +13,9 @@
 #   source tools/dq_machine_slots.sh; slots_acquire <class> [label]; ...; slots_release   # in a script (set a trap)
 #
 # Classes and default counts (an env var overrides each; 0 turns that class off; DQ_SLOTS=0 turns all of it off):
-#   dm_compile      DQ_SLOTS_DM_COMPILE=1       a DreamMaker compile (tools/build/lib/byond.ts DreamMaker())
+#   dm_compile      DQ_SLOTS_DM_COMPILE=2       a DM compile: DreamMaker (tools/build/lib/byond.ts DreamMaker()) or native, where slot N is
+#                                               compile root N (tools/build/lib/compile_root.ts), so two worktrees compile at once
+#                                               (measured: tools/dmb/doc/retained_frontend.md, "Several worktrees compiling at once")
 #   test_world      DQ_SLOTS_TEST_WORLD=2       one DreamDaemon unit-test world (tools/build/build.ts runIsolatedTestWorld()). A full-suite dm-test
 #                                               (DQ_SLOTS_SUITE=1) may hold all of the capacity; every other caller holds at most
 #                                               DQ_SLOTS_TEST_WORLD_FOCUSED (2). Setting DQ_SLOTS_TEST_WORLD itself is one limit for everyone.
@@ -92,7 +94,7 @@ slots_capacity() { # class -> count (0 = off)
 	val="${!var:-}"
 	if [ -z "$val" ]; then
 		case "$cls" in
-			dm_compile) val=1 ;;
+			dm_compile) val=2 ;;
 			test_world) val="$(slots_default_test_world)" ;;
 			cargo) val=1 ;;
 			*) val=1 ;;
@@ -692,7 +694,7 @@ slots_selftest() {
 	# 3. a class with 0 slots is off.
 	DQ_SLOTS_CARGO=0 bash "$0" run cargo -- echo unlimited | grep -q unlimited || { echo "FAIL: DQ_SLOTS_CARGO=0 should run without a limit"; ok=0; }
 	# 4. env counts.
-	[ "$(DQ_SLOTS_DM_COMPILE=5 slots_capacity dm_compile)" = 5 ] && [ "$(unset DQ_SLOTS_CARGO; slots_capacity cargo)" = 1 ] || { echo "FAIL: capacity env"; ok=0; }
+	[ "$(DQ_SLOTS_DM_COMPILE=5 slots_capacity dm_compile)" = 5 ] && [ "$(unset DQ_SLOTS_CARGO; slots_capacity cargo)" = 1 ] && [ "$(unset DQ_SLOTS_DM_COMPILE; slots_capacity dm_compile)" = 2 ] || { echo "FAIL: capacity env"; ok=0; }
 	# 4b. the merge reserve: with 3 test_world slots a lane caller may use 2, a priority 0 caller all 3, and a class below 3 reserves nothing.
 	[ "$(DQ_SLOTS_TEST_WORLD=3 DQ_SLOT_PRIORITY=1 slots_group_size test_world 9)" = 2 ] && [ "$(DQ_SLOTS_TEST_WORLD=3 DQ_SLOT_PRIORITY=0 slots_group_size test_world 9)" = 3 ] 		&& [ "$(slots_usable test_world 2 1)" = 2 ] && [ "$(DQ_SLOTS_MERGE_RESERVE=9 slots_usable test_world 3 1)" = 1 ] && [ "$(slots_usable dm_compile 2 1)" = 2 ] 		|| { echo "FAIL: merge reserve"; ok=0; }
 	# 5. a group is clamped to the capacity and starts only when it has all its slots; two groups never run each on part of the budget.

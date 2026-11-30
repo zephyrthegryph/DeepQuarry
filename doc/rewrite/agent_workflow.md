@@ -146,7 +146,7 @@ semaphore shared by every worktree on the machine (state under `E:/dq-cache/slot
 
 | Class | Default | Taken by | Count variable |
 |---|---|---|---|
-| `dm_compile` | 2 | every `DreamMaker()` compile (`lib/byond.ts`) | `DQ_SLOTS_DM_COMPILE` |
+| `dm_compile` | 2 | every DM compile: DreamMaker (`lib/byond.ts`) and native; native slot N is compile root N (`lib/compile_root.ts`: `<key>`, then `<key>-rN`), so two worktrees compile at once, each in its own root and daemon session (measured in `tools/dmb/doc/retained_frontend.md`, "Several worktrees compiling at once") | `DQ_SLOTS_DM_COMPILE` |
 | `test_world` | a third of the CPUs, 2 to 6 (5 on 16) | each unit-test world's DreamDaemon launch (`runIsolatedTestWorld()` in `build.ts`: focused, split and sharded worlds) | `DQ_SLOTS_TEST_WORLD` |
 | `cargo` | 1 | every cargo invocation of `build.ts` (analyze, verdigris, dmbc) | `DQ_SLOTS_CARGO` |
 

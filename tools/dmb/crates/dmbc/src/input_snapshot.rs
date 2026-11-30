@@ -658,17 +658,20 @@ impl InputSnapshot {
         let set = |root: Option<&Path>, paths: &mut dyn Iterator<Item = &PathBuf>| -> BTreeSet<PathBuf> {
             paths.map(|path| relative(root, path)).collect()
         };
-        let folders_differ = || {
-            if same_root {
-                return self.folders != other.folders;
-            }
+        if listings && self.folders != other.folders {
+            // The first folder whose listing differs, named in the decline (relative to the project when the roots differ).
             let map = |root: Option<&Path>, folders: &BTreeMap<PathBuf, FolderListing>| -> BTreeMap<PathBuf, FolderListing> {
                 folders.iter().map(|(path, listing)| (relative(root, path), listing.clone())).collect()
             };
-            map(mine, &self.folders) != map(theirs, &other.folders)
-        };
-        if listings && folders_differ() {
-            return Err("resource folder listing".into());
+            let (left, right) = (map(mine, &self.folders), map(theirs, &other.folders));
+            if left != right {
+                let differing = left
+                    .iter()
+                    .find(|(path, listing)| right.get(*path) != Some(listing))
+                    .map(|(path, _)| path.display().to_string())
+                    .or_else(|| right.keys().find(|path| !left.contains_key(*path)).map(|path| path.display().to_string()));
+                return Err(format!("resource folder listing ({})", differing.unwrap_or_default()));
+            }
         }
         if listings
             && (if same_root {

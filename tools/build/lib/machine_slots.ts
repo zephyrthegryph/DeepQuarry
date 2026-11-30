@@ -13,7 +13,8 @@
  * heartbeat is older than DQ_SLOTS_STALE_SEC (default 600). The start time is compared only where this process can read it (/proc on
  * Linux; a Windows node cannot read an MSYS /proc). A dead slot is removed by the next waiter, so a crashed run never blocks the queue.
  *
- * Counts (an env var overrides each; 0 turns that class off; DQ_SLOTS=0 turns all of it off): dm_compile DQ_SLOTS_DM_COMPILE=1,
+ * Counts (an env var overrides each; 0 turns that class off; DQ_SLOTS=0 turns all of it off): dm_compile DQ_SLOTS_DM_COMPILE=2
+ * (DreamMaker and native compiles; native slot N is compile root N, tools/build/lib/compile_root.ts),
  * test_world DQ_SLOTS_TEST_WORLD=2, cargo DQ_SLOTS_CARGO=1. dm_compile and cargo are never held while waiting for another class.
  */
 
@@ -54,7 +55,9 @@ function isSuite(opts?: { suite?: boolean }): boolean {
   return opts?.suite ?? process.env.DQ_SLOTS_SUITE === '1';
 }
 
-const DEFAULTS: Record<string, number> = { dm_compile: 1, test_world: defaultTestWorlds(), cargo: 1 };
+/** dm_compile 2: two worktrees compile at once, each in its own compile root; a third gains nothing at the daemon's 8 workers
+ * (tools/dmb/doc/retained_frontend.md, "Several worktrees compiling at once"). */
+const DEFAULTS: Record<string, number> = { dm_compile: 2, test_world: defaultTestWorlds(), cargo: 1 };
 const HEARTBEAT_MS = Number(process.env.DQ_SLOTS_HEARTBEAT_SEC ?? 15) * 1000;
 const POLL_MS = Number(process.env.DQ_SLOTS_POLL_SEC ?? 3) * 1000;
 
