@@ -2011,5 +2011,47 @@ holds another set's base ("stored patch base found ... no retained output"): `re
 request's own program text and declaration identity, and the paths that admit another text (the appended callables, the
 numeric default edits) are computed by the front end relative to the tree it built before, which a new process does not
 have. Using the stored base of another declaration set needs that tree too (the stored tree of the base's skeleton,
-`frontend_tree_disk`, as the predecessor of the change set); not done here. After that one whole compile the base of the new
+`frontend_tree_disk`, as the predecessor of the change set): done in the next section. After that one whole compile the base of the new
 text is stored and every later switch to it restores it.
+
+## A new process patches another declaration set's stored base (lane `compiler/patch-pass-proportional`, 2026-11-30; end of item 2 of the worktree-switch work)
+
+Before: a fresh daemon's or a one-shot compile's first build of a declaration set with no stored base and no stored tree of
+its own text compiled whole, although the variant's spill directory held the base of another declaration set (lane A's) and
+the cache held lane A's front-end tree. Now:
+- **Trees by identity.** `FrontendTreeDisk::store` stages, beside each tree (stage 14, keyed by its skeleton rows and engine),
+  an alias record keyed by the tree's declaration identity whose payload is the tree's key; `load_by_identity` follows it
+  (`StoredTrees` gained both). A spill header records its variant (`Header::variant`, spill version 5) so
+  `variant_spill::of_variant` lists the variant's stored bases, newest first.
+- **Predecessor.** Before the front end runs, the request hands the semantic state the declaration identities of the
+  variant's stored bases (`RetainedGeneration::stored_declaration_sets`, `RetainedSemanticTree::hint_predecessors`). A state
+  with no entry whose own rows have no stored tree restores the first hinted tree stored (`restore_predecessor`:
+  `tree_codec::decode_standalone` rebuilds the stored leaves with their meanings, the identity must match, the entry is
+  materialized) and keeps it as its entry instead of dropping it. The request's tree is then derived from it by the ordinary
+  update, splice or rebuild path, exactly as in a session that built lane A, so `appended_callables().from_identity` (and
+  `default_edits`) name lane A's tree. A tree derived from a predecessor is not stored (only trees built without one are).
+- **Base.** When no base of the request's text is stored and the edit is relative to a predecessor tree, admission restores
+  the variant's stored base built from that tree (`restore_patch_base_of_tree`, by `Header::declarations`), and the appended
+  path admits on it as it does on a live base.
+Soundness: the predecessor is the tree a session that built lane A held (it was built without a predecessor, and the stored
+form decodes to it field for field); every later step is the hot session's. The appended path's output is dmb-equiv
+EQUIVALENT to a fresh compile, not byte-identical (as on a live base); numeric default edits still decline on a restored base
+(the expanded program text is not stored), and removals, added types and changed parents still compile whole (no path admits
+another text for them).
+
+Tests: `declaration_switch::a_new_process_patches_another_declaration_sets_stored_base` (lane A whole in one daemon, lane B
+with a body edit in a new daemon and in a new one-shot process; added global proc and added type proc patch in both, every
+output equal to a fresh compile; the report lists the other four kinds, which compile whole and correctly),
+`tree_codec::tests::a_hinted_predecessor_of_other_rows_is_restored_and_the_edit_is_computed_from_it` (standalone decode equal
+to the built tree, every truncation an error, the appended edit from the hinted tree equals a fresh build, an unknown hint
+builds and stores as before). Two tests whose subject is a whole compile now edit a type instead of adding a proc
+(`a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored`,
+`a_crlf_checkout_with_a_continued_string_initializer_compiles_to_its_lf_twin`). `cargo test -p dmbc -p dm-tree`: 1167 + 329 pass.
+
+Measured, production tree (`deepquarry.dme`, release, one-shot `--no-daemon --workers 8`, private `DMB_CACHE_DIR`, one output
+directory as a worktree has, one sample each on a shared machine): lane A cold whole compile 47.1 s (stores tree 102 MB and
+base 135.8 MB); lane B = one appended global proc. Before (inherited HEAD `b2ec6981f2` build, same warm cache copy): whole
+compile, 80.9 s wall. After: 18.1 s wall: predecessor tree restored in 0.56 s (441,924 meanings decoded), splice dirty=1 in
+0.08 s, base restored in 0.79 s, 1 callable appended, 1 body lowered, admit and patch 2.2 s. Output: `.rsc` byte-identical to a
+fresh `--no-cache` compile, `.dmb` `dmb-equiv --all` EQUIVALENT (also with `--strict-order`). Not stored after such a patch:
+lane B's own base and tree, so the next new process of lane B restores lane A's again (the same path, not a whole compile).
