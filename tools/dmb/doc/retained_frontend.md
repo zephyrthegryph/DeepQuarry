@@ -2159,3 +2159,92 @@ compile, 80.9 s wall. After: 18.1 s wall: predecessor tree restored in 0.56 s (4
 0.08 s, base restored in 0.79 s, 1 callable appended, 1 body lowered, admit and patch 2.2 s. Output: `.rsc` byte-identical to a
 fresh `--no-cache` compile, `.dmb` `dmb-equiv --all` EQUIVALENT (also with `--strict-order`). Not stored after such a patch:
 lane B's own base and tree, so the next new process of lane B restores lane A's again (the same path, not a whole compile).
+
+## The directive plan from disk (2026-11-30, lane `compiler/one-shot-stored-plan`; step 3 of "Plan: the front end of a new process from disk")
+
+**Where a one-shot body edit's wall goes (before this change).** Release build of master `28cc06028c`, `dmbc compile
+deepquarry.dme --no-daemon --progress --workers 8`, `DMB_TIMINGS_DETAIL=1`, numeric body edits in `code/content/admin/topic.dm`,
+the user's machine loaded (CPU 34-93%). One sample (11.8 s in the request, 13.3 s process wall; the other two 13.9 and 14.8 s):
+
+| Stage | s | sized by | lane |
+|---|---|---|---|
+| process start, exit, cache budget pass (outside the request) | 1.0 | program | |
+| stored-record checks (2 records, 10,767 files, 1,689 folders, 13,824 negative probes each) | 1.13 (0.83-2.59) | program | `compiler/patch-pass-proportional` |
+| input scan (6,921 prepared inputs from disk) | 0.44 | program | |
+| front end: plan 0.54, expansion 0.68, declaration parsing 1.01, tree restore 0.96, callable roster 0.11, source index 0.09, other 0.1 | 3.49 | program | this lane |
+| front-end handoff (source checks 0.33, source shape) | 0.41 | program | |
+| captured facts | 0.16 | program | |
+| resources and maps | 1.46 | program | |
+| early admission (the proofs again) | 0.24 | program | `compiler/patch-pass-proportional` |
+| startup capture (6,202 static-bearing bodies) | 0.86 | program | `compiler/patch-pass-proportional` |
+| ABI preparation (105,882 units, waves 1.7) | 2.09 | program | `compiler/patch-pass-proportional` |
+| base restore (74 MB), admit, lower one body, splice | 1.15 | base program-sized | `compiler/patch-pass-proportional` |
+| publication | 0.44 | program | |
+
+Largest non-proportional costs, in order: the front end (3.5 s, of it 2.2 s plan, expansion and declaration parsing), ABI
+preparation (2.1 s), resources and maps (1.5 s), stored-record checks (1.1 s, and again in early admission), process start and
+exit (1.0 s), startup capture (0.9 s), base restore (0.9 s). Nothing in this lane's reach is clearly larger and tractable than the
+front end, so plan step 3 was done as asked, the plan first.
+
+**What landed.** A request whose semantic state remembers no frontend (every one-shot compile, a daemon session's first request)
+restores the newest stored directive plan of its project and compiler image (`dm_preprocess::regions::restore_plan`, cache stage 17)
+and plans from it with `plan_regions_after`: the patch of `plan_patch.rs`, given the changed files directly instead of asking the
+provider's `changes_since` (a revision of another process means nothing here). If the patch declines (the manifest changed, a
+changed file read twice, a subtree that ends in another state), the ordered pass adopts from the restored plan as from a retained one.
+- **Encoding** (`plan_codec.rs`): everything the plan holds except the source texts; for each file its text digest (xxh3-128) and
+  length. Macro environments are one table, deduplicated by (length, fingerprint) and ordered by where the pass first holds them,
+  each a delta from the one before (`MacroEnvironment::changed_bindings`, which skips the persistent map's shared nodes); decoding
+  applies the deltas (`with_bindings`), so the restored snapshots share unchanged nodes as the pass's own do, and each decoded
+  environment's length and fingerprint must equal the stored ones. Segments are runs of prepared line indexes of their region's
+  file (`SegmentLines::index_runs`). The production plan is 6.67 MB (5,397 environments, 15,460 regions, 6,922 files).
+- **Validation.** Restoring takes each file's text, line starts and prepared lines from the request's provider when its digest and
+  length are the stored ones. A file whose text differs (or that the provider does not serve prepared) is left out of
+  `source_texts`, its regions keep spans and effects but no segments, and it is in the restored plan's `changed` set. The patch
+  plans exactly those files' subtrees again; the ordered pass never adopts a subtree that read one (its text is not in the plan) and
+  never matches a region of one (`match_fresh_regions` now requires the previous plan to hold the region's file). The include path
+  of a directive is a pure function of its operand (no probing), so the texts of the files a plan read are all it depends on.
+- **Key and choice.** The lookup key is the project manifest and defines (`stored_plan_key`), hashed with the compiler image (a
+  plan another planner made is never a base). Plans accumulate under the key, one per new program text a process plans, until the
+  cache's size and age caps evict their segments (`tools/ci/disk_budget.toml`, `[cache.dmbd]`); a 24-byte pointer record per plan
+  (sequence, input digest) lets a lookup take the newest without reading the others, and the plan itself is keyed by its input
+  digest. A plan whose input digest equals the restored one's is not stored again; otherwise it is encoded on a low-priority helper
+  thread (0.29-0.45 s CPU) and staged with the request's cache batch, as the stored tree is. Off for `--no-cache` and verification
+  captures.
+- **Fixed on the way:** a patched plan that replanned nothing (a restored plan of exactly the current inputs) asked the request's
+  capture for no file, and the source index was built from that empty capture ("include region lies outside captured source"); it
+  now takes the plan's texts whenever the plan was patched (`rebuilt_files`). That error now names the region, file and captured
+  length.
+
+Tests: `a_stored_plan_restores_as_the_previous_plan_of_a_new_process` (round trip, byte-identical re-encode, digest; the ordered pass
+and the patch from a restored plan for no change, a body edit, a nested define change and a manifest change; truncated bytes),
+`a_stored_plan_patches_a_file_the_provider_only_reads`, and in dm-tree
+`a_new_state_plans_from_the_newest_stored_plan_and_stores_each_new_one_once` (the whole frontend against one built without a store:
+the same inputs, a body edit, the newest of two, a revert, an unreadable newest record passed over) and
+`a_provider_without_prepared_sources_plans_everything_again`.
+
+Proof (release, production tree, one-shot default host against a fresh `--no-daemon --no-cache` compile of the same binary, numeric
+edits: prime, body, body, added proc, body after it, revert): `.dmb` and `.rsc` byte-identical at all six. Every step after the
+prime restored the stored plan (1 changed file) and patched one subtree (`1 replanned, 15459 regions of 15460 copied`).
+`DMB_FRONTEND_VERIFY=1` (the incremental plan against a full pass): equal at the six steps (dev-fast, an earlier build that adopted
+through the ordered pass) and at two more body edits through the patch (release).
+
+Measured (release, one binary; A = restore and store turned off by a temporary switch, which is master's behaviour; B = this
+change; interleaved per edit, 8 workers, CPU load 34-71%):
+
+| | A | B |
+|---|---|---|
+| directive planning | 0.551, 0.567, 0.580, 0.604 s | 0.139, 0.141, 0.141, 0.169 s |
+| front end total | 3.20, 3.82, 3.86, 3.98 s | 2.88, 3.18, 3.29, 3.46 s |
+| process wall | 13.3, 13.3, 14.2, 14.5 s | 12.4, 13.2, 13.6, 13.9 s |
+
+The restore is 0.13-0.16 s of B's planning (decode 0.024, file comparison 0.037 (lookup 0.025, digests on 8 threads 0.004), the
+environments 0.035, the rest 0.035); the patch itself is about 0.01 s. Wall differences beyond the planning are machine noise.
+
+**Not done, and why.** The expansion (0.58-0.65 s) is not stored. `expand_regions_reusing` needs the previous expansion whole: the
+joined text (about 90 MB), its origin rows and every region's receipt with its `ExpansionRecord`. Stored per process that is a
+record of well over 100 MB written after every edit, and reading it back costs about what the stage costs now (the stage already
+hydrates 15,460 per-region records from the disk memo and joins them in parallel). What would make it proportional is consumers
+that do not need the whole joined text rebuilt: the declaration parser works on chunks of it (10,499 chunks: scan 0.35 s, fragment
+inflate 0.39 s), the origin mapping on rows per region. Declaration parsing (1.0-1.3 s) has the same shape: its reuse path
+(`RetainedDeclarations`, the carried-text chunk table) is keyed to the previous revision's text in memory. Both need the retained
+declaration state on disk keyed by chunk content and the macro reads (item 3 of the plan above), not a stored blob.

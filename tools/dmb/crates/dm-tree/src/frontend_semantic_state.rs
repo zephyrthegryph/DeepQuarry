@@ -45,6 +45,11 @@ pub trait StoredTrees: Send + Sync {
     /// (`None`: nothing to store) and may run off the request path, but must finish before the request's cache batch is
     /// published.
     fn store(&self, key: u128, identity: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>);
+    /// As `load`, for stored directive plans (`dm_preprocess::regions::restore_plan`), newest first; a store without plans
+    /// offers none.
+    fn load_plan(&self, _key: u128, _admit: &mut dyn FnMut(&[u8]) -> bool) {}
+    /// As `store`, for a directive plan (`dm_preprocess::regions::encode_plan`); a store without plans drops it.
+    fn store_plan(&self, _key: u128, _encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {}
 }
 /// Remembered deltas; a consumer that last saw an older revision recomputes.
 const DELTA_LOG: usize = 64;
@@ -88,6 +93,100 @@ impl RetainedSemanticTree {
     /// Entries restored from the attached store and admitted.
     pub fn restored(&self) -> u64 {
         self.restored
+    }
+    /// The newest stored directive plan of this project and defines, restored against `provider`'s current texts, with the
+    /// input digest it was stored under: the previous plan of a request whose state remembers none (`previous_frontend`).
+    /// The ordered pass proves every subtree it adopts from it, so any stored plan of the project is a sound base.
+    pub(super) fn restore_plan<P: dm_preprocess::SourceProvider>(
+        &self,
+        project: &std::path::Path,
+        defines: &std::collections::BTreeMap<String, String>,
+        provider: &P,
+    ) -> Option<(dm_preprocess::regions::RestoredPlan, u128)> {
+        let store = self.store.as_ref()?;
+        let started = std::time::Instant::now();
+        let _timer = dm_profile::detail_timer("plan.restore");
+        let key = dm_preprocess::regions::stored_plan_key(project, defines);
+        // The newest plan (the closest to the current inputs) is offered first; one that does not decode is passed over.
+        let (mut offered, mut restored) = (0usize, None);
+        let mut outcome = String::from("none");
+        store.load_plan(key, &mut |bytes| {
+            offered += 1;
+            match dm_preprocess::regions::restore_plan(bytes, provider) {
+                Ok(found) => {
+                    let digest = dm_preprocess::regions::stored_plan_header(bytes).map_or(0, |(_, digest)| digest);
+                    let stats = found.stats;
+                    outcome = format!(
+                        "restored ({} bytes; {} files, {} changed; {} regions without lines; {} environments; decode={:.3}s compare={:.3}s (lookup={:.3}s digest={:.3}s) environments={:.3}s assemble={:.3}s)",
+                        stats.bytes,
+                        stats.files,
+                        stats.stale_files,
+                        stats.stale_regions,
+                        stats.environments,
+                        stats.decode.as_secs_f64(),
+                        stats.compare.as_secs_f64(),
+                        stats.lookup.as_secs_f64(),
+                        stats.digest.as_secs_f64(),
+                        stats.rebuild_environments.as_secs_f64(),
+                        stats.assemble.as_secs_f64(),
+                    );
+                    restored = Some((found, digest));
+                    true
+                }
+                Err(error) => {
+                    outcome = format!("stored plan unreadable: {error}");
+                    false
+                }
+            }
+        });
+        crate::change_set::record_outcome(format!(
+            "frontend stored plan: {outcome} ({offered} offered) in {:.3}s",
+            started.elapsed().as_secs_f64()
+        ));
+        restored
+    }
+    /// Stage `plan` for the next process (`StoredTrees::store_plan`), unless it is the plan of the inputs `restored_digest`
+    /// names (the stored plan this request restored). Encoding runs off the request path.
+    pub(super) fn store_plan(
+        &self,
+        project: &std::path::Path,
+        defines: &std::collections::BTreeMap<String, String>,
+        plan: dm_preprocess::regions::DirectivePlan,
+        restored_digest: Option<u128>,
+    ) {
+        let Some(store) = self.store.as_ref() else {
+            return;
+        };
+        let key = dm_preprocess::regions::stored_plan_key(project, defines);
+        store.store_plan(
+            key,
+            Box::new(move || {
+                let started = std::time::Instant::now();
+                if restored_digest == Some(dm_preprocess::regions::plan_digest(&plan)) {
+                    crate::change_set::record_outcome(
+                        "frontend stored plan: not stored again (the inputs of the restored plan)".into(),
+                    );
+                    return None;
+                }
+                let sequence = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |elapsed| elapsed.as_nanos() as u64);
+                match dm_preprocess::regions::encode_plan(&plan, sequence) {
+                    Ok(bytes) => {
+                        crate::change_set::record_outcome(format!(
+                            "frontend stored plan: encoded {} bytes in {:.3}s",
+                            bytes.len(),
+                            started.elapsed().as_secs_f64()
+                        ));
+                        Some(bytes)
+                    }
+                    Err(error) => {
+                        crate::change_set::record_outcome(format!("frontend stored plan: not stored: {error}"));
+                        None
+                    }
+                }
+            }),
+        );
     }
     /// The declaration identities of the trees the caller's stored outputs were built from (a patch base of another
     /// declaration set), most wanted first. A request of this state that finds no retained entry and no stored tree of

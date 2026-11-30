@@ -523,3 +523,103 @@ fn a_plan_of_other_defines_is_a_base_for_the_ordered_pass_and_never_for_the_patc
     assert_eq!(reuse.rebased_subtrees, 4, "{reuse:?}");
     assert_eq!(plan.defines, defines);
 }
+
+/// A stored plan (`plan_codec`) is the previous plan of a new process: other preparations of the same texts restore it whole,
+/// the ordered pass adopts its subtrees and equals a full pass, a changed file is left out and planned again, and bytes that do
+/// not decode are declined.
+#[test]
+fn a_stored_plan_restores_as_the_previous_plan_of_a_new_process() {
+    let project = Path::new("project.dme");
+    let memo = Memo::default();
+    let first = Prepared::new(&defaults(), None);
+    let (plan, _) = full(&first, &memo);
+    let bytes = encode_plan(&plan, 7).unwrap();
+    assert_eq!(stored_plan_header(&bytes), Some((7, plan_digest(&plan))));
+    // A new process: its own preparations of the same texts, and nothing says what changed.
+    let fresh = Prepared::new(&defaults(), None).silent();
+    let RestoredPlan { plan: restored, changed, stats } = restore_plan(&bytes, &fresh).unwrap();
+    assert_eq!((stats.files, stats.stale_files, stats.stale_regions), (plan.source_texts.len(), 0, 0));
+    assert!(changed.is_empty());
+    plans_equal(&restored, &plan).unwrap();
+    assert_eq!(plan_digest(&restored), plan_digest(&plan));
+    assert_eq!(encode_plan(&restored, 7).unwrap(), bytes, "a restored plan encodes to the same bytes");
+    let (walked, reuse) = plan_regions_incremental(project, &fresh, &BTreeMap::new(), Some(&memo), Some(&restored));
+    plans_equal(&walked, &full(&fresh, &memo).0).unwrap();
+    assert!(reuse.subtrees >= 4, "{reuse:?}");
+    assert_eq!(reuse.declined.files, 0, "{reuse:?}");
+    // Nothing changed: the patch is the restored plan itself.
+    let (patched, reuse) = plan_regions_after(project, &fresh, &BTreeMap::new(), Some(&memo), &restored, &changed);
+    plans_equal(&patched, &plan).unwrap();
+    assert_eq!(reuse.copied_regions, plan.regions.len(), "{reuse:?}");
+    // A body edit in one file: that file is stale, its subtree is planned again, the result is the full plan.
+    let edited_tail = "/proc/tail()\n    return N + 2\n/datum/tail_type\n    var/v = N\n";
+    let edited = Prepared::new(&world(MANIFEST, A, B, B_CHILD, C, edited_tail), None).silent();
+    let RestoredPlan { plan: restored, changed, stats } = restore_plan(&bytes, &edited).unwrap();
+    assert_eq!(stats.stale_files, 1);
+    assert!(stats.stale_regions >= 1);
+    assert_eq!(changed, BTreeSet::from([PathBuf::from("tail.dm")]));
+    assert!(!restored.source_texts.contains_key(Path::new("tail.dm")));
+    let edited_full = full(&edited, &memo).0;
+    let (walked, reuse) = plan_regions_incremental(project, &edited, &BTreeMap::new(), Some(&memo), Some(&restored));
+    plans_equal(&walked, &edited_full).unwrap();
+    assert_eq!(reuse.declined.files, 1, "{reuse:?}");
+    assert!(reuse.subtrees >= 3, "{reuse:?}");
+    // The patch plans the changed file's subtree again and keeps the rest.
+    let (patched, reuse) = plan_regions_after(project, &edited, &BTreeMap::new(), Some(&memo), &restored, &changed);
+    plans_equal(&patched, &edited_full).unwrap();
+    assert_eq!(reuse.replanned, 1, "{reuse:?}");
+    // A define changed in a nested file: the subtrees after it see another state, and the result is still the full plan.
+    let edited_b = B.replace("#define LOCAL 5", "#define LOCAL 6");
+    let edited = Prepared::new(&world(MANIFEST, A, &edited_b, B_CHILD, C, TAIL), None).silent();
+    let RestoredPlan { plan: restored, changed, .. } = restore_plan(&bytes, &edited).unwrap();
+    let edited_full = full(&edited, &memo).0;
+    let (walked, _) = plan_regions_incremental(project, &edited, &BTreeMap::new(), Some(&memo), Some(&restored));
+    plans_equal(&walked, &edited_full).unwrap();
+    let (patched, _) = plan_regions_after(project, &edited, &BTreeMap::new(), Some(&memo), &restored, &changed);
+    plans_equal(&patched, &edited_full).unwrap();
+    // The manifest changed: no patch (the changed file is the root); the ordered pass gives the full plan.
+    let manifest = MANIFEST.replace("#define N 3", "#define N 4");
+    let edited = Prepared::new(&world(&manifest, A, B, B_CHILD, C, TAIL), None).silent();
+    let RestoredPlan { plan: restored, changed, .. } = restore_plan(&bytes, &edited).unwrap();
+    let (patched, reuse) = plan_regions_after(project, &edited, &BTreeMap::new(), Some(&memo), &restored, &changed);
+    plans_equal(&patched, &full(&edited, &memo).0).unwrap();
+    assert_eq!(reuse.replanned, 0, "{reuse:?}");
+    // Bytes that are not a whole stored plan are declined.
+    assert!(restore_plan(&bytes[..bytes.len() / 2], &fresh).is_err());
+    assert!(restore_plan(b"not a plan", &fresh).is_err());
+    assert_eq!(stored_plan_header(b"short"), None);
+    // The key names the project and the defines.
+    let defines = BTreeMap::from([("X".to_string(), "1".to_string())]);
+    assert_ne!(stored_plan_key(project, &BTreeMap::new()), stored_plan_key(project, &defines));
+    assert_ne!(stored_plan_key(project, &BTreeMap::new()), stored_plan_key(Path::new("other.dme"), &BTreeMap::new()));
+}
+
+/// A provider that prepares every file but one, which it only reads (a file outside the request's prepared inputs).
+struct Partly<'a>(&'a Prepared, &'a str);
+impl SourceProvider for Partly<'_> {
+    fn read(&self, path: &Path) -> Result<String, String> {
+        self.0.read(path)
+    }
+    fn prepared_source(&self, path: &Path) -> Option<Arc<prepared_source::PreparedSource>> {
+        (path != Path::new(self.1)).then(|| self.0.prepared_source(path)).flatten()
+    }
+}
+
+/// A file the provider only reads (no prepared source) counts as changed: its subtree is planned again from its text.
+#[test]
+fn a_stored_plan_patches_a_file_the_provider_only_reads() {
+    let project = Path::new("project.dme");
+    let memo = Memo::default();
+    let first = Prepared::new(&defaults(), None);
+    let (plan, _) = full(&first, &memo);
+    let bytes = encode_plan(&plan, 1).unwrap();
+    for unprepared in ["dir/b_child.dm", "dir/b.dm", "tail.dm", "project.dme"] {
+        let fresh = Prepared::new(&defaults(), None).silent();
+        let partly = Partly(&fresh, unprepared);
+        let RestoredPlan { plan: restored, changed, .. } = restore_plan(&bytes, &partly).unwrap();
+        assert_eq!(changed, BTreeSet::from([PathBuf::from(unprepared)]));
+        let full_plan = plan_regions_with_memo(project, &partly, &BTreeMap::new(), &memo);
+        let (patched, _) = plan_regions_after(project, &partly, &BTreeMap::new(), Some(&memo), &restored, &changed);
+        plans_equal(&patched, &full_plan).unwrap_or_else(|why| panic!("{unprepared}: {why}"));
+    }
+}

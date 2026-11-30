@@ -50,6 +50,9 @@ mod tests;
 #[cfg(test)]
 #[path = "frontend_eol_tests.rs"]
 mod eol_tests;
+#[cfg(test)]
+#[path = "frontend_plan_store_tests.rs"]
+mod plan_store_tests;
 
 #[derive(Clone, Debug)]
 pub struct SourceFile {
