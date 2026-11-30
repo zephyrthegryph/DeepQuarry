@@ -578,8 +578,10 @@ pub fn restore_plan<P: SourceProvider>(bytes: &[u8], provider: &P) -> Result<Res
     };
     // Files: the current prepared source of each one whose text is the stored one.
     let compare_started = std::time::Instant::now();
-    let mut source_texts = BTreeMap::new();
-    let mut source_line_starts = BTreeMap::new();
+    // Collected in the stored (path) order and built in bulk: inserting path keys one by one compares paths component by
+    // component, most of this step.
+    let mut source_texts = Vec::with_capacity(wire.files.len());
+    let mut source_line_starts = Vec::with_capacity(wire.files.len());
     let mut prepared: HashMap<u32, Arc<prepared_source::PreparedSource>> = HashMap::with_capacity(wire.files.len());
     // The provider's prepared source of every file (serial: a provider need not be shared across threads), then the digests
     // of those of the stored length, on scoped threads (the production tree is 66 MB of text).
@@ -618,10 +620,12 @@ pub fn restore_plan<P: SourceProvider>(bytes: &[u8], provider: &P) -> Result<Res
             changed.insert(path.as_ref().clone());
             continue;
         };
-        source_texts.insert(path.as_ref().clone(), source.original().clone());
-        source_line_starts.insert(path.as_ref().clone(), Arc::clone(source.line_starts()));
+        source_texts.push((path.as_ref().clone(), source.original().clone()));
+        source_line_starts.push((path.as_ref().clone(), Arc::clone(source.line_starts())));
         prepared.insert(file.path, source);
     }
+    let source_texts: BTreeMap<_, _> = source_texts.into_iter().collect();
+    let source_line_starts: BTreeMap<_, _> = source_line_starts.into_iter().collect();
     stats.compare = compare_started.elapsed();
     // Environments, each from the one it is a delta of.
     let environments_started = std::time::Instant::now();

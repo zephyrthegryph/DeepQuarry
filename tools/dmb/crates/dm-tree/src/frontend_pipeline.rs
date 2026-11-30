@@ -104,7 +104,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     // the project as the previous plan (`plan_codec`): the ordered pass adopts what it proves unchanged from it. Read through
     // the request's provider directly: restoring is no read of the request; adopting a subtree reads its files as usual.
     let restored_plan = match (&previous, semantic_state.as_ref()) {
-        (None, Some(state)) if std::env::var_os("DMB_STORED_PLAN_MEASURE_OFF").is_none() => state.restore_plan(project, defines, provider),
+        (None, Some(state)) => state.restore_plan(project, defines, provider),
         _ => None,
     };
     let previous_plan = previous
@@ -145,7 +145,7 @@ pub fn build_with_executor_and_semantic_state<P: SourceProvider>(
     }
     // The next process starts from this plan, unless this state remembers a frontend (a retained session stores none) or
     // the plan is the restored one's.
-    if previous.is_none() && std::env::var_os("DMB_STORED_PLAN_MEASURE_OFF").is_none() {
+    if previous.is_none() {
         if let Some(state) = semantic_state.as_ref() {
             state.store_plan(project, defines, plan.clone(), restored_plan.as_ref().map(|(_, digest)| *digest));
         }
