@@ -323,13 +323,15 @@ impl SourceShape {
         let _profile = dm_profile::stage("retained_output.source_shape");
         let text = frontend.expanded.text.as_str().as_bytes();
         let bodies = &frontend.bodies;
-        // Files by their path relative to the project (the manifest's directory): the compile roots of one project (one per
+        // Files by their path relative to the project (the directory of the shallowest manifest; a project may include other
+        // `.dme` files below it): the compile roots of one project (one per
         // concurrent compile, tools/build/lib/compile_root.ts) hold the same program at different paths, and a root's first build
         // patches the base another root stored (`variant_spill::key`).
         let project = frontend
             .files
             .iter()
-            .find(|file| file.path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("dme")))
+            .filter(|file| file.path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("dme")))
+            .min_by_key(|file| file.path.components().count())
             .and_then(|manifest| manifest.path.parent());
         let shapes: Vec<BodyShape> = executor.install(|| {
             use rayon::prelude::*;

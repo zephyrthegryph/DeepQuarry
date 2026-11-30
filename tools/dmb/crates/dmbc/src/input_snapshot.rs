@@ -690,13 +690,21 @@ impl InputSnapshot {
         }
         Ok(changed)
     }
-    /// The directory of the snapshot's manifest (its one `.dme` input), the project the other paths are relative to.
+    /// The directory of the snapshot's manifest, the project the other paths are relative to: the directory of its shallowest
+    /// `.dme` input (a project may include other `.dme` files below it, `code/genesis_call.dme`), when that is one directory.
     fn project_directory(&self) -> Option<&Path> {
-        let mut manifests = self.files.keys().filter(|path| {
-            path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("dme"))
-        });
-        let manifest = manifests.next()?;
-        manifests.next().is_none().then(|| manifest.parent()).flatten()
+        let manifests: Vec<&PathBuf> = self
+            .files
+            .keys()
+            .filter(|path| path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("dme")))
+            .collect();
+        let depth = manifests.iter().map(|path| path.components().count()).min()?;
+        let mut directories = manifests
+            .iter()
+            .filter(|path| path.components().count() == depth)
+            .filter_map(|path| path.parent());
+        let directory = directories.next()?;
+        directories.all(|other| other == directory).then_some(directory)
     }
     pub fn files(&self) -> impl Iterator<Item = &FileInput> {
         self.files.values()

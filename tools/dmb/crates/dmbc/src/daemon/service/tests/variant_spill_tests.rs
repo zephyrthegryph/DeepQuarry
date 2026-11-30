@@ -550,6 +550,14 @@ fn a_second_compile_roots_first_build_patches_the_base_another_root_stored() {
     // stored instead of compiling the whole program. Its output equals a fresh compile of that root.
     let (roots, shared) = started();
     roots.edit(1, TREE);
+    // A project may include another `.dme` below its manifest (the game includes code/genesis_call.dme): the project directory
+    // is the shallowest manifest's.
+    for index in 0..2 {
+        let directory = roots.manifest(index).parent().unwrap().to_path_buf();
+        std::fs::create_dir_all(directory.join("sub")).unwrap();
+        std::fs::write(directory.join("sub/inner.dme"), "/proc/inner()\n    return 1\n").unwrap();
+        std::fs::write(directory.join("probe.dme"), "#include \"probe.dm\"\n#include \"sub/inner.dme\"\n").unwrap();
+    }
     build_root(&shared, &roots, 0);
     roots.edit(0, &TREE.replace("return a + 1", "return a + 2"));
     build_root(&shared, &roots, 0);
