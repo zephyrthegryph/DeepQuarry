@@ -25,7 +25,7 @@ fn fresh(roots: &Roots) -> (crate::publish::OutputPair, Vec<u8>, Vec<u8>) {
     published(crate::request_runner::run_build(request).unwrap(), &destination)
 }
 
-const TREE: &str = "/datum/base\n    var/value = 7\n    proc/result()\n        return value\n/datum/base/child\n    value = 9\n/datum/other\n    var/n = 1\n/proc/first(a)\n    return a + 1\n/proc/spare()\n    return 4\n/proc/last(a)\n    var/datum/base/child/item = new\n    return item.result() + a\n";
+const TREE: &str = "/proc/anchor()\n    return 0\n/datum/base\n    var/value = 7\n    proc/result()\n        return value\n/datum/base/child\n    value = 9\n/datum/other\n    var/n = 1\n/proc/first(a)\n    return a + 1\n/proc/spare()\n    return 4\n/proc/last(a)\n    var/datum/base/child/item = new\n    return item.result() + a\n";
 
 /// Patches per switch, for lane B = `edit(TREE)`: the switches A -> B, B -> A, A -> B, B -> A after one whole compile of
 /// each lane. Every output must equal a fresh compile.
