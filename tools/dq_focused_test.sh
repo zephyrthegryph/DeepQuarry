@@ -63,8 +63,9 @@
 # DQ_FOCUS_TIMEOUT_MINUTES (default 15; 45 for a sweep or slow group) with the last log lines printed. The hard wall-clock cap
 # (DQ_FOCUSED_MAX_MIN, 10 without --allow-exhaustive) still wins over it.
 set -euo pipefail
-# User order (28 October 2026): the dmbc daemon must not run. Every focused run compiles without it, whatever the caller's environment.
-export DQ_NATIVE_NO_DAEMON=1 DMB_DAEMON_AUTOSTART=0
+# A focused run compiles through the shared dmbc daemon (user decision, 2026-11-30, reversing the 2026-10-28 daemon-less order): a hot
+# session answers a body edit in seconds where a one-shot compile rebuilds the front end in a new process. A person may still set
+# DQ_NATIVE_NO_DAEMON=1 for a one-shot compile; nothing here sets it.
 
 cd "$(dirname "$0")/.."
 . tools/dq_below_normal.sh

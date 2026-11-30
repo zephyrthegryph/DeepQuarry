@@ -9,9 +9,18 @@ function canonical(directory: string): string {
   return process.platform === 'win32' ? value.toLowerCase() : value;
 }
 
+/** The Bun transpiler cache a build may run with: none (`0`), or the checkout's own `data/bun-transpiler-cache` (build.sh). */
+function ownTranspilerCache(cache: string | undefined, wrapperRoot: string): boolean {
+  if (cache === '0') return true;
+  if (!cache || !path.isAbsolute(cache)) return false;
+  const own = path.join(wrapperRoot, 'data', 'bun-transpiler-cache');
+  const fold = (value: string) => (process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value));
+  return fold(cache) === fold(own);
+}
+
 export function validateBuildRoots(moduleRoot: string, wrapperRoot: string | undefined, invokingRoot: string, cache: string | undefined): void {
-  if (!wrapperRoot || !path.isAbsolute(wrapperRoot) || cache !== '0') {
-    throw new Error('Enter through tools/build/build.sh or build.bat: checkout pin and disabled Bun transpiler cache are required.');
+  if (!wrapperRoot || !path.isAbsolute(wrapperRoot) || !ownTranspilerCache(cache, wrapperRoot)) {
+    throw new Error('Enter through tools/build/build.sh or build.bat: checkout pin and a Bun transpiler cache of the checkout\'s own (or none) are required.');
   }
   const expected = canonical(wrapperRoot);
   if (canonical(moduleRoot) !== expected || canonical(invokingRoot) !== expected) {

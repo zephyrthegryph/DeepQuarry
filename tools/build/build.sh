@@ -2,7 +2,8 @@
 set -e
 cd "$(dirname "$0")"
 # Build exactly this checkout: pin the root from the script's own location and
-# disable Bun's shared transpiler cache (it can cross worktrees; see build.ts).
+# give Bun a transpiler cache of this checkout's own (data/bun-transpiler-cache): the shared default can cross
+# worktrees (see build.ts), and none at all re-transpiled build.ts and its libraries on every start (1-4 s each).
 # DQ_BUILD_ROOT_FROM_GIT: the root is git's toplevel of this script's own checkout, so build.ts need not ask git again (it still
 # compares the roots).
 if DQ_BUILD_ROOT="$(git -C ../.. rev-parse --show-toplevel 2>/dev/null)"; then
@@ -12,5 +13,7 @@ else
 	DQ_BUILD_ROOT="$(cd ../.. && pwd)"
 fi
 export DQ_BUILD_ROOT
-export BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
+BUN_RUNTIME_TRANSPILER_CACHE_PATH="$DQ_BUILD_ROOT/data/bun-transpiler-cache"
+mkdir -p "$BUN_RUNTIME_TRANSPILER_CACHE_PATH"
+export BUN_RUNTIME_TRANSPILER_CACHE_PATH
 exec ../bootstrap/javascript.sh build.ts "$@"

@@ -55,8 +55,9 @@ if ! command -v bun >/dev/null 2>&1; then
 fi
 
 echo "Using Bun (pinned $BunVersion)"
-# Shared transpiler cache can resolve across identical worktrees; keep it off.
-export BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
+# Bun's shared transpiler cache can resolve across identical worktrees: off, unless the caller (tools/build/build.sh) gave this
+# checkout a cache of its own.
+export BUN_RUNTIME_TRANSPILER_CACHE_PATH="${BUN_RUNTIME_TRANSPILER_CACHE_PATH:-0}"
 # An npm-installed bun is a sh shim that runs uname and cygpath before the executable on every start (two process starts in Git
 # Bash); run the executable behind it directly when it is there.
 BunExe="$(command -v bun)"

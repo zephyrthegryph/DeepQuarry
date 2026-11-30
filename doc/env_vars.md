@@ -7,7 +7,7 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | Variable | Read by | Default | Meaning |
 |---|---|---|---|
 | `DMB_CACHE_DIR` | `tools/build/build.ts` |  | `const SWEEP_HASH_CACHE_FILE = '${DMB_CACHE_DIR}/sweep-hashes.json';` |
-| `DMB_DAEMON_AUTOSTART` | `tools/build/lib/dmbc_prewarm.ts` |  | `if (env.DMB_DAEMON_AUTOSTART === '0') return { skipped: 'DMB_DAEMON_AUTOSTART=0' };` |
+| `DMB_DAEMON_AUTOSTART` | `tools/build/lib/dmbc_prewarm.ts` |  | `if (!oneShot && env.DMB_DAEMON_AUTOSTART === '0') return { skipped: 'DMB_DAEMON_AUTOSTART=0' };` |
 | `DMB_DAEMON_DIR` | `tools/build/lib/dmbc_prewarm.ts` |  | `if (env.DMB_DAEMON_DIR) return env.DMB_DAEMON_DIR;` |
 | `DMB_DAEMON_FREE_RESERVE_GB` | `tools/build/lib/dmbc_daemons.test.ts`, `tools/build/lib/dmbc_daemons.ts` | `12` | `const gb = Number(process.env.DMB_DAEMON_FREE_RESERVE_GB ?? '12');` |
 | `DMB_DAEMON_NAMESPACE` | `tools/build/lib/dmbc_daemons.test.ts`, `tools/build/lib/dmbc_daemons.ts` | `undefined` | `delete process.env.DMB_DAEMON_NAMESPACE;` |
@@ -16,16 +16,14 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DMB_WORKERS` | `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` | `process.env.DQ_NATIVE_WORKERS ?? '4` | `const workers = process.env.DMB_WORKERS ?? process.env.DQ_NATIVE_WORKERS ?? '4';` |
 | `DQ_ALLOW_STALE_GEN` | `tools/build/build.ts` |  | `if (onDisk && process.env.DQ_ALLOW_STALE_GEN === '1') {` |
 | `DQ_ALLOW_UNREACHABLE_DM` | `tools/build/build.ts` |  | `const WIP_TREE = !!(process.env.DQ_WIP_TREE \|\| process.env.DQ_ALLOW_UNREACHABLE_DM);` |
-| `DQ_ALLOW_USAGE` | `tools/analyze/src/main.rs` |  | env::var("DQ_ALLOW_USAGE").is_err() { |
 | `DQ_ANALYZE_BIN_CACHE` | `tools/build/build.ts` |  | `const env = process.env.DQ_ANALYZE_BIN_CACHE;` |
-| `DQ_ANALYZE_CACHE` | `tools/analyze/src/cache.rs`, `tools/analyze/src/main.rs`, `tools/analyze/src/shared.rs`, `tools/build/build.ts` |  | env::var_os("DQ_ANALYZE_CACHE").map(PathBuf::from).unwrap_or_else(\|\| root.join("data").join("analyze-cache")); |
+| `DQ_ANALYZE_CACHE` | `tools/analyze/src/cli.rs`, `tools/build/build.ts` |  | `if (process.env.DQ_ANALYZE_CACHE && /analyze-bin/.test(process.env.DQ_ANALYZE_CACHE)) {` |
 | `DQ_ANALYZE_COLD` | `tools/ci/check_ratchets.sh` | `0` | `if [ "${DQ_ANALYZE_COLD:-0}" = "1" ]; then` |
 | `DQ_ANALYZE_DIRECT_CARGO` | `tools/ci/analyze.sh` |  | `if [ "$profile" != "debug" ] && [ -z "${DQ_ANALYZE_DIRECT_CARGO:-}" ]; then` |
 | `DQ_ANALYZE_NO_BUILD` | `tools/ci/analyze.sh` |  | `if [ -n "${DQ_ANALYZE_NO_BUILD:-}" ] && [ -x "$bin" ]; then` |
 | `DQ_ANALYZE_PROFILE` | `tools/build/build.ts`, `tools/ci/analyze.sh` | `(process.env.CI ? 'release' : 'dev-fast` | Cargo profile for the analyzer: `release` (CI, the push gate; DQ_ANALYZE_PROFILE=release) or `dev-fast` |
-| `DQ_ANALYZE_SHARED_CACHE` | `tools/analyze/src/main.rs`, `tools/analyze/src/shared.rs` |  | ! The machine-wide cache shared by every worktree (`E:/dq-cache/analyze-cache`, or `$DQ_ANALYZE_SHARED_CACHE`). |
-| `DQ_ANALYZE_SHARED_KEEP` | `tools/analyze/src/shared.rs` |  | env::var("DQ_ANALYZE_SHARED_KEEP").ok().and_then(\|v\| v.parse().ok()).unwrap_or(DEFAULT_KEEP); |
-| `DQ_ANALYZE_SHARED_MAX_MB` | `tools/analyze/src/shared.rs` |  | env::var("DQ_ANALYZE_SHARED_MAX_MB").ok().and_then(\|v\| v.parse::<u64>().ok()).unwrap_or(DEFAULT_MAX_MB) * 1024 * 1024; |
+| `DQ_ANALYZE_SHARED_CACHE` | `tools/analyze/src/cli.rs`, `tools/analyze/src/shared.rs` |  | ! The machine-wide cache shared by every worktree (`E:/dq-cache/analyze-cache`, or `$DQ_ANALYZE_SHARED_CACHE`). |
+| `DQ_ANALYZE_STANDALONE` | `tools/build/build.ts` |  | DQ_ANALYZE_STANDALONE=1 builds the separate tools/analyze binary instead (a lint author's 10 s incremental loop; the gates and CI |
 | `DQ_ANALYZE_TARGET` | `tools/build/build.ts` |  | `const env = process.env.DQ_ANALYZE_TARGET;` |
 | `DQ_ANALYZE_TEST_BUDGET_GB` | `tools/build/lib/analyze_test_cache.ts` |  | `const budgetBytes = options.budgetBytes ?? Number(env.DQ_ANALYZE_TEST_BUDGET_GB \|\| 4) * 1024 ** 3;` |
 | `DQ_ANALYZE_TEST_CACHE` | `tools/build/lib/analyze_test_cache.ts` |  | `const configuredCache = options.cache === undefined ? env.DQ_ANALYZE_TEST_CACHE : options.cache;` |
@@ -33,16 +31,7 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DQ_ANALYZE_TEST_JOBS` | `tools/build/lib/analyze_test_cache.ts` | `options.env?.DQ_ANALYZE_TEST_JOBS \|\| '4'` | `const env = { ...process.env, ...cargoIncrementalEnv(), ...options.env, CARGO_BUILD_JOBS: process.env.DQ_ANALY` |
 | `DQ_ANALYZE_TEST_MAX_AGE_DAYS` | `tools/build/lib/analyze_test_cache.ts` |  | `const maxAgeMs = options.maxAgeMs ?? Number(env.DQ_ANALYZE_TEST_MAX_AGE_DAYS \|\| 7) * DAY_MS;` |
 | `DQ_ANALYZE_TEST_PROFILE` | `tools/build/lib/analyze_test_cache.ts` |  | `const profile = options.profile ?? env.DQ_ANALYZE_TEST_PROFILE ?? 'dev';` |
-| `DQ_ANALYZE_TRACE` | `tools/analyze/src/gens/deps.rs`, `tools/analyze/src/lints/untyped_refs.rs`, `tools/analyze/src/main.rs`, `tools/analyze/src/run.rs` (+12) |  | env::var("DQ_ANALYZE_TRACE").is_ok(); |
-| `DQ_ANALYZE_TRACE_INCR` | `tools/analyze/src/incr.rs` |  | env::var("DQ_ANALYZE_TRACE_INCR").is_ok()) |
-| `DQ_ANALYZE_TRACE_LOAD` | `tools/analyze/src/tree.rs` |  | env::var("DQ_ANALYZE_TRACE_LOAD").is_ok() { |
-| `DQ_ANALYZE_TRACE_SPANS` | `tools/analyze/src/run.rs` |  | env::var("DQ_ANALYZE_TRACE_SPANS").is_ok() { |
-| `DQ_ANALYZE_UNUSED_RECHECK` | `tools/analyze/src/main.rs` |  | env::var_os("DQ_ANALYZE_UNUSED_RECHECK").is_some() { |
-| `DQ_ANALYZE_WATCHDOG` | `tools/analyze/src/tree.rs` |  | env::var("DQ_ANALYZE_WATCHDOG").ok().and_then(\|s\| s.parse::<u64>().ok()) else { return }; |
-| `DQ_AUTO_DEBUG` | `tools/analyze/src/gens/auto_tracked.rs` |  | env::var("DQ_AUTO_DEBUG") { |
-| `DQ_AUTO_REPORT` | `tools/analyze/src/gens/auto_tracked.rs`, `tools/analyze/src/gens/deps.rs` |  | env::var("DQ_AUTO_REPORT").is_ok() { |
-| `DQ_BASELINE_NO_GEN` | `tools/analyze/src/main.rs` |  | env::var("DQ_BASELINE_NO_GEN").is_err() { |
-| `DQ_BASH` | `tools/analyze/src/parity.rs` |  | env::var("DQ_BASH").unwrap_or_else(\|_\| "bash".to_string()); |
+| `DQ_ANALYZE_UNUSED_RECHECK` | `tools/analyze/src/cli.rs` |  | `.env("DQ_ANALYZE_UNUSED_RECHECK", "1")` |
 | `DQ_BELOW_NORMAL_DONE` | `tools/dq_below_normal.sh` |  | `if [ "${DQ_PRIORITY:-}" != normal ] && [ -z "${DQ_BELOW_NORMAL_DONE:-}" ]; then` |
 | `DQ_BENCH_CONFIG_DIR` | `tools/build/build.ts` |  | `if (process.env.DQ_BENCH_CONFIG_DIR) worldParams['config-directory'] = process.env.DQ_BENCH_CONFIG_DIR;` |
 | `DQ_BENCH_DRAIN_TIMEOUT` | `tools/ci/dd-slot-exclusive.sh` | `300` | 5 minutes |
@@ -50,10 +39,9 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DQ_BENCH_INTERVAL_MS` | `tools/build/lib/bench.ts` |  | `Start-Sleep -Milliseconds ([int]$env:DQ_BENCH_INTERVAL_MS)` |
 | `DQ_BENCH_PID` | `tools/build/lib/bench.ts` |  | `$p = Get-Process -Id ([int]$env:DQ_BENCH_PID)` |
 | `DQ_BENCH_STORE` | `tools/build/lib/bench.test.ts`, `tools/build/lib/bench.ts`, `tools/build/lib/dd_slot.ts`, `tools/ci/dd-slot-exclusive.sh` (+1) | `null` | `EXCLUSIVE=${DQ_BENCH_EXCLUSIVE_LOCK:-"${DQ_BENCH_STORE:-$(default_base_parent)/data/bench}/.dq-bench-exclusive` |
-| `DQ_BODY_FACTS` | `tools/analyze/src/sem/body_facts.rs` |  | env::var("DQ_BODY_FACTS").as_deref(), Ok("off")) { |
-| `DQ_BODY_PROBE` | `tools/analyze/src/main.rs` |  | env::var_os("DQ_BODY_PROBE").is_some() { |
 | `DQ_BUILD_PID` | `tools/dq_icons/build_step.py` |  | `build_pid = os.environ.get("DQ_BUILD_PID", "")` |
-| `DQ_BUILD_ROOT` | `tools/build/build.ts`, `tools/build/e2e_compile.ts`, `tools/build/lib/build_root.ts`, `tools/build/lib/compiler_selection.test.ts` (+3) | `scriptRoot` | `return process.env.DQ_SLOT_WORKTREE ?? process.env.DQ_BUILD_ROOT ?? process.cwd();` |
+| `DQ_BUILD_ROOT` | `tools/build/build.bat`, `tools/build/build.sh`, `tools/build/build.ts`, `tools/build/e2e_compile.ts` (+5) | `scriptRoot` | build.sh derived DQ_BUILD_ROOT from git itself (DQ_BUILD_ROOT_FROM_GIT names the same path): no second git start for it. |
+| `DQ_BUILD_ROOT_FROM_GIT` | `tools/build/build.ts` |  | build.sh derived DQ_BUILD_ROOT from git itself (DQ_BUILD_ROOT_FROM_GIT names the same path): no second git start for it. |
 | `DQ_CACHE_BUDGET_GB` | `tools/dq_disk_budget.sh` | `${M[settings.total_gb]:-60` | `local total="${DQ_CACHE_BUDGET_GB:-${M[settings.total_gb]:-60}}" idle="${M[settings.min_idle_min]:-30}"` |
 | `DQ_CACHE_ROOT` | `tools/ci/test_disk_budget.sh`, `tools/dq_disk_budget.sh` | `E:/dq-cache` | `CACHE="${DQ_CACHE_ROOT:-E:/dq-cache}"; CACHE="${CACHE%/}"` |
 | `DQ_CARGO_INCREMENTAL` | `tools/build/lib/cargo_ice.ts`, `tools/ci/analyze.sh` | `0` | One-shot builds are not incremental (a corrupt incremental cache is what makes rustc panic); DQ_CARGO_INCREMENTAL=1 opts a dev build back in. |
@@ -64,8 +52,9 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DQ_COMPILER_FALLBACK` | `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` | `0` | fallback is opt-in; the default is strict |
 | `DQ_COMPILER_STRICT` | `.github/workflows/dm_compiler_invariants.yml`, `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` |  | `const value = process.env.DQ_COMPILER_STRICT;` |
 | `DQ_COMPILE_ROOTS` | `tools/build/lib/compile_root.ts` |  | `if (env.DQ_COMPILE_ROOTS) return path.resolve(env.DQ_COMPILE_ROOTS);` |
-| `DQ_CPU_ACCOUNT` | `tools/analyze/src/util.rs` |  | env::var_os("DQ_CPU_ACCOUNT").is_some()) |
 | `DQ_DATA_SEED` | `tools/build/lib/seed.test.ts`, `tools/build/lib/seed.ts` |  | `const override = process.env.DQ_DATA_SEED;` |
+| `DQ_DC_CORPUS_BLESS_NATIVE` | `tools/analyze/tests/dreamchecker_corpus.rs` |  | env::var_os("DQ_DC_CORPUS_BLESS_NATIVE").is_some() { |
+| `DQ_DC_CORPUS_ONLY` | `tools/analyze/tests/dreamchecker_corpus.rs` |  | env::var("DQ_DC_CORPUS_ONLY").ok(); |
 | `DQ_DC_MEM_WAIT_MIN` | `tools/build/build.ts` | `30` | `const maxMs = Number(process.env.DQ_DC_MEM_WAIT_MIN ?? '30') * 60_000;` |
 | `DQ_DC_MIN_AVAIL_GB` | `tools/build/build.ts` | `10` | `const needGb = Number(process.env.DQ_DC_MIN_AVAIL_GB ?? '10');` |
 | `DQ_DD_CLEAN_GRACE_MS` | `tools/build/lib/byond.ts` |  | into "the world was not clean" on the train (2026-10-26); 10 s costs nothing when the daemon exits. DQ_DD_CLEAN_GRACE_MS overrides it. |
@@ -93,18 +82,23 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DQ_DMBC_BUILD_DIR` | `.github/workflows/benchmarks.yml`, `.github/workflows/run_compile_checks.yml`, `.github/workflows/run_dreammaker_cross_check.yml`, `.github/workflows/run_integration_tests.yml` (+1) |  | `if (process.env.DQ_DMBC_BUILD_DIR) return path.resolve(process.env.DQ_DMBC_BUILD_DIR).split(path.sep).join('/'` |
 | `DQ_DMBC_CACHE` | `tools/build/lib/dmbc_cache.ts` |  | `const env = process.env.DQ_DMBC_CACHE;` |
 | `DQ_DMBC_DAEMON_DIR` | `tools/build/lib/dmbc_daemons.test.ts`, `tools/build/lib/dmbc_daemons.ts`, `tools/dq_lane_pool.sh` | `E:/dq-cache/dmb-daemon/ns` | `reg="${DQ_DMBC_DAEMON_DIR:-E:/dq-cache/dmb-daemon/ns}"` |
+| `DQ_DMBC_DEV_DIR` | `tools/build/lib/dmbc_cache.test.ts`, `tools/build/lib/dmbc_cache.ts` |  | DQ_DMBC_DEV_DIR: the cargo target of the private build (a lane's own tools/dmb/target, where its incremental state lives). |
 | `DQ_DMBC_EXE` | `tools/dq_lane_pool.sh` |  | `for exe in "${DQ_DMBC_EXE:-}" "$wt/tools/dmb/target/release/dmbc.exe" "$wt/tools/dmb/target/release/dmbc" \` |
 | `DQ_DMBC_KEEP_ROOTS` | `tools/build/lib/dmbc_daemons.ts` |  | `const raw = process.env.DQ_DMBC_KEEP_ROOTS ?? '';` |
 | `DQ_DMBC_MASTER_REF` | `tools/build/lib/dmbc_cache.test.ts`, `tools/build/lib/dmbc_cache.ts` | `origin/master` | `return process.env.DQ_DMBC_MASTER_REF \|\| 'origin/master';` |
 | `DQ_DMBC_MAX_DAEMONS` | `tools/build/lib/dmbc_daemons.test.ts`, `tools/build/lib/dmbc_daemons.ts` | `2` | `const raw = process.env.DQ_DMBC_MAX_DAEMONS ?? '2';` |
 | `DQ_DMBC_PREWARM` | `tools/build/lib/dmbc_prewarm.ts` |  | `return (env.DQ_DMBC_PREWARM ?? '1') !== '0';` |
 | `DQ_DMBC_PREWARM_NEED_GB` | `tools/build/lib/dmbc_prewarm.ts` |  | `const gb = Number(env.DQ_DMBC_PREWARM_NEED_GB);` |
+| `DQ_DMBC_PROFILE` | `tools/build/build.ts`, `tools/build/lib/dmbc_cache.test.ts`, `tools/build/lib/dmbc_cache.ts` | `release` | `const want = process.env.DQ_DMBC_PROFILE \|\| 'release';` |
 | `DQ_DMB_INSPECT` | `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` |  | `const inspector = process.env.DQ_DMB_INSPECT;` |
+| `DQ_DME_CACHE` | `tools/build/dm_filecache.py` | `1` | `return os.environ.get("DQ_DME_CACHE", "1") != "0" and "--no-cache" not in sys.argv and not os.environ.get("CI"` |
 | `DQ_DME_EQUIV_DIR` | `tools/ci/dme_order_equiv.sh` | `data/dme_order_equiv` | `out="${DQ_DME_EQUIV_DIR:-data/dme_order_equiv}"` |
 | `DQ_DME_EQUIV_FLAVORS` | `tools/ci/dme_order_equiv.sh` | `production test` | `flavors="${DQ_DME_EQUIV_FLAVORS:-production test}"` |
 | `DQ_DME_GEN` | `tools/build/build.ts` |  | `if (process.env.DQ_DME_GEN === '0') {` |
 | `DQ_DREAMCHECKER` | `tools/build/build.ts` |  | `const explicit = process.env.DQ_DREAMCHECKER;` |
 | `DQ_DREAMCHECKER_AFTER` | `tools/build/build.ts` |  | DQ_DREAMCHECKER_AFTER=1 (the merge gates set it): DreamChecker starts when the compile has finished, not beside it. On a loaded |
+| `DQ_DREAMCHECKER_STANDALONE` | `tools/build/build.ts` |  | `return process.env.DQ_DREAMCHECKER_STANDALONE === '1';` |
+| `DQ_DREAMCHECKER_THREADS` | `tools/analyze/tests/dreamchecker_parity.rs` |  | new(exe).args(args).current_dir(dir).env("DQ_DREAMCHECKER_THREADS", threads).output().expect("run checker"); |
 | `DQ_ENGINE_HASH` | `tools/analyze/src/cache.rs` |  | `pub const ENGINE_HASH: &str = env!("DQ_ENGINE_HASH");` |
 | `DQ_EQUIV_DIR` | `tools/ci/dm_equiv.sh` | `data/dm_equiv` | `out="${DQ_EQUIV_DIR:-data/dm_equiv}"` |
 | `DQ_EQUIV_FLAVORS` | `tools/ci/dm_equiv.sh` | `production test` | `flavors="${DQ_EQUIV_FLAVORS:-production test}"` |
@@ -123,8 +117,8 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DQ_FOCUS_SHARD` | `tools/build/build.ts` |  | tools/dq_focused_test.sh: one slice of a sweep per focused world (DQ_FOCUS_SHARD=index/count, 0-based; the sweep tests ask |
 | `DQ_FOCUS_SPLIT` | `tools/dq_focused_test.sh` |  | `if [ "${DQ_FOCUS_SPLIT:-}" = "0" ] && [ "$split_mode" = "auto" ]; then do_split=0; main_worlds=1; fi` |
 | `DQ_FOCUS_TIMEOUT_MINUTES` | `tools/build/build.ts`, `tools/dq_focused_test.sh` |  | `if [ ${#sweep_group[@]} -gt 0 ]; then sweep_notice "${sweep_group[*]}" "$sweep_requested" "$sweep_shards" "${w` |
-| `DQ_FULL_CHECKS` | `tools/build/build.ts` |  | since they last passed here (lib/tree_key.ts); DQ_FULL_CHECKS / CI always run them. They run as child processes awaited |
-| `DQ_GEN_STORE` | `tools/analyze/src/main.rs`, `tools/analyze/src/sem/cli.rs` |  | env::var("DQ_GEN_STORE") { |
+| `DQ_FULL_CHECKS` | `tools/build/build.ts` |  | sources and binary, and the TypeScript it writes. DQ_FULL_CHECKS / CI always run it. |
+| `DQ_GEN_STORE` | `tools/analyze/src/cli.rs` |  | `.env("DQ_GEN_STORE", "off")` |
 | `DQ_GITATTR_SAFE` | `tools/ci/check_gitattributes.sh` | `tools/dq_git_safe.sh` | `safe="${DQ_GITATTR_SAFE:-tools/dq_git_safe.sh}"` |
 | `DQ_HEALTH_CMD` | `tools/dq_post_push_check.sh` |  | `[ -n "${DQ_HEALTH_CMD:-}" ] \|\| ensure_wt \|\| exit 0` |
 | `DQ_HEALTH_MIN_FREE_GB` | `tools/dq_post_push_check.sh` | `16` | `MIN_GB="${DQ_HEALTH_MIN_FREE_GB:-16}"` |
@@ -133,24 +127,28 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DQ_HEALTH_REPO` | `tools/dq_post_push_check.sh` | `$(git rev-parse --show-toplevel 2>/dev/n` | `[ -n "${DQ_HEALTH_REPO:-}" ] \|\| [ ! -e "$WT/.git" ] \|\| REPO="$WT"` |
 | `DQ_HEALTH_STATE` | `tools/dq_land.sh`, `tools/dq_post_push_check.sh` | `E:/dq-cache/health` | `STATE="${DQ_HEALTH_STATE:-E:/dq-cache/health}"` |
 | `DQ_HEALTH_WT` | `tools/dq_post_push_check.sh` | `E:/projects/dq-wt/health` | `WT="${DQ_HEALTH_WT:-E:/projects/dq-wt/health}"` |
-| `DQ_ICON_FORCE_HASH` | `tools/dq_icons/build_step.py` |  | `if os.environ.get("DQ_ICON_FORCE_HASH") == "1":` |
+| `DQ_HOSTIO_TEST` | `tools/analyze/hostio/src/lib.rs` |  | env::var_os("DQ_HOSTIO_TEST").is_none(), "a request never writes the process environment"); |
+| `DQ_ICON_CACHE` | `tools/build/native_steps_parity.py` |  | `del os.environ["DQ_ICON_SEED"], os.environ["DQ_ICON_CACHE"]` |
+| `DQ_ICON_FORCE_HASH` | `tools/build/native_steps_parity.py`, `tools/dq_icons/build_step.py` |  | `if os.environ.get("DQ_ICON_FORCE_HASH") == "1":` |
 | `DQ_ICON_NO_PARENT_WATCH` | `tools/dq_icons/build_step.py` |  | `if os.environ.get("DQ_ICON_NO_PARENT_WATCH") != "1":` |
-| `DQ_ICON_SEED` | `tools/dq_icons/build_step.py` |  | `seed = os.environ.get("DQ_ICON_SEED", "") or _main_checkout_output(args.output)` |
+| `DQ_ICON_SEED` | `tools/build/native_steps_parity.py`, `tools/dq_icons/build_step.py` |  | `seed = os.environ.get("DQ_ICON_SEED", "") or _main_checkout_output(args.output)` |
 | `DQ_ICON_SEED_DEBUG` | `tools/dq_icons/build_step.py` |  | `if os.environ.get("DQ_ICON_SEED_DEBUG"):` |
-| `DQ_ICON_WORKERS` | `tools/dq_icons/build_step.py` |  | `raw = os.environ.get("DQ_ICON_WORKERS", "")` |
 | `DQ_KEEP_DERIVED_DME` | `tools/build/build.ts` |  | DQ_KEEP_DERIVED_DME=1 (tools/dq_focused_test.sh --split-slow): a second dm-test shares this .dmb and re-reads the |
 | `DQ_LAND_LANE_ROOT` | `tools/dq_land.sh` | `E:/projects/dq-wt` | `lanes="${DQ_LAND_LANE_ROOT:-E:/projects/dq-wt}"` |
 | `DQ_LANE_CLASS` | `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` |  | <worktree> <compiler\|light>: is this worktree a compiler / light lane slot (or declared one with DQ_LANE_CLASS)? |
 | `DQ_LANE_OWNER` | `tools/dq_lane_pool.sh` | `${USERNAME:-${USER:-unknown` | `echo "owner=${DQ_LANE_OWNER:-${USERNAME:-${USER:-unknown}}}"` |
 | `DQ_LANE_POOL_COMPILER` | `tools/dq_lane_pool.sh` | `2` | `COMPILER_SLOTS="${DQ_LANE_POOL_COMPILER:-2}"` |
+| `DQ_LANE_POOL_DELEGATED` | `tools/dq_lane_pool.sh` |  | `if [ "${DQ_LANE_POOL_NO_DELEGATE:-}" != 1 ] && [ "${DQ_LANE_POOL_DELEGATED:-}" != 1 ]; then` |
 | `DQ_LANE_POOL_DIR` | `tools/dq_lane_pool.sh` | `E:/projects/dq-wt` | `POOL_DIR="${DQ_LANE_POOL_DIR:-E:/projects/dq-wt}"` |
 | `DQ_LANE_POOL_IDLE_FLAG_MIN` | `tools/dq_lane_pool.sh` | `10` | `IDLE_FLAG_MIN="${DQ_LANE_POOL_IDLE_FLAG_MIN:-10}"` |
 | `DQ_LANE_POOL_LIGHT_IDLE_MIN` | `tools/dq_lane_pool.sh` | `30` | a light lane lasts minutes |
 | `DQ_LANE_POOL_LOCK_TIMEOUT` | `tools/dq_lane_pool.sh` | `60` | `dq_lock_take "$LOCK" "${DQ_LANE_POOL_LOCK_TIMEOUT:-60}" 120 \|\| die "could not take the pool lock ($LOCK) in ${` |
+| `DQ_LANE_POOL_NO_DELEGATE` | `tools/dq_lane_pool.sh` |  | as the repository. DQ_LANE_POOL_NO_DELEGATE=1 runs this copy as it is (only for testing a change to this script by hand). |
 | `DQ_LANE_POOL_NO_FETCH` | `tools/dq_lane_pool.sh` |  | DQ_LANE_POOL_NO_FETCH=1 skips every fetch; only tools/ci/test_lane_pool.sh sets it (its origin is a local bare repository the test pushes to itself) |
 | `DQ_LANE_POOL_PROCS_CMD` | `tools/dq_lane_pool.sh` |  | `if [ "$PROC_CACHE_OK" -eq 1 ] && [ -z "${DQ_LANE_POOL_PROCS_CMD:-}" ]; then` |
 | `DQ_LANE_POOL_RECLAIM_IDLE_MIN` | `tools/dq_lane_pool.sh` | `180` | `RECLAIM_IDLE_MIN="${DQ_LANE_POOL_RECLAIM_IDLE_MIN:-180}"` |
-| `DQ_LANE_POOL_REPO` | `tools/dq_lane_pool.sh` | `$here` | `REPO="${DQ_LANE_POOL_REPO:-$here}"` |
+| `DQ_LANE_POOL_REPO` | `tools/dq_lane_pool.sh` | `$_dq_dir/..` | `REPO="${DQ_LANE_POOL_REPO:-$here}"` |
+| `DQ_LANE_POOL_RESERVED` | `tools/dq_lane_pool.sh` |  | DQ_LANE_POOL_RESERVED ADDS to the default; an empty or shorter value never frees pool-1, pool-c2 or pool-light. Only the self-test's |
 | `DQ_LANE_POOL_SIZE` | `tools/dq_lane_pool.sh` | `3` | `POOL_SIZE="${DQ_LANE_POOL_SIZE:-3}"` |
 | `DQ_LANE_POOL_STATE` | `tools/ci/test_lane_pool.sh`, `tools/dq_lane_pool.sh` | `E:/dq-cache/lane-pool` | `STATE_DIR="${DQ_LANE_POOL_STATE:-E:/dq-cache/lane-pool}"` |
 | `DQ_LANE_POOL_STUCK_MIN` | `tools/dq_lane_pool.sh` | `30` | `STUCK_MIN="${DQ_LANE_POOL_STUCK_MIN:-30}"` |
@@ -160,9 +158,6 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DQ_MAIN_WORLDS` | `tools/dq_focused_test.sh` | `4` | `main_max="${DQ_MAIN_WORLDS:-4}"` |
 | `DQ_MAIN_WORLD_TESTS` | `tools/dq_focused_test.sh` | `60` | `main_per="${DQ_MAIN_WORLD_TESTS:-60}"` |
 | `DQ_MAPSTUDIO_URL` | `tools/mapstudio/mcp.py` | `http://127.0.0.1:8765/api` | `URL = os.environ.get("DQ_MAPSTUDIO_URL", "http://127.0.0.1:8765/api")` |
-| `DQ_MODEL_STORE` | `tools/analyze/src/sem/model_store.rs` |  | env::var("DQ_MODEL_STORE").as_deref(), Ok("off") \| Ok("0")) && crate::incr::stamp().is_some() |
-| `DQ_MODEL_VERIFY` | `tools/analyze/src/sem/model_store.rs` |  | env::var_os("DQ_MODEL_VERIFY").is_some() && patched > 0 { |
-| `DQ_MODEL_VERIFY_DUMP` | `tools/analyze/src/sem/model_store.rs` |  | env::var_os("DQ_MODEL_VERIFY_DUMP") { |
 | `DQ_MOVE_EQUIV_DIR` | `tools/ci/move_equiv.sh` | `data/move_equiv` | `out="${DQ_MOVE_EQUIV_DIR:-data/move_equiv}"` |
 | `DQ_MOVE_EQUIV_FLAVORS` | `tools/ci/move_equiv.sh` | `production test` | `flavors="${DQ_MOVE_EQUIV_FLAVORS:-production test}"` |
 | `DQ_MOVE_EQUIV_KEEP` | `tools/ci/move_equiv.sh` |  | `if [ "${DQ_MOVE_EQUIV_KEEP:-}" != "1" ]; then rm -rf "$out/src"; fi` |
@@ -171,13 +166,13 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DQ_NATIVE_ADMISSION_MAX_MIN` | `tools/build/lib/admission_retry.ts` |  | `const minutes = Number(process.env.DQ_NATIVE_ADMISSION_MAX_MIN);` |
 | `DQ_NATIVE_COMPILER` | `tools/build/build.ts`, `tools/build/lib/compiler_invocation.test.ts`, `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` | `nativeCompilerPath(` | `return compilerMode() === 'native' && !process.env.DQ_NATIVE_COMPILER;` |
 | `DQ_NATIVE_ENGINE_TEMPLATE` | `tools/build/lib/compiler_invocation.test.ts`, `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` |  | `if (process.env.DQ_NATIVE_ENGINE_TEMPLATE) return process.env.DQ_NATIVE_ENGINE_TEMPLATE;` |
-| `DQ_NATIVE_NO_DAEMON` | `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts`, `tools/build/lib/dmbc_prewarm.ts` | `0` | `if (env.DQ_NATIVE_NO_DAEMON === '1') return { skipped: 'DQ_NATIVE_NO_DAEMON=1' };` |
+| `DQ_NATIVE_NO_DAEMON` | `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts`, `tools/build/lib/dmbc_prewarm.ts` | `0` | A caller that set DQ_NATIVE_NO_DAEMON=1 prewarms with a one-shot compile (the child inherits it): it leaves no session, but the |
 | `DQ_NATIVE_OUTPUT_STORE` | `tools/build/lib/compiler_selection.ts` |  | `if (!artifacts && process.env.DQ_NATIVE_OUTPUT_STORE) args.push('--output-store', path.resolve(process.env.DQ_` |
 | `DQ_NATIVE_RUN_ROOT` | `tools/build/lib/build_root.test.ts`, `tools/build/lib/byond.ts`, `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/native_pair.ts` | `E:/dq-cache` | `const root = path.resolve(process.env.DQ_NATIVE_RUN_ROOT ?? 'E:/dq-cache/dmb-build-integration');` |
 | `DQ_NATIVE_WORKERS` | `tools/build/lib/compiler_selection.test.ts`, `tools/build/lib/compiler_selection.ts` | `4` | `const workers = process.env.DMB_WORKERS ?? process.env.DQ_NATIVE_WORKERS ?? '4';` |
 | `DQ_PORTS_DIR` | `tools/build/lib/free_port.ts` |  | `if (process.env.DQ_PORTS_DIR) return process.env.DQ_PORTS_DIR;` |
 | `DQ_PREBUILT_VERDIGRIS` | `tools/build/build.ts` |  | `if (process.env.DQ_PREBUILT_VERDIGRIS === '1' && fs.existsSync(VERDIGRIS_LIB)) {` |
-| `DQ_PREWARM` | `tools/analyze/src/sem/gen.rs` |  | env::var_os("DQ_PREWARM").is_some() \|\| !super::model_store::stored(root) { |
+| `DQ_PREVIEW_DEBUG` | `tools/tgui_preview/render.ts` |  | `if (process.env.DQ_PREVIEW_DEBUG) console.log(job.tag, JSON.stringify(probe));` |
 | `DQ_PRIORITY` | `tools/build/build.ts`, `tools/build/lib/byond.ts`, `tools/build/lib/low_priority.ts`, `tools/dq_below_normal.sh` |  | DQ_PRIORITY=normal keeps the old behaviour. |
 | `DQ_RATCHETS_DISK_TEST` | `tools/ci/check_ratchets.sh` | `tools/ci/test_disk_budget.sh` | the variable is the seam tools/ci/test_ratchets_selftest_fail.sh uses |
 | `DQ_RATCHETS_SELFTESTS` | `tools/ci/check_ratchets.sh` | `all` | DQ_RATCHETS_SELFTESTS=changed (the merge gates set it): the self-tests of a tool (the disk budget, the test-scratch rule, the capability |
@@ -190,13 +185,13 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DQ_SLOTS` | `tools/build/lib/compile_root.test.ts`, `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` | `1` | `[ "${DQ_SLOTS:-1}" = "0" ] && { echo 0; return; }` |
 | `DQ_SLOTS_CARGO` | `tools/build/lib/machine_slots.test.ts` |  | `process.env.DQ_SLOTS_CARGO = '1';` |
 | `DQ_SLOTS_COMPILER_EXTRA_CARGO` | `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` | `1` | `[ "$1" = cargo ] && _slots_is_lane "$2" compiler && { echo "${DQ_SLOTS_COMPILER_EXTRA_CARGO:-1}"; return; }` |
-| `DQ_SLOTS_DIR` | `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_disk_budget.sh`, `tools/dq_machine_slots.sh` | `$CACHE/slots` | `echo "$DQ_SLOTS_DIR"` |
-| `DQ_SLOTS_DM_COMPILE` | `tools/build/lib/machine_slots.test.ts` |  | `process.env.DQ_SLOTS_DM_COMPILE = '5';` |
+| `DQ_SLOTS_DIR` | `tools/build/lib/compile_root.test.ts`, `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_disk_budget.sh` (+1) | `$CACHE/slots` | `echo "$DQ_SLOTS_DIR"` |
+| `DQ_SLOTS_DM_COMPILE` | `tools/build/lib/compile_root.test.ts`, `tools/build/lib/machine_slots.test.ts` |  | `process.env.DQ_SLOTS_DM_COMPILE = '5';` |
 | `DQ_SLOTS_FRESH_SEC` | `tools/dq_machine_slots.sh` | `90` | or per-field subprocess; a file counts while its heartbeat/poll touch is younger than DQ_SLOTS_FRESH_SEC (default 90; holders touch every |
 | `DQ_SLOTS_GROUP_PATIENCE_SEC` | `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` | `120` | `elif [ "$waited" -ge "${DQ_SLOTS_GROUP_PATIENCE_SEC:-120}" ] && [ "$free" -ge 1 ]; then take="$free"; fi` |
 | `DQ_SLOTS_HEARTBEAT_SEC` | `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` | `15` | `sleep "${DQ_SLOTS_HEARTBEAT_SEC:-15}"` |
 | `DQ_SLOTS_MERGE_RESERVE` | `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` |  | `res="${!var:-${DQ_SLOTS_MERGE_RESERVE:-}}"` |
-| `DQ_SLOTS_POLL_SEC` | `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` | `3` | `waited=$((waited + ${DQ_SLOTS_POLL_SEC:-3}))` |
+| `DQ_SLOTS_POLL_SEC` | `tools/build/lib/compile_root.test.ts`, `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` | `3` | `waited=$((waited + ${DQ_SLOTS_POLL_SEC:-3}))` |
 | `DQ_SLOTS_PREHELD` | `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts` |  | `return (process.env.DQ_SLOTS_PREHELD ?? '').split(',').includes(cls);` |
 | `DQ_SLOTS_STALE_SEC` | `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` | `600` | `local f="$1" kind pid winpid age stale="${DQ_SLOTS_STALE_SEC:-600}"` |
 | `DQ_SLOTS_SUITE` | `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` |  | `if [ "${DQ_SLOTS_SUITE:-}" = 1 ]; then echo "$max"; return; fi` |
@@ -204,7 +199,7 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DQ_SLOTS_TEST_WORLD` | `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` |  | `if [ "$cls" != test_world ] \|\| [ -n "${DQ_SLOTS_TEST_WORLD:-}" ]; then echo "$usable"; return; fi` |
 | `DQ_SLOTS_TEST_WORLD_DEFAULT` | `tools/dq_machine_slots.sh` | `2` | `echo "${DQ_SLOTS_TEST_WORLD_DEFAULT:-2}"` |
 | `DQ_SLOTS_TEST_WORLD_FOCUSED` | `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` | `2` | class usable max -> what this caller may hold: test_world, with DQ_SLOTS_TEST_WORLD unset, is all of max for a full-suite run (DQ_SLOTS_SUITE=1, the merge reserve included) and at most DQ_SLOTS_TEST_WORLD_FOCUSED (2) for |
-| `DQ_SLOT_PRIORITY` | `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` |  | `if [ -n "${DQ_SLOT_PRIORITY:-}" ]; then echo "$DQ_SLOT_PRIORITY"; return; fi` |
+| `DQ_SLOT_PRIORITY` | `tools/build/lib/compile_root.test.ts`, `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` |  | `if [ -n "${DQ_SLOT_PRIORITY:-}" ]; then echo "$DQ_SLOT_PRIORITY"; return; fi` |
 | `DQ_SLOT_WORKTREE` | `tools/build/lib/machine_slots.test.ts`, `tools/build/lib/machine_slots.ts`, `tools/dq_machine_slots.sh` | `process.env.DQ_BUILD_ROOT ?? process.cwd` | `if [ -n "${DQ_SLOT_WORKTREE:-}" ]; then SLOTS_WT="$DQ_SLOT_WORKTREE"; return 0; fi` |
 | `DQ_SLOW_TESTS` | `tools/dq_focused_test.sh` |  | Exact short names, space separated; DQ_SLOW_TESTS replaces the list. |
 | `DQ_SNAPSHOT_BLESS` | `tools/build/build.ts` |  | `if (process.env.DQ_SNAPSHOT_BLESS === '1') {` |
@@ -216,17 +211,17 @@ its first read (or that line itself). The compiler's own `DMB_*` knobs read only
 | `DQ_TEST_SECTIONS` | `tools/ci/test_lane_pool.sh` | `lease release reclaim waiter classes stu` | DQ_TEST_SECTIONS="classes stuck": run only those (profiling) |
 | `DQ_TEST_SERVER_DIR` | `tools/dq_test_server.sh` | `E:/projects/dq-wt/test-server` | `TS="${DQ_TEST_SERVER_DIR:-E:/projects/dq-wt/test-server}"` |
 | `DQ_TEST_SHARDS` | `tools/build/build.ts` |  | `const env = Number(process.env.DQ_TEST_SHARDS);` |
-| `DQ_TEXT_PROBE` | `tools/analyze/src/tree.rs` |  | env::var_os("DQ_TEXT_PROBE").is_some()) { |
+| `DQ_TGUI_PREVIEW_CACHE` | `tools/tgui_preview/capture.ts`, `tools/tgui_preview/render.ts` | `E:/dq-cache/tgui-preview` | `const CACHE = process.env.DQ_TGUI_PREVIEW_CACHE ?? 'E:/dq-cache/tgui-preview';` |
+| `DQ_TGUI_SPRITES` | `tools/tgui_preview/capture.ts`, `tools/tgui_preview/render.ts` | `E:/dq-cache/tgui-sprites/current` | `process.env.DQ_TGUI_SPRITES ?? 'E:/dq-cache/tgui-sprites/current';` |
+| `DQ_TS_NO_SELF_UPDATE` | `tools/dq_test_server.sh` |  | on the next restart. DQ_TS_SELF=1 marks the re-run; DQ_TS_NO_SELF_UPDATE=1 turns it off. |
+| `DQ_TS_SELF` | `tools/dq_test_server.sh` |  | on the next restart. DQ_TS_SELF=1 marks the re-run; DQ_TS_NO_SELF_UPDATE=1 turns it off. |
+| `DQ_TS_SELF_DIR` | `tools/dq_test_server.sh` | `E:/dq-cache/test-server-self` | `SELF_DIR="${DQ_TS_SELF_DIR:-E:/dq-cache/test-server-self}"` |
 | `DQ_VERDIGRIS_CACHE` | `tools/build/lib/verdigris_cache.ts` |  | `const env = process.env.DQ_VERDIGRIS_CACHE;` |
-| `DQ_VERDIGRIS_PROFILE` | `tools/build/build.ts` |  | `const want = process.env.DQ_VERDIGRIS_PROFILE;` |
+| `DQ_VERDIGRIS_PROFILE` | `tools/build/build.ts` |  | `!VERDIGRIS_PROVENANCE_ENFORCED && !process.env.CI && process.env.DQ_VERDIGRIS_PROFILE === 'server' ? 'server' ` |
 | `DQ_VERDIGRIS_PROVENANCE` | `tools/build/build.ts` |  | do not do yet, so it is opt-in: DQ_VERDIGRIS_PROVENANCE=1. Off, the target behaves as before. |
 | `DQ_VG_BINDINGS_CACHE` | `tools/build/build.ts` |  | `const env = process.env.DQ_VG_BINDINGS_CACHE;` |
 | `DQ_VG_BINDINGS_INPROC` | `tools/build/build.ts` |  | `if (process.env.DQ_VG_BINDINGS_INPROC === '1') {` |
 | `DQ_VG_OBJECT_MODEL_SCHEMAS` | `tools/build/lib/verdigris_bindings.ts` |  | Set DQ_VG_OBJECT_MODEL_SCHEMAS=1 to generate it. */ |
-| `DQ_WALK_CACHE` | `tools/analyze/src/sem/walk_cache.rs` |  | env::var("DQ_WALK_CACHE").as_deref(), Ok("off") \| Ok("0")) && crate::incr::dir().is_some()) |
-| `DQ_WALK_SIZES` | `tools/analyze/src/sem/walk_cache.rs` |  | env::var_os("DQ_WALK_SIZES").is_some() { |
-| `DQ_WALK_VERIFY` | `tools/analyze/src/sem/walk_cache.rs` |  | env::var_os("DQ_WALK_VERIFY").is_some() |
-| `DQ_WALK_WHY` | `tools/analyze/src/sem/walk_cache.rs` |  | env::var_os("DQ_WALK_WHY").is_some(); |
 | `DQ_WIP_TREE` | `tools/build/build.ts` | `process.env.DQ_ALLOW_UNREACHABLE_DM` | `const WIP_TREE = !!(process.env.DQ_WIP_TREE \|\| process.env.DQ_ALLOW_UNREACHABLE_DM);` |
 | `DQ_WORLD_PARAMS` | `tools/build/build.ts`, `tools/dq_focused_test.sh` |  | DQ_WORLD_PARAMS=key=value&key=value adds world params (boot_phase_timers=1 prints the per-phase atom init times). |
 | `DQ_WORLD_PRIORITY` | `tools/build/lib/byond.ts` |  | `const idle = process.env.DQ_WORLD_PRIORITY === 'idle';` |

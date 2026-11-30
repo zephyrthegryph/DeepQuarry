@@ -150,6 +150,11 @@ semaphore shared by every worktree on the machine (state under `E:/dq-cache/slot
 | `test_world` | a third of the CPUs, 2 to 6 (5 on 16) | each unit-test world's DreamDaemon launch (`runIsolatedTestWorld()` in `build.ts`: focused, split and sharded worlds) | `DQ_SLOTS_TEST_WORLD` |
 | `cargo` | 1 | every cargo invocation of `build.ts` (analyze, verdigris, dmbc) | `DQ_SLOTS_CARGO` |
 
+Every native compile, focused runs and post-push checks included, goes through the shared dmbc daemon (since 2026-11-30; before, those two
+compiled one-shot): the compile slot picks the root, the root is the daemon session, and the daemon admits a build by memory and workers
+(`tools/dmb/doc/retained_frontend.md`, "Everything through the daemon"). A compile the daemon cannot admit within its deadline exits 75 and the
+build queues again (`lib/admission_retry.ts`, `DQ_NATIVE_ADMISSION_MAX_MIN`, default 30).
+
 `DQ_SLOTS=0` turns all of it off and a class at 0 is unlimited. A waiter prints the class, its place in the queue and who holds the slots
 (`worktree 'label' pid, held Ns`) every 30 seconds. A compiler lane jumps the queue
 (`DQ_SLOT_PRIORITY=0` does the same for another caller); within a priority it is arrival order, and a slot is taken only by the first in the queue.

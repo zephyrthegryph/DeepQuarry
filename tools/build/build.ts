@@ -1485,8 +1485,9 @@ async function compileDerived(dme: string, get: any, defines: string[]): Promise
   // The content-hash reuse below is for DreamMaker only. A DM-source fingerprint cannot prove map/resource bytes, FILE_DIR
   // search or negative lookup inputs, the effective compiler identity or the current output pair, and it cannot tell a
   // DreamMaker output from a native one left in the same files. A native build always invokes the compiler, which keeps
-  // its own incremental reuse (a rebuild through the resident daemon).
-  const hash = computeCompileHash(dmeText, allDefines, dmVersion);
+  // its own incremental reuse (a rebuild through the resident daemon). The hash reads every included source and stats every
+  // resource (about 10 s on this tree), so it is computed only for DreamMaker, the one caller that reads it.
+  const hash = native ? '' : computeCompileHash(dmeText, allDefines, dmVersion);
   if (!native && fs.existsSync(dmbFile) && fs.existsSync(rscFile)) {
     try {
       const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf-8'));

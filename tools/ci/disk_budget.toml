@@ -438,6 +438,15 @@ depth = 2
 cap_mb = 50
 age_days = 14
 
+[worktree.bun-transpiler-cache]
+# Bun's transpiler cache of this checkout's own (tools/build/build.sh): build.ts and its libraries transpiled once, about 0.5 MB; a
+# missing entry is transpiled again on the next start.
+path = data/bun-transpiler-cache
+policy = files-lru
+depth = 2
+cap_mb = 50
+age_days = 14
+
 [worktree.loose-data-files]
 # Logs and lists lanes drop directly in data/ (gates34.log, batch22-final.txt, look-types.<pid>.txt, ...).
 path = data

@@ -661,7 +661,7 @@ No variable is needed: the executable defaults to `tools/dmb/target/release/dmbc
 the engine template to `tools/dmb/fixtures/native_template.bin`. With the native compiler selected the
 `dm`, `dm-test`, `test-repeat`, `bench` and `balance` targets depend on `dmbc` and rebuild it
 when its sources changed. Overrides: `DQ_NATIVE_COMPILER`, `DQ_NATIVE_ENGINE_TEMPLATE` (an explicit
-compiler is never rebuilt), `DQ_NATIVE_WORKERS` (default 4; `DMB_WORKERS` wins), `DQ_NATIVE_NO_DAEMON=1` (one-shot, cold),
+compiler is never rebuilt), `DQ_NATIVE_WORKERS` (default 4; `DMB_WORKERS` wins), `DQ_NATIVE_NO_DAEMON=1` (one-shot: no session, a new process per compile; set it only by hand, nothing sets it since 2026-11-30),
 `DQ_COMPILER_STRICT=1` (no DreamMaker fallback on a compiler internal error).
 The native compiler is gentle with the machine by default: `dmbc` (client, daemon and its worker threads) lowers its own priority
 class to below normal at startup (`DMB_PRIORITY=normal` opts out, `idle` goes lower; `tools/dmb/crates/dmbc/src/priority.rs`), DreamChecker runs at
@@ -876,11 +876,12 @@ resident session (measured 8-18 s against 100-170 s cold) and the output is equi
 patched output may keep unreferenced old strings, so it is not byte-identical). The daemon now exits after 60 minutes idle (was 10), matching
 its one-hour session retention (`DMB_DAEMON_IDLE_EXIT_SECS`). The first edit after a daemon restart compiles cold: the patch base lives only in
 memory. The shared cache directory is held to `DMB_CACHE_BUDGET_GB` (default 32) by recency of use. `dmbc --daemon-stats` prints hit rate,
-paths, wall times and miss causes of every compile, the one-shot compiles of focused runs and post-push checks included, grouped by
-origin (one-shot, shared daemon, private daemon); each record in `E:/dq-cache/dmb-daemon/compile-stats.jsonl` names its process, compiler
-image, process age, admission wait and stage seconds. A compiler publish prewarms the new compiler before it becomes `current`, also from
-a daemon-less caller (a focused run's tool prep compiles the test variant one-shot), because every disk tier is keyed by the compiler image
-(`tools/dmb/doc/retained_frontend.md`, "Why builds are slow in practice").
+paths, wall times and miss causes of every compile, grouped by origin (one-shot, shared daemon, private daemon); each record in
+`E:/dq-cache/dmb-daemon/compile-stats.jsonl` names its process, compiler image, process age, admission wait and stage seconds. Since
+2026-11-30 focused runs and post-push checks compile through the shared daemon like every other build (before, they ran one-shot);
+`DQ_NATIVE_NO_DAEMON=1` set by hand still compiles one-shot. A compiler publish prewarms a daemon session of the new compiler before it
+becomes `current` (the variants compiled in the last six hours, else the unit-test variant), because every disk tier is keyed by the
+compiler image (`tools/dmb/doc/retained_frontend.md`, "Why builds are slow in practice" and "Everything through the daemon").
 
 ### DreamChecker policy (2026-10-16)
 

@@ -16,6 +16,10 @@ test('checkout admission accepts matching roots and rejects either sibling autho
     expect(() => validateBuildRoots(own, own, sibling, '0')).toThrow('sibling-worktree');
     expect(() => validateBuildRoots(own, undefined, own, '0')).toThrow('Enter through');
     expect(() => validateBuildRoots(own, own, own, undefined)).toThrow('Enter through');
+    // The checkout's own transpiler cache is admitted; a shared one or a sibling's is not.
+    expect(() => validateBuildRoots(own, own, own, path.join(own, 'data', 'bun-transpiler-cache'))).not.toThrow();
+    expect(() => validateBuildRoots(own, own, own, path.join(sibling, 'data', 'bun-transpiler-cache'))).toThrow('Enter through');
+    expect(() => validateBuildRoots(own, own, own, path.join(root, 'bun-cache'))).toThrow('Enter through');
   } finally {
     fs.rmdirSync(own);
     fs.rmdirSync(sibling);

@@ -11,7 +11,8 @@ set -uo pipefail
 # Below normal priority, for this script and everything it starts (cargo and rustc, the analyzer, git): the machine is also the user's desktop.
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dq_below_normal.sh"
 # Everything is in functions and main runs on the last line: bash has read the whole file before the checkout may change under it.
-export DQ_NATIVE_NO_DAEMON=1 DMB_DAEMON_AUTOSTART=0
+# The boot check compiles through the shared dmbc daemon like every other build (user decision, 2026-11-30); DQ_NATIVE_NO_DAEMON=1 set by a
+# person still selects a one-shot compile.
 STATE="${DQ_HEALTH_STATE:-E:/dq-cache/health}"
 WT="${DQ_HEALTH_WT:-E:/projects/dq-wt/health}"
 MIN_GB="${DQ_HEALTH_MIN_FREE_GB:-16}"
