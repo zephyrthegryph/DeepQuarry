@@ -247,6 +247,15 @@ export const DmMapsIncludeTarget = new Juke.Target({
 // changed, or whose bytes are missing, differ from the recorded hash or fail the PNG check, is regenerated with the pinned encoder
 // (the same bytes on every machine) and written atomically. tools/dq_icons/build_step.py is the fallback for a compiler that
 // predates the native repack (it answers exit 10, "work to do").
+// The machine-wide store of generated icon outputs the repack reads and adds to (DQ_ICON_CACHE, default <DQ_CACHE_ROOT or E:/dq-cache>/
+// icons-cas on Windows, `off` elsewhere and to disable it; tools/ci/disk_budget.toml [cache.icons-cas] bounds it). The step itself has no
+// default, so only a build writes the store.
+const sharedIconRoot = (): string => {
+  const env = process.env.DQ_ICON_CACHE;
+  if (env) return env;
+  const root = process.env.DQ_CACHE_ROOT || 'E:/dq-cache';
+  return process.platform === 'win32' && fs.existsSync(root) ? `${root}/icons-cas` : 'off';
+};
 export const IconRepackTarget = new Juke.Target({
   dependsOn: () => (analyzeStandalone() ? [] : [DmbcTarget]),
   executes: async () => {
@@ -254,7 +263,7 @@ export const IconRepackTarget = new Juke.Target({
     const roots = ['icons', 'maps'];
     if (fs.existsSync(stepsExe())) {
       // The step watches this pid and exits when the build dies; Windows does not kill child processes with their parent.
-      const check = await runSteps('icon-repack', ['icons', '--output', 'icons/gen', ...roots], { DQ_BUILD_PID: String(process.pid) });
+      const check = await runSteps('icon-repack', ['icons', '--output', 'icons/gen', ...roots], { DQ_BUILD_PID: String(process.pid), DQ_ICON_CACHE: sharedIconRoot() });
       if (check.status === 0) {
         Juke.logger.info(check.out.trim());
         return;

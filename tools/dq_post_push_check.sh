@@ -58,13 +58,32 @@ settle() { # <worktree>
 	return 0
 }
 
+# A tracked file whose bytes no longer match its blob while its size and mtime still do is invisible to git (the stat cache says clean),
+# so no switch ever rewrites it. In November 2026 24 files of this worktree (Rust, DM, icons) were found zero-filled at their recorded size
+# and the checker reported status=unknown (a dmbc build failure) from 13 November to 30 November. Before every switch, repair() hashes
+# every tracked file against the index (seconds) and writes the index's content back into any that differ, naming each. Like settle(),
+# it touches only the checker's own worktree, never anyone's work.
+repair() { # <worktree>
+	local list sums bad f
+	list="$(git -C "$1" -c core.quotePath=false ls-files -s | awk -F'\t' '{split($1, a, " "); if (a[1] != "120000" && a[1] != "160000") print a[2] "\t" $2}')" || return 0
+	sums="$(cut -f2- <<<"$list" | (cd "$1" && git hash-object --stdin-paths))" || { echo "dq_post_push_check: could not hash $1 (a tracked file missing?); not repaired"; return 0; }
+	bad="$(paste <(printf '%s\n' "$list") <(printf '%s\n' "$sums") | awk -F'\t' '$1 != $3 {print $2}')"
+	[ -n "$bad" ] || return 0
+	while IFS= read -r f; do
+		echo "dq_post_push_check: repairing $f: its content differs from the index while git's stat cache calls it clean"
+		git -C "$1" cat-file blob ":$f" >"$1/$f" || return 1
+	done <<<"$bad"
+	git -C "$1" update-index -q --refresh >/dev/null 2>&1
+	return 0
+}
+
 # One boot of <sha>. Prints pass, FAIL or unknown; the log is $STATE/last.log.
 boot() {
 	local sha="$1" out
 	if [ -n "${DQ_HEALTH_CMD:-}" ]; then
 		$DQ_HEALTH_CMD "$sha" >"$STATE/last.log" 2>&1
 	else
-		( cd "$WT" && settle "$WT" && git switch -q --detach "$sha" && bash tools/dq_focused_test.sh --force --boot ) >"$STATE/last.log" 2>&1
+		( cd "$WT" && settle "$WT" && repair "$WT" && git switch -q --detach "$sha" && bash tools/dq_focused_test.sh --force --boot ) >"$STATE/last.log" 2>&1
 	fi
 	out="$(sed -n 's/^FOCUSED RESULT: //p' "$STATE/last.log" | tail -n 1)"
 	case "$out" in
@@ -118,6 +137,7 @@ main() {
 			;;
 		run) run ;;
 		settle) settle "${2:?settle <worktree>}" ;; # the self-test calls it
+		repair) repair "${2:?repair <worktree>}" ;; # the self-test calls it
 		status)
 			[ ! -f "$STATE/MASTER_BROKEN.txt" ] || cat "$STATE/MASTER_BROKEN.txt"
 			cat "$STATE/verdict.txt" 2>/dev/null || echo "no check has run yet"
