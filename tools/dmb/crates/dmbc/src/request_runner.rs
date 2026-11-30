@@ -160,6 +160,7 @@ fn build_keeping_patch_base(
     // This host publishes its cache batch in place (`BuildHost::serves_later_requests`); a flush something else deferred
     // (a held batch, `lazy_disk_batch::PendingBatch`) must still reach the disk before the process exits, or a later
     // declaration edit relowers every body (66 s against 28 s).
+    let _store_stage = dm_profile::stage("one_shot.base_store");
     let started = Instant::now();
     dmbc::cache_flush::wait_all();
     let flushed = started.elapsed().as_secs_f64();

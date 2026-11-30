@@ -281,6 +281,10 @@ fn main_inner() {
             std::process::exit(1);
         }
     };
+    if profile.is_some() {
+        // Named, so a traced run can attribute the CPU of work run on rayon's global pool (no profiling context there).
+        let _ = rayon::ThreadPoolBuilder::new().thread_name(|index| format!("rayon-global-{index}")).build_global();
+    }
     let parse_profile = dm_profile::stage("cli.parse");
     let command = dmbc::cli::parse(&arguments);
     drop(parse_profile);
@@ -288,6 +292,13 @@ fn main_inner() {
         .and_then(dmbc::request_runner::run)
         .and_then(|outcome| dmbc::output_cli::finish_command(compile_result.as_deref(), outcome));
     if let Some(profile) = profile {
+        // CPU of every live thread by name, for the CPU no stage covers (`dm_profile::thread_cpu`).
+        for row in dm_profile::thread_cpu::live_threads() {
+            eprintln!(
+                "native thread cpu: {} threads={} user={:.3}s kernel={:.3}s",
+                row.name, row.threads, row.user_s, row.kernel_s
+            );
+        }
         let finished = dmbc::profile_host::finish(profile, result.is_ok());
         if let Err(error) = finished {
             eprintln!("native profile finalization failed: {error}");
