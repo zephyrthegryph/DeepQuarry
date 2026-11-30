@@ -789,8 +789,16 @@ pub(crate) fn admit(
     let keeps_live = retained.generation.patch_base().is_some_and(|(live, _, _)| {
         live.text_key() == shape.text_key() || Some(live.shape.tree_identity) == edited_from
     });
-    if !keeps_live && retained.generation.restore_patch_base(shape.text_key(), tree.declaration_identity()) {
-        crate::daemon_eprintln!("native incremental output: restored the stored patch base of this program text");
+    if !keeps_live {
+        if retained.generation.restore_patch_base(shape.text_key(), tree.declaration_identity()) {
+            crate::daemon_eprintln!("native incremental output: restored the stored patch base of this program text");
+        } else if let Some(from) = edited_from {
+            // No base of this text: the edit was computed relative to a stored predecessor tree (a new process restored
+            // it from another declaration set's stored base, `RetainedSemanticTree::hint_predecessors`); that base serves.
+            if retained.generation.restore_patch_base_of_tree(from) {
+                crate::daemon_eprintln!("native incremental output: restored the stored patch base of the predecessor tree");
+            }
+        }
     }
     let (base, link, image) = retained
         .generation

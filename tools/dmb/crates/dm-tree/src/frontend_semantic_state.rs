@@ -27,6 +27,11 @@ pub struct RetainedSemanticTree {
     store: Option<Arc<dyn StoredTrees>>,
     /// Entries restored from `store` and admitted.
     restored: u64,
+    /// Declaration identities of trees another declaration set stored, most wanted first (`hint_predecessors`): a state
+    /// with no entry and no stored tree of the request's own rows restores the first one stored as its predecessor.
+    predecessor_hints: Vec<u128>,
+    /// Predecessors restored from a hint (`hint_predecessors`).
+    predecessors_restored: u64,
 }
 /// Resolved front ends on disk (`tree_codec`): a state with no retained entry (a new process or session) restores the
 /// stored entry of its skeleton rows and engine, admitted by the same comparison as a retained one; a tree resolved
@@ -34,9 +39,12 @@ pub struct RetainedSemanticTree {
 pub trait StoredTrees: Send + Sync {
     /// Offer each stored candidate under `key` to `admit` until it accepts one.
     fn load(&self, key: u128, admit: &mut dyn FnMut(&[u8]) -> bool);
-    /// Stage a record for `key`; `encode` builds its bytes (`None`: nothing to store) and may run off the request path,
-    /// but must finish before the request's cache batch is published.
-    fn store(&self, key: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>);
+    /// Offer each stored candidate of the tree with declaration identity `identity` to `admit` until it accepts one.
+    fn load_by_identity(&self, identity: u128, admit: &mut dyn FnMut(&[u8]) -> bool);
+    /// Stage a record for `key`, findable by the tree's declaration identity `identity` as well; `encode` builds its bytes
+    /// (`None`: nothing to store) and may run off the request path, but must finish before the request's cache batch is
+    /// published.
+    fn store(&self, key: u128, identity: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>);
 }
 /// Remembered deltas; a consumer that last saw an older revision recomputes.
 const DELTA_LOG: usize = 64;
@@ -80,6 +88,17 @@ impl RetainedSemanticTree {
     /// Entries restored from the attached store and admitted.
     pub fn restored(&self) -> u64 {
         self.restored
+    }
+    /// The declaration identities of the trees the caller's stored outputs were built from (a patch base of another
+    /// declaration set), most wanted first. A request of this state that finds no retained entry and no stored tree of
+    /// its own rows restores the first of these stored (`StoredTrees::load_by_identity`) as its predecessor, so the change
+    /// set (appended callables, default edits) is computed relative to that tree, as in a session that built it.
+    pub fn hint_predecessors(&mut self, identities: Vec<u128>) {
+        self.predecessor_hints = identities;
+    }
+    /// Predecessors restored from a hint (`hint_predecessors`).
+    pub fn predecessors_restored(&self) -> u64 {
+        self.predecessors_restored
     }
     /// The retained entry's tree, leaves, symbols and engine (`tree_codec` tests).
     #[cfg(test)]
@@ -135,6 +154,63 @@ impl RetainedSemanticTree {
             restored: true,
         })
     }
+    /// The stored tree of the first hinted identity found (`hint_predecessors`), with the leaves it was built from, as the
+    /// predecessor of a request whose own rows have no stored tree. The tree was built without a predecessor, so it is the
+    /// tree a session that built those rows held; the request's tree is then derived from it by the update, splice or
+    /// rebuild path exactly as in that session.
+    fn restore_predecessor(&mut self, executor: &dm_exec::BuildExecutor) -> Option<Entry> {
+        let store = Arc::clone(self.store.as_ref()?);
+        let hints = std::mem::take(&mut self.predecessor_hints);
+        for identity in hints {
+            let started = std::time::Instant::now();
+            let _timer = dm_profile::detail_timer("tree.restore_predecessor");
+            let mut restored = None;
+            let mut outcome = "no stored tree of that identity".to_string();
+            store.load_by_identity(identity, &mut |bytes| match crate::tree_codec::decode_standalone(bytes, executor) {
+                Ok((found, leaves)) if found.tree.identity == identity => {
+                    outcome = format!("restored ({} bytes)", bytes.len());
+                    restored = Some((found, leaves));
+                    true
+                }
+                Ok(_) => {
+                    outcome = "stored tree declined: another identity".into();
+                    false
+                }
+                Err(error) => {
+                    outcome = format!("stored tree unreadable: {error}");
+                    false
+                }
+            });
+            crate::change_set::record_outcome(format!(
+                "frontend stored predecessor {identity:032x}: {outcome} in {:.3}s",
+                started.elapsed().as_secs_f64()
+            ));
+            let Some((restored, leaves)) = restored else {
+                continue;
+            };
+            let tree = Arc::new(restored.tree);
+            let mut entry = Entry {
+                index: Default::default(),
+                leaves,
+                symbols: Arc::new(restored.symbols),
+                symbol_catalog: None,
+                engine: restored.engine,
+                occurrence_index: crate::occurrence_index::TargetOccurrenceIndex::capture(&tree),
+                tree,
+                metadata_dependencies: None,
+                restored: true,
+            };
+            if !entry.materialize() {
+                crate::change_set::record_outcome(format!(
+                    "frontend stored predecessor {identity:032x}: declarations could not be keyed"
+                ));
+                continue;
+            }
+            self.predecessors_restored += 1;
+            return Some(entry);
+        }
+        None
+    }
     /// Stage the entry just built without a predecessor for the next process (`StoredTrees::store`).
     fn store_built(&self) {
         let (Some(store), Some(entry)) = (self.store.as_ref(), self.entry.as_ref()) else {
@@ -147,6 +223,7 @@ impl RetainedSemanticTree {
         let engine = entry.engine.clone();
         store.store(
             key,
+            tree.identity,
             Box::new(move || {
                 let started = std::time::Instant::now();
                 match crate::tree_codec::encode(&tree, &leaves, &symbols, engine.as_ref()) {
@@ -517,11 +594,18 @@ impl RetainedSemanticTree {
             adapted.symbol_catalog = None;
         }
         let origins = std::mem::replace(&mut adapted.origins, Vec::new().into()).into_owned();
-        // A state with no entry (a new process or session) restores the stored one of these rows, if any.
+        // A state with no entry (a new process or session) restores the stored one of these rows, if any, else the stored
+        // tree of a hinted declaration set as its predecessor (`hint_predecessors`).
         let built_without_predecessor = self.entry.is_none();
+        let mut hinted_predecessor = false;
         if built_without_predecessor {
             self.entry = self.restore(&adapted.skeletons, engine, executor);
+            if self.entry.is_none() && !self.predecessor_hints.is_empty() {
+                self.entry = self.restore_predecessor(executor);
+                hinted_predecessor = self.entry.is_some();
+            }
         }
+        self.predecessor_hints.clear();
         let shared_catalog = self.entry.as_ref().is_some_and(|entry| {
             entry
                 .symbol_catalog
@@ -564,8 +648,9 @@ impl RetainedSemanticTree {
         if restored_entry && !admitted {
             // Restored by this request and not admitted: dropped, the tree is built as in a new process. Restored by an
             // earlier request: the update and splice paths take it once its index and dependencies are built.
+            // A hinted predecessor is kept: it is materialized and not this request's rows by construction.
             let entry = self.entry.as_mut().expect("restored entry");
-            if built_without_predecessor || !entry.materialize() {
+            if (built_without_predecessor && !hinted_predecessor) || !entry.materialize() {
                 self.entry = None;
             }
         }
@@ -904,7 +989,7 @@ impl RetainedSemanticTree {
             }
         });
         self.entry = next_entry;
-        if built_without_predecessor && self.entry.is_some() {
+        if built_without_predecessor && !hinted_predecessor && self.entry.is_some() {
             self.store_built();
         }
         self.rebuilds += 1;

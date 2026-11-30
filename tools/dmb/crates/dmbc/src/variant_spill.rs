@@ -33,7 +33,7 @@ use std::{
 };
 
 /// Bump with any change to the stored layout or to a stored type: an old file is then ignored (and ages out).
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 const MAGIC: &[u8; 8] = b"DMBSPIL1";
 const EXTENSION: &str = "spill";
 const DEFAULT_BUDGET_GB: u64 = 4;
@@ -100,6 +100,9 @@ fn path_of(dir: &Path, key: u128) -> PathBuf {
 pub(crate) struct Header {
     pub version: u32,
     pub key: u128,
+    /// The variant (`key`) the base was stored for: a request of the variant may take the base of another declaration
+    /// set of it as its predecessor (`of_variant`).
+    pub variant: u128,
     /// Digest of the stored image: what `OutputBase::dmb_hash` will be.
     pub dmb_hash: u128,
     /// `SourceShape::text_key` and body count of the stored build: a request whose program text differs cannot patch on it.
@@ -163,6 +166,24 @@ fn open_checked(path: &Path) -> Result<fs::File, String> {
     Ok(file)
 }
 
+/// The headers of every current-format file stored for `variant` (its own file and the bases of other program texts),
+/// newest first.
+pub(crate) fn of_variant(dir: &Path, variant: u128) -> Vec<Header> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut headers: Vec<Header> = entries
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name();
+            let stem = name.to_str()?.strip_suffix(&format!(".{EXTENSION}"))?;
+            let key = u128::from_str_radix(stem, 16).ok()?;
+            peek(dir, key).filter(|header| header.variant == variant)
+        })
+        .collect();
+    headers.sort_by(|a, b| b.written_unix.cmp(&a.written_unix).then(a.key.cmp(&b.key)));
+    headers
+}
+
 /// The header of `key`'s file, if there is a current-format one.
 pub(crate) fn peek(dir: &Path, key: u128) -> Option<Header> {
     let mut file = open_checked(&path_of(dir, key)).ok()?;
@@ -219,6 +240,7 @@ fn image_parts(image: &PatchImage) -> Result<ImageParts, String> {
 pub(crate) fn write(
     dir: &Path,
     key: u128,
+    variant: u128,
     base: &OutputBase,
     link: &PatchLink,
     fields: Option<&crate::class_projection::FieldRecords>,
@@ -234,6 +256,7 @@ pub(crate) fn write(
     let header = Header {
         version: VERSION,
         key,
+        variant,
         dmb_hash,
         text_key: {
             let (text, bodies) = base.text_key();

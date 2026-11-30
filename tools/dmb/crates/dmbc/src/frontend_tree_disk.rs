@@ -5,6 +5,10 @@
 //! it by the comparison a retained session makes (the same rows, ordered symbols and engine). A tree resolved without a
 //! predecessor is encoded on a helper thread and staged with the request's cache batch (published only when the build
 //! publishes). Off for verification captures and `--no-cache`.
+//!
+//! Each stored tree is also named by its declaration identity (a small alias record holding the tree's key), so a request
+//! of another declaration set can restore it as its predecessor (`RetainedSemanticTree::hint_predecessors`: the tree of
+//! a stored patch base, whose identity the base records).
 use std::sync::{Arc, Mutex};
 
 const TREE_STAGE: u32 = 14;
@@ -19,6 +23,13 @@ impl FrontendTreeDisk {
     }
     fn record_key(key: u128) -> dm_cache::RecordKey {
         dm_cache::RecordKey { stage: TREE_STAGE, version: dm_tree::frontend::STORED_TREE_VERSION, content: key }
+    }
+    /// The alias record of the tree with declaration identity `identity`: its payload is the tree's own key.
+    fn alias_key(identity: u128) -> dm_cache::RecordKey {
+        let mut hash = xxhash_rust::xxh3::Xxh3::new();
+        hash.update(b"dm-frontend-tree-by-identity-v1\0");
+        hash.update(&identity.to_le_bytes());
+        Self::record_key(hash.digest128())
     }
     /// Waits for the encodes still running (each stages its record into the request's batch itself). Nothing is left
     /// pending here; the result keeps the shape of the other stores' `take_pending`.
@@ -56,9 +67,36 @@ impl dm_tree::frontend::StoredTrees for FrontendTreeDisk {
             ));
         }
     }
+    fn load_by_identity(&self, identity: u128, admit: &mut dyn FnMut(&[u8]) -> bool) {
+        let Some(snapshot) = self.disk.snapshot_without_waiting() else {
+            return;
+        };
+        let keys = std::cell::RefCell::new(Vec::new());
+        snapshot.get_candidate(Self::alias_key(identity), |bytes, _| {
+            if let Ok(key) = <[u8; 16]>::try_from(bytes) {
+                keys.borrow_mut().push(u128::from_le_bytes(key));
+            }
+            Ok(false)
+        });
+        let keys = keys.into_inner();
+        if keys.is_empty() {
+            dm_tree::change_set::record_outcome(format!("frontend stored tree of identity {identity:032x}: no alias"));
+        }
+        let mut admitted = false;
+        for key in keys {
+            self.load(key, &mut |bytes| {
+                admitted = admit(bytes);
+                admitted
+            });
+            if admitted {
+                return;
+            }
+        }
+    }
     /// Encodes and stages on a helper thread at low priority, while the request goes on: the record (130 MB for the
     /// production tree) is packed into the spool there and freed, instead of being held until the request's cache flush.
-    fn store(&self, key: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {
+    /// The alias record of the tree's identity is staged with it.
+    fn store(&self, key: u128, identity: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {
         let disk = Arc::clone(&self.disk);
         let request = dm_profile::RequestContext::capture();
         let handle = std::thread::Builder::new().name("dmb-tree-encode".into()).spawn(move || {
@@ -69,7 +107,12 @@ impl dm_tree::frontend::StoredTrees for FrontendTreeDisk {
                 return Ok(());
             };
             let record = dm_cache::Record { key: Self::record_key(key), symbols: Vec::new(), payload: payload.into() };
-            disk.append_records(vec![record])
+            let alias = dm_cache::Record {
+                key: Self::alias_key(identity),
+                symbols: Vec::new(),
+                payload: key.to_le_bytes().to_vec().into(),
+            };
+            disk.append_records(vec![record, alias])
         });
         if let Ok(handle) = handle {
             self.encodes.lock().unwrap_or_else(|error| error.into_inner()).push(handle);

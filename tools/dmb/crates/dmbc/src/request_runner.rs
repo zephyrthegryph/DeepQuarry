@@ -659,10 +659,13 @@ fn run_build_attempt(
     };
     // One request-local execution boundary spans input capture, parsing, ABI,
     // lowering and linking. Its Drop joins workers before the CLI profiler ends.
+    // The declaration sets of the variant's stored bases: the front end's predecessors when it has no tree of its own.
+    let mut predecessor_hints = Vec::new();
     let generation = if executable {
         host.generation(memo_policy).map(|owner| {
             if let Some((directory, key)) = &spill_target {
                 owner.attach_spill(directory.clone(), *key);
+                predecessor_hints = owner.stored_declaration_sets();
             }
             owner.for_request(publishable_artifacts)
         })
@@ -705,6 +708,9 @@ fn run_build_attempt(
         .as_deref_mut()
         .unwrap_or(&mut request_semantic);
     semantic_state.attach_store(tree_disk.clone().map(|disk| disk as Arc<dyn dm_tree::frontend::StoredTrees>));
+    if tree_disk.is_some() && !predecessor_hints.is_empty() {
+        semantic_state.hint_predecessors(predecessor_hints);
+    }
     let declaration_request = semantic_state.begin_declaration_request(publishable_artifacts);
     let execution_result = execution.run(|executor| -> Result<BuildOutcome, Box<dyn std::error::Error>> {
     dmbc::daemon::control::checkpoint()?;

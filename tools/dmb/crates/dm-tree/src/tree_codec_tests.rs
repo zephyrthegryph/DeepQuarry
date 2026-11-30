@@ -13,20 +13,28 @@ impl dm_preprocess::SourceProvider for Source {
 /// Records in memory, newest first; encodes run at once.
 #[derive(Default)]
 struct Memory {
-    records: Mutex<Vec<(u128, Vec<u8>)>>,
+    records: Mutex<Vec<(u128, u128, Vec<u8>)>>,
 }
 impl StoredTrees for Memory {
     fn load(&self, key: u128, admit: &mut dyn FnMut(&[u8]) -> bool) {
         let records = self.records.lock().unwrap().clone();
-        for (_, bytes) in records.iter().rev().filter(|(stored, _)| *stored == key) {
+        for (_, _, bytes) in records.iter().rev().filter(|(stored, _, _)| *stored == key) {
             if admit(bytes) {
                 return;
             }
         }
     }
-    fn store(&self, key: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {
+    fn load_by_identity(&self, identity: u128, admit: &mut dyn FnMut(&[u8]) -> bool) {
+        let records = self.records.lock().unwrap().clone();
+        for (_, _, bytes) in records.iter().rev().filter(|(_, stored, _)| *stored == identity) {
+            if admit(bytes) {
+                return;
+            }
+        }
+    }
+    fn store(&self, key: u128, identity: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {
         if let Some(bytes) = encode() {
-            self.records.lock().unwrap().push((key, bytes));
+            self.records.lock().unwrap().push((key, identity, bytes));
         }
     }
 }
@@ -104,7 +112,7 @@ fn a_stored_tree_round_trips_exactly() {
     assert_eq!(store.count(), 1, "a tree built without a predecessor is stored");
     let entry = state.entry_for_tests();
     let bytes = encode(&entry.tree, &entry.leaves, &entry.symbols, entry.engine.as_ref()).unwrap();
-    assert_eq!(bytes, store.records.lock().unwrap()[0].1, "encoding is deterministic");
+    assert_eq!(bytes, store.records.lock().unwrap()[0].2, "encoding is deterministic");
     let restored = decode(&bytes, &entry.leaves, &executor()).unwrap().expect("the same leaves admit");
     assert_eq!(first_difference(&restored.tree, &built.snapshot.tree), None);
     assert_eq!(restored.symbols.ordered(), entry.symbols.ordered());
@@ -182,10 +190,10 @@ fn a_stored_tree_under_a_colliding_key_or_unreadable_is_declined() {
     let mut probe = with_store(&Arc::new(Memory::default()));
     build(Some(&mut probe), &changed);
     let changed_key = key(&probe.entry_for_tests().leaves, None);
-    let stored = store.records.lock().unwrap()[0].1.clone();
+    let stored = store.records.lock().unwrap()[0].2.clone();
     // Another tree's bytes under this request's key (a colliding hint): the rows differ, so it is declined.
     let colliding = Arc::new(Memory::default());
-    colliding.records.lock().unwrap().push((changed_key, stored.clone()));
+    colliding.records.lock().unwrap().push((changed_key, 0, stored.clone()));
     let mut state = with_store(&colliding);
     let built = build(Some(&mut state), &changed);
     assert_eq!(state.restored(), 0);
@@ -196,7 +204,7 @@ fn a_stored_tree_under_a_colliding_key_or_unreadable_is_declined() {
     let mut damaged = stored.clone();
     let middle = damaged.len() / 2;
     damaged.truncate(middle);
-    corrupt.records.lock().unwrap().push((source_key, damaged));
+    corrupt.records.lock().unwrap().push((source_key, 0, damaged));
     let mut state = with_store(&corrupt);
     build(Some(&mut state), SOURCE);
     assert_eq!(state.restored(), 0);
@@ -273,4 +281,48 @@ fn a_restored_entry_takes_the_update_path_on_the_next_declaration_edit() {
         );
     }
     assert!(state.metadata_updates() >= 2);
+}
+
+#[test]
+fn a_hinted_predecessor_of_other_rows_is_restored_and_the_edit_is_computed_from_it() {
+    let store = Arc::new(Memory::default());
+    let mut first = with_store(&store);
+    let base = build(Some(&mut first), SOURCE);
+    let identity = base.snapshot.tree.identity();
+    // The standalone decode rebuilds the stored leaves and the tree exactly.
+    let entry = first.entry_for_tests();
+    let bytes = store.records.lock().unwrap()[0].2.clone();
+    let (restored, leaves) = decode_standalone(&bytes, &executor()).unwrap();
+    assert!(leaves.same_rows(&entry.leaves), "the stored leaves are the built ones");
+    assert_eq!(first_difference(&restored.tree, &base.snapshot.tree), None);
+    for length in (0..bytes.len()).step_by(11) {
+        assert!(decode_standalone(&bytes[..length], &executor()).is_err(), "a record cut at {length} bytes decoded");
+    }
+    // A new process builds another declaration set (an appended proc) with the first set's tree hinted: it restores that
+    // tree as its predecessor, the appended callables are relative to it, and the tree equals a fresh build.
+    let appended = format!("{SOURCE}/proc/appended_helper()\n\treturn 3\n");
+    let mut state = with_store(&store);
+    state.hint_predecessors(vec![0x1234, identity]);
+    let next = build(Some(&mut state), &appended);
+    assert_eq!(state.restored(), 0, "the request's own rows have no stored tree");
+    assert_eq!(state.predecessors_restored(), 1);
+    assert_eq!(state.rebuilds(), 0, "the edit was not derived from the predecessor");
+    assert_eq!(
+        next.snapshot.tree.appended_callables().map(|appended| appended.from_identity),
+        Some(identity),
+        "the appended callables are relative to the hinted tree"
+    );
+    assert_eq!(
+        crate::metadata_update::splice::first_difference(&next.snapshot.tree, &fresh(&appended).snapshot.tree),
+        None
+    );
+    assert_eq!(store.count(), 1, "a tree derived from a predecessor is not stored");
+    // A hint of an identity nothing stored: built as in a new process, and stored.
+    let mut state = with_store(&store);
+    state.hint_predecessors(vec![0x1234]);
+    let built = build(Some(&mut state), &appended);
+    assert_eq!(state.predecessors_restored(), 0);
+    assert_eq!(state.rebuilds(), 1);
+    assert_eq!(first_difference(&built.snapshot.tree, &fresh(&appended).snapshot.tree), None);
+    assert_eq!(store.count(), 2);
 }

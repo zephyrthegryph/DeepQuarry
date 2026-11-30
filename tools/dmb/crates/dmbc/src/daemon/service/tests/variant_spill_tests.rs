@@ -261,7 +261,8 @@ fn a_one_shot_edit_patches_the_base_an_earlier_one_shot_stored() {
     let oracle = fresh(&roots);
     assert_eq!((&again.1, &again.2), (&oracle.1, &oracle.2), "second one-shot patch vs a fresh compile: byte-identical");
 
-    roots.edit(0, &format!("{}/proc/added()\n    return 9\n", TREE.replace("return a + 1", "return a + 3")));
+    // An added type (an appended proc would patch on the stored base's tree, `declaration_switch`).
+    roots.edit(0, &format!("{}/datum/added_type\n    var/k = 2\n", TREE.replace("return a + 1", "return a + 3")));
     let whole = one_shot(&roots);
     assert_eq!(applied(), start + 2, "a declaration edit compiles whole");
     let oracle = fresh(&roots);
