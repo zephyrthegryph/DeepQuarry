@@ -94,7 +94,6 @@ pub mod native_inputs;
 pub mod procedure_policy;
 pub mod resource_values;
 pub mod savefile_projection;
-pub mod selected_query;
 pub mod stage_measurements;
 pub mod symbolic;
 pub mod type_creation_order;
@@ -150,8 +149,6 @@ pub mod modified_initializers;
 pub mod profile_host;
 
 pub mod daemon;
-
-mod analysis_export;
 
 #[cfg(test)]
 mod declared_read_validity_tests;

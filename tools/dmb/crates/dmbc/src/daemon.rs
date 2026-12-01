@@ -33,7 +33,6 @@ pub mod endpoint_descriptor;
 mod generation_listeners;
 mod lifecycle_deadline;
 mod protocol;
-pub mod query;
 pub mod resident;
 mod service;
 pub(crate) use service::{hosted_changes_since, hosted_frontend, hosting};

@@ -11,8 +11,6 @@ mod declaration_error_recovery;
 mod retirement_pipe;
 #[path = "six_session_contract_tests/concurrent_roots_tests.rs"]
 mod concurrent_roots;
-#[path = "six_session_contract_tests/query_failure_state_tests.rs"]
-mod query_failure_state;
 #[path = "six_session_contract_tests/structural_change_tests.rs"]
 mod structural_change;
 #[path = "six_session_contract_tests/shared_store_tests.rs"]

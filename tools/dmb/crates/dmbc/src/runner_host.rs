@@ -15,8 +15,6 @@ mod idle_census;
 mod initializers;
 #[path = "runner_host_memo.rs"]
 mod memo;
-#[path = "runner_query_snapshot.rs"]
-pub(crate) mod query_snapshot;
 #[path = "runner_host_resources.rs"]
 pub(crate) mod resources;
 pub(crate) use engine_payload::{EnginePayload, EnginePayloads};
@@ -58,7 +56,6 @@ pub struct BuildHost {
     executor: Option<dm_exec::BuildExecutor>,
     procedures: Option<(u128, ProcedureValues)>,
     semantic: Option<dm_tree::frontend::RetainedSemanticTree>,
-    query_state: Arc<std::sync::Mutex<query_snapshot::QueryState>>,
     maps: Option<(u128, Arc<crate::map_memo::RetainedMaps>)>,
     initializers: Option<(u128, Arc<crate::initializer_policy::InitializerArtifacts>)>,
     startup: Option<(u128, Arc<crate::startup::StartupArtifacts>)>,
@@ -100,7 +97,6 @@ struct VariantState {
     engine: Arc<RetainedEngine>,
     procedures: Option<(u128, ProcedureValues)>,
     semantic: Option<dm_tree::frontend::RetainedSemanticTree>,
-    query_state: Arc<std::sync::Mutex<query_snapshot::QueryState>>,
     maps: Option<(u128, Arc<crate::map_memo::RetainedMaps>)>,
     initializers: Option<(u128, Arc<crate::initializer_policy::InitializerArtifacts>)>,
     startup: Option<(u128, Arc<crate::startup::StartupArtifacts>)>,
@@ -164,7 +160,6 @@ impl Default for BuildHost {
             procedures: None,
             memo: Some(memo::ResidentMemo::default()),
             semantic: Some(dm_tree::frontend::RetainedSemanticTree::new()),
-            query_state: Arc::default(),
             maps: None,
             symbolic: None,
             variants: Default::default(),
@@ -252,14 +247,6 @@ impl BuildHost {
     ) -> Option<Arc<crate::input_snapshot::PreparedInputArtifacts>> {
         self.prepared_sources.clone()
     }
-    pub(crate) fn query_state(&self) -> Arc<std::sync::Mutex<query_snapshot::QueryState>> {
-        Arc::clone(&self.query_state)
-    }
-    pub(crate) fn query_tree(&self) -> Option<&Arc<dm_tree::SemanticTree>> {
-        self.semantic
-            .as_ref()
-            .and_then(|semantic| semantic.snapshot_tree())
-    }
 
     pub(crate) fn with_daemon_owners(
         engines: Arc<EnginePayloads>,
@@ -314,7 +301,6 @@ impl BuildHost {
             procedures: None,
             memo: None,
             semantic: None,
-            query_state: Arc::default(),
             maps: None,
             symbolic: None,
             variants: Default::default(),
@@ -698,10 +684,6 @@ impl BuildHost {
         self.reset_memo();
         if self.semantic.is_some() {
             self.semantic = Some(dm_tree::frontend::RetainedSemanticTree::new());
-            *self
-                .query_state
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()) = Default::default();
         }
     }
 
@@ -756,7 +738,6 @@ impl BuildHost {
             engine: Arc::clone(&leaving),
             procedures: self.procedures.take(),
             semantic: self.semantic.take(),
-            query_state: std::mem::take(&mut self.query_state),
             maps: self.maps.take(),
             initializers: self.initializers.take(),
             startup: self.startup.take(),
@@ -787,7 +768,6 @@ impl BuildHost {
             let engine = Arc::clone(&state.engine);
             self.procedures = state.procedures;
             self.semantic = state.semantic;
-            self.query_state = state.query_state;
             self.maps = state.maps;
             self.initializers = state.initializers;
             self.startup = state.startup;
@@ -822,20 +802,6 @@ impl BuildHost {
         self.rich_generation = self.rich_generation.saturating_add(1);
         self.engine = Some(Arc::clone(&retained));
         retained
-    }
-    /// True when the active variant is this manifest under exactly these defines. A session holds several variants; queries read
-    /// the active one, so a query for another variant must say so instead of answering from the wrong tree.
-    pub(crate) fn serves_variant(&self, project: &std::path::Path, defines: &BTreeMap<String, String>) -> bool {
-        // A build admits the pinned target defines (DM_VERSION, DM_BUILD) before it reaches the host; a query names the
-        // caller's defines, so admit them the same way before comparing.
-        let mut admitted = defines.clone();
-        if crate::pinned_target::admit_defines(&mut admitted).is_err() {
-            return false;
-        }
-        self.engine.as_ref().is_none_or(|engine| {
-            (engine.configuration.defines == admitted || &engine.configuration.defines == defines)
-                && engine.configuration.project.file_name() == project.file_name()
-        })
     }
     /// How many other variants this session keeps stashed.
     pub(crate) fn stashed_variants(&self) -> usize {
@@ -953,10 +919,6 @@ impl BuildHost {
                     &retained.payload.normalized,
                 )),
             );
-            *self
-                .query_state
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()) = Default::default();
         }
         self.engine = Some(Arc::clone(&retained));
         Ok(retained)
@@ -1046,8 +1008,6 @@ mod tests {
         let again = capture(&mut host, testing());
         assert!(Arc::ptr_eq(&again, &test));
         assert_eq!(host.maps.as_ref().map(|(policy, _)| *policy), Some(9));
-        assert!(host.serves_variant(std::path::Path::new("E:/fixture/world.dme"), &testing()));
-        assert!(!host.serves_variant(std::path::Path::new("E:/fixture/world.dme"), &BTreeMap::new()));
         // Stashed variants are recomputable and go first under pressure.
         assert_eq!(host.release_stashed_variants(), 1);
         let cold = capture(&mut host, BTreeMap::new());

@@ -33,20 +33,12 @@ mod soft_memory;
 /// serialize through the existing output lease but do not cancel each other.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 enum RequestCommand {
-    Analyze,
-    AnalyzeBodies,
-    AnalyzeResolved,
-    PrepareQuery,
     Compile,
 }
 impl From<crate::request::BuildCommand> for RequestCommand {
     fn from(command: crate::request::BuildCommand) -> Self {
         use crate::request::BuildCommand;
         match command {
-            BuildCommand::Analyze => Self::Analyze,
-            BuildCommand::AnalyzeBodies => Self::AnalyzeBodies,
-            BuildCommand::AnalyzeResolved => Self::AnalyzeResolved,
-            BuildCommand::PrepareQuery => Self::PrepareQuery,
             BuildCommand::Compile => Self::Compile,
         }
     }
@@ -948,109 +940,6 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
             shared.retire();
             protocol::send(&mut stream, &Reply::Retiring)
         }
-        Request::Query(request) => {
-            if discovery {
-                return protocol::send(
-                    &mut stream,
-                    &Reply::Rejected(crate::request_failure::RequestFailure::invalid_request(
-                        "queries require the compiler-generation endpoint",
-                    )),
-                );
-            }
-            if version != protocol::VERSION
-                || compiler != shared.compiler
-                || shared.retiring.load(Ordering::Acquire)
-            {
-                return protocol::send(
-                    &mut stream,
-                    &Reply::Rejected(crate::request_failure::RequestFailure::infrastructure(
-                        "daemon query generation differs or is retiring",
-                    )),
-                );
-            }
-            let result = (|| -> io::Result<super::query::QueryReply> {
-                request.validate()?;
-                let deadline = Instant::now() + request.timeout()?;
-                let admission = admission_deadline::AdmissionDeadline::at(deadline);
-                transport::set_timeout(&mut stream, admission.remaining(Instant::now())?)?;
-                let _binding =
-                    control::bind_with_deadline(control::Cancellation::default(), deadline);
-                control::checkpoint()?;
-                if !request.project.is_absolute()
-                    || request
-                        .engine_template
-                        .as_ref()
-                        .is_some_and(|path| !path.is_absolute())
-                {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        "daemon query paths must be caller-resolved absolute paths",
-                    ));
-                }
-                let key = SessionKey {
-                    manifest: session_root(std::fs::canonicalize(&request.project)?),
-                    engine: request.engine_template.as_deref().map(EngineIdentity::of),
-                    bootstrap: request.bootstrap_catalog,
-                };
-                let slot = shared
-                    .slots
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner())
-                    .get(&key)
-                    .cloned()
-                    .ok_or_else(|| {
-                        io::Error::new(io::ErrorKind::NotFound, "query session has not been built")
-                    })?;
-                // Lazy executable/body queries obey the same global worker budget.
-                // Acquire before the host lock, matching ordinary build admission.
-                let executable = request.source_queries.iter().any(|query| {
-                    matches!(
-                        query,
-                        super::query::SourceQuery::SelectedReferences { .. }
-                            | super::query::SourceQuery::BodyModel { .. }
-                    )
-                });
-                let _permit = if executable {
-                    Some(shared.acquire_until(1, &admission)?)
-                } else {
-                    None
-                };
-                let host = slot.host.try_lock().map_err(|_| {
-                    io::Error::new(
-                        io::ErrorKind::WouldBlock,
-                        "query session is building; retry after completion",
-                    )
-                })?;
-                if !host.serves_variant(&request.project, &request.defines) {
-                    return Err(io::Error::new(
-                        io::ErrorKind::NotFound,
-                        "query session holds another define set or manifest as its active variant; build this one first",
-                    ));
-                }
-                let tree = host.query_tree().ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::NotFound,
-                        "query semantic snapshot unavailable or evicted",
-                    )
-                })?;
-                let state = host.query_state();
-                let state = state.lock().unwrap_or_else(|error| error.into_inner());
-                let reply = super::query::evaluate_snapshot(&request, tree, &state)?;
-                control::checkpoint()?;
-                Ok(reply)
-            })();
-            match result {
-                Ok(reply) => protocol::send(&mut stream, &Reply::Query(reply)),
-                Err(error) => protocol::send(
-                    &mut stream,
-                    &Reply::Rejected(if error.kind() == io::ErrorKind::InvalidInput {
-                        crate::request_failure::RequestFailure::invalid_request(error.to_string())
-                    } else {
-                        crate::request_failure::RequestFailure::from_error(&error)
-                    }),
-                ),
-            }
-        }
         Request::Analyze(request) => {
             super::crash_trace::note_request(&format!("analyze {}", request.argv.get(1).map(String::as_str).unwrap_or("")));
             if discovery
@@ -1496,18 +1385,6 @@ mod tests {
         changed.artifact_directory = None;
         changed.output_store = Some("E:/fixture/store".into());
         assert_ne!(key, RequestKey::of(&changed, manifest));
-    }
-    #[test]
-    fn executable_and_declaration_exports_do_not_supersede_each_other() {
-        let args = vec!["analyze".into(), "E:/fixture/project.dme".into()];
-        let crate::request::Command::Build(request) = crate::cli::parse(&args).unwrap() else {
-            panic!("build expected")
-        };
-        let manifest = std::path::Path::new("E:/fixture/project.dme");
-        let key = RequestKey::of(&request, manifest);
-        let mut executable = *request;
-        executable.command = crate::request::BuildCommand::AnalyzeBodies;
-        assert_ne!(key, RequestKey::of(&executable, manifest));
     }
     #[test]
     fn captured_input_destinations_preserve_independent_requests() {
