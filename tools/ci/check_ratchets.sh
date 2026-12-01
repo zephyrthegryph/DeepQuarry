@@ -119,7 +119,7 @@ run_tool_selftest() { # <name>
 }
 if ! selftest_wanted '^tools/(dq_[a-z_]+\.sh|lib/|ci/)'; then echo "check_ratchets: tool self-tests skipped (no tool script changed)"
 else
-	for _st in baseline_merge_driver cargo_target check_gitattributes focused_nested_names focused_sweep_notice focused_world_status stale_includes_generated vg_bindings_key; do
+	for _st in baseline_merge_driver cargo_target check_gitattributes detach focused_nested_names focused_sweep_notice focused_world_status stale_includes_generated vg_bindings_key; do
 		if ! bash "tools/ci/test_${_st}.sh" >/dev/null 2>&1; then echo "check_ratchets: tools/ci/test_${_st}.sh FAILED" >&2; failed+=("test_${_st}"); fi
 	done
 fi

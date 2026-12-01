@@ -158,21 +158,23 @@ function enforceDiskBudget(root: string): void {
   try {
     const script = path.join(path.resolve(root), 'tools', 'dq_disk_budget.sh');
     if (!fs.existsSync(script)) return;
-    // the script's own throttle (enforce.stamp, 10 minutes) checked here first: nine compiles of ten would otherwise start a bash, and a
-    // hidden console, only to find the enforcement is not due
-    const state = process.env.DQ_DISK_STATE ?? path.join((process.env.DQ_CACHE_ROOT ?? 'E:/dq-cache').replace(/[\\/]+$/, ''), 'disk-budget');
+    // The script's own throttle (enforce.stamp, 10 minutes), checked here first so nine compiles of ten start nothing at all.
+    const cache = (process.env.DQ_CACHE_ROOT ?? 'E:/dq-cache').replace(/[\\/]+$/, '');
+    const stamp = path.join(process.env.DQ_DISK_STATE ?? path.join(cache, 'disk-budget'), 'enforce.stamp');
     try {
-      if (Date.now() - fs.statSync(path.join(state, 'enforce.stamp')).mtimeMs < 10 * 60_000) return;
+      if (Date.now() - fs.statSync(stamp).mtimeMs < 10 * 60_000) return;
     } catch { /* no stamp yet: the enforcement is due */ }
     const args = [script, 'enforce', '--quiet', '--throttle', '10'];
-    // Windows: a detached child has no console, so the MSYS runtime allocates one for bash's first native child (git, when the throttle lets
-    // the enforcement run). With Windows Terminal as the default terminal that console opens as a visible window on the user's desktop for
-    // as long as the script runs. `conhost --headless` gives the script a console that has no window at all and still outlives the build.
-    // It needs Git's bash by full path: conhost resolves a bare `bash` to System32's WSL launcher.
-    const bash = process.platform === 'win32' ? gitBashPath() : undefined;
-    const child = bash
-      ? spawn('conhost.exe', ['--headless', bash, ...args], { detached: true, stdio: 'ignore', windowsHide: true })
-      : spawn('bash', args, { detached: true, stdio: 'ignore', windowsHide: true });
+    // The enforcement outlives the build, so it is started through tools/lib/dq_detach.sh: on Windows that gives it a hidden console of
+    // its own. Neither node's `detached: true` (no console: bash's first native child, git, then opens one, a visible window under
+    // Windows Terminal) nor `conhost --headless` (it exits early and takes the script with it) works. The bash that runs dq_detach is an
+    // ordinary child sharing this build's console, and returns at once.
+    const detach = path.join(path.resolve(root), 'tools', 'lib', 'dq_detach.sh');
+    const bash = process.platform === 'win32' ? gitBashPath() : 'bash';
+    if (!bash) return;
+    const child = fs.existsSync(detach)
+      ? spawn(bash, ['-c', 'source "$1"; shift; dq_detach /dev/null bash "$@"', 'dq_detach', detach, ...args], { stdio: 'ignore', windowsHide: true })
+      : spawn(bash, args, { stdio: 'ignore', windowsHide: true });
     child.on('error', () => { /* no bash on PATH: the lease and release hooks still enforce */ });
     child.unref();
   } catch { /* housekeeping only */ }

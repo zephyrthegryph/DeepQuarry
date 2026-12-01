@@ -22,6 +22,7 @@ free_gb() { awk '/^MemAvailable:/ {a=$2} /^MemFree:/ {f=$2} END {print int((a ? 
 field() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/dq_lock.sh"
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/dq_detach.sh" # the runner outlives the landing shell: a hidden console of its own (no window per git)
 # One runner at a time (tools/lib/dq_lock.sh: broken only when its holder is dead; an unrecorded lock after a minute). An older copy of this
 # script recorded its pid inside the lock (run.lock/pid): that record is honoured too.
 take_lock() {
@@ -133,7 +134,7 @@ main() {
 	case "${1:-status}" in
 		start)
 			mkdir -p "$STATE"
-			( nohup bash "$0" run >>"$STATE/runner.log" 2>&1 </dev/null & ) >/dev/null 2>&1
+			dq_detach "$STATE/runner.log" bash "$0" run
 			;;
 		run) run ;;
 		settle) settle "${2:?settle <worktree>}" ;; # the self-test calls it
