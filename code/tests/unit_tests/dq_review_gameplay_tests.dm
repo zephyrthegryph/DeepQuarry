@@ -235,6 +235,8 @@
 /datum/unit_test/dq_pocket_to_hand_runs_dropped/Run()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human)
 	var/obj/item/pen/dq_drop_count/pen = allocate(/obj/item/pen/dq_drop_count, H.loc)
+	var/obj/item/clothing/under/color/grey/suit = allocate(/obj/item/clothing/under/color/grey, H.loc)
+	TEST_ASSERT(H.equip_to_slot(suit, SLOT_ID_UNIFORM), "setup: the human wears a jumpsuit (pockets need one)")
 	TEST_ASSERT(H.equip_to_slot(pen, SLOT_ID_POCKET_L), "setup: the pen is in a pocket")
 	var/drops = pen.drops
 	TEST_ASSERT(H.put_in_hand_slot(pen, SLOT_ID_HAND_R), "the pen goes to the right hand")
