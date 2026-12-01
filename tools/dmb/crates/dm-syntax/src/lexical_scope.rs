@@ -19,7 +19,7 @@ pub fn local_name(declaration: &str) -> Option<&str> {
     }
     let raw_name = raw.rsplit('/').next()?;
     let name = raw_name.split_once('[').map_or(raw_name, |(name, _)| name);
-    (!name.is_empty() && name.chars().all(|ch| ch.is_alphanumeric() || ch == '_')).then_some(name)
+    (!name.is_empty() && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')).then_some(name)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

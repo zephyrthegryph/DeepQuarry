@@ -671,6 +671,9 @@ impl ExprParser {
             ("*=", 1, 1),
             ("/=", 1, 1),
             ("%=", 1, 1),
+            // BYOND 515: float modulo `%%`/`%%=` (Modulo/AugModulo) and assign-into `:=` (AssignInto), dm.exe 516.1687.
+            ("%%=", 1, 1),
+            (":=", 1, 1),
             ("|=", 1, 1),
             ("&=", 1, 1),
             ("^=", 1, 1),
@@ -685,9 +688,10 @@ impl ExprParser {
             ("|", 7, 8),
             ("^", 9, 10),
             ("&", 11, 12),
-            // `in` is the loosest operator of all, below `?:`: `a in b ? c : d` is `a in (b ? c : d)` and
-            // `a || b in c` is `(a || b) in c` (dm.exe 516.1687).
-            ("in", 2, 3),
+            // `in` is the loosest operator of all, below `?:` and assignment: `a in b ? c : d` is `a in (b ? c : d)`,
+            // `a || b in c` is `(a || b) in c` and `x = a in L` is `(x = a) in L` (dm.exe 516.1687 stores `a` in `x`,
+            // then tests membership).
+            ("in", 0, 3),
             ("==", 13, 14),
             ("!=", 13, 14),
             ("<>", 13, 14),
@@ -705,6 +709,7 @@ impl ExprParser {
             ("*", 21, 22),
             ("/", 21, 22),
             ("%", 21, 22),
+            ("%%", 21, 22),
             ("**", 25, 26),
         ];
         let first = self.peek()?;

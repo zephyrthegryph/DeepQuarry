@@ -38,6 +38,7 @@ mod modified_instance;
 pub mod skin;
 pub use modified_instance::{CapturedModifiedResource, ModifiedCaptureError, ModifiedInstance};
 pub mod constants;
+pub mod numeric_fold;
 mod procedure_static;
 pub use procedure_static::{
     ProcedureIdentity, ProcedureStaticDeclaration, ProcedureStaticIdentity,
