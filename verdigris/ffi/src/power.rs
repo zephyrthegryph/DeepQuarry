@@ -94,7 +94,12 @@ fn reach(p: u32, d1: u8, d2: u8, up: u32, down: u32) -> Vec<(u32, u8)> {
 }
 
 fn cell(x: &ByondValue, y: &ByondValue, z: &ByondValue) -> Result<u32> {
-    Ok(pos(whole(x, "x")?, whole(y, "y")?, whole(z, "z")?))
+    let (x, y, z) = (whole(x, "x")?, whole(y, "y")?, whole(z, "z")?);
+    // A coordinate past its field would alias another turf, not fail.
+    if x > XY_MASK || y > XY_MASK || z >= 1 << (32 - 2 * XY_BITS) {
+        bail!("power cell ({x}, {y}, {z}) does not fit the packed turf key (x, y <= {XY_MASK})");
+    }
+    Ok(pos(x, y, z))
 }
 
 /// Binds (or rebinds) `entity`'s node as a cable piece: `shape` is

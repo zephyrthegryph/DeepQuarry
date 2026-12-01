@@ -29,6 +29,7 @@ set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dq_below_normal.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib/dq_lock.sh"
+. "$HERE/lib/dq_detach.sh"
 MANIFEST="${DQ_DISK_MANIFEST:-$HERE/ci/disk_budget.toml}"
 CACHE="${DQ_CACHE_ROOT:-E:/dq-cache}"; CACHE="${CACHE%/}"
 WT_ROOT="${DQ_WT_ROOT:-E:/projects/dq-wt}"; WT_ROOT="${WT_ROOT%/}"
@@ -654,7 +655,7 @@ gate() { # <what>
 	if [ "$FREE_R" -ge "$FLOOR_GB" ]; then
 		# above the floor the enforcement is housekeeping: detached (unless --sync), at most once per throttle window
 		if [ "$SYNC" -eq 1 ]; then ( enforce ) >/dev/null 2>&1 || echo "dq_disk_budget: WARNING housekeeping enforce failed (rc=$?); not refusing $what" >&2
-		else ( nohup bash "$HERE/dq_disk_budget.sh" enforce --quiet --throttle "$([ "$THROTTLE" -gt 0 ] && echo "$THROTTLE" || echo 10)" >/dev/null 2>&1 & ) >/dev/null 2>&1; fi
+		else dq_detach /dev/null bash "$HERE/dq_disk_budget.sh" enforce --quiet --throttle "$([ "$THROTTLE" -gt 0 ] && echo "$THROTTLE" || echo 10)"; fi
 		return 0
 	fi
 	# below the floor: enforce now, then aggressively, before deciding

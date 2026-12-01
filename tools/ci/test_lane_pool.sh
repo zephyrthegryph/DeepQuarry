@@ -40,7 +40,7 @@ fx() { # <section> <pool size>: a scratch origin + repo + pool for one section; 
 	mkdir -p "$b/repo/tools"
 	printf '[user]\n\temail = t@t\n\tname = t\n' >>"$b/repo/.git/config"
 	cp "$here/tools/dq_lane_pool.sh" "$here/tools/dq_git_safe.sh" "$b/repo/tools/"
-	mkdir -p "$b/repo/tools/lib"; cp "$here/tools/lib/dq_lock.sh" "$b/repo/tools/lib/"
+	mkdir -p "$b/repo/tools/lib"; cp "$here/tools/lib/dq_lock.sh" "$here/tools/lib/dq_detach.sh" "$here/tools/lib/dq_detach_run.sh" "$b/repo/tools/lib/"
 	printf 'deepquarry.dmb\ndeepquarry.rsc\n/data/**/*\n/data\nicons/gen/\nnode_modules\n' >"$b/repo/.gitignore"
 	echo a >"$b/repo/a.txt"; echo m >"$b/repo/deepquarry.dme"
 	git -C "$b/repo" add -A && git -C "$b/repo" commit -q -m init && git -C "$b/repo" push -q origin master 2>/dev/null

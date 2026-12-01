@@ -503,10 +503,23 @@ fn partial_heat_capacity(src: ByondValue, gas_id: ByondValue) -> Result<ByondVal
     })
 }
 
+/// A number argument that must be finite, like `set_moles` requires.
+fn finite_arg(v: &ByondValue, what: &str) -> Result<f32> {
+    let n = v.get_number()?;
+    if n.is_finite() {
+        Ok(n)
+    } else {
+        Err(eyre::eyre!("{what} must be finite, got NaN or infinity."))
+    }
+}
+
 /// Args: (volume). Sets the volume of the gas.
 #[auxmacros::bind("/datum/gas_mixture/proc/set_volume")]
 fn set_volume_hook(src: ByondValue, vol_arg: ByondValue) -> Result<ByondValue> {
-    let volume = vol_arg.get_number()?;
+    let volume = finite_arg(&vol_arg, "gas mixture volume")?;
+    if volume < 0.0 {
+        return Err(eyre::eyre!("Attempted to set a negative gas mixture volume."));
+    }
     with_mix_mut(&src, |mix| {
         mix.volume = volume;
         Ok(ByondValue::null())
@@ -543,7 +556,7 @@ fn adjust_moles_hook(
     id_val: ByondValue,
     num_val: ByondValue,
 ) -> Result<ByondValue> {
-    let vf = num_val.get_number().unwrap_or_default();
+    let vf = finite_arg(&num_val, "adjust_moles amount")?;
     with_mix_mut(&src, |mix| {
         mix.adjust_moles(gas_idx_from_value(&id_val)?, vf);
         Ok(ByondValue::null())
@@ -558,7 +571,7 @@ fn adjust_moles_temp_hook(
     num_val: ByondValue,
     temp_val: ByondValue,
 ) -> Result<ByondValue> {
-    let vf = num_val.get_number().unwrap_or_default();
+    let vf = finite_arg(&num_val, "adjust_moles_temp amount")?;
     let temp = temp_val.get_number().unwrap_or(2.7);
     if vf < 0.0 {
         return Err(eyre::eyre!(
@@ -609,7 +622,7 @@ fn adjust_multi_hook() -> Result<ByondValue> {
 /// Args: (amount). Adds the given amount to each gas.
 #[auxmacros::bind("/datum/gas_mixture/proc/add")]
 fn add_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
-    let vf = num_val.get_number().unwrap_or_default();
+    let vf = finite_arg(&num_val, "add amount")?;
     with_mix_mut(&src, |mix| {
         mix.add(vf);
         Ok(ByondValue::null())
@@ -619,7 +632,7 @@ fn add_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
 /// Args: (amount). Subtracts the given amount from each gas.
 #[auxmacros::bind("/datum/gas_mixture/proc/subtract")]
 fn subtract_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
-    let vf = num_val.get_number().unwrap_or_default();
+    let vf = finite_arg(&num_val, "subtract amount")?;
     with_mix_mut(&src, |mix| {
         mix.add(-vf);
         Ok(ByondValue::null())
@@ -629,7 +642,10 @@ fn subtract_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
 /// Args: (coefficient). Multiplies all gases by this amount.
 #[auxmacros::bind("/datum/gas_mixture/proc/multiply")]
 fn multiply_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
-    let vf = num_val.get_number().unwrap_or(1.0);
+    let vf = finite_arg(&num_val, "multiply coefficient")?;
+    if vf < 0.0 {
+        return Err(eyre::eyre!("Attempted to multiply a gas mixture by a negative number."));
+    }
     with_mix_mut(&src, |mix| {
         mix.multiply(vf);
         Ok(ByondValue::null())
@@ -639,7 +655,11 @@ fn multiply_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
 /// Args: (coefficient). Divides all gases by this amount.
 #[auxmacros::bind("/datum/gas_mixture/proc/divide")]
 fn divide_hook(src: ByondValue, num_val: ByondValue) -> Result<ByondValue> {
-    let vf = num_val.get_number().unwrap_or(1.0).recip();
+    let divisor = finite_arg(&num_val, "divide coefficient")?;
+    if divisor <= 0.0 {
+        return Err(eyre::eyre!("Attempted to divide a gas mixture by zero or a negative number."));
+    }
+    let vf = divisor.recip();
     with_mix_mut(&src, |mix| {
         mix.multiply(vf);
         Ok(ByondValue::null())
@@ -655,14 +675,16 @@ fn remove_by_flag_hook(
     amount_val: ByondValue,
 ) -> Result<ByondValue> {
     let flag = flag_val.get_number().map_or(0, |n: f32| n as u32);
-    let amount = amount_val.get_number().unwrap_or(0.0);
+    let amount = finite_arg(&amount_val, "remove_by_flag amount")?;
     let pertinent_gases = gases_with_flag(flag);
     if pertinent_gases.is_empty() {
         return Ok(false.into());
     }
     with_mixes_mut(&src, &into, |src_gas, dest_gas| {
         let tot = src_gas.total_moles();
-        src_gas.transfer_gases_to(amount / tot, &pertinent_gases, dest_gas);
+        if tot > 0.0 {
+            src_gas.transfer_gases_to(amount / tot, &pertinent_gases, dest_gas);
+        }
         Ok(true.into())
     })
 }
@@ -690,7 +712,7 @@ fn scrub_into_hook(
     ratio_v: ByondValue,
     gas_list: ByondValue,
 ) -> Result<ByondValue> {
-    let ratio = ratio_v.get_number()?;
+    let ratio = finite_arg(&ratio_v, "scrub_into ratio")?;
     if !gas_list.is_list() {
         return Err(eyre::eyre!("Non-list gas_list passed to scrub_into!"));
     }

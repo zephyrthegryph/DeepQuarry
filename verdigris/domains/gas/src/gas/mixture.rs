@@ -208,13 +208,18 @@ impl Mixture {
 
 	/// Moves fraction `r` of the listed gases (with their heat) into `into`.
 	pub fn transfer_gases_to(&mut self, r: f32, gases: &[GasIDX], into: &mut Self) {
+		if !r.is_finite() {
+			return;
+		}
 		let ratio = r.clamp(0.0, 1.0);
 		let initial_energy = into.thermal_energy();
 		let mut heat = 0.0;
 		for &i in gases.iter().filter(|&&i| i < N) {
 			let delta = self.moles[i] * ratio;
 			heat += delta * self.temperature * SPECIFIC_HEATS[i];
-			self.moles[i] -= delta;
+			if !self.immutable {
+				self.moles[i] -= delta;
+			}
 			into.adjust_moles(i, delta);
 		}
 		into.set_temperature((initial_energy + heat) / into.heat_capacity());
@@ -223,7 +228,7 @@ impl Mixture {
 	/// Moves fraction `ratio` of this mixture into `into` (which it replaces;
 	/// an immutable source keeps its gas).
 	pub fn remove_ratio_into(&mut self, ratio: f32, into: &mut Self) {
-		if ratio <= 0.0 {
+		if ratio.is_nan() || ratio <= 0.0 {
 			return;
 		}
 		let ratio = ratio.min(1.0);
@@ -428,6 +433,21 @@ impl Mixture {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn transfer_gases_to_refuses_nan_and_spares_an_immutable_source() {
+		let mut src = Mixture::new();
+		src.set_moles(0, 10.0);
+		src.set_temperature(300.0);
+		let mut sink = Mixture::new();
+		src.transfer_gases_to(f32::NAN, &[0], &mut sink);
+		assert!((src.get_moles(0) - 10.0).abs() < 1e-6);
+		assert!(sink.get_moles(0).abs() < 1e-6);
+		src.mark_immutable();
+		src.transfer_gases_to(0.5, &[0], &mut sink);
+		assert!((src.get_moles(0) - 10.0).abs() < 1e-6, "immutable keeps its gas");
+		assert!((sink.get_moles(0) - 5.0).abs() < 1e-4);
+	}
 
 	#[test]
 	fn merge_mixes_heat_and_remove_ratio_splits() {
