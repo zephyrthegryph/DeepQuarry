@@ -26,6 +26,12 @@ check "its native children run (git)" 'grep -q "^git-ok$" "$log"'
 for _ in $(seq 1 60); do grep -q late "$tmp/late.log" 2>/dev/null && break; sleep 0.2; done
 check "the job outlives its starter" 'grep -q late "$tmp/late.log"'
 
+# a job whose output is dropped writes no file named nul in the caller's directory
+cd "$tmp" && dq_detach /dev/null bash -c 'echo dropped; touch "$1"' _ "$tmp/dropped.done"
+cd - >/dev/null
+for _ in $(seq 1 60); do [ -f "$tmp/dropped.done" ] && break; sleep 0.2; done
+check "/dev/null output is dropped, not written to a file named nul" '[ -f "$tmp/dropped.done" ] && [ ! -e "$tmp/nul" ]'
+
 # guards: every background start in tools/ goes through dq_detach
 stray="$(grep -rnE '(^|[;&|(]\s*)nohup ' tools --include='*.sh' | grep -v '^tools/lib/dq_detach.sh:' | grep -v '^tools/ci/test_' || true)"
 check "no other nohup start in tools/ ($stray)" '[ -z "$stray" ]'

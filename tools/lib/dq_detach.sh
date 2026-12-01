@@ -31,7 +31,10 @@ dq_detach() {
 		runner_w="$(cygpath -w "$_DQ_DETACH_HERE/dq_detach_run.sh")"
 		# The command travels in the environment (printf %q, one word per argument), so no quoting survives two parsers.
 		cmd="$(printf '%q ' "$@")"
-		DQ_DETACH_PID="$(DQ_DETACH_CMD="$cmd" DQ_DETACH_LOG="$log" DQ_DETACH_CWD="$PWD" powershell.exe -NoProfile -NonInteractive -Command \
+		# /dev/null travels as an empty log: the runtime rewrites an environment value of /dev/null to "nul" for a native program
+		# (PowerShell), and the far side would then append to a file named nul in the caller's directory
+		local envlog="$log"; [ "$log" = /dev/null ] && envlog=""
+		DQ_DETACH_PID="$(DQ_DETACH_CMD="$cmd" DQ_DETACH_LOG="$envlog" DQ_DETACH_CWD="$PWD" powershell.exe -NoProfile -NonInteractive -Command \
 			"\$p = Start-Process -WindowStyle Hidden -PassThru -FilePath '$bash_w' -ArgumentList '\"$runner_w\"'; \$p.Id" </dev/null 2>/dev/null | tr -d '\r')"
 		[ -n "$DQ_DETACH_PID" ] && return 0
 		echo "dq_detach: WARNING the hidden start failed; starting '$1' with nohup" >&2
