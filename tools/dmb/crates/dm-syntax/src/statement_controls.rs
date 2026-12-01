@@ -416,7 +416,7 @@ pub(super) fn starts_keyword(source: &str, keyword: &str) -> bool {
 pub(super) fn is_assignment(op: &str) -> bool {
     matches!(
         op,
-        "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "|=" | "&=" | "^=" | "<<=" | ">>="
+        "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "%%=" | ":=" | "|=" | "&=" | "^=" | "<<=" | ">>="
     )
 }
 

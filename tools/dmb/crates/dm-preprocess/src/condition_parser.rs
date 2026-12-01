@@ -25,9 +25,11 @@ pub(super) fn eval_condition(expr: &str, macros: &dyn MacroLookup) -> Result<boo
         let parenthesized = tokens
             .get(index)
             .is_some_and(|token| token.text(expr) == "(");
-        if parenthesized {
-            index += 1;
+        if !parenthesized {
+            // dm.exe: `#if defined X` is "expected (".
+            return Err("expected ( after defined in #if".into());
         }
+        index += 1;
         let name = tokens
             .get(index)
             .filter(|token| token.kind == TokenKind::Ident)
@@ -71,20 +73,27 @@ pub(super) fn eval_condition(expr: &str, macros: &dyn MacroLookup) -> Result<boo
             .collect(),
         index: 0,
         macros,
-        expansion_depth: 0,
     };
     let value = parser.parse(0)?;
     if parser.index != parser.tokens.len() {
-        return Err(format!("unsupported #if expression: {expr}"));
+        return Err(format!("{} in #if expression: {expr}", parser.unexpected()));
     }
-    Ok(value != 0)
+    Ok(value != 0.0)
 }
 
+/// The `#if` grammar DreamMaker 516.1687 (`dm.exe`) accepts, measured with probe `.dme` files (pinned by
+/// `condition_grammar_matches_dreammaker` in `lib_tests_2.rs`):
+/// - values are 32-bit floats: `7 / 2 == 3` is false, `#if 0.5` and `#if DM_VERSION >= 515.1` work, `1e40 > 1e39` is false
+///   (both are infinite);
+/// - binary `||`, `&&`, `==`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/` with C precedence, left associative;
+///   unary `!` and `-`; parentheses; `defined(NAME)` (the parentheses are required);
+/// - `%`, `**`, `<<`, `>>`, `&`, `|`, `^`, `~`, unary `+` and `?:` are errors ("unexpected token"), as are `1_000`, an
+///   identifier left after macro expansion (an undefined name, a bare function-like macro, a self-referential macro) and
+///   division by zero.
 struct ConditionParser<'a> {
     tokens: Vec<dm_syntax::Token>,
     index: usize,
     macros: &'a dyn MacroLookup,
-    expansion_depth: usize,
 }
 
 impl ConditionParser<'_> {
@@ -101,17 +110,20 @@ impl ConditionParser<'_> {
         }
     }
 
+    fn unexpected(&self) -> String {
+        match self.tokens.get(self.index) {
+            Some(token) => format!("unsupported #if token: {}", token.text),
+            None => "missing #if operand".into(),
+        }
+    }
+
     // Preserve frozen precedence parser control flow and binding-power exit.
     #[allow(clippy::while_let_loop)]
-    pub(super) fn parse(&mut self, min_bp: u8) -> Result<i64, String> {
+    pub(super) fn parse(&mut self, min_bp: u8) -> Result<f32, String> {
         let mut lhs = if self.take("!") {
-            (self.parse(21)? == 0) as i64
-        } else if self.take("~") {
-            !self.parse(21)?
+            f32::from(u8::from(self.parse(21)? == 0.0))
         } else if self.take("-") {
-            self.parse(21)?.wrapping_neg()
-        } else if self.take("+") {
-            self.parse(21)?
+            -self.parse(21)?
         } else if self.take("(") {
             let value = self.parse(0)?;
             if !self.take(")") {
@@ -119,7 +131,9 @@ impl ConditionParser<'_> {
             }
             value
         } else if self.take("defined") {
-            let parenthesized = self.take("(");
+            if !self.take("(") {
+                return Err("expected ( after defined in #if".into());
+            }
             let name = self
                 .tokens
                 .get(self.index)
@@ -129,24 +143,18 @@ impl ConditionParser<'_> {
             }
             let name = name.text.clone();
             self.index += 1;
-            if parenthesized && !self.take(")") {
+            if !self.take(")") {
                 return Err("unclosed defined() in #if".into());
             }
-            macro_defined(&name, self.macros) as i64
+            f32::from(u8::from(macro_defined(&name, self.macros)))
         } else {
-            let token = self
-                .tokens
-                .get(self.index)
-                .ok_or("missing #if operand")?
-                .clone();
-            self.index += 1;
-            if token.kind == TokenKind::Number {
-                parse_int(&token.text)?
-            } else if token.kind == TokenKind::Ident {
-                self.macro_value(&token.text)?
-            } else {
-                return Err(format!("unsupported #if token: {}", token.text));
+            let token = self.tokens.get(self.index).ok_or("missing #if operand")?;
+            if token.kind != TokenKind::Number {
+                return Err(self.unexpected());
             }
+            let value = parse_number(&token.text)?;
+            self.index += 1;
+            value
         };
         loop {
             let Some((op, width, left_bp, right_bp)) = self.binary_operator() else {
@@ -157,118 +165,83 @@ impl ConditionParser<'_> {
             }
             self.index += width;
             let rhs = self.parse(right_bp)?;
+            let truth = |value: bool| f32::from(u8::from(value));
             lhs = match op {
-                "||" => ((lhs != 0) || (rhs != 0)) as i64,
-                "&&" => ((lhs != 0) && (rhs != 0)) as i64,
-                "|" => lhs | rhs,
-                "^" => lhs ^ rhs,
-                "&" => lhs & rhs,
-                "==" => (lhs == rhs) as i64,
-                "!=" => (lhs != rhs) as i64,
-                "<" => (lhs < rhs) as i64,
-                "<=" => (lhs <= rhs) as i64,
-                ">" => (lhs > rhs) as i64,
-                ">=" => (lhs >= rhs) as i64,
-                "<<" => lhs.wrapping_shl(rhs as u32),
-                ">>" => lhs.wrapping_shr(rhs as u32),
-                "+" => lhs.wrapping_add(rhs),
-                "-" => lhs.wrapping_sub(rhs),
-                "*" => lhs.wrapping_mul(rhs),
-                "/" if rhs != 0 => lhs.wrapping_div(rhs),
-                "%" if rhs != 0 => lhs.wrapping_rem(rhs),
-                "/" | "%" => return Err("division by zero in #if".into()),
+                "||" => truth(lhs != 0.0 || rhs != 0.0),
+                "&&" => truth(lhs != 0.0 && rhs != 0.0),
+                "==" => truth(lhs == rhs),
+                "!=" | "<>" => truth(lhs != rhs),
+                "<" => truth(lhs < rhs),
+                "<=" => truth(lhs <= rhs),
+                ">" => truth(lhs > rhs),
+                ">=" => truth(lhs >= rhs),
+                "+" => lhs + rhs,
+                "-" => lhs - rhs,
+                "*" => lhs * rhs,
+                "/" if rhs != 0.0 => lhs / rhs,
+                "/" => return Err("division by 0 in #if".into()),
                 _ => unreachable!(),
             };
         }
         Ok(lhs)
     }
 
-    fn macro_value(&self, name: &str) -> Result<i64, String> {
-        let Some(definition) = self.macros.get(name) else {
-            return Ok(0);
-        };
-        if definition.parameters.is_some() {
-            return Ok(0);
-        }
-        if definition.replacement.trim().is_empty() {
-            return Ok(0);
-        }
-        if self.expansion_depth >= 32 {
-            return Err("#if macro expansion exceeded depth 32".into());
-        }
-        let mut nested = ConditionParser {
-            tokens: lex(&definition.replacement)
-                .tokens
-                .into_iter()
-                .filter(|token| {
-                    !matches!(
-                        token.kind,
-                        TokenKind::Whitespace | TokenKind::Newline | TokenKind::Comment
-                    )
-                })
-                .collect(),
-            index: 0,
-            macros: self.macros,
-            expansion_depth: self.expansion_depth + 1,
-        };
-        let value = nested.parse(0)?;
-        if nested.index != nested.tokens.len() {
-            return Err(format!("unsupported #if macro value: {name}"));
-        }
-        Ok(value)
-    }
-
     fn binary_operator(&self) -> Option<(&'static str, usize, u8, u8)> {
         const OPS: &[(&str, u8)] = &[
             ("||", 1),
             ("&&", 3),
-            ("|", 5),
-            ("^", 7),
-            ("&", 9),
             ("==", 11),
             ("!=", 11),
+            ("<>", 11),
             ("<=", 13),
             (">=", 13),
             ("<", 13),
             (">", 13),
-            ("<<", 15),
-            (">>", 15),
             ("+", 17),
             ("-", 17),
             ("*", 19),
             ("/", 19),
-            ("%", 19),
         ];
+        // The longest spelling at the cursor decides: `<<` is not `<` then `<`, it is an operator dm.exe rejects.
+        const REJECTED: &[&str] = &["**", "<<", ">>", "%", "&", "|", "^"];
         let first = self.tokens.get(self.index)?;
-        OPS.iter()
-            .filter_map(|(op, bp)| {
-                let mut width = 0;
-                let mut spelling = String::new();
-                for token in self.tokens.iter().skip(self.index) {
-                    if token.span.start != first.span.start + spelling.len()
-                        || spelling.len() >= op.len()
-                    {
-                        break;
-                    }
-                    spelling.push_str(&token.text);
-                    width += 1;
+        let spelled = |op: &str| {
+            let mut width = 0;
+            let mut spelling = String::new();
+            for token in self.tokens.iter().skip(self.index) {
+                if token.span.start != first.span.start + spelling.len() || spelling.len() >= op.len() {
+                    break;
                 }
-                (spelling == *op).then_some((*op, width, *bp, bp + 1))
-            })
-            .max_by_key(|(op, _, _, _)| op.len())
+                spelling.push_str(&token.text);
+                width += 1;
+            }
+            (spelling == op).then_some(width)
+        };
+        let best = OPS
+            .iter()
+            .filter_map(|(op, bp)| spelled(op).map(|width| (*op, width, *bp, bp + 1)))
+            .max_by_key(|(op, _, _, _)| op.len())?;
+        let rejected = REJECTED
+            .iter()
+            .filter(|op| spelled(op).is_some())
+            .map(|op| op.len())
+            .max()
+            .unwrap_or(0);
+        (rejected <= best.0.len()).then_some(best)
     }
 }
 
-fn parse_int(value: &str) -> Result<i64, String> {
-    let value = value.replace('_', "");
-    if let Some(hex) = value
-        .strip_prefix("0x")
-        .or_else(|| value.strip_prefix("0X"))
-    {
-        i64::from_str_radix(hex, 16).map_err(|_| format!("invalid #if number: {value}"))
-    } else {
-        value
-            .parse::<i64>()
-            .map_err(|_| format!("invalid #if number: {value}"))
+/// A `#if` number: decimal or exponent notation read as a 32-bit float, or `0x` hex. `1_000` is an error in `dm.exe`.
+fn parse_number(value: &str) -> Result<f32, String> {
+    if let Some(hex) = value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")) {
+        return u32::from_str_radix(hex, 16)
+            .map(|value| value as f32)
+            .map_err(|_| format!("invalid #if number: {value}"));
     }
+    if value.contains('_') {
+        return Err(format!("unsupported #if token: {value}"));
+    }
+    value
+        .parse::<f32>()
+        .map_err(|_| format!("invalid #if number: {value}"))
 }
