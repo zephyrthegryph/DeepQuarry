@@ -83,3 +83,39 @@ fn unterminated_block_string_has_typed_lexical_diagnostic() {
     assert_eq!(lexed.diagnostics.len(), 1);
     assert_eq!(lexed.diagnostics[0].kind, DiagnosticKind::Lexical);
 }
+
+/// BYOND 515 operators dm.exe 516.1687 compiles: `a %% b` (Modulo, binding like `%`), `a %%= b` (AugModulo) and
+/// `a := b` (AssignInto).
+#[test]
+fn byond_515_operators_parse() {
+    let binary = |source: &str| match parse_expression(source).expr.map(|expr| expr.kind) {
+        Some(ExprKind::Binary { op, lhs, rhs }) => (op, lhs.kind, rhs.kind),
+        other => panic!("{source}: {other:?}"),
+    };
+    assert_eq!(binary("a %% b").0, "%%");
+    assert_eq!(binary("a %%= b").0, "%%=");
+    assert_eq!(binary("a := b").0, ":=");
+    // `a %% b * c` is `(a %% b) * c`; `a + b %% c` is `a + (b %% c)`.
+    let (op, lhs, _) = binary("a %% b * c");
+    assert_eq!(op, "*");
+    assert!(matches!(lhs, ExprKind::Binary { op, .. } if op == "%%"));
+    let (op, _, rhs) = binary("a + b %% c");
+    assert_eq!(op, "+");
+    assert!(matches!(rhs, ExprKind::Binary { op, .. } if op == "%%"));
+    // `x = a in L` is `(x = a) in L`.
+    let (op, lhs, _) = binary("x = a in L");
+    assert_eq!(op, "in");
+    assert!(matches!(lhs, ExprKind::Binary { op, .. } if op == "="));
+}
+
+/// DM identifiers are ASCII; dm.exe 516.1687 reports "unexpected character" for any other letter outside text.
+#[test]
+fn non_ascii_letters_are_not_identifier_characters() {
+    for source in ["/proc/f()\n    var/\u{430}bc = 1\n", "/proc/f()\n    var/x\u{e9} = 1\n"] {
+        assert!(
+            lex(source).diagnostics.iter().any(|d| d.message.contains("unexpected character")),
+            "{source}"
+        );
+    }
+    assert!(lex("/proc/f()\n    var/x_1 = \"\u{e9}\" // \u{430}\n").diagnostics.is_empty());
+}

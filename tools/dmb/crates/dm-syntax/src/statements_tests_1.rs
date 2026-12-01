@@ -485,3 +485,35 @@ fn empty_else_is_told_from_no_else() {
     };
     assert!(!*has_else);
 }
+
+/// `var/x = a in L` in a local declaration, as dm.exe 516.1687 compiles it: with a constant `list(...)` or `to` range the
+/// local gets `a`; any other right side is "unexpected 'in' expression".
+#[test]
+fn local_initializer_in_clause_matches_dreammaker() {
+    for (body, accepted) in [
+        ("var/x = a in list(1, 2)", true),
+        ("var/x = a in 1 to 5", true),
+        ("var/x = a + 1 in list(1)", true),
+        ("var/x = (a in L)", true),
+        ("var/x = a in L", false),
+        ("var/x = a in world", false),
+        ("var/x = a in view()", false),
+        ("var/x = a in L[1]", false),
+        ("var/x = a in typesof(/datum)", false),
+        ("var/x = a in list(1) + L", false),
+    ] {
+        let source = format!("/proc/test(a, L)\n    {body}\n");
+        let ast = parse(&source);
+        let parsed = parse_proc_body(&ast.items[0]);
+        assert_eq!(parsed.diagnostics.is_empty(), accepted, "{body}: {:?}", parsed.diagnostics);
+        if accepted {
+            let StatementKind::Var { value: Some(value), .. } = &parsed.statements[0].kind else {
+                panic!("{body}: expected an initialized local");
+            };
+            assert!(
+                !matches!(&value.kind, ExprKind::Binary { op, .. } if op == "in"),
+                "{body}: the local takes the value before `in`"
+            );
+        }
+    }
+}

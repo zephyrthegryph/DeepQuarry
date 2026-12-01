@@ -5,7 +5,7 @@ use std::{
 };
 pub(super) struct AdmissionDeadline(Instant);
 impl AdmissionDeadline {
-    #[cfg(test)]
+    /// A deadline at a fixed instant (the analysis host lock in service.rs, and tests).
     pub(super) fn at(deadline: Instant) -> Self {
         Self(deadline)
     }

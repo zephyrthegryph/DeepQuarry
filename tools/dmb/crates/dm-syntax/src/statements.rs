@@ -705,14 +705,33 @@ fn parse_var_header(
         let source = header[at + 1..].trim();
         let offset = item.header_span.start + item.header.find(source).unwrap_or(at + 1);
         let parsed = parse_expr(source, offset, diagnostics)?;
-        // `in` binds looser than `=` in DreamMaker, so `var/x = a in L` is `(var/x = a) in L`: the local gets `a`, and a
-        // membership test whose result nobody reads (and that has no effect) is dropped.
+        // In a declaration DreamMaker reads `var/x = a in L` as an input-list clause on the local (like a verb argument's
+        // `in`): the local gets `a`, and `L` must be a constant `list(...)` or `to` range. Any other right side is a
+        // compile error ("unexpected 'in' expression": a local, a global list, `world`, `view()`, `typesof()`, `list() + b`;
+        // dm.exe 516.1687). A list naming a non-constant (`list(b)`, "bad constant") is left to the constant checks.
         match parsed.kind {
+            // `locate(T) in L` is a locate clause, not an input list.
             ExprKind::Binary { op, lhs, rhs }
                 if op == "in"
-                    && matches!(&rhs.kind, ExprKind::Call { callee, .. } if matches!(&callee.kind, ExprKind::Ident(name) if name == "list"))
-                    && is_effect_free(&rhs) =>
+                    && !matches!(&lhs.kind, ExprKind::Call { callee, .. }
+                        if matches!(&callee.kind, ExprKind::Ident(name) if name == "locate")) =>
             {
+                let input_list = match &rhs.kind {
+                    ExprKind::Call { callee, .. } => {
+                        matches!(&callee.kind, ExprKind::Ident(name) if name == "list")
+                    }
+                    ExprKind::Binary { op, .. } => op == "to",
+                    _ => false,
+                };
+                if !input_list || !is_effect_free_input(&rhs) {
+                    diagnostics.push(Diagnostic {
+                        span: rhs.span,
+                        kind: DiagnosticKind::Statement,
+                        message: "unexpected 'in' expression: a local's `in` list must be a constant list(...) or range"
+                            .into(),
+                    });
+                    return None;
+                }
                 Some(*lhs)
             }
             kind => Some(Expr { kind, ..parsed }),
@@ -807,6 +826,14 @@ mod tests {
 }
 
 /// An expression that only names and builds values: evaluating it changes nothing.
+/// An input list's elements: what `is_effect_free` accepts, plus the bounds of a `to` range.
+fn is_effect_free_input(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Binary { op, lhs, rhs } if op == "to" => is_effect_free(lhs) && is_effect_free(rhs),
+        _ => is_effect_free(expr),
+    }
+}
+
 fn is_effect_free(expr: &Expr) -> bool {
     match &expr.kind {
         ExprKind::Ident(_) | ExprKind::Literal(_) | ExprKind::TypePath(_) => true,

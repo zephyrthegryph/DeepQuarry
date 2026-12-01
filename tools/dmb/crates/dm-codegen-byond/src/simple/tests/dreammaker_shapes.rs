@@ -356,3 +356,201 @@ fn digests_and_character_codes_of_constant_text_are_constants() {
         ["PushVal", "PushVal", "Text2Ascii", "Ret", "End"]
     );
 }
+
+/// The mnemonics of `/datum/foo/proc/test(O, L, a)` where `/datum/foo` has `var/default`, `O` is a `/datum/bar` (with
+/// `var/value`) and `L` a `/list`.
+fn owner_shape(body: &str) -> Vec<String> {
+    let source = format!("/proc/test(O, L, a)\n{body}");
+    let ast = dm_syntax::parse(&source);
+    assert!(ast.diagnostics.is_empty(), "{:?}", ast.diagnostics);
+    let mut bindings = LowerBindings {
+        parameters: ["O", "L", "a"].iter().map(|p| p.to_string()).collect(),
+        current_type_path: Some("/datum/foo".into()),
+        ..Default::default()
+    };
+    bindings.fields.insert("default".into());
+    bindings.parameter_types.insert("O".into(), "/datum/bar".into());
+    bindings.parameter_types.insert("L".into(), "/list".into());
+    let compiled = compile_simple_proc_with_bindings(&ast.items[0].children, &bindings).unwrap();
+    let mut ledger = Ledger::default();
+    for (index, text) in string_texts(&compiled).iter().enumerate() {
+        ledger
+            .bind(reference(Table::String, text.as_str()), 100 + index as u32)
+            .unwrap();
+    }
+    let linked = link_proc(&compiled.code, &ledger).unwrap();
+    byond_dmb::bytecode::decode(&linked.words)
+        .unwrap()
+        .iter()
+        .map(|instruction| instruction.name.to_string())
+        .collect()
+}
+
+/// `||=` and `&&=` save the cache register around a right side that reads through it, and an instance field read
+/// implicitly from `src` (`default`) does: its operand loads `src` into the cache register. dm.exe 516.1687 output, read
+/// back with `dmb-equiv dump-proc`.
+#[test]
+fn logical_assignment_saves_the_cache_around_an_implicit_src_field() {
+    assert_eq!(
+        owner_shape("  L[\"k\"] ||= default\n"),
+        [
+            "GetVar", "PushVal", "SetVar", "SetVar", "GetVar", "Test", "Jnz", "PushCache", "GetVar", "PopCache",
+            "SetVar", "End"
+        ]
+    );
+    assert_eq!(
+        owner_shape("  L[\"k\"] &&= default\n"),
+        [
+            "GetVar", "PushVal", "SetVar", "SetVar", "GetVar", "Test", "Jz", "PushCache", "GetVar", "PopCache",
+            "SetVar", "End"
+        ]
+    );
+    assert_eq!(
+        owner_shape("  return (L[\"k\"] ||= default)\n"),
+        [
+            "GetVar", "PushVal", "SetVar", "SetVar", "GetVar", "JmpOr", "PushCache", "GetVar", "PopCache",
+            "SetVarExpr", "Ret", "End"
+        ]
+    );
+    for body in ["  O.value ||= default\n", "  O.value ||= src.default\n", "  O.value ||= O.value\n"] {
+        assert_eq!(
+            owner_shape(body),
+            ["GetVar", "Test", "Jnz", "PushCache", "GetVar", "PopCache", "SetVar", "End"],
+            "{body}"
+        );
+    }
+    assert_eq!(
+        owner_shape("  return (O.value ||= default)\n"),
+        ["GetVar", "JmpOr", "PushCache", "GetVar", "PopCache", "SetVarExpr", "Ret", "End"]
+    );
+    // A src field target saves the cache around a src field value too, but not around an argument.
+    assert_eq!(
+        owner_shape("  default &&= default\n"),
+        ["GetVar", "Test", "Jz", "PushCache", "GetVar", "PopCache", "SetVar", "End"]
+    );
+    assert_eq!(
+        owner_shape("  default ||= a\n"),
+        ["GetVar", "Test", "Jnz", "GetVar", "SetVar", "End"]
+    );
+    assert_eq!(
+        owner_shape("  default ||= O.value\n"),
+        ["GetVar", "Test", "Jnz", "PushCache", "GetVar", "PopCache", "SetVar", "End"]
+    );
+    // A local or argument target needs no saved register; neither does a plain argument value or constant text.
+    assert_eq!(
+        owner_shape("  a ||= default\n"),
+        ["GetVar", "Test", "Jnz", "GetVar", "SetVar", "End"]
+    );
+    assert_eq!(
+        owner_shape("  O.value ||= a\n"),
+        ["GetVar", "Test", "Jnz", "GetVar", "SetVar", "End"]
+    );
+    assert_eq!(
+        owner_shape("  O.value ||= \"\\[default]\"\n"),
+        ["GetVar", "Test", "Jnz", "PushVal", "SetVar", "End"]
+    );
+}
+
+fn body(lines: &str) -> String {
+    format!("/proc/test(a, b, c)\n{lines}")
+}
+
+/// `%%`, `%%=` and `:=` (BYOND 515) lower to Modulo, AugModulo and AssignInto; a constant `%%` folds.
+#[test]
+fn byond_515_operators_lower_as_dreammaker_does() {
+    assert_eq!(shape(&proc_returning("a %% b")), ["GetVar", "GetVar", "Modulo", "Ret", "End"]);
+    assert_eq!(
+        shape(&proc_returning("a %% b * c")),
+        ["GetVar", "GetVar", "Modulo", "GetVar", "Mul", "Ret", "End"]
+    );
+    assert_eq!(shape(&proc_returning("7.5 %% 2")), ["PushVal", "Ret", "End"]);
+    assert_eq!(shape(&proc_returning("(-7) %% 3")), ["PushVal", "Ret", "End"]);
+    assert_eq!(
+        shape(&body("  a %%= b\n  return a\n")),
+        ["GetVar", "AugModulo", "GetVar", "Ret", "End"]
+    );
+    assert_eq!(
+        shape(&body("  a := b\n  return a\n")),
+        ["GetVar", "AssignInto", "GetVar", "Ret", "End"]
+    );
+    assert_eq!(
+        shape(&proc_returning("(a := b)")),
+        ["GetVar", "AssignInto", "PushEval", "Ret", "End"]
+    );
+    assert_eq!(
+        shape(&proc_returning("(a %%= b)")),
+        ["GetVar", "AugModulo", "PushEval", "Ret", "End"]
+    );
+}
+
+/// `x = a in L` is `(x = a) in L`: the assignment's value is the membership test's left side.
+#[test]
+fn assignment_binds_tighter_than_in() {
+    assert_eq!(
+        shape(&body("  a = b in c\n  return a\n")),
+        ["GetVar", "GetVar", "SetVarExpr", "IsIn", "GetVar", "Ret", "End"]
+    );
+}
+
+/// `del(src)` ends the procedure, and DreamMaker still compiles what follows it, in a global procedure too.
+#[test]
+fn statements_after_del_src_are_compiled() {
+    assert_eq!(
+        shape(&body("  del(src)\n  a = 2\n  return a\n")),
+        ["GetVar", "PushVal", "SetVar", "Del", "End", "PushVal", "SetVar", "GetVar", "Ret", "End"]
+    );
+    assert_eq!(
+        shape(&body("  if(a)\n    del(src)\n    a = 3\n  return a\n")),
+        [
+            "GetVar", "Test", "Jz", "GetVar", "PushVal", "SetVar", "Del", "End", "PushVal", "SetVar", "GetVar", "Ret",
+            "End"
+        ]
+    );
+    // A statement after it is checked: an undefined name is an error.
+    let ast = dm_syntax::parse("/proc/test(a)\n  del(src)\n  missing_name = 1\n");
+    assert!(compile_simple_proc_with_params(&ast.items[0].children, &["a".into()]).is_err());
+}
+
+/// `break`/`continue` in a `spawn` body jump in the enclosing loop and a nested `for-in` saves the iterator, exactly as
+/// DreamMaker compiles them (dm.exe 516.1687 accepts the form and emits these jumps).
+#[test]
+fn loop_jumps_inside_spawn_match_dreammaker() {
+    assert_eq!(
+        shape(&body("  while(a)\n    spawn()\n      break\n    a--\n  return a\n")),
+        ["GetVar", "Test", "Jz", "PushVal", "Spawn", "Jmp", "End", "Dec", "JmpLoop", "GetVar", "Ret", "End"]
+    );
+    assert_eq!(
+        shape(&body("  for(var/i in 1 to 3)\n    spawn()\n      continue\n  return a\n")),
+        [
+            "PushVal", "SetVar", "PushVal", "PushVal", "Check2Numbers", "ForRange", "PushVal", "Spawn", "JmpLoop", "End",
+            "JmpLoop", "PopN", "GetVar", "Ret", "End"
+        ]
+    );
+    assert_eq!(
+        shape(&body("  try\n    while(a)\n      spawn()\n        break\n  catch\n  return a\n")),
+        ["Try", "GetVar", "Test", "Jz", "PushVal", "Spawn", "Catch", "End", "JmpLoop", "Catch", "Pop", "GetVar", "Ret", "End"]
+    );
+}
+
+/// A C-style `for` declaration stores null each time the loop is entered, before any initializer.
+#[test]
+fn c_style_for_declaration_stores_null_on_entry() {
+    assert_eq!(
+        shape(&body("  for(var/i; i < 3; i++)\n    a++\n  return a\n")),
+        ["PushVal", "SetVar", "GetVar", "PushVal", "Tl", "Test", "Jz", "Inc", "Inc", "JmpLoop", "GetVar", "Ret", "End"]
+    );
+    assert_eq!(
+        shape(&body("  for(var/i = 0; i < 3; i++)\n    a++\n  return a\n")),
+        [
+            "PushVal", "SetVar", "PushVal", "SetVar", "GetVar", "PushVal", "Tl", "Test", "Jz", "Inc", "Inc", "JmpLoop",
+            "GetVar", "Ret", "End"
+        ]
+    );
+    assert_eq!(
+        shape(&body("  for(var/k in 1 to 2)\n    for(var/i; i < 3; i++)\n      a++\n  return a\n")),
+        [
+            "PushVal", "SetVar", "PushVal", "PushVal", "Check2Numbers", "ForRange", "PushVal", "SetVar", "GetVar",
+            "PushVal", "Tl", "Test", "Jz", "Inc", "Inc", "JmpLoop", "JmpLoop", "PopN", "GetVar", "Ret", "End"
+        ]
+    );
+}

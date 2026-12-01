@@ -470,10 +470,17 @@ fn nested_function_macros_and_object_alias_calls_rescan_correctly() {
 
 #[test]
 fn function_macros_preserve_defined_operand_names() {
-    let files = fixture(&[("game.dme", "#define PRESENT 0\n#define ALIAS UNDEFINED\n#define CHECK(x) defined(x)\n#define BARE(x) defined x\n#define WRAP(x) CHECK(x)\n#if CHECK(PRESENT) && CHECK(ALIAS) && !CHECK(MISSING) && BARE(PRESENT) && WRAP(PRESENT)\n/obj/selected\n#endif\n")]);
+    let files = fixture(&[("game.dme", "#define PRESENT 0\n#define ALIAS UNDEFINED\n#define CHECK(x) defined(x)\n#define BARE(x) defined x\n#define WRAP(x) CHECK(x)\n#if CHECK(PRESENT) && CHECK(ALIAS) && !CHECK(MISSING) && WRAP(PRESENT)\n/obj/selected\n#endif\n")]);
     let output = preprocess_project(Path::new("game.dme"), &files, &BTreeMap::new());
     assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
     assert!(output.text.contains("/obj/selected"), "{}", output.text);
+    // dm.exe 516.1687: a macro that expands to `defined x` (no parentheses) is "expected (".
+    let files = fixture(&[(
+        "game.dme",
+        "#define PRESENT 0\n#define BARE(x) defined x\n#if BARE(PRESENT)\n/obj/selected\n#endif\n",
+    )]);
+    let output = preprocess_project(Path::new("game.dme"), &files, &BTreeMap::new());
+    assert!(!output.diagnostics.is_empty(), "{}", output.text);
 }
 
 #[test]

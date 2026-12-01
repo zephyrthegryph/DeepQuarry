@@ -348,7 +348,7 @@ fn constant_folds_match_dreammaker() {
         ("(3 | 4) ? 16 : 32", Some(16.0)),
         // DreamMaker rejects these, or leaves them to the runtime.
         ("-1 ** 0.5", None),
-        ("0 ** -1", None),
+        ("0 ** -1", Some(f32::INFINITY)),
         ("3 == 3", None),
         ("3 < 4", None),
         ("1 && x", None),
