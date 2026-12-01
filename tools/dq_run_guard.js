@@ -138,11 +138,12 @@ function someoneWaiting() {
 		const m = /^\.waiting\.(\d+)(\.\d+)?$/.exec(n);
 		if (!m) continue;
 		const pid = Number(m[1]);
-		// a bash pid in the file name is an msys pid; a node pid is a Windows one: either may fail the image check, so a file also counts while it is fresh
+		// the pid in the name is a Windows pid for both writers (dq_machine_slots.sh writes its winpid, node writes process.pid), so the image
+		// check finds the waiting process; a marker whose process is gone is removed
 		let fresh = false;
 		try { fresh = Date.now() - fs.statSync(path.join(registry, n)).mtimeMs < 6 * 3600 * 1000; } catch { /* gone */ }
 		if (fresh && (imageName(pid) !== null || !win)) any = true;
-		else if (!fresh) { try { fs.rmSync(path.join(registry, n), { force: true }); } catch { /* best effort */ } }
+		else if (!fresh || win) { try { fs.rmSync(path.join(registry, n), { force: true }); } catch { /* best effort */ } }
 	}
 	return any;
 }

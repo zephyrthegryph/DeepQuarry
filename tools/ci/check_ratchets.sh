@@ -48,7 +48,7 @@ selftest_wanted() { # <regex of the tool's files>
 	local base
 	base="$(git merge-base origin/master HEAD 2>/dev/null)" || return 0
 	git diff --name-only "$base" HEAD 2>/dev/null | grep -qE "$1" && return 0
-	[ -n "$(git status --porcelain --untracked-files=no 2>/dev/null | awk '{print $2}' | grep -E "$1")" ]
+	[ -n "$(git status --porcelain --untracked-files=normal 2>/dev/null | awk '{print $2}' | grep -E "$1")" ]
 }
 
 # The generator checks stay Python: start them beside the engine.
@@ -110,13 +110,29 @@ elif ! bash "${DQ_RATCHETS_DISK_TEST:-tools/ci/test_disk_budget.sh}"; then   # t
 	failed+=("test_disk_budget")
 fi
 
-# The quick shell self-tests of the lane tooling (each under 5 s); the slower ones (land, post_push_check, queue_not_counted, dmbc_current,
-# move_candidates) are run by hand when their tool changes.
-if ! selftest_wanted '^tools/(dq_[a-z_]+\.sh|ci/)'; then echo "check_ratchets: tool self-tests skipped (no tool script changed)"
+# The shell self-tests of the lane tooling. The quick ones (each a few seconds) run whenever a tool script changed; the lane pool, land,
+# post-push check, machine slots and run-guard queue tests are hermetic (scratch repositories and slot directories, no network, no DM, no
+# daemon) and run when a tool they exercise changed. A failing one prints its own output.
+run_tool_selftest() { # <name>
+	local out
+	if ! out="$(bash "tools/ci/test_$1.sh" 2>&1)"; then echo "check_ratchets: tools/ci/test_$1.sh FAILED" >&2; echo "$out" | tail -n 25 >&2; failed+=("test_$1"); fi
+}
+if ! selftest_wanted '^tools/(dq_[a-z_]+\.sh|lib/|ci/)'; then echo "check_ratchets: tool self-tests skipped (no tool script changed)"
 else
 	for _st in baseline_merge_driver cargo_target check_gitattributes focused_nested_names focused_sweep_notice focused_world_status stale_includes_generated vg_bindings_key; do
 		if ! bash "tools/ci/test_${_st}.sh" >/dev/null 2>&1; then echo "check_ratchets: tools/ci/test_${_st}.sh FAILED" >&2; failed+=("test_${_st}"); fi
 	done
+fi
+if ! selftest_wanted '^tools/(dq_lane_pool\.sh|dq_git_safe\.sh|dq_live_world\.sh|lib/dq_lock\.sh|ci/test_lane_pool\.sh)$'; then echo "check_ratchets: test_lane_pool skipped (the pool is unchanged)"
+else run_tool_selftest lane_pool; fi
+if ! selftest_wanted '^tools/(dq_land\.sh|dq_merge_master\.sh|dq_git_safe\.sh|dq_post_push_check\.sh|hooks/pre-push|ci/test_land\.sh)$'; then echo "check_ratchets: test_land skipped (land is unchanged)"
+else run_tool_selftest land; fi
+if ! selftest_wanted '^tools/(dq_post_push_check\.sh|ci/test_post_push_check\.sh)$'; then echo "check_ratchets: test_post_push_check skipped (the check is unchanged)"
+else run_tool_selftest post_push_check; fi
+if ! selftest_wanted '^tools/(dq_machine_slots\.sh|dq_run_guard\.js|lib/dq_lock\.sh|build/lib/(machine_slots|claim_lock|dd_slot)\.ts|ci/test_queue_not_counted\.sh)$'; then echo "check_ratchets: machine-slot self-tests skipped (the slots are unchanged)"
+else
+	run_tool_selftest queue_not_counted
+	if ! bash tools/dq_machine_slots.sh selftest >/dev/null 2>&1; then echo "check_ratchets: dq_machine_slots.sh selftest FAILED" >&2; failed+=("machine_slots_selftest"); fi
 fi
 if ! selftest_wanted '^tools/dx/codemods/(type_trait|_guard)\.py$'; then echo "check_ratchets: type_trait selftest skipped (the codemod is unchanged)"
 elif ! "$PY" tools/dx/codemods/type_trait.py --selftest; then

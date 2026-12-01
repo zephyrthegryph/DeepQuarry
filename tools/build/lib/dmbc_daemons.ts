@@ -158,6 +158,12 @@ function enforceDiskBudget(root: string): void {
   try {
     const script = path.join(path.resolve(root), 'tools', 'dq_disk_budget.sh');
     if (!fs.existsSync(script)) return;
+    // the script's own throttle (enforce.stamp, 10 minutes) checked here first: nine compiles of ten would otherwise start a bash, and a
+    // hidden console, only to find the enforcement is not due
+    const state = process.env.DQ_DISK_STATE ?? path.join((process.env.DQ_CACHE_ROOT ?? 'E:/dq-cache').replace(/[\\/]+$/, ''), 'disk-budget');
+    try {
+      if (Date.now() - fs.statSync(path.join(state, 'enforce.stamp')).mtimeMs < 10 * 60_000) return;
+    } catch { /* no stamp yet: the enforcement is due */ }
     const args = [script, 'enforce', '--quiet', '--throttle', '10'];
     // Windows: a detached child has no console, so the MSYS runtime allocates one for bash's first native child (git, when the throttle lets
     // the enforcement run). With Windows Terminal as the default terminal that console opens as a visible window on the user's desktop for

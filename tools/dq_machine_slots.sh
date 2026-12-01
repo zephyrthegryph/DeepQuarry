@@ -235,11 +235,12 @@ _slots_mark_running() {
 # for the wait (it used to be: .running starts at the FIRST slot, and the test_world wait came after it).
 _slots_mark_waiting() {
 	[ -n "${DQ_WORLD_REGISTRY:-}" ] || return 0
-	{ mkdir -p "$DQ_WORLD_REGISTRY" && date +%s >"$DQ_WORLD_REGISTRY/.waiting.$$"; } 2>/dev/null || true
+	# named by the Windows pid (an MSYS pid is another number space: dq_run_guard.js looks the pid up with tasklist)
+	{ mkdir -p "$DQ_WORLD_REGISTRY" && date +%s >"$DQ_WORLD_REGISTRY/.waiting.$(_slots_winpid "$$")"; } 2>/dev/null || true
 }
 _slots_clear_waiting() {
 	[ -n "${DQ_WORLD_REGISTRY:-}" ] || return 0
-	rm -f "$DQ_WORLD_REGISTRY/.waiting.$$" 2>/dev/null || true
+	rm -f "$DQ_WORLD_REGISTRY/.waiting.$(_slots_winpid "$$")" 2>/dev/null || true
 }
 
 SLOTS_SELF="${BASH_SOURCE[0]}"

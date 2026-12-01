@@ -170,6 +170,18 @@ mk "$DQ_WT_ROOT/lane-x/data/test-runs/old.log" 1048576 "10 days ago"
 DQ_DISK_EXCLUDE_WT="lane-x" bash tools/dq_disk_budget.sh enforce --force >/dev/null 2>&1
 check "DQ_DISK_EXCLUDE_WT: an excluded worktree is left alone" '[ -f "$DQ_WT_ROOT/lane-x/data/test-runs/old.log" ]'
 
+# the user's test-server folder is never an ordinary worktree: its growth dir is left alone with no DQ_DISK_EXCLUDE_WT, no manifest row, no live server
+mkdir -p "$DQ_WT_ROOT/test-server/data/test-runs"; git init -q "$DQ_WT_ROOT/test-server"
+mk "$DQ_WT_ROOT/test-server/data/test-runs/old.log" 1048576 "10 days ago"
+mkdir -p "$DQ_WT_ROOT/test-server/tools/analyze/target"; cprofile "$DQ_WT_ROOT/test-server/tools/analyze/target/debug" "9 days ago" 3
+bash tools/dq_disk_budget.sh enforce --force >/dev/null 2>&1
+check "test-server: its growth dir and cargo target are never trimmed" '[ -f "$DQ_WT_ROOT/test-server/data/test-runs/old.log" ] && [ "$(ls "$DQ_WT_ROOT/test-server/tools/analyze/target/debug/deps" | wc -l)" = 3 ]'
+
+# one process listing of the running game servers per run, however many worktrees and units there are (it is a powershell start each time)
+: >"$T/live.count"
+DQ_LIVE_WORLD_CMD='echo x >>"'"$T"'/live.count"; echo "dd.exe -cd z:/none"' bash tools/dq_disk_budget.sh enforce --force >/dev/null 2>&1
+check "the running-world listing is read once per run" '[ "$(wc -l <"$T/live.count")" -eq 1 ]'
+
 # whole-cache total cap: with a total of 0 every unit not in use is squeezed out, oldest first
 sed -i 's/^total_gb = 60/total_gb = 0/' "$T/m.toml"
 unit "$DQ_CACHE_ROOT/small/s1" "3 days ago"; unit "$DQ_CACHE_ROOT/small/s2" "2 days ago"; unit "$DQ_CACHE_ROOT/hot/h1" "3 days ago"

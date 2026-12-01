@@ -26,7 +26,8 @@
 # (do nothing), DQ_DISK_FREE_GB (tests: pretend this many GB are free), DQ_DISK_TOOLS=0 (skip the dmbc cache pass).
 set -uo pipefail
 # Below normal priority, for this script and everything it starts (cargo and rustc, the analyzer, git): the machine is also the user's desktop.
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dq_below_normal.sh"
+# dq_below_normal.sh starts a powershell, so it is sourced only once a command is going to do work (below_normal_now), not for a throttled call.
+below_normal_now() { . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dq_below_normal.sh"; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib/dq_lock.sh"
 MANIFEST="${DQ_DISK_MANIFEST:-$HERE/ci/disk_budget.toml}"
@@ -34,7 +35,8 @@ CACHE="${DQ_CACHE_ROOT:-E:/dq-cache}"; CACHE="${CACHE%/}"
 WT_ROOT="${DQ_WT_ROOT:-E:/projects/dq-wt}"; WT_ROOT="${WT_ROOT%/}"
 STATE="${DQ_DISK_STATE:-$CACHE/disk-budget}"
 LEASE_DIR="${DQ_LEASE_DIR:-$CACHE/lane-pool}"
-EXCLUDE=" ${DQ_DISK_EXCLUDE_WT:-} "
+# test-server is the user's permanent server folder (AGENTS.md section 4): never an ordinary worktree, whatever the environment or manifest say
+EXCLUDE=" test-server ${DQ_DISK_EXCLUDE_WT:-} "
 printf -v NOW '%(%s)T' -1
 
 declare -A M=()                 # manifest: M[<section>.<key>]
@@ -140,10 +142,27 @@ newest_mtime() { # <path> -> MT_R: newest mtime among the directories to depth 4
 
 # ---- protections (no process starts: this runs per unit) --------------------------------------------------------------------------
 LIVE_KEYS=""
+# The running game servers' command lines: ONE process listing (a powershell, a second or more) per run, not one per unit.
+LIVE_LIST=""; LIVE_LIST_DONE=0
+live_list_once() {
+	[ "$LIVE_LIST_DONE" -eq 1 ] && return 0
+	LIVE_LIST_DONE=1
+	LIVE_LIST="$(bash "${BASH_SOURCE[0]%/*}/dq_live_world.sh" list 2>/dev/null)"
+}
+live_path() { local p="${1,,}"; p="${p//\\//}"; [[ "$p" =~ ^/([a-z])/ ]] && p="${BASH_REMATCH[1]}:/${p:3}"; LP="${p%/}"; }
+live_unit() { # <path>: a running world's command line names this run directory
+	live_list_once; live_path "$1"
+	[ -n "$LIVE_LIST" ] && [[ "$LIVE_LIST" == *"$LP/"* ]]
+}
+live_worktree() { # <path>: a running world has this worktree as its -cd directory
+	local nl=$'\n'
+	live_list_once; live_path "$1"
+	[ -n "$LIVE_LIST" ] && [[ "$nl$LIVE_LIST$nl" == *"-cd $LP"[" "$nl]* ]]
+}
 name_protected() { # <table> <unit path> -> 0 when a named protection applies
 	local base="${2##*/}" prot=",${M[$1.protect]:-}," cur=""
 	case "$EXCLUDE" in *" $base "*) return 0 ;; esac
-	case "$prot" in *,live-world,*) bash "${BASH_SOURCE[0]%/*}/dq_live_world.sh" unit "$2" && return 0 ;; esac
+	case "$prot" in *,live-world,*) live_unit "$2" && return 0 ;; esac
 	case "$prot" in *,leased-slot,*) [ -f "$LEASE_DIR/$base.lease" ] && return 0 ;; esac
 	case "$prot" in
 		*,analyze-keys,*)
@@ -507,7 +526,7 @@ enforce_once() { # <squeeze percent, 0 for the first pass>
 			log "  skipping $wt: git ls-files failed, so tracked files cannot be told apart"; continue
 		fi
 		TRACKED="$SCR/tracked"
-		live=0; bash "${BASH_SOURCE[0]%/*}/dq_live_world.sh" worktree "$wt" && live=1
+		live=0; live_worktree "$wt" && live=1
 		for name in "${WT_TABLES[@]}"; do
 			t="worktree.$name"
 			# a running game server writes its round logs and runs here: its world directory is never trimmed from under it
@@ -539,6 +558,7 @@ enforce() {
 	if [ "${DQ_DISK_BUDGET:-}" = off ]; then log "dq_disk_budget: off"; return 0; fi
 	mkdir -p "$STATE" 2>/dev/null
 	if [ "$THROTTLE" -gt 0 ] && [ "$FORCE" -eq 0 ] && [ "$AGGR" -eq 0 ] && [ "$DRY" -eq 0 ] && [ -n "$(find "$STATE/enforce.stamp" -mmin -"$THROTTLE" 2>/dev/null)" ]; then return 0; fi
+	below_normal_now   # past the throttle: this call does work, so it (and what it starts) runs below normal priority
 	if [ "$DRY" -eq 0 ]; then
 		# one enforcement at a time (tools/lib/dq_lock.sh): a lock whose holder is dead goes at once; one with no owner record (an older copy of
 		# this script took it) after 30 minutes
