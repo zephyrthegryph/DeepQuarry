@@ -125,14 +125,15 @@ verdigris/                  <- workspace root (this dir)
 
 ### M3 notes (for S5, H4 and material power)
 
-- **Wiring.** DM owns dense power keys (`power_key_alloc`). Cables send
-  `POWER_OP_CABLE` (turf, `d1`, `d2`, the z-levels above/below for vertical
-  pieces, an ender link id); power machines send `POWER_OP_MACHINE` and join
-  every knot on their turf. Edits queue in `SSmachines.power_ops` and go in one
-  `vg_power_edit()`; an explosion epoch holds them (`power_batch_begin/end`),
-  so a blast is one commit. `vg_power_step()` runs once per machinery tick
-  (the `SSMACHINES_POWERNETS` stage) and returns `POWER_EV_*` records: machine
-  rebinds, region numbers, retirements, APC and SMES state, brownouts.
+- **Wiring.** A cable or power machine binds its own node: `vg_power_bind_cable`
+  (shape `[x, y, z, d1, d2, up, down, link]`; entity `0` mints a handle) and
+  `vg_power_bind_machine`, with `_list` forms for batches and
+  `vg_power_unbind_node` to remove one. Turf coordinates must fit the packed
+  key (x and y at most 1023); a larger one is refused. Edits take effect at
+  `vg_power_commit()`; an explosion epoch holds the commit so a blast is one
+  rebuild. Region numbers come from `vg_power_region_of`, and a region's
+  ledger from `vg_power_region_read`/`_members`/`_size`/`_draw`. Machine
+  and APC/SMES fields go through the generic `vg_component_*` binds.
 - **Ledger.** Per region and step: `avail` = registered supply
   (`set_power_supply`, persistent) + pulses (`add_avail`, one step) + SMES
   output offered; draws (`vg_power_draw`) never exceed `avail - load`. APCs run

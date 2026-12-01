@@ -31,6 +31,14 @@ fn verdigris_version() -> Result<ByondValue> {
     Ok(crate::held::Held::new_str(VERSION_STRING)?.leak())
 }
 
+/// The library's bind-set hash. Side-effect free: the generated bindings call
+/// it on first use, before any other bind, and refuse a DLL from another bind
+/// set (compiled-map atoms call in before `world/New()` runs `verdigris_init`).
+#[auxmacros::bind("/proc/verdigris_abi")]
+fn verdigris_abi() -> Result<ByondValue> {
+    Ok(crate::held::Held::new_str(crate::abi::ABI)?.leak())
+}
+
 #[auxmacros::bind("/proc/verdigris_features")]
 fn verdigris_features() -> Result<ByondValue> {
     Ok(crate::held::Held::new_str(CRATE_FEATURES)?.leak())

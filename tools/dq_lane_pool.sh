@@ -65,10 +65,14 @@ if [ "${DQ_LANE_POOL_NO_DELEGATE:-}" != 1 ] && [ "${DQ_LANE_POOL_DELEGATED:-}" !
 			mkdir -p "$_dq_cdir/tools/lib.tmp$$"
 			git -C "$_dq_repo" show origin/master:tools/dq_git_safe.sh >"$_dq_cdir/tools/lib.tmp$$/dq_git_safe.sh" \
 				&& git -C "$_dq_repo" show origin/master:tools/lib/dq_lock.sh >"$_dq_cdir/tools/lib.tmp$$/dq_lock.sh" \
+				&& git -C "$_dq_repo" show origin/master:tools/lib/dq_detach.sh >"$_dq_cdir/tools/lib.tmp$$/dq_detach.sh" \
+				&& git -C "$_dq_repo" show origin/master:tools/lib/dq_detach_run.sh >"$_dq_cdir/tools/lib.tmp$$/dq_detach_run.sh" \
 				&& git -C "$_dq_repo" show origin/master:tools/dq_lane_pool.sh >"$_dq_cdir/tools/lib.tmp$$/dq_lane_pool.sh" \
 				&& mkdir -p "$_dq_cdir/tools/lib" \
 				&& mv -f "$_dq_cdir/tools/lib.tmp$$/dq_git_safe.sh" "$_dq_cdir/tools/dq_git_safe.sh" \
 				&& mv -f "$_dq_cdir/tools/lib.tmp$$/dq_lock.sh" "$_dq_cdir/tools/lib/dq_lock.sh" \
+				&& mv -f "$_dq_cdir/tools/lib.tmp$$/dq_detach.sh" "$_dq_cdir/tools/lib/dq_detach.sh" \
+				&& mv -f "$_dq_cdir/tools/lib.tmp$$/dq_detach_run.sh" "$_dq_cdir/tools/lib/dq_detach_run.sh" \
 				&& mv -f "$_dq_cdir/tools/lib.tmp$$/dq_lane_pool.sh" "$_dq_cdir/tools/dq_lane_pool.sh"   # last: its presence means the set is whole
 			rm -rf "$_dq_cdir/tools/lib.tmp$$"
 		fi
@@ -134,6 +138,15 @@ lease_get() { # <slot> <key>: sets LG (the first value of that key in the lease 
 
 LOCK="$STATE_DIR/pool.lock"
 . "$_dq_dir/lib/dq_lock.sh"
+# Background starts get a hidden console of their own (tools/lib/dq_detach.sh). A canonical copy extracted by an older script lacks the
+# file: fetch it from origin/master next to this copy first.
+if [ ! -f "$_dq_dir/lib/dq_detach_run.sh" ] || [ ! -f "$_dq_dir/lib/dq_detach.sh" ]; then
+	for _f in dq_detach.sh dq_detach_run.sh; do
+		git -C "$REPO" show "origin/master:tools/lib/$_f" >"$_dq_dir/lib/$_f.tmp$$" 2>/dev/null && mv -f "$_dq_dir/lib/$_f.tmp$$" "$_dq_dir/lib/$_f"
+		rm -f "$_dq_dir/lib/$_f.tmp$$"
+	done
+fi
+if [ -f "$_dq_dir/lib/dq_detach.sh" ]; then . "$_dq_dir/lib/dq_detach.sh"; else dq_detach() { local l="$1"; shift; ( trap '' HUP; exec "$@" >>"$l" 2>&1 </dev/null ) & }; fi
 # The pool lock (tools/lib/dq_lock.sh): broken only when its recorded holder is dead (pid gone or reused); a lock with no owner record (an
 # older copy of this script took it) after 120 s. The one long section, the first checkout of a slot, also keeps the directory fresh.
 lock_take() {
@@ -263,7 +276,7 @@ size_cached() { # <path>: sets SZ (KB); a stale entry is refreshed by a detached
 		if [ $(( EPOCHSECONDS - MTV )) -ge 600 ]; then
 			mkdir -p "$STATE_DIR/sizes" 2>/dev/null
 			: >"$f.busy"
-			( nohup bash -c 'du -sk "$1" 2>/dev/null | cut -f1 >"$2.tmp" && mv -f "$2.tmp" "$2"; rm -f "$2.busy"' _ "$1" "$f" >/dev/null 2>&1 & ) >/dev/null 2>&1
+			dq_detach /dev/null bash -c 'du -sk "$1" 2>/dev/null | cut -f1 >"$2.tmp" && mv -f "$2.tmp" "$2"; rm -f "$2.busy"' _ "$1" "$f"
 		fi
 	fi
 	SZ=0; [ -f "$f" ] && read -r SZ <"$f"; case "$SZ" in ''|*[!0-9]*) SZ=0 ;; esac
@@ -419,7 +432,7 @@ proc_snapshot() { # command lines of the running processes, lowercased with / se
 				mtv_of "$cache.busy"
 				if [ $(( EPOCHSECONDS - MTV )) -ge 120 ]; then
 					: >"$cache.busy"
-					( nohup bash "${BASH_SOURCE[0]}" _procs_refresh >/dev/null 2>&1; rm -f "$cache.busy" ) >/dev/null 2>&1 &
+					dq_detach /dev/null bash -c 'bash "$1" _procs_refresh; rm -f "$2"' _ "${BASH_SOURCE[0]}" "$cache.busy"
 				fi
 			fi
 			return 0
@@ -828,7 +841,7 @@ cmd_release() {
 	# Disk budget (tools/dq_disk_budget.sh, tools/ci/disk_budget.toml): the released slot's cargo targets and growth dirs are now unprotected, so
 	# enforce the caps at once, detached, at most once per 10 minutes.
 	if [ -f "$REPO/tools/dq_disk_budget.sh" ]; then
-		( nohup bash "$REPO/tools/dq_disk_budget.sh" enforce --quiet --throttle 1 >"$STATE_DIR/prune.log" 2>&1 & ) >/dev/null 2>&1
+		: >"$STATE_DIR/prune.log"; dq_detach "$STATE_DIR/prune.log" bash "$REPO/tools/dq_disk_budget.sh" enforce --quiet --throttle 1
 	fi
 	return "$rc"
 }
