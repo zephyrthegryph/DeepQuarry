@@ -69,7 +69,7 @@ fn a_line_after_the_reply_never_writes_to_the_departed_client() {
         // Long enough that a write retried against the closed pipe is unmistakable, short enough to fail the test, not hang it.
         set_timeout(&mut stream, Duration::from_secs(20)).unwrap();
         let stream = std::sync::Arc::new(std::sync::Mutex::new(stream));
-        let output = crate::daemon::output_binding(std::sync::Arc::clone(&stream));
+        let output = crate::daemon::output_binding(std::sync::Arc::clone(&stream), crate::daemon::control::Cancellation::default());
         crate::daemon_eprintln!("during the request");
         crate::daemon::reply_and_detach(&stream, &protocol::Reply::Accepted, output).unwrap();
         // The client has gone; give its close time to reach this end of the pipe.
@@ -92,4 +92,63 @@ fn a_line_after_the_reply_never_writes_to_the_departed_client() {
     drop(stream);
     let elapsed = worker.join().expect("a post-reply line must not fail on the departed client's pipe");
     assert!(elapsed < Duration::from_secs(2), "a post-reply line waited {elapsed:?} on the departed client's pipe");
+}
+
+/// A client killed mid-build (Ctrl-C, a run cap): the next diagnostic line must fail at once, cancel the request and not panic.
+/// The write loop used to retry ERROR_NO_DATA until the 30-min build deadline, then `emit` panicked and the host was reset.
+#[test]
+fn a_line_to_a_killed_client_cancels_the_request_at_once() {
+    let endpoint = endpoint();
+    let listener = listener(&endpoint).unwrap();
+    let (closed_send, closed_receive) = mpsc::channel::<()>();
+    let worker = std::thread::spawn(move || {
+        let mut stream = listener.accept().unwrap();
+        set_timeout(&mut stream, Duration::from_secs(20)).unwrap();
+        let stream = std::sync::Arc::new(std::sync::Mutex::new(stream));
+        let token = crate::daemon::control::Cancellation::default();
+        let output = crate::daemon::output_binding(std::sync::Arc::clone(&stream), token.clone());
+        closed_receive.recv_timeout(Duration::from_secs(5)).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        let started = std::time::Instant::now();
+        crate::daemon_eprintln!("a stage line after the client died");
+        crate::daemon_eprintln!("and another");
+        let elapsed = started.elapsed();
+        let cancelled = token.is_cancelled();
+        drop(output);
+        (elapsed, cancelled)
+    });
+    let stream = client(&endpoint);
+    drop(stream);
+    closed_send.send(()).unwrap();
+    let (elapsed, cancelled) = worker.join().expect("a departed client is not a panic");
+    assert!(elapsed < Duration::from_secs(2), "a line to a killed client waited {elapsed:?}");
+    assert!(cancelled, "the request of a departed client is cancelled");
+}
+
+/// A client that dies while its build writes nothing (a long front end, a queued request) is noticed by the liveness probe.
+#[test]
+fn the_client_watch_cancels_a_silent_request_whose_client_died() {
+    let endpoint = endpoint();
+    let listener = listener(&endpoint).unwrap();
+    let (closed_send, closed_receive) = mpsc::channel::<()>();
+    let worker = std::thread::spawn(move || {
+        let stream = listener.accept().unwrap();
+        let stream = std::sync::Arc::new(std::sync::Mutex::new(stream));
+        assert!(peer_alive(&stream.lock().unwrap()), "a connected client is alive");
+        let token = crate::daemon::control::Cancellation::default();
+        let watch = crate::daemon::watch_client(std::sync::Arc::clone(&stream), token.clone(), "test".into());
+        std::thread::sleep(Duration::from_millis(700));
+        assert!(!token.is_cancelled(), "a live silent client is not cancelled");
+        closed_send.send(()).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !token.is_cancelled() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        drop(watch);
+        token.is_cancelled()
+    });
+    let stream = client(&endpoint);
+    closed_receive.recv_timeout(Duration::from_secs(5)).unwrap();
+    drop(stream);
+    assert!(worker.join().unwrap(), "the watch cancels the request of a departed client");
 }

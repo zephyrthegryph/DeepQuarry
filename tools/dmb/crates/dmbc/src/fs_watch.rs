@@ -417,6 +417,8 @@ mod windows {
         ) -> i32;
         fn GetCurrentThread() -> *mut c_void;
         fn SetThreadPriority(thread: *mut c_void, priority: i32) -> i32;
+        fn CancelSynchronousIo(thread: *mut c_void) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
     }
     /// THREAD_PRIORITY_HIGHEST: the daemon runs below normal, and on a loaded machine the starved
     /// watcher thread delayed every request's sync cookie by seconds. It only drains change events.
@@ -432,8 +434,55 @@ mod windows {
         wake: Condvar,
         healthy: AtomicBool,
         counter: AtomicU64,
+        /// Set when this watcher is replaced or distrusted: its thread leaves at its next wake and logs nothing more.
+        stopped: AtomicBool,
+        /// The reader thread, until `stop` has ended it.
+        thread: Mutex<Option<std::thread::JoinHandle<()>>>,
     }
     static ROOTS: OnceLock<Mutex<Vec<Arc<Root>>>> = OnceLock::new();
+    /// Serializes `arm`: two requests arming one root at once each passed the "already healthy?" check and each started a
+    /// watcher (thread, directory handle, 4 MB buffer), and the loser's was never stopped.
+    static ARMING: Mutex<()> = Mutex::new(());
+    /// Reader threads alive now (for the leak test and the arm log line).
+    static LIVE_WATCHERS: AtomicU64 = AtomicU64::new(0);
+    #[cfg(test)]
+    pub(super) fn live_watchers() -> u64 {
+        LIVE_WATCHERS.load(Ordering::Acquire)
+    }
+    /// What a sync-cookie timeout does to a root (`sync`), without waiting 3 s for one.
+    #[cfg(test)]
+    pub(super) fn distrust_for_test(root: &Path) {
+        let root_key = key(root).unwrap();
+        let state = roots().lock().unwrap().iter().find(|existing| existing.key == root_key).cloned().unwrap();
+        let _arming = ARMING.lock().unwrap_or_else(|e| e.into_inner());
+        stop(&state);
+    }
+
+    /// End a watcher's reader thread: it is blocked in a synchronous ReadDirectoryChangesW, which only CancelSynchronousIo
+    /// on that thread interrupts. The thread closes its own directory handle and frees its buffer on the way out. A watcher
+    /// that was replaced or distrusted kept its thread, handle and buffer forever and kept feeding the global change log.
+    fn stop(state: &Root) {
+        state.stopped.store(true, Ordering::Release);
+        state.healthy.store(false, Ordering::Release);
+        let Some(thread) = state.thread.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+            return;
+        };
+        use std::os::windows::io::AsRawHandle;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        // The cancel can land before the thread enters its read (nothing to cancel yet): repeat until it has left.
+        while !thread.is_finished() && std::time::Instant::now() < deadline {
+            // SAFETY: the JoinHandle keeps the thread handle open until it is joined or dropped.
+            unsafe {
+                CancelSynchronousIo(thread.as_raw_handle().cast());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        if thread.is_finished() {
+            let _ = thread.join();
+        } else {
+            crate::daemon_eprintln!("native fs watch: the old watcher of {} did not stop within 5 s; detached", state.key);
+        }
+    }
     fn roots() -> &'static Mutex<Vec<Arc<Root>>> {
         ROOTS.get_or_init(Default::default)
     }
@@ -449,7 +498,8 @@ mod windows {
         })
     }
 
-    /// Start watching `root` (idempotent). The first call arms and proves the watcher with a cookie.
+    /// Start watching `root` (idempotent). The first call arms and proves the watcher with a cookie. A previous watcher of the
+    /// same root (distrusted after a sync timeout or a read failure) is stopped before its replacement starts.
     pub fn arm(root: &Path) {
         if !enabled() {
             return;
@@ -457,11 +507,16 @@ mod windows {
         let Some(root_key) = key(root) else {
             return;
         };
-        {
+        let _arming = ARMING.lock().unwrap_or_else(|e| e.into_inner());
+        let previous = {
             let roots = roots().lock().unwrap_or_else(|e| e.into_inner());
             if roots.iter().any(|existing| existing.key == root_key && existing.healthy.load(Ordering::Acquire)) {
                 return;
             }
+            roots.iter().find(|existing| existing.key == root_key).cloned()
+        };
+        if let Some(previous) = previous {
+            stop(&previous);
         }
         let wide: Vec<u16> = root.as_os_str().encode_wide().chain(Some(0)).collect();
         // SAFETY: NUL-terminated wide path; no security attributes or template.
@@ -486,6 +541,8 @@ mod windows {
             wake: Condvar::new(),
             healthy: AtomicBool::new(false),
             counter: AtomicU64::new(0),
+            stopped: AtomicBool::new(false),
+            thread: Mutex::new(None),
         });
         {
             let mut all = roots().lock().unwrap_or_else(|e| e.into_inner());
@@ -497,9 +554,16 @@ mod windows {
         let spawned = std::thread::Builder::new()
             .name("dmbc-fs-watch".into())
             .spawn(move || run(handle_value as *mut c_void, &thread_state));
-        if spawned.is_err() {
-            state.healthy.store(false, Ordering::Release);
-            return;
+        match spawned {
+            Ok(thread) => *state.thread.lock().unwrap_or_else(|e| e.into_inner()) = Some(thread),
+            Err(_) => {
+                state.healthy.store(false, Ordering::Release);
+                // SAFETY: the handle was opened above and no thread took it.
+                unsafe {
+                    CloseHandle(handle);
+                }
+                return;
+            }
         }
         // Prove it: nothing may be cached from this root before a cookie round trip succeeds.
         state.healthy.store(false, Ordering::Release);
@@ -512,9 +576,14 @@ mod windows {
             // of it, so the whole root counts as changed at this point of the log.
             log_change(&state.key, true);
             state.healthy.store(true, Ordering::Release);
-            crate::daemon_eprintln!("native fs watch: armed {}", root.display());
+            crate::daemon_eprintln!(
+                "native fs watch: armed {} (watcher threads alive: {})",
+                root.display(),
+                LIVE_WATCHERS.load(Ordering::Acquire)
+            );
         } else {
             crate::daemon_eprintln!("native fs watch: sync cookie timed out for {}", root.display());
+            stop(&state);
         }
     }
 
@@ -539,7 +608,10 @@ mod windows {
         if !cookie(root, &state, std::time::Duration::from_secs(3)) {
             state.healthy.store(false, Ordering::Release);
             clear_all();
-            crate::daemon_eprintln!("native fs watch: sync cookie timed out; cache dropped");
+            crate::daemon_eprintln!("native fs watch: sync cookie timed out; cache dropped, watcher stopped");
+            // Distrusted: its thread must not outlive it (the next `arm` starts a fresh one).
+            let _arming = ARMING.lock().unwrap_or_else(|e| e.into_inner());
+            stop(&state);
         }
     }
 
@@ -574,13 +646,30 @@ mod windows {
         found
     }
 
+    /// Closes the watcher's directory handle and counts the thread out however it leaves.
+    struct ReaderExit(*mut c_void);
+    impl Drop for ReaderExit {
+        fn drop(&mut self) {
+            // SAFETY: the reader thread owns the handle `arm` opened for it; nothing else closes it.
+            unsafe {
+                CloseHandle(self.0);
+            }
+            LIVE_WATCHERS.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
+
     fn run(handle: *mut c_void, state: &Root) {
+        LIVE_WATCHERS.fetch_add(1, Ordering::AcqRel);
+        let _exit = ReaderExit(handle);
         // SAFETY: the pseudo handle of the calling thread; a failure leaves the default priority.
         unsafe {
             SetThreadPriority(GetCurrentThread(), WATCHER_PRIORITY);
         }
         let mut buffer = vec![0u32; BUFFER_BYTES / 4];
         loop {
+            if state.stopped.load(Ordering::Acquire) {
+                return;
+            }
             let mut returned = 0u32;
             // SAFETY: the buffer is DWORD aligned and owns BUFFER_BYTES; the call is synchronous.
             let ok = unsafe {
@@ -595,6 +684,10 @@ mod windows {
                     std::ptr::null_mut(),
                 )
             };
+            if state.stopped.load(Ordering::Acquire) {
+                // Replaced or distrusted (its read was cancelled): the new watcher owns this root's events now.
+                return;
+            }
             if ok == 0 {
                 state.healthy.store(false, Ordering::Release);
                 clear_all();
@@ -660,6 +753,33 @@ mod windows {
 #[cfg(all(test, windows))]
 mod link_tests {
     use super::*;
+
+    /// Re-arming a root after its watcher was distrusted, and two arms at once, leave one reader thread per root: the replaced
+    /// watcher's thread (with its directory handle and 4 MB buffer) used to live on and keep feeding the change log.
+    #[test]
+    fn rearming_a_distrusted_root_stops_the_old_watcher() {
+        enable();
+        let base = std::env::temp_dir().join(format!("dmbc-rearm-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let before = windows::live_watchers();
+        arm(&base);
+        assert!(covered(&base), "the first arm proves the watcher");
+        assert_eq!(windows::live_watchers(), before + 1);
+        for _ in 0..3 {
+            windows::distrust_for_test(&base);
+            assert!(!covered(&base));
+            std::thread::scope(|scope| {
+                scope.spawn(|| arm(&base));
+                scope.spawn(|| arm(&base));
+            });
+            assert!(covered(&base), "the re-arm proves a new watcher");
+            assert_eq!(windows::live_watchers(), before + 1, "exactly one reader thread per root");
+        }
+        windows::distrust_for_test(&base);
+        assert_eq!(windows::live_watchers(), before, "a distrusted watcher's thread ends");
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     /// The indexed log answers exactly what scanning the entries after a token answered: a directory named after it, an entry
     /// below a changed subtree (a drive root too), nothing before it, and nothing across an epoch.

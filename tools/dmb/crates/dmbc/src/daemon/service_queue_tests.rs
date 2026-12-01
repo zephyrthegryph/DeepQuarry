@@ -17,6 +17,7 @@ fn shared() -> Arc<Shared> {
         soft_private_bytes: soft_memory::DEFAULT,
         capacity: Condvar::new(),
         connections: AtomicUsize::new(0),
+        accepted: AtomicUsize::new(0),
     })
 }
 fn key(destination: &str) -> RequestKey {

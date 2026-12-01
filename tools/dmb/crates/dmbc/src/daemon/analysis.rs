@@ -357,7 +357,7 @@ pub(super) fn stores_dir() -> Option<&'static Path> {
         let dir = match std::env::var("DMB_ANALYSIS_DIR") {
             Ok(v) if v == "off" => None,
             Ok(v) => Some(PathBuf::from(v)),
-            Err(_) => Some(PathBuf::from("E:/dq-cache/analysis")).filter(|p| p.parent().is_some_and(|d| d.is_dir())),
+            Err(_) => dm_cache::machine_cache_root().map(|root| root.join("analysis")).filter(|p| p.parent().is_some_and(|d| d.is_dir())),
         };
         dir.map(|d| d.join(image_id()))
     })
