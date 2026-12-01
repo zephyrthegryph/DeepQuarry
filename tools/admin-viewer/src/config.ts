@@ -6,6 +6,8 @@ export const config = {
     process.env.DATABASE_URL ?? 'mysql://root@127.0.0.1:3306/feedback',
   /** Shared with the game's METRICS_VIEWER_SECRET; signs and verifies staff links. */
   secret: process.env.VIEWER_SECRET ?? '',
+  /** Set the cookie's Secure flag even when the request does not look like https (a TLS terminator that sends no x-forwarded-proto). */
+  secureCookie: process.env.VIEWER_SECURE_COOKIE === '1',
   host: process.env.VIEWER_HOST ?? '127.0.0.1',
   port: Number(process.env.VIEWER_PORT ?? 8090),
   /** Raw samples older than this are deleted (rounds keep their metric_round summary). */

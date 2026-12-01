@@ -1,6 +1,6 @@
 /datum/admins/proc/CheckAdminHref(href, href_list, mob/user)
 	var/auth = href_list["admin_token"]
-	. = auth && auth == href_token
+	. = token_matches(auth, href_token)
 	if(.)
 		return
 	var/msg = !auth ? "no" : "a bad"

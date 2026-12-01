@@ -3,7 +3,7 @@
 
 import index from '../web/index.html';
 import * as api from './api';
-import { R_ADMIN, type Session, verifyToken } from './auth';
+import { LinkLedger, R_ADMIN, type Session, verifyToken } from './auth';
 import { config } from './config';
 import { runMaintenance } from './maintenance';
 
@@ -15,6 +15,17 @@ if (!config.secret) {
 }
 
 const COOKIE = 'dq_viewer';
+/** Links already exchanged for a session: a link works once. */
+const ledger = new LinkLedger();
+
+/** Whether the browser reached us over https (directly, or through a proxy that says so): the cookie is then Secure. */
+function overHttps(req: Request, url: URL): boolean {
+  return (
+    config.secureCookie ||
+    url.protocol === 'https:' ||
+    req.headers.get('x-forwarded-proto')?.split(',')[0].trim() === 'https'
+  );
+}
 
 function session(req: Request): Session | null {
   const cookie = req.headers.get('cookie') ?? '';
@@ -81,6 +92,12 @@ const server = Bun.serve({
           'This viewer link is invalid or has expired. Open a new one from the game (Admin Viewer verb).',
           { status: 403 },
         );
+      // A link is good for one visit: a copy that leaked (browser history, a proxy log, a screenshot) opens nothing.
+      if (!ledger.redeem(token, s.expires))
+        return new Response(
+          'This viewer link was already used. Open a new one from the game (Admin Viewer verb).',
+          { status: 403, headers: { 'cache-control': 'no-store' } },
+        );
       const next = url.searchParams.get('next') ?? '/';
       const target =
         next.startsWith('/') && !next.startsWith('//') ? next : '/';
@@ -88,8 +105,11 @@ const server = Bun.serve({
       return new Response(null, {
         status: 302,
         headers: {
+          // The redirect leaves the token out of the address the browser lands on and keeps; the cookie carries the session.
           location: target === '/' ? '/' : `/#${target}`,
-          'set-cookie': `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`,
+          'set-cookie': `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${overHttps(req, url) ? '; Secure' : ''}`,
+          'cache-control': 'no-store',
+          'referrer-policy': 'no-referrer',
         },
       });
     },

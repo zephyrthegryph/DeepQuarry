@@ -89,7 +89,7 @@
 /// The text of one value of window data: JSON with refs and clock readings made stable.
 /proc/dq_ui_pin_text(value)
 	var/static/regex/ref_text = regex(@"\[0x[0-9a-fA-F]+\]", "g")
-	var/static/regex/token_text = regex(@"admin_token=([0-9]+|@href_token@)", "g")
+	var/static/regex/token_text = regex(@"admin_token=([0-9a-f]+|@href_token@)", "g")
 	// A handle (a number, or its text): a whole value in quotes, or a "ref" row's (a bare number elsewhere cannot be told from a count).
 	var/static/regex/handle_whole = regex(@"^\x22[1-9][0-9]*\x22$")
 	var/static/regex/handle_text = regex(@"(ref\x22:)(?:\x22[1-9][0-9]*\x22|[1-9][0-9]*)", "g")

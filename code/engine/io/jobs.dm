@@ -221,6 +221,12 @@ CAPABILITIES(/datum/io_lane)
 		CRASH("io_job: [backend_type] is not an I/O backend")
 	if(length(args) < 3 + K.arg_count)
 		CRASH("io_job: [backend_type] takes [K.arg_count] request args and a callback")
+	// A callback is a PROC_REF/TYPE_PROC_REF name or a GLOBAL_PROC_REF path. Anything else (a misplaced argument, null) would run the
+	// query and drop the answer without a word, so refuse it where the mistake is made.
+	var/callback = args[3 + K.arg_count]
+	if(!istext(callback) && (isnull(callback) || copytext("[callback]", 1, 7) != "/proc/"))
+		stack_trace("io_job: [backend_type] was given [isnull(callback) ? "no callback" : "[callback] as its callback"] (an argument left out of the call?); the job was not started")
+		return 0
 	var/owner_h = null
 	if(!isnull(E))
 		if(QDELETED(E))

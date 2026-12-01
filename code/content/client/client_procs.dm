@@ -36,41 +36,9 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 
 	#endif
 
-	// Rate limiting
-	var/mtl = CONFIG_GET(number/minute_topic_limit)
-	if(!bypass_topic_limit(href_list))
-		if (!check_rights_for(src, R_HOLDER) && mtl)
-			var/minute = round(world.time, 600)
-			if (!topiclimiter)
-				topiclimiter = new(LIMITER_SIZE)
-			if (minute != topiclimiter[CURRENT_MINUTE])
-				topiclimiter[CURRENT_MINUTE] = minute
-				topiclimiter[MINUTE_COUNT] = 0
-			// ALLOW(sys_topic_raw_dispatch): client/Topic is BYOND's href entry: transport-level keys (asset cache, rate limiter, statbrowser) are read before any datum dispatch.
-			if(href_list["window_id"] != SKIN_STAT_BROWSER)
-				topiclimiter[MINUTE_COUNT] += 1
-			if (topiclimiter[MINUTE_COUNT] > mtl)
-				var/msg = "Your previous action was ignored because you've done too many in a minute."
-				if (minute != topiclimiter[ADMINSWARNED_AT]) //only one admin message per-minute. (if they spam the admins can just boot/ban them)
-					topiclimiter[ADMINSWARNED_AT] = minute
-					msg += " Administrators have been informed."
-					log_game("[key_name(src)] Has hit the per-minute topic limit of [mtl] topic calls in a given game minute")
-					message_admins("[ADMIN_LOOKUPFLW(user)] [ADMIN_KICK(user)] Has hit the per-minute topic limit of [mtl] topic calls in a given game minute")
-				to_chat(src, span_danger("[msg]"))
-				return
-
-		var/stl = CONFIG_GET(number/second_topic_limit)
-		if (!check_rights_for(src, R_HOLDER) && stl)
-			var/second = round(world.time, 10)
-			if (!topiclimiter)
-				topiclimiter = new(LIMITER_SIZE)
-			if (second != topiclimiter[CURRENT_SECOND])
-				topiclimiter[CURRENT_SECOND] = second
-				topiclimiter[SECOND_COUNT] = 0
-			topiclimiter[SECOND_COUNT] += 1
-			if (topiclimiter[SECOND_COUNT] > stl)
-				to_chat(src, span_danger("Your previous action was ignored because you've done too many in a second"))
-				return
+	// Rate limiting: every topic counts against a budget the server picks from what it knows about the window, never from what the client says
+	if(topic_limited(topic_rate_class(href_list, src)))
+		return
 
 	//search the href for script injection
 	if(findtext(href,"<script",1,0) )
@@ -111,6 +79,51 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 		input_submit(new /datum/input_event/topic(user, hsrc, href, href_list))
 		return
 	..() //redirect to hsrc.Topic()
+
+/// Counts one topic against the budget of its rate class. TRUE when the client is over it (the topic must be dropped).
+/client/proc/topic_limited(rate_class)
+	if(rate_class == TOPIC_RATE_CHUNK)
+		return FALSE // metered per window and per client in tgui_window.accept_payload_chunk()
+	var/list/limiter
+	var/scale = 1
+	if(rate_class == TOPIC_RATE_STAT_PANEL)
+		if(!stat_topiclimiter)
+			stat_topiclimiter = new(LIMITER_SIZE)
+		limiter = stat_topiclimiter
+		scale = TOPIC_STAT_PANEL_LIMIT_SCALE
+	else
+		if(!topiclimiter)
+			topiclimiter = new(LIMITER_SIZE)
+		limiter = topiclimiter
+	if(check_rights_for(src, R_HOLDER))
+		return FALSE
+	var/mtl = CONFIG_GET(number/minute_topic_limit) * scale
+	if(mtl)
+		var/minute = round(world.time, 600)
+		if(minute != limiter[CURRENT_MINUTE])
+			limiter[CURRENT_MINUTE] = minute
+			limiter[MINUTE_COUNT] = 0
+		limiter[MINUTE_COUNT] += 1
+		if(limiter[MINUTE_COUNT] > mtl)
+			var/msg = "Your previous action was ignored because you've done too many in a minute."
+			if(minute != limiter[ADMINSWARNED_AT]) //only one admin message per-minute. (if they spam the admins can just boot/ban them)
+				limiter[ADMINSWARNED_AT] = minute
+				msg += " Administrators have been informed."
+				log_game("[key_name(src)] Has hit the per-minute topic limit of [mtl] topic calls in a given game minute ([rate_class])")
+				message_admins("[ADMIN_LOOKUPFLW(mob)] [ADMIN_KICK(mob)] Has hit the per-minute topic limit of [mtl] topic calls in a given game minute ([rate_class])")
+			to_chat(src, span_danger("[msg]"))
+			return TRUE
+	var/stl = CONFIG_GET(number/second_topic_limit) * scale
+	if(stl)
+		var/second = round(world.time, 10)
+		if(second != limiter[CURRENT_SECOND])
+			limiter[CURRENT_SECOND] = second
+			limiter[SECOND_COUNT] = 0
+		limiter[SECOND_COUNT] += 1
+		if(limiter[SECOND_COUNT] > stl)
+			to_chat(src, span_danger("Your previous action was ignored because you've done too many in a second"))
+			return TRUE
+	return FALSE
 
 // ---------------------------------------------------------------- the client's href actions
 // Their ops are on the session (code/modules/client/client_session.dm); these are what each one does for the client.

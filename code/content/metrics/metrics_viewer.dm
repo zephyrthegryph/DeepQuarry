@@ -12,7 +12,10 @@
 	if(!secret || !admin_can(user, 0))
 		return null
 	var/expires = rustg_unix_timestamp() + CONFIG_GET(number/metrics_viewer_link_minutes) * 60
-	var/payload = "[user.ckey]|[admin_rank_flags(user)]|[round(expires)]"
+	// The nonce makes each link unique: the viewer accepts a link once (tools/admin-viewer/src/auth.ts).
+	var/static/links_made = 0
+	var/nonce = "[world.realtime]-[++links_made]-[rand(0, 16777215)]"
+	var/payload = "[user.ckey]|[admin_rank_flags(user)]|[round(expires)]|[nonce]"
 	var/inner = rustg_hash_string(RUSTG_HASH_SHA256, "[secret][payload]")
 	var/signature = rustg_hash_string(RUSTG_HASH_SHA256, "[secret][inner]")
 	return "[payload]|[signature]"

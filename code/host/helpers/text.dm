@@ -654,3 +654,12 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 
 /proc/text_or_null(value)
 	return isnull(value) ? null : "[value]"
+
+/// Whether two tokens are the same text. The length is public (every token has one), and the characters are compared without stopping at the first difference.
+/proc/token_matches(supplied, expected)
+	if(!istext(supplied) || !istext(expected) || !length(expected) || length(supplied) != length(expected))
+		return FALSE
+	var/difference = 0
+	for(var/i in 1 to length(expected))
+		difference |= text2ascii(supplied, i) ^ text2ascii(expected, i)
+	return difference == 0

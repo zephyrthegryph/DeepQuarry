@@ -328,11 +328,18 @@ CAPABILITIES(/datum/system/requests)
 			reservation_release(reserved)
 	R.reservations = null
 
+/// Whether `user` may answer or close `R`: anyone, when it names no answerer; else only its answerer.
+/proc/request_answerable_by(datum/request/R, mob/user)
+	return !R.answerer_expected || !R.answerer || R.answerer == user
+
 /// A player's answer to prompt `R` (a window): normalised and checked first. Returns null when it ended the request answered, else the reason it was
 /// refused (the prompt stays open for another try). The test driver's request_answer() goes through here too.
-/proc/request_submit(datum/request/R, answer)
+/proc/request_submit(datum/request/R, answer, mob/by)
 	if(!istype(R) || !R.is_open())
 		return "that question is closed"
+	if(by && !request_answerable_by(R, by))
+		log_game("request: [R.type] answer by [key_name(by)] refused: the question is put to [key_name(R.answerer)]")
+		return "that question is not yours to answer"
 	var/datum/prompt/P = R
 	if(istype(P))
 		answer = P.normalize(answer)

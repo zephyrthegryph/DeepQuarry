@@ -402,7 +402,7 @@
 	TEST_ASSERT_EQUAL(W.log_text(), "note:hello", "the answer ran the op")
 	TEST_ASSERT_NULL(tgui_modal_data(W), "and the modal is gone")
 	test_ui(H, W, OP_UI_MODAL_OPEN, list("id" = "note"))
-	tgui_modal_window_close(W)
+	tgui_modal_window_close(W, H)
 	TEST_ASSERT_EQUAL(W.log_text(), "note:hello", "closed without an answer, nothing ran")
 	TEST_ASSERT_NULL(tgui_modal_data(W), "and the modal is gone")
 	test_ui(H, W, OP_UI_MODAL_OPEN, list("id" = "style"))

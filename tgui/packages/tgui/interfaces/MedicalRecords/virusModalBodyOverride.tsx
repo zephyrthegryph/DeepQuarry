@@ -11,7 +11,11 @@ export const virusModalBodyOverride = (modal: modalData) => {
       m="-1rem"
       title={virus.name || 'Virus'}
       buttons={
-        <Button icon="times" color="red" onClick={() => act('modal_close')} />
+        <Button
+          icon="times"
+          color="red"
+          onClick={() => act('modal_close', { id: modal.id })}
+        />
       }
     >
       <Box mx="0.5rem">

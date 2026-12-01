@@ -26,6 +26,11 @@ CAPABILITIES(/datum/tgui_modal/prompt)
 	if(prompt)
 		. = prompt.inline_preprocess(.)
 
+/// Only the question's answerer (when it names one) may answer or close it.
+/datum/tgui_modal/prompt/permits(mob/user)
+	var/datum/prompt/asked = prompt
+	return !asked || request_answerable_by(asked, user)
+
 /datum/tgui_modal/prompt/on_answer(answer)
 	var/datum/prompt/asked = prompt
 	if(!asked || !asked.is_open())
