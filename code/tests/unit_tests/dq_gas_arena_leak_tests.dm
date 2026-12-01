@@ -107,13 +107,16 @@
 /datum/unit_test/dq_gas_arena_hotspot_exposure_frees_slot
 
 /datum/unit_test/dq_gas_arena_hotspot_exposure_frees_slot/Run()
-	var/turf/open/T = null
-	for(var/turf/open/candidate in world)
-		if(candidate.turf_air() && isnull(candidate.active_hotspot) && candidate.z == 1)
-			T = candidate
+	var/turf/simulated/T = null
+	for(var/turf/simulated/sim_turf in world)
+		if(sim_turf.turf_air())
+			T = sim_turf
 			break
-	TEST_ASSERT_NOTNULL(T, "no air-bearing open turf for the hotspot leak test")
+	TEST_ASSERT_NOTNULL(T, "no air-bearing turf for the hotspot leak test")
 	dq_atmos_test_snapshot_air_around(T)
+	if(T.active_hotspot)
+		qdel(T.active_hotspot)
+		T.active_hotspot = null
 	var/datum/gas_mixture/air = T.return_air()
 	air.adjust_gas(/datum/gas/plasma, 20)
 	air.adjust_gas(/datum/gas/oxygen, 50)
