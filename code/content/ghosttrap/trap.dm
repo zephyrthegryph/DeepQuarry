@@ -98,7 +98,7 @@ CAPABILITIES(/datum/ghosttrap)
 	if(!for_target)
 		for_target = list()
 		LAZYSET(offers, target_key, for_target)
-	for_target[candidate_key] = TIME_NOW(CLOCK_WORLD) + GHOSTTRAP_OFFER_LIFETIME
+	for_target[candidate_key] = TIME_NOW(CLOCK_OWN, src) + GHOSTTRAP_OFFER_LIFETIME
 
 /// TRUE when request_player() offered `target` to `candidate` and the offer has not lapsed.
 /datum/ghosttrap/proc/offer_open(mob/target, mob/candidate)
@@ -108,7 +108,7 @@ CAPABILITIES(/datum/ghosttrap)
 		return FALSE
 	var/list/for_target = offers?[target_key]
 	var/lapses = for_target?[candidate_key]
-	return isnum(lapses) && lapses > TIME_NOW(CLOCK_WORLD)
+	return isnum(lapses) && lapses > TIME_NOW(CLOCK_OWN, src)
 
 /// Withdraws every offer of `target` (it has a player now).
 /datum/ghosttrap/proc/offers_clear(mob/target)
@@ -118,7 +118,7 @@ CAPABILITIES(/datum/ghosttrap)
 
 /// Drops lapsed offers.
 /datum/ghosttrap/proc/offers_prune()
-	var/now = TIME_NOW(CLOCK_WORLD)
+	var/now = TIME_NOW(CLOCK_OWN, src)
 	for(var/target_key in offers?.Copy())
 		var/list/for_target = offers[target_key]
 		for(var/candidate_key in for_target.Copy())

@@ -224,7 +224,7 @@ CAPABILITIES(/datum/io_lane)
 	// A callback is a PROC_REF/TYPE_PROC_REF name or a GLOBAL_PROC_REF path. Anything else (a misplaced argument, null) would run the
 	// query and drop the answer without a word, so refuse it where the mistake is made.
 	var/callback = args[3 + K.arg_count]
-	if(!istext(callback) && !ispath(callback))
+	if(!istext(callback) && (isnull(callback) || copytext("[callback]", 1, 7) != "/proc/"))
 		stack_trace("io_job: [backend_type] was given [isnull(callback) ? "no callback" : "[callback] as its callback"] (an argument left out of the call?); the job was not started")
 		return 0
 	var/owner_h = null
