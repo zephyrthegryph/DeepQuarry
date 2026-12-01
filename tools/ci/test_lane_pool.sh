@@ -226,6 +226,12 @@ sec_stuck() {
 	check "a worktree commit on another never-pushed branch counts as unpushed" '[[ "$out" =~ STUCK\ pool-2.*dirty=0\ unpushed=1.*report-only ]] || { echo "$out" >&2; false; }'
 	DQ_LANE_POOL_PROCS_CMD="echo node run $sa/x $sb/x" pool lease stuck/k >"$b/k.out" 2>"$b/k.err"; krc=$?; kerr="$(<"$b/k.err")"
 	check "a lease with a live process is not reclaimed" '[[ "$kerr" != *"reclaimed pool-1"* ]] && [ -f "$DQ_LANE_POOL_STATE/pool-1.lease" ]'
+	# an agent that only edits files (no commit, no log, no process) is active: a recently changed tracked or untracked file keeps the lease
+	old "$sa" 1; old "$sb" 2
+	touch "$sa/a.txt"; echo new >"$sb/untracked.txt"
+	pool lease stuck/e >"$b/e.out" 2>"$b/e.err"; erc=$?; eerr="$(<"$b/e.err")"
+	check "a lease whose working tree changed recently is never reclaimed (tracked edit, untracked file)" '[ "$erc" -eq 3 ] && [[ "$eerr" != *"reclaimed pool-"* ]] && [ -f "$DQ_LANE_POOL_STATE/pool-1.lease" ] && [ -f "$DQ_LANE_POOL_STATE/pool-2.lease" ] && [ "$(git -C "$sa" log -1 --format=%s)" = init ]'
+	rm -f "$sb/untracked.txt"
 	old "$sa" 1; old "$sb" 2
 	pool lease stuck/c >"$b/c.out" 2>"$b/c.err"; crc=$?
 	cerr="$(<"$b/c.err")"; saved="$(g show stuck/a:a.txt)"; subj="$(g log -1 --format=%s stuck/a)"

@@ -387,6 +387,15 @@ slot_activity_set() { # <slot> <worktree>: sets ACT_V to epoch seconds of the ne
 	ACT_V="$newest"
 }
 
+wt_recent_change() { # <wt>: 0 when a modified tracked file or an untracked non-ignored file changed within the stuck limit (an agent editing without committing or running anything is active)
+	local wt="$1" cutoff=$(( EPOCHSECONDS - STUCK_MIN * 60 )) m
+	[ -d "$wt" ] || return 1
+	while read -r m; do
+		[ "$m" -ge "$cutoff" ] 2>/dev/null && return 0
+	done < <({ git --no-optional-locks -C "$wt" diff --name-only -z HEAD -- 2>/dev/null; git --no-optional-locks -C "$wt" ls-files -z --others --exclude-standard 2>/dev/null; } | (cd "$wt" && xargs -0 -r stat -c %Y 2>/dev/null))
+	return 1
+}
+
 slot_idle_set() { slot_activity_set "$@"; IDLE_V=$(( (EPOCHSECONDS - ACT_V) / 60 )); }
 
 PROC_SNAP=""; PROC_SNAP_DONE=0
@@ -512,6 +521,7 @@ slot_eval() {
 	[ "$E_LIVE" -eq 0 ] && [ "$E_IDLE" -ge "$STUCK_MIN" ] && E_STUCK=1
 	if [ "$E_STUCK" -eq 1 ]; then   # a dirty check only for a lease idle past the stuck limit, and a cheap cached one
 		wt_dirty_fast "$wt" && E_DIRTY=1
+		if [ "$E_DIRTY" -eq 1 ] && wt_recent_change "$wt"; then E_STUCK=0; fi   # still being edited: not stuck
 		slot_pushed "$L_branch" "$wt" || E_PUSHED=0
 	fi
 	usage_scan "$wt"
@@ -565,6 +575,8 @@ reclaim_finished() { # called under the lock: drop leases whose lane is done
 		tip="${heads[$branch]:-}"
 		# The lane's agent is gone: nothing uses the slot and nothing changed in it for the stuck limit. Its work is committed to its own branch, then the slot is freed.
 		if [ -n "$tip" ] && [ "$IDLE_V" -ge "$STUCK_MIN" ] && ! slot_live "$i" "$wt" && ! bash "$REPO/tools/dq_live_world.sh" worktree "$wt" 2>/dev/null; then
+			# the signs above never see an agent that only edits files: a working-tree file changed within the stuck limit means the lane is active
+			if wt_recent_change "$wt"; then continue; fi
 			if save_abandoned "$wt"; then
 				RECLAIMED=1; release_slot "$i" 0 0; say "reclaimed pool-$i (agent gone: no live process, idle $(fmt_min "$IDLE_V"); its work is on branch $branch)"
 			fi
