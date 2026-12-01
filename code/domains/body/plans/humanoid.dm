@@ -102,6 +102,8 @@
 	var/obj/item/organ/part = resolve_zone(target)
 	if(!part && istype(target, /obj/item/organ))
 		return 0 // aimed at an organ this body no longer has
+	if(!part && istext(target) && (check_zone(target) in BP_ALL))
+		return 0 // aimed at a limb zone whose limb is gone: nothing there to hurt (a hit with no zone is the one that spreads)
 	if(istype(part, /obj/item/organ/internal))
 		return receive_organ_injury(kind, amount, part, source, affliction_type, flags)
 

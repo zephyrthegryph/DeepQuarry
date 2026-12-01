@@ -39,7 +39,7 @@ GLOBAL_VAR_INIT(dq_lifecycle_trace_depth, 0)
 		aborted = TRUE
 		dq_report_caught(e, "destroy transaction of [D?.type]")
 		if(D)
-			dq_lifecycle_finish_aborted(D)
+			dq_lifecycle_finish_aborted(D, force)
 	GLOB.destroy_transaction_depth--
 	if(force)
 		GLOB.destroy_transaction_forced_depth--
@@ -53,8 +53,18 @@ GLOBAL_VAR_INIT(dq_lifecycle_trace_depth, 0)
 /// datum out of the live world and its registries, its engine state torn
 /// down (timers, hooks, tasks, behaviours: an atom's dematerialize() does this,
 /// any other datum needs dq_lifecycle_release_records()), handles released, and
-/// a movable's contents deleted (as /atom/movable/Destroy() would have).
-/proc/dq_lifecycle_finish_aborted(datum/D)
+/// a movable's contents released by their slots' policies (spilled, kept or deleted as declared), and only what no slot accounts for deleted (as
+/// /atom/movable/Destroy() would have).
+/proc/dq_lifecycle_finish_aborted(datum/D, force = FALSE)
+	// A fault before the contents phase never ran the slots' policies: run them now, or a crate with a runtime in its unbind would delete what it
+	// holds instead of spilling it.
+	if(ismovable(D) && D.destroy_phase < LIFECYCLE_PHASE_CONTENTS)
+		try
+			var/atom/movable/holder = D
+			holder.dq_lifecycle_resolve_contents(force || GLOB.destroy_transaction_forced_depth > 0)
+			own_spill_phase(holder)
+		catch(var/exception/spill_error)
+			dq_report_caught(spill_error, "resolving the contents after the aborted destroy of [D.type]")
 	try
 		// A fault before phase 4 leaves ordinary owned fields intact, not re-set.
 		// Dispose them by their declared policies before the leftover-state scrub.

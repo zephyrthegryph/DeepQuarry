@@ -75,8 +75,7 @@
 		// was already applied by stun_effect_act above; on_hit skips it for
 		// taser_effect projectiles so it is not applied twice.
 		P.on_hit(src, absorb, def_zone)
-		spent(P, src)
-		return
+		return // the projectile is used up by whoever fired it at us (Bump(), fire()), after its impact: not here, where the hit still has to be told
 
 	P.inflict_injury(src, def_zone)
 	P.on_hit(src, absorb, def_zone)

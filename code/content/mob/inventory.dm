@@ -255,6 +255,10 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 		to_chat(src, span_red("You are trying to equip this item to an unsupported inventory slot. How the heck did you manage that? Stop it..."))
 		return FALSE
 	var/old_id = inventory_slot_id(W)
+	// Asked before dropped() runs: an item the slot refuses stays exactly as it was, with nothing of what dropped() undoes undone (move_into() tells the actor why).
+	if(move_into_refusal(src, id, W, src))
+		move_into(src, id, W, src)
+		return FALSE
 	//TG calls attempt_insert -> transferItemToLoc -> doUnEquip -> has_unequipped. This is where we do it instead since we don't have storage datums.
 	// An item worn over another (gloves over a ring, magboots over shoes) takes it in here.
 	has_unequipped(W, TRUE, slot)
@@ -354,6 +358,8 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 	if(!move_into(src, id, W, src))
 		return FALSE
 	if(old_id && old_id != id)
+		// It left a slot (a pocket into a hand): what the item undoes when it leaves one runs now, as when it is dropped there. Hand to hand is a swap, not a drop (dropped()'s own note).
+		has_unequipped(W, old_id == SLOT_ID_HAND_L || old_id == SLOT_ID_HAND_R, old_id)
 		slot_vacated(old_id, W)
 	W.equipped(src, id)
 	W.add_fingerprint(src)

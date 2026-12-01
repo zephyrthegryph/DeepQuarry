@@ -84,6 +84,13 @@ GLOBAL_LIST_INIT(gaslist_cache, init_gaslist_cache()) // ALLOW(cache): constant 
 /datum/gas_mixture
 	destroy_hint = QDEL_HINT_IWILLGC
 
+/// The arena slot's finalizer. A mixture a caller took out of another (remove(), remove_ratio(), copy()) and let go of without qdel() is collected by BYOND with no
+/// Destroy(); this frees its slot then, so the arena never fills with slots nothing names. A mixture that was destroyed already has no handle left.
+/datum/gas_mixture/Del()
+	if(!isnull(_extools_pointer_gasmixture))
+		vg_unregister_gasmixture_hook(src)
+	..()
+
 //gas presence procs — the arena auto-manages gas presence, so the old
 //assert/add/garbage_collect family are no-ops kept for caller compatibility.
 

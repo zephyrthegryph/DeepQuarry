@@ -277,8 +277,11 @@
 		src.set_stat(CONSCIOUS)
 		return TRUE
 
-/// The root sleeps while the mob is conscious (or dead) and its body has nothing to tick.
+/// The root sleeps while the mob is conscious (or dead) and its body has nothing to tick. The dead have nothing to update (a killed simple body still holds the
+/// load afflictions that killed it): set_stat() wakes this again on revival.
 /mob/living/proc/life_status_due()
+	if(src.stat == DEAD)
+		return FALSE
 	if(src.stat == UNCONSCIOUS)
 		return TRUE
 	return src.body && !src.body.life_settled()

@@ -184,6 +184,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 /obj/effect/hotspot/proc/perform_exposure()
 	var/turf/open/location = loc
 	var/datum/gas_mixture/reference
+	var/datum/gas_mixture/affected // the sample taken in active mode
 	if(!istype(location) || !location.turf_air())
 		return FALSE
 
@@ -203,7 +204,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 		reference = location.turf_air() // Our color and volume will depend on the turf's gasmix
 	//Active mode
 	else
-		var/datum/gas_mixture/affected = location.turf_air().remove_ratio(volume/location.turf_air().return_volume())
+		affected = location.turf_air().remove_ratio(volume/location.turf_air().return_volume())
 		if(affected) //in case volume is 0
 			reference = affected // Our color and volume will depend on this small sparked gasmix
 			heat_set(affected, temperature, HEAT_SOURCE_FIRE)
@@ -217,6 +218,8 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 			for (var/reaction in SSair.hotspot_reactions)
 				volume += cached_results[reaction] * FIRE_GROWTH_RATE
 		fire_temperature_to(reference.return_temperature())
+	if(affected)
+		qdel(affected) // its gas went back into the turf (assume_air() merges, it does not keep the giver): the sample's arena slot is free again
 
 	// Handles the burning of atoms.
 	if(cold_fire)

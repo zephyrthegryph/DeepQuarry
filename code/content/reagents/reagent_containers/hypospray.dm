@@ -102,7 +102,7 @@ MSG_DEF(hypo/loaded, "You load %I% into %T%.", "%U% has loaded %I% into %T%.")
 	var/mob/user = A.actor
 	if(!loaded_vial)
 		return OP_REFUSED
-	reagents.trans_to_holder(loaded_vial.reagents, volume)
+	reagents.trans_to_holder(loaded_vial.reagents, reagents.total_volume) // all of it: the cap is the vial's, not a size the first vial left behind
 	reagents.maximum_volume = 0
 	user.put_in_hands(loaded_vial)
 	rel_take(src, nameof(loaded_vial))
@@ -126,7 +126,7 @@ MSG_DEF(hypo/loaded, "You load %I% into %T%.", "%U% has loaded %I% into %T%.")
 	if(!move_into(src, nameof(src.loaded_vial), W, user))
 		return OP_REFUSED
 	reagents.maximum_volume = loaded_vial.reagents.maximum_volume
-	loaded_vial.reagents.trans_to_holder(reagents,volume)
+	loaded_vial.reagents.trans_to_holder(reagents, loaded_vial.reagents.total_volume)
 	balloon_alert_visible("[user] has loaded [W] into \the [src].", "loaded [W] into \the [src].")
 	play_sfx(src, SFX_WEAPONS_EMPTY)
 	return OP_OK

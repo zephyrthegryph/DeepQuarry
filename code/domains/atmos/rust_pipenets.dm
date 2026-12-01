@@ -506,27 +506,27 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		parts += "[name] [phase_s[name]]s"
 	log_world("AIR_INIT: rust pipenets for [length(upserts) / 3] port(s), [length(edges) / 2] edge(s): [jointext(parts, ", ")]")
 
-/// Commits this batch of topology edits to the Rust pipe network (R7) and
-/// rebuilds the compatibility wrappers of every region whose membership
-/// changed. Gas never passes through DM: the network pools, splits and
-/// releases it, and each region's air datum is bound to the region's gas handle.
-/datum/system/air/proc/rust_apply_pipe_commit()
-	var/commit_start = TICK_USAGE
-	var/list/result = vg_pipe_commit()
-	var/native_ms = TICK_USAGE_TO_MS(commit_start)
-	if(!islist(result))
-		CRASH("Rust pipenet topology did not return a region list")
+/// Reads the region list vg_pipe_commit() returned: list(transitions, retired regions, explicitly retired regions, fault). Each transition is a list with the
+/// "region" handle, its "ports" and its "volume". A truncated tail is dropped, not crashed on: `fault` is then what was wrong with it (else null).
+/datum/system/air/proc/rust_read_pipe_commit(list/result)
 	var/list/transitions = list()
 	var/alist/retired_regions = alist()
 	var/alist/explicit_retired = alist()
+	var/fault = null
 	var/cursor = 1
 	while(cursor <= length(result))
+		// Rust drained its transitions to produce this list, so a bad tail can't be asked for again: the regions read so far are still applied (a crash here
+		// would leave every wrapper of the batch unbuilt).
 		if(length(result) - cursor + 1 < 4)
-			CRASH("Rust pipenet topology returned a truncated region header")
+			fault = "a truncated region header ([length(result) - cursor + 1] of 4 values left); the regions after it were not applied"
+			break
 		var/region = result[cursor++]
 		var/port_count = result[cursor++]
 		var/prior_count = result[cursor++]
 		var/volume = result[cursor++]
+		if(cursor + port_count + prior_count > length(result) + 1)
+			fault = "a truncated region [region] (needs [port_count] port(s) and [prior_count] prior region(s), [length(result) - cursor + 1] values left); it and the regions after it were not applied"
+			break
 		var/list/ports = result.Copy(cursor, cursor + port_count)
 		cursor += port_count
 		var/list/prior_regions = result.Copy(cursor, cursor + prior_count)
@@ -538,6 +538,25 @@ CAPABILITIES(/obj/machinery/atmospherics)
 			explicit_retired[region] = TRUE
 			continue
 		transitions += list(list("region" = region, "ports" = ports, "volume" = volume))
+	return list(transitions, retired_regions, explicit_retired, fault)
+
+/// Commits this batch of topology edits to the Rust pipe network (R7) and
+/// rebuilds the compatibility wrappers of every region whose membership
+/// changed. Gas never passes through DM: the network pools, splits and
+/// releases it, and each region's air datum is bound to the region's gas handle.
+/datum/system/air/proc/rust_apply_pipe_commit()
+	var/commit_start = TICK_USAGE
+	var/list/result = vg_pipe_commit()
+	var/native_ms = TICK_USAGE_TO_MS(commit_start)
+	if(!islist(result))
+		rust_pipe_topology_dirty = TRUE // nothing came back to apply: the batch is still pending, and the next commit asks again
+		CRASH("Rust pipenet topology did not return a region list")
+	var/list/parsed = rust_read_pipe_commit(result)
+	var/list/transitions = parsed[1]
+	var/alist/retired_regions = parsed[2]
+	var/alist/explicit_retired = parsed[3]
+	if(parsed[4])
+		stack_trace("Rust pipenet topology returned [parsed[4]]") // reported, and the rest of the batch goes on
 
 	// A region Rust kept under its own handle (the larger half of a split, the region a merge pooled into) keeps its wrapper, its mixture and its pipeline:
 	// only the ports that left or joined it are touched (rust_update_pipe_region()), so a valve closing in a pipenet of thousands of ports no longer

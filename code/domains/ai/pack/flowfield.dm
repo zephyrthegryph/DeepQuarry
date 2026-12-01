@@ -12,6 +12,8 @@
 #define FLOW_MAX_AGE (10 SECONDS)
 #define FLOW_GOAL_TOLERANCE 2
 #define FLOW_MAX_FIELDS 3
+/// What a large pack may hold: one field per member at most (members chasing different goals each need theirs), and never more than this.
+#define FLOW_MAX_FIELDS_PACK 16
 
 /// Flow fields built since boot (tests read this).
 GLOBAL_VAR_INIT(ai_pack_flow_builds, 0)
@@ -38,6 +40,11 @@ CAPABILITIES(/datum/flow_field)
 	if(TurfBlockedNonWindow(dest))
 		return FALSE
 	return !LinkBlocked(origin, dest)
+
+/// How many fields this pack keeps: one per member chasing its own goal (a spread pack sends members at different hostiles), but at least FLOW_MAX_FIELDS
+/// and at most FLOW_MAX_FIELDS_PACK. A cache smaller than the number of live goals evicts the field the next member asks for, and every step rebuilds one.
+/datum/ai_pack/proc/flow_field_capacity()
+	return clamp(length(members), FLOW_MAX_FIELDS, FLOW_MAX_FIELDS_PACK)
 
 /// The distance map for `goal`: the cached field when one is current, else built now. Null when the goal has no turf.
 /datum/ai_pack/proc/flow_field_for(turf/goal)
@@ -70,7 +77,8 @@ CAPABILITIES(/datum/flow_field)
 	built.dist = dist
 	STAMP(built, built_at, CLOCK_WORLD)
 	rel_add(src, nameof(flow_fields), built)
-	while(length(flow_fields) > FLOW_MAX_FIELDS)
+	var/capacity = flow_field_capacity()
+	while(length(flow_fields) > capacity)
 		rel_remove(src, nameof(flow_fields), flow_fields[1])
 	trace("flow field built for [goal] (revision [GLOB.ai_navigation_revision]): [length(dist)] cell(s)")
 	return dist

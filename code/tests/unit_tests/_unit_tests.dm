@@ -272,6 +272,7 @@
 #include "dq_rust_integration_tests.dm"
 #include "dq_native_tests.dm"
 #include "dq_gas_arena_leak_tests.dm"
+#include "dq_review_gameplay_tests.dm"
 #include "dq_gas_handle_generation_tests.dm"
 #include "dq_gas_watch_fire_tests.dm"
 #include "dq_airlock_controllers_mapped.dm"

@@ -84,3 +84,51 @@
 			var/datum/owner_datum = owner_of(mix)
 			log_test("gas arena leak: [REF(mix)] volume=[mix.return_volume()] own_holder_ref=[mix.own_holder_ref] own_slot=[mix.own_slot] owner=[owner_datum ? "[owner_datum.type] [REF(owner_datum)]" : "none"]")
 	TEST_ASSERT(after_live <= baseline_live, "live gas mixtures went from [baseline_live] to [after_live]: a destroyed machine or network left a mixture alive")
+
+/// Takes a temporary out of a mixture the way a caller does and lets go of it (the caller never qdel()s it).
+/proc/dq_gas_arena_test_drop_temporaries(datum/gas_mixture/source)
+	source.remove_ratio(0.5)
+	source.remove(1)
+	source.copy()
+
+/// A mixture a caller takes out of another and drops without qdel() must not keep its arena slot.
+/datum/unit_test/dq_gas_arena_dropped_temporary_frees_slot
+
+/datum/unit_test/dq_gas_arena_dropped_temporary_frees_slot/Run()
+	vg_gas_retain_mixtures(dq_gas_arena_live_mixtures())
+	var/datum/gas_mixture/source = new(CELL_VOLUME)
+	source.adjust_gas(/datum/gas/oxygen, 50)
+	for(var/i in 1 to 20)
+		dq_gas_arena_test_drop_temporaries(source)
+	var/leaked = vg_gas_retain_mixtures(dq_gas_arena_live_mixtures())
+	TEST_ASSERT_EQUAL(leaked, 0, "[leaked] arena slot(s) were left by temporaries dropped without qdel")
+
+/// A hotspot exposure step takes a sample of the turf's air, reacts it and gives it back: it must not leave a slot behind.
+/datum/unit_test/dq_gas_arena_hotspot_exposure_frees_slot
+
+/datum/unit_test/dq_gas_arena_hotspot_exposure_frees_slot/Run()
+	var/turf/open/T = null
+	for(var/turf/open/candidate in world)
+		if(candidate.turf_air() && isnull(candidate.active_hotspot) && candidate.z == 1)
+			T = candidate
+			break
+	TEST_ASSERT_NOTNULL(T, "no air-bearing open turf for the hotspot leak test")
+	dq_atmos_test_snapshot_air_around(T)
+	var/datum/gas_mixture/air = T.return_air()
+	air.adjust_gas(/datum/gas/plasma, 20)
+	air.adjust_gas(/datum/gas/oxygen, 50)
+	heat_set(air, PLASMA_MINIMUM_BURN_TEMPERATURE + 300, HEAT_SOURCE_OTHER)
+	T.hotspot_expose(PLASMA_MINIMUM_BURN_TEMPERATURE + 300, CELL_VOLUME, soh = TRUE)
+	var/obj/effect/hotspot/fire = T.active_hotspot
+	TEST_ASSERT_NOTNULL(fire, "no hotspot to expose")
+	vg_gas_retain_mixtures(dq_gas_arena_live_mixtures())
+	fire.just_spawned = FALSE
+	fire.volume = CELL_VOLUME * 0.25
+	for(var/i in 1 to 10)
+		fire.perform_exposure()
+	var/leaked = vg_gas_retain_mixtures(dq_gas_arena_live_mixtures())
+	if(!QDELETED(fire))
+		qdel(fire)
+	T.active_hotspot = null
+	dq_atmos_test_restore_state()
+	TEST_ASSERT_EQUAL(leaked, 0, "[leaked] arena slot(s) were left by hotspot exposure steps")

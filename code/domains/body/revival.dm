@@ -101,6 +101,12 @@
 /// string) from can_return_from_death(). `reason` is logged; `source` is what did it (defib,
 /// spell, admin, reagent). `flags` are REVIVE_* (code/defines/content/vital_state.dm).
 /mob/living/proc/return_from_death(reason, datum/source, flags = NONE)
+	// 0. A refusal has no side effects: what no healing could change is refused before any is done.
+	var/early_refusal = QDELETED(src) ? "deleted" : (stat != DEAD ? "not dead" : null)
+	if(early_refusal)
+		log_game("REVIVE REFUSED: [key_name(src)] by [source ? "[source] ([source.type])" : "nothing"] ([reason]): [early_refusal].")
+		return early_refusal
+
 	// 1. Rebuild and heal first when asked.
 	if((flags & REVIVE_RESTORE) && stat == DEAD && !QDELETED(src))
 		restore_for_revival()

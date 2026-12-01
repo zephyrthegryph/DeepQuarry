@@ -98,13 +98,19 @@ CAPABILITIES(/datum/reagents)
 
 /datum/reagents/proc/update_total() // Updates volume.
 	var/total = 0
+	var/list/depleted
 	for(var/datum/reagent/R in reagent_list)
 		if(R.volume < MINIMUM_CHEMICAL_VOLUME)
-			if(isliving(R.holder.my_atom))
-				R.on_mob_end_metabolize(R.holder.my_atom, src)
-			del_reagent(R.id)
+			LAZYADD(depleted, R)
 		else
 			total += R.volume
+	// Deleted after the walk: del_reagent() runs update_total() itself, and that pass takes every other depleted reagent out too.
+	for(var/datum/reagent/R as anything in depleted)
+		if(QDELETED(R) || R.holder != src)
+			continue
+		if(isliving(my_atom))
+			R.on_mob_end_metabolize(my_atom, src)
+		del_reagent(R.id)
 	set_total_volume(total)
 	if(!ismob(my_atom))
 		set_tint(get_color())
@@ -177,7 +183,9 @@ SCHEMA(/datum/reagents, carried_temperature, num())
 
 	if(length(reagent_list)) // an empty holder has nothing to settle: its total, tint and master are already those of nothing (a container filled at construction starts empty)
 		update_total()
-	amount = min(amount, get_free_space())
+	amount = min(amount, get_free_space()) // negative while the holder is over capacity (its maximum was lowered under its contents)
+	if(amount <= 0)
+		return 0
 
 	// O(1) lookup: check if this reagent already exists in the holder
 	var/datum/reagent/current = reagent_by_id[id]
@@ -190,7 +198,8 @@ SCHEMA(/datum/reagents, carried_temperature, num())
 	if(current)
 		if(was_from_belly)
 			current.from_belly = was_from_belly
-		current.dialysis_returnable = can_dialysis
+		if(!can_dialysis)
+			current.dialysis_returnable = FALSE // a stack stays non-returnable once any of it went in that way; a returnable top-up does not undo that
 		current.set_volume(current.volume + amount)
 		if(!isnull(data)) // For all we know, it could be zero or empty string and meaningful
 			current.mix_data(data, amount)
@@ -216,6 +225,7 @@ SCHEMA(/datum/reagents, carried_temperature, num())
 		if(!reagent_by_id[id])
 			set_reagent_by_id_at(id, R)
 		rel_set(R, nameof(R.holder), src)
+		R.dialysis_returnable = can_dialysis
 		R.set_volume(amount)
 		R.initialize_data(data)
 		SetViruses(R,data)
@@ -393,6 +403,8 @@ SCHEMA(/datum/reagents, carried_temperature, num())
 
 	for(var/datum/reagent/current in reagent_list)
 		var/amount_to_transfer = current.volume * part
+		// A reagent that is not dialysis-returnable (it went into a patient by a drip, a dropper or a smoke) leaves a mob's holder for good when it is drawn out
+		// into anything else: dialysis clears it, it is not poured back, so it is neither copied into the container nor kept in the source.
 		if(current.dialysis_returnable || (!current.dialysis_returnable && ismob(target))) //Prevents duplication of reagents.
 			target.add_reagent(current.id, amount_to_transfer * multiplier, current.get_data(), safety = 1, was_from_belly = (current.from_belly || target_is_belly), can_dialysis = can_dialysis) // We don't react until everything is in place
 			carried_capacity += amount_to_transfer * multiplier * current.specific_heat

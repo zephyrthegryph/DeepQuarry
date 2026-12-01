@@ -205,10 +205,12 @@
 
 /// Schedules body effect timer `name` for `path` on the definition's clock (replacing one of that
 /// name). The slot owns the timer: firing, cancelling and deletion end it.
-/mob/living/proc/body_effect_after(datum/body_effect/def, name, delay, proc_ref, path)
+/// `path` and anything after it are handed to `proc_ref` when it fires.
+/mob/living/proc/body_effect_after(datum/body_effect/def, name, delay, proc_ref, path, ...)
+	var/list/arguments = args.Copy(5)
 	if(def.world_clock)
-		return after_slot(null, body_effect_slot(def, name), delay, GLOBAL_PROC_REF(body_effect_world_timer), src, proc_ref, path)
-	return after_slot(src, body_effect_slot(def, name), delay, proc_ref, path)
+		return after_slot(arglist(list(null, body_effect_slot(def, name), delay, GLOBAL_PROC_REF(body_effect_world_timer), src, proc_ref) + arguments))
+	return after_slot(arglist(list(src, body_effect_slot(def, name), delay, proc_ref) + arguments))
 
 /mob/living/proc/body_effect_cancel(datum/body_effect/def, name)
 	cancel_after(def.world_clock ? null : src, body_effect_slot(def, name))
@@ -224,16 +226,16 @@
 	var/serial = STATE_GET(src, body_effect, body_effect_serial) + 1
 	STATE_SET(src, body_effect, body_effect_serial, serial)
 	var/name = "[path]#[serial]"
-	body_effect_after(def, name, duration, PROC_REF(body_effect_expired), path)
+	body_effect_after(def, name, duration, PROC_REF(body_effect_expired), path, name)
 	return name
 
 /// A world-clock body effect timer firing (weak: dropped if the mob is gone).
-/proc/body_effect_world_timer(mob/living/L, proc_ref, path)
+/proc/body_effect_world_timer(mob/living/L, proc_ref, ...)
 	if(QDELETED(L))
 		return
-	call(L, proc_ref)(path)
+	call(L, proc_ref)(arglist(args.Copy(3)))
 
-/// The names of the timed stacks of body effect `path`, soonest first (null when none). Each names a `body_effect` timer slot (body_effect_after());
+/// The names of the timed stacks of body effect `path`, oldest first (null when none). Each names a `body_effect` timer slot (body_effect_after());
 /// the slot owns the timer. The table is the lazy state field body_effect_timers: body effect type -> list of names.
 /mob/living/proc/body_effect_stack_names(path)
 	var/list/timers = STATE_GET(src, body_effect, body_effect_timers)
@@ -349,15 +351,17 @@
 		return
 	body_effect_after(def, "[path]#tick", def.tick_interval, PROC_REF(body_effect_tick), path)
 
-/// One timed stack of `path` ran out.
-/mob/living/proc/body_effect_expired(path)
+/// The timed stack called `stack` of `path` ran out (the one whose timer fired, whatever order the stacks were added in). A stack that was already
+/// removed or ended with the effect has no name left: a late timer for it does nothing. Stacks that hold until removed keep the effect on.
+/mob/living/proc/body_effect_expired(path, stack)
 	var/list/timers = body_effect_stack_names(path)
-	if(length(timers))
-		timers.Cut(1, 2)
-		if(!length(timers))
-			body_effect_stack_set(path, null)
+	if(!(stack in timers))
+		return
+	timers -= stack
+	if(!length(timers))
+		body_effect_stack_set(path, null)
 	var/current = body_effect_stacks(path)
-	if(current > 1 && length(timers))
+	if(current > 1)
 		hold(src, STAT_BODY_EFFECT_COUNTS, current - 1, src, key = path)
 		return
 	end_body_effect(path, FALSE, TRUE)
@@ -381,8 +385,11 @@
 		return TRUE
 	var/list/timers = body_effect_stack_names(key)
 	if(length(timers))
-		body_effect_cancel(body_effect_def(key), timers[1])
-		timers.Cut(1, 2)
+		var/removed = timers[1]
+		body_effect_cancel(body_effect_def(key), removed)
+		timers -= removed
+		if(!length(timers))
+			body_effect_stack_set(key, null)
 	hold(src, STAT_BODY_EFFECT_COUNTS, current - 1, src, key = key)
 	return TRUE
 
