@@ -636,7 +636,7 @@ TRACKED(/datum/invalid_output, grid_id)
         let mut rows = std::collections::BTreeMap::new();
         rows.insert("/datum/fixture::ready".to_string(), ready.reads.iter().map(|read| (read.root.clone(),read.kind.clone(),read.var.clone(),read.hops.clone(),read.owner.clone())).collect());
         let mut out = crate::sem::gen::GenOut::default();
-        super::extend_lookup_outputs(&mut rows, &sem, &eng, &mut out);
+        super::extend_lookup_outputs(&mut rows, &sem, &eng, &mut out, &mut Vec::new());
         for name in ["draw", "ui_data"] {
             assert!(rows[&format!("/datum/fixture::{name}")].iter().any(|read| matches!(&read.1, ReadKind::Lookup(bound) if bound.field == "avail")));
         }

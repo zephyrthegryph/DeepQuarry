@@ -24,7 +24,7 @@ fn has_type(root: &std::path::Path, path: &str) -> bool {
 
 #[test]
 fn an_included_file_that_appears_after_the_model_was_stored_is_in_the_next_model() {
-    common::dmbc_parse();
+    common::production_parse();
     let base = std::env::temp_dir().join(format!("dq-model-appears-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("tree");

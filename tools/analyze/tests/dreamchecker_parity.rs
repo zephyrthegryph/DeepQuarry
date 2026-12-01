@@ -99,7 +99,7 @@ fn run_in_process(args: &[&str], dir: &std::path::Path, threads: &str) -> (i32, 
 
 #[test]
 fn seeded_fixture_matches_standalone() {
-    common::dmbc_parse();
+    common::production_parse();
     let Some(reference) = standalone() else {
         eprintln!("dreamchecker_parity: no standalone dreamchecker; skipped");
         return;

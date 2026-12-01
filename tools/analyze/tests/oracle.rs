@@ -21,7 +21,7 @@ fn repo_root() -> PathBuf {
 
 #[test]
 fn generated_reads_contain_every_hand_written_read_on_the_pinned_handlers() {
-    common::dmbc_parse();
+    common::production_parse();
     let root = repo_root();
     let cfg = SpikeConfig::parse(&std::fs::read_to_string(root.join("tools/analyze/oracle/spike.toml")).expect("spike.toml"));
     assert_eq!(cfg.handlers.len(), 6, "the spike pins 6 handlers");
