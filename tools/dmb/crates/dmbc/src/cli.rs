@@ -9,45 +9,6 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
     }
     let mut args = arguments.iter().cloned();
     let command = args.next().unwrap_or_else(|| "--help".into());
-    if command == "query" {
-        let request = args
-            .next()
-            .ok_or("query requires a request JSON file")?
-            .into();
-        let jsonl = match args.next().as_deref() {
-            None => false,
-            Some("--jsonl") => true,
-            Some("--export-jsonl") => {
-                let mut limits = crate::daemon::query::semantic_client::ExportLimits::default();
-                let mut seen = std::collections::BTreeSet::new();
-                while let Some(option) = args.next() {
-                    if !seen.insert(option.clone()) {
-                        return Err("duplicate retained export quota".into());
-                    }
-                    let value: u32 = args
-                        .next()
-                        .ok_or("export quota requires an integer")?
-                        .parse()?;
-                    match option.as_str() {
-                        "--max-items" => limits.max_items = value,
-                        "--max-pages" => limits.max_pages = value,
-                        _ => return Err("unexpected retained export argument".into()),
-                    }
-                }
-                limits.validate()?;
-                return Ok(Command::QueryExport { request, limits });
-            }
-            Some(_) => {
-                return Err(
-                    "query accepts only REQUEST.json and optional --jsonl or --export-jsonl".into(),
-                )
-            }
-        };
-        if args.next().is_some() {
-            return Err("unexpected query argument".into());
-        }
-        return Ok(Command::Query { request, jsonl });
-    }
     if command == "gc" {
         return Ok(Command::Gc {
             project: args
@@ -79,11 +40,9 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
     if command == "--help" || command == "-h" {
         return Ok(Command::Help);
     }
-    let mut command = match command.as_str() {
-        "analyze" => BuildCommand::Analyze,
+    let command = match command.as_str() {
         "compile" => BuildCommand::Compile,
-        "prepare-query" => BuildCommand::PrepareQuery,
-        _ => return Err("expected analyze, compile or prepare-query".into()),
+        _ => return Err("expected compile".into()),
     };
     let mut project = None;
     let mut defines = BTreeMap::new();
@@ -108,10 +67,6 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
                 warnings.ignored.extend(
                     codes.split(',').map(str::trim).filter(|code| !code.is_empty()).map(str::to_owned),
                 );
-            }
-            "--bodies" if command == BuildCommand::Analyze => command = BuildCommand::AnalyzeBodies,
-            "--resolved" if command == BuildCommand::Analyze => {
-                command = BuildCommand::AnalyzeResolved
             }
             "--no-daemon" => no_daemon = true,
             "--exact-inputs" => exact_inputs = true,
@@ -171,7 +126,7 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
             _ if arg.starts_with('-') => return Err(format!("unknown option {arg}").into()),
             _ => {
                 if project.replace(PathBuf::from(arg)).is_some() {
-                    return Err("analyze accepts one project manifest".into());
+                    return Err("compile accepts one project manifest".into());
                 }
             }
         }

@@ -366,6 +366,7 @@ mod tests {
             soft_private_bytes: soft_memory::DEFAULT,
             capacity: Condvar::new(),
             connections: AtomicUsize::new(0),
+            accepted: AtomicUsize::new(0),
         };
         let now = Instant::now();
         // The project must exist on disk: housekeeping drops sessions whose manifest is gone.
@@ -398,6 +399,7 @@ mod tests {
             soft_private_bytes: soft_memory::DEFAULT,
             capacity: Condvar::new(),
             connections: AtomicUsize::new(0),
+            accepted: AtomicUsize::new(0),
         };
         let now = Instant::now();
         let last = now - SESSION_IDLE - Duration::from_secs(1);

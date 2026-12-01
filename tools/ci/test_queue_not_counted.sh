@@ -41,8 +41,9 @@ out="$( export DQ_SLOTS_DIR="$tmp/slots" DQ_WORLD_REGISTRY="$tmp/reg3" DQ_SLOTS_
 	slots_acquire cargo holder >/dev/null
 	( slots_acquire cargo waiter >/dev/null 2>&1; slots_release ) >/dev/null 2>&1 </dev/null &
 	w=$!
-	for _ in $(seq 1 40); do ls -a "$DQ_WORLD_REGISTRY" 2>/dev/null | grep -q '^\.waiting\.' && break; sleep 1; done; ls -a "$DQ_WORLD_REGISTRY" | grep -c '^\.waiting\.'; slots_release; wait "$w"; ls -a "$DQ_WORLD_REGISTRY" | grep -c '^\.waiting\.' )"
+	for _ in $(seq 1 40); do ls -a "$DQ_WORLD_REGISTRY" 2>/dev/null | grep -q '^\.waiting\.' && break; sleep 1; done; ls -a "$DQ_WORLD_REGISTRY" | grep -c '^\.waiting\.'; ls -a "$DQ_WORLD_REGISTRY" | grep -cx "\.waiting\.$(_slots_winpid "$$")"; slots_release; wait "$w"; ls -a "$DQ_WORLD_REGISTRY" | grep -c '^\.waiting\.' )"
 check "a queued waiter writes .waiting.<pid> and every one is gone after release" '[ "$(echo "$out" | head -n 1)" -ge 1 ] && [ "$(echo "$out" | tail -n 1)" = 0 ]'
+check "the marker is named by the Windows pid (the guard looks it up with tasklist), not the MSYS pid" '[ "$(echo "$out" | sed -n 2p)" = 1 ]'
 
 
 [ "$fail" -eq 0 ] && echo "test_queue_not_counted: all passed" || echo "test_queue_not_counted: FAILED"

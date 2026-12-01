@@ -58,7 +58,7 @@ pub(super) fn run_once(budget: u64, min_age: Duration, max_age: Option<Duration>
     let stores = if spill.is_empty() { stores } else { format!("{stores}\n{spill}") };
     match outcome {
         Ok(report) => format!(
-            "dmbd cache budget: {:.1} GB -> {:.1} GB of {:.1} GB, deleted {} of {} leaves ({:.1} GB, {} for age), deferred {}, protected {}, {:.2}s",
+            "dmbd cache budget: {:.1} GB -> {:.1} GB of {:.1} GB, deleted {} of {} leaves ({:.1} GB, {} for age), deferred {}, protected {}, orphaned publish files reaped {} ({:.1} MB), {:.2}s",
             report.total_before as f64 / 1e9,
             report.total_after as f64 / 1e9,
             budget as f64 / 1e9,
@@ -68,6 +68,8 @@ pub(super) fn run_once(budget: u64, min_age: Duration, max_age: Option<Duration>
             report.aged,
             report.deferred,
             report.protected,
+            report.orphans,
+            report.orphan_bytes as f64 / 1e6,
             started.elapsed().as_secs_f64()
         ) + &stores,
         Err(error) => format!("dmbd cache budget: pass skipped: {error}{stores}"),

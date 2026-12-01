@@ -21,6 +21,25 @@ pub struct BudgetReport {
     pub protected: usize,
     /// Leaves deleted for age alone (`max_age`), whatever the size.
     pub aged: usize,
+    /// Staging files of a direct publish that never finished (a daemon killed or crashed mid-publish), deleted.
+    pub orphans: usize,
+    pub orphan_bytes: u64,
+}
+
+/// A direct publish (`Cache::publish_bytes`) stages `.{id:032x}-{pid}-{stamp}-{nonce}.tmp` in the cache root and renames it
+/// within the same call; one older than this belongs to a process that died mid-publish. Such files are not segments, so the
+/// size budget never counted or removed them (each can be as large as a segment).
+pub const ORPHAN_TMP_AGE: Duration = Duration::from_secs(60 * 60);
+
+/// Whether `name` is a direct publish's staging file (and nothing else that may live in the cache root).
+pub(crate) fn direct_publish_staging_name(name: &str) -> bool {
+    let Some(body) = name.strip_prefix('.').and_then(|rest| rest.strip_suffix(".tmp")) else {
+        return false;
+    };
+    let mut parts = body.split('-');
+    let id = parts.next().is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()));
+    let digits = |part: Option<&str>| part.is_some_and(|s| !s.is_empty() && s.len() <= 39 && s.bytes().all(|b| b.is_ascii_digit()));
+    id && digits(parts.next()) && digits(parts.next()) && digits(parts.next()) && parts.next().is_none()
 }
 
 impl CacheSnapshot {
@@ -86,9 +105,20 @@ impl Cache {
     ) -> Result<BudgetReport, CacheError> {
         let _lock = self.compact_lock(false)?;
         let mut leaves: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
+        let (mut orphans, mut orphan_bytes) = (0usize, 0u64);
         for entry in fs::read_dir(&self.root)? {
             let entry = entry?;
             let path = entry.path();
+            if entry.file_name().to_str().is_some_and(direct_publish_staging_name) {
+                // A live publisher holds its file open (Windows refuses the delete) and renames it within seconds.
+                let Ok(metadata) = fs::symlink_metadata(&path) else { continue };
+                let old = metadata.modified().ok().and_then(|modified| now.duration_since(modified).ok()).is_some_and(|age| age > ORPHAN_TMP_AGE);
+                if metadata.is_file() && !lifecycle::reparse(&metadata) && old && fs::remove_file(&path).is_ok() {
+                    orphans += 1;
+                    orphan_bytes += metadata.len();
+                }
+                continue;
+            }
             if !path.extension().is_some_and(|ext| ext == "seg" || ext == "grp") {
                 continue;
             }
@@ -102,6 +132,8 @@ impl Cache {
         let mut report = BudgetReport {
             total_before: leaves.iter().map(|(_, bytes, _)| *bytes).sum(),
             leaves: leaves.len(),
+            orphans,
+            orphan_bytes,
             ..BudgetReport::default()
         };
         report.total_after = report.total_before;
@@ -150,6 +182,51 @@ mod tests {
     }
     fn set_age(path: &Path, now: SystemTime, age: Duration) {
         fs::OpenOptions::new().write(true).open(path).unwrap().set_modified(now - age).unwrap();
+    }
+
+    /// A daemon killed between staging and renaming a direct publish left its `.tmp` in the cache root, outside the budget,
+    /// forever. The budget pass reaps old ones and leaves a fresh one (a publish in progress) and unrelated names alone.
+    #[test]
+    fn the_budget_pass_reaps_old_staging_files_of_a_crashed_publish() {
+        let dir = scratch("orphans");
+        let cache = Cache::open(&dir, Limits::default()).unwrap();
+        let now = SystemTime::now();
+        let old = dir.join(format!(".{:032x}-4242-1700000000000000000-7.tmp", 0xabcu128));
+        let fresh = dir.join(format!(".{:032x}-4242-1700000000000000001-8.tmp", 0xdefu128));
+        let other = dir.join(".batch-v2-1-2-3.tmp");
+        for path in [&old, &fresh, &other] {
+            fs::write(path, vec![1u8; 5000]).unwrap();
+            set_age(path, now, Duration::from_secs(3 * 3600));
+        }
+        set_age(&fresh, now, Duration::from_secs(60));
+        let report = cache.evict_to_budget(now, u64::MAX, Duration::from_secs(3600)).unwrap();
+        assert_eq!((report.orphans, report.orphan_bytes), (1, 5000), "{report:?}");
+        assert!(!old.exists(), "an old orphan is reaped");
+        assert!(fresh.exists(), "a publish in progress is not touched");
+        assert!(other.exists(), "batch spools have their own reaper");
+        assert!(!direct_publish_staging_name("0123.seg"));
+        assert!(!direct_publish_staging_name(".abc-1-2-3.tmp"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Each published segment is counted once in the disk-write accounting (it was counted by the rename and again by
+    /// `publish_bytes`), and republishing identical bytes writes nothing.
+    #[test]
+    fn a_direct_publish_counts_its_bytes_once() {
+        thread_local! {static WRITTEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };}
+        fn observe(bytes: u64) {
+            WRITTEN.with(|written| written.set(written.get() + bytes));
+        }
+        crate::set_write_observer(observe);
+        let dir = scratch("accounting");
+        let cache = Cache::open(&dir, Limits::default()).unwrap();
+        WRITTEN.with(|written| written.set(0));
+        let id = cache.publish(&[record(77, 20_000)]).unwrap();
+        let size = fs::metadata(dir.join(format!("{id:032x}.seg"))).unwrap().len();
+        assert_eq!(WRITTEN.with(|written| written.get()), size);
+        cache.publish(&[record(77, 20_000)]).unwrap();
+        assert_eq!(WRITTEN.with(|written| written.get()), size, "an identical segment already published writes nothing");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

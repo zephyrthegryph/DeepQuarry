@@ -63,4 +63,16 @@ BunExe="$(command -v bun)"
 case "$BunExe" in
     */npm/bun) [ -x "${BunExe%/bun}/node_modules/bun/bin/bun.exe" ] && BunExe="${BunExe%/bun}/node_modules/bun/bin/bun.exe" ;;
 esac
+# The pin is enforced, not just printed: a different Bun transpiles and behaves differently from CI's. The check starts bun once, so its
+# result is kept in a marker under the gitignored data/ and repeated only when the executable is newer than the marker or the pin changed.
+BunMarker="$(dirname "$0")/../../data/.bun_version_ok"
+if [ ! -f "$BunMarker" ] || [ "$BunExe" -nt "$BunMarker" ] || [ "$(cat "$BunMarker" 2>/dev/null)" != "$BunVersion" ]; then
+    BunActual="$("$BunExe" --version 2>/dev/null | tr -d '\r')"
+    if [ "$BunActual" != "$BunVersion" ]; then
+        echo "Bun $BunActual is installed at $BunExe but this checkout pins Bun $BunVersion (dependencies.sh). Install $BunVersion (curl -fsSL https://bun.sh/install | bash -s $BunFullVersion) or set DQ_BUN_ANY_VERSION=1 to run anyway." >&2
+        [ "${DQ_BUN_ANY_VERSION:-}" = 1 ] || exit 1
+    else
+        mkdir -p "$(dirname "$BunMarker")" 2>/dev/null && printf '%s\n' "$BunVersion" >"$BunMarker" 2>/dev/null || true
+    fi
+fi
 exec "$BunExe" "$@"

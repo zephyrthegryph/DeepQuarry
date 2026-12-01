@@ -36,8 +36,8 @@ pub fn state_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("DMB_DAEMON_DIR").filter(|dir| !dir.is_empty()) {
         return PathBuf::from(dir);
     }
-    if cfg!(windows) && Path::new("E:/dq-cache").is_dir() {
-        return PathBuf::from("E:/dq-cache/dmb-daemon");
+    if let Some(machine) = dm_cache::machine_cache_root() {
+        return machine.join("dmb-daemon");
     }
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
@@ -302,11 +302,24 @@ pub fn same_binary_draining() -> bool {
     })
 }
 
-/// A retiring daemon with no running build for this long exits even if clients still hold connections (queued or hung
-/// ones get an error and start again). Without a running build there is nothing to drain.
+/// A retiring daemon exits once it has been retiring this long with no running build and no accepted request (queued ones
+/// included: their clients do not retry). Idle connections that were never accepted do not hold it.
 pub(super) const RETIRE_GRACE: Duration = Duration::from_secs(30);
-pub(super) fn retire_exit_due(retiring_for: Duration, running: usize) -> bool {
-    running == 0 && retiring_for >= RETIRE_GRACE
+/// An accepted request ends by itself within its build deadline (and at once when its client goes away), so a retiring daemon
+/// still holding one past this has a hung request: it exits anyway rather than live forever.
+pub(super) const RETIRE_HARD_LIMIT: Duration =
+    Duration::from_secs(super::transport::BUILD_DEADLINE.as_secs() + 120);
+pub(super) fn retire_exit_due(retiring_for: Duration, running: usize, accepted: usize) -> Option<String> {
+    if retiring_for >= RETIRE_HARD_LIMIT {
+        Some(format!(
+            "retiring for {}s with {running} running and {accepted} accepted request(s) still open (hard limit)",
+            retiring_for.as_secs()
+        ))
+    } else if running == 0 && accepted == 0 && retiring_for >= RETIRE_GRACE {
+        Some(format!("retiring for {}s with no running build and no accepted request", retiring_for.as_secs()))
+    } else {
+        None
+    }
 }
 
 fn read_records(dir: &Path) -> Vec<Record> {
@@ -461,9 +474,12 @@ mod tests {
 
     #[test]
     fn retiring_daemon_without_builds_exits_after_the_grace_never_during_a_build() {
-        assert!(!retire_exit_due(RETIRE_GRACE - Duration::from_secs(1), 0));
-        assert!(retire_exit_due(RETIRE_GRACE, 0));
-        assert!(!retire_exit_due(Duration::from_secs(3600), 1));
+        assert!(retire_exit_due(RETIRE_GRACE - Duration::from_secs(1), 0, 0).is_none());
+        assert!(retire_exit_due(RETIRE_GRACE, 0, 0).is_some());
+        assert!(retire_exit_due(Duration::from_secs(600), 1, 1).is_none());
+        // A queued accepted request holds no permit, and it still holds the exit.
+        assert!(retire_exit_due(Duration::from_secs(600), 0, 1).is_none());
+        assert!(retire_exit_due(RETIRE_HARD_LIMIT, 1, 2).is_some());
     }
 
     #[test]

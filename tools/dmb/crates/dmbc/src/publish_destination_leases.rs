@@ -8,17 +8,13 @@ use std::time::{Duration, Instant};
 pub(super) fn acquire() -> io::Result<File> {
     acquire_at(&control_root()?)
 }
+/// One lease directory per machine (every store, every worktree): under the machine cache root when there is one
+/// (`DQ_CACHE_ROOT`, `E:/dq-cache`), else the user's cache directory.
 fn control_root() -> io::Result<PathBuf> {
-    #[cfg(windows)]
-    {
-        Ok(PathBuf::from("E:/dq-cache/dmbd/publication-leases"))
-    }
-    #[cfg(not(windows))]
-    {
-        std::env::var_os("HOME")
-            .map(|home| PathBuf::from(home).join(".cache/dmbd/publication-leases"))
-            .ok_or_else(|| invalid("publication lease control root unavailable"))
-    }
+    dm_cache::machine_cache_root()
+        .or_else(dm_cache::user_cache_dir)
+        .map(|root| root.join("dmbd").join("publication-leases"))
+        .ok_or_else(|| invalid("publication lease control root unavailable: set DQ_CACHE_ROOT"))
 }
 fn open(root: &Path) -> io::Result<File> {
     fs::create_dir_all(root)?;

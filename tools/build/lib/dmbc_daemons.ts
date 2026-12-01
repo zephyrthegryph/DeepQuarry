@@ -22,10 +22,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { tryDirLock } from './claim_lock';
 
 const LEASE_STALE_MS = 15 * 60 * 1000;
 const LEASE_BEAT_MS = 60 * 1000;
-const LOCK_STALE_MS = 2 * 60 * 1000;
+const LOCK_STALE_MS = 15 * 60 * 1000; // a holder whose pid is alive keeps its lock this long without touching it
 /** A caller-namespace daemon used within this long is never retired for the count: retirement is for idleness and memory. */
 const NAMESPACE_MIN_IDLE_MS = 10 * 60 * 1000;
 /** Memory a cold compile of a fresh namespace grows by (matches the daemon's cold growth default), and the reserve the shared daemon keeps free. */
@@ -85,18 +86,18 @@ function liveLeases(dir: string, namespace: string): number {
 }
 
 function withLock<T>(dir: string, body: () => T): T {
+  // The one claim protocol (claim_lock.ts): atomic claim with an owner record, a stale break only for a dead pid (an alive holder's lock is
+  // never broken while it works: its body can run several 15 s retire calls), release only while the lock is still ours.
   const lock = path.join(dir, 'registry.lock');
   const deadline = Date.now() + 30_000;
   for (;;) {
-    try { fs.mkdirSync(lock); break; }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      try { if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) { fs.rmdirSync(lock); continue; } } catch { continue; }
-      if (Date.now() > deadline) return body(); // never block a build on bookkeeping
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    const held = tryDirLock(lock, LOCK_STALE_MS);
+    if (held) {
+      try { return body(); } finally { held.release(); }
     }
+    if (Date.now() > deadline) return body(); // never block a build on bookkeeping
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
   }
-  try { return body(); } finally { try { fs.rmdirSync(lock); } catch { /* already gone */ } }
 }
 
 function writeEntry(dir: string, namespace: string, root: string): void {

@@ -246,7 +246,7 @@ retire_daemon() { # <wt>: ask the dmbc daemon registered for this worktree to re
 drop_outputs() { # <wt>: build outputs only; icons/gen, node_modules, tools/analyze/target and data/analyze-cache stay
 	local wt="$1" f n=0 cand=() ign=()
 	# a running game server's world directory is this worktree (-cd): its round logs live in data/logs, so nothing is dropped under it
-	if bash "$REPO/tools/dq_live_world.sh" worktree "$wt"; then say "kept build outputs in $wt: a running DreamDaemon uses it as its world directory"; return 0; fi
+	if live_worktree "$wt"; then say "kept build outputs in $wt: a running DreamDaemon uses it as its world directory"; return 0; fi
 	for f in "$wt"/deepquarry.*; do
 		[ -e "$f" ] || continue
 		case "$f" in *.dme|*.dm|*.md) continue ;; esac
@@ -300,7 +300,6 @@ release_slot() { # <slot> <force> <keep_outputs>
 		fi
 		retire_daemon "$wt"
 		[ "$keep" -eq 1 ] || drop_outputs "$wt"
-		fetch_origin "$wt" 2>/dev/null
 		git -C "$wt" switch -q --detach origin/master || die "could not move $wt to a detached origin/master"
 	fi
 	rm -f "$STATE_DIR/pool-$i.lease"
@@ -400,6 +399,15 @@ slot_activity_set() { # <slot> <worktree>: sets ACT_V to epoch seconds of the ne
 	ACT_V="$newest"
 }
 
+wt_recent_change() { # <wt>: 0 when a modified tracked file or an untracked non-ignored file changed within the stuck limit (an agent editing without committing or running anything is active)
+	local wt="$1" cutoff=$(( EPOCHSECONDS - STUCK_MIN * 60 )) m
+	[ -d "$wt" ] || return 1
+	while read -r m; do
+		[ "$m" -ge "$cutoff" ] 2>/dev/null && return 0
+	done < <({ git --no-optional-locks -C "$wt" diff --name-only -z HEAD -- 2>/dev/null; git --no-optional-locks -C "$wt" ls-files -z --others --exclude-standard 2>/dev/null; } | (cd "$wt" && xargs -0 -r stat -c %Y 2>/dev/null))
+	return 1
+}
+
 slot_idle_set() { slot_activity_set "$@"; IDLE_V=$(( (EPOCHSECONDS - ACT_V) / 60 )); }
 
 PROC_SNAP=""; PROC_SNAP_DONE=0
@@ -439,6 +447,21 @@ proc_snapshot() { # command lines of the running processes, lowercased with / se
 		fi
 	fi
 	proc_collect
+}
+
+# The running game servers' command lines (the powershell listing costs a second or more): read once, by reclaim_prefetch BEFORE the pool lock is
+# taken, and matched here. Uses the checkout's `dq_live_world.sh list`, which every copy of that script has.
+LIVE_LIST=""; LIVE_LIST_DONE=0
+live_list_once() {
+	[ "$LIVE_LIST_DONE" -eq 1 ] && return 0
+	LIVE_LIST_DONE=1
+	[ -f "$REPO/tools/dq_live_world.sh" ] && LIVE_LIST="$(bash "$REPO/tools/dq_live_world.sh" list 2>/dev/null)"
+	return 0
+}
+live_worktree() { # <wt>: 0 when a running world has this worktree as its -cd directory
+	local nl=$'\n'
+	live_list_once; norm_path "$1"
+	[ -n "$LIVE_LIST" ] && [[ "$nl$LIVE_LIST$nl" == *"-cd $NP"[" "$nl]* ]]
 }
 
 norm_path() { # <path>: sets NP to the lower-case path with / separators, no doubled or trailing /
@@ -525,6 +548,7 @@ slot_eval() {
 	[ "$E_LIVE" -eq 0 ] && [ "$E_IDLE" -ge "$STUCK_MIN" ] && E_STUCK=1
 	if [ "$E_STUCK" -eq 1 ]; then   # a dirty check only for a lease idle past the stuck limit, and a cheap cached one
 		wt_dirty_fast "$wt" && E_DIRTY=1
+		if [ "$E_DIRTY" -eq 1 ] && wt_recent_change "$wt"; then E_STUCK=0; fi   # still being edited: not stuck
 		slot_pushed "$L_branch" "$wt" || E_PUSHED=0
 	fi
 	usage_scan "$wt"
@@ -558,6 +582,23 @@ save_abandoned() { # <wt>: commits whatever a dead lane left, on its own branch 
 	_wt_clean_full "$wt" && return 0
 	git -C "$wt" add -A && git -C "$wt" commit -q -m "WIP: saved when an abandoned lease was reclaimed" -m "The lane's agent stopped with this uncommitted. Unreviewed; not landed." || { say "$wt: could not save the abandoned work; slot kept"; return 1; }
 }
+reclaim_prefetch() { # before the pool lock: the process and game-server listings reclaim_finished will need (each is a powershell start), taken only when a lease is idle past the stuck limit
+	local i wt need=0
+	PROC_SNAP_DONE=0; PROC_SNAP=""; USAGE_LOADED=0; SLOT_USAGE_ALL=""; LIVE_LIST_DONE=0; LIVE_LIST=""   # a waiter calls lease again and again: never reuse an old listing
+	for i in "${ALL_SLOTS[@]}"; do [ -f "$STATE_DIR/pool-$i.lease" ] && ! slot_reserved "$i" && need=1; done
+	[ "$need" -eq 1 ] || return 0
+	mt_prefetch
+	need=0
+	for i in "${ALL_SLOTS[@]}"; do
+		[ -f "$STATE_DIR/pool-$i.lease" ] || continue
+		slot_reserved "$i" && continue
+		wt="$POOL_DIR/pool-$i"; [ -d "$wt" ] || continue
+		slot_idle_set "$i" "$wt"
+		[ "$IDLE_V" -ge "$STUCK_MIN" ] && need=1
+	done
+	[ "$need" -eq 1 ] || return 0
+	proc_snapshot; live_list_once
+}
 reclaim_finished() { # called under the lock: drop leases whose lane is done
 	local i wt branch idle_limit start tip held=0
 	for i in "${ALL_SLOTS[@]}"; do [ -f "$STATE_DIR/pool-$i.lease" ] && held=1; done
@@ -577,7 +618,9 @@ reclaim_finished() { # called under the lock: drop leases whose lane is done
 		slot_idle_set "$i" "$wt"
 		tip="${heads[$branch]:-}"
 		# The lane's agent is gone: nothing uses the slot and nothing changed in it for the stuck limit. Its work is committed to its own branch, then the slot is freed.
-		if [ -n "$tip" ] && [ "$IDLE_V" -ge "$STUCK_MIN" ] && ! slot_live "$i" "$wt" && ! bash "$REPO/tools/dq_live_world.sh" worktree "$wt" 2>/dev/null; then
+		if [ -n "$tip" ] && [ "$IDLE_V" -ge "$STUCK_MIN" ] && ! slot_live "$i" "$wt" && ! live_worktree "$wt"; then
+			# the signs above never see an agent that only edits files: a working-tree file changed within the stuck limit means the lane is active
+			if wt_recent_change "$wt"; then continue; fi
 			if save_abandoned "$wt"; then
 				RECLAIMED=1; release_slot "$i" 0 0; say "reclaimed pool-$i (agent gone: no live process, idle $(fmt_min "$IDLE_V"); its work is on branch $branch)"
 			fi
@@ -587,7 +630,7 @@ reclaim_finished() { # called under the lock: drop leases whose lane is done
 			continue   # a recently touched lease whose branch exists is active: no git status of a worktree that could be 15 GB
 		fi
 		wt_clean "$wt" || continue
-		bash "$REPO/tools/dq_live_world.sh" worktree "$wt" && continue   # a running game server uses the slot: never reclaimed from under it
+		live_worktree "$wt" && continue   # a running game server uses the slot: never reclaimed from under it
 		if [ -z "$tip" ]; then
 			RECLAIMED=1; release_slot "$i" 0 0; say "reclaimed pool-$i (branch $branch is gone)"; continue
 		fi
@@ -719,6 +762,7 @@ lease_once() {
 	# the disk floor: below DQ_DISK_FLOOR_GB free (tools/ci/disk_budget.toml) no new lane starts; above it the budget is enforced in the background
 	[ -f "$REPO/tools/dq_disk_budget.sh" ] && { bash "$REPO/tools/dq_disk_budget.sh" gate "a new lane lease" --throttle 10 || return 6; }
 	fetch_origin "$REPO" || say "warning: git fetch failed; using the last fetched origin/master"
+	reclaim_prefetch
 	lock_take
 	br_sha=""
 	if [ "$base" = origin/master ]; then   # the default base and the lane branch's tip in one git start
@@ -779,7 +823,6 @@ lease_once() {
 		git -C "$REPO" worktree add --detach "$wt" "$base" >&2 || { lock_drop; die "git worktree add failed"; }
 		dq_lock_keepalive_stop
 	fi
-	fetch_origin "$wt" 2>/dev/null
 	tip="$base_sha"   # HEAD after the switch: the base for -c and -C, the branch tip when resuming (no rev-parse afterwards)
 	if [ -n "$br_sha" ]; then
 		if merged_into_master "$REPO" "$branch"; then
@@ -823,6 +866,7 @@ cmd_release() {
 	if [ -z "$target" ]; then
 		target="$(git rev-parse --show-toplevel 2>/dev/null)" || die "usage: dq_lane_pool.sh release [<branch>|--path P]"
 	fi
+	fetch_origin "$REPO" 2>/dev/null   # before the lock: the release switches the slot to origin/master, and a fetch is network time
 	lock_take
 	for i in "${ALL_SLOTS[@]}"; do
 		[ -f "$STATE_DIR/pool-$i.lease" ] || continue

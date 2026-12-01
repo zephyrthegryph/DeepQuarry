@@ -47,8 +47,8 @@ bash "$t" settle "$tmp/w" >/dev/null
 if [ "$(cat "$tmp/w/deepquarry.dme")" = old ] && git -C "$tmp/w" diff --quiet HEAD -- deepquarry.dme && [ "$(cat "$tmp/w/other.txt")" = mine ] && git -C "$tmp/w" switch -q --detach HEAD~1 2>/dev/null; then ok "settle clears a regenerated manifest (and only it) so the switch goes through"; else bad "settle: $(git -C "$tmp/w" status --short)"; fi
 # a file zero-filled at its recorded size and mtime is clean to git's stat cache: repair finds it by content and puts the index's bytes back
 git init -q "$tmp/z"; ( cd "$tmp/z" && git config user.email t@t && git config user.name t && mkdir -p 'd ir' && printf 'fn main() {}\n' >'d ir/a b.rs' && echo fine >ok.txt && git add -A && git commit -qm z )
-git -C "$tmp/z" update-index -q --refresh; m="$(stat -c %Y "$tmp/z/d ir/a b.rs")"
-head -c "$(stat -c %s "$tmp/z/d ir/a b.rs")" /dev/zero >"$tmp/z/d ir/a b.rs"; touch -d "@$m" "$tmp/z/d ir/a b.rs"
+git -C "$tmp/z" update-index -q --refresh; m="$(stat -c %y "$tmp/z/d ir/a b.rs")"   # with its nanoseconds: git compares them, and a whole-second touch would differ from the recorded mtime
+head -c "$(stat -c %s "$tmp/z/d ir/a b.rs")" /dev/zero >"$tmp/z/d ir/a b.rs"; touch -d "$m" "$tmp/z/d ir/a b.rs"
 git -C "$tmp/z" diff --quiet || bad "repair setup: the stat cache already saw the change"
 out="$(bash "$t" repair "$tmp/z")"
 if [ "$(cat "$tmp/z/d ir/a b.rs")" = 'fn main() {}' ] && grep -q 'repairing d ir/a b.rs' <<<"$out" && ! grep -q ok.txt <<<"$out" && [ -z "$(git -C "$tmp/z" status --porcelain)" ]; then ok "repair restores a file git's stat cache calls clean (and only it)"; else bad "repair: $out / $(git -C "$tmp/z" status --short)"; fi

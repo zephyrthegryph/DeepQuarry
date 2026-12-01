@@ -5,6 +5,7 @@ use std::{
 };
 pub(super) struct AdmissionDeadline(Instant);
 impl AdmissionDeadline {
+    #[cfg(test)]
     pub(super) fn at(deadline: Instant) -> Self {
         Self(deadline)
     }
