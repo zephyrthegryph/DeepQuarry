@@ -1043,11 +1043,25 @@ export function render(root: string): {
 
 /* This comment bypasses grep checks */ /var/__verdigris
 
+/// Bind-set hash shared with verdigris/ffi/src/abi.rs; checked by __detect_verdigris()
+/// before the first call and again by verdigris_init().
+#define VERDIGRIS_ABI "${abi}"
+
+/// Resolves the library path and checks its bind-set hash before any other
+/// call goes through it (compiled-map atoms call in before world/New()). The
+/// path stays unset on a mismatch, so every call fails until the DLL matches.
 /proc/__detect_verdigris()
+	var/path
 	if (world.system_type == UNIX)
-		return __verdigris = (fexists("./libverdigris.so") ? "./libverdigris.so" : "libverdigris")
+		path = (fexists("./libverdigris.so") ? "./libverdigris.so" : "libverdigris")
 	else
-		return __verdigris = "verdigris"
+		path = "verdigris"
+	var/library_abi = call_ext(load_ext(path, "byond:verdigris_abi_ffi"))()
+	if(library_abi != VERDIGRIS_ABI)
+		var/abi_error = "FATAL: verdigris library ABI [library_abi || "(none)"] does not match the DM build's VERDIGRIS_ABI [VERDIGRIS_ABI]. Rebuild verdigris.dll and the DM from the same tree (tools/build/build.sh)."
+		world.log << abi_error
+		CRASH(abi_error)
+	return __verdigris = path
 
 #define VERDIGRIS (__verdigris || __detect_verdigris())
 
@@ -1060,9 +1074,6 @@ export function render(root: string): {
 #else
 #define VG_COUNT_FFI_CALL
 #endif
-
-/// Bind-set hash shared with verdigris/ffi/src/abi.rs; checked by verdigris_init().
-#define VERDIGRIS_ABI "${abi}"
 
 // Numeric registry (@dm-define constants in the Rust sources).
 `;
