@@ -78,12 +78,7 @@ pub fn write_compile(path: &Path, outcome: &BuildOutcome) -> io::Result<()> {
         output_project,
         store,
         ..
-    } = outcome
-    else {
-        return Err(io::Error::other(
-            "a compile receipt requires successful publication",
-        ));
-    };
+    } = outcome;
     check_lengths(pair)?;
     write_unique(
         path,

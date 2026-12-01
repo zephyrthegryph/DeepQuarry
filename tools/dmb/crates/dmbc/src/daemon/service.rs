@@ -577,6 +577,7 @@ impl Shared {
             &admission_deadline::AdmissionDeadline::new(Instant::now()),
         )
     }
+    #[cfg(test)]
     fn acquire_until(
         self: &Arc<Self>,
         workers: usize,
