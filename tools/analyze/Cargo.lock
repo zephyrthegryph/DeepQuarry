@@ -317,17 +317,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dm-analysis"
-version = "0.1.0"
-dependencies = [
- "dm-ir",
- "dm-syntax",
- "dm-tree",
- "serde_json",
- "xxhash-rust",
-]
-
-[[package]]
 name = "dm-buildsteps"
 version = "0.1.0"
 dependencies = [
@@ -492,7 +481,6 @@ name = "dmbc"
 version = "0.1.0"
 dependencies = [
  "byond-dmb",
- "dm-analysis",
  "dm-buildsteps",
  "dm-cache",
  "dm-codegen-byond",
