@@ -68,6 +68,7 @@ export DQ_NATIVE_NO_DAEMON=1 DMB_DAEMON_AUTOSTART=0
 
 cd "$(dirname "$0")/.."
 . tools/dq_below_normal.sh
+. tools/lib/dq_detach.sh # detached runs and the run guard get a hidden console of their own (no window per child)
 
 RUN_DIR="data/focused-runs"
 
@@ -223,9 +224,9 @@ if [ "$detach" -eq 1 ] && [ -z "${DQ_FOCUSED_RUN_ID:-}" ]; then
 	mkdir -p "$RUN_DIR"
 	DQ_FOCUSED_RUN_ID="$(date +%Y%m%dT%H%M%S)-$$"
 	export DQ_FOCUSED_RUN_ID
-	nohup bash "$0" ${passthrough[@]+"${passthrough[@]}"} >"$RUN_DIR/$DQ_FOCUSED_RUN_ID.log" 2>&1 </dev/null &
-	child=$!
-	disown "$child" 2>/dev/null || true
+	: >"$RUN_DIR/$DQ_FOCUSED_RUN_ID.log"
+	dq_detach "$RUN_DIR/$DQ_FOCUSED_RUN_ID.log" bash "$0" ${passthrough[@]+"${passthrough[@]}"}
+	child=$DQ_DETACH_PID
 	# Written here so --status works at once; the child rewrites it as it goes.
 	{ echo state=running; echo run_id=$DQ_FOCUSED_RUN_ID; echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo "started_epoch=$(date +%s)"; echo "log=$RUN_DIR/$DQ_FOCUSED_RUN_ID.log"; } >"$RUN_DIR/$DQ_FOCUSED_RUN_ID.status"
 	echo "FOCUSED RUN STARTED: $DQ_FOCUSED_RUN_ID (pid $child)"
@@ -492,8 +493,8 @@ start_run_guard() {
 	# compile + boot get their own cap (DQ_FOCUSED_BOOT_CAP_MIN, default 15); an explicit DQ_FOCUSED_MAX_SEC (the self-tests) caps both
 	local boot_cap_s=$(( ${DQ_FOCUSED_BOOT_CAP_MIN:-15} * 60 ))
 	case "${DQ_FOCUSED_MAX_SEC:-}" in '' | *[!0-9]* | 0) ;; *) boot_cap_s="$cap_sec" ;; esac
-	nohup node tools/dq_run_guard.js --root "$root" --cap-s "$cap_sec" --queue-max-s "${DQ_FOCUSED_QUEUE_MAX_SEC:-5400}" --registry "$WORLD_REGISTRY" --marker "$CAP_MARKER" --poll-ms "${DQ_FOCUSED_GUARD_POLL_MS:-3000}" --boot-dir "${DQ_FOCUSED_BOOT_DIR:-data/logs}" --boot-cap-s "$boot_cap_s" --on-kill "bash tools/dq_machine_slots.sh reap" >"$GUARD_LOG" 2>&1 </dev/null &
-	disown $! 2>/dev/null || true
+	: >"$GUARD_LOG"
+	dq_detach "$GUARD_LOG" node tools/dq_run_guard.js --root "$root" --cap-s "$cap_sec" --queue-max-s "${DQ_FOCUSED_QUEUE_MAX_SEC:-5400}" --registry "$WORLD_REGISTRY" --marker "$CAP_MARKER" --poll-ms "${DQ_FOCUSED_GUARD_POLL_MS:-3000}" --boot-dir "${DQ_FOCUSED_BOOT_DIR:-data/logs}" --boot-cap-s "$boot_cap_s" --on-kill "bash tools/dq_machine_slots.sh reap"
 	echo "dq_focused_test: hard cap $CAP_MIN min for the tests, counted from the boot gate (DQ_FOCUSED_MAX_MIN); compile + boot may take $(( boot_cap_s / 60 )) min (DQ_FOCUSED_BOOT_CAP_MIN); worlds die with this shell (guard log $GUARD_LOG)"
 }
 start_run_guard
