@@ -207,9 +207,10 @@ impl Compiler<'_> {
                     let ExprKind::Call { args, .. } = &value.kind else {
                         unreachable!()
                     };
-                    if self.typed_delete(&args[0], &statement.raw_header)? {
-                        break;
-                    }
+                    // `del(src)` ends the procedure (`Del; End`), but DreamMaker still compiles the statements after it
+                    // in place, in a global procedure too (dm.exe 516.1687): they are checked, their labels exist and
+                    // their code follows the End.
+                    self.typed_delete(&args[0], &statement.raw_header)?;
                 }
                 StatementKind::Expression(value) if matches!(&value.kind, ExprKind::Binary { op, .. } if op == "<<") =>
                 {
@@ -811,6 +812,15 @@ impl Compiler<'_> {
                                 self.local_slots.insert(name.into(), slot);
                                 self.record_local_header(slot, statement.header_span);
                                 self.register_local_declaration_type(name, declaration);
+                                // DreamMaker stores null in the declared local every time the loop is entered, also
+                                // before an initializer (`for(var/i = 0; ...)` is `PushVal null; SetVar i; PushVal 0;
+                                // SetVar i`, dm.exe 516.1687). Without an initializer the store is what restarts the
+                                // count when an enclosing loop enters this one again.
+                                self.emit(opcode::PUSH_VAL, vec![Word::Value(ValueWord::Null)]);
+                                self.emit(
+                                    opcode::SET_VAR,
+                                    vec![Word::Variable(VariableWord::Local(slot))],
+                                );
                                 if let Some(value) = value {
                                     self.local_declaration_initializer(
                                         value,

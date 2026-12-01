@@ -832,7 +832,7 @@ impl Compiler<'_> {
             ExprKind::Binary { op, lhs, rhs }
                 if matches!(
                     op.as_str(),
-                    "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^="
+                    "+=" | "-=" | "*=" | "/=" | "%=" | "%%=" | "&=" | "|=" | "^=" | ":="
                 ) =>
             {
                 self.assign_expr(lhs, op, rhs, statement)?;
@@ -886,6 +886,7 @@ impl Compiler<'_> {
                     "**" => 0x6a,
                     "/" => opcode::DIV,
                     "%" => opcode::MOD,
+                    "%%" => opcode::MODULO,
                     "==" => opcode::TEQ,
                     "!=" => opcode::TNE,
                     "~=" => 0x140,

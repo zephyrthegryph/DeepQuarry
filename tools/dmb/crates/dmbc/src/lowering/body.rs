@@ -396,6 +396,14 @@ pub(super) fn lower_one_captured<R: Resolver, P: AbiPolicy>(
                 host,
                 Some(&debug),
             ),
+            // The text-splitting lowerer (dm-codegen-byond `simple/statements.rs`) remains only for bodies the typed path
+            // refuses: the statement parser reported diagnostics, or `typed_statement_view_supported` rejects a statement
+            // (`StatementKind::Unsupported`, a `var/static|global|const` the startup capture did not admit, a loop binding
+            // that is not a local name). With parser diagnostics the body fails anyway (the grammar errors are appended
+            // below) and the fallback only adds DreamMaker-worded errors that the diagnostics corpus (`fixtures/diagnostics`,
+            // `diagnostic-measurements.json`) pins. A rejected statement without a diagnostic is still lowered by it and
+            // ships; `dm_equiv` shows the production tree has none. Removing it needs the typed parser to produce those
+            // messages and to cover the rejected forms first (2026-11-30 review, not done in this lane).
             _ if typed_attempted => super::compile_selected_lossless(
                 &executable_body,
                 &inputs,

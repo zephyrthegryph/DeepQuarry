@@ -332,7 +332,7 @@ fn unsupported_condition_is_not_silent() {
 
 #[test]
 fn continued_macro_and_condition_precedence() {
-    let fs = fixture(&[("game.dme", "#define FLAG 0x10\n#define ADD(a,b) ((a) + \\\n    (b))\n#if defined FLAG && ((FLAG >> 2) == 4) || 0\n#include \"a.dm\"\n#endif\n"),
+    let fs = fixture(&[("game.dme", "#define FLAG 0x10\n#define ADD(a,b) ((a) + \\\n    (b))\n#if defined(FLAG) && ((FLAG / 4) == 4) || 0\n#include \"a.dm\"\n#endif\n"),
             ("a.dm", "var/x = ADD(2, 3)\n")]);
     let output = preprocess_project(Path::new("game.dme"), &fs, &BTreeMap::new());
     assert_eq!(output.text, "var/x = ((2) +     (3))\n");
@@ -489,4 +489,57 @@ fn manifest_dm_is_deferred_but_macros_expand_at_encounter() {
     let replay =
         preprocess_project_cached(Path::new("game.dme"), &files, &BTreeMap::new(), &mut cache);
     assert_eq!(output, replay);
+}
+
+/// `#if` as DreamMaker 516.1687 evaluates it. Each row was compiled by `dm.exe` in a probe `.dme`
+/// (`#if <expr>` / `#warn T` / `#else` / `#warn F`); `None` means `dm.exe` reported an error.
+#[test]
+fn condition_grammar_matches_dreammaker() {
+    let mut macros = BTreeMap::new();
+    for directive in ["SELF SELF", "FN(a) a", "EMPTY", "DM_VERSION 516"] {
+        let (name, definition) = parse_define(directive).unwrap();
+        macros.insert(name, definition);
+    }
+    let rows: &[(&str, Option<bool>)] = &[
+        ("1 + 2 * 3 == 7", Some(true)),
+        ("1 < 2 == 1", Some(true)),
+        ("0 || 1 && 0", Some(false)),
+        ("3 - 1 - 1 == 1", Some(true)),
+        ("7 / 2 == 3", Some(false)),
+        ("0.5", Some(true)),
+        ("1.0", Some(true)),
+        ("!0.0", Some(true)),
+        ("1.5 > 1", Some(true)),
+        ("DM_VERSION >= 515.1", Some(true)),
+        ("1e2 == 100", Some(true)),
+        ("1e40 > 1e39", Some(false)),
+        ("0x10 == 16", Some(true)),
+        ("1 <> 2", Some(true)),
+        ("-1", Some(true)),
+        ("EMPTY 1", Some(true)),
+        ("defined(SELF)", Some(true)),
+        ("6 % 2", None),
+        ("6 ** 2", None),
+        ("1 << 2 < 3", None),
+        ("4 >> 1 > 1", None),
+        ("6 & 2", None),
+        ("6 | 2", None),
+        ("6 ^ 2", None),
+        ("~1", None),
+        ("+1", None),
+        ("1 ? 2 : 3", None),
+        ("1_000 == 1000", None),
+        ("1 / 0", None),
+        ("SELF", None),
+        ("UNDEFINED_NAME", None),
+        ("FN", None),
+        ("!defined X", None),
+    ];
+    for (expr, expected) in rows {
+        assert_eq!(
+            crate::condition_parser::eval_condition(expr, &macros).ok(),
+            *expected,
+            "#if {expr}"
+        );
+    }
 }
