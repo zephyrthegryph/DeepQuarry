@@ -9,7 +9,7 @@
 /datum/unit_test/dq_reagents_add_over_capacity_adds_nothing/Run()
 	var/datum/reagents/R = new /datum/reagents(100)
 	R.add_reagent(REAGENT_ID_WATER, 50, safety = 1)
-	R.maximum_volume = 20
+	R.set_maximum_volume(20)
 	TEST_ASSERT_EQUAL(R.add_reagent(REAGENT_ID_WATER, 10, safety = 1), 0, "an over-full holder refuses an add")
 	TEST_ASSERT_EQUAL(R.get_reagent_amount(REAGENT_ID_WATER), 50, "the add took nothing out")
 	TEST_ASSERT_EQUAL(R.add_reagent(REAGENT_ID_SUGAR, 10, safety = 1), 0, "it refuses a new reagent too")

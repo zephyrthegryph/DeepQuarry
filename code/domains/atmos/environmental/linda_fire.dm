@@ -219,7 +219,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 				volume += cached_results[reaction] * FIRE_GROWTH_RATE
 		fire_temperature_to(reference.return_temperature())
 	if(affected)
-		qdel(affected) // its gas went back into the turf (assume_air() merges, it does not keep the giver): the sample's arena slot is free again
+		spent(affected) // its gas went back into the turf (assume_air() merges, it does not keep the giver): the sample's arena slot is free again
 
 	// Handles the burning of atoms.
 	if(cold_fire)
