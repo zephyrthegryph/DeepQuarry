@@ -47,8 +47,11 @@ selftest_wanted() { # <regex of the tool's files>
 	[ "${DQ_RATCHETS_SELFTESTS:-all}" = changed ] || return 0
 	local base
 	base="$(git merge-base origin/master HEAD 2>/dev/null)" || return 0
-	git diff --name-only "$base" HEAD 2>/dev/null | grep -qE "$1" && return 0
-	[ -n "$(git status --porcelain --untracked-files=normal 2>/dev/null | awk '{print $2}' | grep -E "$1")" ]
+	# One tracked diff of the working tree against the merge base (commits and uncommitted edits together), and the untracked files under tools/
+	# only. NEVER `git status`: in a 13 to 16 GB pool worktree it scans every untracked and ignored directory and ran for 30 minutes here.
+	local names
+	names="$({ git diff --name-only "$base" 2>/dev/null; git ls-files -o --exclude-standard -- tools 2>/dev/null; })"   # a variable, not a pipe: grep -q ending early would fail the pipeline under pipefail
+	grep -qE "$1" <<<"$names"
 }
 
 # The generator checks stay Python: start them beside the engine.
