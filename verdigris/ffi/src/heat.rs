@@ -50,7 +50,7 @@ thread_local! {
     /// the coupling's own law (`LawCtx::emit`'s entity is always the
     /// anchor, never the `Foreign`-joined body), so draining it needs this
     /// to find which body to release.
-    static COUPLING_BODY: RefCell<HashMap<u32, vg_core::entity::EntityId>> = RefCell::new(HashMap::new());
+    static COUPLING_BODY: RefCell<HashMap<vg_core::entity::EntityId, vg_core::entity::EntityId>> = RefCell::new(HashMap::new());
     /// Solid cell -> the `SolidCoupling` entities targeting it, so an
     /// external turf write (`heat_set_turf`/`heat_add_turf`/
     /// `heat_set_turf_temperature`) can wake them: a coupling anchored on
@@ -62,6 +62,17 @@ thread_local! {
     /// *other* side, so a write to that body (any `heat_body_*` bind)
     /// wakes them too, not only the couplings it owns.
     static BODY_AS_OTHER: RefCell<HashMap<u32, Vec<vg_core::entity::EntityId>>> = RefCell::new(HashMap::new());
+    /// Coupling entity -> the [`CELL_COUPLINGS`] cell and [`BODY_AS_OTHER`]
+    /// body it was registered under, so dropping it touches only those two
+    /// vectors instead of scanning every table row.
+    static COUPLING_LINKS: RefCell<HashMap<vg_core::entity::EntityId, CouplingLink>> = RefCell::new(HashMap::new());
+}
+
+/// Where a coupling entity is registered in the reverse side tables.
+#[derive(Clone, Copy, Default)]
+struct CouplingLink {
+    cell: Option<u32>,
+    other: Option<u32>,
 }
 
 /// Coupling-slot kinds DM sends, matching the pre-existing `HEAT_TARGET_*`
@@ -569,36 +580,53 @@ fn coupling_kind_for(target_kind: i32) -> Result<i32> {
 /// Detaches (body, slot)'s current coupling entity, if any.
 fn drop_coupling(w: &mut vg_core::world::World, body: u32, slot: u8) {
     if let Some((_, e)) = COUPLINGS.with(|c| c.borrow_mut().remove(&(body, slot))) {
-        COUPLING_BODY.with(|c| c.borrow_mut().remove(&e.index()));
-        CELL_COUPLINGS.with(|c| {
-            for v in c.borrow_mut().values_mut() {
-                v.retain(|&x| x != e);
-            }
-        });
-        BODY_AS_OTHER.with(|c| {
-            for v in c.borrow_mut().values_mut() {
-                v.retain(|&x| x != e);
-            }
-        });
+        COUPLING_BODY.with(|c| c.borrow_mut().remove(&e));
+        let link = COUPLING_LINKS
+            .with(|c| c.borrow_mut().remove(&e))
+            .unwrap_or_default();
+        if let Some(cell) = link.cell {
+            CELL_COUPLINGS.with(|c| {
+                let mut c = c.borrow_mut();
+                if let Some(v) = c.get_mut(&cell) {
+                    v.retain(|&x| x != e);
+                    if v.is_empty() {
+                        c.remove(&cell);
+                    }
+                }
+            });
+        }
+        if let Some(other) = link.other {
+            BODY_AS_OTHER.with(|c| {
+                let mut c = c.borrow_mut();
+                if let Some(v) = c.get_mut(&other) {
+                    v.retain(|&x| x != e);
+                    if v.is_empty() {
+                        c.remove(&other);
+                    }
+                }
+            });
+        }
         let _ = w.despawn(e);
     }
 }
 
 /// Records `coupling`'s owning body for [`drain_settled_bodies`].
 fn track_coupling_owner(coupling: vg_core::entity::EntityId, body: vg_core::entity::EntityId) {
-    COUPLING_BODY.with(|c| c.borrow_mut().insert(coupling.index(), body));
+    COUPLING_BODY.with(|c| c.borrow_mut().insert(coupling, body));
 }
 
 /// Records that `coupling` (a `SolidCoupling`) targets `cell`, for
 /// [`wake_cell_couplings`].
 fn track_cell_coupling(cell: u32, coupling: vg_core::entity::EntityId) {
     CELL_COUPLINGS.with(|c| c.borrow_mut().entry(cell).or_default().push(coupling));
+    COUPLING_LINKS.with(|c| c.borrow_mut().entry(coupling).or_default().cell = Some(cell));
 }
 
 /// Records that `coupling` (a `BodyCoupling`) names `other` as its other
 /// side, for [`wake_body_couplings`].
 fn track_body_coupling(other: u32, coupling: vg_core::entity::EntityId) {
     BODY_AS_OTHER.with(|c| c.borrow_mut().entry(other).or_default().push(coupling));
+    COUPLING_LINKS.with(|c| c.borrow_mut().entry(coupling).or_default().other = Some(other));
 }
 
 /// Wakes every `SolidCoupling` targeting `cell` (an external turf write).
@@ -620,10 +648,10 @@ pub(crate) fn wake_cell_couplings(w: &mut vg_core::world::World, cell: u32) {
 /// `release`), so a coupling that had settled and gone to sleep notices.
 pub(crate) fn wake_body_couplings(w: &mut vg_core::world::World, body: u32) {
     let owned = COUPLINGS.with(|c| {
-        c.borrow()
+        let c = c.borrow();
+        [0u8, 1u8]
             .iter()
-            .filter(|&(&(b, _), _)| b == body)
-            .map(|(_, &(kind, e))| (kind, e))
+            .filter_map(|&slot| c.get(&(body, slot)).copied())
             .collect::<Vec<_>>()
     });
     for (kind, e) in owned {
@@ -901,7 +929,7 @@ pub(crate) struct Reserved {
 thread_local! {
     /// Body entity index -> [`Reserved`], for bodies handed out by
     /// [`heat_body_reserve`] and not yet configured.
-    static RESERVED: RefCell<HashMap<u32, Reserved>> = RefCell::new(HashMap::new());
+    static RESERVED: RefCell<HashMap<vg_core::entity::EntityId, Reserved>> = RefCell::new(HashMap::new());
 }
 
 /// A reserved body's placeholder: kept (so it never relaxes away), uncoupled,
@@ -926,7 +954,7 @@ pub(crate) fn reserve_bodies(
         let e = w
             .bind_value(None, reserved_placeholder())
             .map_err(|e| eyre!("{e}"))?;
-        RESERVED.with_borrow_mut(|r| r.insert(e.index(), Reserved::default()));
+        RESERVED.with_borrow_mut(|r| r.insert(e, Reserved::default()));
         out.push(e);
     }
     Ok(out)
@@ -935,7 +963,7 @@ pub(crate) fn reserve_bodies(
 /// Records a write on `e` if it is still reserved (a no-op otherwise).
 pub(crate) fn note_reserved(e: vg_core::entity::EntityId, f: impl FnOnce(&mut Reserved)) {
     RESERVED.with_borrow_mut(|r| {
-        if let Some(flags) = r.get_mut(&e.index()) {
+        if let Some(flags) = r.get_mut(&e) {
             f(flags);
         }
     });
@@ -944,7 +972,7 @@ pub(crate) fn note_reserved(e: vg_core::entity::EntityId, f: impl FnOnce(&mut Re
 /// Whether `e` is reserved and not yet configured.
 #[cfg(test)]
 pub(crate) fn is_reserved(e: vg_core::entity::EntityId) -> bool {
-    RESERVED.with_borrow(|r| r.contains_key(&e.index()))
+    RESERVED.with_borrow(|r| r.contains_key(&e))
 }
 
 /// One reserved body's configuration.
@@ -970,7 +998,7 @@ pub(crate) fn configure_bodies(
             if !(spec.capacity.is_finite() && spec.capacity > 0.0) {
                 return None;
             }
-            let flags = RESERVED.with_borrow_mut(|r| r.remove(&spec.e.index()))?;
+            let flags = RESERVED.with_borrow_mut(|r| r.remove(&spec.e))?;
             let mut b = w.read::<HeatBody>(spec.e)?;
             let temperature = if flags.temperature_set {
                 b.energy / b.capacity.max(f64::MIN_POSITIVE)
@@ -1307,7 +1335,7 @@ fn heat_body_drop(h: ByondValue) -> Result<ByondValue> {
 
 fn release_one(h: &ByondValue) -> Result<()> {
     if let Some(e) = body(h)? {
-        RESERVED.with_borrow_mut(|r| r.remove(&e.index()));
+        RESERVED.with_borrow_mut(|r| r.remove(&e));
         let body_i = e.index();
         with_world(|w| {
             drop_body(w, e)?;
@@ -1418,7 +1446,7 @@ fn drain_settled_bodies(w: &mut vg_core::world::World) {
                 .flatten()
         })
         .filter_map(|coupling_e| {
-            COUPLING_BODY.with(|c| c.borrow().get(&coupling_e.index()).copied())
+            COUPLING_BODY.with(|c| c.borrow().get(&coupling_e).copied())
         })
         .collect();
     for body_e in settled {
@@ -1564,6 +1592,11 @@ fn heat_constants() -> Result<ByondValue> {
 #[auxmacros::bind("/proc/heat_reset")]
 fn heat_reset() -> Result<ByondValue> {
     COUPLINGS.with(|c| c.borrow_mut().clear());
+    COUPLING_BODY.with(|c| c.borrow_mut().clear());
+    CELL_COUPLINGS.with(|c| c.borrow_mut().clear());
+    BODY_AS_OTHER.with(|c| c.borrow_mut().clear());
+    COUPLING_LINKS.with(|c| c.borrow_mut().clear());
+    RESERVED.with_borrow_mut(HashMap::clear);
     crate::heat_net::reset();
     Ok(ByondValue::null())
 }
@@ -1996,7 +2029,7 @@ mod tests {
             let bodies = reserve_bodies(w, 2)?;
             let foreign = body_at(w, 300.0, 0.0);
             // Released while pending: its handle stops resolving.
-            RESERVED.with_borrow_mut(|r| r.remove(&bodies[1].index()));
+            RESERVED.with_borrow_mut(|r| r.remove(&bodies[1]));
             let _ = w.despawn(bodies[1]);
             assert!(
                 w.read::<HeatBody>(bodies[1]).is_none(),
@@ -2026,6 +2059,18 @@ mod tests {
         .unwrap();
         assert_eq!(outcome.0, vec![Some(true), None, None]);
         assert_eq!(outcome.1, vec![None]);
+    }
+
+    #[test]
+    fn reset_forgets_reservations_and_coupling_side_tables() {
+        let e = with_world(|w| Ok(reserve_bodies(w, 1)?[0])).unwrap();
+        assert!(is_reserved(e));
+        heat_reset().unwrap();
+        assert!(!is_reserved(e), "a reservation never outlives heat_reset");
+        assert!(CELL_COUPLINGS.with(|c| c.borrow().is_empty()));
+        assert!(BODY_AS_OTHER.with(|c| c.borrow().is_empty()));
+        assert!(COUPLING_BODY.with(|c| c.borrow().is_empty()));
+        assert!(COUPLING_LINKS.with(|c| c.borrow().is_empty()));
     }
 
     #[test]
