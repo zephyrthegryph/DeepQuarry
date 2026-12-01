@@ -801,7 +801,7 @@ fn run_build_attempt(
         }
         if let (Some(inputs), Some(query_db)) = (&inputs, &query_db) {
             let _timer = dm_profile::detail_timer("query_db.revise");
-            let mut configuration = format!("{project:?} {defines:?} ").into_bytes();
+            let mut configuration = format!("{project:?}\0{defines:?}\0").into_bytes();
             configuration.extend_from_slice(&memo_policy.to_le_bytes());
             configuration.push(u8::from(bootstrap_catalog));
             match query_db.revise(inputs.sources(), dm_query::hash_bytes(&configuration)) {

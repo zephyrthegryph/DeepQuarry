@@ -25,10 +25,10 @@ let c1: string, c2: string, ahead: string, aheadCompiler: string, diverged: stri
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'dmbc-ancestry-'));
   git('init', '-q', '-b', 'master');
-  c1 = commit('tools/dmb/src/a.rs', 'one');
+  c1 = commit('tools/dmb/Cargo.lock', 'one');
   c2 = commit('README.md', 'two');
   ahead = commit('README.md', 'three'); // a lane's own commit; compiler sources as master's
-  aheadCompiler = commit('tools/dmb/src/a.rs', 'four'); // a lane that changed the compiler
+  aheadCompiler = commit('tools/dmb/Cargo.lock', 'four'); // a lane that changed the compiler
   git('update-ref', 'refs/heads/master', c2);
   // a commit on no path of master: c1's child with other compiler sources
   const tree = git('rev-parse', `${aheadCompiler}^{tree}`);
