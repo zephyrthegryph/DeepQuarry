@@ -710,7 +710,12 @@ fn parse_var_header(
         // compile error ("unexpected 'in' expression": a local, a global list, `world`, `view()`, `typesof()`, `list() + b`;
         // dm.exe 516.1687). A list naming a non-constant (`list(b)`, "bad constant") is left to the constant checks.
         match parsed.kind {
-            ExprKind::Binary { op, lhs, rhs } if op == "in" => {
+            // `locate(T) in L` is a locate clause, not an input list.
+            ExprKind::Binary { op, lhs, rhs }
+                if op == "in"
+                    && !matches!(&lhs.kind, ExprKind::Call { callee, .. }
+                        if matches!(&callee.kind, ExprKind::Ident(name) if name == "locate")) =>
+            {
                 let input_list = match &rhs.kind {
                     ExprKind::Call { callee, .. } => {
                         matches!(&callee.kind, ExprKind::Ident(name) if name == "list")

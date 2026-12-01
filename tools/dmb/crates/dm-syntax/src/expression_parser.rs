@@ -280,7 +280,14 @@ impl ExprParser {
                     }
                     continue;
                 }
-                if self.peek().is_some_and(|t| t.text == "." || t.text == ":") {
+                // `a := b` is assign-into, not a `:` member access.
+                let assign_into = self.peek().is_some_and(|t| t.text == ":")
+                    && self.tokens.get(self.index + 1).is_some_and(|next| {
+                        next.text.starts_with('=')
+                            && next.span.start == self.tokens[self.index].span.end
+                            && next.text != "=="
+                    });
+                if !assign_into && self.peek().is_some_and(|t| t.text == "." || t.text == ":") {
                     let separator = self.take().unwrap();
                     let is_static = separator.text == ":" && self.take_text(":").is_some();
                     let Some(selector) = self.take() else {
