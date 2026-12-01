@@ -101,8 +101,10 @@ fn a_line_to_a_killed_client_cancels_the_request_at_once() {
     let endpoint = endpoint();
     let listener = listener(&endpoint).unwrap();
     let (closed_send, closed_receive) = mpsc::channel::<()>();
+    let (accepted_send, accepted_receive) = mpsc::channel::<()>();
     let worker = std::thread::spawn(move || {
         let mut stream = listener.accept().unwrap();
+        accepted_send.send(()).unwrap();
         set_timeout(&mut stream, Duration::from_secs(20)).unwrap();
         let stream = std::sync::Arc::new(std::sync::Mutex::new(stream));
         let token = crate::daemon::control::Cancellation::default();
@@ -118,6 +120,8 @@ fn a_line_to_a_killed_client_cancels_the_request_at_once() {
         (elapsed, cancelled)
     });
     let stream = client(&endpoint);
+    // Close only after the daemon accepted: an instance whose client left before acceptance is discarded, never served.
+    accepted_receive.recv_timeout(Duration::from_secs(5)).unwrap();
     drop(stream);
     closed_send.send(()).unwrap();
     let (elapsed, cancelled) = worker.join().expect("a departed client is not a panic");
