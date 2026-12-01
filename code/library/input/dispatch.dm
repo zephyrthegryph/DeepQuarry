@@ -102,7 +102,7 @@
 /datum/op_topic_token_ok(mob/actor, token)
 	if(!istext(token) || !length(token))
 		return FALSE
-	return token == op_topic_token_held(actor)
+	return token_matches(token, op_topic_token_held(actor))
 
 /// The token `actor` holds for admin links: their own holder's, or the world's when they have no holder.
 /datum/proc/op_topic_token_held(mob/actor)

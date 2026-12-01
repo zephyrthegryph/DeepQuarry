@@ -17,7 +17,6 @@
 #define SKIN_LOBBY_BROWSER "lobby_browser"
 #define SKIN_LEGACY_OUTPUT_SELECTOR "outputwindow.legacy_output_selector"
 #define SKIN_CHAT_BROWSER "browseroutput"
-#define SKIN_STAT_BROWSER "statbrowser"
 #define SKIN_COMMANDBAR_SPY "commandbar_spy"
 
 // Viewport fit (client/verb/fit_viewport): the chat/stat side keeps the larger of these pixels and this share of

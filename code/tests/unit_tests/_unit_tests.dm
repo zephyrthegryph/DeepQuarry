@@ -880,6 +880,7 @@
 #include "dq_p2_storage_behaviour.dm"
 #include "dq_p2_storage_engine_tests.dm"
 #include "dq_gap_tests.dm"
+#include "dq_review_security_tests.dm"
 #include "dq_timed_pin_behaviour.dm"
 #include "dq_timed_pin_w1_behaviour.dm"
 #include "dq_timed_pin_w3_behaviour.dm"

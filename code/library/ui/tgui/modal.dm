@@ -17,6 +17,16 @@
 	if(isnull(id))
 		log_world("UI: [user] answered a modal of [host.type]'s window with no id: refused")
 		return FALSE
+	// An answer names the modal it answers: one that was replaced since the client drew it (a late click) must not land on the new question.
+	var/datum/tgui_modal/current = tgui_modal_current(host)
+	if(!current)
+		return FALSE
+	if("[current.id]" != id)
+		log_world("UI: [user] answered modal '[id]' of [host.type]'s window, but its modal is '[current.id]': refused")
+		return FALSE
+	if(!current.permits(user))
+		log_world("UI: [user] answered modal '[id]' of [host.type]'s window, a question put to someone else: refused")
+		return FALSE
 	answer = tgui_modal_preprocess_answer(host, ui_text(answer, TGUI_MODAL_INPUT_MAX_LENGTH))
 	// A current modal whose delegate handled the answer needs nothing more.
 	var/delegated = tgui_modal_answer(host, id, answer)
@@ -26,7 +36,18 @@
 	tgui_modal_clear(host)
 	return delegated ? TRUE : FALSE
 
-/proc/tgui_modal_window_close(datum/host)
+/// The client closed the window's modal `id` (any modal when it names none: the older windows send no id). Only a user the modal's question is put to may close it.
+/proc/tgui_modal_window_close(datum/host, mob/user, id)
+	var/datum/tgui_modal/current = tgui_modal_current(host)
+	if(!current)
+		return TRUE
+	id = ui_text(id, 64)
+	if(!isnull(id) && "[current.id]" != id)
+		log_world("UI: [user] closed modal '[id]' of [host.type]'s window, but its modal is '[current.id]': refused")
+		return FALSE
+	if(!current.permits(user))
+		log_world("UI: [user] closed a modal of [host.type]'s window put to someone else: refused")
+		return FALSE
 	tgui_modal_clear(host)
 	return TRUE
 
@@ -207,6 +228,10 @@
  */
 /datum/tgui_modal/proc/preprocess_answer(answer)
 	return reject_bad_text(answer, TGUI_MODAL_INPUT_MAX_LENGTH) // bleh
+
+/// Whether `user` may answer or close this modal: a modal of the window is anyone's who works the window, unless its question names an answerer.
+/datum/tgui_modal/proc/permits(mob/user)
+	return TRUE
 
 /**
  * Called when a modal receives an answer

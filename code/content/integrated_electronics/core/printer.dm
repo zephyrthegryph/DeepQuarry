@@ -441,7 +441,10 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 		return
 
 	// Calculate assembly cost based on w_class (1 metal per size level)
-	var/assembly_w_class = assembly_data["w_class"] || ITEMSIZE_SMALL  // Default to SMALL if not specified
+	var/assembly_w_class = circuit_json_size_class(assembly_data["w_class"]) // SMALL when not specified
+	if(isnull(assembly_w_class))
+		to_chat(user, span_warning("Invalid circuit data! The assembly size class is out of range."))
+		return
 	var/assembly_cost = assembly_w_class * 10
 
 	total_cost += assembly_cost
@@ -462,7 +465,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 	if(!assembly)
 		to_chat(user, span_warning("Failed to create assembly!"))
 		if(!debug)
-			set_metal(metal + total_cost)
+			set_metal(metal + total_cost / 2)
 		return
 
 	// Add components to assembly
@@ -471,7 +474,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 		to_chat(user, span_warning("Failed to add components to assembly! No components were created."))
 		spent(assembly, user)
 		if(!debug)
-			set_metal(metal + total_cost)
+			set_metal(metal + total_cost / 2)
 		return
 
 	// Restore wiring, and appearance

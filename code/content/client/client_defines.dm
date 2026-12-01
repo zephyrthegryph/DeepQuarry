@@ -76,6 +76,11 @@
 
 	///Used for limiting the rate of topic sends by the client to avoid abuse
 	var/list/topiclimiter
+	/// The rate limiter of the stat panel window's own messages (topic_rate_class()); same layout as topiclimiter.
+	var/list/stat_topiclimiter
+	/// Ends the one-second budget of payloadChunk topics across all this client's tgui windows (accept_payload_chunk()).
+	COOLDOWN_DECLARE(payload_chunk_cooldown)
+	var/payload_chunks_this_second = 0
 	///Used for limiting the rate of clicks sends by the client to avoid abuse
 	var/list/clicklimiter
 

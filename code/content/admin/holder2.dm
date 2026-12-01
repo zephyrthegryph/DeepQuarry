@@ -228,7 +228,7 @@ CAPABILITIES(/datum/admins)
 	name = "[ckey]'s admin datum ([join_admin_ranks(ranks)])"
 	set_ranks(ranks)
 	admincaster_signature = "[using_map.company_name] Officer #[rand(0,9)][rand(0,9)][rand(0,9)]"
-	href_token = GenerateToken()
+	href_token = GenerateToken(ckey)
 	if(protected)
 		GLOB.protected_admins[target] = src // ALLOW(registry): the admin holder tables are keyed by ckey and outlive the client (deadmin, protected admins); clients are not datums, so the ckey is the identity
 	activate()
@@ -446,10 +446,28 @@ CAPABILITIES(/datum/admins)
 	READS_FROM()
 	return admin_can(subject, rights_required)
 
-/proc/GenerateToken()
-	. = ""
-	for(var/I in 1 to 32)
-		. += "[rand(10)]"
+/// A new admin href token: 64 hex characters hashed from everything the server can offer that an observer cannot reproduce. BYOND has no secure
+/// random source, so the token does not rest on one PRNG draw: it hashes a run of 32 draws together with the clock, the tick's load, the
+/// server's cpu use and the previous token's hash (a chain), and `salt` (who the token is for). md5 is the hash BYOND has on hand at global init
+/// (before rust-g is promised); what protects the token is the unobservable input, not the hash.
+/proc/GenerateToken(salt = "")
+	var/static/last_hash = ""
+	var/list/sources = list(salt, last_hash, world.realtime, world.timeofday, world.time, world.tick_usage, world.cpu, world.map_cpu)
+	for(var/draw in 1 to 32)
+		sources += rand(0, 16777215)
+	var/joined = sources.Join("|")
+	var/token = "[md5("a|[joined]")][md5("b|[joined]|[last_hash]")]"
+	last_hash = token
+	return token
+
+/// Whether two tokens are the same text. The length is public (every token has one), and the characters are compared without stopping at the first difference.
+/proc/token_matches(supplied, expected)
+	if(!istext(supplied) || !istext(expected) || !length(expected) || length(supplied) != length(expected))
+		return FALSE
+	var/difference = 0
+	for(var/i in 1 to length(expected))
+		difference |= text2ascii(supplied, i) ^ text2ascii(expected, i)
+	return difference == 0
 
 /// The admin token a link carries: the `viewer`'s own (a client or a mob), the admin the panel is built for. The viewer is required: a link
 /// with no admin to show it to carries HREF_TOKEN_PLACEHOLDER (check_grep rejects a call with no argument).

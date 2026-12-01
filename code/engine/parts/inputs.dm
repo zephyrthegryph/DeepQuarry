@@ -300,8 +300,13 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 			values[name] = null // arg(optional = TRUE): a value the link may leave out reaches the handler as null
 			continue
 		var/among = arg_part.args["among"]
-		if(!isnull(among) && istext(value) && S)
-			var/found = holder.op_topic_resolve_ref(value, S.type_of, among) // arg(among =): the ref is looked up in its source, never anywhere locate() reaches
+		if(!isnull(among) && !isnull(value))
+			// arg(among =) holds for every kind of value a client can send (a ref text, a handle number, anything else is refused): the ref is
+			// looked up in its source, never anywhere locate() or a handle reaches
+			if(!istext(value) && !isnum(value))
+				schema_log(holder, name, "[name] is not a reference among [among]: input refused")
+				return /datum/msg/op/bad_args
+			var/found = holder.op_topic_resolve_ref(value, S?.type_of, among)
 			if(isnull(found))
 				schema_log(holder, name, "[name] names nothing among [among]: input refused")
 				return /datum/msg/op/bad_args

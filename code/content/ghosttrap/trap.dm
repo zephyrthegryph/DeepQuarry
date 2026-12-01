@@ -19,6 +19,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/ghosttrap)
 	var/pref_check = BE_AI
 	var/ghost_trap_message = "They are occupying a positronic brain now."
 	var/ghost_trap_role = "Positronic Brain"
+	/// The offers request_player() has issued and not yet answered: target handle -> (candidate handle -> time the offer lapses). Handles, never references.
+	var/list/offers
 
 TYPE_TABLE_DECLARE(/datum/ghosttrap, ghosttrap_ban_checks, list(JOB_AI,JOB_CYBORG))
 
@@ -48,6 +50,7 @@ TYPE_TABLE_DECLARE(/datum/ghosttrap, ghosttrap_ban_checks, list(JOB_AI,JOB_CYBOR
 /datum/ghosttrap/proc/request_player(mob/target, request_string)
 	if(!target)
 		return
+	offers_prune()
 	for(var/mob/observer/dead/O in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!O.MayRespawn())
 			continue
@@ -58,6 +61,7 @@ TYPE_TABLE_DECLARE(/datum/ghosttrap, ghosttrap_ban_checks, list(JOB_AI,JOB_CYBOR
 		if(pref_check && !(O.client.prefs.read_preference(/datum/preference/numeric/human/be_special) & pref_check)) // migrated
 			continue
 		if(O.client)
+			offer_record(target, O)
 			to_chat(O, "[request_string]<a href='byond://?src=[REF(src)];candidate=[REF(O)];target=[REF(target)]'>Click here</a> if you wish to play as this option.")
 
 // Handles a response to request_player().
@@ -70,9 +74,58 @@ CAPABILITIES(/datum/ghosttrap)
 	var/mob/target = href_target
 	if(!target || !candidate)
 		return
-	if(candidate == user && assess_candidate(candidate) && !target.ckey)
+	if(candidate != user)
+		return TRUE
+	if(!offer_open(target, candidate))
+		log_world("ghosttrap: [key_name(user)] answered for [target] ([object]) without an open offer; refused")
+		to_chat(user, span_warning("That offer is no longer open."))
+		return TRUE
+	if(assess_candidate(candidate) && !target.ckey)
+		offers_clear(target)
 		transfer_personality(candidate,target)
 	return TRUE
+
+/// How long an offer made by request_player() stays answerable.
+#define GHOSTTRAP_OFFER_LIFETIME (5 MINUTES)
+
+/// Records that `candidate` was offered `target`.
+/datum/ghosttrap/proc/offer_record(mob/target, mob/candidate)
+	var/target_key = handle_text(handle_of(target))
+	var/candidate_key = handle_text(handle_of(candidate))
+	if(isnull(target_key) || isnull(candidate_key))
+		return
+	var/list/for_target = offers?[target_key]
+	if(!for_target)
+		for_target = list()
+		LAZYSET(offers, target_key, for_target)
+	for_target[candidate_key] = TIME_NOW(CLOCK_WORLD) + GHOSTTRAP_OFFER_LIFETIME
+
+/// TRUE when request_player() offered `target` to `candidate` and the offer has not lapsed.
+/datum/ghosttrap/proc/offer_open(mob/target, mob/candidate)
+	var/target_key = handle_text(handle_of(target))
+	var/candidate_key = handle_text(handle_of(candidate))
+	if(isnull(target_key) || isnull(candidate_key))
+		return FALSE
+	var/list/for_target = offers?[target_key]
+	var/lapses = for_target?[candidate_key]
+	return isnum(lapses) && lapses > TIME_NOW(CLOCK_WORLD)
+
+/// Withdraws every offer of `target` (it has a player now).
+/datum/ghosttrap/proc/offers_clear(mob/target)
+	var/target_key = handle_text(handle_of(target))
+	if(!isnull(target_key))
+		LAZYREMOVE(offers, target_key)
+
+/// Drops lapsed offers.
+/datum/ghosttrap/proc/offers_prune()
+	var/now = TIME_NOW(CLOCK_WORLD)
+	for(var/target_key in offers?.Copy())
+		var/list/for_target = offers[target_key]
+		for(var/candidate_key in for_target.Copy())
+			if(for_target[candidate_key] <= now)
+				for_target -= candidate_key
+		if(!length(for_target))
+			LAZYREMOVE(offers, target_key)
 
 // Shunts the ckey/mind into the target mob.
 /datum/ghosttrap/proc/transfer_personality(mob/candidate, mob/target)

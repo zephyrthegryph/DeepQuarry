@@ -272,7 +272,40 @@
 	if(!assembly_data["components"] || !islist(assembly_data["components"]))
 		return null
 
+	// A client-supplied file: refuse out-of-range numbers here, before anything is costed or built
+	var/refusal = circuit_data_refusal(assembly_data)
+	if(refusal)
+		log_world("circuit import refused: [refusal]")
+		return null
+
 	return assembly_data
+
+/// The largest pin or component index an uploaded circuit file may name.
+#define CIRCUIT_JSON_MAX_INDEX 1000
+/// Positions in an uploaded file must stay within this many pixels of the origin.
+#define CIRCUIT_JSON_MAX_POSITION 20000
+
+/// True when value is a whole number from 1 to CIRCUIT_JSON_MAX_INDEX (JSON can carry anything).
+/proc/circuit_json_index_ok(value)
+	return isnum(value) && value == round(value) && value >= 1 && value <= CIRCUIT_JSON_MAX_INDEX
+
+/// True when value is a finite number inside the position range.
+/proc/circuit_json_position_ok(value)
+	return isnum(value) && value >= -CIRCUIT_JSON_MAX_POSITION && value <= CIRCUIT_JSON_MAX_POSITION
+
+/// The assembly size class an uploaded file asks for: ITEMSIZE_SMALL when it names none, null when the value is not a whole size class.
+/proc/circuit_json_size_class(value)
+	if(isnull(value))
+		return ITEMSIZE_SMALL
+	if(!isnum(value) || value != round(value) || value < ITEMSIZE_TINY || value > ITEMSIZE_HUGE)
+		return null
+	return value
+
+/// Why an uploaded circuit's numbers cannot be trusted, or null when they can.
+/proc/circuit_data_refusal(list/assembly_data)
+	if(isnull(circuit_json_size_class(assembly_data["w_class"])))
+		return "w_class [json_encode(assembly_data["w_class"])] is not a size class from [ITEMSIZE_TINY] to [ITEMSIZE_HUGE]"
+	return null
 
 /**
  * Creates an electronic assembly from deserialized data
@@ -369,7 +402,7 @@
 				var/pin_index = pin_data["i"]  // Pin index
 				var/pin_value = pin_data["d"]  // Pin data
 
-				if(!pin_type || !pin_index || pin_value == null)
+				if(!pin_type || !circuit_json_index_ok(pin_index) || pin_value == null)
 					continue
 
 				var/datum/integrated_io/target_pin = null
@@ -391,7 +424,7 @@
 		assembly.force_add_circuit(IC)
 
 		// Store position data if available
-		if(component_data["x"] != null && component_data["y"] != null)
+		if(circuit_json_position_ok(component_data["x"]) && circuit_json_position_ok(component_data["y"]))
 			// Store position in assembly for later UI restoration
 			UNTYPED_LIST_ADD(assembly.component_positions, list(
 				"ref" = handle_of(IC),
@@ -440,7 +473,7 @@
 			target_pin_type = connection["tpt"]         // target_pin_type
 			target_pin_index = connection["tpi"]        // target_pin_index
 
-		if(!source_comp_index || !target_comp_index || !source_pin_index || !target_pin_index)
+		if(!source_comp_index || !target_comp_index || !circuit_json_index_ok(source_pin_index) || !circuit_json_index_ok(target_pin_index))
 			continue
 
 		var/source_key = "[source_comp_index]"
@@ -491,5 +524,7 @@
 				rel_add(source_pin, nameof(source_pin.linked), target_pin)
 				rel_add(target_pin, nameof(target_pin.linked), source_pin)
 
+#undef CIRCUIT_JSON_MAX_INDEX
+#undef CIRCUIT_JSON_MAX_POSITION
 #undef ASSEMBLY_PREFIX
 #undef CIRCUIT_PREFIX

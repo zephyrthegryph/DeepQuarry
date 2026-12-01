@@ -4,10 +4,14 @@
 // normalize() and refusal() the test driver's request_answer() does, and nothing here waits on the player.
 
 /// A window answered: the prompt checks the answer and ends answered, or (a refused answer) stays open.
-/proc/prompt_window_answer(datum/prompt/P, answer)
+/// `by` is the player who answered; one the question is not put to is refused and the prompt stays as it was.
+/proc/prompt_window_answer(datum/prompt/P, answer, mob/by)
 	if(!istype(P) || !P.is_open())
 		return
-	var/why = request_submit(P, answer)
+	if(by && !request_answerable_by(P, by))
+		request_submit(P, answer, by) // refuses and logs it
+		return
+	var/why = request_submit(P, answer, by)
 	if(why)
 		var/mob/user = P.answerer
 		if(istype(user))
@@ -15,8 +19,10 @@
 		P.reopen()
 
 /// A window was closed (or timed out) with no answer: the prompt ends cancelled.
-/proc/prompt_window_closed(datum/prompt/P)
+/proc/prompt_window_closed(datum/prompt/P, mob/by)
 	if(!istype(P) || !P.is_open())
+		return
+	if(by && !request_answerable_by(P, by))
 		return
 	request_end(P, REQ_CANCELLED, null)
 

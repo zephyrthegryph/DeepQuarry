@@ -272,7 +272,7 @@ PROC_SUMMARY(/proc/schema_check) // vars[] / call() dispatcher: the walk cannot 
 		if(SCHEMA_INT, SCHEMA_NUM)
 			if(boundary && istext(value))
 				value = text2num(value) // a client sends "3" as often as 3 (the old UI_ARG_NUM read both)
-			if(!isnum(value) || value != value) // NaN
+			if(!isnum(value) || value != value || (boundary && (value >= INFINITY || value <= -INFINITY))) // NaN, or infinite from a player
 				return list(SCHEMA_REJECT, "[value] is not a number")
 			var/note = null
 			var/v = value

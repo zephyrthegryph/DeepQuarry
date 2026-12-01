@@ -74,7 +74,7 @@
 	modal = modal_open(H, M, "analyze", list("idx" = 1, "beaker" = 0))
 	TEST_ASSERT_NOTNULL(modal, "analyze shows a message")
 	TEST_ASSERT_EQUAL(modal["args"]?["analysis"]?["name"], "Water", "with the reagent's analysis")
-	tgui_modal_window_close(M)
+	tgui_modal_window_close(M, H)
 	var/mode = M.mode
 	hc_ui(H, M, "toggle")
 	TEST_ASSERT(M.mode != mode, "toggle flips the mode")

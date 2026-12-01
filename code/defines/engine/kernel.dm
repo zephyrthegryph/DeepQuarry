@@ -157,3 +157,10 @@
 #define CURRENT_MINUTE 3
 #define MINUTE_COUNT 4
 #define ADMINSWARNED_AT 5
+
+/// The budget a client topic counts against (topic_rate_class() in code/library/ui/tgui/external.dm).
+#define TOPIC_RATE_NORMAL "normal"
+#define TOPIC_RATE_STAT_PANEL "stat panel"
+#define TOPIC_RATE_CHUNK "payload chunk"
+/// The stat panel's budget is the normal one times this: it sends a burst of messages while its tabs fill.
+#define TOPIC_STAT_PANEL_LIMIT_SCALE 8

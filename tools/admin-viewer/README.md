@@ -79,6 +79,6 @@ loaded yet. Run it after `dm-test`, `test-repeat` or `bench`, or as the last CI 
 * **Outliers**: a metric is flagged when its p95 (or the chosen statistic) is at least 1.5× its median
   over the previous `BASELINE_ROUNDS` rounds, by a margin that matters for its unit, with at least
   three rounds of history.
-* **Sign-in**: links are `ckey|rights|expiry|signature`, signed with
+* **Sign-in**: links are `ckey|rights|expiry|nonce|signature`, signed with
   `sha256(secret + sha256(secret + payload))` (rust-g has no HMAC; the outer hash prevents length
-  extension). The viewer turns a valid link into an HttpOnly cookie that expires with it.
+  extension). The viewer turns a valid link into an HttpOnly cookie that expires with it (`Secure` when the request came over https or `VIEWER_SECURE_COOKIE=1`), redirects away from the `/auth?token=` address, and accepts each link once.

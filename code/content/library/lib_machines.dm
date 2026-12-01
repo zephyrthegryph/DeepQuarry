@@ -258,7 +258,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 		return
 	// sortby is mapped to a fixed column literal at the query site, so ORDER BY
 	// can never be injected even if the whitelist in the sort op is ever bypassed.
-	sql_view(src, "external", "SELECT id, author, title, category FROM library ORDER BY [safe_sortby_column()]", PROC_REF(sql_rows_arrived))
+	sql_view(src, "external", "SELECT id, author, title, category FROM library ORDER BY [safe_sortby_column()]", null, PROC_REF(sql_rows_arrived))
 
 /obj/machinery/librarycomp/proc/sql_rows_arrived(list/result, error, key)
 	var/list/rows = sql_view_rows(result, error, key, src)

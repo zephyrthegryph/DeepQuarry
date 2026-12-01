@@ -214,7 +214,7 @@ CAPABILITIES(/datum/prompt)
 /datum/prompt/number/normalize(given)
 	if(!isnum(given))
 		given = text2num(given)
-	if(!isnum(given))
+	if(!isnum(given) || given != given || given >= INFINITY || given <= -INFINITY) // not a number, NaN, or infinite: no answer
 		return null
 	if(!isnull(step))
 		given = round(given, step)
@@ -225,7 +225,9 @@ CAPABILITIES(/datum/prompt)
 	return given
 
 /datum/prompt/number/refusal(given)
-	return isnum(given) ? null : "that is not a number"
+	if(!isnum(given) || given != given || given >= INFINITY || given <= -INFINITY)
+		return "that is not a number"
+	return null
 
 /datum/prompt/number/inline_type()
 	return "input"

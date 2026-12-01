@@ -99,7 +99,7 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
 	if(action == OP_UI_MODAL_ANSWER)
 		return tgui_modal_window_answer(src, ui.user, params?["id"], params?["answer"])
 	if(action == OP_UI_MODAL_CLOSE)
-		return tgui_modal_window_close(src)
+		return tgui_modal_window_close(src, ui.user, params?["id"])
 	// The one action every window has: the layout toggle (tgui LayoutToggle) writes the viewer's layout preference
 	// (write_preference() validates the value).
 	if(action == "change_ui_state")
@@ -216,21 +216,35 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
 	// Close all tgui datums based on window_id.
 	SStgui.force_close_window(user, window_id)
 
+/// The messages the client's own stat panel window sends (client/on_stat_panel_message()). It sends many while its tabs fill (a borg's verbs), so it has a budget of its own.
+GLOBAL_LIST_INIT(stat_panel_message_types, list("ready", "ping", "log", "Update-Verbs", "Remove-Tabs", "Send-Tabs", "Reset-Tabs", "Set-Tab", "Inspect-Act", "Abilities-Act"))
+
 /**
- * A few edge cases that need to bypass topic limits currently, comment why!
- *
- * returns TRUE for bypass
+ * Which budget a topic counts against (TOPIC_RATE_*). The class comes from what the server knows: the stat panel class needs the window to be
+ * this client's own stat panel window and the message type to be one the panel really sends; the chunk class needs a real window of this client.
+ * Anything the client merely claims (a window id of its choosing) falls to the normal budget.
  */
-/proc/bypass_topic_limit(href_list)
-	// Deviation from TG. Our statbrowser has so many commands that logging in as a borg can cause it to rate limit you. This needs fixing eventually.
+/proc/topic_rate_class(list/href_list, client/C)
+	if(!C)
+		return TOPIC_RATE_NORMAL
+	var/window_id = href_list["window_id"]
+	return topic_rate_class_of(href_list, C.stat_panel?.id, istext(window_id) && !!C.tgui_window_of(window_id))
+
+/// topic_rate_class() over what the server knows: the id of the client's stat panel window (null: it has none) and whether the topic's window is one of the client's.
+/proc/topic_rate_class_of(list/href_list, stat_panel_id, window_known)
 	// ALLOW(sys_topic_raw_dispatch): the tgui message protocol (tgui=1;type=...), not a datum href action; its messages reach tgui_act().
-	if(href_list["window_id"] == SKIN_STAT_BROWSER)
-		return TRUE
-	// Chunked messages will exceed the limit
-	// ALLOW(sys_topic_raw_dispatch): the tgui message protocol (tgui=1;type=...), not a datum href action; its messages reach tgui_act().
-	if(href_list["tgui"] && href_list["type"] == "payloadChunk")
-		return TRUE
-	return FALSE
+	if(!href_list["tgui"])
+		return TOPIC_RATE_NORMAL
+	var/window_id = href_list["window_id"]
+	var/type = href_list["type"]
+	if(!istext(window_id) || !istext(type))
+		return TOPIC_RATE_NORMAL
+	// Chunked messages will exceed the normal limit; the window and the client meter them (accept_payload_chunk())
+	if(type == "payloadChunk" && window_known)
+		return TOPIC_RATE_CHUNK
+	if(stat_panel_id && window_id == stat_panel_id && (type in GLOB.stat_panel_message_types))
+		return TOPIC_RATE_STAT_PANEL
+	return TOPIC_RATE_NORMAL
 
 /**
  * Middleware for /client/Topic.

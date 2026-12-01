@@ -715,6 +715,9 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 			// Cap both the size of one assembly and how many a single window may
 			// hold open at once, so a client cannot park unbounded partial buffers.
 			var/permit_payload = istext(payload_id) \
+				&& istext(payload["type"]) \
+				&& payload["type"] != "payloadChunk" \
+				&& payload["type"] != "oversizedPayloadRequest" \
 				&& chunk_count \
 				&& chunk_count <= MAX_MESSAGE_CHUNKS \
 				&& length(oversized_payloads) < TGUI_MAX_OVERSIZED_PAYLOADS \
@@ -753,9 +756,18 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 		encoded_payload = copytext(encoded_payload, 1, 8001)
 	return encoded_payload
 
-/// Per-window, per-second budget for payloadChunk topics (which bypass the
-/// client Topic rate limiter).
+/// Per-window and per-client, per-second budget for payloadChunk topics (which bypass the
+/// client Topic rate limiter). The client's budget is shared by all its windows, so opening
+/// several windows does not multiply what it may send.
 /datum/tgui_window/proc/accept_payload_chunk()
+	var/client/player = client()
+	if(player)
+		if(!COOLDOWN_TIMELEFT(player, payload_chunk_cooldown))
+			COOLDOWN_START(player, payload_chunk_cooldown, 1 SECOND)
+			player.payload_chunks_this_second = 0
+		if(player.payload_chunks_this_second >= TGUI_MAX_PAYLOAD_CHUNKS_PER_SECOND)
+			return FALSE
+		player.payload_chunks_this_second++
 	if(!COOLDOWN_TIMELEFT(src, payload_chunk_window_cooldown))
 		COOLDOWN_START(src, payload_chunk_window_cooldown, 1 SECOND)
 		payload_chunks_this_window = 0
