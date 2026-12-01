@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Compiler daemon: a build whose client was killed or timed out is cancelled at once instead of holding its project for 30 minutes and then discarding the retained session."
+  - bugfix: "Compiler daemon: a retiring daemon finishes every accepted build, queued ones included, before it exits."
+  - code_imp: "Compiler daemon: the file watcher no longer leaks a thread and directory handle on every re-arm; orphaned cache staging files are reaped; cache writes are counted once; cache paths follow DQ_CACHE_ROOT; the session budget holds two sessions within the 12 GB free-RAM floor."

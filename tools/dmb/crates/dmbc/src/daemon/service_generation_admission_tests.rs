@@ -16,6 +16,7 @@ fn shared(compiler: u128) -> Arc<Shared> {
         soft_private_bytes: soft_memory::DEFAULT,
         capacity: Condvar::new(),
         connections: AtomicUsize::new(0),
+        accepted: AtomicUsize::new(0),
     })
 }
 fn connection(shared: &Arc<Shared>) -> Connection {
@@ -146,4 +147,29 @@ fn accepted_listener_result_and_handshake_connection_prevent_idle_exit() {
     assert!(!shared.exit_ready(false, Duration::ZERO));
     drop(connection);
     assert!(shared.exit_ready(false, Duration::ZERO));
+}
+
+/// The retire exit in `serve` (not `exit_ready`): a build accepted before retirement and still queued (no permit: waiting on
+/// its project lock, memory or workers) holds the exit past the grace; an idle connection that was never accepted does not.
+#[test]
+fn retire_exit_drains_an_accepted_request_that_holds_no_permit() {
+    let shared = shared(93);
+    let idle_hello = connection(&shared);
+    let accepted = shared.accept_request().unwrap();
+    let queued = connection(&shared);
+    shared.retire();
+    assert_eq!(*shared.running.lock().unwrap(), 0, "the queued request holds no permit");
+    let past_grace = crate::daemon::resident::RETIRE_GRACE + Duration::from_secs(60);
+    assert!(
+        shared.retire_exit_due(false, past_grace).is_none(),
+        "an accepted queued build must drain before the daemon exits"
+    );
+    assert!(shared.retire_exit_due(true, past_grace).is_none(), "an incoming connection is dispatched first");
+    drop((accepted, queued));
+    assert!(
+        shared.retire_exit_due(false, past_grace).is_some(),
+        "an idle connection that was never accepted does not hold retirement"
+    );
+    assert!(shared.retire_exit_due(false, Duration::from_secs(1)).is_none(), "the grace still applies");
+    drop(idle_hello);
 }

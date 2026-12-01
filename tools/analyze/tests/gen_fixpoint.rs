@@ -52,7 +52,7 @@ fn make_tree(base: &Path, name: &str, repo: &Path) -> PathBuf {
 
 #[test]
 fn gen_output_is_the_same_fresh_seeded_and_on_a_second_run() {
-    common::dmbc_parse();
+    common::production_parse();
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let repo = manifest.parent().unwrap().parent().unwrap();
     let base = std::env::temp_dir().join(format!("dq-gen-fixpoint-{}", std::process::id()));

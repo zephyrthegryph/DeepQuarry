@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import {
   currentIsCommit,
   devCompilerDir,
   privateDmbcProfile,
+  dmbcCacheKey,
   dmbcVersionDir,
   mayAdvanceCurrent,
   publishableCommit,
@@ -18,6 +19,9 @@ import {
   staleCargoArtifactSignature,
   unpinDmbcVersion,
 } from './dmbc_cache';
+
+// The history tests run a dozen git processes each: seconds on a loaded machine.
+setDefaultTimeout(60_000);
 
 const SUFFIX = process.platform === 'win32' ? '.exe' : '';
 let tmp: string;
@@ -190,11 +194,11 @@ describe('current stays on master', () => {
     const root = path.join(tmp, 'repo').split(path.sep).join('/');
     fs.mkdirSync(root, { recursive: true });
     git(root, 'init', '-q', '-b', 'master');
-    const m1 = commitFile(root, 'tools/dmb/src/a.rs', '1', 'm1');
-    const m2 = commitFile(root, 'tools/dmb/src/a.rs', '2', 'm2');
-    const m3 = commitFile(root, 'tools/dmb/src/a.rs', '3', 'm3');
+    const m1 = commitFile(root, 'tools/dmb/Cargo.lock', '1', 'm1');
+    const m2 = commitFile(root, 'tools/dmb/Cargo.lock', '2', 'm2');
+    const m3 = commitFile(root, 'tools/dmb/Cargo.lock', '3', 'm3');
     git(root, 'switch', '-q', '-c', 'unmerged');
-    const u1 = commitFile(root, 'tools/dmb/src/a.rs', 'unmerged', 'u1');
+    const u1 = commitFile(root, 'tools/dmb/Cargo.lock', 'unmerged', 'u1');
     git(root, 'switch', '-q', '--detach', m3);
     const l1 = commitFile(root, 'docs.txt', 'x', 'lane');
     git(root, 'switch', '-q', 'master');
@@ -259,6 +263,17 @@ describe('current stays on master', () => {
     const { root, m3, u1 } = repo();
     expect(mayAdvanceCurrent(root, u1, bin)).toBe(false);
     expect(mayAdvanceCurrent(root, m3, bin)).toBe(true);
+  });
+
+  test('the cache key: an uncommitted input bypasses it, a non-input edit leaves it', () => {
+    const { root } = repo();
+    const clean = dmbcCacheKey(root);
+    expect('key' in clean).toBe(true);
+    fs.writeFileSync(`${root}/docs.txt`, 'edited');
+    expect(dmbcCacheKey(root)).toEqual(clean);
+    fs.writeFileSync(`${root}/tools/dmb/Cargo.lock`, 'edited');
+    const dirty = dmbcCacheKey(root);
+    expect('bypass' in dirty && dirty.bypass).toContain('tools/dmb/Cargo.lock');
   });
 });
 

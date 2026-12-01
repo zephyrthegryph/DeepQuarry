@@ -33,20 +33,12 @@ mod soft_memory;
 /// serialize through the existing output lease but do not cancel each other.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 enum RequestCommand {
-    Analyze,
-    AnalyzeBodies,
-    AnalyzeResolved,
-    PrepareQuery,
     Compile,
 }
 impl From<crate::request::BuildCommand> for RequestCommand {
     fn from(command: crate::request::BuildCommand) -> Self {
         use crate::request::BuildCommand;
         match command {
-            BuildCommand::Analyze => Self::Analyze,
-            BuildCommand::AnalyzeBodies => Self::AnalyzeBodies,
-            BuildCommand::AnalyzeResolved => Self::AnalyzeResolved,
-            BuildCommand::PrepareQuery => Self::PrepareQuery,
             BuildCommand::Compile => Self::Compile,
         }
     }
@@ -278,18 +270,30 @@ impl Slot {
     }
     #[cfg(test)]
     fn lock_host(&self) -> io::Result<std::sync::MutexGuard<'_, crate::runner_host::BuildHost>> {
-        self.lock_host_until(&admission_deadline::AdmissionDeadline::new(Instant::now()))
+        self.lock_host_until(&admission_deadline::AdmissionDeadline::new(Instant::now()), &|_| {})
     }
+    /// The session's host, waiting at most until `deadline` (and leaving at once when the request is cancelled). A host whose
+    /// last holder panicked is poisoned and may be half-updated (a declaration request begun and never published): `reset`
+    /// replaces it with an empty host before anyone reuses it, the way the build path resets the host after its own panic.
     fn lock_host_until(
         &self,
         deadline: &admission_deadline::AdmissionDeadline,
+        reset: &dyn Fn(&mut crate::runner_host::BuildHost),
     ) -> io::Result<std::sync::MutexGuard<'_, crate::runner_host::BuildHost>> {
         loop {
             control::checkpoint()?;
             let remaining = deadline.remaining(Instant::now())?;
             match self.host.try_lock() {
                 Ok(host) => return Ok(host),
-                Err(std::sync::TryLockError::Poisoned(error)) => return Ok(error.into_inner()),
+                Err(std::sync::TryLockError::Poisoned(error)) => {
+                    let mut host = error.into_inner();
+                    reset(&mut host);
+                    self.host.clear_poison();
+                    super::emit_stderr(format_args!(
+                        "dmbd session: the previous holder of this session panicked; retained session cleared before reuse"
+                    ));
+                    return Ok(host);
+                }
                 Err(std::sync::TryLockError::WouldBlock) => {}
             }
             std::thread::sleep(Duration::from_millis(20).min(remaining));
@@ -310,6 +314,9 @@ struct Shared {
     soft_private_bytes: u64,
     capacity: Condvar,
     connections: AtomicUsize,
+    /// Requests that were sent `Accepted` and have not finished (queued on a project lock, memory or workers, building, or an
+    /// analysis): a retiring daemon drains every one before it exits (`generation_admission::AcceptedRequest`).
+    accepted: AtomicUsize,
 }
 impl Shared {
     /// Soft pressure: the machine is running short of available memory (adaptive budget), or this process passed its fixed soft limit.
@@ -334,7 +341,7 @@ impl Shared {
     /// build. The claim returned is held until the build ends.
     fn await_memory(&self, key: &SessionKey, hot: bool) -> io::Result<MemoryClaim> {
         // The daemon-wide budget applies to every mode: a build is admitted against what it is expected to add.
-        self.enforce_retained_budget(Some(key), expected_growth(key, hot).min(soft_memory::retained_budget() / 2));
+        self.enforce_retained_budget(Some(key), expected_growth(key, hot).min(soft_memory::effective_retained_budget(transport::private_bytes().unwrap_or(0)) / 2));
         let need = expected_growth(key, hot);
         let claim = |inflight: &mut soft_memory::InFlight, private: u64| MemoryClaim(inflight.insert(need, private));
         let Some(reserve) = soft_memory::adaptive_reserve() else {
@@ -368,7 +375,7 @@ impl Shared {
             let running = inflight.len();
             drop(inflight);
             control::checkpoint()?;
-            if soft_memory::admission_may_shed(available.saturating_sub(outstanding), need, reserve, private, soft_memory::retained_budget())
+            if soft_memory::admission_may_shed(available.saturating_sub(outstanding), need, reserve, private, soft_memory::effective_retained_budget(private))
                 && self.shed_one_idle(key, available, need, reserve)
             {
                 continue;
@@ -427,15 +434,16 @@ impl Shared {
         ));
         true
     }
-    /// The daemon-wide retained-memory budget (`soft_memory::retained_budget`, default 20 GB): while the process holds more private
+    /// The daemon-wide retained-memory budget (`soft_memory::effective_retained_budget`, default 16 GB, lowered to keep the
+    /// machine's free-memory reserve): while the process holds more private
     /// memory than that and another idle session exists, release the least recently used idle session whole. The most recently used
     /// session and any session that is building are never released for the budget, so a lone session larger than the budget stays
     /// resident. `reserve` is memory a build about to be admitted will add. True when anything was released.
     fn enforce_retained_budget(&self, keep: Option<&SessionKey>, reserve: u64) -> bool {
-        let budget = soft_memory::retained_budget();
         let mut released = false;
         loop {
             let Some(private) = transport::private_bytes() else { return released };
+            let budget = soft_memory::effective_retained_budget(private);
             if private.saturating_add(reserve) <= budget {
                 return released;
             }
@@ -585,6 +593,7 @@ impl Shared {
             &admission_deadline::AdmissionDeadline::new(Instant::now()),
         )
     }
+    #[cfg(test)]
     fn acquire_until(
         self: &Arc<Self>,
         workers: usize,
@@ -791,6 +800,7 @@ pub(super) fn serve() -> io::Result<()> {
         soft_private_bytes,
         capacity: Condvar::new(),
         connections: AtomicUsize::new(0),
+        accepted: AtomicUsize::new(0),
     });
     // Whatever way the daemon leaves (retired while idle, superseded, idle limit), the session it takes away is stored first: the
     // daemon that replaces it patches from the stored patch base instead of compiling the whole program.
@@ -871,18 +881,10 @@ pub(super) fn serve() -> io::Result<()> {
             ));
             return Ok(());
         }
-        if incoming.is_none()
-            && retiring_since.is_some_and(|since| {
-                super::resident::retire_exit_due(
-                    since.elapsed(),
-                    *shared.running.lock().unwrap_or_else(|e| e.into_inner()),
-                )
-            })
-        {
+        if let Some(why) = retiring_since.and_then(|since| shared.retire_exit_due(incoming.is_some(), since.elapsed())) {
             super::emit_stderr(format_args!(
-                "dmbd exiting pid={}: retiring with no running build for {}s (open connections: {})",
+                "dmbd exiting pid={}: {why} (open connections: {})",
                 std::process::id(),
-                super::resident::RETIRE_GRACE.as_secs(),
                 shared.connections.load(Ordering::Acquire)
             ));
             return Ok(());
@@ -947,109 +949,6 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
             super::emit_stderr(format_args!("dmbd retiring: draining running builds"));
             shared.retire();
             protocol::send(&mut stream, &Reply::Retiring)
-        }
-        Request::Query(request) => {
-            if discovery {
-                return protocol::send(
-                    &mut stream,
-                    &Reply::Rejected(crate::request_failure::RequestFailure::invalid_request(
-                        "queries require the compiler-generation endpoint",
-                    )),
-                );
-            }
-            if version != protocol::VERSION
-                || compiler != shared.compiler
-                || shared.retiring.load(Ordering::Acquire)
-            {
-                return protocol::send(
-                    &mut stream,
-                    &Reply::Rejected(crate::request_failure::RequestFailure::infrastructure(
-                        "daemon query generation differs or is retiring",
-                    )),
-                );
-            }
-            let result = (|| -> io::Result<super::query::QueryReply> {
-                request.validate()?;
-                let deadline = Instant::now() + request.timeout()?;
-                let admission = admission_deadline::AdmissionDeadline::at(deadline);
-                transport::set_timeout(&mut stream, admission.remaining(Instant::now())?)?;
-                let _binding =
-                    control::bind_with_deadline(control::Cancellation::default(), deadline);
-                control::checkpoint()?;
-                if !request.project.is_absolute()
-                    || request
-                        .engine_template
-                        .as_ref()
-                        .is_some_and(|path| !path.is_absolute())
-                {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        "daemon query paths must be caller-resolved absolute paths",
-                    ));
-                }
-                let key = SessionKey {
-                    manifest: session_root(std::fs::canonicalize(&request.project)?),
-                    engine: request.engine_template.as_deref().map(EngineIdentity::of),
-                    bootstrap: request.bootstrap_catalog,
-                };
-                let slot = shared
-                    .slots
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner())
-                    .get(&key)
-                    .cloned()
-                    .ok_or_else(|| {
-                        io::Error::new(io::ErrorKind::NotFound, "query session has not been built")
-                    })?;
-                // Lazy executable/body queries obey the same global worker budget.
-                // Acquire before the host lock, matching ordinary build admission.
-                let executable = request.source_queries.iter().any(|query| {
-                    matches!(
-                        query,
-                        super::query::SourceQuery::SelectedReferences { .. }
-                            | super::query::SourceQuery::BodyModel { .. }
-                    )
-                });
-                let _permit = if executable {
-                    Some(shared.acquire_until(1, &admission)?)
-                } else {
-                    None
-                };
-                let host = slot.host.try_lock().map_err(|_| {
-                    io::Error::new(
-                        io::ErrorKind::WouldBlock,
-                        "query session is building; retry after completion",
-                    )
-                })?;
-                if !host.serves_variant(&request.project, &request.defines) {
-                    return Err(io::Error::new(
-                        io::ErrorKind::NotFound,
-                        "query session holds another define set or manifest as its active variant; build this one first",
-                    ));
-                }
-                let tree = host.query_tree().ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::NotFound,
-                        "query semantic snapshot unavailable or evicted",
-                    )
-                })?;
-                let state = host.query_state();
-                let state = state.lock().unwrap_or_else(|error| error.into_inner());
-                let reply = super::query::evaluate_snapshot(&request, tree, &state)?;
-                control::checkpoint()?;
-                Ok(reply)
-            })();
-            match result {
-                Ok(reply) => protocol::send(&mut stream, &Reply::Query(reply)),
-                Err(error) => protocol::send(
-                    &mut stream,
-                    &Reply::Rejected(if error.kind() == io::ErrorKind::InvalidInput {
-                        crate::request_failure::RequestFailure::invalid_request(error.to_string())
-                    } else {
-                        crate::request_failure::RequestFailure::from_error(&error)
-                    }),
-                ),
-            }
         }
         Request::Analyze(request) => {
             super::crash_trace::note_request(&format!("analyze {}", request.argv.get(1).map(String::as_str).unwrap_or("")));
@@ -1147,7 +1046,9 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
             protocol::send(&mut stream, &Reply::Accepted)?;
             early.push(("daemon.accepted_sent", received.elapsed().as_secs_f64()));
             let stream = Arc::new(Mutex::new(stream));
-            let _output = super::output_binding(Arc::clone(&stream));
+            let _output = super::output_binding(Arc::clone(&stream), token.clone());
+            // A client that dies mid-request (queued or building) cancels it instead of holding the slot until the deadline.
+            let client_watch = super::watch_client(Arc::clone(&stream), token.clone(), format!("build {}", session_key.manifest.display()));
             if dm_profile::detail_enabled() {
                 for (label, seconds) in early {
                     super::emit_stderr(format_args!("detail rmark {label}: {seconds:.3}s"));
@@ -1189,7 +1090,7 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                 }
             };
             dm_profile::request_mark("daemon.workers_admitted");
-            let mut host = match slot.lock_host_until(&admission) {
+            let mut host = match slot.lock_host_until(&admission, &|host| shared.reset_host(host)) {
                 Ok(host) => host,
                 Err(error) => {
                     return protocol::send(
@@ -1258,6 +1159,8 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
             dm_profile::request_mark("daemon.build_returned");
             // The timer totals reach the client before its reply (nothing written after it does).
             dm_profile::detail_summary();
+            // The client exits on its reply: stop watching it first, so its departure does not read as a disconnect.
+            drop(client_watch);
             let result = super::reply_and_detach(&stream, &reply, _output);
             dm_profile::request_marks_end("daemon.replied");
             // The client has its reply. A build of new program text leaves its patch base on disk now, not only when the session
@@ -1302,6 +1205,7 @@ mod tests {
             soft_private_bytes: soft_memory::DEFAULT,
             capacity: Condvar::new(),
             connections: AtomicUsize::new(0),
+            accepted: AtomicUsize::new(0),
         })
     }
     #[test]
@@ -1498,18 +1402,6 @@ mod tests {
         assert_ne!(key, RequestKey::of(&changed, manifest));
     }
     #[test]
-    fn executable_and_declaration_exports_do_not_supersede_each_other() {
-        let args = vec!["analyze".into(), "E:/fixture/project.dme".into()];
-        let crate::request::Command::Build(request) = crate::cli::parse(&args).unwrap() else {
-            panic!("build expected")
-        };
-        let manifest = std::path::Path::new("E:/fixture/project.dme");
-        let key = RequestKey::of(&request, manifest);
-        let mut executable = *request;
-        executable.command = crate::request::BuildCommand::AnalyzeBodies;
-        assert_ne!(key, RequestKey::of(&executable, manifest));
-    }
-    #[test]
     fn captured_input_destinations_preserve_independent_requests() {
         let shared = shared();
         let manifest = PathBuf::from("E:/fixture/project.dme");
@@ -1553,6 +1445,40 @@ mod tests {
             plain.lock_host().err().unwrap().kind(),
             io::ErrorKind::Interrupted
         );
+    }
+    /// A panic while holding a session's host (a hosted analysis call has no catch_unwind of its own) leaves it poisoned and
+    /// possibly half-updated: the next holder resets it before reuse instead of compiling against it.
+    #[test]
+    fn a_poisoned_session_is_reset_before_reuse() {
+        let shared = shared();
+        let slot = shared.slot(PathBuf::from("E:/fixture/poisoned.dme"), None);
+        let holder = Arc::clone(&slot);
+        let _ = std::thread::spawn(move || {
+            let _host = holder.host.lock().unwrap();
+            panic!("fixture: a hosted call panics with the host held");
+        })
+        .join();
+        assert!(slot.host.is_poisoned());
+        let reset = std::sync::atomic::AtomicUsize::new(0);
+        let deadline = admission_deadline::AdmissionDeadline::new(Instant::now());
+        drop(slot.lock_host_until(&deadline, &|host| {
+            reset.fetch_add(1, Ordering::AcqRel);
+            shared.reset_host(host);
+        }).unwrap());
+        assert_eq!(reset.load(Ordering::Acquire), 1);
+        assert!(!slot.host.is_poisoned(), "the reset host is usable again");
+        drop(slot.lock_host_until(&deadline, &|_| panic!("a healthy host is not reset")).unwrap());
+    }
+    /// Hosted analysis waits for its session with a deadline instead of a blocking lock.
+    #[test]
+    fn hosted_session_wait_gives_up_at_its_deadline() {
+        let shared = shared();
+        let slot = shared.slot(PathBuf::from("E:/fixture/busy.dme"), None);
+        let _serial = slot.request_serial.lock().unwrap();
+        let deadline = admission_deadline::AdmissionDeadline::at(Instant::now() + Duration::from_millis(100));
+        let started = Instant::now();
+        assert_eq!(slot.lock_request_until(&deadline).err().unwrap().kind(), io::ErrorKind::Interrupted);
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
     #[test]
     fn session_keys_use_the_project_directory_and_exact_engine_configuration() {
@@ -1615,6 +1541,38 @@ pub(crate) fn hosting() -> bool {
     HOSTED.get().is_some()
 }
 
+/// How long a hosted analysis call waits for its session (behind a compile of the same root, or another analysis request).
+const HOSTED_ADMISSION: Duration = Duration::from_secs(600);
+impl Shared {
+    /// The analysis session's request lock and host, with a deadline: these were blocking `lock()` calls, so an analysis request
+    /// behind a cold compile waited with no way out. A poisoned host (a panic in an earlier hosted call) is reset before reuse.
+    fn lock_hosted<'slot>(
+        &self,
+        slot: &'slot Slot,
+        project: &std::path::Path,
+    ) -> io::Result<(std::sync::MutexGuard<'slot, ()>, std::sync::MutexGuard<'slot, crate::runner_host::BuildHost>)> {
+        let started = Instant::now();
+        let deadline = admission_deadline::AdmissionDeadline::at(started + HOSTED_ADMISSION);
+        let locked = slot
+            .lock_request_until(&deadline)
+            .and_then(|serial| Ok((serial, slot.lock_host_until(&deadline, &|host| self.reset_host(host))?)));
+        match &locked {
+            Err(error) => super::emit_stderr(format_args!(
+                "dmbd analyze: gave up waiting for the session of {} after {:.1?}: {error}",
+                project.display(),
+                started.elapsed()
+            )),
+            Ok(_) if started.elapsed() >= Duration::from_secs(5) => super::emit_stderr(format_args!(
+                "dmbd analyze: waited {:.1?} for the session of {}",
+                started.elapsed(),
+                project.display()
+            )),
+            Ok(_) => {}
+        }
+        locked
+    }
+}
+
 /// The revision of the sources the analysis session of `dme` (an absolute path without `.` components) serves, brought up to date
 /// through the watcher first (`WatchedSources::refresh`, which reads only the files an event named): two requests that see the
 /// same token read the same texts. `None` outside a daemon.
@@ -1622,8 +1580,7 @@ pub(crate) fn hosted_sources_token(project: &std::path::Path) -> Option<u64> {
     let shared = HOSTED.get()?;
     let key = SessionKey { manifest: session_root(project.to_path_buf()), engine: None, bootstrap: true };
     let slot = shared.slot_keyed(key);
-    let _serial = slot.request_serial.lock().unwrap_or_else(|e| e.into_inner());
-    let host = slot.host.lock().unwrap_or_else(|e| e.into_inner());
+    let (_serial, host) = shared.lock_hosted(&slot, project).ok()?;
     let sources = host.watched_sources();
     drop(host);
     sources.refresh(project.parent().unwrap_or(std::path::Path::new(".")));
@@ -1642,8 +1599,7 @@ pub(crate) fn hosted_changes_since(
     let project: std::path::PathBuf = project.components().filter(|c| !matches!(c, std::path::Component::CurDir)).collect();
     let key = SessionKey { manifest: session_root(project.clone()), engine: None, bootstrap: true };
     let slot = shared.slot_keyed(key);
-    let _serial = slot.request_serial.lock().unwrap_or_else(|e| e.into_inner());
-    let host = slot.host.lock().unwrap_or_else(|e| e.into_inner());
+    let (_serial, host) = shared.lock_hosted(&slot, &project).ok()?;
     let state = host.semantic_state()?;
     state.previous_frontend(&project, defines)?;
     state.changes_since(base)
@@ -1680,8 +1636,7 @@ pub(crate) fn hosted_frontend(
         // session for it would replace that session's engine and drop its patch base.
         let key = SessionKey { manifest: session_root(project.clone()), engine: None, bootstrap: true };
         let slot = shared.slot_keyed(key);
-        let _serial = slot.request_serial.lock().unwrap_or_else(|e| e.into_inner());
-        let mut host = slot.host.lock().unwrap_or_else(|e| e.into_inner());
+        let (_serial, mut host) = shared.lock_hosted(&slot, &project).map_err(|error| error.to_string())?;
         let waited = started.elapsed();
         let engine = host
             .engine(project.clone(), defines.clone(), true, include_bytes!("../../../../fixtures/native_template.bin").to_vec())?;
