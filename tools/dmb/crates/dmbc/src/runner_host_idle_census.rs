@@ -3,20 +3,6 @@ use super::BuildHost;
 use std::io::{self, Write};
 
 impl BuildHost {
-    fn query_snapshot_retention_census(&self) -> crate::heap_census::HeapCensusReport {
-        let mut census = crate::heap_census::HeapCensus::new("retained.query_snapshot");
-        census.arc_object("query_snapshot.state", &self.query_state);
-        {
-            let state = self
-                .query_state
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            if let Some(snapshot) = &state.snapshot {
-                snapshot.census(&mut census);
-            }
-        }
-        census.finish()
-    }
     fn optional_artifact_retention_census(&self) -> crate::heap_census::HeapCensusReport {
         let mut census = crate::heap_census::HeapCensus::new("retained.optional_artifacts");
         // One graph visitor deduplicates shared recipe/answer allocations. Engine
@@ -111,11 +97,6 @@ impl BuildHost {
                     serde_json::to_value(resources.census()).map_err(io::Error::other)?,
                 )?;
             }
-            emit(
-                "query_snapshot",
-                serde_json::to_value(self.query_snapshot_retention_census())
-                    .map_err(io::Error::other)?,
-            )?;
             Ok(())
         })();
         if let Err(error) = result {

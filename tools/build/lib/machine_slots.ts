@@ -3,7 +3,7 @@
  * and a slot taken by a shell command throttle against one budget. Keep the two in sync; machine_slots.test.ts runs both.
  *
  * Layout under `DQ_SLOTS_DIR` (default E:/dq-cache/slots, else ~/.cache/dq/slots), one directory per class:
- * - `slot.N/owner`: a held slot (an atomic mkdir). key=value lines: kind, pid, winpid, worktree, label, started, priority. The
+ * - `slot.N/owner`: a held slot (created atomically with its owner record: tools/build/lib/claim_lock.ts). key=value lines: kind, pid, winpid, worktree, label, started, priority. The
  *   file's mtime is the holder's heartbeat, touched every 15 s while it holds the slot.
  * - `queue/P-T-PID`: a waiter. P is 0 for a compiler lane (or DQ_SLOT_PRIORITY=0) and 1 for everyone else, T the arrival time (13
  *   digits), so priority 0 jumps the queue and the rest go in arrival order. A waiter takes a slot only when first.
@@ -22,6 +22,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { claimDir, ownerlessExpired, reapDir, releaseDirIfMine, sweepClaims } from './claim_lock';
 
 export type SlotClass = 'dm_compile' | 'test_world' | 'cargo' | (string & {});
 
@@ -199,30 +200,23 @@ function reap(dir: string, log?: (m: string) => void): void {
     const f = path.join(dir, 'queue', q);
     if (isDead(f)) fs.rmSync(f, { force: true });
   }
+  sweepClaims(dir);
   let slots: string[] = [];
   try {
-    slots = fs.readdirSync(dir).filter((n) => n.startsWith('slot.'));
+    slots = fs.readdirSync(dir).filter((n) => /^slot\.\d+$/.test(n));
   } catch {
     return;
   }
   for (const s of slots) {
     const sd = path.join(dir, s);
     const owner = path.join(sd, 'owner');
-    if (!fs.existsSync(owner)) {
-      // mkdir done, owner not written yet: a young directory is its taker's; an old one is dead.
-      let age = 0;
-      try {
-        age = Date.now() - fs.statSync(sd).mtimeMs;
-      } catch {
-        continue;
-      }
-      if (age > 2000) fs.rmSync(sd, { recursive: true, force: true });
-    } else if (fs.existsSync(owner) && isDead(owner)) {
-      // (the owner file can vanish between the two tests when its holder releases: that is not a dead holder, and removing the directory could take a slot another waiter just made)
-      const f = readFields(owner);
-      log?.(`== machine slots: reclaiming a dead slot (${sd}: ${f.worktree} pid ${f.pid} ${f.label})`);
-      fs.rmSync(sd, { recursive: true, force: true });
-    }
+    // One claim protocol (claim_lock.ts, tools/lib/dq_lock.sh): the judgement is repeated under the reap guard, so a slot another waiter
+    // made after the first look is never removed. A slot taken by the claim has its owner from the first moment; a directory with no
+    // owner is an older script's mkdir and is dead only after the single 30 s grace (the same rule as dq_machine_slots.sh).
+    const dead = (): boolean => (fs.existsSync(owner) ? isDead(owner) : ownerlessExpired(sd));
+    if (!dead()) continue;
+    const f = readFields(owner);
+    reapDir(sd, dead, () => log?.(`== machine slots: reclaiming a dead slot (${sd}: ${f.worktree} pid ${f.pid} ${f.label})`));
   }
 }
 
@@ -409,14 +403,10 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
       for (const i of slotOrder(usable, opts?.order)) {
         if (taken.length >= want) break;
         const sd = path.join(dir, `slot.${i}`);
-        try {
-          fs.mkdirSync(sd);
-        } catch {
-          continue;
-        }
         const owner = path.join(sd, 'owner');
         const started = Math.floor(Date.now() / 1000);
-        fs.writeFileSync(owner, `${identity}started=${started}\npriority=${prio}\n`);
+        // atomic: the owner record is in the directory from the moment the slot exists
+        if (!claimDir(sd, { owner: `${identity}started=${started}\npriority=${prio}\n` })) continue;
         markRunning();
         fs.rmSync(queueFile, { force: true });
         const beat = setInterval(() => {
@@ -444,7 +434,11 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
             } catch {
               // the log is best-effort
             }
-            fs.rmSync(sd, { recursive: true, force: true });
+            // only a slot that is still this holder's: one reaped for a stale heartbeat and retaken belongs to its new holder
+            releaseDirIfMine(sd, () => {
+              const f = readFields(owner);
+              return f.pid === String(process.pid) && f.started === String(started) && f.kind === 'node';
+            });
           },
         };
         held.add(slot);

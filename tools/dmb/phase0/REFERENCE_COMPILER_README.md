@@ -9,7 +9,7 @@ retained for baseline comparison, rather than completion of the native v2 design
 
 See [implementation status](../archive/IMPLEMENTATION_STATUS.md) for verified native
 frontend coverage, measured cache performance, and remaining integration work.
-See [iteration performance](PERFORMANCE.md) for cache validation and timings,
+See [iteration performance](../archive/PERFORMANCE_prototype_20261001.md) for cache validation and timings,
 and [parallel workers](PARALLEL.md) for bounded daemon concurrency.
 
 The `crates/` workspace contains a DM preprocessor, parser, semantic model,

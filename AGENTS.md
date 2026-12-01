@@ -338,7 +338,7 @@ Always enter through `build.sh`/`build.bat`: they pin `DQ_BUILD_ROOT` to their o
 - **Machine-wide slots** (`tools/dq_machine_slots.sh`, `doc/rewrite/agent_workflow.md` section 10): at most 2 DM compiles (each
   native compile in its own compile root, slot N = root N, so two worktrees compile at once through the one daemon), 2
   test worlds and 1 cargo build at once on the machine (the machine is also the user's desktop), everything we start
-  runs below normal priority (test worlds idle, `DQ_PRIORITY=normal` for neither), and the dmbc daemon keeps at most 8 GB of sessions and
+  runs below normal priority (test worlds idle, `DQ_PRIORITY=normal` for neither), and the dmbc daemon keeps at most 16 GB of sessions (two) and
   12 GB of RAM free (`DQ_SLOTS_DM_COMPILE`, `DQ_SLOTS_TEST_WORLD`,
   `DQ_SLOTS_CARGO`); a waiter prints who holds them, a crashed
   holder is reclaimed. `bash tools/dq_machine_slots.sh status` shows the table.

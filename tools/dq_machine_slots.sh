@@ -23,7 +23,7 @@
 # dm_compile and cargo are never held while waiting for another class. A class not listed gets DQ_SLOTS_<CLASS> or 1.
 #
 # State lives under DQ_SLOTS_DIR (default E:/dq-cache/slots, else ~/.cache/dq/slots), one directory per class:
-#   slot.N/owner        a held slot (an atomic mkdir). key=value lines: pid, winpid, kind (bash|node), worktree, label,
+#   slot.N/owner        a held slot (created atomically with its owner record: _slots_claim). key=value lines: pid, winpid, kind (bash|node), worktree, label,
 #                       started. The file's mtime is the holder's heartbeat, touched every 15 s while it holds the slot.
 #   queue/P-T-PID       a waiter. P is 0 for a compiler lane (or DQ_SLOT_PRIORITY=0) and 1 for everyone else, T the
 #                       arrival time, so priority 0 jumps the queue and the rest go in arrival order. A waiter takes a slot only when it is first. Its mtime is refreshed on every poll.
@@ -235,11 +235,12 @@ _slots_mark_running() {
 # for the wait (it used to be: .running starts at the FIRST slot, and the test_world wait came after it).
 _slots_mark_waiting() {
 	[ -n "${DQ_WORLD_REGISTRY:-}" ] || return 0
-	{ mkdir -p "$DQ_WORLD_REGISTRY" && date +%s >"$DQ_WORLD_REGISTRY/.waiting.$$"; } 2>/dev/null || true
+	# named by the Windows pid (an MSYS pid is another number space: dq_run_guard.js looks the pid up with tasklist)
+	{ mkdir -p "$DQ_WORLD_REGISTRY" && date +%s >"$DQ_WORLD_REGISTRY/.waiting.$(_slots_winpid "$$")"; } 2>/dev/null || true
 }
 _slots_clear_waiting() {
 	[ -n "${DQ_WORLD_REGISTRY:-}" ] || return 0
-	rm -f "$DQ_WORLD_REGISTRY/.waiting.$$" 2>/dev/null || true
+	rm -f "$DQ_WORLD_REGISTRY/.waiting.$(_slots_winpid "$$")" 2>/dev/null || true
 }
 
 SLOTS_SELF="${BASH_SOURCE[0]}"
@@ -250,22 +251,57 @@ SLOTS_HB_PID=""      # the heartbeat loop
 SLOTS_T_QUEUED=0
 SLOTS_T_GOT=0
 
+# One claim protocol (tools/lib/dq_lock.sh, tools/build/lib/claim_lock.ts): a slot is created ATOMICALLY with its owner record
+# (_slots_claim: stage a directory, write owner in it, rename it onto slot.N, which fails when slot.N exists), so no reaper ever sees a
+# taken slot without an owner. A reaper repeats its judgement under the guard "<slot>.reap" before removing, and a holder removes only a
+# slot that is still its own (_slots_remove_mine). The one grace for a directory with no owner (an older script's mkdir) is 30 s.
+_slots_claim() { # <slot dir> <owner file text>: 0 when this shell now holds <slot dir> with its owner record in place
+	local dir="$1" stage="${1%/*}/.claim.${1##*/}.$$.$RANDOM"
+	[ -e "$dir" ] && return 1
+	mkdir "$stage" 2>/dev/null || return 1
+	printf '%s' "$2" >"$stage/owner" 2>/dev/null || { rm -rf "$stage"; return 1; }
+	mv -T "$stage" "$dir" 2>/dev/null && return 0
+	rm -rf "$stage"
+	return 1
+}
+_slots_owner_text() { # <worktree> <label> <priority>: the owner record of a bash holder
+	printf 'kind=bash\npid=%s\nstart=%s\nwinpid=%s\nworktree=%s\nlabel=%s\nstarted=%s\npriority=%s\n' "$$" "$(_slots_start "$$")" "$(_slots_winpid "$$")" "$1" "$2" "$EPOCHSECONDS" "$3"
+}
+_slots_slot_dead() { # <slot dir>: dead owner, or no owner for longer than the grace
+	if [ -f "$1/owner" ]; then _slots_dead "$1/owner"; return; fi
+	[ -d "$1" ] && [ -z "$(find "$1" -maxdepth 0 -mmin -0.5 2>/dev/null)" ]
+}
+_slots_remove_mine() { # <slot dir>: remove it only while its owner record is still this shell's (a slot reaped for a stale heartbeat and retaken is left alone)
+	local dir="$1" guarded=0
+	dq_lock_take "$dir.reap" 3 10 && guarded=1
+	if [ "$(_slots_field "$dir/owner" pid)" = "$$" ] && [ "$(_slots_field "$dir/owner" start)" = "$(_slots_start "$$")" ]; then
+		rm -rf "$dir"
+	elif [ -d "$dir" ]; then
+		echo "== machine slots: $dir is no longer this shell's (reclaimed while held); left to its holder" >&2
+	fi
+	[ "$guarded" -eq 1 ] && dq_lock_drop "$dir.reap"
+	return 0
+}
+
 _slots_reap() { # class dir: remove dead holders and waiters
 	local d="$1" f
 	for f in "$d"/queue/*; do
 		[ -f "$f" ] || continue
 		_slots_dead "$f" && rm -f "$f"
 	done
-	for f in "$d"/slot.*; do
+	# staging directories of a taker that died between its mkdir and its rename
+	[ -z "$(find "$d" -maxdepth 1 -name '.claim.*' -mmin +2 2>/dev/null)" ] || find "$d" -maxdepth 1 -name '.claim.*' -mmin +2 -exec rm -rf {} + 2>/dev/null
+	for f in "$d"/slot.[0-9]*; do
 		[ -d "$f" ] || continue
-		if [ ! -f "$f/owner" ]; then
-			# mkdir done, owner not written yet: a taker on a loaded machine can take well over a second to write it, so
-			# the slot is dead only once its directory is 30 s old with still no owner.
-			if [ -z "$(find "$f" -maxdepth 0 -mmin -0.5 2>/dev/null)" ] && [ ! -f "$f/owner" ]; then rm -rf "$f"; fi
-		elif [ -f "$f/owner" ] && _slots_dead "$f/owner"; then # the owner file can vanish between the two tests (its holder released): a gone file is not a dead holder, and removing the directory would take a slot another waiter just made
+		case "$f" in *.reap) continue ;; esac
+		_slots_slot_dead "$f" || continue
+		# judged dead: repeat the judgement under the guard, so a slot another waiter made in between is never removed
+		dq_lock_take "$f.reap" 0 10 || continue
+		if _slots_slot_dead "$f"; then
 			echo "== machine slots: reclaiming a dead slot ($f: $(_slots_field "$f/owner" worktree) pid $(_slots_field "$f/owner" pid) $(_slots_field "$f/owner" label))" >&2
 			rm -rf "$f"
 		fi
+		dq_lock_drop "$f.reap"
 	done
 }
 
@@ -322,8 +358,7 @@ _slots_acquire() {
 		_slots_reap "$d"
 		if _slots_single_may_go "$d" "$name"; then
 			for ((i = 1; i <= usable; i++)); do
-				if mkdir "$d/slot.$i" 2>/dev/null; then
-					printf 'kind=bash\npid=%s\nstart=%s\nwinpid=%s\nworktree=%s\nlabel=%s\nstarted=%s\npriority=%s\n' "$$" "$(_slots_start "$$")" "$(_slots_winpid "$$")" "$top" "$label" "$EPOCHSECONDS" "$prio" >"$d/slot.$i/owner"
+				if _slots_claim "$d/slot.$i" "$(_slots_owner_text "$top" "$label" "$prio")"; then
 					_slots_mark_running
 					_slots_clear_waiting
 					SLOTS_HELD="$d/slot.$i"
@@ -411,7 +446,7 @@ _slots_release() {
 		worktree="$(_slots_field "$owner" worktree)"
 		label="$(_slots_field "$owner" label)"
 		{ printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$now" "$SLOTS_HELD_CLASS" "${SLOTS_HELD##*.}" "$worktree" "$label" "$((SLOTS_T_GOT - SLOTS_T_QUEUED))" "$((now - SLOTS_T_GOT))"; } | _slots_event
-		rm -rf "$SLOTS_HELD"
+		_slots_remove_mine "$SLOTS_HELD"
 		SLOTS_HELD=""
 	fi
 	if [ -n "$SLOTS_QUEUE" ]; then rm -f "$SLOTS_QUEUE"; SLOTS_QUEUE=""; fi
@@ -495,8 +530,7 @@ _slots_group_acquire() {
 		if [ "$take" -gt 0 ] && [ "$(ls "$d/queue" 2>/dev/null | sort | head -n 1)" = "$name" ]; then
 			[ "$take" -lt "$want" ] && want="$take"
 			for ((i = 1; i <= usable && have < want; i++)); do
-				if mkdir "$d/slot.$i" 2>/dev/null; then
-					printf 'kind=bash\npid=%s\nstart=%s\nwinpid=%s\nworktree=%s\nlabel=%s\nstarted=%s\npriority=%s\n' "$$" "$(_slots_start "$$")" "$(_slots_winpid "$$")" "$top" "$label" "$EPOCHSECONDS" "$prio" >"$d/slot.$i/owner"
+				if _slots_claim "$d/slot.$i" "$(_slots_owner_text "$top" "$label" "$prio")"; then
 					_slots_mark_running
 					dirs+=("$d/slot.$i")
 					owners+=("$d/slot.$i/owner")
@@ -545,7 +579,7 @@ slots_group_release_one() { # hand back one slot of the group; the last one stop
 	if [ -n "$dir" ]; then
 		owner="$dir/owner"
 		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$now" "$SLOTS_GROUP_CLASS" "${dir##*.}" "$(_slots_field "$owner" worktree)" "$(_slots_field "$owner" label)" "$((SLOTS_GROUP_T_GOT - SLOTS_GROUP_T_QUEUED))" "$((now - SLOTS_GROUP_T_GOT))" | _slots_event
-		rm -rf "$dir"
+		_slots_remove_mine "$dir"
 	fi
 	if [ "$left" -eq 0 ] && [ -n "$SLOTS_GROUP_HB" ]; then kill "$SLOTS_GROUP_HB" 2>/dev/null; SLOTS_GROUP_HB=""; fi
 	_slots_errexit_back
@@ -666,7 +700,7 @@ slots_selftest() {
 	export DQ_SLOTS_DIR="$tmp" DQ_SLOTS_POLL_SEC=1 DQ_SLOTS_HEARTBEAT_SEC=1 DQ_SLOTS_CARGO=1 DQ_SLOT_WORKTREE=/x/selftest
 	echo "selftest in $tmp"
 	# 1. capacity 1: three 3 s runs finish in order, one at a time.
-	( bash "$0" run cargo --label a -- bash -c 'echo a-start; sleep 3; echo a-end' >"$tmp/a.log" 2>&1 ) & p1=$!
+	( bash "$0" run cargo --label a -- bash -c 'echo a-start; sleep 4; echo a-end' >"$tmp/a.log" 2>&1 ) & p1=$!
 	sleep 1
 	( bash "$0" run cargo --label b -- bash -c 'echo b-start; sleep 3; echo b-end' >"$tmp/b.log" 2>&1 ) & p2=$!
 	sleep 1
@@ -725,6 +759,34 @@ slots_selftest() {
 	[ -z "$(slots_waiting /x/nobody)" ] || { echo "FAIL: waiting lists another worktree's entry"; ok=0; }
 	rm -rf "$tmp/test_world"
 	unset DQ_SLOTS_TEST_WORLD DQ_SLOTS_MERGE_RESERVE
+	# 7. the claim protocol (one rule for the shell and node implementations): a slot is taken with its owner record in place; a directory with
+	# no owner (an older script's mkdir) is dead only after one 30 s grace; a reaper that finds the guard held leaves the slot; a holder
+	# removes only a slot that is still its own.
+	local cd="$tmp/cargo" dead_owner
+	mkdir -p "$cd/slot.1"
+	_slots_reap "$cd" 2>/dev/null
+	[ -d "$cd/slot.1" ] || { echo "FAIL: a young ownerless slot directory was reaped (its taker may still be writing)"; ok=0; }
+	touch -d "2 minutes ago" "$cd/slot.1"
+	_slots_reap "$cd" 2>/dev/null
+	[ ! -d "$cd/slot.1" ] || { echo "FAIL: an old ownerless slot directory was not reaped"; ok=0; }
+	_slots_claim "$cd/slot.1" "$(_slots_owner_text /x/selftest claim 1)" || { echo "FAIL: claim of a free slot"; ok=0; }
+	[ -f "$cd/slot.1/owner" ] || { echo "FAIL: a claimed slot has no owner record"; ok=0; }
+	_slots_claim "$cd/slot.1" "$(_slots_owner_text /x/other claim2 1)" && { echo "FAIL: a second claim of a held slot succeeded"; ok=0; }
+	[ "$(_slots_field "$cd/slot.1/owner" label)" = claim ] || { echo "FAIL: a failed claim changed the holder's record"; ok=0; }
+	ls -A "$cd" | grep -q '^\.claim\.' && { echo "FAIL: a failed claim left its staging directory"; ok=0; }
+	dead_owner="kind=bash\npid=2999999\nstart=1\nwinpid=2999999\nworktree=/x/dead\nlabel=dead\nstarted=1\npriority=1\n"
+	printf "$dead_owner" >"$cd/slot.1/owner"
+	mkdir "$cd/slot.1.reap"
+	_slots_reap "$cd" 2>/dev/null
+	[ -d "$cd/slot.1" ] || { echo "FAIL: a reaper removed a slot while another reaper held its guard"; ok=0; }
+	rmdir "$cd/slot.1.reap"
+	SLOTS_HELD="$cd/slot.1"; _slots_remove_mine "$SLOTS_HELD" 2>/dev/null
+	[ -d "$cd/slot.1" ] || { echo "FAIL: a holder removed a slot that is no longer its own"; ok=0; }
+	_slots_reap "$cd" 2>/dev/null
+	[ ! -d "$cd/slot.1" ] || { echo "FAIL: a dead holder's slot was not reaped"; ok=0; }
+	_slots_claim "$cd/slot.1" "$(_slots_owner_text /x/selftest claim 1)"; _slots_remove_mine "$cd/slot.1" 2>/dev/null
+	[ ! -d "$cd/slot.1" ] || { echo "FAIL: a holder could not remove its own slot"; ok=0; }
+	SLOTS_HELD=""
 	rm -rf "$tmp"
 	# lane classes: a compiler worktree is priority 0 with one extra cargo slot; a light worktree is refused a compile or test world
 	[ "$(_slots_priority /x/pool-c2)" = 0 ] && [ "$(_slots_priority /x/pool-3)" = 1 ] && [ "$(_slots_extra cargo /x/pool-c1)" = 1 ] && [ "$(_slots_extra cargo /x/pool-3)" = 0 ] && [ "$(_slots_extra dm_compile /x/pool-c1)" = 0 ] 		|| { echo "FAIL: compiler lane priority / extra cargo slot"; ok=0; }

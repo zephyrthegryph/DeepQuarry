@@ -86,7 +86,7 @@ fn generate(tree: &Path, cache: &Path) -> BTreeMap<String, String> {
 
 #[test]
 fn gen_output_does_not_depend_on_the_caches() {
-    common::dmbc_parse();
+    common::production_parse();
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let repo = manifest.parent().unwrap().parent().unwrap();
     let base = std::env::temp_dir().join(format!("dq-cache-truth-{}", std::process::id()));

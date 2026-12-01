@@ -224,6 +224,22 @@ pressure without swapping, and processes mapping the same segment share one phys
 
 ## 3. Architecture
 
+> **Where the code differs (2026-11-30).** This section is the October design. The code today:
+> - `dmbc` is not a thin client: it is the whole compiler, the daemon host and the analysis engine
+>   (`dmbc analyze`); `dmbd` (`crates/dmbc/src/bin/dmbd.rs`) is a small launcher. The daemon is keyed by
+>   the compiler binary's identity (AGENTS.md §4), so any compiler or analyzer change retires every session.
+> - There are more than three memos: besides expansion, lowering and maps, the code keeps disk or memory
+>   stores for initializers, procedure ABI, symbolic artifacts, frontend trees, retained output, the
+>   dependency index, the daemon-wide `shared_store` and dm-session receipts (§3.2).
+> - SHA-256 is used in production (`sha2` in `dmbc`, for example the receiver-proof policy in
+>   `engine_host.rs`) next to xxh3 (§3.3).
+> - No crate depends on rkyv; records are checked by their xxh3 checksum and their own decoders (§3.4).
+> - The DreamMaker fallback on an internal error is opt-in (`DQ_COMPILER_FALLBACK=1`); the default is strict
+>   (§3.6).
+> - There is no `dm-lower` crate: lowering is split between `dmbc/src/lowering/` and `dm-codegen-byond`.
+>   The Phase 2 read-only query API and its export (`dm-analysis`, `dmbc query`) were built, had no caller and
+>   were deleted on 2026-11-30 (§3.8).
+
 ### 3.1 Processes
 
 - **`dmbd`**: one daemon per user. It owns the sessions and the shared memos and listens on a
@@ -983,6 +999,9 @@ are rejected (D10).
 ---
 
 ## 9. Plan
+
+> Historical (7 October). The phases below are the plan as written then, with their day estimates; for the
+> current state see `STATUS.md`.
 
 Durations are rough estimates of focused agent work. Phases run in order; each ends at measurable
 exit criteria. Only one phase is open at a time (§8).

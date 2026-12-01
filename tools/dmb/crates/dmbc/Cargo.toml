@@ -22,7 +22,6 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 memchr = "2"
 fs2 = "0.4"
 dm-tree = { path = "../dm-tree" }
-dm-analysis = { path = "../dm-analysis" }
 dm-preprocess = { path = "../dm-preprocess" }
 dm-syntax = { path = "../dm-syntax" }
 

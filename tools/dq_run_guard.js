@@ -78,10 +78,25 @@ if (!Number.isInteger(root) || root <= 0 || !(capMs > 0) || !registry) {
 const win = process.platform === 'win32';
 const log = (m) => console.log(`dq_run_guard[${root}]: ${m}`);
 
-/** The image name of a live pid (lower case, no .exe), or null when no such process. */
+/** Whether a pid is alive, with no child process: the guard polls this every few seconds. */
+function alive(pid) {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (e) {
+		return e.code === 'EPERM'; // alive, owned by someone else
+	}
+}
+
+/**
+ * The image name of a live pid (lower case, no .exe), or null when no such process. Only for the rare check before a kill:
+ * it starts tasklist. The child shares the guard's console (tools/lib/dq_detach.sh gives the guard a hidden one): node's
+ * windowsHide would instead give each child a console of its own, which Windows Terminal shows as a window.
+ */
 function imageName(pid) {
+	if (!alive(pid)) return null;
 	if (win) {
-		const r = spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true });
+		const r = spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 		const m = /^"([^"]+)","(\d+)"/m.exec(r.stdout || '');
 		return m && Number(m[2]) === pid ? m[1].toLowerCase().replace(/\.exe$/, '') : null;
 	}
@@ -106,7 +121,7 @@ function registered() { // [{pid, name, file}]
 }
 
 function kill(pid) {
-	if (win) spawnSync('taskkill', ['/pid', String(pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true });
+	if (win) spawnSync('taskkill', ['/pid', String(pid), '/t', '/f'], { stdio: 'ignore' });
 	else { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
 }
 
@@ -138,11 +153,12 @@ function someoneWaiting() {
 		const m = /^\.waiting\.(\d+)(\.\d+)?$/.exec(n);
 		if (!m) continue;
 		const pid = Number(m[1]);
-		// a bash pid in the file name is an msys pid; a node pid is a Windows one: either may fail the image check, so a file also counts while it is fresh
+		// the pid in the name is a Windows pid for both writers (dq_machine_slots.sh writes its winpid, node writes process.pid), so the image
+		// check finds the waiting process; a marker whose process is gone is removed
 		let fresh = false;
 		try { fresh = Date.now() - fs.statSync(path.join(registry, n)).mtimeMs < 6 * 3600 * 1000; } catch { /* gone */ }
-		if (fresh && (imageName(pid) !== null || !win)) any = true;
-		else if (!fresh) { try { fs.rmSync(path.join(registry, n), { force: true }); } catch { /* best effort */ } }
+		if (fresh && alive(pid)) any = true;
+		else if (!fresh || win) { try { fs.rmSync(path.join(registry, n), { force: true }); } catch { /* best effort */ } }
 	}
 	return any;
 }
@@ -151,7 +167,7 @@ let cappedAt = 0;
 let startedLogged = false;
 let rootKilled = false;
 function tick() {
-	const rootAlive = imageName(root) !== null;
+	const rootAlive = alive(root);
 	if (!rootAlive) {
 		const n = killRegistered('the run that started it is gone');
 		log(`run shell ended; killed ${n} orphaned process(es); exiting`);
@@ -180,7 +196,7 @@ function tick() {
 		if (!rootKilled && Date.now() - cappedAt >= rootGraceMs) {
 			rootKilled = true;
 			log(`the run shell ${root} is still alive ${rootGraceMs / 1000}s after the cap; killing it`);
-			if (win) spawnSync('taskkill', ['/pid', String(root), '/f'], { stdio: 'ignore', windowsHide: true });
+			if (win) spawnSync('taskkill', ['/pid', String(root), '/f'], { stdio: 'ignore' });
 			else { try { process.kill(root, 'SIGKILL'); } catch { /* gone */ } }
 		}
 	}
