@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { tryDirLock } from './lib/claim_lock';
 import { execLowPriority } from './lib/low_priority';
 import { pruneStaleRunCopies, runCopyBase } from './lib/run_copies';
 import Juke from './juke/index.js';
@@ -1733,29 +1734,10 @@ function acquireRunSlot(): RunSlot {
   for (let k = 1; k <= 64; k++) {
     const tag = `run${k}`;
     const lock = `data/runs/${tag}.lock`;
-    try {
-      fs.mkdirSync(lock);
-    } catch {
-      let owner = 0;
-      try {
-        owner = Number(fs.readFileSync(`${lock}/pid`, 'utf-8').trim());
-      } catch {
-        // lock without a pid yet: its owner is mid-claim, or died mid-claim
-        try {
-          if (Date.now() - fs.statSync(lock).mtimeMs < 60_000) continue;
-        } catch {
-          continue;
-        }
-      }
-      if (pidAlive(owner)) continue;
-      fs.rmSync(lock, { recursive: true, force: true });
-      try {
-        fs.mkdirSync(lock);
-      } catch {
-        continue;
-      }
-    }
-    fs.writeFileSync(`${lock}/pid`, String(process.pid));
+    // one claim protocol (lib/claim_lock.ts): the lock is created atomically with its owner record and broken only when its pid is dead,
+    // so two claimers never both own one run directory and one never deletes the other's live run
+    const held = tryDirLock(lock, 24 * 3600_000, { pid: String(process.pid) });
+    if (!held) continue;
     const dir = `data/runs/${tag}`;
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
@@ -1763,7 +1745,7 @@ function acquireRunSlot(): RunSlot {
     const release = () => {
       if (released) return;
       released = true;
-      fs.rmSync(lock, { recursive: true, force: true });
+      held.release();
     };
     process.on('exit', release);
     return { tag, dir, release };

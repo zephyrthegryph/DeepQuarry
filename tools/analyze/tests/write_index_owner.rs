@@ -35,7 +35,7 @@ const SOURCE: &str = "/obj/a
 
 #[test]
 fn writes_are_keyed_by_the_declaring_type() {
-    common::dmbc_parse();
+    common::production_parse();
     let base = std::env::temp_dir().join(format!("dq-write-index-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(base.join("code")).unwrap();
@@ -69,7 +69,7 @@ fn writes_are_keyed_by_the_declaring_type() {
 
 #[test]
 fn removing_the_only_writer_of_a_name_untracks_the_other_types() {
-    common::dmbc_parse();
+    common::production_parse();
     // The reverse direction: the tree where nothing writes /obj/a's var but an unrelated type's same-named var is written.
     let base = std::env::temp_dir().join(format!("dq-write-index-rev-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);

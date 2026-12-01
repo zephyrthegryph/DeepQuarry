@@ -25,11 +25,18 @@ export type FocusedCompiledCapture = {
   runtimeLibrary?: CapturedRuntimeLibrary;
 };
 function fail(message: string): never { throw new CompilerProvenanceError(message); }
+// validate() runs at capture, at load, twice in verifyHosted and in verifyRetained, once per world, and each used to re-hash the compiler,
+// the receipt and the multi-hundred-MB dmb and rsc. A file whose identity (size, mtime, ctime, inode) is unchanged since it was last hashed
+// has the hash it had: any write moves ctime, so a changed file is still hashed again and still fails its pin.
+const hashed = new Map<string, { key: string; pin: FilePin }>();
+const identity = (s: fs.Stats): string => `${s.size}:${s.mtimeMs}:${s.ctimeMs}:${s.ino}`;
 function filePin(file: string): FilePin {
   if (!path.isAbsolute(file)) fail('Focused capture requires absolute paths.');
   assertDirectoryChain(path.dirname(file));
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink()) fail('Focused capture requires regular files.');
+  const known = hashed.get(path.resolve(file));
+  if (known && known.key === identity(stat)) return { ...known.pin };
   const descriptor = fs.openSync(file, 'r');
   try {
     const before = fs.fstatSync(descriptor);
@@ -46,7 +53,9 @@ function filePin(file: string): FilePin {
     }
     const after = fs.fstatSync(descriptor);
     if (bytes !== before.size || after.size !== before.size || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs) fail('Focused artifact changed during hashing.');
-    return { path: path.resolve(file), sha256: hash.digest('hex'), bytes };
+    const pin = { path: path.resolve(file), sha256: hash.digest('hex'), bytes };
+    hashed.set(pin.path, { key: identity(after), pin });
+    return { ...pin };
   } finally { fs.closeSync(descriptor); }
 }
 function verify(pin: FilePin): void {

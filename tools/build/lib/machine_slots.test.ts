@@ -196,6 +196,48 @@ describe('the queue', () => {
     s?.release();
     delete process.env.DQ_SLOTS_STALE_SEC;
   });
+
+  test('a directory with no owner is dead only after the one 30 s grace (the shell rule), never after 2 s', async () => {
+    process.env.DQ_SLOTS_CARGO = '1';
+    const dir = path.join(tmp, 'cargo', 'slot.1');
+    fs.mkdirSync(dir, { recursive: true });
+    const young = new Date(Date.now() - 5000);
+    fs.utimesSync(dir, young, young);
+    // another taker is still writing its owner: a second waiter must not take the slot
+    const waiter = acquireSlot('cargo', 'waiter', quiet);
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(fs.existsSync(dir)).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'owner'))).toBe(false);
+    const old = new Date(Date.now() - 60_000);
+    fs.utimesSync(dir, old, old);
+    const s = await waiter;
+    expect(s).not.toBeNull();
+    s?.release();
+  }, 20000);
+
+  test('a holder reaped for a stale heartbeat never removes the slot its successor took', async () => {
+    process.env.DQ_SLOTS_CARGO = '1';
+    const first = await acquireSlot('cargo', 'first', quiet);
+    expect(first).not.toBeNull();
+    const dir = path.join(tmp, 'cargo', 'slot.1');
+    // the slot is taken over by someone else (the first holder was reaped): rewrite the owner as another process
+    fs.writeFileSync(path.join(dir, 'owner'), `kind=bash\npid=${process.pid + 1}\nwinpid=${process.pid}\nworktree=/x/second\nlabel=second\nstarted=1\n`);
+    first?.release();
+    expect(fs.existsSync(path.join(dir, 'owner'))).toBe(true);
+  });
+
+  test('a reaper that finds the guard held leaves the slot, and a taken slot always has its owner record', async () => {
+    process.env.DQ_SLOTS_CARGO = '2';
+    const base = path.join(tmp, 'cargo');
+    fs.mkdirSync(path.join(base, 'slot.1'), { recursive: true });
+    fs.writeFileSync(path.join(base, 'slot.1', 'owner'), `kind=node\npid=2147480000\nwinpid=2147480000\nworktree=/x/crashed\nlabel=crashed\nstarted=1\n`);
+    fs.mkdirSync(path.join(base, 'slot.1.reap'));
+    const s = await acquireSlot('cargo', 'other', quiet);
+    expect(s?.index).toBe(2);
+    expect(fs.existsSync(path.join(base, 'slot.1', 'owner'))).toBe(true);
+    expect(fs.existsSync(path.join(base, 'slot.2', 'owner'))).toBe(true);
+    s?.release();
+  });
 });
 
 describe('agrees with tools/dq_machine_slots.sh', () => {

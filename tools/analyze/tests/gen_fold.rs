@@ -27,7 +27,7 @@ fn gen(tree: &Path, cache: &Path) -> (String, bool) {
 
 #[test]
 fn a_fold_renders_only_when_an_input_changed_and_then_as_a_cold_run_does() {
-    common::dmbc_parse();
+    common::production_parse();
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let repo = manifest.parent().unwrap().parent().unwrap();
     let base = std::env::temp_dir().join(format!("dq-gen-fold-{}", std::process::id()));

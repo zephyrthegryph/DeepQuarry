@@ -122,9 +122,10 @@ untracked_state() {
 	printf '%s\n' "$names" | git hash-object --stdin-paths 2>/dev/null
 }
 
-# A digest of the tree a run tests: HEAD, the tracked changes and the untracked sources. Any edit moves it.
+# A digest of the tree a run tests: HEAD, the tracked changes and every untracked file. Any edit moves it.
 tree_digest() {
-	{ git rev-parse HEAD; git diff HEAD; untracked_state code tools tgui/packages; } 2>/dev/null | sha1sum | cut -c1-16
+	# every untracked non-ignored file, as focused_compile_key does: the compiled inputs span interface/, maps/, icons/, config/ and html/ too
+	{ git rev-parse HEAD; git diff HEAD; untracked_state; } 2>/dev/null | sha1sum | cut -c1-16
 }
 
 # One ledger row per finished run: epoch, key, exit code, failed count, result json, head, the arguments.

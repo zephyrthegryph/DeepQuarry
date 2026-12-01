@@ -27,6 +27,27 @@ use std::{
     },
 };
 static NEXT: AtomicU64 = AtomicU64::new(0);
+/// The machine-wide cache root every compiler cache lives under, resolved once per call from configuration: `DQ_CACHE_ROOT`
+/// (the build tooling's variable), else on Windows the conventional `E:/dq-cache` when that directory exists. `None` means
+/// "no machine root": each caller then uses its per-user default (a machine without an E: drive used to fail every daemon
+/// cache open and publication lease unless `DMB_CACHE_DIR` was set).
+pub fn machine_cache_root() -> Option<PathBuf> {
+    if let Some(root) = std::env::var_os("DQ_CACHE_ROOT").filter(|root| !root.is_empty()) {
+        return Some(PathBuf::from(root));
+    }
+    let conventional = Path::new("E:/dq-cache");
+    (cfg!(windows) && conventional.is_dir()).then(|| conventional.to_path_buf())
+}
+/// The per-user cache directory used when there is no machine root: `%LOCALAPPDATA%` on Windows, else `XDG_CACHE_HOME` or
+/// `~/.cache`.
+pub fn user_cache_dir() -> Option<PathBuf> {
+    let from = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
+    if cfg!(windows) {
+        from("LOCALAPPDATA").or_else(|| from("USERPROFILE").map(|home| home.join(".cache")))
+    } else {
+        from("XDG_CACHE_HOME").or_else(|| from("HOME").map(|home| home.join(".cache")))
+    }
+}
 static WRITE_OBSERVER: std::sync::OnceLock<fn(u64)> = std::sync::OnceLock::new();
 /// Register the process-wide callback told how many bytes each newly published segment added (amortized budget passes run from it).
 pub fn set_write_observer(observer: fn(u64)) {
@@ -129,18 +150,12 @@ impl Cache {
             }
             return Ok(PathBuf::from(root));
         }
-        let root = if cfg!(windows) {
-            PathBuf::from("E:/dq-cache/dmbd/cache")
-        } else if let Some(root) = std::env::var_os("XDG_CACHE_HOME") {
-            PathBuf::from(root).join("dmbd")
-        } else {
-            PathBuf::from(
-                std::env::var_os("HOME")
-                    .ok_or_else(|| CacheError::Invalid("HOME unavailable".into()))?,
-            )
-            .join(".cache/dmbd")
-        };
-        Ok(root)
+        if let Some(machine) = machine_cache_root() {
+            return Ok(machine.join("dmbd").join("cache"));
+        }
+        user_cache_dir()
+            .map(|dir| dir.join("dmbd"))
+            .ok_or_else(|| CacheError::Invalid("no cache directory: set DMB_CACHE_DIR or DQ_CACHE_ROOT".into()))
     }
     /// Check quota-aware available space before appending a segment. This never
     /// skips a record; shortages are explicit publication errors.
@@ -231,6 +246,8 @@ impl Cache {
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| CacheError::Invalid(e.to_string()))?
             .as_nanos();
+        // A crash between this create and the rename below leaves the file behind; `evict_to_limits` reaps names of
+        // this shape once they are older than `store_budget::ORPHAN_TMP_AGE`.
         let temporary = self.root.join(format!(
             ".{id:032x}-{}-{stamp}-{nonce}.tmp",
             std::process::id()
@@ -245,11 +262,10 @@ impl Cache {
             drop(file);
             // On Windows rename never replaces an existing destination. A competing
             // identical publisher may win; compare exact bytes before accepting it.
+            // `publish_staged_file` counts the bytes when its rename lands them (and nothing when an identical
+            // segment already existed); counting here as well doubled every direct publish in the write accounting.
             self.publish_staged_file(id, &temporary, extension)
         })();
-        if result.is_ok() {
-            observe_write(bytes.len() as u64);
-        }
         let _ = fs::remove_file(&temporary);
         result
     }

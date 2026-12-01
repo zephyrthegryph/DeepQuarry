@@ -24,6 +24,7 @@ R="$T/repo"
 mkdir -p "$R/tools/build" "$R/code" "$R/code/tests/unit_tests" "$T/bin" "$T/slots"
 export DQ_FOCUSED_NO_TOOL_PREBUILD=1 # the fake tree has a stub build.sh; the prebuild is not what this test measures
 for f in dq_focused_test.sh dq_test_tiers.sh dq_run_guard.js dq_machine_slots.sh dq_below_normal.sh; do cp "$ROOT/tools/$f" "$R/tools/$f"; done
+mkdir -p "$R/tools/lib" && cp "$ROOT/tools/lib/dq_lock.sh" "$R/tools/lib/dq_lock.sh"   # dq_machine_slots.sh sources it (holder liveness, the reap guard)
 # The fake world: a process whose image name matches the guard's pattern (dreamdaemon), sleeping.
 SLEEP="$(command -v sleep)"
 case "$SLEEP" in *.exe) cp "$SLEEP" "$T/bin/dreamdaemon.exe" ;; *) cp "$SLEEP" "$T/bin/dreamdaemon" 2>/dev/null || cp "$(readlink -f "$SLEEP")" "$T/bin/dreamdaemon" ;; esac
@@ -139,6 +140,12 @@ d2="$(cd "$R" && tree_digest)"; k2="$(cd "$R" && focused_compile_key)"
 printf 'changed\n' >"$R/code/ignored.out"
 [ "$d2" = "$(cd "$R" && tree_digest)" ] && ok "an ignored file does not move the digest" || fail "an ignored file moved the digest"
 rm -f "$R/code/scratch_untracked.dm" "$R/code/ignored.out" "$R/.gitignore"
+# a new untracked file in any other compiled input root (interface, maps/common, icons, config, html) moves the digest too, so a rerun is not reported as a pass
+for rel in interface/x.dm maps/common/x.dm icons/x.png.toml config/x.txt html/x.html; do
+	dd0="$(cd "$R" && tree_digest)"; mkdir -p "$R/$(dirname "$rel")"; printf 'new\n' >"$R/$rel"
+	[ "$dd0" != "$(cd "$R" && tree_digest)" ] && ok "a new untracked $rel moves the rerun digest" || fail "a new untracked $rel left the rerun digest unchanged"
+	rm -f "$R/$rel"
+done
 
 # ---- 3. no orphans when the shell dies --------------------------------------------------------------------------------------
 rm -f "$T/dd.pid" "$T/build.pid"

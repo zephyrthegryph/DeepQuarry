@@ -12,7 +12,7 @@ fn mtime(p: &Path) -> std::time::SystemTime {
 
 #[test]
 fn gen_returns_at_once_when_nothing_changed_and_restores_from_the_shared_store() {
-    common::dmbc_parse();
+    common::production_parse();
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let repo = manifest.parent().unwrap().parent().unwrap();
     let base = std::env::temp_dir().join(format!("dq-gen-memo-{}", std::process::id()));

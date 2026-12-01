@@ -1,12 +1,11 @@
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 const MAX_FRAME: usize = 4 * 1024 * 1024;
-pub(super) const VERSION: u32 = 7;
+pub(super) const VERSION: u32 = 8;
 #[derive(Serialize, Deserialize)]
 pub(super) enum Request {
     Hello { version: u32, compiler: u128 },
     Retire,
-    Query(super::query::QueryRequest),
     Build(crate::request::BuildRequest),
     /// `dmbc analyze` (`super::analysis`).
     Analyze(super::analysis::AnalyzeRequest),
@@ -26,7 +25,6 @@ pub(super) enum Reply {
     },
     Rejected(crate::request_failure::RequestFailure),
     Retiring,
-    Query(super::query::QueryReply),
     /// An analysis request finished with this exit code (its output came before, as `Diagnostic` frames).
     Analyzed(u8),
     /// Part of a remembered analysis answer as data (`analysis::Answered` in JSON, split over frames; before `Analyzed`).

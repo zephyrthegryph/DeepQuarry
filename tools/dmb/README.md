@@ -1,20 +1,21 @@
 # BYOND compiled format tooling
 
-## Native v2 (Phase 1 closed 2026-10-12)
+## Native compiler (`dmbc`)
 
-[DESIGN.md](DESIGN.md) defines the replacement architecture;
-[STATUS.md](STATUS.md) records current evidence and unfinished gates.
-The new uncached command uses captured semantic inputs and publishes an
-immutable DMB/RSC pair before installing the conventional manifest output paths:
+[STATUS.md](STATUS.md) is the current state; [DESIGN.md](DESIGN.md) is the design record (its §3 notes
+where the code differs). A compile publishes an immutable DMB/RSC pair before installing the conventional
+manifest output paths:
 
 ```powershell
 cargo run -j1 --manifest-path tools/dmb/Cargo.toml -p dmbc -- compile deepquarry.dme --workers 2 -DCITESTING=1 --progress
 ```
 
-This path is experimental. Captured historical DeepQuarry builds complete and
-match independent fresh-native outputs; that does not establish BYOND runtime
-parity or current-master admission. Unsupported semantics fail before output
-publication. The CLI and daemon share the request pipeline; `--no-daemon` selects
+`dmbc` is the default compiler of every local build (`tools/build/build.sh dm`, `dm-test`,
+`dq_focused_test.sh`) and of CI (`tools/ci/compile_and_run.sh`); `DQ_COMPILER=dreammaker` selects
+DreamMaker, and the automatic DreamMaker fallback on an internal error is opt-in (`DQ_COMPILER_FALLBACK=1`).
+CI's DreamMaker cross-check (`tools/ci/dm_equiv.sh`, `dmb-equiv`) compares the production and unit-test
+worlds both compilers build. The workspace's Rust tests run in `.github/workflows/dm_compiler_invariants.yml`.
+Unsupported semantics fail before output publication. The CLI and daemon share the request pipeline; `--no-daemon` selects
 a one-shot host. With the disk cache, a one-shot compile restores the stored patch
 base of its program text and declarations and patches a body edit on it, and a whole
 compile stores its base for the next process (on by default; `DMB_ONE_SHOT_PATCH_BASE=0`
@@ -44,7 +45,9 @@ measured receipts in `phase0/migration_checkpoint_20261009.json` for validation 
 hash and ids. Native compiler crates depend on it directly. `crates/dmb-opendream` holds the old
 OpenDream-output translator (`od_lower`, `od_emit`, `translate`), the structural comparator
 (`compare`), the `dmb-inspect` tool and the format-investigation examples
-(`cargo run -p dmb-opendream --example NAME`). There are no Cargo features to select.
+(`cargo run -p dmb-opendream --example NAME`). No compiler crate depends on it; the build tool's
+`DQ_COMPILER=shadow` mode runs `dmb-inspect structural-diff` (named by `DQ_DMB_INSPECT`). There are no Cargo
+features to select.
 
 On Windows, pairs share `%LOCALAPPDATA%/dmbd/pairs` on that drive and
 `<drive>:\dq-cache\dmbd\pairs` on other drives (it used to be `<drive>:\.dmbd\pairs`; the first
@@ -414,7 +417,7 @@ bytecode lowering, and cross-table references without reading or compressing
 resource payloads. It writes no DMB/RSC files:
 
 ```powershell
-cargo run --release --manifest-path tools/dmb/Cargo.toml -- od-diagnostic `
+cargo run --release --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- od-diagnostic `
     C:\path\to\program.json C:\path\to\baseline.json `
     C:\path\to\native_template.dmb C:\path\to\resource-root
 ```
@@ -427,7 +430,7 @@ When the full diagnostic stops at the first unsupported procedure,
 first lowering error. It writes no output files:
 
 ```powershell
-cargo run --release --manifest-path tools/dmb/Cargo.toml -- od-lowering-audit `
+cargo run --release --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- od-lowering-audit `
     C:\path\to\program.json C:\path\to\baseline.json `
     C:\path\to\native_template.dmb C:\path\to\resource-root --examples=10
 ```
@@ -456,7 +459,7 @@ With the pinned exporter patch, the full DeepQuarry map passes this semantic
 comparison against its native BYOND 516 DMB.
 
 ```powershell
-cargo run --release --manifest-path tools/dmb/Cargo.toml -- od-map-audit `
+cargo run --release --manifest-path tools/dmb/Cargo.toml -p dmb-opendream --bin dmb-inspect -- od-map-audit `
     C:\path\to\program.json C:\path\to\baseline.json `
     C:\path\to\native_template.dmb C:\path\to\resource-root `
     C:\path\to\reference.dmb
@@ -475,12 +478,12 @@ and stops the process it started:
 
 ## Documents
 
-Current: [STATUS.md](STATUS.md) (state, numbers, lanes), [DESIGN.md](DESIGN.md) (binding design and
+Current: [STATUS.md](STATUS.md) (state and how it is tested), [DESIGN.md](DESIGN.md) (design and
 decision record), contract files [PREPROCESS.md](PREPROCESS.md), [LINK.md](LINK.md),
-[PUBLISH.md](PUBLISH.md), [QUERY.md](QUERY.md), [PARALLEL.md](PARALLEL.md),
-[PERFORMANCE.md](PERFORMANCE.md), and the format notes [FORMAT.md](FORMAT.md),
+[PUBLISH.md](PUBLISH.md), [PARALLEL.md](PARALLEL.md), and the format notes [FORMAT.md](FORMAT.md),
 [RSC_TIMESTAMPS.md](RSC_TIMESTAMPS.md), [RESOURCE_FILENAME_ENCODING.md](RESOURCE_FILENAME_ENCODING.md),
 [HUB_PASSWORD_FORMAT.md](HUB_PASSWORD_FORMAT.md), [CLIENT_HEADER_PROBES.md](CLIENT_HEADER_PROBES.md),
 [OPENDREAM_OPCODE_MATRIX.md](OPENDREAM_OPCODE_MATRIX.md). Translator-era notes live beside the
-translator in `crates/dmb-opendream/doc/`. Superseded plans, the pre-2026-10-12 status log and the
-7 October review are in `archive/`.
+translator in `crates/dmb-opendream/doc/`. Superseded plans, the pre-2026-10-12 status log, the
+7 October review, the 1 October prototype's measurements (`archive/PERFORMANCE_prototype_20261001.md`)
+and the removed semantic query export's contract (`archive/QUERY_semantic_export.md`) are in `archive/`.

@@ -28,7 +28,7 @@ fn build_defaults_and_supplied_workers_preserve_existing_admission() {
     assert!(request.cache_root.as_ref().unwrap().is_absolute());
     // Stage worker clamps remain in their existing implementations. Parsing
     // must not impose a new limit or silently change a supplied request.
-    assert_eq!(build(&["analyze", "a.dme", "--workers", "99"]).workers, 99);
+    assert_eq!(build(&["compile", "a.dme", "--workers", "99"]).workers, 99);
     assert_eq!(
         parse_args(&["compile", "a.dme", "--workers", "0"])
             .unwrap_err()
@@ -136,7 +136,7 @@ fn first_argument_error_and_existing_messages_are_preserved() {
         ),
         (
             vec!["compile", "a.dme", "b.dme"],
-            "analyze accepts one project manifest",
+            "compile accepts one project manifest",
         ),
         (
             vec!["compile", "a.dme", "--trace"],
@@ -169,7 +169,7 @@ fn first_argument_error_and_existing_messages_are_preserved() {
             "invalid define name \"9INVALID\"",
         ),
         (vec!["compile"], "a project manifest is required"),
-        (vec!["unknown"], "expected analyze, compile or prepare-query"),
+        (vec!["unknown"], "expected compile"),
     ] {
         assert_eq!(parse_args(&arguments).unwrap_err().to_string(), expected);
     }
@@ -203,120 +203,4 @@ fn runner_keeps_canonicalization_before_conflicting_record_replay_error() {
             .to_string(),
         expected
     );
-}
-
-#[test]
-fn executable_analysis_is_explicit_and_never_a_compile_option() {
-    let arguments = ["analyze", "project.dme", "--bodies"].map(str::to_owned);
-    let Command::Build(request) = crate::cli::parse(&arguments).unwrap() else {
-        panic!("build request")
-    };
-    assert_eq!(request.command, BuildCommand::AnalyzeBodies);
-    let arguments = ["compile", "project.dme", "--bodies"].map(str::to_owned);
-    assert!(crate::cli::parse(&arguments).is_err());
-}
-
-#[test]
-fn resolved_analysis_is_explicit_and_disjoint_from_lexical_mode() {
-    let arguments = ["analyze", "project.dme", "--resolved"].map(str::to_owned);
-    let Command::Build(request) = crate::cli::parse(&arguments).unwrap() else {
-        panic!("build request")
-    };
-    assert_eq!(request.command, BuildCommand::AnalyzeResolved);
-    assert!(request.engine_template.is_none()); // runner selects the pinned embedded template
-    for arguments in [
-        ["compile", "project.dme", "--resolved"],
-        ["analyze", "--bodies", "--resolved"],
-        ["analyze", "--resolved", "--bodies"],
-    ] {
-        assert!(crate::cli::parse(&arguments.map(str::to_owned)).is_err());
-    }
-}
-
-#[test]
-fn query_command_is_read_only_and_rejects_build_options() {
-    let args = ["query", "request.json", "--jsonl"].map(str::to_string);
-    assert!(matches!(
-        parse(&args).unwrap(),
-        Command::Query { jsonl: true, .. }
-    ));
-    assert!(parse(&["query".into()]).is_err());
-    assert!(parse(&[
-        "query".into(),
-        "request.json".into(),
-        "--workers".into(),
-        "8".into()
-    ])
-    .is_err());
-}
-
-#[test]
-fn retained_export_cli_is_a_pinned_query_route_not_a_build() {
-    assert!(matches!(
-        parse(&["query", "request.json", "--export-jsonl"].map(str::to_owned)).unwrap(),
-        Command::QueryExport { .. }
-    ));
-    assert!(
-        parse(&["query", "request.json", "--export-jsonl", "--bodies"].map(str::to_owned)).is_err()
-    );
-}
-
-#[test]
-fn retained_export_quotas_are_explicit_bounded_and_unique() {
-    let command = parse(
-        &[
-            "query",
-            "request.json",
-            "--export-jsonl",
-            "--max-items",
-            "2000000",
-            "--max-pages",
-            "20000",
-        ]
-        .map(str::to_owned),
-    )
-    .unwrap();
-    assert!(
-        matches!(command, Command::QueryExport { limits, .. } if limits.max_items == 2000000 && limits.max_pages == 20000)
-    );
-    for tail in [
-        vec!["--max-items", "0"],
-        vec!["--max-pages", "131073"],
-        vec!["--max-items", "4294967296"],
-        vec!["--max-items", "1", "--max-items", "2"],
-    ] {
-        let mut args = vec!["query", "request.json", "--export-jsonl"];
-        args.extend(tail);
-        assert!(parse(&args.into_iter().map(str::to_owned).collect::<Vec<_>>()).is_err());
-    }
-}
-
-#[test]
-fn query_preparation_carries_ordinary_configuration_without_analysis_modes() {
-    let arguments = [
-        "prepare-query",
-        "project.dme",
-        "--exact-inputs",
-        "--no-cache",
-        "--engine-template",
-        "template.bin",
-        "--bootstrap-catalog",
-        "-DFLAG=7",
-        "--workers",
-        "1",
-    ]
-    .map(str::to_owned);
-    let Command::Build(request) = crate::cli::parse(&arguments).unwrap() else {
-        panic!("build request")
-    };
-    assert_eq!(request.command, BuildCommand::PrepareQuery);
-    assert!(request.exact_inputs && request.no_cache && request.bootstrap_catalog);
-    assert_eq!(request.defines.get("FLAG").map(String::as_str), Some("7"));
-    assert_eq!(request.workers, 1);
-    for option in ["--resolved", "--bodies"] {
-        assert!(
-            crate::cli::parse(&["prepare-query".into(), "project.dme".into(), option.into()])
-                .is_err()
-        );
-    }
 }
