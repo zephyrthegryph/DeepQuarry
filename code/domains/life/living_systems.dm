@@ -518,9 +518,13 @@ GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
 	var/list/size = getviewsize(view)
 	return min(size[1], size[2]) / 2
 
-/// How wide the night-vision disc reaches, in tiles: the darksight distance (one more past DARKSIGHT_MIN_SIGHT, where the disc's faded rim needs room), never past the view.
+/// How wide the night-vision disc reaches, in tiles: to the outer edge of the last tile the sight shows (DARKSIGHT_SIGHT_EDGE past the darksight distance), never past
+/// the view. The icon fades to nothing at its rim, so the glow is gone exactly where sight ends: under the DM lighting engine BYOND hides the dark turfs past see_in_dark,
+/// and a disc that was still bright there (it used to reach a tile further) ended in a hard edge; under client lighting the fade is the edge of night vision itself.
 /proc/darksight_radius(sight, view_radius)
-	return clamp(sight > DARKSIGHT_MIN_SIGHT ? sight + 1 : sight, 0, view_radius)
+	if(sight <= 0)
+		return 0
+	return clamp(sight + DARKSIGHT_SIGHT_EDGE, 0, view_radius)
 
 /// The scale to draw the 480 px overlay icon at so its disc reaches darksight_radius().
 /proc/darksight_scale(sight, view_radius)
@@ -560,6 +564,8 @@ GLOBAL_TABLE(global_hud_overlays, GLOBAL_PROC_REF(build_global_hud_overlays))
 	var/distance = abs(current-adjust_to)		//Used for how long to animate for
 	if(distance < 0.01 && abs(current_scale - scale) < 0.02) return //We're already all set
 
+	if(abs(current_scale - scale) >= 0.02) // the disc's size follows see_in_dark and the view: rare, so always logged
+		log_world("darksight: [src] ([ckey]) night-vision disc scale [round(current_scale, 0.01)] -> [round(scale, 0.01)] (see_in_dark [see_in_dark], seedarkness [seedarkness], sight [sight], radius [darksight_radius(sight, view_radius)] of view radius [view_radius])")
 	if(client_glow_trace_line())
 		log_world("client lighting: night vision of [src] eases from alpha [round(current * 255)] to [round(adjust_to * 255)] at scale [round(scale, 0.01)] (turf brightness [round(brightness, 0.01)], sight [sight] of view radius [view_radius])")
 	animate(dsoverlay, alpha = (adjust_to*255), transform = matrix(scale, 0, 0, 0, scale, 0), time = max(distance * 10 SECONDS, 1 SECONDS))
