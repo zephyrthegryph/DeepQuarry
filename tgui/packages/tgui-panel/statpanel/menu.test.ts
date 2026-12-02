@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { allCommands } from './menu';
+import { allCommands, HELP_ITEMS, QUICK_ITEMS } from './menu';
 
 const skin = readFileSync(
   join(import.meta.dir, '../../../../interface/skin.dmf'),
@@ -43,6 +43,11 @@ describe('stat panel menu', () => {
     expect(NATIVE_MENU_COMMANDS.filter((c) => !reachable.includes(c))).toEqual(
       [],
     );
+  });
+
+  it('the station wiki stays reachable: the Status quick row and the Help section', () => {
+    expect(QUICK_ITEMS.map((item) => item.command)).toContain('station-wiki');
+    expect(HELP_ITEMS.map((item) => item.command)).toContain('station-wiki');
   });
 
   it('the menu bar and link strip left the skin', () => {
