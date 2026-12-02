@@ -336,6 +336,7 @@ CAPABILITIES(/mob/living/simple_mob/combat_ai_tactics_subject)
 	var/list/pair = ai_pair(ai_floor(0), ai_floor(2))
 	var/mob/living/simple_mob/S = pair[1]
 	var/datum/ai_brain/B = S.ai_brain
+	S.luminosity = 8 // the test floor is unlit and view() shows nothing on a dark turf
 	TEST_ASSERT_EQUAL(dq_ai_test_score(dq_ai_test_eval(B, /datum/ai_behavior/threaten)), 45, "threaten did not score 45 in view range")
 	var/datum/ai_behavior/threaten/T = dq_get_behavior(/datum/ai_behavior/threaten)
 	TEST_ASSERT_EQUAL(T.start(B, pair[2], null), DQ_BEHAVIOR_DONE, "threaten is a single-tick action")
@@ -597,5 +598,37 @@ CAPABILITIES(/mob/living/simple_mob/combat_ai_tactics_subject)
 	TEST_ASSERT_NULL(dq_ai_test_eval(B, /datum/ai_behavior/maul_unconscious), "maul scored a conscious mob")
 	H.set_stat(UNCONSCIOUS)
 	TEST_ASSERT_EQUAL(dq_ai_test_score(dq_ai_test_eval(B, /datum/ai_behavior/maul_unconscious)), 50, "maul did not score 50 for a downed mob in reach")
+
+// --- threaten: who is warned, and from where ----------------------------------------------------
+
+/// A passive pet (Ian) is not hostile to a player beside him: no threat display, and threaten scores nothing even with the player as his target.
+/datum/unit_test/dq_ai_threaten_passive_pet_silent
+
+/datum/unit_test/dq_ai_threaten_passive_pet_silent/Run()
+	var/mob/living/simple_mob/S = allocate(/mob/living/simple_mob/animal/passive/dog/corgi/Ian, ai_floor(0))
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, ai_floor(1))
+	var/datum/ai_brain/B = S.ai_brain
+	TEST_ASSERT_NOTNULL(B, "Ian has no brain")
+	TEST_ASSERT(B.disposition_to(H) > DQ_DISPOSITION_HOSTILE, "Ian is hostile to a player beside him")
+	var/list/behaviors = TYPE_TABLE_GET(S, get_ai_behaviors) || dq_default_behavior_list_for(S)
+	TEST_ASSERT(!(/datum/ai_behavior/threaten in behaviors), "Ian carries the threaten display")
+	rel_set(B, nameof(B.primary_threat), H) // as if something made the player his target without a grudge
+	TEST_ASSERT_NULL(dq_ai_test_eval(B, /datum/ai_behavior/threaten), "threaten scored against a player Ian is not hostile to")
+
+/// A hostile mob warns what it sees and nothing behind an opaque blocker.
+/datum/unit_test/dq_ai_threaten_needs_sight
+
+/datum/unit_test/dq_ai_threaten_needs_sight/Run()
+	var/list/pair = ai_pair(ai_floor(0), ai_floor(4))
+	var/mob/living/simple_mob/S = pair[1]
+	var/datum/ai_brain/B = S.ai_brain
+	var/mob/living/carbon/human/H = pair[2]
+	S.luminosity = 8 // the test floor is unlit and view() shows nothing on a dark turf
+	TEST_ASSERT(B.disposition_to(H) <= DQ_DISPOSITION_HOSTILE, "the given target is not hostile to the subject (disposition [B.disposition_to(H)])")
+	TEST_ASSERT(H in view(B.vision_range, S), "the target is not in the subject's view (vision [B.vision_range])")
+	TEST_ASSERT_EQUAL(dq_ai_test_score(dq_ai_test_eval(B, /datum/ai_behavior/threaten)), 45, "threaten did not score a hostile in plain sight")
+	var/obj/blocker = allocate(/obj, ai_floor(2))
+	blocker.set_opacity(TRUE)
+	TEST_ASSERT_NULL(dq_ai_test_eval(B, /datum/ai_behavior/threaten), "threaten scored a target behind an opaque blocker")
 
 #endif
