@@ -47,6 +47,7 @@ import {
   type DockGroup,
   type DockWindow,
   dropIndex,
+  expandedBefore,
   fillHeight,
   fillIndexOf,
   fitHeights,
@@ -467,10 +468,11 @@ function measureHeights(): Measured {
   return out;
 }
 
+/** Drags the boundary between entry `aboveId` and the expanded entry `below` (null at the column's foot): from the upper's foot grip or the lower's top grip. */
 function startResize(
   event: ReactPointerEvent<HTMLElement>,
   host: ColumnHost,
-  group: DockGroup,
+  aboveId: string,
   below: string | null,
 ) {
   if (event.button !== 0) {
@@ -480,9 +482,17 @@ function startResize(
   const target = event.currentTarget;
   const pointer = event.pointerId;
   const startY = event.clientY;
-  const startHeight = drawnHeight(group.id, group.height);
+  const startHeight = drawnHeight(
+    aboveId,
+    host.state.groups.find((g) => g.id === aboveId)?.height ?? 0,
+  );
   const belowStart = below ? drawnHeight(below, 0) : 0;
-  target.setPointerCapture(pointer);
+  try {
+    // A fast drag leaves the thin bar: the captured pointer keeps sending its moves here.
+    target.setPointerCapture(pointer);
+  } catch {
+    // The pointer is gone already: the drag follows the moves it gets.
+  }
   // The whole column redraws on each resize: at most once a frame, and the last height is always applied.
   let dy = 0;
   let frame = 0;
@@ -490,7 +500,7 @@ function startResize(
     frame = 0;
     host.dispatch({
       type: 'boundary',
-      above: group.id,
+      above: aboveId,
       below,
       aboveStart: startHeight,
       belowStart,
@@ -509,8 +519,12 @@ function startResize(
     target.removeEventListener('pointermove', move);
     target.removeEventListener('pointerup', end);
     target.removeEventListener('pointercancel', end);
-    if (target.hasPointerCapture(pointer)) {
-      target.releasePointerCapture(pointer);
+    try {
+      if (target.hasPointerCapture(pointer)) {
+        target.releasePointerCapture(pointer);
+      }
+    } catch {
+      // Released with the pointer.
     }
   };
   target.addEventListener('pointermove', move);
@@ -570,6 +584,8 @@ const Group = memo(function Group(
     fill: boolean;
     /** The expanded, non-filling entry under this one: the grip's other side (null: the chat, or nothing). */
     below: string | null;
+    /** The expanded entry over this one: its top grip's other side (null: the first entry). Drawn on the filling entry only. */
+    above: string | null;
     /** The height it is drawn at (fitHeights()): its own, or less on a column too short for every entry. */
     height: number;
     host: ColumnHost;
@@ -582,6 +598,7 @@ const Group = memo(function Group(
     group,
     fill,
     below,
+    above,
     height,
     host,
     setDrag,
@@ -676,6 +693,16 @@ const Group = memo(function Group(
         minHeight: fill && !collapsed ? `${fillHeight(group)}px` : undefined,
       }}
     >
+      {fill && above !== null && (
+        <div
+          className="column-grip column-grip--top"
+          data-column-grip-top={group.id}
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize the chat"
+          onPointerDown={(event) => startResize(event, host, above, group.id)}
+        />
+      )}
       <div
         className={`column-head${lit ? ' column-head--lit' : ''}`}
         data-column-head={group.id}
@@ -763,13 +790,25 @@ const Group = memo(function Group(
           {ghost && <div className="column-body__ghost">{ghost}</div>}
           <div
             className={`column-grip${fill ? ' column-grip--fill' : ''}`}
-            onPointerDown={(event) => startResize(event, host, group, below)}
+            onPointerDown={(event) =>
+              startResize(event, host, group.id, below)
+            }
           />
         </div>
       )}
     </div>
   );
 });
+
+/** The expanded entry before `index` (the other side of a filling entry's top grip), or null at the column's head. */
+function aboveOf(
+  groups: DockGroup[],
+  index: number,
+  host: ColumnHost,
+): string | null {
+  const at = expandedBefore(groups, index, (g) => host.collapsed(g));
+  return at >= 0 ? groups[at].id : null;
+}
 
 /** The expanded entry after `index` (the other side of this entry's grip), or null at the column's foot. */
 function belowOf(
@@ -815,6 +854,7 @@ export function Column() {
           index={index}
           fill={index === fillAt}
           below={belowOf(groups, index, host)}
+          above={aboveOf(groups, index, host)}
           height={heights[index]}
           host={host}
           version={version}
