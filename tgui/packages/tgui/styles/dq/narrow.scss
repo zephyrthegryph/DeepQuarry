@@ -49,8 +49,9 @@
   }
   // Side-by-side columns of sections (a sidebar beside a list, a lathe's categories, queue and designs) stack one under the
   // other instead of squeezing every column below its content's width; the window scrolls to reach the lower ones.
-  .Stack--horizontal:has(> .Stack__item > .Section),
-  .Stack--horizontal:has(> .Stack__item > .Stack > .Stack__item > .Section) {
+  // A Stack marked keep-columns (className) stays side by side: its columns are proportional, not content-sized.
+  .Stack--horizontal:not(.keep-columns):has(> .Stack__item > .Section),
+  .Stack--horizontal:not(.keep-columns):has(> .Stack__item > .Stack > .Stack__item > .Section) {
     // !important: Stack sets its direction and height inline.
     flex-direction: column !important;
     height: auto !important;
