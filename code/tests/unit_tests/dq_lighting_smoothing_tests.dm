@@ -48,6 +48,7 @@
 	TEST_ASSERT_NOTNULL(lit_master.filter_data?["client_spread_add"], "the lighting master still adds the wall spread, so a wall face is lit")
 	TEST_ASSERT_NOTNULL(lit_master.filter_data?["client_floor_add"], "the lighting master adds the floor plane: the gradients are the light")
 	QDEL_NULL(lit_master)
+	client_glow_screen_objects() // the shared screen objects are made on first use
 	TEST_ASSERT_NOTNULL(GLOB.client_spread_plane_master.filter_data?["client_spread_visible_cut"], "the wall spread is cut to what each client sees, so a viewer behind a wall gets none of the light on the other side")
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/far = run_loc_floor_top_right
