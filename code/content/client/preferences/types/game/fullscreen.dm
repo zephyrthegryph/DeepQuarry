@@ -38,7 +38,14 @@ SCHEMA(/client, fullscreen_applied, num())
 /client/proc/fullscreen_measured(list/result)
 	log_tgui(src, "Fullscreen result: [json_encode(result)]", context = "fullscreen")
 	// Changing the main window's fullscreen state has shown idle pooled shells (two empty windows at login): check them.
-	audit_idle_shells_hidden(src, "fullscreen")
+	audit_idle_shells_hidden("fullscreen")
+
+/// Checks every idle pooled tgui shell of this client is hidden (after a change to the main window that can bring child windows forward).
+/client/proc/audit_idle_shells_hidden(reason)
+	log_tgui(src, "Checking idle pooled shells are hidden after [reason].", context = "fullscreen")
+	for(var/window_id in session?.tgui_windows)
+		var/datum/tgui_window/window = session.tgui_windows[window_id]
+		window?.audit_prewarmed_hidden()
 
 /client/verb/toggle_fullscreen()
 	set name = "toggle-fullscreen"
