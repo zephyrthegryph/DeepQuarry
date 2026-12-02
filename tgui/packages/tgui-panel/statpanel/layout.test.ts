@@ -40,6 +40,16 @@ describe('right panel layout', () => {
     expect(extra).toEqual([]);
   });
 
+  it('no verb category files a group into the Status view (the old Help box duplicated the quick row)', () => {
+    for (const cat of [...KNOWN_CATEGORIES, ...definedCategories()]) {
+      expect({ cat, view: placeOf(cat).view }).not.toEqual({
+        cat,
+        view: 'Status',
+      });
+    }
+    expect(definedCategories()).not.toContain('Status');
+  });
+
   it('an unknown category still lands somewhere', () => {
     expect(placeOf('Brand New.Thing')).toEqual({
       view: 'Actions',

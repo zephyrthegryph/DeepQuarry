@@ -176,11 +176,11 @@
 		TEST_ASSERT(index[id], "no guide [id]")
 		TEST_ASSERT(findtext(index[id]["path"], "/Guides"), "[id] is filed at [index[id]["path"]], not under a department's guides")
 
-/// The wiki is a client verb (every client has it from connecting, in the lobby and as an observer too), listed in the stat panel's Status view.
-/datum/unit_test/dq_wiki_verb_is_a_listed_client_verb
+/// The wiki is a client verb (every client has it from connecting, in the lobby and as an observer too), run by name from the Status
+/// view's quick row and the Menu page; the stat panel does not list it again in a Help group of its own (that was a duplicate button).
+/datum/unit_test/dq_wiki_verb_is_an_unlisted_client_verb
 
-/datum/unit_test/dq_wiki_verb_is_a_listed_client_verb/Run()
+/datum/unit_test/dq_wiki_verb_is_an_unlisted_client_verb/Run()
 	var/procpath/wiki_verb = /client/verb/open_station_wiki
-	TEST_ASSERT_EQUAL(wiki_verb.name, "Station Wiki", "the verb is named Station Wiki")
-	TEST_ASSERT_EQUAL(wiki_verb.category, VERB_CAT_STATUS, "the verb is filed under Status")
-	TEST_ASSERT(verb_panel_listed(/client/verb/open_station_wiki), "the verb is on the stat panel")
+	TEST_ASSERT_EQUAL(wiki_verb.name, "Station Wiki", "the verb is named Station Wiki (the panel's station-wiki command)")
+	TEST_ASSERT(!verb_panel_listed(/client/verb/open_station_wiki), "the verb is not listed in the stat panel a second time")

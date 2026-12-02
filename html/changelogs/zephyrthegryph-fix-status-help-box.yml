@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Removed the Help box from the Status tab: its only button, Station Wiki, duplicated the one in the Status quick row (also under Menu > Help)."

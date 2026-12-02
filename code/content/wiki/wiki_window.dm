@@ -63,10 +63,11 @@ CAPABILITIES(/datum/station_wiki)
 	SStgui.update_user_uis(A.actor, src)
 	return OP_OK
 
-/// A client verb, so every player has it from connecting (lobby and observers included), listed in the stat panel's Status view and run by the
-/// Help menu's "Station Wiki" entry (tgui-panel/statpanel/menu.ts) and the Status quick row.
+/// A client verb, so every player has it from connecting (lobby and observers included), run by name ("station-wiki") from the
+/// Status view's quick row and the Menu page's Help section (tgui-panel/statpanel/menu.ts). It carries no category, so the stat panel
+/// does not list it a second time in a Help group of its own.
 /client/verb/open_station_wiki()
 	set name = "Station Wiki"
-	set category = VERB_CAT_STATUS
+	set hidden = TRUE
 	set desc = "Opens the station wiki: every department's reference, guides and lore."
 	wiki_open(mob, WIKI_ID_HOME)
