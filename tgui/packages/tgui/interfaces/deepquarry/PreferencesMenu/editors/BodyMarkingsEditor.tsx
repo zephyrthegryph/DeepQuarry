@@ -3,7 +3,8 @@
 // as chips (click one to show/hide the marking there), its colour (palette first), a visibility
 // toggle, reorder buttons and per-part colours. The picker is searchable, previews the marking
 // on the body together with the character's current layers, and lists only the markings the
-// character's species can wear unless "all species" is ticked.
+// character's species can wear unless "all species" is ticked. The picker browses by category (each marking
+// declares one on the server; markingCategories.ts orders and heads them).
 //
 // On the Looks tab the editor can be scoped to a body region (`zones`): it then lists only the
 // layers and candidates that touch those body parts.
@@ -22,10 +23,11 @@ import { Switch } from '../controls';
 import { ColorizedImage, getImage } from '../helper_components';
 import type { EditorProps } from './index';
 import {
-  MARKING_CATEGORIES,
-  type MarkingCategory,
-  markingCategory,
-  markingSubgroup,
+  categoryCounts,
+  groupMarkings,
+  type MarkingEntry,
+  markingMatches,
+  ZONE_LABELS,
 } from './markingCategories';
 
 type MarkingsData = PrefEditorBodyMarkings;
@@ -33,20 +35,6 @@ type MarkingState = MarkingsData['markings'][string];
 type ZoneState = Extract<MarkingState[string], { on: number }>;
 type MarkingStyleMeta =
   PrefEditorBodyMarkingsStatic['available_styles'][string];
-
-const ZONE_LABELS: Record<string, string> = {
-  head: 'Head',
-  torso: 'Chest',
-  groin: 'Groin',
-  l_arm: 'L arm',
-  r_arm: 'R arm',
-  l_hand: 'L hand',
-  r_hand: 'R hand',
-  l_leg: 'L leg',
-  r_leg: 'R leg',
-  l_foot: 'L foot',
-  r_foot: 'R foot',
-};
 
 const send = (
   act: ReturnType<typeof useBackend>['act'],
@@ -85,6 +73,7 @@ const normalizeStyles = (raw: Record<string, MarkingStyleMeta>) => {
     const parts: unknown = meta.body_parts;
     out[key] = {
       ...meta,
+      category: meta.category || 'Other',
       body_parts: Array.isArray(parts)
         ? parts
         : Object.keys((parts as object) ?? {}).filter((k) => k !== 'color'),
@@ -142,6 +131,7 @@ export const BodyMarkingsEditor = ({
       </Box>
       <MarkingPicker
         styles={styles}
+        categories={staticData?.categories ?? []}
         layers={layers}
         incompatible={d.incompatible ?? []}
         species={d.species ?? undefined}
@@ -350,8 +340,9 @@ const PREVIEW_SIZE = 128;
 /// The abstract base types' name (DEVELOPER_WARNING_NAME): never a real marking.
 const DEVELOPER_NAME = 'you should not see this...';
 
-const MarkingPicker = ({
+export const MarkingPicker = ({
   styles,
+  categories,
   layers,
   incompatible,
   species,
@@ -359,6 +350,8 @@ const MarkingPicker = ({
   onAdd,
 }: {
   styles: Record<string, MarkingStyleMeta>;
+  /// The server's category order.
+  categories: string[];
   layers: Array<[string, MarkingState]>;
   incompatible: string[];
   species?: string;
@@ -368,53 +361,43 @@ const MarkingPicker = ({
   const [search, setSearch] = useState('');
   const [allSpecies, setAllSpecies] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
-  const [category, setCategory] = useState<MarkingCategory>('Full body');
+  const [category, setCategory] = useState<string | null>(null);
   const used = new Set(layers.map(([k]) => k));
   const blocked = new Set(incompatible);
   const lc = search.trim().toLowerCase();
-  // Classified once per catalog, not on every server update.
   const catalog = useMemo(
     () =>
       Object.entries(styles)
         .filter(([, meta]) => meta.name !== DEVELOPER_NAME)
-        .map(([key, meta]) => {
-          const cat = markingCategory(meta.name, meta.body_parts);
-          return {
+        .map(
+          ([key, meta]): MarkingEntry & { meta: MarkingStyleMeta } => ({
             key,
+            name: meta.name,
+            category: meta.category,
+            body_parts: meta.body_parts,
             meta,
-            category: cat,
-            group: markingSubgroup(cat, meta.name, meta.body_parts),
-          };
-        })
-        .sort(
-          (a, b) =>
-            a.group.localeCompare(b.group) ||
-            a.meta.name.localeCompare(b.meta.name),
+          }),
         ),
     [styles],
   );
-  const candidates = catalog.filter(({ key, meta }) => {
+  const candidates = catalog.filter(({ key, body_parts }) => {
     if (used.has(key)) return false;
     if (!allSpecies && blocked.has(key)) return false;
-    if (zones && !meta.body_parts.some((z) => zones.includes(z))) return false;
-    if (!lc) return true;
-    return (
-      meta.name.toLowerCase().includes(lc) ||
-      meta.body_parts.some((z) =>
-        (ZONE_LABELS[z] ?? z).toLowerCase().includes(lc),
-      )
-    );
+    if (zones && !body_parts.some((z) => zones.includes(z))) return false;
+    return true;
   });
-  const counts = new Map<MarkingCategory, number>();
-  for (const c of candidates) {
-    counts.set(c.category, (counts.get(c.category) ?? 0) + 1);
-  }
+  const counts = categoryCounts(candidates, categories);
+  // The chosen category, or the first one that has anything (a region-scoped picker may not hold the last pick).
+  const current =
+    category && counts.some(([c]) => c === category)
+      ? category
+      : (counts[0]?.[0] ?? null);
+  const matchCount = lc
+    ? candidates.filter((c) => markingMatches(c, lc)).length
+    : 0;
   // A search looks everywhere; otherwise one category, so a few dozen sprites mount instead of all of them.
-  const shown = lc
-    ? [...candidates].sort((a, b) => a.meta.name.localeCompare(b.meta.name))
-    : candidates.filter((c) => c.category === category);
+  const groups = groupMarkings(candidates, categories, current, lc);
   const previewKey = hovered && styles[hovered] ? hovered : null;
-  let lastGroup = '';
   return (
     <Box
       p={0.5}
@@ -463,11 +446,11 @@ const MarkingPicker = ({
             opacity: lc ? 0.5 : 1,
           }}
         >
-          {MARKING_CATEGORIES.filter((c) => counts.has(c)).map((c) => (
+          {counts.map(([c, n]) => (
             <Button
               key={c}
               fluid
-              selected={!lc && c === category}
+              selected={!lc && c === current}
               onClick={() => {
                 setSearch('');
                 setCategory(c);
@@ -475,7 +458,7 @@ const MarkingPicker = ({
             >
               <Box style={{ display: 'flex' }}>
                 <Box style={{ flex: 1 }}>{c}</Box>
-                <Box>{counts.get(c)}</Box>
+                <Box>{n}</Box>
               </Box>
             </Button>
           ))}
@@ -489,68 +472,74 @@ const MarkingPicker = ({
           }}
           onMouseLeave={() => setHovered(null)}
         >
-          {shown.length === 0 && (
+          {groups.length === 0 && (
             <Label italic p={0.3}>
               No markings match.
             </Label>
           )}
-          {shown.map(({ key, meta, group }) => {
-            const header = !lc && group && group !== lastGroup ? group : null;
-            if (header) lastGroup = group;
-            const parts = meta.body_parts.length;
-            return (
-              <Box key={key}>
-                {header && (
-                  <Label bold mt={0.3} mb={0.1}>
-                    {header}
-                  </Label>
-                )}
-                <Button
-                  fluid
-                  color={blocked.has(key) ? 'average' : 'transparent'}
-                  tooltip={
-                    blocked.has(key) ? 'Not made for this species' : undefined
-                  }
-                  onMouseEnter={() => setHovered(key)}
-                  onClick={() => onAdd(key)}
-                >
-                  <Box
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.4em',
-                    }}
+          {lc && groups.length > 0 && (
+            <Label fontSize="0.85em" p={0.3}>
+              {matchCount} found
+            </Label>
+          )}
+          {groups.map(({ header, entries }) => (
+            <Box key={header || 'all'}>
+              {header && (
+                <Label bold mt={0.3} mb={0.1}>
+                  {header}
+                </Label>
+              )}
+              {entries.map(({ key, meta }) => {
+                const parts = meta.body_parts.length;
+                return (
+                  <Button
+                    key={key}
+                    fluid
+                    color={blocked.has(key) ? 'average' : 'transparent'}
+                    tooltip={
+                      blocked.has(key) ? 'Not made for this species' : undefined
+                    }
+                    onMouseEnter={() => setHovered(key)}
+                    onClick={() => onAdd(key)}
                   >
-                    {meta.icon && meta.icon_state ? (
-                      <ColorizedImage
-                        iconRef={meta.icon}
-                        iconState={meta.icon_state}
-                        color="#ffffff"
-                        size={32}
-                      />
-                    ) : null}
                     <Box
                       style={{
-                        flex: 1,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        minWidth: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.4em',
                       }}
                     >
-                      {meta.name}
+                      {meta.icon && meta.icon_state ? (
+                        <ColorizedImage
+                          iconRef={meta.icon}
+                          iconState={meta.icon_state}
+                          color="#ffffff"
+                          size={32}
+                        />
+                      ) : null}
+                      <Box
+                        style={{
+                          flex: 1,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          minWidth: 0,
+                        }}
+                      >
+                        {meta.name}
+                      </Box>
+                      <Label fontSize="0.85em">
+                        {parts === 1
+                          ? (ZONE_LABELS[meta.body_parts[0]] ??
+                            meta.body_parts[0])
+                          : `${parts} parts`}
+                      </Label>
                     </Box>
-                    <Label fontSize="0.85em">
-                      {parts === 1
-                        ? (ZONE_LABELS[meta.body_parts[0]] ??
-                          meta.body_parts[0])
-                        : `${parts} parts`}
-                    </Label>
-                  </Box>
-                </Button>
-              </Box>
-            );
-          })}
+                  </Button>
+                );
+              })}
+            </Box>
+          ))}
         </Box>
         <Box style={{ flex: '0 0 auto', textAlign: 'center' }}>
           <MarkingPreview

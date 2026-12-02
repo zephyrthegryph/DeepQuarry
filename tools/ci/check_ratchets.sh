@@ -154,7 +154,7 @@ elif ! "$PY" tools/ci/check_docs_truth.py --selftest; then
 	failed+=("check_docs_truth_selftest")
 fi
 if ! selftest_wanted '\.rs$|^tools/ci/check_test_scratch\.sh$'; then echo "check_ratchets: check_test_scratch skipped (no Rust file changed)"
-elif ! bash tools/ci/check_test_scratch.sh; then
+elif ! bash tools/ci/check_test_scratch.sh --selftest || ! bash tools/ci/check_test_scratch.sh; then
 	failed+=("check_test_scratch")
 fi
 

@@ -1,173 +1,115 @@
-// What a player looks for in the marking picker. The catalog has no category of its own, so this decides in order:
-// the explicit table (names no rule reads right), what the name says it is (a tattoo, a bandage, a species' part,
-// a body shape), then where body_parts puts it. A marking spanning several regions is Full body; Other is only a
-// marking with no body parts. markingSubgroup() then sorts a big category into headed groups.
+// How the marking picker groups the catalog. Every marking declares its category on the server
+// (/datum/sprite_accessory/marking/var/category, one of the MARKING_CATEGORY_* defines), and the server
+// sends the categories in the order the picker lists them. This file only orders: a category is one
+// list sorted by name, headed by body region when its markings sit on more than one region; a search
+// looks through every category and heads the results by category.
 
-export const MARKING_CATEGORIES = [
-  'Full body',
-  'Head',
-  'Eyes & brows',
-  'Snout & mouth',
-  'Hair, ears & horns',
-  'Torso',
-  'Arms & hands',
-  'Legs & feet',
-  'Body shape',
-  'Species',
-  'Robotic',
-  'Tattoos & paint',
-  'Scars',
-  'Bandages',
-  'Other',
-] as const;
-
-export type MarkingCategory = (typeof MARKING_CATEGORIES)[number];
-
-/// Names the rules below read wrong, by exact marking name.
-const EXPLICIT: Record<string, MarkingCategory> = {
-  'Blank round face (use with monster mouth)': 'Head',
-  Monoeye: 'Eyes & brows',
-  Bridge: 'Snout & mouth',
-  'Horse Fringe': 'Hair, ears & horns',
-  'Sylveon Head Ribbons': 'Hair, ears & horns',
-  'Secretary Bird Feathers': 'Hair, ears & horns',
-  'Round (Humanoid)': 'Body shape',
-  Bindi: 'Tattoos & paint',
-  Tilaka: 'Tattoos & paint',
+export const ZONE_LABELS: Record<string, string> = {
+  head: 'Head',
+  torso: 'Chest',
+  groin: 'Groin',
+  l_arm: 'L arm',
+  r_arm: 'R arm',
+  l_hand: 'L hand',
+  r_hand: 'R hand',
+  l_leg: 'L leg',
+  r_leg: 'R leg',
+  l_foot: 'L foot',
+  r_foot: 'R foot',
 };
-
-/// Species keyword -> the group it heads in Species.
-const SPECIES_GROUPS: Array<[RegExp, string]> = [
-  [/\bvox\b/, 'Vox'],
-  [/\b(teshari|tesh)\b/, 'Teshari'],
-  [/\b(tajaran?|taj)\b/, 'Tajaran'],
-  [/\b(unathi|una)\b/, 'Unathi'],
-  [/\bskrell\b/, 'Skrell'],
-  [/\bdiona\b/, 'Diona'],
-  [/\bsergal\b/, 'Sergal'],
-  [/\bzorren\b/, 'Zorren'],
-  [/\bakula\b/, 'Akula'],
-  [/\b(nevrean|nev|nev\/rap|rapala)\b/, 'Nevrean & Rapala'],
-  [/\b(vulpkanin|vulp)\b/, 'Vulpkanin'],
-  [/\baltevian\b/, 'Altevian'],
-  [/\bxenomorph\b/, 'Xenomorph'],
-  [/\btyranid\b/, 'Tyranid'],
-  [/\bnightstalker\b/, 'Nightstalker'],
-  [/\bsect drone\b/, 'Sect Drone'],
-  [/\bshadekin\b/, 'Shadekin'],
-  [/\breplikant\b/, 'Replikant'],
-  [/\b(protean|alraune)\b/, 'Other species'],
-];
-const ROBOTIC =
-  /\b(augment|aug|cyber\w*|robot\w*|prosthe\w*|implant|synth\w*|panels?|lights|ipc|fbp|protogen|yr3)\b/;
-const BODY_SHAPE =
-  /\b(bodytype|breasts|bust|bustier|abs|six pack|chubby|soft belly|nipples|thick(er)? (neck|throat)|boosted thighs|body ton\w+)\b/;
-const PAINT = /\b(paint|hazard)\b/;
 
 const REGIONS: Array<[string, string[]]> = [
   ['Head', ['head']],
   ['Torso', ['torso', 'groin']],
-  ['Arms', ['l_arm', 'r_arm', 'l_hand', 'r_hand']],
-  ['Legs', ['l_leg', 'r_leg', 'l_foot', 'r_foot']],
+  ['Arms & hands', ['l_arm', 'r_arm', 'l_hand', 'r_hand']],
+  ['Legs & feet', ['l_leg', 'r_leg', 'l_foot', 'r_foot']],
 ];
-const regionsOf = (bodyParts: string[]) =>
-  REGIONS.filter(([, zones]) => bodyParts.some((p) => zones.includes(p))).map(
-    ([label]) => label,
-  );
+const SEVERAL = 'Several regions';
+const REGION_ORDER = [...REGIONS.map(([label]) => label), SEVERAL];
 
-export const markingCategory = (
-  name: string,
-  bodyParts: string[],
-): MarkingCategory => {
-  const explicit = EXPLICIT[name];
-  if (explicit) return explicit;
-  const n = name.toLowerCase();
-  if (/\b(bandage|gauze|sling)\b/.test(n)) return 'Bandages';
-  if (/\b(scars?|stitch\w*|burn)\b/.test(n)) return 'Scars';
-  if (/\b(tattoo|tat|brand)\b/.test(n) || PAINT.test(n))
-    return 'Tattoos & paint';
-  if (ROBOTIC.test(n)) return 'Robotic';
-  if (SPECIES_GROUPS.some(([re]) => re.test(n))) return 'Species';
-  if (BODY_SHAPE.test(n)) return 'Body shape';
-  if (/\b(digi\w*|big ?leg\w*|leggy)\b/.test(n)) return 'Legs & feet';
-  if (bodyParts.length === 0) return 'Other';
-  const regions = regionsOf(bodyParts);
-  if (bodyParts.length >= 6 || regions.length > 1) {
-    // Groin plus legs is still the legs.
-    if (
-      !bodyParts.includes('torso') &&
-      !regions.includes('Head') &&
-      !regions.includes('Arms')
-    )
-      return 'Legs & feet';
-    return 'Full body';
-  }
-  switch (regions[0]) {
-    case 'Head':
-      if (
-        /\b(mono)?eye\w*|\b(brow\w*|lash\w*|pupil\w*|heterochromia)\b/.test(n)
-      )
-        return 'Eyes & brows';
-      if (
-        /\b(snout|snoot|muzzle|nose|nostrils?|whiskers?|beak|mouth|lip\w*|fang\w*|teeth|tusk\w*|jaw|cheek\w*)\b/.test(
-          n,
-        )
-      )
-        return 'Snout & mouth';
-      if (
-        /\b(hair|ears?|horns?|antenna\w*|frills?|fins?|mane|spines?|crest)\b/.test(
-          n,
-        )
-      )
-        return 'Hair, ears & horns';
-      return 'Head';
-    case 'Torso':
-      return 'Torso';
-    case 'Arms':
-      return 'Arms & hands';
-    default:
-      return 'Legs & feet';
-  }
+/// The one body region a marking sits on, or "Several regions".
+export const markingRegion = (bodyParts: string[]): string => {
+  const hit = REGIONS.filter(([, zones]) =>
+    bodyParts.some((p) => zones.includes(p)),
+  );
+  return hit.length === 1 ? hit[0][0] : SEVERAL;
 };
 
-/// The headed group inside a category, or '' for a category that stays one flat list.
-export const markingSubgroup = (
-  category: MarkingCategory,
-  name: string,
-  bodyParts: string[],
-): string => {
-  const n = name.toLowerCase();
-  switch (category) {
-    case 'Species':
-      return SPECIES_GROUPS.find(([re]) => re.test(n))?.[1] ?? '';
-    case 'Robotic': {
-      if (/\baugment\b/.test(n)) return 'Augments';
-      if (/\bprotogen\b/.test(n)) return 'Protogen';
-      if (/\byr3\b/.test(n)) return 'YR3';
-      if (/\bcyber/.test(n)) return 'Cyber';
-      return 'Manufacturer panels & lights';
-    }
-    case 'Scars':
-    case 'Bandages':
-    case 'Tattoos & paint': {
-      const regions = regionsOf(bodyParts);
-      return regions.length === 1 ? regions[0] : 'Several';
-    }
-    case 'Snout & mouth':
-      if (/\bbeak\b/.test(n)) return 'Beaks';
-      if (/\b(teeth|fang\w*|tusk\w*)\b/.test(n)) return 'Teeth';
-      if (/\bjaw\b/.test(n)) return 'Jaws';
-      if (/\b(nose|nostrils?)\b/.test(n)) return 'Noses';
-      if (/\bcheek\w*\b/.test(n)) return 'Cheeks';
-      if (/\b(snout|snoot|muzzle)\b/.test(n)) return 'Snouts & muzzles';
-      return 'Mouth & other';
-    case 'Legs & feet':
-      if (/\bdigi/.test(n)) return 'Digitigrade';
-      if (/\b(big ?leg\w*)\b/.test(n)) return 'Big legs';
-      if (/\b(hoof|hooves|talons?|paws?|toes?)\b/.test(n))
-        return 'Hooves & talons';
-      return 'Plantigrade';
-    default:
-      return '';
+export type MarkingEntry = {
+  key: string;
+  name: string;
+  category: string;
+  body_parts: string[];
+};
+
+export type MarkingGroup<T extends MarkingEntry> = {
+  /// '' for a group that needs no header (the whole category is one region).
+  header: string;
+  entries: T[];
+};
+
+const byName = (a: MarkingEntry, b: MarkingEntry) =>
+  a.name.localeCompare(b.name, undefined, {
+    numeric: true,
+    sensitivity: 'base',
+  });
+
+/// The categories in the server's order with how many entries each holds; a category no entry uses is left
+/// out, and one the server did not list (an older server) goes last so nothing disappears.
+export const categoryCounts = (
+  entries: MarkingEntry[],
+  categories: string[],
+): Array<[string, number]> => {
+  const counts = new Map<string, number>();
+  for (const e of entries) {
+    counts.set(e.category, (counts.get(e.category) ?? 0) + 1);
   }
+  const order = [
+    ...categories,
+    ...[...counts.keys()].filter((c) => !categories.includes(c)).sort(),
+  ];
+  return order
+    .filter((c) => counts.has(c))
+    .map((c) => [c, counts.get(c) ?? 0]);
+};
+
+/// Whether an entry matches a search: its name, its category or a body part it covers.
+export const markingMatches = (entry: MarkingEntry, search: string) => {
+  const lc = search.trim().toLowerCase();
+  if (!lc) return true;
+  return (
+    entry.name.toLowerCase().includes(lc) ||
+    entry.category.toLowerCase().includes(lc) ||
+    entry.body_parts.some((z) =>
+      (ZONE_LABELS[z] ?? z).toLowerCase().includes(lc),
+    )
+  );
+};
+
+/// What the picker lists: with a search, every match headed by category (in category order); without one,
+/// the chosen category headed by region (no header when it is all one region). Each group is sorted by name.
+export const groupMarkings = <T extends MarkingEntry>(
+  entries: T[],
+  categories: string[],
+  category: string | null,
+  search: string,
+): Array<MarkingGroup<T>> => {
+  if (search.trim()) {
+    const matches = entries.filter((e) => markingMatches(e, search));
+    return categoryCounts(matches, categories).map(([c]) => ({
+      header: c,
+      entries: matches.filter((e) => e.category === c).sort(byName),
+    }));
+  }
+  const inCategory = entries.filter((e) => e.category === category);
+  const regions = new Map<string, T[]>();
+  for (const e of inCategory) {
+    const region = markingRegion(e.body_parts);
+    regions.set(region, [...(regions.get(region) ?? []), e]);
+  }
+  const oneRegion = regions.size <= 1;
+  return REGION_ORDER.filter((r) => regions.has(r)).map((r) => ({
+    header: oneRegion ? '' : r,
+    entries: (regions.get(r) ?? []).sort(byName),
+  }));
 };

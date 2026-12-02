@@ -394,6 +394,28 @@
 #define MARKING_DIGITIGRADE_ONLY 	(1 << 1)
 #define MARKING_ALL_LEGS 			MARKING_NONDIGI_ONLY|MARKING_DIGITIGRADE_ONLY
 
+// Body marking picker categories (/datum/sprite_accessory/marking/var/category): where the marking goes on the head,
+// body and limbs, then what kind of thing it is wherever it sits (tattoos, scars, bandages, augments, synthetic parts).
+#define MARKING_CATEGORY_EYES "Eyes & brows"
+#define MARKING_CATEGORY_SNOUTS "Snouts & muzzles"
+#define MARKING_CATEGORY_BEAKS "Beaks"
+#define MARKING_CATEGORY_MOUTH "Noses, mouths & teeth"
+#define MARKING_CATEGORY_FACE "Face & head colouring"
+#define MARKING_CATEGORY_HORNS "Horns, ears & crests"
+#define MARKING_CATEGORY_TORSO "Chest, belly & back"
+#define MARKING_CATEGORY_SHAPE "Body shape & anatomy"
+#define MARKING_CATEGORY_ARMS "Arms & hands"
+#define MARKING_CATEGORY_LEGS "Legs & feet"
+#define MARKING_CATEGORY_DIGITIGRADE "Digitigrade legs"
+#define MARKING_CATEGORY_FULL_BODY "Full-body patterns"
+#define MARKING_CATEGORY_TATTOOS "Tattoos & paint"
+#define MARKING_CATEGORY_SCARS "Scars"
+#define MARKING_CATEGORY_BANDAGES "Bandages & tape"
+#define MARKING_CATEGORY_AUGMENTS "Augments"
+#define MARKING_CATEGORY_SYNTHETIC "Synthetic plating & lights"
+/// The categories in the order the picker lists them.
+#define MARKING_CATEGORIES list(MARKING_CATEGORY_EYES, MARKING_CATEGORY_SNOUTS, MARKING_CATEGORY_BEAKS, MARKING_CATEGORY_MOUTH, MARKING_CATEGORY_FACE, MARKING_CATEGORY_HORNS, MARKING_CATEGORY_TORSO, MARKING_CATEGORY_SHAPE, MARKING_CATEGORY_ARMS, MARKING_CATEGORY_LEGS, MARKING_CATEGORY_DIGITIGRADE, MARKING_CATEGORY_FULL_BODY, MARKING_CATEGORY_TATTOOS, MARKING_CATEGORY_SCARS, MARKING_CATEGORY_BANDAGES, MARKING_CATEGORY_AUGMENTS, MARKING_CATEGORY_SYNTHETIC)
+
 //Grabs
 #define UPGRADE_COOLDOWN	40
 

@@ -498,6 +498,7 @@
 #include "dq_radial_prompt_shown.dm"
 #include "dq_op_specific_wins.dm"
 #include "dq_preferences_tests.dm"
+#include "dq_marking_catalog.dm"
 #include "dq_looks_preview_tests.dm"
 #include "dq_spawnpoint_audit_tests.dm"
 #include "dq_body_render_tests.dm"
