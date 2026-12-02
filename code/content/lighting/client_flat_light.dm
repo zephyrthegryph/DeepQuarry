@@ -106,8 +106,8 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 
 /// The light the floor of `T` is drawn with: list(red, green, blue), 0..1 each, worked out the way the floor model draws it. A turf outside dynamic
 /// lighting carries a white tile (full light). Otherwise the lights whose reach covers the turf add, each as the colour of its light times its
-/// strength (glow_alpha: power, small-light scale) times the light sprite's falloff at the turf's centre, and the sum is clamped. The turf's own
-/// gameplay light level (get_lumcount()) is another curve and is not used. A wall blocks every light, carried or not (its reach is its sight).
+/// strength (glow_alpha: power, small-light scale) times the light sprite's falloff at the turf's centre, plus the sunlight on the turf (turf.sun_light()), and the
+/// sum is clamped. The turf's own gameplay light level (get_lumcount()) is another curve and is not used. A wall blocks every light, carried or not (its reach is its sight).
 /proc/client_flat_light_rgb(turf/T)
 	if(!T.has_dynamic_lighting())
 		return list(1, 1, 1)
@@ -137,6 +137,11 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 		red += strength * tint[1] / 255
 		green += strength * tint[2] / 255
 		blue += strength * tint[3] / 255
+	var/list/sun = T.sun_light()
+	if(sun)
+		red += sun[1]
+		green += sun[2]
+		blue += sun[3]
 	return list(min(red, 1), min(green, 1), min(blue, 1))
 
 /// How bright `T` looks to a player now, 0..1: under client lighting the strongest channel of the light its floor is drawn with (client_flat_light_rgb()),

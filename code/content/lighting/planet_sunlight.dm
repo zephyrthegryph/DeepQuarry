@@ -28,10 +28,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/planet_sunlight_handler)
 	var/atom/movable/sun_vis_simple/vis_overhead
 	var/atom/movable/sun_vis_simple/vis_shade
 	var/list/shandlers
+	/// The sunlight handlers of this sun whose turf takes sunlight (overhead or in an opening's shade), awake or asleep: the turfs a sun change relights under
+	/// client lighting (update_sun()).
+	var/list/sunlit
 
 CAPABILITIES(/datum/planet_sunlight_handler)
 	ref_one(nameof(sun), /datum/simple_sun)
 	ref_many(nameof(shandlers))
+	ref_many(nameof(sunlit))
 	owns_one(nameof(owned_sun), /datum/simple_sun)
 	owns_one(nameof(vis_overhead), /atom/movable/sun_vis_simple)
 	owns_one(nameof(vis_shade), /atom/movable/sun_vis_simple)
@@ -51,6 +55,9 @@ CAPABILITIES(/datum/planet_sunlight_handler)
 	rel_set(src, nameof(vis_shade), new /atom/movable/sun_vis_simple(null))
 
 /datum/planet_sunlight_handler/proc/update_sun()
+	var/was_red = red
+	var/was_green = green
+	var/was_blue = blue
 	sun().update()
 	var/brightness = sun().brightness * SSlighting.sunlight_scale()
 	var/list/color = hex2rgb(sun().color)
@@ -106,6 +113,17 @@ CAPABILITIES(/datum/planet_sunlight_handler)
 	cache_g_shade  = round(greenshade * ., LIGHTING_ROUND_VALUE)
 	cache_b_shade  = round(blueshade * ., LIGHTING_ROUND_VALUE)
 	#endif
+
+	// Client lighting: the sunlit turfs are sampled again, budgeted with the rest of the smoothing work, only when the sun's light changed.
+	if(GLOB.client_lighting && (red != was_red || green != was_green || blue != was_blue))
+		var/relit = 0
+		for(var/datum/sunlight_handler/S as anything in sunlit)
+			if(QDELETED(S))
+				continue
+			client_sun_changed(S.holder)
+			relit++
+		if(client_glow_trace_line())
+			log_world("client sun: a sun changed to [round(red, 0.01)],[round(green, 0.01)],[round(blue, 0.01)]; [relit] sunlit turf(s) queued to sample again")
 
 
 //Visuals we use to remove need to update overlays for tiles that have nothing but sunlight

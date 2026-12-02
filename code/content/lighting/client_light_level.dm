@@ -8,10 +8,13 @@
 GLOBAL_VAR_INIT(client_light_level_reads, 0)
 
 /// The raw light on `T` from glowing lights (the corner engine's lum_r + lum_g + lum_b averaged per channel), occluded by each
-/// light's reach.
+/// light's reach, plus the sunlight on it (turf.sun_light(), averaged the same way).
 /proc/client_light_level(turf/T)
 	GLOB.client_light_level_reads++
 	. = 0
+	var/list/sun = T.sun_light()
+	if(sun)
+		. += (sun[1] + sun[2] + sun[3]) / 3
 	// A light reaches this turf only from a reach box that holds it, and the index holds a light in every chunk its box overlaps: the turf's own chunk has them all.
 	for(var/datum/light_source/L as anything in GLOB.client_glow_chunks[client_glow_chunk_id(T.z, CLIENT_GLOW_CHUNK_OF(T.x), CLIENT_GLOW_CHUNK_OF(T.y))])
 		if(QDELETED(L) || !L.glow_reach)

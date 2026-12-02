@@ -19,7 +19,7 @@
 // The arithmetic lives in Rust (verdigris/core/src/propagate/corners.rs, binds in verdigris/ffi/src/corners.rs): the lights as the floor sees them (filed
 // from the same sight walk that finds each light's reach, lighting_corner_view()), every turf's sample, the redraw queue and the levels each tile was drawn at. DM
 // fills the dirty queue from events, hands Rust each dirty turf with what only DM knows of it (a blocker or outside dynamic lighting: no sample; a stair's
-// scale), and applies the underlays the redraws answer with. A sample in DM was a walk of its chunk's lights with a text key per light; in Rust it reads
+// scale; the sunlight on it, from its sunlight handler: turf.sun_light()), and applies the underlays the redraws answer with. A sample in DM was a walk of its chunk's lights with a text key per light; in Rust it reads
 // the lights indexed under the turf, and a redraw's twelve corner reads are table reads. lighting_smooth_sample_of() is the DM model, kept as the
 // reference the tests hold the Rust layer to. At boot the whole backlog is drained inside the lighting system's init, so the floors are lit when it is ready.
 
@@ -171,16 +171,33 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 
 /// Takes a fresh sample of `T` in the corner layer and, when it changed, queues the nine tiles it can touch. TRUE when it changed.
 /proc/lighting_smooth_sample(turf/T)
-	return lighting_smooth_sample_batch(list(T, lighting_smooth_scale_of(T))) > 0
+	var/list/rows = list()
+	lighting_smooth_sample_row(rows, T)
+	return lighting_smooth_sample_batch(rows) > 0
 
-/// Samples the turfs of `pairs` (a flat list of turf, lighting_smooth_scale_of()) in one call to the corner layer. Returns how many changed.
-/proc/lighting_smooth_sample_batch(list/pairs)
-	if(!length(pairs))
+/// Adds the row the corner layer samples `T` from to `rows`: the turf, its scale (lighting_smooth_scale_of()) and the sunlight on it (red, green, blue; 0 without).
+/proc/lighting_smooth_sample_row(list/rows, turf/T)
+	var/scale = lighting_smooth_scale_of(T)
+	var/list/sun = scale >= 0 ? T.sun_light() : null
+	rows += T
+	rows += scale
+	if(sun)
+		rows += sun[1]
+		rows += sun[2]
+		rows += sun[3]
+	else
+		rows += 0
+		rows += 0
+		rows += 0
+
+/// Samples the turfs of `rows` (a flat list of five a turf: lighting_smooth_sample_row()) in one call to the corner layer. Returns how many changed.
+/proc/lighting_smooth_sample_batch(list/rows)
+	if(!length(rows))
 		return 0
 	var/started = TICK_USAGE_REAL
-	var/list/got = corner_layer_sample(pairs)
+	var/list/got = corner_layer_sample(rows)
 	GLOB.lighting_smooth_rust_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
-	GLOB.lighting_smooth_samples_taken += length(pairs) / 2
+	GLOB.lighting_smooth_samples_taken += length(rows) / 5
 	GLOB.lighting_smooth_samples_changed += got[1]
 	GLOB.lighting_smooth_dark_joined += got[2]
 	return got[1]
@@ -277,15 +294,14 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 	sight_sync() // the corners read the opacity layer: what changed since its last flush goes in first
 	var/done = 0
 	while(length(queue) && (init_tick_checks || done < LIGHTING_SMOOTH_SAMPLES_MAX))
-		var/list/pairs = list()
-		while(length(queue) && length(pairs) < 2 * LIGHTING_SMOOTH_SAMPLE_BATCH)
+		var/list/rows = list()
+		while(length(queue) && length(rows) < 5 * LIGHTING_SMOOTH_SAMPLE_BATCH)
 			var/turf/T = queue[length(queue)]
 			queue.len--
 			if(isturf(T))
-				pairs += T
-				pairs += lighting_smooth_scale_of(T)
-		lighting_smooth_sample_batch(pairs)
-		done += length(pairs) / 2
+				lighting_smooth_sample_row(rows, T)
+		lighting_smooth_sample_batch(rows)
+		done += length(rows) / 5
 		if(!init_tick_checks && done >= LIGHTING_SMOOTH_MIN_SAMPLES && (KERNEL_OVER_BUDGET || TICK_USAGE_TO_MS(started) >= LIGHTING_SMOOTH_BUDGET_MS))
 			break
 	// A tile drawn while its neighbours still wait to be sampled is drawn again: wait for the sampling, unless the redraws pile up.

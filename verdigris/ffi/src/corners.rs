@@ -113,18 +113,19 @@ fn glow_corner_drop(id: ByondValue) -> Result<ByondValue> {
     Ok(ByondValue::null())
 }
 
-/// Samples the turfs of `pairs`, a flat list of `turf, scale` (scale -1: the turf has no sample, a blocker or outside dynamic lighting; else
-/// its stair scale, 1 for a plain floor). Returns `list(changed, dark joins)`.
+/// Samples the turfs of `rows`, a flat list of `turf, scale, sun red, sun green, sun blue` (scale -1: the turf has no sample, a blocker or outside
+/// dynamic lighting; else its stair scale, 1 for a plain floor; the sun 0..1 a channel, `turf.sun_light()`). Returns `list(changed, dark joins)`.
 #[auxmacros::bind("/proc/glow_corner_sample")]
-fn glow_corner_sample(pairs: ByondValue) -> Result<ByondValue> {
-    let values = pairs.held_list()?;
-    if values.len() % 2 != 0 {
-        bail!("glow_corner_sample: {} values is not a list of turf, scale", values.len());
+fn glow_corner_sample(rows: ByondValue) -> Result<ByondValue> {
+    let values = rows.held_list()?;
+    if values.len() % 5 != 0 {
+        bail!("glow_corner_sample: {} values is not a list of turf, scale, sun red, sun green, sun blue", values.len());
     }
-    let mut cells = Vec::with_capacity(values.len() / 2);
-    for pair in values.chunks_exact(2) {
-        let scale = num(&pair[1])?;
-        cells.push((pair[0].get_ref()?, (scale >= 0.0).then_some(scale)));
+    let mut cells = Vec::with_capacity(values.len() / 5);
+    for row in values.chunks_exact(5) {
+        let scale = num(&row[1])?;
+        let sun = [num(&row[2])?, num(&row[3])?, num(&row[4])?];
+        cells.push((row[0].get_ref()?, (scale >= 0.0).then_some((scale, sun))));
     }
     let (changed, joined) = with_layer(|layer, _| {
         let joined = layer.stats.dark_joined;
@@ -214,17 +215,6 @@ fn glow_corner_turf(turf: ByondValue) -> Result<ByondValue> {
         None => Held::adopt(ByondValue::null()),
     };
     Ok(crate::held::hand_owned_list(vec![sample, levels, Held::adopt(ByondValue::new_num(if queued { 1.0 } else { 0.0 }))])?)
-}
-
-/// The light the floor of `turf` would be sampled at with stair `scale` (tests: the same number `client_flat_light_rgb(T, TRUE)` works out),
-/// as `list(red, green, blue)`.
-#[auxmacros::bind("/proc/glow_corner_light_at")]
-fn glow_corner_light_at(turf: ByondValue, scale: ByondValue) -> Result<ByondValue> {
-    let cell = turf.get_ref()?;
-    let scale = num(&scale)?;
-    let rgb = with_layer(|layer, _| Ok(layer.light_at(cell, scale)))?;
-    let values: Vec<ByondValue> = rgb.iter().map(|v| ByondValue::new_num(*v)).collect();
-    Ok(crate::held::hand_list(&values)?)
 }
 
 /// The corner of tile `turf` towards (`sx`, `sy`) (tests): `list(red, green, blue)`, or null when the tile has no sample.
