@@ -1,9 +1,8 @@
 // Client lighting, big sprites. The lighting plane multiplies the world per screen pixel, so a sprite taller or wider than its tile
-// (a large or size-scaled character, a big simple mob) is lit by the glows of every tile its pixels cover: its head takes the
+// (a large or size-scaled character, a big simple mob) is lit by the floor light of every tile its pixels cover: its head takes the
 // light of the tile above and looks wrong at a corner. A big atom therefore carries a flat light: a copy of its own sprite
-// (render_source, as the emissive blocker does) drawn on the glow plane above every glow, in one colour that is the light the
-// floor of the turf it stands on is drawn with. Where the sprite is, the glow plane then holds that single colour instead of the
-// per-pixel light.
+// (render_source, as the emissive blocker does) drawn over the floor light, in one colour that is the light the floor of the turf it
+// stands on is drawn with. Where the sprite is, the lighting plane then holds that single colour instead of the per-pixel light.
 //
 // The plane chain, read from client_lighting_screen.dm: the floor's light (the corner gradient underlays, BLEND_ADD) draws on PLANE_CLIENT_FLOOR
 // and the wall spread (that plane bloomed onto the opaque tiles) on PLANE_CLIENT_SPREAD, hidden render targets the lighting master ADDS over
@@ -12,8 +11,6 @@
 // character is multiplied by what the floor of its tile is multiplied by. It used to draw on the floor plane above the gradients: that
 // replaced the gradients but not the spread, so the part of a tall sprite standing over a wall tile was lit by the silhouette plus the
 // wall's spread, a hard brightness line across the sprite at the tile edge, and the spread bloomed the silhouette into the walls beside it.
-// In compare mode the floor plane is not added and the client view relays the glow plane instead, so the silhouette is made on the glow
-// plane there (/atom/movable/client_flat_light/compare) and every flat light is made again when compare mode switches (client_lighting_compare_set()).
 //
 // The colour is the model of the drawn light (client_flat_light_rgb()), not the gameplay light level: get_lumcount() is a different
 // curve from the glow sprite's gradient (a lit corridor read 0.6 where the floor drew 1.0), has no colour, and ignores a small
@@ -21,12 +18,12 @@
 //
 // Cheap by construction: only an atom whose sprite is bigger than a tile gets one (client_flat_light_big()); it is registered in
 // REGISTRY_CLIENT_FLAT_LIT, redrawn only when the atom changes size, moves (the moved notice) or a light near it changes
-// (client_flat_lights_refresh() from client_glow_apply()/client_glow_clear()/mask refresh), and the colour is only rewritten
+// (client_flat_lights_refresh() from client_glow_apply()/client_glow_clear()/reach refresh), and the colour is only rewritten
 // when the quantised colour changes. Nothing polls. Every change is logged (log_world) while lighting tracing is on (client_glow_trace_line()).
 
 /// Level steps per channel: the colour is quantised so a slow fade does not rewrite it every light update.
 #define CLIENT_FLAT_LIGHT_STEPS 32
-/// A glow's strength at its distance from its centre as a fraction of its half width (0..1, 21 samples, 0.05 apart): the radial alpha of
+/// A light's strength at its distance from its centre as a fraction of its half width (0..1, 21 samples, 0.05 apart): the radial alpha of
 /// the light_*.dmi sprites (a plateau to 0.3, then falling to the rim). dq_client_flat_light_profile reads the real sprite against it.
 #define CLIENT_FLAT_LIGHT_PROFILE list(1, 1, 1, 1, 1, 1, 1, 0.96, 0.91, 0.86, 0.8, 0.745, 0.69, 0.627, 0.565, 0.494, 0.424, 0.353, 0.267, 0.165, 0.043)
 
@@ -54,14 +51,6 @@ REGISTRY_MEMBERSHIP(/atom/movable, REGISTRY_CLIENT_FLAT_LIT)
 
 CAPABILITIES(/atom/movable/client_flat_light)
 	param(nameof(render_source), pos = 1)
-
-/// Compare mode's silhouette: on the glow plane above the glows, which the compare client view relays.
-/atom/movable/client_flat_light/compare
-	plane = PLANE_CLIENT_GLOW
-
-/// The silhouette type for the lighting mode now.
-/proc/client_flat_light_type()
-	return GLOB.client_lighting_compare ? /atom/movable/client_flat_light/compare : /atom/movable/client_flat_light
 
 /atom/movable/client_flat_light/singularity_act()
 	return
@@ -115,12 +104,11 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 	var/low = round(at)
 	return profile[low + 1] + (profile[low + 2] - profile[low + 1]) * (at - low)
 
-/// The light the floor of `T` is drawn with: list(red, green, blue), 0..1 each, worked out the way the screen draws it. A turf outside dynamic
-/// lighting carries a white tile (full light). Otherwise the glows whose baked reach covers the turf add, each as the colour of its light times its
-/// drawn alpha (strength, small-light scale) times the sprite's falloff at the turf's centre, and the lighting plane clamps the sum. The turf's own
-/// gameplay light level (get_lumcount()) is another curve and is not used. A plain (carried) glow is drawn uncut, so it lights through walls here; `cut_plain` cuts it
-/// by its reach like any other (corner lighting has no visibility cut behind it: a wall must block a carried light too).
-/proc/client_flat_light_rgb(turf/T, cut_plain = FALSE)
+/// The light the floor of `T` is drawn with: list(red, green, blue), 0..1 each, worked out the way the floor model draws it. A turf outside dynamic
+/// lighting carries a white tile (full light). Otherwise the lights whose reach covers the turf add, each as the colour of its light times its
+/// strength (glow_alpha: power, small-light scale) times the light sprite's falloff at the turf's centre, and the sum is clamped. The turf's own
+/// gameplay light level (get_lumcount()) is another curve and is not used. A wall blocks every light, carried or not (its reach is its sight).
+/proc/client_flat_light_rgb(turf/T)
 	if(!T.has_dynamic_lighting())
 		return list(1, 1, 1)
 	var/red = 0
@@ -129,22 +117,21 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 	for(var/datum/light_source/L as anything in GLOB.client_glow_chunks[client_glow_chunk_id(T.z, CLIENT_GLOW_CHUNK_OF(T.x), CLIENT_GLOW_CHUNK_OF(T.y))])
 		if(QDELETED(L))
 			continue
-		var/obj/effect/overlay/client_glow/G = L.glow
 		var/turf/S = L.source_turf
-		if(!G || !S || S.z != T.z)
+		if(!L.glow_reach_key || !S || S.z != T.z)
 			continue
 		var/dx = T.x - S.x
 		var/dy = T.y - S.y
-		// A turf past the sprite's rim (the profile is 0 from f = 1) costs two multiplies: most of the glows in a chunk are out of reach, and the reach lookup below builds a key text.
-		var/half_width = WORLD_ICON_SIZE / 2 - G.pixel_x // pixel_x is minus the sprite's margin
+		// A turf past the sprite's rim (the profile is 0 from f = 1) costs two multiplies: most of the lights in a chunk are out of reach, and the reach lookup below builds a key text.
+		var/half_width = WORLD_ICON_SIZE / 2 + L.glow_margin
 		if((dx * dx + dy * dy) * (WORLD_ICON_SIZE * WORLD_ICON_SIZE) >= half_width * half_width)
 			continue
-		if((cut_plain || !L.glow_plain) && !L.glow_reach?["[dx],[dy]"]) // a plain (carried) glow is drawn uncut: the visibility cut is all that bounds it
+		if(!L.glow_reach?["[dx],[dy]"])
 			continue
-		var/strength = client_flat_light_profile(sqrt(dx * dx + dy * dy) * WORLD_ICON_SIZE / half_width) * G.alpha / 255
+		var/strength = client_flat_light_profile(sqrt(dx * dx + dy * dy) * WORLD_ICON_SIZE / half_width) * L.glow_alpha / 255
 		if(strength <= 0)
 			continue
-		var/list/tint = istext(G.color) ? rgb2num(G.color) : null
+		var/list/tint = istext(L.light_color) ? rgb2num(L.light_color) : null
 		if(length(tint) < 3)
 			tint = list(255, 255, 255)
 		red += strength * tint[1] / 255
@@ -187,8 +174,7 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 	if(!A.flat_light)
 		if(isnull(A.render_target))
 			A.render_target = ref(A) // the name the emissive blocker uses too
-		var/flat_type = client_flat_light_type()
-		rel_set(A, nameof(/atom/movable::flat_light), new flat_type(null, A.render_target))
+		rel_set(A, nameof(/atom/movable::flat_light), new /atom/movable/client_flat_light(null, A.render_target))
 		registry_join(REGISTRY_CLIENT_FLAT_LIT, A)
 		grant(A, /datum/capability/client_flat_light, A)
 		GLOB.client_flat_light_makes++
@@ -223,7 +209,7 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 	if(client_glow_trace_line())
 		log_world("client flat light: [A] ([A.type]) lost its flat light")
 
-/// A light near the flat-lit atoms changed (it glows, moved, resized, went dark or its mask changed): each flat-lit atom within its reach takes the new light of its turf.
+/// A light near the flat-lit atoms changed (it glows, moved, resized, went dark or its reach changed): each flat-lit atom within its reach takes the new light of its turf.
 /// The registry holds only big atoms, so this walks a handful, not the world; of those only the ones standing within the light's reach box (CLIENT_GLOW_RADIUS about
 /// its turf, on its level) can have a different level. `was_at` and `was_range` are where and how far it reached before this change (a move or a resize leaves the
 /// atoms of the old reach to be redone too); null for a change that left them as they were. `was_reach` is the reach it had (corner lighting resamples just those turfs).

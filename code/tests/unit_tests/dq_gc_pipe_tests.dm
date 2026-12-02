@@ -43,53 +43,6 @@
 /datum/unit_test/dq_gc_sweep/orphan_pipes/dq_gc_sweep_delete(list/subjects)
 	return ended
 
-// The same sweep, for the glows a viewer holds copies of (client_glow_holder.dm): the live log showed /obj/effect/overlay/client_glow
-// still referenced five minutes after qdel().
-
-/datum/unit_test/dq_gc_sweep/held_glows
-	/// ref text -> label of what the sweep deleted.
-	var/list/ended = list()
-	var/datum/client_glow_holder/viewer
-	var/list/fixtures_made = list()
-
-/datum/unit_test/dq_gc_sweep/held_glows/dq_gc_sweep_build(turf/T)
-	set_global(nameof(GLOB.client_lighting), FALSE)
-	set_global(nameof(GLOB.client_glow_holder_recomputes), GLOB.client_glow_holder_recomputes)
-	client_lighting_set(TRUE)
-	var/list/fixtures = list()
-	for(var/i in 1 to 12)
-		fixtures += new /obj/machinery/light(T)
-	SSlighting.light_step(0, TRUE)
-	viewer = new
-	viewer.view_at(client_glow_test_eye(T), 7, 7)
-	var/n = 0
-	for(var/obj/machinery/light/F as anything in fixtures)
-		var/datum/light_source/S = F.light
-		TEST_ASSERT_NOTNULL(S?.glow, "a fixture glows")
-		TEST_ASSERT_NOTNULL(viewer.entry_of(S), "the viewer holds the fixture's glow")
-		var/obj/effect/overlay/client_glow/G = S.glow
-		ended[ref(G)] = "a held glow"
-		// Half the glows end with their light, half are deleted on their own (a glow goes with the turf contents it stands among).
-		if(++n % 2)
-			qdel(G)
-		else
-			qdel(F)
-	fixtures_made = fixtures
-	return list("labels" = list())
-
-/datum/unit_test/dq_gc_sweep/held_glows/dq_gc_sweep_delete(list/subjects)
-	return ended
-
-/datum/unit_test/dq_gc_sweep/held_glows/Run()
-	. = ..()
-	spent(viewer)
-	for(var/obj/machinery/light/F as anything in fixtures_made)
-		if(!QDELETED(F))
-			qdel(F)
-	fixtures_made.Cut()
-	client_lighting_set(FALSE)
-	SSlighting.light_step(0, TRUE)
-
 /// An entry the boot settle leaves behind (it clears the sampled atom's pending bits and keeps its queue entry) and a later mark: the queue holds the
 /// atom once, so refresh_forget() takes out its only entry and nothing pins it after qdel().
 /datum/unit_test/dq_refresh_queue_one_entry_per_datum

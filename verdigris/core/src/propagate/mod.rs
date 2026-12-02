@@ -10,7 +10,6 @@
 
 pub mod corners;
 pub mod emp;
-pub mod mask;
 pub mod radiation;
 pub mod ray;
 pub mod view;

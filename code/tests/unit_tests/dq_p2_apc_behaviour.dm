@@ -332,7 +332,7 @@
 	TEST_ASSERT(L.has_power(), "the light has power again")
 
 /// The lighting channel off and on again from the window's buttons (the values the window sends: its Off sends off-auto, On sends on, Auto sends on-auto), with
-/// client lighting on as in a round: the area's lights go dark and then light again, the fixture on, its light source lit and its glow drawn.
+/// client lighting on as in a round: the area's lights go dark and then light again, the fixture on, its light source lit and its floor lit.
 /datum/unit_test/dq_p2_apc/lighting_channel_off_then_on_relights_the_area
 
 /datum/unit_test/dq_p2_apc/lighting_channel_off_then_on_relights_the_area/run_gate()
@@ -349,7 +349,7 @@
 	SSlighting.light_step(0, TRUE)
 	unlock(H, A)
 	TEST_ASSERT(L.has_power() && L.on, "the light is lit to start (power [L.has_power()], on [L.on])")
-	TEST_ASSERT_NOTNULL(L.light?.glow, "the light glows to start")
+	TEST_ASSERT_NOTNULL(L.light?.glow_reach_key, "the light glows to start")
 	for(var/mode in list(POWERCHAN_ON, POWERCHAN_ON_AUTO))
 		press(H, A, "channel", list("channel" = POWER_CHANNEL_LIGHTING, "mode" = POWERCHAN_OFF_AUTO))
 		SSlighting.light_step(0, TRUE)
@@ -369,7 +369,7 @@
 		TEST_ASSERT(L.on, "the fixture is on again")
 		TEST_ASSERT(L.light && L.light.light_range > 0, "its light source is lit again")
 		TEST_ASSERT(glow_of(L).range > 0, "its glow has a range again")
-		TEST_ASSERT_NOTNULL(L.light?.glow, "the client glow is drawn again")
+		TEST_ASSERT_NOTNULL(L.light?.glow_reach_key, "the light is in the corner layer again")
 		var/list/rgb = client_flat_light_rgb(get_turf(L))
 		TEST_ASSERT(max(rgb[1], rgb[2], rgb[3]) > 0.3, "the floor under the fixture is lit again ([json_encode(rgb)])")
 	client_lighting_set(FALSE)

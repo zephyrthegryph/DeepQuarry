@@ -41,7 +41,7 @@ GLOBAL_LIST_INIT(dq_run_circle_dirs, list(EAST, SOUTH, WEST, NORTH))
 	var/notices = 0
 	var/queued_total = 0
 	var/queued_worst = 0
-	var/builds_before = GLOB.client_glow_mask_builds
+	var/builds_before = GLOB.client_glow_reach_builds
 	var/reconsiders_before = GLOB.client_glow_reconsiders
 	var/worst_step_ms = 0
 	var/total_step_ms = 0
@@ -72,7 +72,7 @@ GLOBAL_LIST_INIT(dq_run_circle_dirs, list(EAST, SOUTH, WEST, NORTH))
 			var/queued = max(0, SSlighting.pending_source_count() - queued_before)
 			queued_total += queued
 			queued_worst = max(queued_worst, queued)
-	log_test("RUN_CIRCLE: [steps] steps ([moved] moved): tick cost mean [round(total_step_ms / steps, 0.01)] ms worst [round(worst_step_ms, 0.01)] ms; native frame mean vg_frame [round(total_vg_ms / steps, 0.01)] ms, delivery [round(total_delivery_ms / steps, 0.01)] ms, worst frame [round(worst_native_ms, 0.01)] ms, [round(records / steps, 0.1)] records a step; APC channel notices [notices] ([round(notices / steps, 0.01)] a step); light sources queued [queued_total] ([queued_worst] worst step); glow mask builds [GLOB.client_glow_mask_builds - builds_before], reconsiders [GLOB.client_glow_reconsiders - reconsiders_before]")
+	log_test("RUN_CIRCLE: [steps] steps ([moved] moved): tick cost mean [round(total_step_ms / steps, 0.01)] ms worst [round(worst_step_ms, 0.01)] ms; native frame mean vg_frame [round(total_vg_ms / steps, 0.01)] ms, delivery [round(total_delivery_ms / steps, 0.01)] ms, worst frame [round(worst_native_ms, 0.01)] ms, [round(records / steps, 0.1)] records a step; APC channel notices [notices] ([round(notices / steps, 0.01)] a step); light sources queued [queued_total] ([queued_worst] worst step); reach builds [GLOB.client_glow_reach_builds - builds_before], reconsiders [GLOB.client_glow_reconsiders - reconsiders_before]")
 	TEST_ASSERT(moved >= steps * 0.6, "the player ran ([moved] of [steps] steps)")
 	TEST_ASSERT_EQUAL(notices, 0, "an APC whose channels stopped changing sends no channel notice, whatever the player does ([notices] over [steps] steps)")
 	TEST_ASSERT(queued_worst <= 3, "a step of the player queues a handful of light sources at most ([queued_worst])")

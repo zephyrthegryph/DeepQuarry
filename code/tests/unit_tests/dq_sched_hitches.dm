@@ -1,32 +1,3 @@
-/// A shape that arrives is told to its viewers a few at a time: with no budget one viewer is told per call, and the rest stay queued, in order, until each is told once.
-/datum/unit_test/dq_client_glow_arrival_fanout_is_stepped
-
-/datum/unit_test/dq_client_glow_arrival_fanout_is_stepped/Run()
-	var/datum/client_glow_baker/B = GLOB.client_glow_baker
-	set_var(B, nameof(B.arrivals), list())
-	var/key = "32|0,0,9,9|"
-	var/list/holders = list()
-	for(var/i in 1 to 4)
-		var/datum/client_glow_holder/H = new
-		LAZYSET(H.held, "h[i]", list(image(null), image(null)))
-		LAZYSET(H.held_shape, "h[i]", key)
-		holders += H
-	B.arrivals += list(list(key, 'icons/effects/light_overlays/light_32.dmi', holders.Copy()))
-	var/steps_before = B.arrival_steps
-	for(var/told in 1 to 4)
-		TEST_ASSERT_EQUAL(client_glow_arrivals_run(-1), 1, "a call with no budget tells exactly one viewer")
-		var/datum/client_glow_holder/H = holders[told]
-		TEST_ASSERT_EQUAL(LAZYACCESS(H.cut_shape, "h[told]"), key, "the viewers are told in order: viewer [told] shows the shape")
-		if(told < 4)
-			var/datum/client_glow_holder/next = holders[told + 1]
-			TEST_ASSERT_NULL(LAZYACCESS(next.cut_shape, "h[told + 1]"), "and the next one waits")
-			TEST_ASSERT_EQUAL(length(B.arrivals), 1, "the shape stays queued while viewers wait")
-	TEST_ASSERT_EQUAL(length(B.arrivals), 0, "told to all four, the shape leaves the queue")
-	TEST_ASSERT_EQUAL(B.arrival_steps, steps_before + 4, "four calls, four steps counted")
-	TEST_ASSERT_EQUAL(client_glow_arrivals_run(-1), 0, "nothing queued, nothing told")
-	for(var/datum/client_glow_holder/H as anything in holders)
-		spent(H)
-
 /// Lets the map's own closets finish filling so a test's counters are its own.
 /datum/unit_test/proc/closet_fill_test_drain(datum/closet_fill/Q)
 	for(var/i in 1 to 120)
