@@ -22,7 +22,7 @@
 /// The wire shape of /datum/preference_editor/body_markings's build_ui_data() (an empty assoc list encodes as [] in JSON).
 UI_SCHEMA(pref_editor_body_markings, row(markings = map_of(schema_text(), map_of(schema_text(), one_of(row(color = schema_text(), on = num()), schema_text()))), links = map_of(schema_text(), map_of(schema_text(), schema_text())), species = nullable(schema_text()), incompatible = list_of(schema_text())))
 /// ...and of its build_ui_static_data().
-UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema_text(), row(name = schema_text(), body_parts = list_of(schema_text()), icon = schema_text(), icon_state = schema_text()))))
+UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema_text(), row(name = schema_text(), category = schema_text(), body_parts = list_of(schema_text()), icon = schema_text(), icon_state = schema_text())), categories = list_of(schema_text())))
 
 /datum/preference_editor/body_markings/build_ui_data(datum/preferences/preferences)
 	var/list/markings = preferences.read_preference(/datum/preference/body_markings) || list()
@@ -99,11 +99,13 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 			icon_state += "-[S.body_parts[1]]"
 		styles[path] = list(
 			"name" = S.name,
+			"category" = S.category,
 			"body_parts" = S.body_parts || list(),
 			"icon" = "[REF(S.icon)]",
 			"icon_state" = icon_state,
 		)
-	return list("available_styles" = styles)
+	// The picker lists the categories in this order and groups each marking under its own.
+	return list("available_styles" = styles, "categories" = MARKING_CATEGORIES)
 
 /datum/preference_editor/body_markings/proc/ui_act_add(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
 	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
