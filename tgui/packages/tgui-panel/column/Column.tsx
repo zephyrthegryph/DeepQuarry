@@ -16,6 +16,7 @@
  */
 
 import {
+  Fragment,
   memo,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
@@ -844,24 +845,25 @@ export function Column() {
   return (
     <div className={`column${drag ? ' column--dragging' : ''}`}>
       <MapSplitHandle />
-      {groups.map((group, index) => [
-        host.hint === index && (
-          <div key={`hint-${group.id}`} className="column-drop-hint" />
-        ),
-        <Group
-          key={group.id}
-          group={group}
-          index={index}
-          fill={index === fillAt}
-          below={belowOf(groups, index, host)}
-          above={aboveOf(groups, index, host)}
-          height={heights[index]}
-          host={host}
-          version={version}
-          setDrag={setDrag}
-          {...dragView(drag, group.id, index)}
-        />,
-      ])}
+      {groups.map((group, index) => (
+        // One keyed fragment per entry: a bare array here is keyed by its position, so a reorder would unmount and remount the entry
+        // (its interface drawn again from its loading state) instead of moving it.
+        <Fragment key={group.id}>
+          {host.hint === index && <div className="column-drop-hint" />}
+          <Group
+            group={group}
+            index={index}
+            fill={index === fillAt}
+            below={belowOf(groups, index, host)}
+            above={aboveOf(groups, index, host)}
+            height={heights[index]}
+            host={host}
+            version={version}
+            setDrag={setDrag}
+            {...dragView(drag, group.id, index)}
+          />
+        </Fragment>
+      ))}
       {host.hint !== null && host.hint >= groups.length && (
         <div className="column-drop-hint" />
       )}

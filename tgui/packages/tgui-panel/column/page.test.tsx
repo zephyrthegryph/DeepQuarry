@@ -296,3 +296,30 @@ describe('a native window dropped on the column', () => {
     expect(answered()).toHaveLength(0);
   });
 });
+
+describe('reordering the column', () => {
+  it('keeps every entry mounted: the stat panel is the same page node after a move', async () => {
+    const page = renderPage();
+    act(() => openStatPanel());
+    act(() => openChat());
+    const groups = () =>
+      Array.from(
+        page.container.querySelectorAll<HTMLElement>('[data-column-group]'),
+      );
+    await waitFor(
+      () => expect(groups()[0].querySelector('.stat-root')).toBeTruthy(),
+      { timeout: 5000 },
+    );
+    const stat = groups()[0];
+    const body = stat.querySelector('.stat-root');
+    const statId = stat.dataset.columnGroup!;
+    act(() =>
+      columnHost.dispatch({ type: 'moveGroup', group: statId, index: 2 }),
+    );
+    // The list order changed: the stat panel is now last.
+    expect(groups().at(-1)?.dataset.columnGroup).toBe(statId);
+    // It moved; it was not unmounted and drawn again from its loading state.
+    expect(groups().at(-1)).toBe(stat);
+    expect(stat.querySelector('.stat-root')).toBe(body);
+  });
+});
