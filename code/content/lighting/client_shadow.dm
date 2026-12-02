@@ -117,6 +117,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 	/// Milliseconds the Rust baker spent on the masks taken in (its own clock, off the game thread), and how many of them it already had on disk.
 	var/rust_ms = 0
 	var/rust_hits = 0
+	/// Shape key -> TRUE for the shapes a viewer holds a glow waiting on (asked for by a held glow, not only ahead): their finished bakes are taken in before
+	/// the prefetched and door twin shapes (client_glow_finished_next()), so the lights round a player arrive first however long the backlog of shapes asked ahead.
+	var/list/wanted = list()
+	/// Trace counters: bakes taken in ahead of older ones because a viewer waited on them, and the longest a wanted shape sat finished before it was taken in (ms).
+	var/wanted_first = 0
+	var/wanted_wait_max_ms = 0
 
 /// The glow sprite file the mask of a `size`-pixel glow is cut from (the Rust baker reads it: its image is the sprite).
 /proc/client_glow_mask_icon_file(size)
@@ -159,6 +165,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 	var/list/spent = list(0, 0, 0, 0) // finished, arrivals, bake starts, twins (ms)
 	var/ran = 0
 	B.turn_rotor = (B.turn_rotor % 4) + 1
+	client_glow_mask_collect()
+	if(client_glow_finished_next() && B.wanted[B.finished[1][1]])
+		B.turn_rotor = 1 // a shape a viewer waits on is finished: this turn takes it in first, whatever the rotation says
 	for(var/n in 0 to 3)
 		var/left = budget_ms - TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 		if(ran && left <= 0)
@@ -245,7 +254,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 
 /proc/client_glow_mask_request(key, ahead = FALSE)
 	if(GLOB.client_glow_baker.pending[key])
-		if(!ahead) // a viewer holds it now: it goes before the shapes only asked for ahead
+		if(!ahead)
+			GLOB.client_glow_baker.wanted[key] = TRUE // a viewer holds it now: it bakes before the shapes only asked for ahead, and is taken in before them (client_glow_finished_next())
 			var/at = GLOB.client_glow_baker.queue.Find(key)
 			if(at > 1)
 				GLOB.client_glow_baker.queue.Cut(at, at + 1)
@@ -255,6 +265,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 		GLOB.client_glow_baker.refused++ // asked again the next time a viewer considers the light
 		return
 	GLOB.client_glow_baker.pending[key] = TRUE
+	if(!ahead)
+		GLOB.client_glow_baker.wanted[key] = TRUE
 	GLOB.client_glow_baker.asked_at[key] = REALTIMEOFDAY
 	client_glow_mask_enqueue(key, ahead)
 
@@ -307,26 +319,54 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 		return 0
 	var/started = TICK_USAGE_REAL
 	var/done = 0
-	while(length(B.finished))
+	while(client_glow_finished_next())
 		var/list/row = B.finished[1]
 		B.finished.Cut(1, 2)
+		var/was_wanted = B.wanted[row[1]]
+		if(was_wanted)
+			B.wanted_wait_max_ms = max(B.wanted_wait_max_ms, (REALTIMEOFDAY - row[6]) * 100)
 		var/step_started = TICK_USAGE_REAL
 		client_glow_mask_finish(row[1], row[2], row[3], row[4], row[5])
 		done++
 		var/step_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
 		B.finished_max_ms = max(B.finished_max_ms, step_ms)
 		if(step_ms >= 10) // a bake that cost a tenth of a tick: said with what it was and how long it sat filed
-			log_world("client glow mask: taking in [row[2]] took [round(step_ms, 0.1)] ms (the Rust bake took [round(row[4], 0.01)] ms[row[5] ? ", a file hit" : ""]; [length(B.finished)] more finished, filed [round((REALTIMEOFDAY - row[6]) * 100)] ms ago)")
+			log_world("client glow mask: taking in [row[2]] took [round(step_ms, 0.1)] ms (the Rust bake took [round(row[4], 0.01)] ms[row[5] ? ", a file hit" : ""]; [length(B.finished)] more finished, filed [round((REALTIMEOFDAY - row[6]) * 100)] ms ago; [was_wanted ? "a viewer waited on it" : "asked ahead"], [client_glow_finished_wanted_count()] wanted still finished, [B.wanted_first] taken before older ones so far, longest wanted wait [round(B.wanted_wait_max_ms)] ms)")
 		if(length(B.finished) && TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) >= budget_ms)
 			break
 	B.finished_done += done
 	return done
+
+/// Moves the finished bake to take in next to the front of the finished list: the oldest one a viewer waits on (client_glow_baker wanted), else the oldest.
+/// TRUE while any is finished.
+/proc/client_glow_finished_next()
+	var/datum/client_glow_baker/B = GLOB.client_glow_baker
+	if(!length(B.finished))
+		return FALSE
+	if(!length(B.wanted) || B.wanted[B.finished[1][1]])
+		return TRUE
+	for(var/i in 2 to length(B.finished))
+		var/list/row = B.finished[i]
+		if(B.wanted[row[1]])
+			B.finished.Cut(i, i + 1)
+			B.finished.Insert(1, list(row))
+			B.wanted_first++
+			break
+	return TRUE
+
+/// Finished bakes a viewer waits on (trace lines).
+/proc/client_glow_finished_wanted_count()
+	. = 0
+	for(var/list/row as anything in GLOB.client_glow_baker.finished)
+		if(GLOB.client_glow_baker.wanted[row[1]])
+			.++
 
 /// One finished bake taken in: its shape is cached and queued to be told to the viewers, or counted failed. `path` is the PNG the Rust baker wrote (empty on an `error`); the
 /// baker keeps the file for the next bake of the same shape and deletes it when it evicts it.
 /proc/client_glow_mask_finish(key, path, error, bake_ms, was_hit)
 	var/datum/client_glow_baker/B = GLOB.client_glow_baker
 	B.pending -= key
+	B.wanted -= key
 	var/asked = B.asked_at[key]
 	B.asked_at -= key
 	if(!length(path) || length(error))

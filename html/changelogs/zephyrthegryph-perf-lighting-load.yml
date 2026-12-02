@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Lights near a player who spawns or walks into a new area show their shadows first: the shapes a player is waiting on are taken in before the ones only prepared ahead."
