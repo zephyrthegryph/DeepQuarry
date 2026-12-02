@@ -605,6 +605,7 @@
 #include "dq_overlay_light_step.dm"
 #include "dq_client_lighting_tests.dm"
 #include "dq_lighting_smoothing_tests.dm"
+#include "dq_wall_light_from_floor_tests.dm"
 #include "dq_mob_profile_dump.dm"
 #include "dq_change_sweep_redraw.dm"
 #include "dq_draw_structures.dm"

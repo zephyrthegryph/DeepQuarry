@@ -17,6 +17,7 @@
 	T.set_global(nameof(GLOB.client_spread_plane_master), GLOB.client_spread_plane_master)
 	T.set_global(nameof(GLOB.client_glow_spread_relay), GLOB.client_glow_spread_relay)
 	T.set_global(nameof(GLOB.client_visible_plane_master), GLOB.client_visible_plane_master)
+	T.set_global(nameof(GLOB.client_floor_plane_master), GLOB.client_floor_plane_master)
 	for(var/counter in list(nameof(GLOB.lighting_smooth_samples_taken), nameof(GLOB.lighting_smooth_samples_changed), nameof(GLOB.lighting_smooth_corner_updates), nameof(GLOB.lighting_smooth_redraws), nameof(GLOB.lighting_smooth_ms), nameof(GLOB.lighting_smooth_log_next), nameof(GLOB.lighting_smooth_logged_samples), nameof(GLOB.lighting_smooth_logged_corners), nameof(GLOB.lighting_smooth_logged_redraws), nameof(GLOB.lighting_smooth_logged_ms), nameof(GLOB.lighting_smooth_logged_at), nameof(GLOB.lighting_smooth_rust_ms), nameof(GLOB.lighting_smooth_apply_ms), nameof(GLOB.lighting_smooth_applied), nameof(GLOB.lighting_smooth_logged_rust_ms), nameof(GLOB.lighting_smooth_logged_apply_ms), nameof(GLOB.lighting_smooth_look_hits), nameof(GLOB.lighting_smooth_look_made), nameof(GLOB.lighting_smooth_dark_joined)))
 		T.set_global(counter, 0)
 	for(var/table in list(nameof(GLOB.lighting_smooth_dirty), nameof(GLOB.lighting_smooth_underlays), nameof(GLOB.lighting_smooth_looks), nameof(GLOB.lighting_smooth_wall_kept)))
@@ -31,7 +32,7 @@
 	client_lighting_set(TRUE)
 	TEST_ASSERT_EQUAL(dq_smoothing_filter_size(), LIGHTING_SMOOTH_BLUR_SIZE, "the glow plane carries the wide blur filter")
 	var/atom/movable/screen/plane_master/client_glow/master = client_glow_screen_objects()[1]
-	TEST_ASSERT_EQUAL(master.alpha, 255, "the glow plane is drawn, it feeds the wall spread")
+	TEST_ASSERT_EQUAL(master.alpha, 255, "the glow plane is drawn: its master keeps the light objects' own glows hidden, and compare mode relays it")
 	TEST_ASSERT(LIGHTING_SMOOTH_BLUR_SIZE <= WORLD_ICON_SIZE / 2, "the blur stays under half a tile so light does not bleed far past a wall")
 	client_lighting_set(FALSE)
 	TEST_ASSERT_EQUAL(length(GLOB.lighting_smooth_underlays), 0, "client lighting off: no corner underlay")
@@ -65,13 +66,15 @@
 	TEST_ASSERT(LIGHTING_SMOOTH_GRADIENT_STATE in icon_states(LIGHTING_ICON), "the lighting icon has the gradient state the tiles use (states: [json_encode(icon_states(LIGHTING_ICON))])")
 	client_lighting_set(TRUE)
 	var/atom/movable/screen/plane_master/client_glow/master = client_glow_screen_objects()[1]
-	TEST_ASSERT_EQUAL(master.alpha, 255, "the glow plane still renders, it feeds the wall spread")
+	TEST_ASSERT_EQUAL(master.alpha, 255, "the glow plane still renders as a hidden target")
 	var/atom/movable/screen/plane_master/lighting/lit_master = new
 	client_glow_master_compose(lit_master)
 	TEST_ASSERT(!lit_master.filter_data?["client_glow_add"], "the lighting master does not add the glow plane over the floor, the gradients are the light")
-	TEST_ASSERT_NOTNULL(lit_master.filter_data?["client_spread_add"], "the lighting master still adds the wall spread, so a wall face is lit as in glow mode")
+	TEST_ASSERT_NOTNULL(lit_master.filter_data?["client_spread_add"], "the lighting master still adds the wall spread, so a wall face is lit")
+	TEST_ASSERT_NOTNULL(lit_master.filter_data?["client_floor_add"], "the lighting master adds the floor plane: the gradients are the light")
 	QDEL_NULL(lit_master)
-	TEST_ASSERT_NOTNULL(master.filter_data?["client_visible_cut"], "the glow plane is cut to what each client sees, so a viewer behind a wall gets none of the light on the other side")
+	TEST_ASSERT_NOTNULL(GLOB.client_spread_plane_master.filter_data?["client_spread_visible_cut"], "the wall spread is cut to what each client sees, so a viewer behind a wall gets none of the light on the other side")
+	TEST_ASSERT_NOTNULL(master.filter_data?["client_visible_cut"], "the glow plane (compare mode) is still cut to what each client sees")
 	TEST_ASSERT_EQUAL(dq_smoothing_filter_size(), LIGHTING_SMOOTH_BLUR_SIZE, "the blur is still there")
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/far = run_loc_floor_top_right

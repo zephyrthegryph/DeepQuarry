@@ -5,10 +5,11 @@
 //            after the wall cut, so a wider radius bleeds light a few pixels past a wall: keep it tight.
 //   corners  on top of it, always (whenever client lighting is on): each open turf is shaded from four
 //            corner brightnesses, interpolated across the tile by the gradient icon (the corner engine's own gradient state: a colour matrix whose rows
-//            are the corners), so edges are smooth and a wall still cuts crisply. The lighting master no longer adds the glow plane (client_glow_master_compose()),
-//            so the gradient underlays on the lighting plane, added over the black base, are the floor's light. The glow plane itself is still drawn, cut to what
-//            each client sees: it feeds the wall spread (client_lighting_screen.dm), which lights the face of a wall from the floor beside it exactly as in
-//            glow mode, per viewer, so a wall is lit only on the side its light is on and a viewer behind it sees none of it.
+//            are the corners), so edges are smooth and a wall still cuts crisply. The gradient underlays draw on the floor plane (PLANE_CLIENT_FLOOR, a hidden render
+//            target) and the lighting master adds it over the black base (client_glow_master_compose()): they are the floor's light. The same plane feeds the wall
+//            spread (client_lighting_screen.dm), cut to what each client sees, which lights the face of a wall from the floor beside it, per viewer, so a wall is lit
+//            only on the side its light is on and a viewer behind it sees none of it. The per-client glow images and their baked masks are drawn only in compare mode
+//            (client_glow_images_drawn()); the glow objects themselves stay, since the corner layer reads their place, strength and tint.
 //
 // Corner mode is incremental. A light change dirties only the turfs in its reach box (lighting_smooth_dirty(), from client_flat_lights_refresh()), and an
 // opacity change dirties its own turf (reconsider_lights()). Each lighting step samples a bounded number of them: the sample of a turf is the light its floor is
@@ -107,6 +108,7 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 	for(var/datum/light_source/L as anything in lighting_smooth_lights())
 		lighting_smooth_dirty(L)
 	log_world("lighting smoothing: corner layer starting, [length(GLOB.lighting_smooth_dirty)] turfs to sample")
+	log_world("client lighting: wall faces are lit from [client_glow_wall_light_source()] (the corner gradient floor, cut to each viewer's sight, bloomed onto opaque tiles); per-client glow images and baked masks are [client_glow_images_drawn() ? "drawn (compare mode)" : "not drawn"]")
 
 /// Every glowing light (one entry each), read off the chunk index.
 /proc/lighting_smooth_lights()
@@ -229,7 +231,7 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 		if(length(GLOB.lighting_smooth_looks) >= LIGHTING_SMOOTH_LOOKS_MAX)
 			GLOB.lighting_smooth_looks.Cut()
 		GLOB.lighting_smooth_look_made++
-		MA = mutable_appearance(LIGHTING_ICON, LIGHTING_SMOOTH_GRADIENT_STATE, CLIENT_GLOW_LAYER, PLANE_LIGHTING, 255, RESET_COLOR | RESET_ALPHA | RESET_TRANSFORM)
+		MA = mutable_appearance(LIGHTING_ICON, LIGHTING_SMOOTH_GRADIENT_STATE, CLIENT_GLOW_LAYER, PLANE_CLIENT_FLOOR, 255, RESET_COLOR | RESET_ALPHA | RESET_TRANSFORM) // the floor plane: the lighting master adds it, the wall spread relays it
 		MA.blend_mode = BLEND_ADD
 		MA.color = list(
 			m[1], m[2], m[3], 0,

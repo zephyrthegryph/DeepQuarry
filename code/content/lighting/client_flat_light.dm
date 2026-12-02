@@ -5,12 +5,15 @@
 // floor of the turf it stands on is drawn with. Where the sprite is, the glow plane then holds that single colour instead of the
 // per-pixel light.
 //
-// The plane chain, read from client_lighting_screen.dm: glows (BLEND_ADD sprites) and this silhouette draw on PLANE_CLIENT_GLOW, a
-// hidden render target (cut to what the client sees, walls removed, softened); the lighting master ADDS that target over its black
-// base (a layer filter) and multiplies the sum over the world. So the silhouette must be on the glow plane, not the lighting plane:
-// on the lighting plane every glow is still added over it and a lit character comes out over-bright. On the glow plane, above the
-// glows (CLIENT_GLOW_FLAT_LAYER), it replaces them under the sprite, and what the lighting plane then holds there is exactly the
-// colour the silhouette has, so the character is multiplied by what the floor of its tile is multiplied by.
+// The plane chain, read from client_lighting_screen.dm: the floor's light (the corner gradient underlays, BLEND_ADD) and this silhouette draw
+// on PLANE_CLIENT_FLOOR, a hidden render target; the lighting master ADDS that target over its black base (a layer filter) and multiplies
+// the sum over the world. So the silhouette must be on the floor plane, not the lighting plane: on the lighting plane the floor light is
+// still added over it and a lit character comes out over-bright. On the floor plane, above the gradients (CLIENT_GLOW_FLAT_LAYER), it
+// replaces them under the sprite, and what the lighting plane then holds there is exactly the colour the silhouette has, so the character
+// is multiplied by what the floor of its tile is multiplied by. In compare mode the floor plane is not added and the client view relays the
+// glow plane instead, so the silhouette is made on the glow plane there (/atom/movable/client_flat_light/compare) and every flat light is
+// made again when compare mode switches (client_lighting_compare_set()). The floor plane also feeds the wall spread, which takes the opaque
+// tiles out before it blooms, so a silhouette standing over a wall does not light that wall from itself.
 //
 // The colour is the model of the drawn light (client_flat_light_rgb()), not the gameplay light level: get_lumcount() is a different
 // curve from the glow sprite's gradient (a lit corridor read 0.6 where the floor drew 1.0), has no colour, and ignores a small
@@ -35,10 +38,10 @@ GLOBAL_VAR_INIT(client_flat_light_refreshes, 0)
 
 REGISTRY_MEMBERSHIP(/atom/movable, REGISTRY_CLIENT_FLAT_LIT)
 
-/// The flat silhouette of a big atom: its own sprite, one colour, on the glow plane above the glows.
+/// The flat silhouette of a big atom: its own sprite, one colour, on the floor plane above the floor's light.
 /atom/movable/client_flat_light
 	name = "flat light"
-	plane = PLANE_CLIENT_GLOW
+	plane = PLANE_CLIENT_FLOOR
 	layer = CLIENT_GLOW_FLAT_LAYER
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 	vis_flags = VIS_HIDE
@@ -51,6 +54,14 @@ REGISTRY_MEMBERSHIP(/atom/movable, REGISTRY_CLIENT_FLAT_LIT)
 
 CAPABILITIES(/atom/movable/client_flat_light)
 	param(nameof(render_source), pos = 1)
+
+/// Compare mode's silhouette: on the glow plane above the glows, which the compare client view relays.
+/atom/movable/client_flat_light/compare
+	plane = PLANE_CLIENT_GLOW
+
+/// The silhouette type for the lighting mode now.
+/proc/client_flat_light_type()
+	return GLOB.client_lighting_compare ? /atom/movable/client_flat_light/compare : /atom/movable/client_flat_light
 
 /atom/movable/client_flat_light/singularity_act()
 	return
@@ -176,7 +187,8 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 	if(!A.flat_light)
 		if(isnull(A.render_target))
 			A.render_target = ref(A) // the name the emissive blocker uses too
-		rel_set(A, nameof(/atom/movable::flat_light), new /atom/movable/client_flat_light(null, A.render_target))
+		var/flat_type = client_flat_light_type()
+		rel_set(A, nameof(/atom/movable::flat_light), new flat_type(null, A.render_target))
 		registry_join(REGISTRY_CLIENT_FLAT_LIT, A)
 		grant(A, /datum/capability/client_flat_light, A)
 		GLOB.client_flat_light_makes++

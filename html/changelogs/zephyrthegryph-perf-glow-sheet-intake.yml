@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Wall faces are now lit from the floor light you can see, instead of from per-player glow sprites; the server no longer bakes shadow masks for each player's view outside lighting compare mode."

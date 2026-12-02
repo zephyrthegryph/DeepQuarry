@@ -1,7 +1,8 @@
 // Client lighting, piece 5: compare mode. The screen side of client lighting that every client runs (the dark base, the glow plane, the walls spread, the white
 // tiles) is client_lighting_screen.dm; this is only what compare mode adds.
 //
-// Compare mode. The server runs both engines at once, the DM corner lighting (a lighting object on every dynamic turf, as the
+// Compare mode. Only compare mode makes per-client glow images and bakes their masks (client_glow_images_drawn()); normal client mode lights the floor with the
+// corner gradients and the walls from them (client_lighting_screen.dm). The server runs both engines at once, the DM corner lighting (a lighting object on every dynamic turf, as the
 // classic engine had before lazy objects, since turfs stay at luminosity 1 for the glows) and the client glows, and each client
 // picks which one it sees, live:
 //   - glows (and the white tiles) draw on their own plane, PLANE_CLIENT_GLOW, whose master is a hidden render target
@@ -77,6 +78,9 @@ CAPABILITIES_PART(/datum/controller/global_vars, client_glow_compare_screens)
 	for(var/atom/movable/screen/plane_master/lighting/M in world)
 		client_glow_master_compose(M)
 	client_glow_screens_sync()
+	client_glow_holders_switched(GLOB.client_lighting) // viewers hold glow images only in compare mode (client_glow_images_drawn())
+	client_flat_lights_switched(FALSE) // the silhouettes move to the plane the mode adds (client_flat_light_type())
+	client_flat_lights_switched(GLOB.client_lighting)
 
 ADMIN_VERB(toggle_client_lighting_compare, R_DEBUG|R_SERVER, "Toggle Lighting Compare", "Run the DM lighting and the client glows together, so each admin can switch which one they see (costs both engines).", ADMIN_CATEGORY_DEBUG_GAME)
 	client_lighting_compare_set(!GLOB.client_lighting_compare)

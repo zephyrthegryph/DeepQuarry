@@ -139,7 +139,7 @@ What is the naming convention for planes or layers?
 /// Client lighting on PLANE_LIGHTING: a white tile, and above it the glows. Ordinary layers, above the black screen base.
 #define CLIENT_GLOW_WHITE_LAYER 5
 #define CLIENT_GLOW_LAYER 6
-/// A big atom's flat silhouette on PLANE_CLIENT_GLOW: above every glow, it replaces the light under the sprite with its turf's level (client_flat_light.dm).
+/// A big atom's flat silhouette on PLANE_CLIENT_FLOOR (PLANE_CLIENT_GLOW in compare mode): above the floor light, it replaces the light under the sprite with its turf's level (client_flat_light.dm).
 #define CLIENT_GLOW_FLAT_LAYER 7
 	#define LIGHTING_RENDER_TARGET	"LIGHT_PLANE"
 
@@ -163,7 +163,7 @@ What is the naming convention for planes or layers?
 	#define CLIENT_VISIBLE_RENDER_TARGET "*CLIENT_VISIBLE_PLANE"
 #define PLANE_CLIENT_WALLS		14 //One white tile on every opaque turf: a hidden render target limiting the wall spread to opaque tiles (client_lighting_compare.dm)
 	#define CLIENT_WALLS_RENDER_TARGET "*CLIENT_WALLS_PLANE"
-#define PLANE_CLIENT_SPREAD		25 //The glow plane bloomed and cut to opaque tiles: a hidden render target added by the lighting master; a whole number: a fractional plane loses its master and the spread vanishes (client rig) (client_lighting_compare.dm)
+#define PLANE_CLIENT_SPREAD		25 //The floor plane cut to what this client sees, bloomed and cut to opaque tiles: a hidden render target added by the lighting master; a whole number: a fractional plane loses its master and the spread vanishes (client rig) (client_lighting_compare.dm)
 	#define CLIENT_SPREAD_RENDER_TARGET "*CLIENT_SPREAD_PLANE"
 
 // "Character HUDs", aka HUDs, but not the game's UI. Things like medhuds. I know Planes say they must be intergers, but it's lies.
@@ -186,6 +186,8 @@ What is the naming convention for planes or layers?
 
 #define PLANE_MESONS			30 //Stuff seen with mesons, like open ceilings. This is 30 for downstreams.
 #define PLANE_JANHUD			31 //Stuff seen with janiHUD. Mostly highlight of dirt.
+#define PLANE_CLIENT_FLOOR		32 //Client lighting's floor light (the corner gradient underlays, big atoms' flat silhouettes): a hidden render target the lighting master adds, and the source of the wall spread (client_lighting_screen.dm)
+	#define CLIENT_FLOOR_RENDER_TARGET "*CLIENT_FLOOR_PLANE"
 
 #define PLANE_ADMIN2			33 //Purely for shenanigans (above lighting)
 

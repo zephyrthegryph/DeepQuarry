@@ -25,6 +25,9 @@
 //     the ticks that follow (scan_continue()). The step that finds the light around the eye runs inside the call that asked, so the view is lit when the login cover lifts. A crossing
 //     that arrives while a scan is unfinished starts a full scan over its own boxes (the delta needs a finished scan to start from). Viewers with no client (tests) scan to the end at once.
 //
+// Only in compare mode (client_glow_images_drawn()): a client's holder is made and kept only while glow images are drawn; normal client mode lights the walls from
+// the floor plane instead (client_lighting_screen.dm). Holders made directly (tests, benchmarks) still run, as the compare view's machinery.
+//
 // Events only: the eye crossing a chunk or changing view (gaze_update()), a light glowing, moving or changing
 // (client_glow_apply()), its mask rebuilding (client_glow_mask_apply()), going out (client_glow_clear()), client lighting
 // switching off and the client leaving.
@@ -212,6 +215,11 @@ REGISTRY_MEMBERSHIP(/datum/client_glow_holder, REGISTRY_CLIENT_GLOW_HOLDERS)
 /// The client's eye moved or its view changed (gaze_update()): its holder follows when the eye's chunk did.
 /proc/client_glow_holder_eye(client/C, turf/at_eye)
 	if(!GLOB.client_lighting || !C || QDELETED(C))
+		return
+	if(!client_glow_images_drawn()) // the floor plane lights the floor and the walls: no glow image, mask bake, prefetch or door twin for this viewer
+		if(C.glow_holder)
+			log_world("client lighting: [C.ckey] drops its glow holder ([LAZYLEN(C.glow_holder.held)] held glow(s)): glow images are drawn only in compare mode")
+			client_glow_holder_gone(C)
 		return
 	if(!C.glow_holder)
 		if(!at_eye)
