@@ -205,10 +205,15 @@ do { \
 #define CLIENT_GLOW_MASK_BAKES_MAX 256
 /// How long a client with no session (so no asset ack to wait for) is given to receive a new baked glow PNG before held glows swap to it.
 #define CLIENT_GLOW_ICON_DELIVERY (0.5 SECONDS)
-/// The bloom that carries floor light about a tile onto the walls beside it: its blur, its growth before the blur (pixels), its strength.
-#define CLIENT_GLOW_SPREAD_SIZE 20
-#define CLIENT_GLOW_SPREAD_OFFSET 4
-#define CLIENT_GLOW_SPREAD_ALPHA 160
+/// The bloom that carries floor light onto the wall face beside it: its blur, its growth before the blur (pixels), its strength. The growth carries the floor's own colour
+/// half a tile into the wall at full strength; the blur then fades it over the back half. A blur alone (the old size 20, growth 4, alpha 160) put only its falloff tail into
+/// the wall: about 0.4 of the floor at the near edge, under 0.1 past the middle, so a face beside fully lit floor read dark.
+#define CLIENT_GLOW_SPREAD_SIZE 16
+#define CLIENT_GLOW_SPREAD_OFFSET 16
+#define CLIENT_GLOW_SPREAD_ALPHA 255
+/// The gain on the bloomed coverage (the spread's alpha) after the bloom, clamped at full by the renderer: the face reads at the floor's own colour wherever the bloom covers at
+/// least 1/gain of it, and never brighter than the floor it came from (the gain is on alpha only, never on the colour).
+#define CLIENT_GLOW_SPREAD_GAIN 3
 /// The blur over the whole glow plane that softens every tile-shaped cut, so neighbouring colours blend (one filter per client, none per light), always on:
 /// its size in pixels, about 0.4 of a tile. Wider bleeds light past walls (the blur runs after the wall cut).
 #define LIGHTING_SMOOTH_BLUR_SIZE 12

@@ -14,7 +14,8 @@
 // The wall spread. A second hidden plane, PLANE_CLIENT_SPREAD, holds a relay of the floor plane, cuts it to what this client sees (PLANE_CLIENT_VISIBLE: one white tile as every area's
 // overlay; BYOND draws an area's overlays only on the turfs it shows this client, so the client builds its own visibility map), takes the opaque tiles out, blooms it about a tile and
 // keeps only the opaque tiles (PLANE_CLIENT_WALLS, a white underlay on each opaque turf set on opacity changes), and the master adds that too: a wall is lit only from floor this client
-// can see, so light never shows on the far side of a wall. The spread used to relay the glow plane (per-client held glows cut by baked masks), which cost the server the holders, the
+// can see, so light never shows on the far side of a wall. The bloom grows the floor's colour half a tile into the wall and blurs the back half, and a colour matrix raises its
+// coverage (alpha only, clamped) so the face reads at about the floor's brightness: a bloom tail alone left faces at a small fraction of the floor beside them. The spread used to relay the glow plane (per-client held glows cut by baked masks), which cost the server the holders, the
 // mask bakes, their prefetch and the door twins for a picture only the wall faces used; the floor plane is drawn anyway.
 //
 // The glow plane. Glows draw on PLANE_CLIENT_GLOW, a hidden render target whose master is alpha-cut by PLANE_CLIENT_VISIBLE. Only compare mode shows it (client_lighting_compare.dm), and
@@ -131,8 +132,17 @@ CAPABILITIES_PART(/datum/controller/global_vars, client_glow_screens)
 		GLOB.client_spread_plane_master.add_filter("client_spread_visible_cut", 1, list(type = "alpha", render_source = CLIENT_VISIBLE_RENDER_TARGET))
 		GLOB.client_spread_plane_master.add_filter("client_spread_no_walls", 2, list(type = "alpha", render_source = CLIENT_WALLS_RENDER_TARGET, flags = MASK_INVERSE))
 		GLOB.client_spread_plane_master.add_filter("client_wall_spread", 3, list(type = "bloom", threshold = "#000000", size = CLIENT_GLOW_SPREAD_SIZE, offset = CLIENT_GLOW_SPREAD_OFFSET, alpha = CLIENT_GLOW_SPREAD_ALPHA))
-		GLOB.client_spread_plane_master.add_filter("client_walls_only", 4, list(type = "alpha", render_source = CLIENT_WALLS_RENDER_TARGET))
+		// The bloom's coverage is raised so the face reads at the floor's own colour: a gain on alpha only, clamped at full, so a wall is never brighter than the floor it is lit from.
+		GLOB.client_spread_plane_master.add_filter("client_wall_spread_gain", 4, color_matrix_filter(GLOB.client_glow_spread_gain_matrix))
+		GLOB.client_spread_plane_master.add_filter("client_walls_only", 5, list(type = "alpha", render_source = CLIENT_WALLS_RENDER_TARGET))
 	return list(GLOB.client_glow_plane_master, GLOB.client_glow_base, GLOB.client_glow_compare_base, GLOB.client_glow_relay, GLOB.client_visible_plane_master, GLOB.client_walls_plane_master, GLOB.client_spread_plane_master, GLOB.client_glow_spread_relay, GLOB.client_floor_plane_master)
+
+/// The colour matrix after the wall bloom: colour unchanged, alpha times CLIENT_GLOW_SPREAD_GAIN (the renderer clamps it at full).
+GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, CLIENT_GLOW_SPREAD_GAIN, 0, 0, 0, 0))
+
+/// The wall spread's parameters as the startup line writes them.
+/proc/client_glow_spread_describe()
+	return "bloom size [CLIENT_GLOW_SPREAD_SIZE], offset [CLIENT_GLOW_SPREAD_OFFSET], alpha [CLIENT_GLOW_SPREAD_ALPHA], then alpha gain x[CLIENT_GLOW_SPREAD_GAIN] clamped at full"
 
 /// What lights the wall faces (the wall spread's relay source), as the startup line names it.
 /proc/client_glow_wall_light_source()

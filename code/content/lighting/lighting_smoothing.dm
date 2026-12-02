@@ -109,6 +109,7 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 		lighting_smooth_dirty(L)
 	log_world("lighting smoothing: corner layer starting, [length(GLOB.lighting_smooth_dirty)] turfs to sample")
 	log_world("client lighting: wall faces are lit from [client_glow_wall_light_source()] (the corner gradient floor, cut to each viewer's sight, bloomed onto opaque tiles); per-client glow images and baked masks are [client_glow_images_drawn() ? "drawn (compare mode)" : "not drawn"]")
+	log_world("client lighting: wall spread is [client_glow_spread_describe()] (expected face brightness as a fraction of the floor beside it: about 1 at the near edge and the middle, falling to about 0.1 at the far edge; reasoned, not measured)")
 
 /// Every glowing light (one entry each), read off the chunk index.
 /proc/lighting_smooth_lights()

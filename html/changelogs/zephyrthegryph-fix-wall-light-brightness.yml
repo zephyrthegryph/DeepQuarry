@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Wall faces beside lit floor are now about as bright as the floor, instead of nearly dark."
