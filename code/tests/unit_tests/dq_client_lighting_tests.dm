@@ -175,7 +175,7 @@
 /datum/unit_test/dq_client_lighting_dark_base
 
 /datum/unit_test/dq_client_lighting_dark_base/Run()
-	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master)))
+	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
 		set_global(screen_var, GLOB.vars[screen_var]) // the shared screen objects are made on first use; teardown restores
 	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
 	TEST_ASSERT_EQUAL(length(client_glow_screen(client_glow_screen_state(null))), 0, "DM lighting: no base on the screen")
@@ -211,7 +211,8 @@
 	TEST_ASSERT(GLOB.client_floor_plane_master in screen, "client lighting: the screen holds the floor plane's master")
 	var/atom/movable/screen/plane_master/lighting/lit_master = new
 	client_glow_master_compose(lit_master)
-	TEST_ASSERT_EQUAL(length(lit_master.filters), 4, "the lighting master keeps its two emissive masks and adds the floor plane and the spread")
+	TEST_ASSERT_EQUAL(length(lit_master.filters), 5, "the lighting master keeps its two emissive masks, adds the floor plane and the spread and lays the flat plane over them")
+	TEST_ASSERT(GLOB.client_flat_plane_master in screen, "client lighting: the screen holds the flat plane's master")
 	QDEL_NULL(lit_master)
 	var/turf/wall_tile = run_loc_floor_bottom_left
 	var/old_opacity_dirs = wall_tile.directional_opacity
@@ -279,7 +280,7 @@
 	small.update_transform(TRUE)
 	TEST_ASSERT_NOTNULL(H.flat_light, "a double-size character has a flat light")
 	TEST_ASSERT_NULL(small.flat_light, "a normal-size character has none")
-	TEST_ASSERT_EQUAL(H.flat_light.plane, PLANE_CLIENT_FLOOR, "the flat light is on the floor plane, so it replaces the floor's light instead of being added to by it")
+	TEST_ASSERT_EQUAL(H.flat_light.plane, PLANE_CLIENT_FLAT, "the flat light is on the flat plane, laid over the floor's light and the wall spread instead of being added to by them")
 	TEST_ASSERT(H.plane < PLANE_LIGHTING, "a character is drawn under the lighting plane's multiplication ([H.plane])")
 	TEST_ASSERT(!(H.appearance_flags & PLANE_MASTER), "a character is not a plane master")
 	TEST_ASSERT(H.flat_light.layer > CLIENT_GLOW_LAYER, "it is drawn above the floor's gradients")
@@ -310,15 +311,67 @@
 	client_lighting_set(FALSE)
 	TEST_ASSERT_NULL(H.flat_light, "DM lighting: no flat light")
 
+/// A big character standing south of a wall: its sprite reaches over the wall tile, where the lighting master adds the wall spread. The silhouette was on the floor
+/// plane, so the master added the spread on top of it there (and the spread, a relay of the floor plane, bloomed the silhouette into the walls): the part of the
+/// sprite over the wall was lit twice, a hard line across the character at the tile edge. The silhouette is on a plane of its own that the master lays over the
+/// floor and the spread, and the spread's relay does not carry it.
+/datum/unit_test/dq_client_flat_light_over_wall_spread
+
+/datum/unit_test/dq_client_flat_light_over_wall_spread/Run()
+	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
+		set_global(screen_var, GLOB.vars[screen_var]) // the shared screen objects are made on first use; teardown restores
+	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
+	client_glow_counters_restore()
+	var/turf/T = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	client_lighting_set(TRUE)
+	SSlighting.light_step(0, TRUE)
+	H.resize(2, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE) // twice a tile tall: its upper half is over the tile north of it
+	var/atom/movable/client_flat_light/F = H.flat_light
+	TEST_ASSERT_NOTNULL(F, "a double-size character has a flat light")
+	// The spread is made from the floor plane: the silhouette must not be on it, or the spread blooms it into the walls and the master adds it twice.
+	client_glow_screen_objects()
+	TEST_ASSERT_EQUAL(GLOB.client_glow_spread_relay.render_source, CLIENT_FLOOR_RENDER_TARGET, "the wall spread is made from the floor plane")
+	TEST_ASSERT_NOTEQUAL(F.plane, PLANE_CLIENT_FLOOR, "the silhouette is not on the floor plane the wall spread is made from")
+	TEST_ASSERT_EQUAL(F.plane, PLANE_CLIENT_FLAT, "it is on the flat plane")
+	TEST_ASSERT_NOTEQUAL(F.plane, PLANE_CLIENT_SPREAD, "nor on the spread plane")
+	var/atom/movable/screen/plane_master/client_flat/flat_master = GLOB.client_flat_plane_master
+	TEST_ASSERT(istype(flat_master), "the flat plane has a master")
+	TEST_ASSERT_EQUAL(flat_master.plane, PLANE_CLIENT_FLAT, "on the flat plane")
+	TEST_ASSERT(flat_master.appearance_flags & PLANE_MASTER, "as its plane master")
+	TEST_ASSERT_EQUAL(flat_master.render_target, CLIENT_FLAT_RENDER_TARGET, "rendering to the flat target")
+	TEST_ASSERT_EQUAL(findtext(flat_master.render_target, "*"), 1, "a hidden target: the silhouettes are drawn only through the lighting master")
+	TEST_ASSERT_EQUAL(flat_master.alpha, 255, "a hidden render target at alpha 0 renders empty")
+	TEST_ASSERT(flat_master in client_glow_screen(CLIENT_GLOW_SCREEN_BASE), "the client screen holds the flat master: without it the silhouettes would draw straight onto the world")
+	// The master lays the flat plane over what it added (the floor, then the spread), with a normal blend: under the sprite the light is the silhouette's alone.
+	var/atom/movable/screen/plane_master/lighting/lit_master = new
+	client_glow_master_compose(lit_master)
+	var/list/floor_add = lit_master.filter_data?["client_floor_add"]
+	var/list/spread_add = lit_master.filter_data?["client_spread_add"]
+	var/list/flat_over = lit_master.filter_data?["client_flat_over"]
+	var/list/emissives = lit_master.filter_data?["emissives"]
+	TEST_ASSERT_NOTNULL(floor_add, "the master adds the floor")
+	TEST_ASSERT_NOTNULL(spread_add, "and the wall spread")
+	TEST_ASSERT_NOTNULL(flat_over, "and lays the flat plane over them")
+	TEST_ASSERT_EQUAL(flat_over["type"], "layer", "as a layer")
+	TEST_ASSERT_EQUAL(flat_over["render_source"], CLIENT_FLAT_RENDER_TARGET, "from the flat plane's hidden target")
+	TEST_ASSERT_EQUAL(flat_over["blend_mode"], BLEND_OVERLAY, "over, not added: the floor and the spread under a silhouette do not show through it")
+	TEST_ASSERT(flat_over["priority"] > floor_add["priority"] && flat_over["priority"] > spread_add["priority"], "after the floor and the spread, so it covers both")
+	if(emissives)
+		TEST_ASSERT(flat_over["priority"] < emissives["priority"], "before the emissive masks, so those still punch through")
+	QDEL_NULL(lit_master)
+	log_test("FLAT OVER WALL SPREAD: flat plane [F.plane], filters floor [floor_add["priority"]] spread [spread_add["priority"]] flat [flat_over["priority"]]")
+	client_lighting_set(FALSE)
+
 /// Everything drawn for a player's own character under client lighting, read as the planes and blend modes it really has: the character is
-/// drawn once, under the lighting multiply, and the only thing of it on the floor plane is its flat light, which is a one-colour silhouette (the
+/// drawn once, under the lighting multiply, and the only thing of it on the flat plane is its flat light, which is a one-colour silhouette (the
 /// colour matrix of the flat light itself, not the sprite's own colours). An overlay is a snapshot of the atom when it is added, so a flat light
 /// recoloured after it was added left the character carrying an uncoloured copy of its own sprite, drawn on the plane that the lighting
 /// master ADDS: a glow in the character's own colours over the character.
 /datum/unit_test/dq_client_self_drawn_once
 
 /datum/unit_test/dq_client_self_drawn_once/Run()
-	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master)))
+	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
 		set_global(screen_var, GLOB.vars[screen_var]) // the shared screen objects are made on first use; teardown restores
 	client_glow_counters_restore()
 	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
@@ -354,9 +407,9 @@
 	var/list/lines = list()
 	for(var/image/O as anything in H.overlays)
 		lines += "plane [O.plane] blend [O.blend_mode] render_source [O.render_source] color [islist(O.color) ? json_encode(O.color) : O.color]"
-		if(O.plane == PLANE_CLIENT_FLOOR)
+		if(O.plane == PLANE_CLIENT_FLAT)
 			silhouettes++
-			TEST_ASSERT_EQUAL(O.render_source, H.render_target, "[when]: the only floor-plane overlay is the character's flat light")
+			TEST_ASSERT_EQUAL(O.render_source, H.render_target, "[when]: the only flat-plane overlay is the character's flat light")
 			TEST_ASSERT_EQUAL(client_flat_light_test_colour(O.color), want, "[when]: the flat light the character carries has the flat light's colour: an uncoloured copy of the sprite is added over the light")
 			continue
 		TEST_ASSERT_NOTEQUAL(O.blend_mode, BLEND_ADD, "[when]: no additive overlay of the character (plane [O.plane])")
@@ -520,7 +573,7 @@
 /datum/unit_test/dq_client_flat_light_chain
 
 /datum/unit_test/dq_client_flat_light_chain/Run()
-	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master)))
+	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
 		set_global(screen_var, GLOB.vars[screen_var])
 	set_global(nameof(GLOB.client_lighting), FALSE)
 	client_glow_counters_restore()
@@ -553,8 +606,7 @@
 	TEST_ASSERT_NULL(small.flat_light, "a normal-size character has no flat light: it is lit by the per-pixel light under it, which is the floor's light exactly")
 	var/atom/movable/client_flat_light/F = big.flat_light
 	TEST_ASSERT_NOTNULL(F, "a big character has a flat light")
-	TEST_ASSERT_EQUAL(F.plane, PLANE_CLIENT_FLOOR, "the silhouette is on the floor plane with the gradients it replaces")
-	TEST_ASSERT(F.layer > CLIENT_GLOW_LAYER, "and above the gradients (drawn at the glow layer)")
+	TEST_ASSERT_EQUAL(F.plane, PLANE_CLIENT_FLAT, "the silhouette is on the flat plane, which the lighting master lays over the gradients and the wall spread it replaces")
 	TEST_ASSERT(F.appearance_flags & RESET_COLOR, "the character's own colour does not tint it")
 	TEST_ASSERT(F.appearance_flags & RESET_TRANSFORM, "nor its transform")
 	TEST_ASSERT_EQUAL(F.mouse_opacity, MOUSE_OPACITY_TRANSPARENT, "it takes no clicks")

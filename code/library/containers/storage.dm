@@ -26,7 +26,8 @@
 //   put_in          a held item clicked on the storage, when it fits
 //   refuse          the same click when it does not fit: the reason is said, and the click goes on (passes()) to the held item's own use of its target
 //   gather          a held pickup bag clicked on a storage: gathers its tile (or takes it in), and then the click goes on to put_in: the bag may go into it
-//   open            an empty hand on a storage that is carried: opens it (a pocketed one comes to the hand)
+//   open            an empty hand on a storage that is carried: opens it (a pocketed one comes to the hand). A player reaches it by a double
+//                   click or the menu entry "Open": /obj/item/storage's own "hold" op answers the single click (code/content/items/weapons/storage/storage.dm)
 //   toggle_open     an alt-click: opens or closes it
 //   empty_out       the held storage used in hand (quick-empty types): dumps everything on the floor
 //   empty           the menu entry "Empty Contents"

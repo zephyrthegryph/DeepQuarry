@@ -1,17 +1,16 @@
 // Client lighting, big sprites. The lighting plane multiplies the world per screen pixel, so a sprite taller or wider than its tile
 // (a large or size-scaled character, a big simple mob) is lit by the floor light of every tile its pixels cover: its head takes the
 // light of the tile above and looks wrong at a corner. A big atom therefore carries a flat light: a copy of its own sprite
-// (render_source, as the emissive blocker does) drawn on the floor plane above the floor light, in one colour that is the light the
-// floor of the turf it stands on is drawn with. Where the sprite is, the floor plane then holds that single colour instead of the
-// per-pixel light.
+// (render_source, as the emissive blocker does) drawn over the floor light, in one colour that is the light the floor of the turf it
+// stands on is drawn with. Where the sprite is, the lighting plane then holds that single colour instead of the per-pixel light.
 //
-// The plane chain, read from client_lighting_screen.dm: the floor's light (the corner gradient underlays, BLEND_ADD) and this silhouette draw
-// on PLANE_CLIENT_FLOOR, a hidden render target; the lighting master ADDS that target over its black base (a layer filter) and multiplies
-// the sum over the world. So the silhouette must be on the floor plane, not the lighting plane: on the lighting plane the floor light is
-// still added over it and a lit character comes out over-bright. On the floor plane, above the gradients (CLIENT_GLOW_FLAT_LAYER), it
-// replaces them under the sprite, and what the lighting plane then holds there is exactly the colour the silhouette has, so the character
-// is multiplied by what the floor of its tile is multiplied by. The floor plane also feeds the wall spread, which takes the opaque
-// tiles out before it blooms, so a silhouette standing over a wall does not light that wall from itself.
+// The plane chain, read from client_lighting_screen.dm: the floor's light (the corner gradient underlays, BLEND_ADD) draws on PLANE_CLIENT_FLOOR
+// and the wall spread (that plane bloomed onto the opaque tiles) on PLANE_CLIENT_SPREAD, hidden render targets the lighting master ADDS over
+// its black base (layer filters). The silhouette draws on its own hidden plane, PLANE_CLIENT_FLAT, which the master then lays OVER that sum
+// (a normal blend, client_glow_master_compose()), so under the sprite the lighting plane holds exactly the silhouette's colour and the
+// character is multiplied by what the floor of its tile is multiplied by. It used to draw on the floor plane above the gradients: that
+// replaced the gradients but not the spread, so the part of a tall sprite standing over a wall tile was lit by the silhouette plus the
+// wall's spread, a hard brightness line across the sprite at the tile edge, and the spread bloomed the silhouette into the walls beside it.
 //
 // The colour is the model of the drawn light (client_flat_light_rgb()), not the gameplay light level: get_lumcount() is a different
 // curve from the glow sprite's gradient (a lit corridor read 0.6 where the floor drew 1.0), has no colour, and ignores a small
@@ -36,10 +35,10 @@ GLOBAL_VAR_INIT(client_flat_light_refreshes, 0)
 
 REGISTRY_MEMBERSHIP(/atom/movable, REGISTRY_CLIENT_FLAT_LIT)
 
-/// The flat silhouette of a big atom: its own sprite, one colour, on the floor plane above the floor's light.
+/// The flat silhouette of a big atom: its own sprite, one colour, on the flat plane the lighting master lays over the floor's light and the wall spread.
 /atom/movable/client_flat_light
 	name = "flat light"
-	plane = PLANE_CLIENT_FLOOR
+	plane = PLANE_CLIENT_FLAT
 	layer = CLIENT_GLOW_FLAT_LAYER
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 	vis_flags = VIS_HIDE
@@ -181,7 +180,8 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 		GLOB.client_flat_light_makes++
 		made = TRUE
 		if(client_glow_trace_line())
-			log_world("client flat light: [A] ([A.type]) is [round(client_flat_light_extent(A))] px, plane [A.flat_light.plane] layer [A.flat_light.layer], lit as the floor of its turf [T.x],[T.y],[T.z]")
+			var/matrix/M = A.transform
+			log_world("client flat light: [A] ([A.type]) is [round(client_flat_light_extent(A))] px ([A.icon_expected_width]x[motion_of(A).icon_height] icon, scale [M ? "[round(M.a, 0.01)]x[round(M.e, 0.01)]" : "1x1"], transform offset [M ? "[round(M.c, 0.1)],[round(M.f, 0.1)]" : "0,0"]), pixel offset [A.pixel_x],[A.pixel_y] w/z [A.pixel_w],[A.pixel_z], render_target [A.render_target], flat light plane [A.flat_light.plane] layer [A.flat_light.layer] flags [A.flat_light.appearance_flags], lit as the floor of its turf [T.x],[T.y],[T.z]")
 	var/atom/movable/client_flat_light/F = A.flat_light
 	if(F.lit_key == key && !made)
 		return

@@ -7,9 +7,14 @@
 // the lighting plane, under the floor light (client_glow_screen()), and a turf outside dynamic lighting (space, a fullbright area),
 // which the DM engine leaves bright by drawing nothing, carries a white tile on the plane over the base (client_glow_white()).
 //
-// The floor plane. The floor's light is the corner layer's gradient underlays (lighting_smoothing.dm), drawn on PLANE_CLIENT_FLOOR, a hidden render target; big atoms' flat
-// silhouettes draw on it above them (client_flat_light.dm). The lighting plane master adds that plane over its black base with a layer filter (client_glow_master_compose()): the same
-// picture as the underlays drawn on the lighting plane itself.
+// The floor plane. The floor's light is the corner layer's gradient underlays (lighting_smoothing.dm), drawn on PLANE_CLIENT_FLOOR, a hidden render target. The lighting plane master
+// adds that plane over its black base with a layer filter (client_glow_master_compose()): the same picture as the underlays drawn on the lighting plane itself.
+//
+// The flat plane. Big atoms' flat silhouettes (client_flat_light.dm) draw on PLANE_CLIENT_FLAT, a hidden render target the lighting master lays over everything it added
+// (a normal blend, after the floor and the spread), so under a big sprite the light is exactly the silhouette's colour. They used to draw on the floor plane above the
+// gradients, which replaced the gradients but not the wall spread: where a big sprite stood over a wall tile (a tall character south of a wall) the master added the wall's
+// spread on top of the silhouette, so the part of the sprite over the wall was lit twice and a hard line ran across it at the tile edge; and the spread bloomed the
+// silhouette itself into the walls beside it.
 //
 // The wall spread. A second hidden plane, PLANE_CLIENT_SPREAD, holds a relay of the floor plane, cuts it to what this client sees (PLANE_CLIENT_VISIBLE: one white tile as every area's
 // overlay; BYOND draws an area's overlays only on the turfs it shows this client, so the client builds its own visibility map), takes the opaque tiles out, blooms it about a tile and
@@ -37,10 +42,18 @@
 	alpha = 255 // the base plane master is alpha 0, and a hidden render target at alpha 0 renders empty: the world goes black (client rig)
 	appearance_flags = PLANE_MASTER | NO_CLIENT_COLOR
 
-/// The floor plane: the corner gradient underlays and the flat silhouettes, added to the lighting plane by its master's filter and relayed into the wall spread.
+/// The floor plane: the corner gradient underlays, added to the lighting plane by its master's filter and relayed into the wall spread.
 /atom/movable/screen/plane_master/client_floor
 	plane = PLANE_CLIENT_FLOOR
 	render_target = CLIENT_FLOOR_RENDER_TARGET
+	blend_mode = BLEND_OVERLAY
+	alpha = 255 // the base plane master is alpha 0, and a hidden render target at alpha 0 renders empty: the world goes black (client rig)
+	appearance_flags = PLANE_MASTER | NO_CLIENT_COLOR
+
+/// The flat silhouettes of big atoms, laid over the lighting plane by its master's filter after the floor and the spread (client_flat_light.dm).
+/atom/movable/screen/plane_master/client_flat
+	plane = PLANE_CLIENT_FLAT
+	render_target = CLIENT_FLAT_RENDER_TARGET
 	blend_mode = BLEND_OVERLAY
 	alpha = 255 // the base plane master is alpha 0, and a hidden render target at alpha 0 renders empty: the world goes black (client rig)
 	appearance_flags = PLANE_MASTER | NO_CLIENT_COLOR
@@ -84,6 +97,7 @@ GLOBAL_DATUM(client_spread_plane_master, /atom/movable/screen/plane_master/clien
 GLOBAL_DATUM(client_glow_spread_relay, /atom/movable/screen/client_glow_spread_relay)
 GLOBAL_DATUM(client_visible_plane_master, /atom/movable/screen/plane_master/client_visible)
 GLOBAL_DATUM(client_floor_plane_master, /atom/movable/screen/plane_master/client_floor)
+GLOBAL_DATUM(client_flat_plane_master, /atom/movable/screen/plane_master/client_flat)
 
 CAPABILITIES_PART(/datum/controller/global_vars, client_glow_screens)
 	owns_one(nameof(client_glow_base), /atom/movable/screen/client_glow_base)
@@ -92,12 +106,13 @@ CAPABILITIES_PART(/datum/controller/global_vars, client_glow_screens)
 	owns_one(nameof(client_glow_spread_relay), /atom/movable/screen/client_glow_spread_relay)
 	owns_one(nameof(client_visible_plane_master), /atom/movable/screen/plane_master/client_visible)
 	owns_one(nameof(client_floor_plane_master), /atom/movable/screen/plane_master/client_floor)
+	owns_one(nameof(client_flat_plane_master), /atom/movable/screen/plane_master/client_flat)
 
 /client
 	/// What this client's screen shows of client lighting now (CLIENT_GLOW_SCREEN_*).
 	var/tmp/lighting_screen = CLIENT_GLOW_SCREEN_NONE
 
-/// Every shared screen object: list(base, visibility master, walls master, spread master, spread relay, floor master).
+/// Every shared screen object: list(base, visibility master, walls master, spread master, spread relay, floor master, flat master).
 /proc/client_glow_screen_objects()
 	if(!GLOB.client_glow_base)
 		rel_set(GLOB, nameof(GLOB.client_glow_base), new /atom/movable/screen/client_glow_base)
@@ -105,19 +120,19 @@ CAPABILITIES_PART(/datum/controller/global_vars, client_glow_screens)
 		rel_set(GLOB, nameof(GLOB.client_walls_plane_master), new /atom/movable/screen/plane_master/client_walls)
 		rel_set(GLOB, nameof(GLOB.client_spread_plane_master), new /atom/movable/screen/plane_master/client_spread)
 		rel_set(GLOB, nameof(GLOB.client_floor_plane_master), new /atom/movable/screen/plane_master/client_floor)
+		rel_set(GLOB, nameof(GLOB.client_flat_plane_master), new /atom/movable/screen/plane_master/client_flat)
 		var/atom/movable/screen/client_glow_spread_relay/S = new
 		S.render_source = CLIENT_FLOOR_RENDER_TARGET // the wall spread's source: the floor this client sees (client_glow_wall_light_source())
 		rel_set(GLOB, nameof(GLOB.client_glow_spread_relay), S)
-		// The floor relayed into the spread is cut to what this client sees (so a wall is lit only from floor this viewer can see), then without the opaque tiles (a flat
-		// silhouette standing over a wall would light it from itself, and a soft edge of a few pixels on the far side of a wall is enough for the bloom to light the whole
-		// wall), then bloomed about a tile and kept only on the opaque tiles.
+		// The floor relayed into the spread is cut to what this client sees (so a wall is lit only from floor this viewer can see), then without the opaque tiles (a soft edge
+		// of a few pixels on the far side of a wall is enough for the bloom to light the whole wall), then bloomed about a tile and kept only on the opaque tiles.
 		GLOB.client_spread_plane_master.add_filter("client_spread_visible_cut", 1, list(type = "alpha", render_source = CLIENT_VISIBLE_RENDER_TARGET))
 		GLOB.client_spread_plane_master.add_filter("client_spread_no_walls", 2, list(type = "alpha", render_source = CLIENT_WALLS_RENDER_TARGET, flags = MASK_INVERSE))
 		GLOB.client_spread_plane_master.add_filter("client_wall_spread", 3, list(type = "bloom", threshold = "#000000", size = CLIENT_GLOW_SPREAD_SIZE, offset = CLIENT_GLOW_SPREAD_OFFSET, alpha = CLIENT_GLOW_SPREAD_ALPHA))
 		// The bloom's coverage is raised so the face reads at the floor's own colour: a gain on alpha only, clamped at full, so a wall is never brighter than the floor it is lit from.
 		GLOB.client_spread_plane_master.add_filter("client_wall_spread_gain", 4, color_matrix_filter(GLOB.client_glow_spread_gain_matrix))
 		GLOB.client_spread_plane_master.add_filter("client_walls_only", 5, list(type = "alpha", render_source = CLIENT_WALLS_RENDER_TARGET))
-	return list(GLOB.client_glow_base, GLOB.client_visible_plane_master, GLOB.client_walls_plane_master, GLOB.client_spread_plane_master, GLOB.client_glow_spread_relay, GLOB.client_floor_plane_master)
+	return list(GLOB.client_glow_base, GLOB.client_visible_plane_master, GLOB.client_walls_plane_master, GLOB.client_spread_plane_master, GLOB.client_glow_spread_relay, GLOB.client_floor_plane_master, GLOB.client_flat_plane_master)
 
 /// The colour matrix after the wall bloom: colour unchanged, alpha times CLIENT_GLOW_SPREAD_GAIN (the renderer clamps it at full).
 GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, CLIENT_GLOW_SPREAD_GAIN, 0, 0, 0, 0))
@@ -135,15 +150,18 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 /proc/client_glow_master_compose(atom/movable/screen/plane_master/lighting/M)
 	M.remove_filter("client_floor_add")
 	M.remove_filter("client_spread_add")
+	M.remove_filter("client_flat_over")
 	M.add_filter("client_floor_add", -2, list(type = "layer", render_source = CLIENT_FLOOR_RENDER_TARGET, blend_mode = BLEND_ADD))
 	M.add_filter("client_spread_add", -1, list(type = "layer", render_source = CLIENT_SPREAD_RENDER_TARGET, blend_mode = BLEND_ADD))
+	// Over both, not added: under a big sprite the light is the silhouette's colour alone, never the floor's or a wall's spread on top of it.
+	M.add_filter("client_flat_over", 0, list(type = "layer", render_source = CLIENT_FLAT_RENDER_TARGET, blend_mode = BLEND_OVERLAY))
 
 /// The screen state a client wants now.
 /proc/client_glow_screen_state(client/C)
 	return GLOB.client_lighting ? CLIENT_GLOW_SCREEN_BASE : CLIENT_GLOW_SCREEN_NONE
 
-/// The screen objects a client in `state` is shown (tests read it). The floor master is among them: a plane with no master on the screen would draw the gradient
-/// underlays straight onto the world.
+/// The screen objects a client in `state` is shown (tests read it). The floor and flat masters are among them: a plane with no master on the screen would draw the gradient
+/// underlays and the silhouettes straight onto the world.
 /proc/client_glow_screen(state)
 	if(state == CLIENT_GLOW_SCREEN_BASE)
 		return client_glow_screen_objects()
