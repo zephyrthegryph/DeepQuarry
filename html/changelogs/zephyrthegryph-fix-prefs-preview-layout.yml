@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The character preferences window keeps the character preview on the right instead of stacking it below the editor when the window opens smaller than its design size."
