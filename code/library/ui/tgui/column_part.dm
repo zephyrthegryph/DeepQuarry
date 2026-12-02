@@ -59,6 +59,8 @@
 	host()?.send_raw_message(message)
 
 /datum/tgui_window/column_part/close(can_be_suspended = TRUE)
+	var/datum/tgui/closing_ui = locked_by()
+	log_tgui(client(), "Column window closing: interface [closing_ui?.interface || "none"], status [status], host [host()?.id || "none"] status [host()?.status].", window = src)
 	last_sent = null
 	release_lock()
 	visible = FALSE

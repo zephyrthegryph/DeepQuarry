@@ -285,10 +285,20 @@ CAPABILITIES(/datum/window_dock)
 	var/client/player = client()
 	window.send_message("col/init", list("saved" = player?.prefs?.read_preference(/datum/preference/text/window_layout) || ""))
 	// Every column window opens in the page again; its UI gets a full update when the page reports it ready.
+	var/list/reopened = list()
+	var/list/left_closed = list()
 	for(var/window_id in player?.session?.tgui_windows)
 		var/datum/tgui_window/column_part/part = player.session.tgui_windows[window_id]
-		if(istype(part) && part.status != TGUI_WINDOW_CLOSED)
+		if(!istype(part))
+			continue
+		var/datum/tgui/part_ui = part.locked_by()
+		var/label = "[window_id]:[part_ui?.interface || "no ui"]"
+		if(part.status != TGUI_WINDOW_CLOSED)
+			reopened += label
 			part.reinitialize()
+		else
+			left_closed += label
+	log_tgui(player, "Column page loaded: reopened [length(reopened) ? jointext(reopened, ", ") : "none"]; left closed [length(left_closed) ? jointext(left_closed, ", ") : "none"]; stat panel window [player?.stat_panel?.id || "none"] status [player?.stat_panel?.status].", context = "column_page")
 
 /// The column page's message for one of its windows (`col/msg`): handed to that window as if its own page sent it. Only a column part of
 /// this client is ever reached; anything else is dropped.

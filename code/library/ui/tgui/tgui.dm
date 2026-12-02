@@ -565,7 +565,16 @@
 /datum/tgui/proc/ping_timeout()
 	if(closing || initialized || QDELETED(src))
 		return
-	log_tgui(user, "Error: Zombie window detected, killing it with fire. window_id: [window()?.id] opened_at: [opened_at] world.time: [world.time]", context = "tgui/ping_timeout")
+	// A column window answers through the column page (the chat's browser): while that page is still loading the window cannot have
+	// answered, so its time has not started. Killing it then closed the stat panel at login on a slow page load and nothing reopened it.
+	var/datum/tgui_window/column_part/part = window()
+	if(istype(part))
+		var/datum/tgui_window/host = part.host()
+		if(host && host.status == TGUI_WINDOW_LOADING)
+			log_tgui(user, "Ping timer deferred: column window [part.id] ([interface]) waits on its column page [host.id], still loading; opened_at [opened_at] world.time [world.time].", context = "tgui/ping_timeout")
+			arm_ping_timeout()
+			return
+	log_tgui(user, "Error: Zombie window detected, killing it with fire. window_id: [window()?.id] interface: [interface] window status: [window()?.status] opened_at: [opened_at] world.time: [world.time]", context = "tgui/ping_timeout")
 	close(can_be_suspended = FALSE)
 
 /**

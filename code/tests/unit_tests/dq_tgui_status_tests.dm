@@ -113,6 +113,36 @@
 	qdel(zombie)
 	qdel(answered)
 
+/// A column window whose column page is a given window (a test has no client, so no chat panel).
+/datum/tgui_window/column_part/dq_hosted
+	var/datum/tgui_window/dq_host
+
+/datum/tgui_window/column_part/dq_hosted/host()
+	return dq_host
+
+/// A column window cannot answer before its column page has loaded: its ping timer waits for the page, then counts as any window's does.
+/datum/unit_test/engine/tgui_ping_timeout_waits_for_column_page
+/datum/unit_test/engine/tgui_ping_timeout_waits_for_column_page/run_engine(list/made)
+	var/turf/start = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
+	var/obj/item/host = allocate(/obj/item, start)
+	var/datum/tgui_window/page = new(null, "dq-column-page")
+	page.status = TGUI_WINDOW_LOADING
+	var/datum/tgui_window/column_part/dq_hosted/part = new(null, "dq-column-part")
+	part.dq_host = page
+	var/datum/tgui/dq_status_probe/ui = new(user, host, "Probe", null, null, null, null, part)
+	ui.arm_ping_timeout()
+	scheduler_advance(TGUI_PING_TIMEOUT / 10 + 1)
+	TEST_ASSERT_EQUAL(ui.probe_closed, 0, "a column window is not a zombie while its column page is still loading")
+	scheduler_advance(TGUI_PING_TIMEOUT / 10 + 1)
+	TEST_ASSERT_EQUAL(ui.probe_closed, 0, "nor at the next check while the page still loads")
+	page.status = TGUI_WINDOW_READY
+	scheduler_advance(TGUI_PING_TIMEOUT / 10 + 1)
+	TEST_ASSERT_EQUAL(ui.probe_closed, 1, "once the page has loaded, a window that never answered is closed")
+	qdel(ui)
+	qdel(part)
+	qdel(page)
+
 /// An idle server runs no tgui work: with no autoupdating window the work item is parked and the system never fires.
 /datum/unit_test/tgui_idle_has_no_fires
 

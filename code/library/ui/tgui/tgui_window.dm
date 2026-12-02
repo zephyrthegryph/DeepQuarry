@@ -583,19 +583,25 @@
 		? "[id]:replaceHtml" \
 		: "[id].browser:replaceHtml")
 
-/** Verify a newly-warmed native shell never became visible on the client. */
-/datum/tgui_window/proc/audit_prewarmed_hidden()
-	if(!client() || locked || !prewarmed)
+/** Verify an idle pooled native shell (prewarmed, or released by its UI) is not visible on the client. `reason` names the check in the log. */
+/datum/tgui_window/proc/audit_prewarmed_hidden(reason = "ready")
+	if(!client() || locked || !pooled || !native_shell)
 		return
-	dx_winget(src, client(), id, "is-visible", PROC_REF(prewarmed_visibility_read))
+	dx_winget(src, client(), id, "is-visible", PROC_REF(prewarmed_visibility_read), reason)
 
 /// dx_winget() callback for audit_prewarmed_hidden(): re-checks, then hides a shown shell.
-/datum/tgui_window/proc/prewarmed_visibility_read(is_visible)
-	if(!client() || locked || !prewarmed)
+/datum/tgui_window/proc/prewarmed_visibility_read(is_visible, reason)
+	if(!client() || locked || !pooled || !native_shell)
 		return
 	if(is_visible == "true")
-		log_tgui(client(), "Prewarmed shell became visible; forcing it hidden.", window = src)
+		log_tgui(client(), "Idle pooled shell was visible (check: [reason], prewarmed [prewarmed], status [status]); forcing it hidden.", window = src)
 		winshow(client(), id, FALSE)
+
+/// Checks every idle pooled shell of `player` is hidden (after a change to the main window that can bring child windows forward).
+/proc/audit_idle_shells_hidden(client/player, reason)
+	for(var/window_id in player?.session?.tgui_windows)
+		var/datum/tgui_window/window = player.session.tgui_windows[window_id]
+		window?.audit_prewarmed_hidden(reason)
 
 /// Window is fully visible and we can make fragile calls
 ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_visible)

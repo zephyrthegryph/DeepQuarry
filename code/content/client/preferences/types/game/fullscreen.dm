@@ -37,6 +37,8 @@ SCHEMA(/client, fullscreen_applied, num())
 /// dx_winget() callback for fullscreen_apply(): records where the window ended up, so a window that spills past its monitor shows in the log.
 /client/proc/fullscreen_measured(list/result)
 	log_tgui(src, "Fullscreen result: [json_encode(result)]", context = "fullscreen")
+	// Changing the main window's fullscreen state has shown idle pooled shells (two empty windows at login): check them.
+	audit_idle_shells_hidden(src, "fullscreen")
 
 /client/verb/toggle_fullscreen()
 	set name = "toggle-fullscreen"

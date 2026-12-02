@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The status panel no longer vanishes at login when the chat column loads slowly."
+  - code_imp: "Logging for column windows closing and reopening, and for idle tgui windows that become visible."
