@@ -365,3 +365,84 @@
 	W.set_opacity(FALSE)
 	dq_smoothing_drain()
 	client_lighting_set(FALSE)
+
+/// Sunlight under client lighting: a turf under the sky takes the sun's colour and strength in its floor sample (the corner layer, the flat-light model and the gameplay level
+/// all see it), an indoor turf with no opening near takes none, a turf beside an opening takes the shade (0.6 of it), and a sun change relights the sunlit turfs through the
+/// budgeted smoothing queue. A fake sun handler is registered for the test level, as an advanced fake sun does.
+/datum/unit_test/dq_client_sun_lights_outdoor_floor
+
+/datum/unit_test/dq_client_sun_lights_outdoor_floor/Run()
+	set_global(nameof(GLOB.client_lighting), FALSE)
+	client_glow_counters_restore()
+	dq_smoothing_keep_screens(src)
+	var/turf/simulated/T = run_loc_floor_bottom_left
+	var/turf/simulated/N = locate(T.x + 1, T.y, T.z)
+	TEST_ASSERT(istype(T) && istype(N) && !IS_OPAQUE_TURF(N), "the room's corner and the turf east of it are open simulated floor")
+	TEST_ASSERT(!T.shandler && !N.shandler, "the test level has no sunlight handlers of its own")
+	set_var(SSlighting, nameof(SSlighting.z_to_pshandler), SSlighting.z_to_pshandler.Copy()) // teardown restores the level's sun
+	var/old_outdoors_t = T.outdoors
+	var/old_outdoors_n = N.outdoors
+	T.set_outdoors(OUTDOORS_NO)
+	N.set_outdoors(OUTDOORS_NO)
+	client_lighting_set(TRUE)
+	dq_smoothing_drain()
+	var/list/dark = client_flat_light_rgb(T)
+	var/dark_level = T.get_lumcount()
+	var/datum/simple_sun/sun = new
+	sun.set_brightness(1)
+	sun.color = "#FF8000"
+	var/datum/planet_sunlight_handler/P = new(sun)
+	P.update_sun()
+	SSlighting.register_sunlight_z(T.z, P)
+	for(var/turf/simulated/S as anything in list(T, N))
+		rel_set(S, nameof(S.shandler), new /datum/sunlight_handler(S))
+		S.shandler.manualInit()
+	// Indoors with no opening near: no sun.
+	TEST_ASSERT_NULL(T.sun_light(), "an indoor turf with no opening near takes no sun")
+	dq_smoothing_drain()
+	TEST_ASSERT_EQUAL(json_encode(client_flat_light_rgb(T)), json_encode(dark), "and its floor is as dark as before")
+	// Under the sky: the sun overhead, and the turf beside it in the opening's shade.
+	T.set_outdoors(OUTDOORS_YES)
+	T.shandler.sunlight_check()
+	N.shandler.sunlight_check()
+	TEST_ASSERT_EQUAL(T.shandler.sunlight, SUNLIGHT_OVERHEAD, "the turf under the sky has the sun overhead")
+	TEST_ASSERT_EQUAL(N.shandler.sunlight, TRUE, "the indoor turf beside it is in the opening's shade")
+	TEST_ASSERT(GLOB.lighting_smooth_dirty[T] && GLOB.lighting_smooth_dirty[N], "both wait to be sampled again")
+	dq_smoothing_drain()
+	var/list/lit = client_flat_light_rgb(T)
+	TEST_ASSERT(abs(lit[1] - min(1, dark[1] + P.red)) < 0.001 && abs(lit[2] - min(1, dark[2] + P.green)) < 0.001 && abs(lit[3] - min(1, dark[3] + P.blue)) < 0.001, "the outdoor floor takes the sun's colour and strength ([json_encode(lit)], sun [P.red],[P.green],[P.blue])")
+	TEST_ASSERT(lit[1] > lit[3], "in the sun's own colour: orange, more red than blue")
+	var/list/sample = dq_smoothing_sample(T)
+	for(var/c in 1 to 3)
+		TEST_ASSERT(abs(sample[c] - lit[c]) < 0.001, "the corner layer samples the sun as the DM model works it out (channel [c]: [sample[c]] against [lit[c]])")
+	var/list/shade_sun = N.sun_light()
+	TEST_ASSERT(shade_sun && abs(shade_sun[1] - 0.6 * P.red) < 0.001, "the shaded turf takes 0.6 of the sun ([json_encode(shade_sun)])")
+	var/list/shade = client_flat_light_rgb(N)
+	TEST_ASSERT(shade[1] >= shade_sun[1] - 0.001, "and its floor is lit by it ([json_encode(shade)])")
+	TEST_ASSERT(T.get_lumcount() > dark_level, "the gameplay light level sees the sun ([dark_level] -> [T.get_lumcount()])")
+	TEST_ASSERT(dq_smoothing_underlay_level(T) > 0, "the outdoor tile carries a gradient")
+	// The sun dims: only its sunlit turfs are sampled again, and they take the new light.
+	var/samples = GLOB.lighting_smooth_samples_taken
+	sun.set_brightness(0.25)
+	P.update_sun()
+	TEST_ASSERT_EQUAL(length(GLOB.lighting_smooth_dirty), 2, "a sun change dirties its two sunlit turfs, nothing else")
+	dq_smoothing_drain()
+	TEST_ASSERT_EQUAL(GLOB.lighting_smooth_samples_taken - samples, 2, "and samples just those")
+	var/list/dim = client_flat_light_rgb(T)
+	TEST_ASSERT(dim[1] < lit[1], "the dimmer sun relights the floor ([lit[1]] -> [dim[1]])")
+	sample = dq_smoothing_sample(T)
+	TEST_ASSERT(abs(sample[1] - dim[1]) < 0.001, "and the corner layer follows it")
+	// Back indoors: the sun leaves.
+	T.set_outdoors(OUTDOORS_NO)
+	T.shandler.sunlight_check()
+	N.shandler.sunlight_check()
+	dq_smoothing_drain()
+	TEST_ASSERT_NULL(T.sun_light(), "indoors again, no sun")
+	TEST_ASSERT_EQUAL(length(P.sunlit), 0, "and its sun holds no sunlit turf")
+	for(var/turf/simulated/S as anything in list(T, N))
+		var/datum/sunlight_handler/H = S.shandler
+		rel_clear(S, nameof(S.shandler))
+		qdel(H)
+	T.set_outdoors(old_outdoors_t)
+	N.set_outdoors(old_outdoors_n)
+	client_lighting_set(FALSE)

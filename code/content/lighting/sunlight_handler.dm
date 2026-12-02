@@ -231,6 +231,7 @@ CAPABILITIES(/datum/sunlight_handler)
 			member_leave(SUNLIGHT_AWAKE_KEY, src, all = TRUE)
 		else
 			member_join(SUNLIGHT_AWAKE_KEY, src)
+		sun_feed_changed(cur_sunlight)
 
 /datum/sunlight_handler/proc/sunlight_update()
 	var/list/corners = list(holder.lighting_corner_NE,holder.lighting_corner_NW,holder.lighting_corner_SE,holder.lighting_corner_SW)
@@ -386,6 +387,29 @@ CAPABILITIES(/datum/sunlight_handler)
 	remove_from_only_sun(sender)
 	add_to_affected(sender)
 
+/// The sunlight on this handler's turf as the floor model reads it (client lighting): list(red, green, blue), 0..1 a channel, or null when no sun reaches it. Overhead
+/// (outdoors) it is the planet's sun, in the shade of an opening (sunlight TRUE, within SUNLIGHT_RADIUS of one) 0.6 of it, as the corner engine weighed the two.
+/datum/sunlight_handler/proc/sun_light()
+	var/datum/planet_sunlight_handler/P = pshandler
+	if(!sunlight || !P)
+		return null
+	if(sunlight == SUNLIGHT_OVERHEAD)
+		return list(P.red, P.green, P.blue)
+	return list(P.redshade, P.greenshade, P.blueshade)
+
+/// This handler's sunlight state changed from `was`: it joins or leaves its planet's sunlit handlers (the turfs a sun change relights), and under client lighting its turf
+/// is sampled again by the corner layer and its flat lights and lum watches follow (client_sun_changed()).
+/datum/sunlight_handler/proc/sun_feed_changed(was)
+	var/datum/planet_sunlight_handler/P = pshandler
+	if(P)
+		if(sunlight)
+			rel_add(P, nameof(P.sunlit), src)
+		else
+			rel_remove(P, nameof(P.sunlit), src)
+	if(client_glow_trace_line())
+		log_world("client sun: [holder.x],[holder.y],[holder.z] sunlight [was] -> [sunlight] ([P ? "[length(P.sunlit)] sunlit turf(s) on its sun" : "no sun handler"])")
+	client_sun_changed(holder)
+
 /datum/sunlight_handler/proc/set_sleeping(val)
 	if(sleeping == val)
 		return
@@ -417,6 +441,28 @@ CAPABILITIES(/datum/sunlight_handler)
 /// The sun (a relation view).
 /datum/sunlight_handler/proc/sun() as /datum/simple_sun
 	return sun
+
+/// The sunlight on `T` as the floor model reads it: list(red, green, blue) 0..1 a channel, or null (sunlight_handler sun_light()).
+/turf/proc/sun_light()
+	return null
+
+/turf/simulated/sun_light()
+	return shandler?.sun_light()
+
+/// The sun on `T` changed (its handler's state, or its planet's sun): under client lighting the corner layer samples it again (budgeted with the rest of the
+/// smoothing work), the flat lights standing on it take the new light, and a lum band watched on it is read again. A no-op with client lighting off: the DM corners
+/// carry the sun there.
+/proc/client_sun_changed(turf/T)
+	if(!GLOB.client_lighting || !T)
+		return
+	GLOB.lighting_smooth_dirty[T] = TRUE
+	if(SSwatched.client_lum_watched(T))
+		SSwatched.lum_changed(T)
+	if(!REGISTRY_COUNT(REGISTRY_CLIENT_FLAT_LIT))
+		return
+	for(var/atom/movable/A as anything in REGISTRY_COPY(REGISTRY_CLIENT_FLAT_LIT))
+		if(A.loc == T)
+			client_flat_light_update(A)
 
 /// The only_sun_object (a relation view).
 /datum/sunlight_handler/proc/only_sun_object() as /datum/lighting_object
