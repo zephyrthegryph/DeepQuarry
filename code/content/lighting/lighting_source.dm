@@ -253,11 +253,10 @@ CAPABILITIES(/datum/light_source)
 	else if (needs_update == LIGHTING_CHECK_UPDATE)
 		return //nothing's changed
 
-	// Client lighting: the light is one glow sprite; no corner is touched (client_glow.dm).
+	// Client lighting: the light is its reach in the corner layer; no corner is touched (client_glow.dm).
 	if(GLOB.client_lighting)
 		client_glow_apply()
-		if(!GLOB.client_lighting_compare) // compare mode runs the corners too (client_lighting_compare.dm)
-			return
+		return
 
 	var/list/datum/lighting_corner/corners = list()
 

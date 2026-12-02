@@ -1,15 +1,8 @@
-// Lighting smoothing: the client engine draws every glow as a smooth sprite, but its tile-shaped cuts (the baked reach masks, the walls, the
-// visibility cut) leave each turf one flat brightness with stair-stepped edges. Two layers, both live:
-//
-//   blur     always on: the glow plane's filter is LIGHTING_SMOOTH_BLUR_SIZE px (about 0.4 of a tile). Client GPU only, no server cost. The blur runs
-//            after the wall cut, so a wider radius bleeds light a few pixels past a wall: keep it tight.
-//   corners  on top of it, always (whenever client lighting is on): each open turf is shaded from four
-//            corner brightnesses, interpolated across the tile by the gradient icon (the corner engine's own gradient state: a colour matrix whose rows
-//            are the corners), so edges are smooth and a wall still cuts crisply. The gradient underlays draw on the floor plane (PLANE_CLIENT_FLOOR, a hidden render
-//            target) and the lighting master adds it over the black base (client_glow_master_compose()): they are the floor's light. The same plane feeds the wall
-//            spread (client_lighting_screen.dm), cut to what each client sees, which lights the face of a wall from the floor beside it, per viewer, so a wall is lit
-//            only on the side its light is on and a viewer behind it sees none of it. The per-client glow images and their baked masks are drawn only in compare mode
-//            (client_glow_images_drawn()); the glow objects themselves stay, since the corner layer reads their place, strength and tint.
+// Corner lighting: each open turf is shaded from four corner brightnesses, interpolated across the tile by the gradient icon (the corner engine's own gradient
+// state: a colour matrix whose rows are the corners), so edges are smooth and a wall still cuts crisply. The gradient underlays draw on the floor plane
+// (PLANE_CLIENT_FLOOR, a hidden render target) and the lighting master adds it over the black base (client_glow_master_compose()): they are the floor's light. The
+// same plane feeds the wall spread (client_lighting_screen.dm), cut to what each client sees, which lights the face of a wall from the floor beside it, per viewer,
+// so a wall is lit only on the side its light is on and a viewer behind it sees none of it.
 //
 // Corner mode is incremental. A light change dirties only the turfs in its reach box (lighting_smooth_dirty(), from client_flat_lights_refresh()), and an
 // opacity change dirties its own turf (reconsider_lights()). Each lighting step samples a bounded number of them: the sample of a turf is the light its floor is
@@ -17,14 +10,14 @@
 // queues the nine tiles it can touch. A tile is drawn from its own sample and its neighbours': each of its four corners is the average of the tile and the
 // open turfs around that corner on the tile's own side of any wall (lighting_smooth_vertex()): a blocker never counts, and the diagonal turf counts
 // only when one of the two turfs between it and the tile is open, so a wall blocks light and a wall corner never lends the far side's light. A blocker is
-// what the sight layer and the glow cut say blocks (IS_OPAQUE_TURF: the turf's own opacity or an opaque thing standing on it, a closed door, a shutter); an
+// what the sight layer says blocks (IS_OPAQUE_TURF: the turf's own opacity or an opaque thing standing on it, a closed door, a shutter); an
 // opacity change of either kind comes through reconsider_lights(). A blocker gets no gradient at all, and a tile whose corners are all dark loses its underlay. Redraws wait until the sampling backlog is drained (a tile drawn from half
 // the samples is drawn again), except when the redraw backlog grows past four steps' worth. Sampling and drawing yield when the tick is over budget after a
 // small minimum, so they never starve, and a step spends at most LIGHTING_SMOOTH_BUDGET_MS. Nothing runs when nothing changes. Counters and a log line every LIGHTING_SMOOTH_LOG_EVERY give samples, corner reads,
 // redraws and the milliseconds spent.
 //
 // The arithmetic lives in Rust (verdigris/core/src/propagate/corners.rs, binds in verdigris/ffi/src/corners.rs): the lights as the floor sees them (filed
-// from the same sight walk that cuts each glow, lighting_corner_view()), every turf's sample, the redraw queue and the levels each tile was drawn at. DM
+// from the same sight walk that finds each light's reach, lighting_corner_view()), every turf's sample, the redraw queue and the levels each tile was drawn at. DM
 // fills the dirty queue from events, hands Rust each dirty turf with what only DM knows of it (a blocker or outside dynamic lighting: no sample; a stair's
 // scale), and applies the underlays the redraws answer with. A sample in DM was a walk of its chunk's lights with a text key per light; in Rust it reads
 // the lights indexed under the turf, and a redraw's twelve corner reads are table reads. lighting_smooth_sample_of() is the DM model, kept as the
@@ -73,42 +66,34 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_redraws, 0)
 GLOBAL_VAR_INIT(lighting_smooth_logged_ms, 0)
 GLOBAL_VAR_INIT(lighting_smooth_logged_rust_ms, 0)
 GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
-/// A light's id in the Rust corner layer: its handle (handle_of()), as the holders key it (glow_holder_key, kept while it is alive, so a dying light can still be
+/// A light's id in the Rust corner layer: its handle (handle_of()), as the dirty list keys it (glow_key, kept while it is alive, so a dying light can still be
 /// dropped by it).
 /proc/lighting_corner_id(datum/light_source/L)
-	return text2num(L.glow_holder_key || L.glow_holder_key())
+	return text2num(L.glow_key || L.glow_key())
 
-/// The glow's sight walk for light `L` (what sight_view_keyed() returns: the shape key, then the turfs seen), filing the light in the Rust corner layer from the
-/// same walk with what the floor model reads of its glow: the sprite's half width, its drawn alpha and its tint.
+/// The sight walk for light `L` (what sight_view_keyed() returns: the reach key, then the turfs seen), filing the light in the Rust corner layer from the
+/// same walk with what the floor model reads of it: its half width in pixels, its strength and its tint.
 /proc/lighting_corner_view(datum/light_source/L, turf/center, range, margin)
-	var/obj/effect/overlay/client_glow/G = L.glow
-	var/list/tint = istext(G?.color) ? rgb2num(G.color) : null
+	var/list/tint = istext(L.light_color) ? rgb2num(L.light_color) : null
 	if(length(tint) < 3)
 		tint = list(255, 255, 255)
-	return sight_view_keyed_light(lighting_corner_id(L), center, range, margin, WORLD_ICON_SIZE / 2 - (G ? G.pixel_x : 0), G ? G.alpha : 0, tint[1], tint[2], tint[3])
+	return sight_view_keyed_light(lighting_corner_id(L), center, range, margin, WORLD_ICON_SIZE / 2 + margin, L.glow_alpha, tint[1], tint[2], tint[3])
 
 /// Light `L` stopped glowing: the corner layer forgets it.
 /proc/lighting_corner_drop(datum/light_source/L)
-	if(L.glow_holder_key)
-		corner_layer_drop(text2num(L.glow_holder_key))
+	if(L.glow_key)
+		corner_layer_drop(text2num(L.glow_key))
 
-/// The glow plane's blur size: the wide blur, always.
-/proc/lighting_smooth_blur_size()
-	return LIGHTING_SMOOTH_BLUR_SIZE
-
-/// Puts the glow plane's filter and the corner layer in step with client lighting being on or off.
+/// Puts the corner layer in step with client lighting being on or off.
 /proc/lighting_smooth_apply()
-	var/atom/movable/screen/plane_master/client_glow/master = GLOB.client_glow_plane_master // made on first use, with this filter
-	if(master)
-		master.modify_filter("client_glow_soften", list(size = lighting_smooth_blur_size()))
 	if(!GLOB.client_lighting)
 		lighting_smooth_clear()
 		return
-	// Every glowing light dirties the turfs in its reach: the corner layer is built from what the screen draws now.
+	// Every glowing light dirties the turfs in its reach: the corner layer is built from the lights as they are now.
 	for(var/datum/light_source/L as anything in lighting_smooth_lights())
 		lighting_smooth_dirty(L)
 	log_world("lighting smoothing: corner layer starting, [length(GLOB.lighting_smooth_dirty)] turfs to sample")
-	log_world("client lighting: wall faces are lit from [client_glow_wall_light_source()] (the corner gradient floor, cut to each viewer's sight, bloomed onto opaque tiles); per-client glow images and baked masks are [client_glow_images_drawn() ? "drawn (compare mode)" : "not drawn"]")
+	log_world("client lighting: wall faces are lit from [client_glow_wall_light_source()] (the corner gradient floor, cut to each viewer's sight, bloomed onto opaque tiles)")
 	log_world("client lighting: wall spread is [client_glow_spread_describe()] (expected face brightness as a fraction of the floor beside it: about 1 at the near edge and the middle, falling to about 0.1 at the far edge; reasoned, not measured)")
 
 /// Every glowing light (one entry each), read off the chunk index.
@@ -139,7 +124,7 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 	var/r = CLIENT_GLOW_RADIUS(L)
 	var/turf/at = L.source_turf || L.glow_reach_origin
 	var/list/reach = L.glow_reach
-	if(at && L.glow)
+	if(at && L.glow_reach_key)
 		lighting_smooth_dirty_area(L.glow_reach_origin || at, r, reach)
 	var/turf/was_origin = was_at || at
 	if(!was_origin || (was_origin == at && was_reach == reach))
@@ -172,13 +157,13 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 	var/obj/structure/stairs/S = locate_on(T, /obj/structure/stairs)
 	return S ? S.light_scale() : 1
 
-/// The sample of `T` as the DM model works it out: the light its floor is drawn with (a carried light cut by its reach too: a wall blocks it), or null for an opaque
+/// The sample of `T` as the DM model works it out: the light its floor is drawn with , or null for an opaque
 /// turf or one outside dynamic lighting. The Rust layer samples; this is the reference its tests compare against.
 /proc/lighting_smooth_sample_of(turf/T)
 	var/scale = lighting_smooth_scale_of(T)
 	if(scale < 0)
 		return null
-	var/list/rgb = client_flat_light_rgb(T, TRUE)
+	var/list/rgb = client_flat_light_rgb(T)
 	if(scale == 1)
 		return rgb
 	// A stair takes the light of its floor, scaled by the way it goes (lighter up, darker down): a dark room's stairs stay dark, a lit room's are lit plus the offset.

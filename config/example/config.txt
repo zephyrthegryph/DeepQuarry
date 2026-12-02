@@ -672,6 +672,6 @@ DRIFT_PROFILE_DELAY 150
 ## off on live servers.
 #OM_PIPELINE_AUDIT
 
-## Uncomment to write the per-event client lighting diagnostics to the game log (every chunk crossing, glow delivery,
-## flat light recolour and opacity flush). A profiling and play-testing aid; leave off on live servers.
+## Uncomment to write the per-event client lighting diagnostics to the game log (every flat light recolour,
+## reach change and opacity flush). A profiling and play-testing aid; leave off on live servers.
 #LIGHTING_TRACE

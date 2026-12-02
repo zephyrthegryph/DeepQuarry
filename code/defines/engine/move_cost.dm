@@ -34,7 +34,7 @@
 // What the eye part is made of (a trace of a slow step names them): the proximity cell, the gaze hold, the client's glow holder and lighting screen.
 #define MOVE_COST_EYE_CELL 17 // SSproximity.eye_update(): eye_place(), counting the eye into its proximity cell and waking the cells round it
 #define MOVE_COST_EYE_GAZE 18 // gaze_update(): the chunks the view holds (gaze_view_set) and the anchors
-#define MOVE_COST_EYE_GLOW 19 // client.gaze_moved(): the glow holder's crossing or in-chunk follow and the lighting screen sync
+#define MOVE_COST_EYE_GLOW 19 // client.gaze_moved(): the lighting screen sync
 // What the living and carbon tails are made of (a trace of a slow step names them; the parts are inside MOVE_COST_LIVING and MOVE_COST_BODY).
 #define MOVE_COST_LIVING_PUBLISH 20 // mob/living/Moved(): the loc change publish
 #define MOVE_COST_LIVING_AIR 21 // mob/living/Moved(): air_check_moved(), the air watch's band compare (it runs the air steps at once on a crossing)

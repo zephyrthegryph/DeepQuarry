@@ -1,10 +1,10 @@
-// Client lighting, piece 4: the screen side, run by every client in client lighting mode (compare mode, an admin view that adds a second engine, is client_lighting_compare.dm).
+// Client lighting, piece 4: the screen side, run by every client in client lighting mode.
 //
 // The dark base. The lighting plane master multiplies its plane over the world. The DM engine darkens through BYOND itself (a
 // dark dynamic turf is at luminosity 0, so BYOND draws it black) and through its underlays; client lighting shows every
-// dynamic turf (luminosity 1) and its glows add onto the plane, so without a base an unlit turf multiplies by nothing (fully
-// bright) and a glow's dim edge multiplies the world darker than that. So in client mode every client is shown a black base on
-// the lighting plane, under the glows (client_glow_screen()), and a turf outside dynamic lighting (space, a fullbright area),
+// dynamic turf (luminosity 1) and its floor light adds onto the plane, so without a base an unlit turf multiplies by nothing (fully
+// bright). So in client mode every client is shown a black base on
+// the lighting plane, under the floor light (client_glow_screen()), and a turf outside dynamic lighting (space, a fullbright area),
 // which the DM engine leaves bright by drawing nothing, carries a white tile on the plane over the base (client_glow_white()).
 //
 // The floor plane. The floor's light is the corner layer's gradient underlays (lighting_smoothing.dm), drawn on PLANE_CLIENT_FLOOR, a hidden render target; big atoms' flat
@@ -15,24 +15,13 @@
 // overlay; BYOND draws an area's overlays only on the turfs it shows this client, so the client builds its own visibility map), takes the opaque tiles out, blooms it about a tile and
 // keeps only the opaque tiles (PLANE_CLIENT_WALLS, a white underlay on each opaque turf set on opacity changes), and the master adds that too: a wall is lit only from floor this client
 // can see, so light never shows on the far side of a wall. The bloom grows the floor's colour half a tile into the wall and blurs the back half, and a colour matrix raises its
-// coverage (alpha only, clamped) so the face reads at about the floor's brightness: a bloom tail alone left faces at a small fraction of the floor beside them. The spread used to relay the glow plane (per-client held glows cut by baked masks), which cost the server the holders, the
-// mask bakes, their prefetch and the door twins for a picture only the wall faces used; the floor plane is drawn anyway.
+// coverage (alpha only, clamped) so the face reads at about the floor's brightness: a bloom tail alone left faces at a small fraction of the floor beside them.
 //
-// The glow plane. Glows draw on PLANE_CLIENT_GLOW, a hidden render target whose master is alpha-cut by PLANE_CLIENT_VISIBLE. Only compare mode shows it (client_lighting_compare.dm), and
-// only then do clients hold glow images (client_glow_images_drawn()); otherwise its master is on screen only to keep the light objects' own glows hidden.
-// The glow chain was seen working in an isolated client rig; the floor chain is the same filters on a different source, not yet seen in a client. A relay must stand at screen_loc "1,1":
-// at "CENTER" it draws shifted by about half a view. No server work when a player moves.
+// The floor chain was seen working in an isolated client rig. A relay must stand at screen_loc "1,1": at "CENTER" it draws shifted by about half a view.
+// No server work when a player moves.
 //
 
-/// The glow plane's master: renders the plane only as a hidden render target.
-/atom/movable/screen/plane_master/client_glow
-	plane = PLANE_CLIENT_GLOW
-	render_target = CLIENT_GLOW_RENDER_TARGET
-	blend_mode = BLEND_OVERLAY
-	alpha = 255 // the base plane master is alpha 0, and a hidden render target at alpha 0 renders empty: the world goes black (client rig)
-	appearance_flags = PLANE_MASTER | NO_CLIENT_COLOR
-
-/// The plane of "turfs this client sees": renders only as the glow plane's alpha source.
+/// The plane of "turfs this client sees": renders only as the wall spread's alpha source.
 /atom/movable/screen/plane_master/client_visible
 	plane = PLANE_CLIENT_VISIBLE
 	render_target = CLIENT_VISIBLE_RENDER_TARGET
@@ -64,14 +53,14 @@
 	alpha = 255 // the base plane master is alpha 0, and a hidden render target at alpha 0 renders empty: the world goes black (client rig)
 	appearance_flags = PLANE_MASTER | NO_CLIENT_COLOR
 
-/// The black base the glows add onto (on the lighting plane in client mode, on the glow plane in compare mode).
+/// The black base the floor light adds onto, on the lighting plane.
 /atom/movable/screen/client_glow_base
 	name = ""
 	icon = 'icons/mob/screen_gen.dmi'
 	icon_state = "flash"
 	screen_loc = "WEST,SOUTH to EAST,NORTH"
 	plane = PLANE_LIGHTING
-	layer = BACKGROUND_LAYER + 21 // under the white tiles and the glows (CLIENT_GLOW_WHITE_LAYER, CLIENT_GLOW_LAYER)
+	layer = BACKGROUND_LAYER + 21 // under the white tiles (CLIENT_GLOW_WHITE_LAYER)
 	color = "#000"
 	blend_mode = BLEND_OVERLAY
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
@@ -89,7 +78,6 @@
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 
 /// The shared screen objects (a screen object may sit on many screens); made on first use.
-GLOBAL_DATUM(client_glow_plane_master, /atom/movable/screen/plane_master/client_glow)
 GLOBAL_DATUM(client_glow_base, /atom/movable/screen/client_glow_base)
 GLOBAL_DATUM(client_walls_plane_master, /atom/movable/screen/plane_master/client_walls)
 GLOBAL_DATUM(client_spread_plane_master, /atom/movable/screen/plane_master/client_spread)
@@ -98,7 +86,6 @@ GLOBAL_DATUM(client_visible_plane_master, /atom/movable/screen/plane_master/clie
 GLOBAL_DATUM(client_floor_plane_master, /atom/movable/screen/plane_master/client_floor)
 
 CAPABILITIES_PART(/datum/controller/global_vars, client_glow_screens)
-	owns_one(nameof(client_glow_plane_master), /atom/movable/screen/plane_master/client_glow)
 	owns_one(nameof(client_glow_base), /atom/movable/screen/client_glow_base)
 	owns_one(nameof(client_walls_plane_master), /atom/movable/screen/plane_master/client_walls)
 	owns_one(nameof(client_spread_plane_master), /atom/movable/screen/plane_master/client_spread)
@@ -110,12 +97,10 @@ CAPABILITIES_PART(/datum/controller/global_vars, client_glow_screens)
 	/// What this client's screen shows of client lighting now (CLIENT_GLOW_SCREEN_*).
 	var/tmp/lighting_screen = CLIENT_GLOW_SCREEN_NONE
 
-/// Every shared screen object: list(glow master, base, compare base, compare relay, visibility master, walls master, spread master, spread relay, floor master).
+/// Every shared screen object: list(base, visibility master, walls master, spread master, spread relay, floor master).
 /proc/client_glow_screen_objects()
-	if(!GLOB.client_glow_plane_master)
-		rel_set(GLOB, nameof(GLOB.client_glow_plane_master), new /atom/movable/screen/plane_master/client_glow)
+	if(!GLOB.client_glow_base)
 		rel_set(GLOB, nameof(GLOB.client_glow_base), new /atom/movable/screen/client_glow_base)
-		client_glow_compare_make()
 		rel_set(GLOB, nameof(GLOB.client_visible_plane_master), new /atom/movable/screen/plane_master/client_visible)
 		rel_set(GLOB, nameof(GLOB.client_walls_plane_master), new /atom/movable/screen/plane_master/client_walls)
 		rel_set(GLOB, nameof(GLOB.client_spread_plane_master), new /atom/movable/screen/plane_master/client_spread)
@@ -123,19 +108,16 @@ CAPABILITIES_PART(/datum/controller/global_vars, client_glow_screens)
 		var/atom/movable/screen/client_glow_spread_relay/S = new
 		S.render_source = CLIENT_FLOOR_RENDER_TARGET // the wall spread's source: the floor this client sees (client_glow_wall_light_source())
 		rel_set(GLOB, nameof(GLOB.client_glow_spread_relay), S)
-		GLOB.client_glow_plane_master.add_filter("client_visible_cut", 1, list(type = "alpha", render_source = CLIENT_VISIBLE_RENDER_TARGET))
-		// Opaque tiles leave the glow plane before anything spreads: a soft edge of a few pixels on the far side of a wall is enough for the bloom to light the whole wall (client rig).
-		GLOB.client_glow_plane_master.add_filter("client_glow_no_walls", 2, list(type = "alpha", render_source = CLIENT_WALLS_RENDER_TARGET, flags = MASK_INVERSE))
-		GLOB.client_glow_plane_master.add_filter("client_glow_soften", 3, list(type = "blur", size = lighting_smooth_blur_size()))
-		// The floor relayed into the spread is cut as the glow plane was before it spread: to what this client sees (so a wall is lit only from floor this viewer can see), then
-		// without the opaque tiles (a flat silhouette standing over a wall would light it from itself), then bloomed about a tile and kept only on the opaque tiles.
+		// The floor relayed into the spread is cut to what this client sees (so a wall is lit only from floor this viewer can see), then without the opaque tiles (a flat
+		// silhouette standing over a wall would light it from itself, and a soft edge of a few pixels on the far side of a wall is enough for the bloom to light the whole
+		// wall), then bloomed about a tile and kept only on the opaque tiles.
 		GLOB.client_spread_plane_master.add_filter("client_spread_visible_cut", 1, list(type = "alpha", render_source = CLIENT_VISIBLE_RENDER_TARGET))
 		GLOB.client_spread_plane_master.add_filter("client_spread_no_walls", 2, list(type = "alpha", render_source = CLIENT_WALLS_RENDER_TARGET, flags = MASK_INVERSE))
 		GLOB.client_spread_plane_master.add_filter("client_wall_spread", 3, list(type = "bloom", threshold = "#000000", size = CLIENT_GLOW_SPREAD_SIZE, offset = CLIENT_GLOW_SPREAD_OFFSET, alpha = CLIENT_GLOW_SPREAD_ALPHA))
 		// The bloom's coverage is raised so the face reads at the floor's own colour: a gain on alpha only, clamped at full, so a wall is never brighter than the floor it is lit from.
 		GLOB.client_spread_plane_master.add_filter("client_wall_spread_gain", 4, color_matrix_filter(GLOB.client_glow_spread_gain_matrix))
 		GLOB.client_spread_plane_master.add_filter("client_walls_only", 5, list(type = "alpha", render_source = CLIENT_WALLS_RENDER_TARGET))
-	return list(GLOB.client_glow_plane_master, GLOB.client_glow_base, GLOB.client_glow_compare_base, GLOB.client_glow_relay, GLOB.client_visible_plane_master, GLOB.client_walls_plane_master, GLOB.client_spread_plane_master, GLOB.client_glow_spread_relay, GLOB.client_floor_plane_master)
+	return list(GLOB.client_glow_base, GLOB.client_visible_plane_master, GLOB.client_walls_plane_master, GLOB.client_spread_plane_master, GLOB.client_glow_spread_relay, GLOB.client_floor_plane_master)
 
 /// The colour matrix after the wall bloom: colour unchanged, alpha times CLIENT_GLOW_SPREAD_GAIN (the renderer clamps it at full).
 GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, CLIENT_GLOW_SPREAD_GAIN, 0, 0, 0, 0))
@@ -148,47 +130,38 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 /proc/client_glow_wall_light_source()
 	return CLIENT_FLOOR_RENDER_TARGET
 
-/// TRUE while viewers hold per-client glow images (client_glow_holder.dm), with their baked masks, prefetch and door twins: only in compare mode, whose client view shows the glow plane.
-/// Otherwise the floor is the corner gradients and the walls are lit from them (the floor plane), and a glow image would be drawn for nothing.
-/proc/client_glow_images_drawn()
-	return GLOB.client_lighting && GLOB.client_lighting_compare
-
-/// The lighting master adds the floor plane (the corner gradient underlays) and then the wall spread over its black base, before its emissive masks so those still punch through;
-/// compare mode relays the glow plane instead. A filter whose source is not on this screen adds nothing.
+/// The lighting master adds the floor plane (the corner gradient underlays) and then the wall spread over its black base, before its emissive masks so those still punch through.
+/// A filter whose source is not on this screen adds nothing.
 /proc/client_glow_master_compose(atom/movable/screen/plane_master/lighting/M)
 	M.remove_filter("client_floor_add")
 	M.remove_filter("client_spread_add")
-	if(GLOB.client_lighting_compare)
-		return
 	M.add_filter("client_floor_add", -2, list(type = "layer", render_source = CLIENT_FLOOR_RENDER_TARGET, blend_mode = BLEND_ADD))
 	M.add_filter("client_spread_add", -1, list(type = "layer", render_source = CLIENT_SPREAD_RENDER_TARGET, blend_mode = BLEND_ADD))
 
 /// The screen state a client wants now.
 /proc/client_glow_screen_state(client/C)
-	if(!GLOB.client_lighting)
-		return CLIENT_GLOW_SCREEN_NONE
-	if(!GLOB.client_lighting_compare)
-		return CLIENT_GLOW_SCREEN_BASE
-	return C?.lighting_compare_dm ? CLIENT_GLOW_SCREEN_COMPARE_DM : CLIENT_GLOW_SCREEN_COMPARE_GLOW
+	return GLOB.client_lighting ? CLIENT_GLOW_SCREEN_BASE : CLIENT_GLOW_SCREEN_NONE
 
-/// The screen objects a client in `state` is shown (tests read it). Every state shows the floor master: the gradient underlays are drawn whenever client lighting is on, and a plane
-/// with no master on the screen would draw them straight onto the world.
+/// The screen objects a client in `state` is shown (tests read it). The floor master is among them: a plane with no master on the screen would draw the gradient
+/// underlays straight onto the world.
 /proc/client_glow_screen(state)
-	var/list/all = client_glow_screen_objects()
-	switch(state)
-		if(CLIENT_GLOW_SCREEN_BASE)
-			return list(all[2], all[1], all[5], all[6], all[7], all[8], all[9])
-		if(CLIENT_GLOW_SCREEN_COMPARE_DM)
-			return list(all[1], all[9])
-		if(CLIENT_GLOW_SCREEN_COMPARE_GLOW)
-			return list(all[1], all[3], all[4], all[5], all[9])
+	if(state == CLIENT_GLOW_SCREEN_BASE)
+		return client_glow_screen_objects()
 	return list()
 
-/// The client's screen was emptied: the next sync puts every lighting screen object back.
-/proc/client_glow_screen_forget(client/C)
+/// A mob Login just emptied client.screen: the lighting screen objects are gone from the client whatever its record says, and an equal state would otherwise
+/// leave them gone. Forget it, so the eye update that follows the login puts them back.
+/proc/client_glow_client_emptied(client/C)
+	if(!C)
+		return
+	log_world("client lighting: [C.ckey] login emptied the screen; screen state [C.lighting_screen] forgotten")
 	C.lighting_screen = CLIENT_GLOW_SCREEN_NONE
 
-/// Puts this client's screen in step with the lighting mode and its compare view. Cheap when it already is (one comparison).
+/client/gaze_moved(turf/at_eye)
+	..()
+	client_glow_screen_sync(src) // the lighting screen objects; one comparison when in step
+
+/// Puts this client's screen in step with the lighting mode. Cheap when it already is (one comparison).
 /proc/client_glow_screen_sync(client/C)
 	if(!C)
 		return
@@ -204,14 +177,6 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 	for(var/client/C as anything in GLOB.clients)
 		client_glow_screen_sync(C)
 
-/// The plane a glow draws on.
-/proc/client_glow_plane()
-	return PLANE_CLIENT_GLOW
-
-/// The plane a white tile draws on now: above the relay on the lighting plane, or on the glow plane under compare's opaque relay.
-/proc/client_glow_white_plane()
-	return GLOB.client_lighting_compare ? PLANE_CLIENT_GLOW : PLANE_LIGHTING
-
 /// The white tile on `plane`: one shared appearance per plane, so a turf's underlay costs no appearance of its own.
 /proc/client_glow_white_build(plane_text)
 	var/mutable_appearance/white = mutable_appearance(LIGHTING_ICON, "transparent", CLIENT_GLOW_WHITE_LAYER, text2num(plane_text), 255, RESET_COLOR | RESET_ALPHA | RESET_TRANSFORM)
@@ -219,14 +184,13 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 
 DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_build), SC_NEVER)
 
-/// This turf, outside dynamic lighting inside a dynamic area, keeps (or loses) its white tile on the plane the glows use now
+/// This turf, outside dynamic lighting inside a dynamic area, keeps (or loses) its white tile on the lighting plane
 /// (a turf in an area outside dynamic lighting is covered by the area's tile).
 /turf/proc/client_glow_white(on)
 	underlays -= CACHED_FAST(client_glow_white_tiles, "[PLANE_LIGHTING]")
-	underlays -= CACHED_FAST(client_glow_white_tiles, "[PLANE_CLIENT_GLOW]")
 	var/area/A = loc
 	if(on && !IS_DYNAMIC_LIGHTING(src) && IS_DYNAMIC_LIGHTING(A))
-		underlays += CACHED_FAST(client_glow_white_tiles, "[client_glow_white_plane()]")
+		underlays += CACHED_FAST(client_glow_white_tiles, "[PLANE_LIGHTING]")
 		return TRUE
 	return FALSE
 
@@ -287,7 +251,7 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 	for(var/area/A in world)
 		A.set_client_visible_shown(!!on)
 		if(!A.dynamic_lighting)
-			A.set_client_glow_white_plane(on ? client_glow_white_plane() : 0) // its draw() adds or drops the white tile
+			A.set_client_glow_white_plane(on ? PLANE_LIGHTING : 0) // its draw() adds or drops the white tile
 			n++
 			continue
 		for(var/turf/T as anything in contents_of(A, /turf))

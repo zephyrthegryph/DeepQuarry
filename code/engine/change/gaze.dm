@@ -164,12 +164,8 @@ GLOBAL_VAR_INIT(gaze_chunks_left, 0)
 	gaze_hold_set(token, keys)
 	return TRUE
 
-/// Virtual: the client's eye was placed (it may not have moved): content that follows the eye hooks here (client_glow_holder.dm).
+/// Virtual: the client's eye was placed (it may not have moved): content that follows the eye hooks here (the lighting screen, client_lighting_screen.dm).
 /client/proc/gaze_moved(turf/at_eye)
-	return
-
-/// Virtual: the client stopped observing (it left).
-/client/proc/gaze_left()
 	return
 
 /// The client left: it holds nothing.
@@ -177,7 +173,6 @@ GLOBAL_VAR_INIT(gaze_chunks_left, 0)
 	if(!C)
 		return
 	gaze_anchor_sync(C, null, null)
-	C.gaze_left()
 	var/token = handle_of(C)
 	GLOB.gaze_sigs -= token
 	GLOB.gaze_at -= token

@@ -1,18 +1,9 @@
-// Lighting smoothing (code/content/lighting/lighting_smoothing.dm): the blur is always on (a wide filter on the glow plane); the corner layer on top of it shades each
-// turf from four corner values that are the average of the turf and the open turfs on its side of any wall, and switches off cleanly.
-
-/// The blur size of the glow plane's softening filter now.
-/proc/dq_smoothing_filter_size()
-	var/atom/movable/screen/plane_master/client_glow/master = client_glow_screen_objects()[1]
-	var/list/data = master.filter_data?["client_glow_soften"]
-	return data ? data["size"] : null
+// Lighting smoothing (code/content/lighting/lighting_smoothing.dm): the corner layer shades each turf from four corner values that are the average of the turf
+// and the open turfs on its side of any wall, and switches off cleanly.
 
 /// The screen objects client_glow_screen_objects() makes on first use: restored so the state guard sees no leak.
 /proc/dq_smoothing_keep_screens(datum/unit_test/T)
-	T.set_global(nameof(GLOB.client_glow_plane_master), GLOB.client_glow_plane_master)
 	T.set_global(nameof(GLOB.client_glow_base), GLOB.client_glow_base)
-	T.set_global(nameof(GLOB.client_glow_compare_base), GLOB.client_glow_compare_base)
-	T.set_global(nameof(GLOB.client_glow_relay), GLOB.client_glow_relay)
 	T.set_global(nameof(GLOB.client_walls_plane_master), GLOB.client_walls_plane_master)
 	T.set_global(nameof(GLOB.client_spread_plane_master), GLOB.client_spread_plane_master)
 	T.set_global(nameof(GLOB.client_glow_spread_relay), GLOB.client_glow_spread_relay)
@@ -23,19 +14,6 @@
 	for(var/table in list(nameof(GLOB.lighting_smooth_dirty), nameof(GLOB.lighting_smooth_underlays), nameof(GLOB.lighting_smooth_looks), nameof(GLOB.lighting_smooth_wall_kept)))
 		T.set_global(table, list())
 	corner_layer_clear() // the Rust layer's samples and queue start empty too (client lighting off clears it again at the end)
-
-/datum/unit_test/dq_lighting_smoothing_blur
-
-/datum/unit_test/dq_lighting_smoothing_blur/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
-	dq_smoothing_keep_screens(src)
-	client_lighting_set(TRUE)
-	TEST_ASSERT_EQUAL(dq_smoothing_filter_size(), LIGHTING_SMOOTH_BLUR_SIZE, "the glow plane carries the wide blur filter")
-	var/atom/movable/screen/plane_master/client_glow/master = client_glow_screen_objects()[1]
-	TEST_ASSERT_EQUAL(master.alpha, 255, "the glow plane is drawn: its master keeps the light objects' own glows hidden, and compare mode relays it")
-	TEST_ASSERT(LIGHTING_SMOOTH_BLUR_SIZE <= WORLD_ICON_SIZE / 2, "the blur stays under half a tile so light does not bleed far past a wall")
-	client_lighting_set(FALSE)
-	TEST_ASSERT_EQUAL(length(GLOB.lighting_smooth_underlays), 0, "client lighting off: no corner underlay")
 
 /// Steps the lighting system until the corner layer has nothing left to sample or draw.
 /proc/dq_smoothing_drain()
@@ -61,27 +39,22 @@
 
 /datum/unit_test/dq_lighting_smoothing_corners/Run()
 	set_global(nameof(GLOB.client_lighting), FALSE)
-	client_glow_counters_restore() // the baker's own turns (door twins of the lights this test lights) move these counters between ticks
+	client_glow_counters_restore()
 	dq_smoothing_keep_screens(src)
 	TEST_ASSERT(LIGHTING_SMOOTH_GRADIENT_STATE in icon_states(LIGHTING_ICON), "the lighting icon has the gradient state the tiles use (states: [json_encode(icon_states(LIGHTING_ICON))])")
 	client_lighting_set(TRUE)
-	var/atom/movable/screen/plane_master/client_glow/master = client_glow_screen_objects()[1]
-	TEST_ASSERT_EQUAL(master.alpha, 255, "the glow plane still renders as a hidden target")
 	var/atom/movable/screen/plane_master/lighting/lit_master = new
 	client_glow_master_compose(lit_master)
-	TEST_ASSERT(!lit_master.filter_data?["client_glow_add"], "the lighting master does not add the glow plane over the floor, the gradients are the light")
 	TEST_ASSERT_NOTNULL(lit_master.filter_data?["client_spread_add"], "the lighting master still adds the wall spread, so a wall face is lit")
 	TEST_ASSERT_NOTNULL(lit_master.filter_data?["client_floor_add"], "the lighting master adds the floor plane: the gradients are the light")
 	QDEL_NULL(lit_master)
 	TEST_ASSERT_NOTNULL(GLOB.client_spread_plane_master.filter_data?["client_spread_visible_cut"], "the wall spread is cut to what each client sees, so a viewer behind a wall gets none of the light on the other side")
-	TEST_ASSERT_NOTNULL(master.filter_data?["client_visible_cut"], "the glow plane (compare mode) is still cut to what each client sees")
-	TEST_ASSERT_EQUAL(dq_smoothing_filter_size(), LIGHTING_SMOOTH_BLUR_SIZE, "the blur is still there")
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/far = run_loc_floor_top_right
 	var/obj/machinery/light/L = allocate(/obj/machinery/light, T)
 	for(var/i in 1 to 9) // the dirty turfs drain a bounded number per step
 		SSlighting.light_step(0, TRUE)
-	TEST_ASSERT_NOTNULL(L.light?.glow, "the fixture glows")
+	TEST_ASSERT_NOTNULL(L.light?.glow_reach_key, "the fixture glows")
 	TEST_ASSERT(GLOB.lighting_smooth_samples_taken > 0, "a light change sampled the turfs of its reach")
 	dq_smoothing_drain()
 	TEST_ASSERT(GLOB.lighting_smooth_corner_updates > 0, "redraws worked out corners")
@@ -165,7 +138,7 @@
 	var/turf/next = locate(start.x + 1, start.y, start.z)
 	var/obj/machinery/light/L = allocate(/obj/machinery/light, start)
 	dq_smoothing_drain()
-	TEST_ASSERT_NOTNULL(L.light?.glow, "the fixture glows")
+	TEST_ASSERT_NOTNULL(L.light?.glow_reach_key, "the fixture glows")
 	var/taken = GLOB.lighting_smooth_samples_taken
 	var/changed = GLOB.lighting_smooth_samples_changed
 	var/redraws = GLOB.lighting_smooth_redraws
@@ -181,7 +154,7 @@
 	TEST_ASSERT(per_move <= 60, "a move samples only the turfs the light reaches ([per_move] a move)")
 	client_lighting_set(FALSE)
 
-/// A closed door blocks the corner layer like a wall, and a wall's face is lit by the same spread as in glow mode. A column across the room is wall but for one
+/// A closed door blocks the corner layer like a wall, and a wall's face is lit by the wall spread. A column across the room is wall but for one
 /// airlock on the light's row: shut, the floor behind it stays dark and the door tile carries no gradient; open (its opacity is what the door changes), the light goes through; shut
 /// again, dark. The wall and the door tile are on the walls plane (the spread lights their face from the floor beside them, cut per client by what it sees), and from
 /// behind the shut door the light's own tile is out of sight.
@@ -206,13 +179,13 @@
 	TEST_ASSERT(IS_OPAQUE_TURF(door_turf) && !door_turf.opacity, "a shut door makes its open turf a blocker without the turf being opaque")
 	SSlighting.light_step(0, TRUE)
 	dq_smoothing_drain()
-	TEST_ASSERT_NOTNULL(L.light?.glow, "the fixture glows")
+	TEST_ASSERT_NOTNULL(L.light?.glow_reach_key, "the fixture glows")
 	var/turf/front = locate(T.x + 1, T.y, T.z)
 	var/turf/behind = locate(wall_x + 1, T.y, T.z)
 	var/turf/behind_far = locate(wall_x + 2, T.y, T.z)
 	TEST_ASSERT(dq_smoothing_underlay_level(front) > 0.05, "the tile in front of the door is lit ([dq_smoothing_underlay_level(front)])")
 	TEST_ASSERT(!GLOB.lighting_smooth_underlays[door_turf], "the shut door's tile carries no gradient")
-	TEST_ASSERT(dq_smoothing_underlay_level(behind) < 0.05, "shut, the tile behind the door stays dark ([dq_smoothing_underlay_level(behind)], light [json_encode(client_flat_light_rgb(behind, TRUE))])")
+	TEST_ASSERT(dq_smoothing_underlay_level(behind) < 0.05, "shut, the tile behind the door stays dark ([dq_smoothing_underlay_level(behind)], light [json_encode(client_flat_light_rgb(behind))])")
 	TEST_ASSERT(dq_smoothing_underlay_level(behind_far) < 0.05, "shut, the tile two behind the door stays dark ([dq_smoothing_underlay_level(behind_far)])")
 	// The corner of the tile in front towards the door takes nothing from behind it: the door is not a neighbour to average.
 	var/list/toward_door = lighting_smooth_vertex(front, 1, 1)
@@ -287,13 +260,13 @@
 	for(var/list/pair in list(list(up_turf, up.light_scale()), list(down_turf, down.light_scale())))
 		var/turf/S = pair[1]
 		var/scale = pair[2]
-		var/list/floor = client_flat_light_rgb(S, TRUE)
+		var/list/floor = client_flat_light_rgb(S)
 		var/list/got = lighting_smooth_sample_of(S)
 		TEST_ASSERT(max(floor[1], floor[2], floor[3]) > 0.05, "the floor at [S.x],[S.y] is lit ([json_encode(floor)])")
 		for(var/c in 1 to 3)
 			TEST_ASSERT(abs(got[c] - min(floor[c] * scale, 1)) < 0.001, "the stair on [S.x],[S.y] is its floor's light [json_encode(floor)] times [scale], not a fixed level ([json_encode(got)])")
-	var/list/up_floor = client_flat_light_rgb(up_turf, TRUE)
-	var/list/down_floor = client_flat_light_rgb(down_turf, TRUE)
+	var/list/up_floor = client_flat_light_rgb(up_turf)
+	var/list/down_floor = client_flat_light_rgb(down_turf)
 	var/list/up_got = lighting_smooth_sample_of(up_turf)
 	var/list/down_got = lighting_smooth_sample_of(down_turf)
 	TEST_ASSERT(max(up_got[1], up_got[2], up_got[3]) >= max(up_floor[1], up_floor[2], up_floor[3]), "the way up is no darker than its floor")
@@ -322,7 +295,7 @@
 	client_lighting_set(TRUE)
 	var/obj/machinery/light/L = allocate(/obj/machinery/light, T)
 	dq_smoothing_drain()
-	TEST_ASSERT_NOTNULL(L.light?.glow, "the fixture glows")
+	TEST_ASSERT_NOTNULL(L.light?.glow_reach_key, "the fixture glows")
 	TEST_ASSERT(length(GLOB.lighting_smooth_underlays) > 0, "the lit tiles carry gradients")
 	var/list/by_levels = list()
 	for(var/turf/R as anything in GLOB.lighting_smooth_underlays)
@@ -338,7 +311,7 @@
 	log_test("LIGHTING SMOOTHING BOOT BACKLOG: [length(GLOB.lighting_smooth_underlays)] lit tiles, [GLOB.lighting_smooth_look_made] gradients made, [GLOB.lighting_smooth_look_hits] shared, [GLOB.lighting_smooth_dark_joined] unlit joins, [GLOB.lighting_smooth_redraws] redraws")
 	client_lighting_set(FALSE)
 
-/// The Rust corner layer samples what the DM model works out (client_flat_light_rgb(T, TRUE), a stair's scale): a white light, a coloured one beside it and a wall
+/// The Rust corner layer samples what the DM model works out (client_flat_light_rgb(T), a stair's scale): a white light, a coloured one beside it and a wall
 /// across the room, every open turf of the room compared. Then the draw: every tile the layer drew carries the underlay of the levels it holds, and a quiet step
 /// changes nothing.
 /datum/unit_test/dq_lighting_smoothing_rust_parity

@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "Lighting: the floor-gradient and wall-spread engine is the only client lighting path. The per-client glow holders, baked shadow masks and their Rust baker, mask prefetch, door twins, the glow plane and the lighting compare mode (and its admin verbs) are removed."
