@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Darkvision no longer ends at a hard edge: its glow eases out smoothly and is gone exactly where your sight ends."

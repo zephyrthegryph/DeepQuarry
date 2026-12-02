@@ -241,7 +241,9 @@ do { \
 #define CLIENT_GLOW_SCREEN_COMPARE_GLOW 3
 
 /// The darksight overlay (night vision): a flat, grey, additive disc over the dark. Any sight at all shows DARKSIGHT_BASE_STRENGTH of it, a disc as wide as the sight (the
-/// small darkvision every character has: a human's 2 tiles); past DARKSIGHT_MIN_SIGHT it grows to full strength at DARKSIGHT_FULL_SIGHT, and it never adds more than DARKSIGHT_MAX_ALPHA of white. Its icon is a flat disc (no hot spot) that fades over its outer 40%.
+/// small darkvision every character has: a human's 2 tiles); past DARKSIGHT_MIN_SIGHT it grows to full strength at DARKSIGHT_FULL_SIGHT, and it never adds more than DARKSIGHT_MAX_ALPHA of white. Its icon is flat over
+/// its inner DARKSIGHT_ICON_FLAT (no hot spot on the player's tile) and eases out from there to nothing at its rim (smoothstep, zero slope at both ends, so there is no visible edge);
+/// it is scaled so the rim lands at DARKSIGHT_SIGHT_EDGE past the last tile the sight reaches (darksight_radius()).
 #define DARKSIGHT_MIN_SIGHT 2
 #define DARKSIGHT_FULL_SIGHT 8
 /// The share of full strength a mob with any darksight gets: a dim hint of the floor around it.
@@ -249,6 +251,10 @@ do { \
 #define DARKSIGHT_MAX_ALPHA 0.35
 /// The radius, in tiles, of the overlay icon (480 px).
 #define DARKSIGHT_ICON_RADIUS 7.5
+/// The share of the icon's radius that is flat before the fade starts (icons/mob/darksight.png; dq_darksight_overlay_is_flat_and_grey reads it).
+#define DARKSIGHT_ICON_FLAT 0.3
+/// Where sight ends, in tiles past the sight distance: see_in_dark shows whole tiles, so the last one seen ends half a tile beyond it.
+#define DARKSIGHT_SIGHT_EDGE 0.5
 /// The overlay's night-vision tint: a desaturated grey-green, multiplied into the disc.
 #define DARKSIGHT_TINT "#9fb0a6"
 

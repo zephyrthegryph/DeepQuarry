@@ -1646,7 +1646,7 @@
 	var/human_alpha = darksight_alpha(DARKSIGHT_MIN_SIGHT, 1)
 	TEST_ASSERT(human_alpha > 0 && human_alpha < darksight_alpha(4, 1), "the human default of 2 gets a dim hint, less than any stronger darksight ([human_alpha])")
 	TEST_ASSERT_EQUAL(darksight_alpha(DARKSIGHT_MIN_SIGHT, 0), 0, "the human hint is none in a lit area")
-	TEST_ASSERT_EQUAL(darksight_radius(DARKSIGHT_MIN_SIGHT, 7.5), DARKSIGHT_MIN_SIGHT, "the human hint reaches 2 tiles")
+	TEST_ASSERT_EQUAL(darksight_radius(DARKSIGHT_MIN_SIGHT, 7.5), DARKSIGHT_MIN_SIGHT + DARKSIGHT_SIGHT_EDGE, "the human hint reaches the outer edge of its 2nd tile")
 	var/weak = darksight_alpha(4, 1)
 	var/strong = darksight_alpha(7, 1)
 	TEST_ASSERT(weak > 0 && strong > weak, "more see_in_dark is stronger ([weak] < [strong])")
@@ -1672,9 +1672,44 @@
 	var/icon/I = icon('icons/mob/darksight.dmi')
 	TEST_ASSERT_EQUAL(I.Width(), 480, "the icon is 15 tiles wide")
 	var/centre = I.GetPixel(240, 240)
-	var/near = I.GetPixel(240, 240 + 100)
+	var/near = I.GetPixel(240, 240 + round(240 * DARKSIGHT_ICON_FLAT) - 4)
 	TEST_ASSERT_EQUAL(centre, near, "a flat centre: no peak at the player's own tile")
 	TEST_ASSERT(isnull(I.GetPixel(2, 2)) || I.GetPixel(2, 2) != centre, "the corner fades out")
+
+/// The night-vision disc has no rim: along a radius of the icon its brightness never rises, never jumps between neighbouring pixels, eases out (the last stretch
+/// before the rim is near black, as a smoothstep is, not the steep end of a linear ramp) and is nothing at the rim; and the disc is scaled so that rim is where
+/// sight ends (half a tile past see_in_dark), for any see_in_dark, never past the view.
+/datum/unit_test/dq_darksight_fades_to_nothing_where_sight_ends
+
+/datum/unit_test/dq_darksight_fades_to_nothing_where_sight_ends/Run()
+	var/icon/I = icon('icons/mob/darksight.dmi')
+	var/list/levels = list()
+	for(var/x in 241 to 480)
+		var/pixel = I.GetPixel(x, 240)
+		levels += isnull(pixel) ? 0 : rgb2num(pixel)[1]
+	var/biggest_step = 0
+	var/rises = 0
+	for(var/i in 1 to length(levels) - 1)
+		biggest_step = max(biggest_step, abs(levels[i] - levels[i + 1]))
+		if(levels[i + 1] > levels[i])
+			rises++
+	log_test("DARKSIGHT PROFILE: centre [levels[1]], half way [levels[120]], 90% [levels[216]], 97% [levels[233]], rim [levels[240]], biggest step [biggest_step]")
+	TEST_ASSERT(levels[1] >= 250, "full at the centre ([levels[1]])")
+	TEST_ASSERT_EQUAL(rises, 0, "the brightness never rises towards the rim")
+	TEST_ASSERT(biggest_step <= 4, "no edge: neighbouring pixels differ by at most 4 levels ([biggest_step])")
+	TEST_ASSERT(levels[240] <= 1, "nothing at the rim ([levels[240]])")
+	TEST_ASSERT(levels[216] <= 20, "eased out: at 90% of the radius it is under a twelfth of full ([levels[216]]); a linear fade from the flat centre would still be at 36")
+	TEST_ASSERT(levels[120] >= 140, "and eased in: half way out it is still over half ([levels[120]])")
+
+	for(var/sight in list(1, DARKSIGHT_MIN_SIGHT, 3, 4, 5, 6))
+		var/radius = darksight_radius(sight, 7.5)
+		TEST_ASSERT_EQUAL(radius, sight + DARKSIGHT_SIGHT_EDGE, "see_in_dark [sight]: the disc ends at the outer edge of the last tile seen")
+		TEST_ASSERT_EQUAL(darksight_scale(sight, 7.5), radius / DARKSIGHT_ICON_RADIUS, "see_in_dark [sight]: the 480 px icon is scaled to that radius")
+		TEST_ASSERT(darksight_radius(sight, 7.5) < darksight_radius(sight + 1, 7.5) || sight + 1 + DARKSIGHT_SIGHT_EDGE > 7.5, "see_in_dark [sight]: more sight, a wider disc")
+	TEST_ASSERT_EQUAL(darksight_radius(0, 7.5), 0, "no see_in_dark, no disc")
+	TEST_ASSERT_EQUAL(darksight_scale(7, 7.5), 1, "see_in_dark 7 fills a 15x15 view")
+	TEST_ASSERT_EQUAL(darksight_radius(10, 12.5), 10 + DARKSIGHT_SIGHT_EDGE, "a wider view (a zoomed mech) lets more sight reach further")
+	TEST_ASSERT_EQUAL(darksight_scale(25, 7.5), 1, "never past the view")
 
 /// The door lookup of a light's twins (client_glow_near_doors()) reads only the door chunks under the light's reach box: it finds the doors the old walk over every door found,
 /// looks at a handful of them rather than all, and the index follows a door that moves and one that goes. Measures both on the map the test runs on (Southern Cross with --full-map).
