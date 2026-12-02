@@ -1,4 +1,5 @@
 author: "zephyrthegryph"
 delete-after: true
 changes:
-  - qol: "Lights near a player who spawns or walks into a new area show their shadows first: the shapes a player is waiting on are taken in before the ones only prepared ahead."
+  - qol: "Floors are lit when the server finishes starting: the lighting smoothing is worked out in Rust and finished during startup instead of over the first two minutes."
+  - qol: "Shadows round a player who spawns or walks into a new area arrive much sooner: baked shadow shapes are sent in sheets, one file for many shapes."

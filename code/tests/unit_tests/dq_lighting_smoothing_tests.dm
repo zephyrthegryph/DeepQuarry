@@ -17,10 +17,11 @@
 	T.set_global(nameof(GLOB.client_spread_plane_master), GLOB.client_spread_plane_master)
 	T.set_global(nameof(GLOB.client_glow_spread_relay), GLOB.client_glow_spread_relay)
 	T.set_global(nameof(GLOB.client_visible_plane_master), GLOB.client_visible_plane_master)
-	for(var/counter in list(nameof(GLOB.lighting_smooth_samples_taken), nameof(GLOB.lighting_smooth_samples_changed), nameof(GLOB.lighting_smooth_corner_updates), nameof(GLOB.lighting_smooth_redraws), nameof(GLOB.lighting_smooth_ms), nameof(GLOB.lighting_smooth_log_next), nameof(GLOB.lighting_smooth_logged_samples), nameof(GLOB.lighting_smooth_logged_corners), nameof(GLOB.lighting_smooth_logged_redraws), nameof(GLOB.lighting_smooth_logged_ms), nameof(GLOB.lighting_smooth_look_hits), nameof(GLOB.lighting_smooth_look_made), nameof(GLOB.lighting_smooth_dark_joined)))
+	for(var/counter in list(nameof(GLOB.lighting_smooth_samples_taken), nameof(GLOB.lighting_smooth_samples_changed), nameof(GLOB.lighting_smooth_corner_updates), nameof(GLOB.lighting_smooth_redraws), nameof(GLOB.lighting_smooth_ms), nameof(GLOB.lighting_smooth_log_next), nameof(GLOB.lighting_smooth_logged_samples), nameof(GLOB.lighting_smooth_logged_corners), nameof(GLOB.lighting_smooth_logged_redraws), nameof(GLOB.lighting_smooth_logged_ms), nameof(GLOB.lighting_smooth_logged_at), nameof(GLOB.lighting_smooth_rust_ms), nameof(GLOB.lighting_smooth_apply_ms), nameof(GLOB.lighting_smooth_applied), nameof(GLOB.lighting_smooth_logged_rust_ms), nameof(GLOB.lighting_smooth_logged_apply_ms), nameof(GLOB.lighting_smooth_look_hits), nameof(GLOB.lighting_smooth_look_made), nameof(GLOB.lighting_smooth_dark_joined)))
 		T.set_global(counter, 0)
-	for(var/table in list(nameof(GLOB.lighting_smooth_samples), nameof(GLOB.lighting_smooth_dirty), nameof(GLOB.lighting_smooth_redraw), nameof(GLOB.lighting_smooth_underlays), nameof(GLOB.lighting_smooth_levels), nameof(GLOB.lighting_smooth_looks)))
+	for(var/table in list(nameof(GLOB.lighting_smooth_dirty), nameof(GLOB.lighting_smooth_underlays), nameof(GLOB.lighting_smooth_looks), nameof(GLOB.lighting_smooth_wall_kept)))
 		T.set_global(table, list())
+	corner_layer_clear() // the Rust layer's samples and queue start empty too (client lighting off clears it again at the end)
 
 /datum/unit_test/dq_lighting_smoothing_blur
 
@@ -39,8 +40,13 @@
 /proc/dq_smoothing_drain()
 	for(var/i in 1 to 400)
 		SSlighting.light_step(0, TRUE)
-		if(!length(GLOB.lighting_smooth_dirty) && !length(GLOB.lighting_smooth_redraw))
+		if(!length(GLOB.lighting_smooth_dirty) && !lighting_smooth_redraw_count())
 			return
+
+/// The sample the corner layer holds for `T`: list(red, green, blue), or null.
+/proc/dq_smoothing_sample(turf/T)
+	var/list/state = lighting_smooth_state_of(T)
+	return state[1]
 
 /// The brightest channel of a corner underlay's colour matrix (0 when the turf carries none).
 /proc/dq_smoothing_underlay_level(turf/T)
@@ -91,15 +97,14 @@
 	TEST_ASSERT(lit_tiles > 4, "the room around the light has lit tiles ([lit_tiles])")
 	// A corner is the average of its tile and the open turfs round it (no wall here): checked on the tiles beside the light.
 	var/checked = 0
-	var/list/samples = GLOB.lighting_smooth_samples["[T.z]"]
 	for(var/turf/N as anything in RANGE_TURFS(1, T))
-		if(N.opacity || !samples[lighting_smooth_key(N.x, N.y)])
+		if(N.opacity || !dq_smoothing_sample(N))
 			continue
-		var/list/got = lighting_smooth_vertex(N, samples, 1, 1)
+		var/list/got = lighting_smooth_vertex(N, 1, 1)
 		var/sum = 0
 		var/n = 0
 		for(var/turf/O as anything in list(N, locate(N.x + 1, N.y, N.z), locate(N.x, N.y + 1, N.z), locate(N.x + 1, N.y + 1, N.z)))
-			if(O.opacity || !samples[lighting_smooth_key(O.x, O.y)])
+			if(O.opacity || !dq_smoothing_sample(O))
 				continue
 			var/list/rgb = client_flat_light_rgb(O)
 			sum += rgb[1]
@@ -133,10 +138,9 @@
 	TEST_ASSERT(dq_smoothing_underlay_level(behind) < 0.05, "the tile behind the wall stays dark ([dq_smoothing_underlay_level(behind)], light [json_encode(client_flat_light_rgb(behind))])")
 	TEST_ASSERT(dq_smoothing_underlay_level(behind_far) < 0.05, "the tile two behind the wall stays dark ([dq_smoothing_underlay_level(behind_far)])")
 	// A corner shared between the lit floor and a wall takes nothing from the far side: the front tile's corner towards the wall averages only the open turfs on its side.
-	samples = GLOB.lighting_smooth_samples["[T.z]"]
-	var/list/toward_wall = lighting_smooth_vertex(front, samples, 1, 1)
-	var/list/own = samples[lighting_smooth_key(front.x, front.y)]
-	var/list/along = samples[lighting_smooth_key(front.x, front.y + 1)]
+	var/list/toward_wall = lighting_smooth_vertex(front, 1, 1)
+	var/list/own = dq_smoothing_sample(front)
+	var/list/along = dq_smoothing_sample(locate(front.x, front.y + 1, front.z))
 	TEST_ASSERT(abs(toward_wall[1] - (own[1] + along[1]) / 2) < 0.02, "the corner against the wall is the average of the two open turfs on this side alone ([toward_wall[1]] against [(own[1] + along[1]) / 2])")
 	for(var/turf/W as anything in wall)
 		W.set_opacity(FALSE)
@@ -208,10 +212,9 @@
 	TEST_ASSERT(dq_smoothing_underlay_level(behind) < 0.05, "shut, the tile behind the door stays dark ([dq_smoothing_underlay_level(behind)], light [json_encode(client_flat_light_rgb(behind, TRUE))])")
 	TEST_ASSERT(dq_smoothing_underlay_level(behind_far) < 0.05, "shut, the tile two behind the door stays dark ([dq_smoothing_underlay_level(behind_far)])")
 	// The corner of the tile in front towards the door takes nothing from behind it: the door is not a neighbour to average.
-	var/list/samples = GLOB.lighting_smooth_samples["[T.z]"]
-	var/list/toward_door = lighting_smooth_vertex(front, samples, 1, 1)
-	var/list/own = samples[lighting_smooth_key(front.x, front.y)]
-	var/list/along = samples[lighting_smooth_key(front.x, front.y + 1)]
+	var/list/toward_door = lighting_smooth_vertex(front, 1, 1)
+	var/list/own = dq_smoothing_sample(front)
+	var/list/along = dq_smoothing_sample(locate(front.x, front.y + 1, front.z))
 	TEST_ASSERT(abs(toward_door[1] - (own[1] + along[1]) / 2) < 0.02, "the corner against the wall beside the door averages the open turfs on this side alone ([toward_door[1]] against [(own[1] + along[1]) / 2])")
 	// The faces: the wall and the shut door are on the walls plane, which the spread lights from the floor beside them, per client.
 	TEST_ASSERT(client_walls_tile() in door_turf.underlays, "the shut door's tile is on the walls plane")
@@ -305,22 +308,14 @@
 	var/turf/T = run_loc_floor_bottom_left
 	var/list/dark = lighting_smooth_sample_of(T)
 	TEST_ASSERT(dark && !dark[1] && !dark[2] && !dark[3], "the room's corner is an open turf with no light on it ([json_encode(dark)])")
-	// An empty table: the turf's first sample is dark and nothing is lit near it.
+	// An empty layer: the turf's first sample is dark and nothing is lit near it.
 	var/joined = GLOB.lighting_smooth_dark_joined
 	TEST_ASSERT(lighting_smooth_sample(T), "its first sample is a change")
 	TEST_ASSERT_EQUAL(GLOB.lighting_smooth_dark_joined - joined, 1, "an unlit turf joining a dark neighbourhood")
-	TEST_ASSERT_EQUAL(length(GLOB.lighting_smooth_redraw), 0, "queues no tile for a redraw")
-	// The same turf with a lit neighbour: the nine tiles round it are drawn again (their corners average its sample in).
-	var/list/samples = GLOB.lighting_smooth_samples["[T.z]"]
-	TEST_ASSERT_NOTNULL(samples, "the level has a sample table")
-	samples[LIGHTING_SMOOTH_INDEX(T.x, T.y)] = null
-	samples[LIGHTING_SMOOTH_INDEX(T.x + 1, T.y)] = list(0.5, 0.5, 0.5)
-	joined = GLOB.lighting_smooth_dark_joined
-	TEST_ASSERT(lighting_smooth_sample(T), "a first sample beside a lit turf is a change")
-	TEST_ASSERT_EQUAL(GLOB.lighting_smooth_dark_joined - joined, 0, "which is no dark join")
-	TEST_ASSERT(length(GLOB.lighting_smooth_redraw) > 0, "and queues the tiles round it")
+	TEST_ASSERT_EQUAL(lighting_smooth_redraw_count(), 0, "queues no tile for a redraw")
+	TEST_ASSERT(!lighting_smooth_sample(T), "the same dark sample again is no change")
+	corner_layer_clear()
 	// A light: lit tiles get gradients, and tiles at the same levels share one underlay.
-	set_global(nameof(GLOB.lighting_smooth_redraw), list())
 	client_lighting_set(TRUE)
 	var/obj/machinery/light/L = allocate(/obj/machinery/light, T)
 	dq_smoothing_drain()
@@ -328,7 +323,9 @@
 	TEST_ASSERT(length(GLOB.lighting_smooth_underlays) > 0, "the lit tiles carry gradients")
 	var/list/by_levels = list()
 	for(var/turf/R as anything in GLOB.lighting_smooth_underlays)
-		var/levels = GLOB.lighting_smooth_levels[R]
+		var/list/state = lighting_smooth_state_of(R)
+		var/levels = state[2]
+		TEST_ASSERT_NOTNULL(levels, "the tile at [R.x],[R.y] carries an underlay and the corner layer holds the levels it was drawn at")
 		if(isnull(by_levels[levels]))
 			by_levels[levels] = GLOB.lighting_smooth_underlays[R]
 		else
@@ -336,4 +333,57 @@
 	for(var/levels in by_levels)
 		TEST_ASSERT(GLOB.lighting_smooth_looks[levels] == by_levels[levels], "the underlay shown for the levels [levels] is the one held for them")
 	log_test("LIGHTING SMOOTHING BOOT BACKLOG: [length(GLOB.lighting_smooth_underlays)] lit tiles, [GLOB.lighting_smooth_look_made] gradients made, [GLOB.lighting_smooth_look_hits] shared, [GLOB.lighting_smooth_dark_joined] unlit joins, [GLOB.lighting_smooth_redraws] redraws")
+	client_lighting_set(FALSE)
+
+/// The Rust corner layer samples what the DM model works out (client_flat_light_rgb(T, TRUE), a stair's scale): a white light, a coloured one beside it and a wall
+/// across the room, every open turf of the room compared. Then the draw: every tile the layer drew carries the underlay of the levels it holds, and a quiet step
+/// changes nothing.
+/datum/unit_test/dq_lighting_smoothing_rust_parity
+
+/datum/unit_test/dq_lighting_smoothing_rust_parity/Run()
+	set_global(nameof(GLOB.client_lighting), FALSE)
+	dq_smoothing_keep_screens(src)
+	client_lighting_set(TRUE)
+	var/turf/T = run_loc_floor_bottom_left
+	var/turf/far = run_loc_floor_top_right
+	allocate(/obj/machinery/light, T)
+	var/obj/machinery/light/coloured = allocate(/obj/machinery/light, locate(T.x + 3, T.y + 2, T.z))
+	coloured.set_light_color("#ff8040")
+	var/turf/W = locate(T.x + 2, T.y + 3, T.z)
+	W.set_opacity(TRUE)
+	SSlighting.light_step(0, TRUE)
+	dq_smoothing_drain()
+	var/compared = 0
+	var/lit = 0
+	for(var/turf/R as anything in block(T, far))
+		var/list/want = lighting_smooth_sample_of(R)
+		var/list/got = dq_smoothing_sample(R)
+		if(!want)
+			TEST_ASSERT_NULL(got, "the blocker at [R.x],[R.y] has no sample ([json_encode(got)])")
+			continue
+		if(!got)
+			TEST_ASSERT(!max(want[1], want[2], want[3]), "the unsampled turf at [R.x],[R.y] is dark in the DM model too ([json_encode(want)])")
+			continue
+		compared++
+		if(max(want[1], want[2], want[3]) > 0.05)
+			lit++
+		for(var/c in 1 to 3)
+			TEST_ASSERT(abs(got[c] - want[c]) < 0.0005, "the Rust sample of [R.x],[R.y] is the DM model's ([json_encode(got)] against [json_encode(want)])")
+	TEST_ASSERT(compared > 10 && lit > 5, "the room was compared ([compared] turfs, [lit] lit)")
+	var/drawn = 0
+	for(var/turf/R as anything in block(T, far))
+		var/list/state = lighting_smooth_state_of(R)
+		var/mutable_appearance/MA = GLOB.lighting_smooth_underlays[R]
+		if(state[2])
+			drawn++
+			TEST_ASSERT(MA && GLOB.lighting_smooth_looks[state[2]] == MA, "the tile at [R.x],[R.y] carries the underlay of the levels it was drawn at")
+		else
+			TEST_ASSERT_NULL(MA, "the tile at [R.x],[R.y] has no levels and no underlay")
+	TEST_ASSERT(drawn > 5, "lit tiles were drawn ([drawn])")
+	var/applied = GLOB.lighting_smooth_applied
+	SSlighting.light_step(0, TRUE)
+	TEST_ASSERT_EQUAL(GLOB.lighting_smooth_applied, applied, "a quiet step applies no underlay")
+	log_test("LIGHTING SMOOTHING RUST PARITY: [compared] turfs compared ([lit] lit), [drawn] drawn; [GLOB.lighting_smooth_samples_taken] samples in [round(GLOB.lighting_smooth_rust_ms, 0.01)] ms in Rust calls, [GLOB.lighting_smooth_applied] underlays applied in [round(GLOB.lighting_smooth_apply_ms, 0.01)] ms")
+	W.set_opacity(FALSE)
+	dq_smoothing_drain()
 	client_lighting_set(FALSE)

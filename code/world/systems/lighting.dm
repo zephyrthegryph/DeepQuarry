@@ -38,12 +38,16 @@ SYSTEM_DEF(lighting)
 		lighting_smooth_apply()
 		create_all_lighting_objects()
 	#endif
+	var/init_started = REALTIMEOFDAY
+	var/smooth_ms_before = GLOB.lighting_smooth_ms
 
 	for(var/datum/planet/planet in planets_planets())
 		if(!planet_shandlers[planet])
 			planet_shandlers[planet] = new /datum/planet_sunlight_handler(planet)
 
 	light_step(0, TRUE)
+	if(GLOB.client_lighting) // the boot's lighting work, split: the sources (glows, their cuts and the corner layer's lights) and the corner layer drained to the end
+		log_world("lighting init: the first step took [round((REALTIMEOFDAY - init_started) * 100)] ms, the corner layer [round(GLOB.lighting_smooth_ms - smooth_ms_before)] ms of it ([GLOB.lighting_smooth_samples_taken] samples, [GLOB.lighting_smooth_redraws] redraws, [length(GLOB.lighting_smooth_underlays)] lit tiles; Rust [round(GLOB.lighting_smooth_rust_ms)] ms, DM underlays [round(GLOB.lighting_smooth_apply_ms)] ms); [length(GLOB.lighting_smooth_dirty)] left to sample, [lighting_smooth_redraw_count()] to redraw")
 	sunlight_queue_active += members_of(SUNLIGHT_AWAKE_KEY) + members_of(SUNLIGHT_AWAKE_KEY) // Run through shandler's twice during lobby wait to get some initial computation out of the way. After these two, the sunlight system will run MUCH faster.
 
 

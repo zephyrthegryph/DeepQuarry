@@ -1,0 +1,552 @@
+//! Client lighting's corner layer (`code/content/lighting/lighting_smoothing.dm`): each open turf is shaded from four corner brightnesses, and
+//! this is the arithmetic of it, moved off DM. DM still decides which turfs to look at (the dirty and redraw queues fill from light and opacity
+//! events) and still owns the underlays it draws; this layer holds what the DM tables held:
+//!
+//! - the lights, as the floor model sees them ([`CornerLight`]: where the glow stands, its sprite's half width, its drawn alpha and tint, and the
+//!   cells its reach covers), indexed by cell so a sample reads only the lights that reach it;
+//! - the sample of every turf sampled (the light its floor is drawn with: the glows whose reach covers it, each its tint times its alpha times the
+//!   sprite's falloff at the turf's centre, clamped), exactly `client_flat_light_rgb(T, TRUE)`;
+//! - the tiles waiting for a redraw, and the corner levels each drawn tile was drawn from.
+//!
+//! A redraw works out a tile's four corners (the average of the tile and the open turfs around that corner on its own side of any wall: a
+//! blocker never counts, and the diagonal only through an open orthogonal), quantises them to the levels text DM keys its shared underlays by,
+//! and answers only for tiles whose underlay must change. Arithmetic is `f32` in DM's order of operations, so a sample is the number DM would
+//! have worked out (to the order the lights are summed in).
+use std::collections::{HashMap, HashSet};
+
+use crate::grid::{BlockKind, Grid, GridDims};
+
+/// The glow sprite's falloff from its centre (`f` = 0) to its rim (`f` = 1) in 20 steps: `CLIENT_FLAT_LIGHT_PROFILE` (client_flat_light.dm).
+pub const PROFILE: [f32; 21] = [
+    1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.96, 0.91, 0.86, 0.8, 0.745, 0.69, 0.627, 0.565, 0.494, 0.424, 0.353, 0.267, 0.165, 0.043,
+];
+/// Pixels of one world tile.
+pub const TILE: f32 = 32.0;
+/// Levels per channel a corner is quantised to (`LIGHTING_SMOOTH_LEVEL_STEPS`).
+pub const LEVEL_STEPS: f32 = 32.0;
+/// A sample closer than this on every channel to the last one is no change.
+pub const SAME: f32 = 0.004;
+/// Every planar face blocked: a blocker (`IS_OPAQUE_TURF`, `directional_opacity == ALL_CARDINALS`).
+const ALL_CARDINALS: u8 = 0b1111;
+
+/// The falloff at `f` (`client_flat_light_profile()`).
+#[must_use]
+pub fn profile(f: f32) -> f32 {
+    if f >= 1.0 {
+        return 0.0;
+    }
+    let at = f.max(0.0) * 20.0;
+    let low = at.floor();
+    let i = low as usize;
+    PROFILE[i] + (PROFILE[i + 1] - PROFILE[i]) * (at - low)
+}
+
+/// One glowing light as the floor model reads it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CornerLight {
+    /// The turf the glow stands on: zero-based x, y, z.
+    pub x: u32,
+    pub y: u32,
+    pub z: u32,
+    /// Half the glow sprite's width in pixels (`WORLD_ICON_SIZE / 2 - pixel_x`).
+    pub half_width: f32,
+    /// The glow's drawn alpha, 0..255.
+    pub alpha: f32,
+    /// Its tint, 0..255 a channel.
+    pub tint: [f32; 3],
+    /// The cells its reach covers, as offsets from (x, y).
+    pub reach: Vec<(i32, i32)>,
+}
+
+/// What a redraw found for one tile.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Redraw {
+    /// Its underlay is right as it is.
+    Kept,
+    /// It loses its underlay (a blocker, no sample, or every corner dark).
+    Undraw,
+    /// It takes the underlay of these levels: the levels text and the corners' colours (south-west, south-east, north-west, north-east, red
+    /// green blue each), the rows of the gradient's colour matrix.
+    Draw(String, [f32; 12]),
+}
+
+/// Counters since the layer was made (DM's log line and tests).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CornerStats {
+    pub samples: u64,
+    pub changed: u64,
+    pub dark_joined: u64,
+    pub corner_reads: u64,
+    pub redraws: u64,
+}
+
+/// The corner layer's state.
+#[derive(Debug, Default)]
+pub struct CornerLayer {
+    dims: Option<GridDims>,
+    lights: HashMap<u32, CornerLight>,
+    /// Cell -> the lights whose reach covers it, in the order they were put.
+    by_cell: HashMap<u32, Vec<u32>>,
+    samples: HashMap<u32, [f32; 3]>,
+    levels: HashMap<u32, String>,
+    redraw: Vec<u32>,
+    queued: HashSet<u32>,
+    pub stats: CornerStats,
+}
+
+impl CornerLayer {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Follows the grid's size: a layer made for other dimensions forgets its samples, levels and queue (their cells are other turfs now) and
+    /// files its lights again. TRUE when it had to.
+    pub fn fit(&mut self, dims: GridDims) -> bool {
+        if self.dims == Some(dims) {
+            return false;
+        }
+        // A level added (an expedition z) leaves every cell's index as it was: only a new plane size moves them.
+        let same_plane = self.dims.is_some_and(|d| d.max_x() == dims.max_x() && d.max_y() == dims.max_y());
+        let had = self.dims.is_some();
+        self.dims = Some(dims);
+        if same_plane {
+            return false;
+        }
+        self.samples.clear();
+        self.levels.clear();
+        self.redraw.clear();
+        self.queued.clear();
+        self.by_cell.clear();
+        let ids: Vec<u32> = self.lights.keys().copied().collect();
+        for id in ids {
+            self.index(id, true);
+        }
+        had
+    }
+
+    fn cell(&self, x: i64, y: i64, z: u32) -> Option<u32> {
+        let dims = self.dims?;
+        if x < 0 || y < 0 {
+            return None;
+        }
+        dims.index(x as u32, y as u32, z)
+    }
+
+    fn index(&mut self, id: u32, on: bool) {
+        let Some(light) = self.lights.get(&id) else {
+            return;
+        };
+        let cells: Vec<u32> = light
+            .reach
+            .iter()
+            .filter_map(|(dx, dy)| self.cell(i64::from(light.x) + i64::from(*dx), i64::from(light.y) + i64::from(*dy), light.z))
+            .collect();
+        for cell in cells {
+            if on {
+                let ids = self.by_cell.entry(cell).or_default();
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            } else if let Some(ids) = self.by_cell.get_mut(&cell) {
+                ids.retain(|i| *i != id);
+                if ids.is_empty() {
+                    self.by_cell.remove(&cell);
+                }
+            }
+        }
+    }
+
+    /// Puts light `id` as it glows now (it glows, moved, changed or its reach was cut again).
+    pub fn put_light(&mut self, id: u32, light: CornerLight) {
+        if self.lights.get(&id) == Some(&light) {
+            return;
+        }
+        self.index(id, false);
+        self.lights.insert(id, light);
+        self.index(id, true);
+    }
+
+    /// Light `id` stopped glowing.
+    pub fn drop_light(&mut self, id: u32) {
+        self.index(id, false);
+        self.lights.remove(&id);
+    }
+
+    #[must_use]
+    pub fn light_count(&self) -> usize {
+        self.lights.len()
+    }
+
+    /// Forgets every sample, level and queued redraw (client lighting off); the lights stay (each goes with its own glow).
+    pub fn clear(&mut self) {
+        self.samples.clear();
+        self.levels.clear();
+        self.redraw.clear();
+        self.queued.clear();
+    }
+
+    /// The light the floor of `cell` is drawn with, red green blue 0..1 (`client_flat_light_rgb(T, TRUE)` times the stair `scale`, clamped).
+    #[must_use]
+    pub fn light_at(&self, cell: u32, scale: f32) -> [f32; 3] {
+        let Some((tx, ty, tz)) = self.dims.and_then(|d| d.coords(cell)) else {
+            return [0.0; 3];
+        };
+        let (mut red, mut green, mut blue) = (0.0f32, 0.0f32, 0.0f32);
+        for id in self.by_cell.get(&cell).map(Vec::as_slice).unwrap_or_default() {
+            let Some(light) = self.lights.get(id) else {
+                continue;
+            };
+            if light.z != tz {
+                continue;
+            }
+            let dx = (i64::from(tx) - i64::from(light.x)) as f32;
+            let dy = (i64::from(ty) - i64::from(light.y)) as f32;
+            let half_width = light.half_width;
+            if (dx * dx + dy * dy) * (TILE * TILE) >= half_width * half_width {
+                continue;
+            }
+            let strength = profile((dx * dx + dy * dy).sqrt() * TILE / half_width) * light.alpha / 255.0;
+            if strength <= 0.0 {
+                continue;
+            }
+            red += strength * light.tint[0] / 255.0;
+            green += strength * light.tint[1] / 255.0;
+            blue += strength * light.tint[2] / 255.0;
+        }
+        let rgb = [red.min(1.0), green.min(1.0), blue.min(1.0)];
+        if scale == 1.0 {
+            return rgb;
+        }
+        [(rgb[0] * scale).min(1.0), (rgb[1] * scale).min(1.0), (rgb[2] * scale).min(1.0)]
+    }
+
+    /// The sample `cell` holds, if any.
+    #[must_use]
+    pub fn sample(&self, cell: u32) -> Option<[f32; 3]> {
+        self.samples.get(&cell).copied()
+    }
+
+    /// The levels `cell` was last drawn from, if it carries an underlay.
+    #[must_use]
+    pub fn levels(&self, cell: u32) -> Option<&str> {
+        self.levels.get(&cell).map(String::as_str)
+    }
+
+    /// Takes a fresh sample of `cell` (`scale` None: a blocker or a turf outside dynamic lighting, which has none) and queues the nine tiles
+    /// it can touch when it changed. TRUE when it changed.
+    pub fn take_sample(&mut self, cell: u32, scale: Option<f32>) -> bool {
+        self.stats.samples += 1;
+        let old = self.samples.get(&cell).copied();
+        let new = scale.map(|s| self.light_at(cell, s));
+        match (old, new) {
+            (None, None) => return false,
+            (Some(o), Some(n)) if (0..3).all(|c| (n[c] - o[c]).abs() < SAME) => return false,
+            _ => {}
+        }
+        self.stats.changed += 1;
+        match new {
+            Some(n) => {
+                self.samples.insert(cell, n);
+            }
+            None => {
+                self.samples.remove(&cell);
+            }
+        }
+        if old.is_none() && new == Some([0.0; 3]) && !self.lit_near(cell) {
+            // An unlit open turf joining a neighbourhood with no light in it (most of a map at boot): every corner it touches is dark with its
+            // sample and without it, so no tile is drawn differently and none is queued.
+            self.stats.dark_joined += 1;
+            return true;
+        }
+        self.queue_around(cell);
+        true
+    }
+
+    fn queue_around(&mut self, cell: u32) {
+        let Some((x, y, z)) = self.dims.and_then(|d| d.coords(cell)) else {
+            return;
+        };
+        for dy in -1i64..=1 {
+            for dx in -1i64..=1 {
+                if let Some(n) = self.cell(i64::from(x) + dx, i64::from(y) + dy, z) {
+                    self.queue_redraw(n);
+                }
+            }
+        }
+    }
+
+    /// Whether any turf within two of `cell` has a sample with some light in it.
+    fn lit_near(&self, cell: u32) -> bool {
+        let Some((x, y, z)) = self.dims.and_then(|d| d.coords(cell)) else {
+            return false;
+        };
+        for dy in -2i64..=2 {
+            for dx in -2i64..=2 {
+                let Some(n) = self.cell(i64::from(x) + dx, i64::from(y) + dy, z) else {
+                    continue;
+                };
+                if let Some(s) = self.samples.get(&n)
+                    && (s[0] > 0.0 || s[1] > 0.0 || s[2] > 0.0)
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Queues `cell` for a redraw (once).
+    pub fn queue_redraw(&mut self, cell: u32) {
+        if self.queued.insert(cell) {
+            self.redraw.push(cell);
+        }
+    }
+
+    #[must_use]
+    pub fn redraw_len(&self) -> usize {
+        self.redraw.len()
+    }
+
+    #[must_use]
+    pub fn redraw_queued(&self, cell: u32) -> bool {
+        self.queued.contains(&cell)
+    }
+
+    /// Takes the next tile to redraw (the last queued first, as DM's queue did).
+    pub fn next_redraw(&mut self) -> Option<u32> {
+        let cell = self.redraw.pop()?;
+        self.queued.remove(&cell);
+        Some(cell)
+    }
+
+    fn opaque(grid: &Grid, cell: u32) -> bool {
+        grid.blocked(BlockKind::Opacity, cell).0 & ALL_CARDINALS == ALL_CARDINALS
+    }
+
+    /// The corner of tile `cell` towards (`sx`, `sy`) (each -1 or 1), red green blue: `lighting_smooth_vertex()`. `None` when the tile has no sample.
+    pub fn vertex(&mut self, grid: &Grid, cell: u32, sx: i64, sy: i64) -> Option<[f32; 3]> {
+        let own = self.samples.get(&cell).copied()?;
+        let (x, y, z) = self.dims?.coords(cell)?;
+        let (x, y) = (i64::from(x), i64::from(y));
+        let (mut red, mut green, mut blue) = (own[0], own[1], own[2]);
+        let mut n = 1.0f32;
+        let side_x = self.cell(x + sx, y, z);
+        let side_y = self.cell(x, y + sy, z);
+        let open_x = side_x.is_some_and(|c| !Self::opaque(grid, c));
+        let open_y = side_y.is_some_and(|c| !Self::opaque(grid, c));
+        let mut add = |c: Option<u32>| {
+            if let Some(s) = c.and_then(|c| self.samples.get(&c)) {
+                red += s[0];
+                green += s[1];
+                blue += s[2];
+                n += 1.0;
+            }
+        };
+        if open_x {
+            add(side_x);
+        }
+        if open_y {
+            add(side_y);
+        }
+        if open_x || open_y {
+            let diagonal = self.cell(x + sx, y + sy, z);
+            if diagonal.is_some_and(|c| !Self::opaque(grid, c)) {
+                add(diagonal);
+            }
+        }
+        self.stats.corner_reads += 1;
+        Some([(red / n).clamp(0.0, 1.0), (green / n).clamp(0.0, 1.0), (blue / n).clamp(0.0, 1.0)])
+    }
+
+    /// Redraws tile `cell`: `lighting_smooth_draw()`. The levels it is drawn at are kept, so the next redraw at the same levels is [`Redraw::Kept`].
+    pub fn redraw_tile(&mut self, grid: &Grid, cell: u32) -> Redraw {
+        self.stats.redraws += 1;
+        let has_own = !Self::opaque(grid, cell) && self.samples.contains_key(&cell);
+        if !has_own {
+            return self.undraw(cell);
+        }
+        let (Some(sw), Some(se), Some(nw), Some(ne)) = (
+            self.vertex(grid, cell, -1, -1),
+            self.vertex(grid, cell, 1, -1),
+            self.vertex(grid, cell, -1, 1),
+            self.vertex(grid, cell, 1, 1),
+        ) else {
+            return self.undraw(cell);
+        };
+        let level = |c: [f32; 3]| -> i64 {
+            let radix = LEVEL_STEPS as i64 + 1;
+            let q = |v: f32| (v * LEVEL_STEPS).floor() as i64;
+            q(c[0]) * radix * radix + q(c[1]) * radix + q(c[2])
+        };
+        let text = format!("{},{},{},{}", level(sw), level(se), level(nw), level(ne));
+        if self.levels.get(&cell) == Some(&text) {
+            return Redraw::Kept;
+        }
+        let sum: f32 = sw.iter().chain(&se).chain(&nw).chain(&ne).sum();
+        if !(sum >= 0.01) {
+            return self.undraw(cell);
+        }
+        self.levels.insert(cell, text.clone());
+        Redraw::Draw(
+            text,
+            [sw[0], sw[1], sw[2], se[0], se[1], se[2], nw[0], nw[1], nw[2], ne[0], ne[1], ne[2]],
+        )
+    }
+
+    fn undraw(&mut self, cell: u32) -> Redraw {
+        if self.levels.remove(&cell).is_some() {
+            Redraw::Undraw
+        } else {
+            Redraw::Kept
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::grid::Dir;
+
+    fn setup(n: u32) -> (Grid, CornerLayer) {
+        let dims = GridDims::new(n, n, 1).expect("dims");
+        let mut layer = CornerLayer::new();
+        layer.fit(dims);
+        (Grid::new(dims), layer)
+    }
+
+    fn at(g: &Grid, x: u32, y: u32) -> u32 {
+        g.dims().index(x, y, 0).unwrap()
+    }
+
+    fn lamp(x: u32, y: u32, r: i32) -> CornerLight {
+        let mut reach = Vec::new();
+        for dy in -r..=r {
+            for dx in -r..=r {
+                reach.push((dx, dy));
+            }
+        }
+        CornerLight {
+            x,
+            y,
+            z: 0,
+            half_width: 16.0 + 64.0, // a range 3 sprite: 160 px across
+            alpha: 255.0,
+            tint: [255.0, 255.0, 255.0],
+            reach,
+        }
+    }
+
+    #[test]
+    fn profile_matches_the_dm_table() {
+        assert_eq!(profile(0.0), 1.0);
+        assert_eq!(profile(1.0), 0.0);
+        assert!((profile(0.375) - 0.935).abs() < 1e-6, "f 0.375 is step 7.5, halfway from 0.96 to 0.91: {}", profile(0.375));
+        assert!((profile(0.35) - 0.96).abs() < 1e-6);
+        assert!((profile(0.975) - (0.165 + (0.043 - 0.165) * 0.5)).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_light_lights_its_reach_and_falls_off() {
+        let (_g, mut layer) = setup(16);
+        layer.put_light(1, lamp(8, 8, 3));
+        let dims = GridDims::new(16, 16, 1).unwrap();
+        let centre = layer.light_at(dims.index(8, 8, 0).unwrap(), 1.0);
+        assert_eq!(centre, [1.0, 1.0, 1.0]);
+        let two = layer.light_at(dims.index(10, 8, 0).unwrap(), 1.0);
+        let expect = profile(2.0 * 32.0 / 80.0);
+        assert!((two[0] - expect).abs() < 1e-6, "{two:?} against {expect}");
+        let outside = layer.light_at(dims.index(14, 8, 0).unwrap(), 1.0);
+        assert_eq!(outside, [0.0; 3], "past the reach there is no light");
+        layer.drop_light(1);
+        assert_eq!(layer.light_at(dims.index(8, 8, 0).unwrap(), 1.0), [0.0; 3]);
+    }
+
+    #[test]
+    fn a_stair_scales_and_clamps() {
+        let (_g, mut layer) = setup(16);
+        layer.put_light(1, lamp(8, 8, 3));
+        let dims = GridDims::new(16, 16, 1).unwrap();
+        let cell = dims.index(10, 8, 0).unwrap();
+        let floor = layer.light_at(cell, 1.0);
+        let up = layer.light_at(cell, 1.3);
+        assert!((up[0] - (floor[0] * 1.3).min(1.0)).abs() < 1e-6);
+        assert_eq!(layer.light_at(dims.index(8, 8, 0).unwrap(), 1.3), [1.0; 3]);
+    }
+
+    #[test]
+    fn a_dark_join_queues_nothing_and_a_lit_one_queues_nine() {
+        let (g, mut layer) = setup(16);
+        let cell = at(&g, 3, 3);
+        assert!(layer.take_sample(cell, Some(1.0)));
+        assert_eq!(layer.stats.dark_joined, 1);
+        assert_eq!(layer.redraw_len(), 0);
+        assert!(!layer.take_sample(cell, Some(1.0)), "the same sample again is no change");
+        layer.put_light(1, lamp(3, 3, 2));
+        assert!(layer.take_sample(cell, Some(1.0)));
+        assert_eq!(layer.redraw_len(), 9);
+        assert!(layer.take_sample(cell, None), "becoming a blocker is a change");
+        assert_eq!(layer.sample(cell), None);
+    }
+
+    #[test]
+    fn corners_average_open_turfs_on_their_side_of_a_wall() {
+        let (mut g, mut layer) = setup(16);
+        layer.put_light(1, lamp(5, 5, 4));
+        for y in 0..16 {
+            for x in 0..16 {
+                let c = at(&g, x, y);
+                layer.take_sample(c, Some(1.0));
+            }
+        }
+        let tile = at(&g, 5, 5);
+        let ne = layer.vertex(&g, tile, 1, 1).unwrap();
+        let samples: Vec<f32> = [(5, 5), (6, 5), (5, 6), (6, 6)].iter().map(|(x, y)| layer.sample(at(&g, *x, *y)).unwrap()[0]).collect();
+        let mean = samples.iter().sum::<f32>() / 4.0;
+        assert!((ne[0] - mean).abs() < 1e-6);
+        // A wall east and north: the corner takes the tile alone, and the diagonal does not count.
+        for c in [at(&g, 6, 5), at(&g, 5, 6)] {
+            g.set_blocked(BlockKind::Opacity, c, Dir(0b1111));
+        }
+        let walled = layer.vertex(&g, tile, 1, 1).unwrap();
+        assert_eq!(walled, layer.sample(tile).unwrap());
+    }
+
+    #[test]
+    fn redraws_draw_keep_and_undraw() {
+        let (mut g, mut layer) = setup(16);
+        layer.put_light(1, lamp(5, 5, 3));
+        for y in 0..16 {
+            for x in 0..16 {
+                let c = at(&g, x, y);
+                layer.take_sample(c, Some(1.0));
+            }
+        }
+        let tile = at(&g, 5, 5);
+        let Redraw::Draw(levels, m) = layer.redraw_tile(&g, tile) else {
+            panic!("a lit tile draws");
+        };
+        let q = |v: f32| (v * 32.0).floor() as i64;
+        let corner = |k: usize| q(m[k]) * 33 * 33 + q(m[k + 1]) * 33 + q(m[k + 2]);
+        assert_eq!(levels, format!("{},{},{},{}", corner(0), corner(3), corner(6), corner(9)));
+        assert!(m[0] > 0.5 && m[0] < 1.0, "the corner beside the light averages four lit turfs: {}", m[0]);
+        assert_eq!(layer.redraw_tile(&g, tile), Redraw::Kept, "the same levels keep the underlay");
+        g.set_blocked(BlockKind::Opacity, tile, Dir(0b1111));
+        assert_eq!(layer.redraw_tile(&g, tile), Redraw::Undraw, "a blocker loses its underlay");
+        assert_eq!(layer.redraw_tile(&g, tile), Redraw::Kept, "and has nothing to lose after");
+        let far = at(&g, 15, 15);
+        assert_eq!(layer.redraw_tile(&g, far), Redraw::Kept, "a dark tile with no underlay stays as it is");
+    }
+
+    #[test]
+    fn a_new_size_files_the_lights_again() {
+        let (_g, mut layer) = setup(16);
+        layer.put_light(1, lamp(5, 5, 2));
+        layer.take_sample(GridDims::new(16, 16, 1).unwrap().index(5, 5, 0).unwrap(), Some(1.0));
+        assert!(!layer.fit(GridDims::new(16, 16, 3).unwrap()), "a level added keeps the samples");
+        assert!(layer.sample(GridDims::new(16, 16, 3).unwrap().index(5, 5, 0).unwrap()).is_some());
+        let dims = GridDims::new(20, 20, 2).unwrap();
+        assert!(layer.fit(dims));
+        assert!(layer.light_at(dims.index(5, 5, 0).unwrap(), 1.0)[0] > 0.9);
+    }
+}

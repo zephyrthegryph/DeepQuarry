@@ -1,7 +1,9 @@
-//! Client lighting's glow masks, baked off the game thread: DM hands over a shape key and the glow sprite's file and polls for the PNGs
+//! Client lighting's glow masks, baked off the game thread: DM hands over a shape key and the glow sprite's file and polls for the answers
 //! (`code/content/lighting/client_shadow.dm`); the pixels are `vg_core::propagate::mask`'s. One worker thread takes the keys in order (a mask is
-//! a fraction of a millisecond, so one is plenty and needs no pool), bakes each into the mask directory once (a key baked already is a cache
-//! hit) and files the answer for the next `glow_mask_poll`. The worker is a thread of its own, like the log writer's: `world::shutdown` joins it
+//! a fraction of a millisecond, so one is plenty and needs no pool). It takes every key waiting when it wakes (up to [`BATCH`]) and bakes them
+//! into DMI sheets, one per glow sprite with a state per key: DM takes a whole sheet into its resource cache with one file copy, where a PNG
+//! per key was a file copy each (1-2 ms, and 130-190 ms when the disk stalled, measured by dq_glow_intake_probe). A key already in a sheet on
+//! disk is a cache hit. The answers are filed for the next `glow_mask_poll`. The worker is a thread of its own, like the log writer's: `world::shutdown` joins it
 //! before BYOND unloads the DLL (`stop`), and the next bake starts a new one.
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -17,6 +19,10 @@ use crate::held::Held;
 /// still here.
 const MAX_FILES: usize = 16_384;
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
+/// Keys one wake of the worker bakes at most (the rest wait for its next wake).
+const BATCH: usize = 256;
+/// States one sheet holds at most.
+const PER_SHEET: usize = 64;
 
 struct Job {
     key: String,
@@ -28,6 +34,8 @@ struct Job {
 struct Done {
     key: String,
     path: String,
+    /// The key's state in the sheet at `path` (empty for a lone PNG).
+    state: String,
     error: String,
     ms: f64,
     hit: bool,
@@ -56,28 +64,97 @@ fn bake_one(key: &str, dir: &str, icon: &str) -> Result<(String, f64, bool), Str
     Ok((baked.path.to_string_lossy().into_owned(), baked.ms, baked.hit))
 }
 
-fn run(rx: &Receiver<Job>) {
-    while let Ok(job) = rx.recv() {
-        let result = std::panic::catch_unwind(|| bake_one(&job.key, &job.dir, &job.icon))
-            .unwrap_or_else(|_| Err("the mask bake panicked".to_owned()));
-        let done = match result {
-            Ok((path, ms, hit)) => Done {
-                key: job.key,
-                path,
-                error: String::new(),
-                ms,
-                hit,
-            },
-            Err(error) => Done {
-                key: job.key,
+/// Bakes `jobs` (all for directory `dir`) into sheets through the DLL's store.
+fn bake_batch(dir: &str, jobs: &[Job]) -> Vec<Done> {
+    let failed = |error: String| -> Vec<Done> {
+        jobs.iter()
+            .map(|j| Done {
+                key: j.key.clone(),
                 path: String::new(),
-                error,
+                state: String::new(),
+                error: error.clone(),
                 ms: 0.0,
                 hit: false,
+            })
+            .collect()
+    };
+    let Ok(mut guard) = STORE.lock() else {
+        return failed("the mask store is poisoned".to_owned());
+    };
+    if guard.as_ref().is_none_or(|s| s.dir() != Path::new(dir)) {
+        match MaskStore::new(Path::new(dir), MAX_FILES, MAX_BYTES) {
+            Ok(store) => *guard = Some(store),
+            Err(e) => return failed(e),
+        }
+    }
+    let Some(store) = guard.as_mut() else {
+        return failed("no mask store".to_owned());
+    };
+    let pairs: Vec<(String, String)> = jobs.iter().map(|j| (j.key.clone(), j.icon.clone())).collect();
+    store
+        .bake_sheets(&pairs, PER_SHEET)
+        .into_iter()
+        .map(|b| match b.result {
+            Ok((path, state)) => Done {
+                key: b.key,
+                path: path.to_string_lossy().into_owned(),
+                state,
+                error: String::new(),
+                ms: b.ms,
+                hit: b.hit,
             },
-        };
+            Err(error) => Done {
+                key: b.key,
+                path: String::new(),
+                state: String::new(),
+                error,
+                ms: b.ms,
+                hit: false,
+            },
+        })
+        .collect()
+}
+
+fn run(rx: &Receiver<Job>) {
+    while let Ok(first) = rx.recv() {
+        let mut jobs = vec![first];
+        while jobs.len() < BATCH {
+            match rx.try_recv() {
+                Ok(job) => jobs.push(job),
+                Err(_) => break,
+            }
+        }
+        // One batch a directory (there is one in practice: CLIENT_GLOW_MASK_DIR).
+        let mut dirs: Vec<String> = jobs.iter().map(|j| j.dir.clone()).collect();
+        dirs.dedup();
+        let mut done = Vec::with_capacity(jobs.len());
+        for dir in dirs {
+            let these: Vec<Job> = jobs
+                .iter()
+                .filter(|j| j.dir == dir)
+                .map(|j| Job {
+                    key: j.key.clone(),
+                    dir: j.dir.clone(),
+                    icon: j.icon.clone(),
+                })
+                .collect();
+            let result = std::panic::catch_unwind(|| bake_batch(&dir, &these)).unwrap_or_else(|_| {
+                these
+                    .iter()
+                    .map(|j| Done {
+                        key: j.key.clone(),
+                        path: String::new(),
+                        state: String::new(),
+                        error: "the mask bake panicked".to_owned(),
+                        ms: 0.0,
+                        hit: false,
+                    })
+                    .collect()
+            });
+            done.extend(result);
+        }
         if let Ok(mut d) = DONE.lock() {
-            d.push(done);
+            d.extend(done);
         }
     }
 }
@@ -133,24 +210,9 @@ fn glow_mask_bake(key: ByondValue, dir: ByondValue, icon: ByondValue) -> Result<
 }
 
 fn push_inline(job: &Job) {
-    let done = match bake_one(&job.key, &job.dir, &job.icon) {
-        Ok((path, ms, hit)) => Done {
-            key: job.key.clone(),
-            path,
-            error: String::new(),
-            ms,
-            hit,
-        },
-        Err(error) => Done {
-            key: job.key.clone(),
-            path: String::new(),
-            error,
-            ms: 0.0,
-            hit: false,
-        },
-    };
+    let done = bake_batch(&job.dir, std::slice::from_ref(job));
     if let Ok(mut d) = DONE.lock() {
-        d.push(done);
+        d.extend(done);
     }
 }
 
@@ -163,21 +225,54 @@ fn glow_mask_bake_now(key: ByondValue, dir: ByondValue, icon: ByondValue) -> Res
     }
 }
 
-/// The bakes that finished since the last call, as a flat list of five strings each: the key, the PNG's path (empty on an error), the error (empty
-/// on success), the milliseconds the worker spent, and `1` when the mask was already baked.
-#[auxmacros::bind("/proc/glow_mask_poll")]
-fn glow_mask_poll() -> Result<ByondValue> {
-    let done = DONE
-        .lock()
-        .map(|mut d| std::mem::take(&mut *d))
-        .unwrap_or_default();
-    let mut out = Vec::with_capacity(done.len() * 5);
+/// Bakes `keys` (a list of shape keys, `icons` the glow sprite file of each) into sheets on the calling thread and returns the rows `glow_mask_poll` would
+/// (six strings a key). Tests only: DM waits for it.
+#[auxmacros::bind("/proc/glow_mask_bake_sheet_now")]
+fn glow_mask_bake_sheet_now(keys: ByondValue, dir: ByondValue, icons: ByondValue) -> Result<ByondValue> {
+    use crate::held::HeldRead;
+    let dir = dir.get_string()?;
+    let keys = keys.held_list()?;
+    let icons = icons.held_list()?;
+    if keys.len() != icons.len() {
+        bail!("glow_mask_bake_sheet_now: {} keys and {} icons", keys.len(), icons.len());
+    }
+    let mut jobs = Vec::with_capacity(keys.len());
+    for (k, i) in keys.iter().zip(icons.iter()) {
+        jobs.push(Job {
+            key: k.get_string()?,
+            dir: dir.clone(),
+            icon: i.get_string()?,
+        });
+    }
+    let done = bake_batch(&dir, &jobs);
+    let mut out = Vec::with_capacity(done.len() * 6);
     for d in done {
         out.push(Held::new_str(d.key)?);
         out.push(Held::new_str(d.path)?);
         out.push(Held::new_str(d.error)?);
         out.push(Held::new_str(format!("{:.3}", d.ms))?);
         out.push(Held::new_str(if d.hit { "1" } else { "0" })?);
+        out.push(Held::new_str(d.state)?);
+    }
+    Ok(crate::held::hand_owned_list(out)?)
+}
+
+/// The bakes that finished since the last call, as a flat list of six strings each: the key, the sheet's path (a DMI; empty on an error), the
+/// error (empty on success), the milliseconds the worker spent, `1` when the mask was already baked, and the key's state in the sheet.
+#[auxmacros::bind("/proc/glow_mask_poll")]
+fn glow_mask_poll() -> Result<ByondValue> {
+    let done = DONE
+        .lock()
+        .map(|mut d| std::mem::take(&mut *d))
+        .unwrap_or_default();
+    let mut out = Vec::with_capacity(done.len() * 6);
+    for d in done {
+        out.push(Held::new_str(d.key)?);
+        out.push(Held::new_str(d.path)?);
+        out.push(Held::new_str(d.error)?);
+        out.push(Held::new_str(format!("{:.3}", d.ms))?);
+        out.push(Held::new_str(if d.hit { "1" } else { "0" })?);
+        out.push(Held::new_str(d.state)?);
     }
     Ok(crate::held::hand_owned_list(out)?)
 }

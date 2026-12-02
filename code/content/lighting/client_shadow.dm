@@ -71,8 +71,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 
 /// The mask bakes' state: one per world, and running bakes outlive whatever asked for them.
 /datum/client_glow_baker
-	/// Shape key -> icon resource (bounded, oldest out first: a filter already using one keeps it).
+	/// Shape key -> icon resource (bounded, oldest out first: a filter already using one keeps it). The resource is a DMI sheet of many shapes, each its own
+	/// state (states): the Rust baker bakes every key waiting into one sheet per glow sprite, so DM copies one file into its resource cache for a sheet
+	/// instead of one a shape (dq_glow_intake_probe: 32 PNGs one by one 186-287 ms with 130-190 ms stalls, one 32-state sheet 3-9 ms).
 	var/list/icons = list()
+	/// Shape key -> its icon_state in the sheet icons[key] names.
+	var/list/states = list()
 	/// Shape keys queued or baking -> TRUE, so one shape bakes once.
 	var/list/pending = list()
 	/// Shape keys waiting for a free bake.
@@ -108,12 +112,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 	/// Trace counters of the arrival turns: steps taken and viewers told.
 	var/arrival_steps = 0
 	var/arrival_told = 0
-	/// Finished bakes whose result is not taken in yet: list(key, path, error, rust ms, rust hit, filed at) each, oldest first. A turn collects them from the Rust baker and copies each PNG
-	/// into the resource cache (client_glow_finished_run()), a few milliseconds a tick.
+	/// Finished bakes whose result is not taken in yet: list(key, sheet path, error, rust ms, rust hit, filed at, state) each, oldest first. A turn collects them from the Rust baker and
+	/// copies each sheet into the resource cache once, with every finished shape it holds (client_glow_finished_run()), a few milliseconds a tick.
 	var/list/finished = list()
 	/// Trace counters of the finishing turns: bakes taken in, and the longest one (ms).
 	var/finished_done = 0
 	var/finished_max_ms = 0
+	/// Sheets copied into the resource cache, and the shapes they carried.
+	var/sheets_taken = 0
+	var/sheet_shapes = 0
 	/// Milliseconds the Rust baker spent on the masks taken in (its own clock, off the game thread), and how many of them it already had on disk.
 	var/rust_ms = 0
 	var/rust_hits = 0
@@ -239,10 +246,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 	turn_waiting = FALSE
 	client_glow_baker_turn()
 
-/proc/client_glow_mask_cache(key, res)
+/proc/client_glow_mask_cache(key, res, state)
 	GLOB.client_glow_baker.icons[key] = res
+	GLOB.client_glow_baker.states[key] = state
 	if(length(GLOB.client_glow_baker.icons) > CLIENT_GLOW_MASK_CACHE_MAX)
+		var/oldest = GLOB.client_glow_baker.icons[1]
 		GLOB.client_glow_baker.icons.Cut(1, 2)
+		GLOB.client_glow_baker.states -= oldest
 		GLOB.client_glow_baker.evicted++
 
 /// Asks for a shape no viewer holds yet, so it is ready when one walks up.
@@ -306,12 +316,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 	if(!B.inflight)
 		return
 	var/list/rows = glow_mask_poll()
-	for(var/i = 1, i < length(rows), i += 5)
+	for(var/i = 1, i < length(rows), i += 6)
 		B.inflight--
-		B.finished += list(list(rows[i], rows[i + 1], rows[i + 2], text2num(rows[i + 3]), text2num(rows[i + 4]), REALTIMEOFDAY))
+		B.finished += list(list(rows[i], rows[i + 1], rows[i + 2], text2num(rows[i + 3]), text2num(rows[i + 4]), REALTIMEOFDAY, rows[i + 5]))
 
-/// Takes the finished bakes in, oldest first, until `budget_ms` is spent (always at least one): each PNG is copied into the resource cache, then its shape is told to the viewers
-/// (client_glow_arrivals_run() hands it out in its own turns). Returns the bakes taken in.
+/// Takes the finished bakes in, a sheet at a time, until `budget_ms` is spent (always at least one sheet): the sheet of the next bake (wanted shapes first) is copied into the resource
+/// cache once and every finished shape it holds is taken in with it, then each shape is told to the viewers (client_glow_arrivals_run() hands them out in its own turns). Returns the
+/// bakes taken in.
 /proc/client_glow_finished_run(budget_ms = CLIENT_GLOW_TURN_BUDGET_MS)
 	var/datum/client_glow_baker/B = GLOB.client_glow_baker
 	client_glow_mask_collect()
@@ -326,12 +337,24 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 		if(was_wanted)
 			B.wanted_wait_max_ms = max(B.wanted_wait_max_ms, (REALTIMEOFDAY - row[6]) * 100)
 		var/step_started = TICK_USAGE_REAL
-		client_glow_mask_finish(row[1], row[2], row[3], row[4], row[5])
-		done++
+		var/list/rows = list(row) // every finished shape of the same sheet comes in with it: one file copy for all of them
+		if(length(row[2]))
+			for(var/i = length(B.finished), i >= 1, i--)
+				var/list/other = B.finished[i]
+				if(other[2] == row[2])
+					rows += list(other)
+					B.finished.Cut(i, i + 1)
+		var/res = length(row[2]) && !length(row[3]) ? fcopy_rsc(file(row[2])) : null
+		if(res)
+			B.sheets_taken++
+			B.sheet_shapes += length(rows)
+		for(var/list/taken as anything in rows)
+			client_glow_mask_finish(taken[1], taken[2], taken[3], taken[4], taken[5], taken[7], res)
+		done += length(rows)
 		var/step_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
 		B.finished_max_ms = max(B.finished_max_ms, step_ms)
-		if(step_ms >= 10) // a bake that cost a tenth of a tick: said with what it was and how long it sat filed
-			log_world("client glow mask: taking in [row[2]] took [round(step_ms, 0.1)] ms (the Rust bake took [round(row[4], 0.01)] ms[row[5] ? ", a file hit" : ""]; [length(B.finished)] more finished, filed [round((REALTIMEOFDAY - row[6]) * 100)] ms ago; [was_wanted ? "a viewer waited on it" : "asked ahead"], [client_glow_finished_wanted_count()] wanted still finished, [B.wanted_first] taken before older ones so far, longest wanted wait [round(B.wanted_wait_max_ms)] ms)")
+		if(step_ms >= 10 || client_glow_trace_line()) // a sheet that cost a tenth of a tick is always said, with what it was and how long it sat filed
+			log_world("client glow mask: taking in [row[2]] ([length(rows)] shape(s), one file copy) took [round(step_ms, 0.1)] ms (the Rust bake took [round(row[4], 0.01)] ms a shape[row[5] ? ", a file hit" : ""]; [length(B.finished)] more finished, filed [round((REALTIMEOFDAY - row[6]) * 100)] ms ago; [was_wanted ? "a viewer waited on it" : "asked ahead"], [client_glow_finished_wanted_count()] wanted still finished, [B.wanted_first] taken before older ones so far, longest wanted wait [round(B.wanted_wait_max_ms)] ms; [B.sheets_taken] sheets of [B.sheet_shapes] shapes so far)")
 		if(length(B.finished) && TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) >= budget_ms)
 			break
 	B.finished_done += done
@@ -361,27 +384,26 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 		if(GLOB.client_glow_baker.wanted[row[1]])
 			.++
 
-/// One finished bake taken in: its shape is cached and queued to be told to the viewers, or counted failed. `path` is the PNG the Rust baker wrote (empty on an `error`); the
-/// baker keeps the file for the next bake of the same shape and deletes it when it evicts it.
-/proc/client_glow_mask_finish(key, path, error, bake_ms, was_hit)
+/// One finished bake taken in: its shape is cached and queued to be told to the viewers, or counted failed. `path` is the sheet the Rust baker wrote (empty on an `error`), `state`
+/// the shape's state in it and `res` the sheet as a resource (copied once for the sheet); the baker keeps the file for the next bake of the same shape and deletes it when it evicts it.
+/proc/client_glow_mask_finish(key, path, error, bake_ms, was_hit, state, res)
 	var/datum/client_glow_baker/B = GLOB.client_glow_baker
 	B.pending -= key
 	B.wanted -= key
 	var/asked = B.asked_at[key]
 	B.asked_at -= key
-	if(!length(path) || length(error))
+	if(!length(path) || length(error) || !res)
 		B.failed++
 		log_world("client glow mask: bake failed for shape [key] ([error]); its lights stay uncut until asked again")
 		return
 	B.wait_ds += REALTIMEOFDAY - asked
 	B.rust_ms += bake_ms
 	B.rust_hits += was_hit
-	client_glow_mask_store(key, path)
+	client_glow_mask_store(key, res, state)
 
-/// Takes a baked PNG into the resource cache and queues the shape for every viewer waiting on it.
-/proc/client_glow_mask_store(key, path)
-	var/res = fcopy_rsc(file(path))
-	client_glow_mask_cache(key, res)
+/// Caches shape `key` as state `state` of sheet `res` (already in the resource cache) and queues the shape for every viewer waiting on it.
+/proc/client_glow_mask_store(key, res, state)
+	client_glow_mask_cache(key, res, state)
 	GLOB.client_glow_baker.baked++
 	if(!length(GLOB.client_glow_baker.pending) && client_glow_trace_line())
 		log_world("client glow masks: queue drained at [time2text(world.realtime, "hh:mm:ss")]; [client_glow_mask_stats()]") // the load-in timeline, with the first hold line
@@ -461,7 +483,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 	glow_mask_range = range
 	glow_mask_margin = margin
 	// The reach first, as a shape key: an opacity change that leaves this light's reach as it was (most of them) stops here.
-	var/list/seen = sight_view_keyed(source_turf, range, margin) // the shape key first, then the turfs seen (the Rust sight layer builds both from one walk)
+	var/list/seen = lighting_corner_view(src, source_turf, range, margin) // the shape key first, then the turfs seen (the Rust sight layer builds both from one walk, and files the light for the corner layer)
 	var/key = length(seen) ? seen[1] : "[margin]||"
 	if(length(seen))
 		seen.Cut(1, 2)
@@ -629,6 +651,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/client_glow_baker)
 /// The mask goes with the glow.
 /datum/light_source/proc/client_glow_mask_clear()
 	client_glow_index(FALSE)
+	lighting_corner_drop(src)
 	for(var/turf/W as anything in client_glow_watched_reach())
 		SSwatched.lum_changed(W)
 	glow_mask_key = null

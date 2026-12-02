@@ -262,6 +262,72 @@ pub fn write_png(path: &Path, size: u32, rgba: &[u8]) -> Result<u64, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Writes `frames` (each a state name and a `size` square RGBA image) as one DMI at `path`: a PNG of the frames row by row, `cols` across, with
+/// the BYOND icon description in a `Description` zTXt chunk (one direction, one frame a state). Through a temporary file, so a reader never sees
+/// half of one. Returns its length.
+///
+/// # Errors
+/// No frames, an image of the wrong size, or a write that fails.
+pub fn write_dmi(path: &Path, size: u32, frames: &[(String, Vec<u8>)]) -> Result<u64, String> {
+    if frames.is_empty() {
+        return Err(format!("{}: no frames", path.display()));
+    }
+    let frame_bytes = (size * size * 4) as usize;
+    if let Some((name, _)) = frames.iter().find(|(_, rgba)| rgba.len() != frame_bytes) {
+        return Err(format!("{}: frame {name} is not {size}x{size}", path.display()));
+    }
+    let cols = (frames.len() as f64).sqrt().ceil() as u32;
+    let rows = (frames.len() as u32).div_ceil(cols);
+    let (width, height) = (cols * size, rows * size);
+    let row_bytes = (size * 4) as usize;
+    let mut sheet = vec![0u8; (width * height * 4) as usize];
+    for (i, (_, rgba)) in frames.iter().enumerate() {
+        let (fx, fy) = ((i as u32 % cols) * size, (i as u32 / cols) * size);
+        for y in 0..size {
+            let from = (y * size * 4) as usize;
+            let to = (((fy + y) * width + fx) * 4) as usize;
+            sheet[to..to + row_bytes].copy_from_slice(&rgba[from..from + row_bytes]);
+        }
+    }
+    let mut description = format!("# BEGIN DMI\nversion = 4.0\n\twidth = {size}\n\theight = {size}\n");
+    for (name, _) in frames {
+        description.push_str(&format!("state = \"{name}\"\n\tdirs = 1\n\tframes = 1\n"));
+    }
+    description.push_str("# END DMI\n");
+    let tmp = path.with_extension("tmp");
+    let result = (|| -> Result<(), String> {
+        let file = File::create(&tmp).map_err(|e| e.to_string())?;
+        let mut encoder = png::Encoder::new(BufWriter::new(file), width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
+        encoder
+            .add_ztxt_chunk("Description".to_owned(), description)
+            .map_err(|e| e.to_string())?;
+        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+        writer.write_image_data(&sheet).map_err(|e| e.to_string())?;
+        writer.finish().map_err(|e| e.to_string())
+    })();
+    if let Err(e) = result {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("{}: {e}", path.display()));
+    }
+    fs::rename(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("{}: {e}", path.display())
+    })?;
+    fs::metadata(path)
+        .map(|m| m.len())
+        .map_err(|e| e.to_string())
+}
+
+/// The state name a key takes in a sheet: its file name's hash, so the same key is the same state in whatever sheet holds it.
+#[must_use]
+pub fn state_name(key: &str) -> String {
+    let name = file_name(key);
+    name.trim_start_matches("cglow_").trim_end_matches(".png").to_owned()
+}
+
 fn fnv(bytes: &[u8], seed: u64) -> u64 {
     let mut h = seed;
     for b in bytes {
@@ -303,6 +369,16 @@ pub struct Baked {
     pub ms: f64,
 }
 
+/// One key of a sheet bake: the sheet (a DMI) holding it and its state there, or why it failed.
+#[derive(Debug, Clone)]
+pub struct SheetBaked {
+    pub key: String,
+    pub result: Result<(PathBuf, String), String>,
+    /// The key was already in a sheet still on disk.
+    pub hit: bool,
+    pub ms: f64,
+}
+
 struct Entry {
     path: PathBuf,
     bytes: u64,
@@ -318,6 +394,12 @@ pub struct MaskStore {
     bytes: u64,
     sprites: HashMap<String, Arc<Sprite>>,
     stats: StoreStats,
+    /// Key -> the sheet holding it (sheet bakes).
+    in_sheet: HashMap<String, PathBuf>,
+    /// Sheets on disk, oldest first, with their bytes and keys.
+    sheets: VecDeque<(PathBuf, u64, Vec<String>)>,
+    sheet_bytes: u64,
+    next_sheet: u64,
 }
 
 impl MaskStore {
@@ -330,7 +412,7 @@ impl MaskStore {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         if let Ok(read) = fs::read_dir(dir) {
             for e in read.flatten() {
-                if e.file_name().to_string_lossy().starts_with("cglow_") {
+                if e.file_name().to_string_lossy().starts_with("cglow") {
                     let _ = fs::remove_file(e.path());
                 }
             }
@@ -344,6 +426,11 @@ impl MaskStore {
             bytes: 0,
             sprites: HashMap::new(),
             stats: StoreStats::default(),
+            in_sheet: HashMap::new(),
+            sheets: VecDeque::new(),
+            sheet_bytes: 0,
+            // Sheet names start from the clock, so a sheet of this run never shares a name with one an earlier run left in a resource cache.
+            next_sheet: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) * 100_000,
         })
     }
 
@@ -355,8 +442,8 @@ impl MaskStore {
     #[must_use]
     pub fn stats(&self) -> StoreStats {
         StoreStats {
-            files: self.entries.len() as u64,
-            bytes: self.bytes,
+            files: (self.entries.len() + self.sheets.len()) as u64,
+            bytes: self.bytes + self.sheet_bytes,
             ..self.stats
         }
     }
@@ -427,6 +514,119 @@ impl MaskStore {
         }
     }
 
+    /// Bakes every key of `jobs` (key, glow sprite file) into as few DMI sheets as their sprites allow, one per sprite of up to `per_sheet`
+    /// states: one file for DM to take in instead of one per key. A key already in a sheet still on disk is a hit and is not baked again.
+    pub fn bake_sheets(&mut self, jobs: &[(String, String)], per_sheet: usize) -> Vec<SheetBaked> {
+        let mut out = Vec::with_capacity(jobs.len());
+        let mut groups: Vec<(String, Vec<(String, Vec<u8>, f64)>)> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for (key, icon) in jobs {
+            let started = Instant::now();
+            if let Some(path) = self.in_sheet.get(key)
+                && path.exists()
+            {
+                self.stats.hits += 1;
+                out.push(SheetBaked {
+                    key: key.clone(),
+                    result: Ok((path.clone(), state_name(key))),
+                    hit: true,
+                    ms: started.elapsed().as_secs_f64() * 1000.0,
+                });
+                continue;
+            }
+            if !seen.insert(key.clone()) {
+                continue;
+            }
+            let made = (|| {
+                let shape = Shape::parse(key)?;
+                let sprite = self.sprite(icon)?;
+                cut(&sprite, &shape)
+            })();
+            match made {
+                Ok(rgba) => {
+                    let ms = started.elapsed().as_secs_f64() * 1000.0;
+                    match groups.iter_mut().find(|(i, g)| i == icon && g.len() < per_sheet.max(1)) {
+                        Some((_, g)) => g.push((key.clone(), rgba, ms)),
+                        None => groups.push((icon.clone(), vec![(key.clone(), rgba, ms)])),
+                    }
+                }
+                Err(e) => {
+                    self.stats.failed += 1;
+                    out.push(SheetBaked {
+                        key: key.clone(),
+                        result: Err(e),
+                        hit: false,
+                        ms: started.elapsed().as_secs_f64() * 1000.0,
+                    });
+                }
+            }
+        }
+        for (icon, group) in groups {
+            let started = Instant::now();
+            let size = self.sprites.get(&icon).map_or(0, |s| s.size);
+            self.next_sheet += 1;
+            let path = self.dir.join(format!("cglowsheet_{}_{}.dmi", self.next_sheet, group.len()));
+            let frames: Vec<(String, Vec<u8>)> = group.iter().map(|(k, rgba, _)| (state_name(k), rgba.clone())).collect();
+            let written = write_dmi(&path, size, &frames);
+            let write_ms = started.elapsed().as_secs_f64() * 1000.0 / group.len() as f64;
+            match written {
+                Ok(bytes) => {
+                    let keys: Vec<String> = group.iter().map(|(k, _, _)| k.clone()).collect();
+                    for (key, _, ms) in &group {
+                        let ms = ms + write_ms;
+                        self.stats.baked += 1;
+                        self.stats.bake_ms_total += ms;
+                        self.stats.bake_ms_max = self.stats.bake_ms_max.max(ms);
+                        self.in_sheet.insert(key.clone(), path.clone());
+                        out.push(SheetBaked {
+                            key: key.clone(),
+                            result: Ok((path.clone(), state_name(key))),
+                            hit: false,
+                            ms,
+                        });
+                    }
+                    self.sheet_bytes += bytes;
+                    self.sheets.push_back((path.clone(), bytes, keys));
+                    self.evict_sheets(&path);
+                }
+                Err(e) => {
+                    for (key, _, ms) in group {
+                        self.stats.failed += 1;
+                        out.push(SheetBaked {
+                            key,
+                            result: Err(e.clone()),
+                            hit: false,
+                            ms: ms + write_ms,
+                        });
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Drops the oldest sheets until the store is inside its budgets (a sheet holds many masks: a sixteenth of the file count), sparing `keep`
+    /// (the sheet just written). A key whose sheet goes is baked again when asked.
+    fn evict_sheets(&mut self, keep: &Path) {
+        while (self.sheets.len() > (self.max_files / 16).max(1) || self.sheet_bytes > self.max_bytes) && self.sheets.len() > 1 {
+            let Some((path, bytes, keys)) = self.sheets.pop_front() else {
+                break;
+            };
+            if path == keep {
+                self.sheets.push_back((path, bytes, keys));
+                continue;
+            }
+            for k in keys {
+                if self.in_sheet.get(&k) == Some(&path) {
+                    self.in_sheet.remove(&k);
+                }
+            }
+            let _ = fs::remove_file(&path);
+            self.sheet_bytes -= bytes;
+            self.stats.evicted += 1;
+        }
+    }
+
     /// Drops the oldest files until the store is inside its budgets, sparing `keep` (the mask just baked).
     fn evict(&mut self, keep: &str) {
         while (self.entries.len() > self.max_files || self.bytes > self.max_bytes)
@@ -451,6 +651,45 @@ impl MaskStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sheet_holds_every_key_as_a_state() {
+        let dir = std::env::temp_dir().join(format!("vg_mask_sheet_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut store = MaskStore::new(&dir, 64, 1 << 30).expect("store");
+        let sprite_path = dir.join("sprite.png");
+        let size = 96u32;
+        write_png(&sprite_path, size, &vec![255u8; (size * size * 4) as usize]).expect("sprite");
+        let icon = sprite_path.to_string_lossy().into_owned();
+        let jobs: Vec<(String, String)> = ["32|0,0|", "32|0,0,1,0|", "32|0,0,0,1|"]
+            .iter()
+            .map(|k| ((*k).to_owned(), icon.clone()))
+            .collect();
+        let done = store.bake_sheets(&jobs, 64);
+        assert_eq!(done.len(), 3);
+        let sheet = done[0].result.as_ref().expect("baked").0.clone();
+        for d in &done {
+            let (path, state) = d.result.as_ref().expect("baked");
+            assert_eq!(path, &sheet, "one sheet for one sprite");
+            assert_eq!(state, &state_name(&d.key));
+        }
+        let decoder = png::Decoder::new(std::io::BufReader::new(File::open(&sheet).expect("sheet")));
+        let reader = decoder.read_info().expect("png");
+        let info = reader.info();
+        assert_eq!((info.width, info.height), (2 * size, 2 * size), "three frames, two across");
+        let text: String = info
+            .compressed_latin1_text
+            .iter()
+            .map(|t| t.get_text().expect("text"))
+            .collect();
+        assert!(
+            text.contains("# BEGIN DMI") && text.contains(&format!("state = \"{}\"", state_name("32|0,0,1,0|"))),
+            "{text}"
+        );
+        let again = store.bake_sheets(&jobs[..1], 64);
+        assert!(again[0].hit, "a key already in a sheet on disk is a hit");
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     const T: usize = TILE as usize;
 

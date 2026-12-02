@@ -143,9 +143,9 @@ GLOBAL_VAR_INIT(client_glow_holder_upkeep_steps, 0)
 	var/list/held_shape
 	/// light source glow_holder_key -> the mask shape its glow image is cut by now. Lazy.
 	var/list/cut_shape
-	/// Baked shape -> its preload image, while this client is being sent the PNG. Lazy.
+	/// Baked sheet (its resource as text: one sheet holds many shapes) -> its preload image, while this client is being sent the file. Lazy.
 	var/list/delivering
-	/// Baked shape -> TRUE once this client confirmed receiving its PNG (or the confirmation timed out). Oldest first; bounded by note_delivered(). Lazy.
+	/// Baked sheet -> TRUE once this client confirmed receiving it (or the confirmation timed out). Oldest first; bounded by note_delivered(). Lazy.
 	var/list/delivered
 	/// Door twin shapes (datum/light_source glow_twins) of held lights this client has not been sent yet -> TRUE; sent CLIENT_GLOW_TWIN_PER_TICK a tick once baked. Lazy.
 	var/list/twin_queue
@@ -475,7 +475,7 @@ REGISTRY_MEMBERSHIP(/datum/client_glow_holder, REGISTRY_CLIENT_GLOW_HOLDERS)
 	client_glow_mask_prefetch(L.glow_mask_key) // its door twins wait until a viewer holds it (apply_shape(): the sight query per door is too dear for every light of the ring)
 	var/ahead = GLOB.client_glow_baker.icons[L.glow_mask_key]
 	if(ahead)
-		deliver(L.glow_mask_key, ahead) // on the client before the crossing that holds it
+		deliver(ahead) // on the client before the crossing that holds it
 
 /// The first crossing, a jump or any crossing after a drop-all: every chunk the reach box covers, and the ring one chunk further out
 /// (those lights are not held, but their shapes are readied for the next crossing). The chunks are ordered nearest the eye first and walked a step at a time (scan_run()):
@@ -1078,7 +1078,7 @@ REGISTRY_MEMBERSHIP(/datum/client_glow_holder, REGISTRY_CLIENT_GLOW_HOLDERS)
 		LAZYSET(held_shape, h, shape)
 		twins_later(L) // its door twins are worked out a few ms a tick, then sent ahead (queue_twins()), so a door moving swaps a shape the client has
 		var/baked = client_glow_mask_icon(shape)
-		if(baked && deliver(shape, baked))
+		if(baked && deliver(baked))
 			cut_with(h, glow_image, shape, baked)
 			return
 	var/cut = LAZYACCESS(cut_shape, h)
@@ -1113,18 +1113,20 @@ REGISTRY_MEMBERSHIP(/datum/client_glow_holder, REGISTRY_CLIENT_GLOW_HOLDERS)
 	glow_image.icon = G.icon
 	glow_image.icon_state = G.icon_state
 
-/// Shows a held glow baked to `shape`.
+/// Shows a held glow baked to `shape`: its state in the sheet `baked`.
 /datum/client_glow_holder/proc/cut_with(h, image/glow_image, shape, baked)
 	glow_image.icon = baked
-	glow_image.icon_state = null
+	glow_image.icon_state = GLOB.client_glow_baker.states[shape]
 	LAZYSET(cut_shape, h, shape)
 
-/// TRUE once this client can draw `baked`. An image whose icon the client has not received draws nothing until it arrives, so a new PNG goes
-/// to the client first on a black (invisible under BLEND_ADD) preload image, and the held glows swap to it afterwards (client_glow_delivered()).
-/datum/client_glow_holder/proc/deliver(shape, baked)
-	if(!client || LAZYACCESS(delivered, shape))
+/// TRUE once this client can draw sheet `baked`. An image whose icon the client has not received draws nothing until it arrives, so a new sheet goes
+/// to the client first on a black (invisible under BLEND_ADD) preload image, and the held glows swap to it afterwards (client_glow_delivered()). One sheet
+/// carries many shapes, so it is sent once for all of them.
+/datum/client_glow_holder/proc/deliver(baked)
+	var/sheet = "[baked]"
+	if(!client || LAZYACCESS(delivered, sheet))
 		return TRUE
-	if(LAZYACCESS(delivering, shape))
+	if(LAZYACCESS(delivering, sheet))
 		return FALSE
 	var/turf/eye = locate(eye_x, eye_y, z)
 	if(!eye)
@@ -1137,34 +1139,42 @@ REGISTRY_MEMBERSHIP(/datum/client_glow_holder, REGISTRY_CLIENT_GLOW_HOLDERS)
 	preload.appearance_flags = RESET_COLOR | RESET_ALPHA | RESET_TRANSFORM | KEEP_APART
 	preload.mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 	image_anchor(preload, eye)
-	LAZYSET(delivering, shape, preload)
+	LAZYSET(delivering, sheet, preload)
 	client_images_add(client, list(preload))
 	// The icon goes into the client's browse queue, then the asset verify page behind it: the queue is FIFO, so the page's ack means the PNG has arrived
 	// (client_session.dm flush_assets()). Until then the held glows keep their previous picture. A client with no session has no ack to wait for.
 	client << browse_rsc(baked)
 	if(client.session)
-		client.session.flush_assets(src, PROC_REF(client_glow_delivered), shape, baked, delivery_gen, REALTIMEOFDAY)
+		client.session.flush_assets(src, PROC_REF(client_glow_delivered), sheet, baked, delivery_gen, REALTIMEOFDAY)
 	else
-		after(src, CLIENT_GLOW_ICON_DELIVERY, PROC_REF(client_glow_delivered), with = list(shape, baked, delivery_gen, REALTIMEOFDAY))
+		after(src, CLIENT_GLOW_ICON_DELIVERY, PROC_REF(client_glow_delivered), with = list(sheet, baked, delivery_gen, REALTIMEOFDAY))
 	return FALSE
 
-/// The client's ack for `shape`'s PNG arrived, or the wait ran out (ASSET_FLUSH_TIMEOUT: the glows then swap anyway, as a client that never answers must not keep a
-/// stale glow forever). `gen` is the delivery_gen the send started under; `started` is its REALTIMEOFDAY.
-/datum/client_glow_holder/proc/client_glow_delivered(shape, baked, gen, started)
+/// The client's ack for sheet `sheet` (`baked` as text) arrived, or the wait ran out (ASSET_FLUSH_TIMEOUT: the glows then swap anyway, as a client that never answers must not
+/// keep a stale glow forever). `gen` is the delivery_gen the send started under; `started` is its REALTIMEOFDAY. Every held glow waiting on a shape of the sheet swaps to it.
+/datum/client_glow_holder/proc/client_glow_delivered(sheet, baked, gen, started)
 	if(gen != delivery_gen)
 		log_world("client lighting: [client?.ckey] ignored a stale glow delivery of a shape (generation [gen], now [delivery_gen])")
 		return
-	var/image/preload = LAZYACCESS(delivering, shape)
-	LAZYREMOVE(delivering, shape)
+	var/image/preload = LAZYACCESS(delivering, sheet)
+	LAZYREMOVE(delivering, sheet)
 	if(preload && client)
 		client_images_remove(client, list(preload))
 	var/waited = REALTIMEOFDAY - started
 	if(waited >= ASSET_FLUSH_TIMEOUT || client_glow_trace_line()) // a timeout is an anomaly and always written; an ordinary ack only while tracing
-		log_world("client lighting: [client?.ckey] glow shape delivery [waited >= ASSET_FLUSH_TIMEOUT ? "TIMED OUT, swapping anyway" : "acknowledged"] after [waited / 10]s")
-	note_delivered(shape)
-	shape_ready(shape, baked)
+		log_world("client lighting: [client?.ckey] glow sheet [sheet] delivery [waited >= ASSET_FLUSH_TIMEOUT ? "TIMED OUT, swapping anyway" : "acknowledged"] after [waited / 10]s")
+	note_delivered(sheet)
+	if(!baked)
+		return
+	var/list/ready = list()
+	for(var/h in held_shape)
+		var/shape = held_shape[h]
+		if(LAZYACCESS(cut_shape, h) != shape && GLOB.client_glow_baker.icons[shape] == baked)
+			ready[shape] = TRUE
+	for(var/shape in ready)
+		shape_ready(shape, baked)
 
-/// Records `shape` as delivered. Past CLIENT_GLOW_MASK_CACHE_MAX entries the oldest quarter goes in one cut, so the list is bounded without a trim per call.
+/// Records sheet `shape` as delivered. Past CLIENT_GLOW_MASK_CACHE_MAX entries the oldest quarter goes in one cut, so the list is bounded without a trim per call.
 /datum/client_glow_holder/proc/note_delivered(shape)
 	LAZYSET(delivered, shape, TRUE)
 	if(length(delivered) > CLIENT_GLOW_MASK_CACHE_MAX)
@@ -1175,13 +1185,13 @@ REGISTRY_MEMBERSHIP(/datum/client_glow_holder, REGISTRY_CLIENT_GLOW_HOLDERS)
 /datum/client_glow_holder/proc/shape_ready(shape, baked)
 	if(LAZYACCESS(twin_queue, shape)) // a door twin of a held light, baked: sent now
 		LAZYREMOVE(twin_queue, shape)
-		deliver(shape, baked)
+		deliver(baked)
 	var/waited_on = FALSE
 	for(var/h in held_shape)
 		if(held_shape[h] == shape && LAZYACCESS(cut_shape, h) != shape)
 			waited_on = TRUE
 			break
-	if(!waited_on || !deliver(shape, baked))
+	if(!waited_on || !deliver(baked))
 		return
 	for(var/h in held_shape)
 		if(held_shape[h] != shape || LAZYACCESS(cut_shape, h) == shape)
@@ -1207,7 +1217,8 @@ REGISTRY_MEMBERSHIP(/datum/client_glow_holder, REGISTRY_CLIENT_GLOW_HOLDERS)
 /// Light `L`'s door twin shapes are to be sent to this client (and nothing else is sent for them): queued, then delivered a few a tick once baked (twin_continue()).
 /datum/client_glow_holder/proc/queue_twins(datum/light_source/L)
 	for(var/key in L.glow_twins)
-		if(LAZYACCESS(delivered, key) || LAZYACCESS(delivering, key) || LAZYACCESS(twin_queue, key) || LAZYLEN(twin_queue) >= CLIENT_GLOW_MASK_CACHE_MAX)
+		var/baked = GLOB.client_glow_baker.icons[key]
+		if((baked && (LAZYACCESS(delivered, "[baked]") || LAZYACCESS(delivering, "[baked]"))) || LAZYACCESS(twin_queue, key) || LAZYLEN(twin_queue) >= CLIENT_GLOW_MASK_CACHE_MAX)
 			continue
 		LAZYSET(twin_queue, key, TRUE)
 	if(LAZYLEN(twin_queue) && !twin_waiting)
@@ -1227,7 +1238,7 @@ REGISTRY_MEMBERSHIP(/datum/client_glow_holder, REGISTRY_CLIENT_GLOW_HOLDERS)
 		if(!baked)
 			continue
 		LAZYREMOVE(twin_queue, key)
-		deliver(key, baked)
+		deliver(baked)
 		if(++sent >= CLIENT_GLOW_TWIN_PER_TICK)
 			break
 	for(var/key in twin_queue)

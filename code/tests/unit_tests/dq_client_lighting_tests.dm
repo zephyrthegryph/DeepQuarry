@@ -956,7 +956,7 @@
 	dynamic.luminosity = 0
 	var/boot_started = REALTIMEOFDAY
 	create_all_lighting_objects()
-	log_test("CLIENT DARK BASE: the boot path took [(REALTIMEOFDAY - boot_started) * 100] ms over [world.maxx * world.maxy * world.maxz] turfs; the corner layer waits on [length(GLOB.lighting_smooth_dirty)] to sample and [length(GLOB.lighting_smooth_redraw)] to redraw")
+	log_test("CLIENT DARK BASE: the boot path took [(REALTIMEOFDAY - boot_started) * 100] ms over [world.maxx * world.maxy * world.maxz] turfs; the corner layer waits on [length(GLOB.lighting_smooth_dirty)] to sample and [lighting_smooth_redraw_count()] to redraw")
 	TEST_ASSERT_EQUAL(dynamic.luminosity, 1, "boot in client mode shows a dynamic turf that initialized dark")
 	dynamic.luminosity = old_luminosity
 	var/list/screen = client_glow_screen(client_glow_screen_state(null))
@@ -971,14 +971,17 @@
 	QDEL_NULL(lit_master)
 	var/turf/wall_tile = run_loc_floor_bottom_left
 	var/old_opacity_dirs = wall_tile.directional_opacity
+	set_global(nameof(GLOB.lighting_smooth_wall_kept), GLOB.lighting_smooth_wall_kept.Copy()) // the turf that stops blocking is filed there; teardown restores
 	wall_tile.directional_opacity = ALL_CARDINALS
 	wall_tile.client_glow_wall_sync()
 	TEST_ASSERT(client_walls_tile() in wall_tile.underlays, "an opaque turf is on the walls plane")
 	wall_tile.directional_opacity = NONE
 	wall_tile.client_glow_wall_sync()
 	TEST_ASSERT(client_walls_tile() in wall_tile.underlays, "a turf that stops blocking keeps its walls tile until its floor gradient is drawn: it is never unlit between the two")
-	set_global(nameof(GLOB.lighting_smooth_redraws), GLOB.lighting_smooth_redraws) // the draw counts itself; teardown restores
-	lighting_smooth_draw(wall_tile) // what lighting_smooth_step() does for a redraw it reaches
+	for(var/counter in list(nameof(GLOB.lighting_smooth_redraws), nameof(GLOB.lighting_smooth_applied), nameof(GLOB.lighting_smooth_rust_ms), nameof(GLOB.lighting_smooth_apply_ms)))
+		set_global(counter, GLOB.vars[counter]) // the draw counts itself; teardown restores
+	corner_layer_queue(list(wall_tile))
+	lighting_smooth_draw_batch(LIGHTING_SMOOTH_RENDERS_MAX) // what lighting_smooth_step() does for a redraw it reaches
 	client_glow_wall_release(wall_tile)
 	TEST_ASSERT(!(client_walls_tile() in wall_tile.underlays), "a clear turf is not on the walls plane once its gradient is drawn")
 	wall_tile.directional_opacity = old_opacity_dirs
@@ -1576,6 +1579,9 @@
 	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)
 	spent(H)
+	// The open shape was cached from a file this test deleted: a later test with a light on the same spot would find it cut already.
+	GLOB.client_glow_baker.icons -= open_key
+	GLOB.client_glow_baker.states -= open_key
 
 /// A light far from every viewer is marked far: it redraws after the ones near a viewer.
 /datum/unit_test/dq_client_glow_opacity_marks_near_first

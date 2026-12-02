@@ -191,12 +191,14 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 	return tile
 
 /// This turf's opacity changed or it was just made: it is on the walls plane exactly while it is opaque. Events only. A turf that stops being opaque
-/// (a door opening) keeps its tile until its floor gradient is drawn (lighting_smooth_step() releases it, client_glow_wall_release()), so the tile is never
+/// (a door opening) keeps its tile until its floor gradient is drawn (lighting_smooth_release_walls() releases it, client_glow_wall_release()), so the tile is never
 /// unlit between the two: the gradient takes the sampling and redraw steps to arrive, and the door swung black for that long.
 /turf/proc/client_glow_wall_sync()
 	var/opaque = GLOB.client_lighting && directional_opacity == ALL_CARDINALS
 	if(!opaque && GLOB.client_lighting && has_dynamic_lighting())
-		return // lighting_smooth_dirty_turf() queued the redraw that releases it
+		if(client_walls_tile() in underlays)
+			GLOB.lighting_smooth_wall_kept[src] = TRUE // released once its redraw (lighting_smooth_dirty_turf() queued it) is done: lighting_smooth_release_walls()
+		return
 	underlays -= client_walls_tile()
 	if(opaque)
 		underlays += client_walls_tile()

@@ -221,3 +221,57 @@
 	B.queue = was_queue
 	B.wanted_first = was_first
 	B.asked_at -= list("test|held|", "test|prefetch|")
+
+/// Masks are baked into DMI sheets, a state per shape, and a sheet is taken into the resource cache with one file copy for every shape it carries: each shape's state
+/// is the same picture the one-mask bake makes, and the shapes come out cached with their state.
+/datum/unit_test/dq_glow_sheet_bake_round_trip
+
+/datum/unit_test/dq_glow_sheet_bake_round_trip/Run()
+	var/datum/client_glow_baker/B = GLOB.client_glow_baker
+	var/margin = 16
+	var/list/keys = list()
+	var/list/icons = list()
+	for(var/n in 1 to 3)
+		keys += "[margin]|0,0,[n % 2],[n > 1]|-1,[n]" // distinct shapes of the 64 px sprite
+		icons += client_glow_mask_icon_file(client_glow_mask_key_size(keys[n]))
+	var/list/rows = glow_mask_bake_sheet_now(keys, CLIENT_GLOW_MASK_DIR, icons)
+	TEST_ASSERT_EQUAL(length(rows), 3 * 6, "a row of six for each of the three keys ([json_encode(rows)])")
+	var/sheet = rows[2]
+	for(var/i = 1, i < length(rows), i += 6)
+		TEST_ASSERT(!length(rows[i + 2]), "baked without error ([rows[i + 2]])")
+		TEST_ASSERT_EQUAL(rows[i + 1], sheet, "all three shapes are in one sheet")
+	var/list/states = icon_states(icon(file(sheet)))
+	TEST_ASSERT_EQUAL(length(states), 3, "the sheet has a state per shape ([json_encode(states)])")
+	for(var/i = 1, i < length(rows), i += 6)
+		TEST_ASSERT(rows[i + 5] in states, "the shape's state [rows[i + 5]] is in the sheet")
+		var/icon/from_sheet = icon(file(sheet), rows[i + 5])
+		var/icon/alone = icon(file(client_glow_mask_bake_blocking(rows[i])))
+		TEST_ASSERT_EQUAL(from_sheet.Width(), alone.Width(), "the sheet's frame is the mask's size")
+		var/differ = 0
+		for(var/x in 1 to alone.Width())
+			for(var/y in 1 to alone.Height())
+				if(from_sheet.GetPixel(x, y) != alone.GetPixel(x, y))
+					differ++
+		TEST_ASSERT_EQUAL(differ, 0, "the state of [rows[i]] is the one-mask bake, pixel for pixel")
+	// Taken in: one file copy for the sheet, every shape cached with its state.
+	var/list/was_finished = B.finished
+	var/was_taken = B.sheets_taken
+	B.finished = list()
+	for(var/i = 1, i < length(rows), i += 6)
+		B.finished += list(list(rows[i], rows[i + 1], rows[i + 2], text2num(rows[i + 3]), text2num(rows[i + 4]), REALTIMEOFDAY, rows[i + 5]))
+		B.pending[rows[i]] = TRUE
+		B.asked_at[rows[i]] = REALTIMEOFDAY
+	var/inflight = B.inflight
+	B.inflight = 0 // nothing to poll: the rows above are the finished bakes
+	TEST_ASSERT_EQUAL(client_glow_finished_run(1000), 3, "the three shapes are taken in in one step")
+	B.inflight = inflight
+	TEST_ASSERT_EQUAL(B.sheets_taken - was_taken, 1, "with one sheet copied into the resource cache")
+	var/res = B.icons[keys[1]]
+	TEST_ASSERT_NOTNULL(res, "the first shape is cached")
+	for(var/i = 1, i < length(rows), i += 6)
+		TEST_ASSERT(B.icons[rows[i]] == res, "every shape of the sheet is the one resource")
+		TEST_ASSERT_EQUAL(B.states[rows[i]], rows[i + 5], "and keeps its state")
+		B.icons -= rows[i]
+		B.states -= rows[i]
+	B.finished = was_finished
+	B.sheets_taken = was_taken

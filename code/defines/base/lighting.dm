@@ -202,7 +202,7 @@ do { \
 #define CLIENT_GLOW_NEAR_REDRAW_MAX 16
 /// Past this many milliseconds of one flush the near lights wait for the next step too.
 #define CLIENT_GLOW_NEAR_REDRAW_MS 6
-#define CLIENT_GLOW_MASK_BAKES_MAX 16
+#define CLIENT_GLOW_MASK_BAKES_MAX 256
 /// How long a client with no session (so no asset ack to wait for) is given to receive a new baked glow PNG before held glows swap to it.
 #define CLIENT_GLOW_ICON_DELIVERY (0.5 SECONDS)
 /// The bloom that carries floor light about a tile onto the walls beside it: its blur, its growth before the blur (pixels), its strength.
@@ -219,7 +219,7 @@ do { \
 /// lit turf) in place of the glows. The state of LIGHTING_ICON that holds the four corner gradients (the first, unnamed one: icons/effects/lighting_object.dmi.toml).
 #define LIGHTING_SMOOTH_GRADIENT_STATE ""
 /// Corner mode: turfs sampled and tiles redrawn per lighting step at most, the least done before the tick budget is looked at, and how often the counters are logged.
-#define LIGHTING_SMOOTH_SAMPLES_MAX 384
+#define LIGHTING_SMOOTH_SAMPLES_MAX 2048
 #define LIGHTING_SMOOTH_RENDERS_MAX 512
 #define LIGHTING_SMOOTH_MIN_SAMPLES 8
 #define LIGHTING_SMOOTH_MIN_RENDERS 16
@@ -252,5 +252,3 @@ do { \
 /// The overlay's night-vision tint: a desaturated grey-green, multiplied into the disc.
 #define DARKSIGHT_TINT "#9fb0a6"
 
-/// The place of tile (x, y) in a level's sample table (lighting_smoothing.dm): a flat list of maxx * maxy slots, row by row.
-#define LIGHTING_SMOOTH_INDEX(x, y) (((y) - 1) * world.maxx + (x))

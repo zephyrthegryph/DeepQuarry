@@ -219,6 +219,7 @@ fn build() -> Result<World> {
 pub fn reset() -> Result<()> {
     let world = build()?;
     WORLD.with_borrow_mut(|w| *w = Some(world));
+    crate::corners::reset(); // the corner layer's lights and samples belong to the world that went
     Ok(())
 }
 
