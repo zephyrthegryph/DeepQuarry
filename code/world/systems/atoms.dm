@@ -58,8 +58,10 @@ SYSTEM_DEF(atoms)
 	atom_initialized = INITIALIZATION_INNEW_MAPLOAD
 	booting = TRUE
 	var/atoms_phase_start = REALTIMEOFDAY
+	var/list/lazy_before = lazy_system_init_ds?.Copy()
 	InitializeAtoms()
 	log_world("Atoms boot: InitializeAtoms (map atoms) took [(REALTIMEOFDAY - atoms_phase_start) / 10]s.")
+	log_world("Atoms boot split (map atoms): [atoms_boot_split_text(lazy_before)]")
 	boot_phase_report("map atoms")
 	log_world("Atoms boot: hook capabilities: [length(GLOB.hook_caps_interned)] built, [GLOB.hook_caps_reused] reused from the pool (each reuse skipped a datum_signature() walk).")
 	booting = FALSE
@@ -98,6 +100,10 @@ SYSTEM_DEF(atoms)
 	// This may look a bit odd, but if the actual atom creation runtimes for some reason, we absolutely need to set initialized BACK
 	CreateAtoms(run[ATOM_RUN_BATCH], atoms)
 	initialize_atoms_finish(run, atoms_to_return)
+
+/// TRUE while the boot map load's own frame runs (not a nested load inside it): the boot split (code/engine/kernel/boot_phase.dm) times its steps.
+/datum/system/atoms/proc/boot_split_on()
+	return booting && initialize_depth == 1
 
 /// Opens the frame for one InitializeAtoms() run and returns its context list (ATOM_RUN_*), or null when
 /// atoms are not being initialized yet. The sync InitializeAtoms() and the chunked atom_init_job (below) share
@@ -143,23 +149,35 @@ SYSTEM_DEF(atoms)
 	var/list/outer_created = run[ATOM_RUN_OUTER_CREATED]
 	var/machine_owner = run[ATOM_RUN_MACHINE_OWNER]
 	var/decl_bind_owner = run[ATOM_RUN_DECL_OWNER]
+	var/split = boot_split_on()
+	var/split_at = split ? rustg_time_microseconds(ATOMS_SPLIT_CLOCK) : 0
 	// Deferred map resolvers run once the outermost load's atoms exist, still inside its frame
 	// (what they create initializes as mapload and joins the batch).
 	if(initialize_depth == 1 && (deferred_resolvers || length(GLOB.map_resolve_scratch)))
 		map_resolve_flush_deferred()
+	if(split)
+		split_at = atoms_boot_split_add("deferred map resolvers", split_at)
 	clear_tracked_initalize(source)
 	var/list/created = batch.created_atoms
 	created_atoms = outer_created
 	batch_close(batch)
+	if(split)
+		split_at = rustg_time_microseconds(ATOMS_SPLIT_CLOCK) // batch_close() timed its own steps
 	// The frame flushed walls and cables; machines bind after the cables so they join the knots.
 	if(machine_owner)
 		flush_machine_binds()
+	if(split)
+		split_at = atoms_boot_split_add("machine power binds", split_at)
 	// Decl binds run inside the heat bind scope, so bodies they create batch too.
 	if(decl_bind_owner)
 		flush_decl_binds()
 	dq_heat_bind_end()
+	if(split)
+		split_at = atoms_boot_split_add("decl and heat binds", split_at)
 
 	after_init_flush(batch) // the frame's map-loaded instances run their after_init() entries, after its last atom
+	if(split)
+		split_at = atoms_boot_split_add("after_init entries", split_at)
 
 	if(created)
 		atoms_to_return += created
@@ -174,6 +192,8 @@ SYSTEM_DEF(atoms)
 	for (var/atom/queued as anything in queued_deletions?.Copy())
 		spent(queued)
 	rel_clear(src, nameof(queued_deletions))
+	if(split)
+		atoms_boot_split_add("queued deletions", split_at)
 
 	#ifdef PROFILE_MAPLOAD_INIT_ATOM
 	rustg_file_write(json_encode(mapload_init_times), "[GLOB.log_directory]/init_times.json")
@@ -216,8 +236,22 @@ SYSTEM_DEF(atoms)
 				batch_yield_point(batch)
 	else
 		var/in_chunk = 0
+		// The boot split: the scan's time by kind of atom, a clock read only where the kind changes (the scan meets them in long runs).
+		var/split = boot_split_on()
+		var/split_kind
+		var/split_run = 0
+		var/split_at = split ? rustg_time_microseconds(ATOMS_SPLIT_CLOCK) : 0
 		for(var/atom/A as anything in world)
 			if(!(A.flags & ATOM_INITIALIZED))
+				if(split)
+					var/kind = isturf(A) ? "turfs" : isobj(A) ? "objs" : ismob(A) ? "mobs" : isarea(A) ? "areas" : "other atoms"
+					if(kind != split_kind)
+						if(split_kind)
+							split_at = atoms_boot_split_add(split_kind, split_at)
+							GLOB.atoms_boot_split_counts[split_kind] += split_run
+						split_kind = kind
+						split_run = 0
+					split_run++
 				PROFILE_INIT_ATOM_BEGIN()
 				// One atom's throw is reported with its type and the scan goes on: an abort here left every later atom uninitialized.
 				try
@@ -236,6 +270,9 @@ SYSTEM_DEF(atoms)
 					batch_yield_point(batch)
 		if(in_chunk)
 			batch.chunks++
+		if(split_kind)
+			atoms_boot_split_add(split_kind, split_at)
+			GLOB.atoms_boot_split_counts[split_kind] += split_run
 
 	#ifdef TESTING
 	testing("Initialized [count] atoms in [batch.chunks] chunks, [batch.yields] yields")
