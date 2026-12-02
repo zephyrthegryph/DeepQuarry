@@ -270,7 +270,13 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	if(!added)
 		return
 	sortTim(GLOB.xform_rules, GLOBAL_PROC_REF(cmp_xform_asc))
+	// `touched` names a bucket once per rule filed in it (a regime's bucket thousands of times): sort each one once. Sorting a bucket at every
+	// mention ran 24 million comparisons, about 40 s of the boot map load (the first reagent holder initializes chemistry).
+	var/list/sorted = list()
 	for(var/list/bucket in touched)
+		if(bucket in sorted)
+			continue
+		sorted += list(bucket)
 		sortTim(bucket, GLOBAL_PROC_REF(cmp_xform_asc))
 	if(!GLOB.xform_owners[/transformation/process_route])
 		GLOB.xform_owners[/transformation/process_route] = new /transformation/process_route

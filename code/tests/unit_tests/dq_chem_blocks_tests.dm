@@ -578,4 +578,38 @@
 	TEST_ASSERT(ran > 300, "routes were run ([ran])")
 	TEST_ASSERT(!length(failures), "[length(failures)] route(s) lose to residue at their ideal band: [jointext(failures.Copy(1, min(length(failures), 12) + 1), " || ")]")
 
+/// Once the generated routes are installed, every bucket of the transformation indexes (by anchor, by regime, by product) is in rule order
+/// (cmp_xform_asc: priority, then order): chem_routes_install() sorts each bucket it filed into once, however many routes it filed there.
+/datum/unit_test/dq_chem_routes_index_buckets_sorted
+
+/datum/unit_test/dq_chem_routes_index_buckets_sorted/Run()
+	SSchemistry.ready()
+	TEST_ASSERT(length(GLOB.chem_route_rules) > 0, "the generated routes compiled into rules")
+	var/checked = 0
+	for(var/list/index in list(GLOB.xform_index, GLOB.xform_by_product))
+		for(var/medium in index)
+			var/list/by_regime = index[medium]
+			for(var/regime in by_regime)
+				var/list/by_key = by_regime[regime]
+				for(var/key in by_key)
+					checked += dq_xform_bucket_out_of_order(by_key[key], "[medium]/[regime]/[key]")
+	for(var/medium in GLOB.xform_by_regime)
+		var/list/listed = GLOB.xform_by_regime[medium]
+		for(var/regime in listed)
+			checked += dq_xform_bucket_out_of_order(listed[regime], "[medium]/[regime]")
+	TEST_ASSERT(checked > 0, "no index bucket was checked")
+	var/installed = 0
+	for(var/datum/xform/X as anything in GLOB.chem_route_rules)
+		if(X in GLOB.xform_rules)
+			installed++
+	TEST_ASSERT_EQUAL(installed, length(GLOB.chem_route_rules), "every route rule is in the transformation table")
+
+/// Fails the test for a bucket whose neighbours are out of rule order; returns 1 (a bucket checked).
+/datum/unit_test/proc/dq_xform_bucket_out_of_order(list/bucket, where)
+	for(var/i in 2 to length(bucket))
+		if(cmp_xform_asc(bucket[i - 1], bucket[i]) > 0)
+			TEST_FAIL("index bucket [where] is out of rule order at [i] of [length(bucket)]")
+			return 1
+	return 1
+
 #endif
