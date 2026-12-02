@@ -7,7 +7,7 @@
 // pixels with image-rendering: pixelated. See /datum/preferences/proc/update_character_previews
 // in code/modules/client/preferences.dm.
 
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
 import { Box, Button, Section, Stack, Tabs } from 'tgui-core/components';
@@ -166,6 +166,26 @@ const FULL_HEIGHT_EDITORS = new Set<string>([
   'mind_body',
   'faction_affiliations',
 ]);
+
+/// The window's two columns: the editor (about 75%) and the character preview on the right (about 25%). Marked
+/// keep-columns so the narrow layout (styles/dq/narrow.scss) leaves it side by side: the columns are proportional
+/// and a window smaller than its declared size (the screen is narrower than 1500) is still wide enough for both.
+export const CharacterSetupColumns = ({
+  main,
+  side,
+}: {
+  main: ReactNode;
+  side: ReactNode;
+}) => (
+  <Stack fill className="keep-columns">
+    <Stack.Item grow={3} basis={0}>
+      {main}
+    </Stack.Item>
+    <Stack.Item grow={1} basis={0}>
+      {side}
+    </Stack.Item>
+  </Stack>
+);
 
 export const DQCharacterSetup = () => {
   const { act, data } = useBackend<CharacterSetupData>();
@@ -374,10 +394,9 @@ export const DQCharacterSetup = () => {
       }
     >
       <Window.Content>
-        <Stack fill>
-          {/* LEFT: toolbar + tabs + active page. grow=3 (vs right grow=1)
-              gives the editor ~75% of the window width. */}
-          <Stack.Item grow={3} basis={0}>
+        <CharacterSetupColumns
+          main={
+            <>
             <Stack fill vertical>
               <Stack.Item>
                 <Box
@@ -442,9 +461,10 @@ export const DQCharacterSetup = () => {
                 </Section>
               </Stack.Item>
             </Stack>
-          </Stack.Item>
-          {/* RIGHT: preview + cycle background. */}
-          <Stack.Item grow={1} basis={0}>
+            </>
+          }
+          side={
+            <>
             <Stack fill vertical>
               <Stack.Item grow>
                 <Section fill fitted>
@@ -461,8 +481,9 @@ export const DQCharacterSetup = () => {
                 </Button>
               </Stack.Item>
             </Stack>
-          </Stack.Item>
-        </Stack>
+            </>
+          }
+        />
       </Window.Content>
     </Window>
   );

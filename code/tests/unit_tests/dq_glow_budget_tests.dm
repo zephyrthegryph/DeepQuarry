@@ -183,3 +183,41 @@
 		spent(H)
 	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)
+
+/// A shape a held glow waits on is taken in before older finished bakes that were only asked ahead (prefetch, door twins): the lights round a player come first
+/// however long the backlog asked ahead (2026-12-01: 289 finished, the ones on screen filed 12 s before they were taken in).
+/datum/unit_test/dq_glow_wanted_shapes_first
+
+/datum/unit_test/dq_glow_wanted_shapes_first/Run()
+	var/datum/client_glow_baker/B = GLOB.client_glow_baker
+	var/list/was_finished = B.finished
+	var/list/was_wanted = B.wanted
+	var/list/was_pending = B.pending
+	var/list/was_queue = B.queue
+	var/was_first = B.wanted_first
+	B.finished = list()
+	B.wanted = list()
+	B.pending = list()
+	B.queue = list()
+	for(var/n in 1 to 5)
+		B.finished += list(list("test|ahead[n]|", "", "", 0, 0, REALTIMEOFDAY))
+	B.finished += list(list("test|held|", "", "", 0, 0, REALTIMEOFDAY))
+	B.pending["test|held|"] = TRUE
+	client_glow_mask_request("test|held|") // a held glow asks for a shape already baking: it is wanted
+	client_glow_mask_request("test|prefetch|", TRUE) // a shape asked ahead is not
+	TEST_ASSERT(B.wanted["test|held|"], "the shape a held glow asked for is wanted")
+	TEST_ASSERT(!B.wanted["test|prefetch|"], "a shape asked ahead is not")
+	TEST_ASSERT(client_glow_finished_next(), "bakes are finished")
+	TEST_ASSERT_EQUAL(B.finished[1][1], "test|held|", "the wanted bake goes before the five older ones asked ahead")
+	TEST_ASSERT_EQUAL(length(B.finished), 6, "nothing is dropped")
+	TEST_ASSERT_EQUAL(client_glow_finished_wanted_count(), 1, "one wanted bake is finished")
+	B.wanted -= "test|held|"
+	B.finished.Cut(1, 2)
+	TEST_ASSERT(client_glow_finished_next(), "the rest are still finished")
+	TEST_ASSERT_EQUAL(B.finished[1][1], "test|ahead1|", "with none wanted, the oldest goes first")
+	B.finished = was_finished
+	B.wanted = was_wanted
+	B.pending = was_pending
+	B.queue = was_queue
+	B.wanted_first = was_first
+	B.asked_at -= list("test|held|", "test|prefetch|")

@@ -490,14 +490,25 @@ function reduce(state: DockState, action: DockAction): DockState {
           heights.set(action.above, action.aboveStart + action.dy);
         }
       } else if (action.above === fillId) {
+        // The filling entry keeps its least height: the one under it grows only by what it can spare.
+        const room = Math.max(
+          0,
+          action.aboveStart - fillHeight(state.groups[fillAt]),
+        );
         heights.set(
           action.below,
-          Math.max(FIT_MIN, action.belowStart - action.dy),
+          Math.max(FIT_MIN, action.belowStart - Math.max(-room, action.dy)),
         );
       } else if (action.below === fillId) {
+        // The same from the other side (the chat's top edge): the entry over it grows only by what the chat can spare, and never
+        // under FIT_MIN, so a drag past either limit stops there.
+        const room = Math.max(
+          0,
+          action.belowStart - fillHeight(state.groups[fillAt]),
+        );
         heights.set(
           action.above,
-          Math.max(FIT_MIN, action.aboveStart + action.dy),
+          Math.max(FIT_MIN, action.aboveStart + Math.min(room, action.dy)),
         );
       } else {
         // Both stored: the pair keeps its total and neither goes under FIT_MIN.

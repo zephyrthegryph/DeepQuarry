@@ -751,3 +751,54 @@ describe('auto-fit of a docked entry (fit)', () => {
     expect(dockReduce(state, { type: 'fit', group, height: 300 })).toBe(state);
   });
 });
+
+describe('the chat top edge drag', () => {
+  const column = () => {
+    let state = emptyDock();
+    state = dockReduce(state, {
+      type: 'open',
+      window: { id: 's', iface: 'StatPanel', title: 'Status', height: 300 },
+    });
+    return dockReduce(state, {
+      type: 'open',
+      window: { id: 'c', iface: 'Chat', title: 'Chat' },
+    });
+  };
+  const drag = (state: DockState, chatDrawn: number, dy: number) =>
+    dockReduce(state, {
+      type: 'boundary',
+      above: state.groups[0].id,
+      below: state.groups[1].id,
+      aboveStart: state.groups[0].height,
+      belowStart: chatDrawn,
+      dy,
+    });
+
+  it('grows the entry above by what the chat can spare, then stops', () => {
+    const state = column();
+    expect(drag(state, 500, 100).groups[0].height).toBe(400);
+    expect(drag(state, 500, 900).groups[0].height).toBe(300 + 500 - FILL_MIN);
+  });
+
+  it('shrinks the entry above down to its least height, leaving the chat alone', () => {
+    const state = column();
+    const next = drag(state, 500, -900);
+    expect(next.groups[0].height).toBe(FIT_MIN);
+    expect(next.groups[1].height).toBe(state.groups[1].height);
+  });
+
+  it('never shrinks the entry above when the chat is already under its least', () => {
+    const state = column();
+    expect(drag(state, 100, 50).groups[0].height).toBe(300);
+  });
+
+  it('a sized chat keeps its own height as the least', () => {
+    let state = column();
+    state = dockReduce(state, {
+      type: 'resize',
+      group: state.groups[1].id,
+      height: 400,
+    });
+    expect(drag(state, 500, 900).groups[0].height).toBe(300 + 500 - 400);
+  });
+});
