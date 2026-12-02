@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Passive animals such as Ian no longer bare their teeth at players"
+  - bugfix: "Mobs no longer snarl or bare their teeth at players they cannot see"

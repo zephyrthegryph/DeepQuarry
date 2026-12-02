@@ -28,6 +28,14 @@
 	var/dist = get_dist(owner, threat)
 	if(dist > brain.vision_range)
 		return null
+	// A warning is for someone the mob means to fight: a mob that is not hostile to them (a pet, a docile animal) never warns them,
+	// and a mob only warns what it sees itself (a packmate's sighting or a target held through the lose-target grace does not count).
+	if(brain.disposition_to(threat) > DQ_DISPOSITION_HOSTILE)
+		brain.trace("threaten suppressed: not hostile to [threat]")
+		return null
+	if(!(threat in view(brain.vision_range, owner)))
+		brain.trace("threaten suppressed: cannot see [threat]")
+		return null
 	return DQAI_RESULT(45, threat)
 
 /datum/ai_behavior/threaten/start(datum/ai_brain/brain, atom/target, atom/source)
@@ -35,6 +43,7 @@
 	if(. == DQ_BEHAVIOR_FAILED)
 		return
 	var/mob/living/owner = brain.get_owner()
+	brain.trace("threaten fired at [target]")
 	act_message(owner, target, others = span_warning("%U% [pick(threats)] %T%!"))
 	return DQ_BEHAVIOR_DONE
 
