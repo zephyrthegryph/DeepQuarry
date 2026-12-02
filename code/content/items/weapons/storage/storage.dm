@@ -68,7 +68,42 @@ CAPABILITIES(/obj/item/storage)
 	owns_one(nameof(hud), /datum/storage_hud)
 	ref_many(nameof(is_seeing), /mob)
 	drag_onto(PROC_REF(mousedrop_input))
+	// A single click of an empty hand on a carried storage is "hold" (it stays where it is); a double click opens it.
+	op("hold", hand(), when(PROC_REF(clicked_carried)), then(PROC_REF(single_click_carried)))
+	click_order(BIND_HAND, "hold", "storage.open")
+	double_click_on(PROC_REF(open_on_double_click))
 	setup(PROC_REF(storage_start))
+
+/// An empty hand's click on this storage while the person carries it (a click only: the menu lists "Open", not this).
+/obj/item/storage/proc/clicked_carried(datum/act/op/A)
+	return (A.origin & ORIGIN_CLICK) && isnull(A.held) && loc == A.actor
+
+/// A single click of an empty hand on a carried storage does not open it (a double click does, open_on_double_click()), and the click is
+/// answered here so it is not the item's pick-up either (that took a worn bag off the back, and a double click's first click would). A
+/// storage in a pocket still comes to the hand, as it did, unless it is used from the pocket (`pocketable`).
+/obj/item/storage/proc/single_click_carried(datum/act/op/A)
+	var/mob/living/carbon/human/H = A.actor
+	if(istype(H) && !pocketable && !H.get_active_hand() && (H.get_equipped_item(SLOT_ID_POCKET_L) == src || H.get_equipped_item(SLOT_ID_POCKET_R) == src))
+		H.put_in_hands(src)
+		log_input("Input: [key_name(H)] clicked [src] ([type]) in a pocket: it comes to the hand (a double click opens it).")
+		return OP_OK
+	log_input("Input: [key_name(A.actor)] clicked the carried [src] ([type]) once: not opened (a double click opens it).")
+	return OP_OK
+
+/// A double click opens a storage the person carries (a single click does not: the storage capability's "hold" op answers it). It runs the
+/// capability's "open" op with what is in the active hand (nothing when that is the storage itself), so the op's own conditions decide (an empty hand, the storage on the person, a locked
+/// case's show_to()); what the op does not take goes on to the mob's double click.
+/obj/item/storage/proc/open_on_double_click(datum/act/input/A)
+	var/mob/user = A.actor
+	if(!user)
+		return INPUT_FALLTHROUGH
+	var/obj/item/held = user.get_active_hand()
+	if(held == src)
+		held = null // the storage in the active hand is the one opened, not an item used on it
+	var/datum/op_result/result = perform_op(user, src, "storage.open", held, ORIGIN_CLICK)
+	var/opened = result && result.outcome != ACT_REFUSED
+	log_input("Input: [key_name(user)] double-clicked [src] ([type]) holding [held ? "[held] ([held.type])" : "nothing"]: [opened ? "opened" : "not opened ([result?.reason || "no outcome"])"].")
+	return opened ? TRUE : INPUT_FALLTHROUGH
 
 /// A held light replacer that has room takes the good bulbs out of a storage.
 /obj/item/storage/proc/has_bulbs_for(datum/act/op/A)

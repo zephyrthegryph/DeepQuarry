@@ -39,6 +39,10 @@ html, body, #react-root, .InteractionMenuRoot {
 `;
 
 const MAX_HEIGHT = 420;
+/** How long a placement may take before the page reports where it is stuck. */
+const PLACE_WATCHDOG_MS = 1500;
+/** How long placement waits for an animation frame before it places without one. */
+const PLACE_FRAME_FALLBACK_MS = 100;
 
 /** "ROLE // DISTANCE", whichever halves the server sent. */
 export const menuSubtitle = (
@@ -74,6 +78,20 @@ export const InteractionMenu = () => {
       return;
     }
     let cancelled = false;
+    let placed = false;
+    // Where the placement is, for the report when it stalls.
+    let stage = 'reading the map size';
+    const report = (text: string) =>
+      act('placed', {
+        report: `revision=${data.revision} params="${data.cursor_params}" ${text}`,
+      });
+    // Every way the popup can fail to appear is said in the server log: a placement that has not happened
+    // after PLACE_WATCHDOG_MS names the step it is stuck on.
+    const watchdog = setTimeout(() => {
+      if (!cancelled && !placed) {
+        report(`not placed after ${PLACE_WATCHDOG_MS}ms: still ${stage}`);
+      }
+    }, PLACE_WATCHDOG_MS);
     Promise.all([
       Byond.winget('mapwindow.map', 'size'),
       Byond.winget('mapwindow.map', 'icon-size'),
@@ -84,11 +102,16 @@ export const InteractionMenu = () => {
         const mapH = Number(rawSize?.y) || 0;
         const iconSize = Number(rawIconSize) || 0;
         if (!mapW || !mapH || !data.view_w || !data.view_h) {
+          placed = true;
+          report(
+            `not placed: no map metrics (map=${mapW}x${mapH} view=${data.view_w}x${data.view_h})`,
+          );
           return;
         }
         const pixelRatio = window.devicePixelRatio || 1;
         const place = () => {
-          if (cancelled) return;
+          if (cancelled || placed) return;
+          placed = true;
           const box = boxRef.current;
           // The border box (border included): scrollWidth/scrollHeight leave the border out, which cut it off.
           const rect = box?.getBoundingClientRect();
@@ -115,13 +138,12 @@ export const InteractionMenu = () => {
           // Open down and right of the cursor, flipped and clamped at the map's edges, as the native popup does.
           const [px, py] = placeMenu(cursor, w, h, mapW, mapH);
           // Reported to the server log so a misplaced menu can be read off it.
-          act('placed', {
-            report:
-              `params="${data.cursor_params}" map=${mapW}x${mapH} ` +
+          report(
+            `map=${mapW}x${mapH} ` +
               `icon_size=${iconSize} view=${data.view_w}x${data.view_h} ` +
               `tile=${data.tile_size} box=${w}x${h} dpr=${pixelRatio} ` +
               `cursor=${parsed ? parsed.join(',') : 'none'} pos=${px},${py}`,
-          });
+          );
           Byond.winset(winId, {
             pos: `${px},${py}`,
             size: `${w}x${h}`,
@@ -129,14 +151,21 @@ export const InteractionMenu = () => {
             focus: true,
           });
         };
-        // Measure after the rows for this revision have rendered.
+        // Measure after the rows for this revision have rendered. The rows are already committed when this runs (the effect
+        // follows the render), so the frame only settles layout: a hidden browser element may not run frame callbacks at all,
+        // so a timer places it when no frame comes.
+        stage = 'waiting for a frame';
         requestAnimationFrame(place);
+        setTimeout(place, PLACE_FRAME_FALLBACK_MS);
       })
-      .catch(() => {
-        // winget can fail mid-shutdown; leave the element hidden.
+      .catch((error) => {
+        // winget can fail mid-shutdown; leave the element hidden, and say so.
+        placed = true;
+        report(`not placed: reading the map size failed (${error})`);
       });
     return () => {
       cancelled = true;
+      clearTimeout(watchdog);
     };
   }, [
     data.visible,

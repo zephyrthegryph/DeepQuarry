@@ -21,7 +21,7 @@ cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 
 /datum/capability/lib/quickdraw/entries()
 	return list(
-		click_order(BIND_HAND, "quickdraw.draw", "storage.open"),
+		click_order(BIND_HAND, "quickdraw.draw", "hold", "storage.open"), // "hold": a storage's single click on itself (code/content/items/weapons/storage/storage.dm)
 		click_order(BIND_HAND, "quickdraw.switch_alt", "storage.toggle_open"),
 		op("draw", hand(), when(CAP_PROC(draws_by_hand)), label("Draw"), then(CAP_PROC(draw_or_open))),
 		op("switch_alt", hand(), answers(INTENT_TOGGLE), when(CAP_PROC(carried_by_actor)), label("Switch quickdraw mode"), then(CAP_PROC(alt_switch))),

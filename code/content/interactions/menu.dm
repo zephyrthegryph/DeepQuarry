@@ -32,6 +32,11 @@
 	rel_set(src, nameof(owner), owner)
 	// The element is made here, the first time this player opens the menu, not shipped in the skin: a skin element
 	// in the map pane is laid out with the lobby's title screen too.
+	// A control made at runtime outlives a world reboot in a client that stays connected (DreamSeeker reconnects with the skin it had): the
+	// one made last round, with last round's page and geometry still in it, is removed first, so every connection builds the menu
+	// on a fresh element.
+	winset(owner, "interaction_menu", "parent=none")
+	log_input("Input: [key_name(owner)] made the interaction menu element ([INTERACTION_MENU_CONTROL]), removing any left from an earlier round.")
 	winset(owner, "interaction_menu", list2params(list("parent" = "mapwindow", "type" = "browser", "pos" = "0,0", "size" = "8x8", "anchor1" = "none", "anchor2" = "none", "is-visible" = "false", "inner-background-color" = "#00000000")))
 	rel_set(src, nameof(menu_window), new /datum/tgui_window(owner, INTERACTION_MENU_CONTROL))
 

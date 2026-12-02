@@ -156,6 +156,17 @@
 	for(var/list/row as anything in rows)
 		TEST_ASSERT_EQUAL(listed[row["key"]], row["enabled"] ? "ok" : row["reason"], "[row["key"]] is listed as the op menu says")
 
+/// A player's right-click on the map (the params a real client sent) is the Menu action: no op gesture takes it, the router turns it into
+/// INPUT_ACTION_MENU, and nothing before the router consumes it.
+/datum/unit_test/dq_right_click_routes_to_menu
+
+/datum/unit_test/dq_right_click_routes_to_menu/Run()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
+	var/params = "icon-x=20;icon-y=18;right=1;button=right;screen-loc=9:20,6:18"
+	TEST_ASSERT_NULL(op_gesture_of_params(params), "no op gesture answers a right-click: it goes on to the router")
+	TEST_ASSERT_EQUAL(GLOB.input_router.action_for_click(H, params), INPUT_ACTION_MENU, "a right-click is the Menu action by default")
+	TEST_ASSERT_EQUAL(GLOB.input_router.action_for_click(H, "icon-x=20;icon-y=18;left=1;button=left"), INPUT_ACTION_USE, "a left click is still Use")
+
 /// The screentip is what Click and Alt-click would do, under the target's name; a target no op answers shows nothing
 /// (a bare name at the top of the screen is not a screentip).
 /datum/unit_test/dq_screentip_needs_an_op

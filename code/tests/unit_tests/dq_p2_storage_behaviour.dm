@@ -174,13 +174,26 @@
 	input_submit(new /datum/input_event/click(H, S, null, null, "left=1"))
 	sb_settle()
 
-/// The actor holds `S` in the other hand and opens it with an empty active hand.
+/// The actor holds `S` in the other hand and double-clicks it with an empty active hand (a single click does not open a carried storage).
 /datum/unit_test/dq_p2_storage/proc/sb_open_held(mob/living/carbon/human/H, obj/item/S)
 	sb_empty_hands(H)
 	H.put_in_inactive_hand(S)
+	sb_double_click(H, S)
+
+/// A player's double click on `target`: the client sends the click and then the double click, as BYOND does.
+/datum/unit_test/dq_p2_storage/proc/sb_double_click(mob/living/carbon/human/H, atom/target)
 	H.set_use_stance(I_HELP)
 	STATE_SET(H, cooldowns, next_click, 0)
-	input_submit(new /datum/input_event/click(H, S, null, null, "left=1"))
+	input_submit(new /datum/input_event/click(H, target, null, null, "left=1"))
+	STATE_SET(H, cooldowns, next_click, 0)
+	input_submit(new /datum/input_event/click/double(H, target, null, null, "left=1"))
+	sb_settle()
+
+/// A player's single click on `target` with an empty active hand.
+/datum/unit_test/dq_p2_storage/proc/sb_single_click(mob/living/carbon/human/H, atom/target)
+	H.set_use_stance(I_HELP)
+	STATE_SET(H, cooldowns, next_click, 0)
+	input_submit(new /datum/input_event/click(H, target, null, null, "left=1"))
 	sb_settle()
 
 /// The actor holds nothing.
@@ -224,9 +237,9 @@
 	TEST_ASSERT_EQUAL(J.loc, B, "a held box takes the item")
 	TEST_ASSERT_EQUAL(sb_count(B), 2, "both are in")
 
-	// an empty hand on a held box opens it; the item in it, clicked, comes to the hand
+	// a double click of an empty hand on a held box opens it; the item in it, clicked, comes to the hand
 	sb_open_held(H, B)
-	TEST_ASSERT(sb_is_open(H, B), "an empty hand on the held box opens it")
+	TEST_ASSERT(sb_is_open(H, B), "an empty hand's double click on the held box opens it")
 	TEST_ASSERT(sb_has_window(B), "its window exists")
 	H.drop_from_inventory(B)
 	H.put_in_inactive_hand(B)
@@ -726,6 +739,37 @@
 	sb_settle()
 	TEST_ASSERT(sb_in_hands(H, bottle), "an empty hand on a pocketed storage takes it to the hand")
 	TEST_ASSERT(!sb_is_open(H, bottle), "and does not open it")
+
+/// A single click on a bag the person carries does not open it (nor take a worn one off the back); a double click does.
+/datum/unit_test/dq_p2_storage/carried_bag_opens_on_double_click
+/datum/unit_test/dq_p2_storage/carried_bag_opens_on_double_click/run_gate()
+	var/mob/living/carbon/human/H = sb_actor()
+	var/obj/item/storage/backpack/pack = sb_make(/obj/item/storage/backpack)
+	sb_empty_hands(H)
+	TEST_ASSERT(H.equip_to_slot_if_possible(pack, SLOT_ID_BACK), "the fixture backpack goes on the back")
+	sb_single_click(H, pack)
+	TEST_ASSERT(!sb_is_open(H, pack), "a single click on the worn backpack does not open it")
+	TEST_ASSERT_EQUAL(H.get_equipped_item(SLOT_ID_BACK), pack, "and leaves it on the back")
+	TEST_ASSERT(!sb_in_hands(H, pack), "not in a hand")
+	sb_double_click(H, pack)
+	TEST_ASSERT(sb_is_open(H, pack), "a double click on the worn backpack opens it")
+	TEST_ASSERT_EQUAL(H.get_equipped_item(SLOT_ID_BACK), pack, "where it is worn")
+	pack.close(H)
+	// held in the other hand: the same
+	var/obj/item/storage/box/box = sb_make(/obj/item/storage/box)
+	sb_empty_hands(H)
+	H.put_in_inactive_hand(box)
+	sb_single_click(H, box)
+	TEST_ASSERT(!sb_is_open(H, box), "a single click on a box in the other hand does not open it")
+	TEST_ASSERT_EQUAL(H.get_inactive_hand(), box, "and leaves it in that hand")
+	sb_double_click(H, box)
+	TEST_ASSERT(sb_is_open(H, box), "a double click opens it")
+	// the right-click menu still lists Open
+	var/found = FALSE
+	for(var/list/row as anything in interaction_menu_data(H, box)["available"])
+		if(row["id"] == "storage.open")
+			found = TRUE
+	TEST_ASSERT(found, "the interaction menu offers Open for the carried box")
 
 /datum/unit_test/dq_p2_storage/box_folds_only_when_empty
 /datum/unit_test/dq_p2_storage/box_folds_only_when_empty/run_gate()
