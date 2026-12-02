@@ -179,6 +179,34 @@
   &--fill {
     bottom: 0;
   }
+
+  // The filling entry's top edge (the chat's): a visible bar over the seam, dragged to size the chat against the entry above it.
+  // The handle is a short rule in the console accent, which lights over the whole edge on hover and while it is dragged.
+  &--top {
+    top: -4px;
+    bottom: auto;
+    touch-action: none;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 50%;
+      width: 40px;
+      height: 3px;
+      margin-left: -20px;
+      background-color: console.$console-accent;
+      opacity: 0.45;
+      transition: opacity 0.1s, width 0.1s, margin-left 0.1s;
+    }
+
+    &:hover::after,
+    &:active::after {
+      width: 100%;
+      margin-left: -50%;
+      opacity: 0.9;
+    }
+  }
 }
 
 // The chat draws a frame around its own page (ChatConsole.scss, console-frame: fixed). In the column each window is framed by its

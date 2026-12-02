@@ -688,7 +688,22 @@ normalize_lane_eol() { # <worktree>
 	[ "$n" -eq 0 ] || say "rewrote $n tracked file(s) with CRLF line endings to LF (their index and .gitattributes form)"
 }
 
+# Windows' default terminal must be Console Host: with "Let Windows decide" (Windows Terminal) every console that a background
+# program's Git bash creates for itself, meant to be invisible, opens as a visible window on the user's desktop. No script-side
+# fix covers every such program, so the setting is the fix; a lease says so loudly if it has been changed back.
+warn_default_terminal() {
+	[ "${OS:-}" = Windows_NT ] || return 0
+	local conhost='{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}' out
+	out="$(MSYS2_ARG_CONV_EXCL='*' reg query 'HKCU\Console\%%Startup' /v DelegationConsole 2>/dev/null | tr -d '\r')"
+	case "$out" in
+		*"$conhost"*) return 0 ;;
+	esac
+	echo "dq_lane_pool: WARNING Windows' default terminal is not Windows Console Host; background git/bash will open visible windows." >&2
+	echo "dq_lane_pool: set Settings > System > For developers > Terminal to Windows Console Host (tell the user; do not change it yourself)." >&2
+}
+
 cmd_lease() {
+	warn_default_terminal
 	local wait=0 timeout_min=240 args=() ticket pos last_pos="" start rc out class="" branch="" prefix="" skip=0 a
 	while [ $# -gt 0 ]; do
 		case "$1" in
