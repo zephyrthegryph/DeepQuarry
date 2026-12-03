@@ -29,6 +29,8 @@
 
 
 CAPABILITIES(/obj/item/flamethrower)
+	cell_grid(w = 1, h = 2, holds = nameof(ptank))
+	double_click_on("cell_grid.open")
 	configure(movable_motion(throw_range = 5, throw_speed = 1))
 	configure(item_thrown(force = 10.0))
 	configure(item_combat(force = 3.0))

@@ -126,6 +126,8 @@
 
 
 CAPABILITIES(/obj/machinery/biogenerator)
+	cell_grid(w = 1, h = 2, holds = nameof(beaker))
+	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 40))
 	reagents(1000)

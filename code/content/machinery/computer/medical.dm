@@ -33,6 +33,8 @@ MSG_DEF(records/inserted_id, "You insert %I%.", "")
 MSG_DEF(records/ejected_id, "You remove %I% from %T%.", "")
 
 CAPABILITIES(/obj/machinery/computer/med_data)
+	cell_grid(w = 1, h = 1, holds = nameof(scan))
+	double_click_on("cell_grid.open")
 	configure(light_glow(color = "#315ab4"))
 	per_type(nameof(field_edit_questions), PROC_REF(build_field_edit_questions))
 	per_type(nameof(field_edit_choices), PROC_REF(build_field_edit_choices))

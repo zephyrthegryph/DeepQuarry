@@ -9,6 +9,8 @@
 
 /obj/structure/fuel_fire/var/burning = FALSE
 CAPABILITIES(/obj/structure/fuel_fire)
+	cell_grid(w = 12, h = 4, slot = CONTAINER_SLOT_FUEL)
+	double_click_on("cell_grid.open")
 	slot(CONTAINER_SLOT_FUEL)
 	every(2 SECONDS, then(PROC_REF(fire_step)), when = nameof(burning))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))

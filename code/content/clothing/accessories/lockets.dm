@@ -10,6 +10,8 @@
 	special_handling = TRUE
 
 CAPABILITIES(/obj/item/clothing/accessory/locket)
+	cell_grid(w = 1, h = 1, holds = nameof(held))
+	double_click_on("cell_grid.open")
 	owns_one(nameof(held), /obj/item)
 	configure(item_worn(slots = SLOT_MASK | SLOT_TIE))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_RING, pickup = SFX_ITEMS_PICKUP_RING))

@@ -178,8 +178,8 @@ CAPABILITIES(/obj/structure/closet/secure_closet/chief_medical_officer)
 	desc = "Filters, funnels, electrodes, catalyst sheets, baths and process stock for the chemistry lab."
 	req_access = list(ACCESS_CHEMISTRY)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/medical/chemistry
-	storage_capacity = 80
-
+	grid_w = 8
+	grid_h = 10 // was 80 storage units
 	starts_with = list(
 		/obj/item/storage/box/chem_funnels = 2,
 		/obj/item/storage/box/chem_electrodes,

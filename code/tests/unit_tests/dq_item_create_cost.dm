@@ -15,7 +15,8 @@
 
 /datum/unit_test/dq_item_cost_one/Run()
 	var/obj/structure/closet/C = allocate(/obj/structure/closet)
-	C.set_storage_capacity(100000)
+	C.set_grid_w(CELL_GRID_MAX_W)
+	C.set_grid_h(CELL_GRID_MAX_H)
 	var/list/times = list()
 	for(var/i in 1 to ITEM_COST_ROUNDS + 1)
 		var/stamp = TICK_USAGE_REAL

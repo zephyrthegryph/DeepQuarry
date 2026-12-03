@@ -31,6 +31,8 @@
 	var/obj/item/chem_filter/filter
 
 CAPABILITIES(/obj/item/chem_funnel)
+	cell_grid(w = 1, h = 1, holds = nameof(filter))
+	double_click_on("cell_grid.open")
 	owns_one(nameof(filter), /obj/item/chem_filter)
 	op("insert_filter", item(/obj/item/chem_filter), label("Put the filter in the funnel"), \
 		needs(req(PROC_REF(filter_slot_free))), then(PROC_REF(filter_inserted)))

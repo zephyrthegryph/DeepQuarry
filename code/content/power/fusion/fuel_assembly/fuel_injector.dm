@@ -28,6 +28,8 @@ MSG_DEF(fuel_injector/rod_in, "You insert %I% into %T%.", "%U% inserts %I% into 
 // only while it is off. A blitz rod asks first, and shakes it apart.
 
 CAPABILITIES(/obj/machinery/fusion_fuel_injector)
+	cell_grid(w = 1, h = 2, holds = nameof(cur_assembly))
+	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(uses_power(idle = 10, active = 500))
 	registry(REGISTRY_FUEL_INJECTORS, key = nameof(id_tag))

@@ -18,6 +18,8 @@
 
 
 CAPABILITIES(/obj/item/grenade/chem_grenade)
+	cell_grid(w = 3, h = 2, holds = list(nameof(beakers), nameof(detonator)))
+	double_click_on("cell_grid.open")
 	op("set_timer", menu(), label("Set Timer"), when(PROC_REF(has_timer_detonator)), needs(carried(), req_capable()), then(PROC_REF(timer_menu_chosen)))
 	configure(movable_motion(unacidable = TRUE))
 	configure(item_combat(force = 2.0))

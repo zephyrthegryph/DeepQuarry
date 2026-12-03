@@ -387,7 +387,7 @@ CAPABILITIES(/obj/structure/closet/crate/mail/full)
 	for(var/mob/living/carbon/human/alive in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(alive.stat != DEAD && alive.client && alive.client.inactivity <= 10 MINUTES)
 			mail_recipients += alive
-	for(var/iterator in 1 to storage_capacity)
+	for(var/iterator in 1 to round(grid_w * grid_h / 2)) // as many letters as it held before cells (half its cells: a crate held forty things)
 		var/obj/item/mail/new_mail = R.chance(70) ? new /obj/item/mail : new /obj/item/mail/envelope
 		var/mob/living/carbon/human/mail_to = R.choose(mail_recipients)
 		if(mail_to)

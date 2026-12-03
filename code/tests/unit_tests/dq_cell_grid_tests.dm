@@ -205,3 +205,132 @@
 	var/atom/movable/screen/grid_cell/first = V.cells[1]
 	TEST_ASSERT(findtext(first.screen_loc, "CENTER") == 0, "its window is on the HUD ([first.screen_loc])")
 	B.close(H)
+
+/// Roundstart census (run it with --full-map): every item a storage starts with has a cell (calibrate_size() grew whatever started fuller than its
+/// grid), and how many movable_misc lazy rows the placements cost: the rows that hold nothing but a placement exist only because of the grid.
+/datum/unit_test/dq_cell_grid_roundstart_census/Run()
+	var/holders = 0
+	var/placed = 0
+	var/unplaced = 0
+	var/rows_for_grid_only = 0
+	var/rows_total = 0
+	for(var/obj/item/storage/S in world)
+		holders++
+		for(var/obj/item/I in S.contents)
+			if(cell_placement(I, S))
+				placed++
+			else
+				unplaced++
+				log_world("CELL_GRID census: [I] ([I.type]) in [S] ([S.type]) at [S.x],[S.y],[S.z] has no cell")
+			var/datum/movable_misc_state/row = movable_misc_peek(I)
+			if(!row)
+				continue
+			rows_total++
+			var/other = FALSE
+			for(var/field in row.vars)
+				if(field == "grid_cell" || field == "grid_holder" || !issaved(row.vars[field]))
+					continue
+				if(row.vars[field] != initial(row.vars[field]))
+					other = TRUE
+					break
+			if(!other)
+				rows_for_grid_only++
+	log_world("CELL_GRID census: [holders] storage items, [placed] stored items placed, [unplaced] unplaced; [rows_total] movable_misc rows on stored items, [rows_for_grid_only] of them hold only a placement")
+	TEST_ASSERT_EQUAL(unplaced, 0, "every item a storage starts with has a cell ([unplaced] without)")
+
+/// R or a right click while a piece is dragged turns it: the drop on a cell lays it turned.
+/datum/unit_test/dq_cell_grid_turn_while_dragging/Run()
+	var/turf/T = dq_containment_floor()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	var/obj/item/storage/box/B = dq_cell_box(T, 3, 3)
+	var/obj/item/stick = dq_cell_item(T, ITEMSIZE_NORMAL)
+	TEST_ASSERT(B.insert_item(stick), "a 1x2 item goes in")
+	TEST_ASSERT(!CELL_ROT(cell_placement(stick, B)), "standing up")
+	B.open(H)
+	var/datum/cell_grid_view/V = cell_grid_view_of(B, H)
+	var/atom/movable/screen/grid_piece/P = V.pieces[1]
+	TEST_ASSERT(!cell_grid_turn_dragged(H), "nothing is turned while nothing is dragged")
+	input_dispatch(P, H, INPUT_DRAG_OVER, null, V.cells[1])
+	TEST_ASSERT_EQUAL(P.dragged_by, H, "dragging the piece marks it as dragged by the viewer")
+	TEST_ASSERT(cell_grid_turn_dragged(H), "R while dragging turns it")
+	TEST_ASSERT(P.drag_turned, "the piece is turned while dragged")
+	cell_grid_drag_mouse(H, INPUT_MOUSE_DOWN, "right=1")
+	TEST_ASSERT(!P.drag_turned, "a right click while dragging turns it back")
+	cell_grid_drag_mouse(H, INPUT_MOUSE_DOWN, "right=1")
+	TEST_ASSERT(P.drag_turned, "and again")
+	var/atom/movable/screen/grid_cell/target
+	for(var/atom/movable/screen/grid_cell/C as anything in V.cells)
+		if(C.cell_x == 1 && C.cell_y == 3)
+			target = C
+	input_dispatch(P, H, INPUT_DRAG_ONTO, null, target)
+	TEST_ASSERT_EQUAL(cell_placement(stick, B), CELL_MAKE(1, 3, TRUE), "dropped on the bottom left cell it lies across")
+	TEST_ASSERT_NULL(cell_grid_dragged_piece(H), "and nothing is being dragged any more")
+	B.close(H)
+
+/// A machine's open window follows its contents when they change by its own path, with no grid action.
+/datum/unit_test/dq_cell_grid_machine_window_live/Run()
+	var/turf/T = dq_containment_floor()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	var/obj/machinery/chem_hot_plate/plate = allocate(/obj/machinery/chem_hot_plate, get_step(T, EAST))
+	var/obj/item/reagent_containers/glass/beaker/beaker = allocate(/obj/item/reagent_containers/glass/beaker, T)
+	TEST_ASSERT(cell_grid_show(plate, H), "the empty plate's grid opens")
+	var/datum/cell_grid_view/V = cell_grid_view_of(plate, H)
+	TEST_ASSERT_EQUAL(length(V.pieces), 0, "nothing is drawn on an empty plate")
+	TEST_ASSERT(move_into(plate, nameof(plate.held_container), beaker), "the beaker is stood on the plate by the plate's own path")
+	for(var/i in 1 to 10) // the on_change reaction runs when the hook change queue drains
+		hooks_drain_changes()
+	TEST_ASSERT_EQUAL(length(V.pieces), 1, "the open window draws it")
+	TEST_ASSERT(cell_placement(beaker, plate), "and gives it a cell")
+	plate.remove_container(H)
+	for(var/i in 1 to 10)
+		hooks_drain_changes()
+	TEST_ASSERT_EQUAL(length(V.pieces), 0, "taken off by the plate's own path, it is gone from the window")
+	cell_grid_close(plate, H)
+
+/// A device keeps its cell in its own var: the cell has a cell of the device's grid, and the grid opens on the device.
+/datum/unit_test/dq_cell_grid_device_family/Run()
+	var/turf/T = dq_containment_floor()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	var/obj/item/flashlight/F = allocate(/obj/item/flashlight, T)
+	var/obj/item/cell/device/C = allocate(/obj/item/cell/device, T)
+	TEST_ASSERT_NOTNULL(cell_grid_of(F), "a flashlight declares a cell grid")
+	if(!F.cell)
+		TEST_ASSERT(move_into(F, nameof(F.cell), C), "a cell goes into the flashlight by its own var")
+	TEST_ASSERT(cell_grid_show(F, H), "the flashlight's grid opens")
+	TEST_ASSERT(F.cell in cell_grid_of(F).things_in(F), "the grid sees its cell")
+	TEST_ASSERT(cell_placement(F.cell, F), "and gives it a cell")
+	cell_grid_close(F, H)
+
+/// A machine family: the space heater's cell sits in its grid.
+/datum/unit_test/dq_cell_grid_machine_family/Run()
+	var/turf/T = dq_containment_floor()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	var/obj/machinery/space_heater/heater = allocate(/obj/machinery/space_heater, get_step(T, EAST))
+	TEST_ASSERT_NOTNULL(cell_grid_of(heater), "a space heater declares a cell grid")
+	TEST_ASSERT(cell_grid_show(heater, H), "its grid opens")
+	var/datum/cell_grid_view/V = cell_grid_view_of(heater, H)
+	TEST_ASSERT_EQUAL(length(V.pieces), length(cell_grid_of(heater).things_in(heater)), "every thing it holds is drawn")
+	cell_grid_close(heater, H)
+
+/// Closets fit creatures by size: a locker (8x5) takes two people (4x5 each), and the third stays out.
+/datum/unit_test/dq_cell_grid_closet_creatures/Run()
+	var/turf/T = dq_containment_floor()
+	var/obj/structure/closet/locker = allocate(/obj/structure/closet, T)
+	TEST_ASSERT_EQUAL("[locker.grid_w]x[locker.grid_h]", "8x5", "a locker is 8x5")
+	locker.open()
+	var/list/people = list()
+	for(var/i in 1 to 3)
+		people += allocate(/mob/living/carbon/human, T)
+	var/list/fp = cell_footprint(people[1])
+	TEST_ASSERT_EQUAL("[fp[1]]x[fp[2]]", "4x5", "a person takes 4x5")
+	locker.close()
+	var/inside = 0
+	for(var/mob/living/M as anything in people)
+		if(M.loc == locker)
+			inside++
+			TEST_ASSERT(cell_placement(M, locker), "[M] has a place in the locker")
+	TEST_ASSERT_EQUAL(inside, 2, "two people fit, the third stays out")
+	locker.open()
+	for(var/mob/living/M as anything in people)
+		TEST_ASSERT_EQUAL(M.loc, T, "opening lets everyone out")
+		TEST_ASSERT_NULL(cell_placement(M, locker), "with no place left behind")

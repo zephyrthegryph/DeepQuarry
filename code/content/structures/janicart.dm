@@ -24,6 +24,8 @@ REGISTRY_MEMBERSHIP(/obj/structure/janitorialcart, REGISTRY_JANITORIAL_CARTS)
 
 
 CAPABILITIES(/obj/structure/janitorialcart)
+	cell_grid(w = 5, h = 2, holds = list(nameof(mybag), nameof(mymop), nameof(myreplacer), nameof(myspray)))
+	double_click_on("cell_grid.open")
 	owns_one(nameof(mybag), /obj/item/storage/bag/trash)
 	owns_one(nameof(mymop), /obj/item/mop)
 	owns_one(nameof(myreplacer), /obj/item/lightreplacer)

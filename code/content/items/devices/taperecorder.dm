@@ -15,6 +15,8 @@ MATERIAL_MIX(/obj/item/taperecorder, list(MAT_STEEL = 60,MAT_GLASS = 30))
 	COOLDOWN_DECLARE(canprint)
 
 CAPABILITIES(/obj/item/taperecorder)
+	cell_grid(w = 1, h = 1, holds = nameof(mytape))
+	double_click_on("cell_grid.open")
 	configure(movable_motion(throw_range = 20, throw_speed = 4))
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 2))

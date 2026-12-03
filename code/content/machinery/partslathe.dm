@@ -214,6 +214,8 @@
 MSG_DEF_SELF(partslathe/busy, "The parts lathe is busy. Please wait for completion of the previous operation.")
 
 CAPABILITIES(/obj/machinery/partslathe)
+	cell_grid(w = 1, h = 2, holds = nameof(copy_board))
+	double_click_on("cell_grid.open")
 	per_type(nameof(storage_capacity), PROC_REF(build_storage_capacity), copy_on_write = TRUE)
 	per_type(nameof(materials), PROC_REF(build_materials), copy_on_write = TRUE)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))

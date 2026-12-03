@@ -19,6 +19,8 @@ MATERIAL_MIX(/obj/item/suit_cooling_unit, list(MAT_STEEL = 15000, MAT_GLASS = 35
 	//TODO: make it heat up the surroundings when not in space
 
 CAPABILITIES(/obj/item/suit_cooling_unit)
+	cell_grid(w = 1, h = 2, holds = nameof(cell))
+	double_click_on("cell_grid.open")
 	configure(movable_motion(throw_range = 4, throw_speed = 1))
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_heatsink)))
 	configure(item_worn(slots = SLOT_BACK))

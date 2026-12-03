@@ -32,7 +32,8 @@
 	var/turf/T = test_floor()
 	// Allocate closets first so their map-time collection cannot consume later fixtures.
 	var/obj/structure/closet/C = allocate(/obj/structure/closet, T)
-	C.set_storage_capacity(1000)
+	C.set_grid_w(CELL_GRID_MAX_W)
+	C.set_grid_h(CELL_GRID_MAX_H)
 	var/obj/item/folder/F = allocate(/obj/item/folder, T)
 	var/mob/living/carbon/human/mover = allocate(/mob/living/carbon/human, T)
 	for(var/path in list(/obj/item/paper, /obj/item/photo, /obj/item/paper_bundle))

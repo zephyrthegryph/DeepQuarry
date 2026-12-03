@@ -4,7 +4,6 @@ GLOBAL_LIST_EMPTY(closet_fit_log)
 /// What a random-item spawner inside a closet is reserved as: the most any item it turns into can take (the largest item class, ITEMSIZE_HUGE). The
 /// closet sizes itself for what it holds when it initializes, and a spawner there becomes its item afterwards: counted as one unit, a locker
 /// that starts with a riot shield or a boxed set of gloves was a few units short and refused its own contents (the full-map boot gate).
-#define CLOSET_SPAWNER_COST CEILING(ITEMSIZE_HUGE / 2, 1)
 
 // Someone should really merge secure closets and crates into this, which Bay has done already.
 /obj/structure/closet
@@ -30,9 +29,13 @@ GLOBAL_LIST_EMPTY(closet_fit_log)
 	var/breakout_time = 2 //2 minutes by default
 	var/breakout_sound = SFX_EFFECTS_GRILLEHIT	//Sound that plays while breaking out
 
-	var/storage_capacity = 2 * MOB_MEDIUM //This is so that someone can't pack hundreds of items in a locker/crate
-							  //then open it in a populated area to crash clients.
-	var/storage_cost = 40	//How much space this closet takes up if it's stuffed in another closet
+	/// Columns of its cell grid (code/library/containers/cell_grid.dm): an item takes its w_class's cells, a mob its size's (/mob/living/grid_footprint()),
+	/// a closet its storage_cost's. 8x5 holds two people side by side; it keeps anyone from packing hundreds of items in a locker.
+	var/grid_w = 8
+	/// Rows of its cell grid.
+	var/grid_h = 5
+	/// The cells this closet takes when stuffed in another closet (8 wide, as many rows as it needs: 40 is a whole locker).
+	var/storage_cost = 40
 
 	var/open_sound = SFX_EFFECTS_CLOSET_OPEN
 	var/close_sound = SFX_EFFECTS_CLOSET_CLOSE
@@ -69,6 +72,8 @@ MSG_DEF(closet/break_begin, "You lean on the back of %T% and start pushing the d
 // lands on its tile; an open one is cut apart with a welder; somebody shut in a sealed one breaks out after breakout_time minutes (a player-facing wait,
 // started by the Resist verb through container_resist()).
 CAPABILITIES(/obj/structure/closet)
+	cell_grid(w = nameof(/obj/structure/closet::grid_w), h = nameof(/obj/structure/closet::grid_h), slot = CONTAINER_SLOT_INTERIOR)
+	double_click_on("cell_grid.open")
 	configure(obj_rules(insulation = 0.5))
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_GENERIC))
 	click_order(TOOL_WELDER, "cut_apart", "weld_shut.toggle")
@@ -123,18 +128,15 @@ CAPABILITIES(/obj/structure/closet)
 		for(var/obj/item/I in turf_contents_of_type(loc, /obj/item))
 			if(I.density || I.anchored) continue
 			loose += I
-		// adjust locker size to hold everything with 5 units of free store room.
-		var/content_size = 0
-		for(var/atom/movable/AM as anything in contents)
-			content_size += storage_cost_of(AM)
-		for(var/obj/item/I as anything in loose)
-			content_size += storage_cost_of(I)
-		var/raised = content_size > storage_capacity-5
-		if(length(GLOB.closet_fit_log) < 400 && (raised || length(loose)))
-			// The sizing estimate, kept for the refusal line and the locker test: what it counted and what it chose.
-			GLOB.closet_fit_log["[type] @[x],[y],[z]"] = "counted [content_size] units (real [length(contents)] things, loose [length(loose)]), capacity [storage_capacity][raised ? " raised to [content_size + 5]" : " kept"]"
-		if(raised)
-			set_storage_capacity(content_size + 5)
+		// The grid grows rows until what it starts with and what lies on its turf all have cells.
+		var/datum/capability/lib/cell_grid/G = cell_grid_of(src)
+		var/short = G?.rows_short(src, loose)
+		if(length(GLOB.closet_fit_log) < 400 && (short || length(loose)))
+			// The sizing, kept for the refusal line and the locker test: what it took in and what grid it chose.
+			GLOB.closet_fit_log["[type] @[x],[y],[z]"] = "took [length(loose)] loose things ([length(contents)] in all), grid [grid_w]x[grid_h][short ? " grown by [short] row\s" : " kept"]"
+		if(short)
+			set_grid_h(min(CELL_GRID_MAX_H, grid_h + short))
+		G?.settle(src)
 		for(var/obj/item/I as anything in loose)
 			move_into(src, null, I)
 
@@ -147,38 +149,32 @@ CAPABILITIES(/obj/structure/closet)
 	holder = /obj/structure/closet
 	slot_id = CONTAINER_SLOT_INTERIOR
 	name = "interior"
-	capacity_model = SLOT_CAPACITY_UNITS
+	capacity_model = SLOT_CAPACITY_NONE
 	drop_policy = SLOT_DROP_SPILL
 	exposure = SLOT_EXPOSURE_INTERNAL
 	damage_transmission = list(0, 0, 0.25, 0, 0, 0, 0.25, 0, 0, 0, 0, 0)
 
-/datum/relation_definition/slot/closet_interior/capacity_for(obj/structure/closet/holder)
-	return holder.storage_capacity
-
-/datum/relation_definition/slot/closet_interior/cost(obj/structure/closet/holder, atom/movable/thing)
-	return holder.storage_cost_of(thing)
-
+/// Loose (not anchored, buckled or pinned), and a free rectangle of the closet's cell grid for it.
 /datum/relation_definition/slot/closet_interior/accepts_requirements()
-	return req_loose()
+	return list(req_loose(), part_make(/datum/entry/part/req/storage/cells))
+
+/// Every move in or out: a newcomer gets the first free cell, a leaver gives its cell up (open windows follow through cell_grid's own reaction).
+/obj/structure/closet/on_slot_changed(slot_id, atom/movable/thing, inserted)
+	. = ..()
+	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
+		cell_place_set(thing, null, null)
+	if(inserted)
+		cell_grid_of(src)?.settle(src)
 
 /obj/structure/closet/move_refusal_detail(datum/item)
 	var/atom/movable/thing = item
-	return " (holds [LAZYLEN(contents)] thing(s), [slot_used(CONTAINER_SLOT_INTERIOR)] of [storage_capacity] units; it takes [istype(thing) ? storage_cost_of(thing) : "?"]; sizing: [GLOB.closet_fit_log["[type] @[x],[y],[z]"] || "never sized"])"
+	var/list/fp = istype(thing, /atom/movable) ? cell_footprint(thing) : null
+	return " (holds [LAZYLEN(contents)] thing(s), [cell_grid_free_cells(src)] of [grid_w * grid_h] cells free; it takes [fp ? "[fp[1]]x[fp[2]]" : "?"]; sizing: [GLOB.closet_fit_log["[type] @[x],[y],[z]"] || "never sized"])"
 
-/// What `thing` takes up inside this closet, in storage_capacity units.
-/obj/structure/closet/proc/storage_cost_of(atom/movable/thing)
-	if(isitem(thing))
-		var/obj/item/I = thing
-		return CEILING(I.w_class / 2, 1)
-	if(isliving(thing))
-		var/mob/living/L = thing
-		return L.mob_size
-	if(istype(thing, /obj/structure/closet))
-		var/obj/structure/closet/C = thing
-		return C.storage_cost
-	if(istype(thing, /obj/random))
-		return CLOSET_SPAWNER_COST
-	return 1
+/// A closet stuffed in another takes storage_cost cells, eight wide.
+/obj/structure/closet/grid_footprint()
+	var/area = max(1, storage_cost)
+	return list(min(8, area), CEILING(area / 8, 1))
 
 /// Slot acceptance (P2 proc clause): whether this can be put away loose.
 /atom/movable/proc/slot_loose(mob/actor, atom/target, obj/item/held)
@@ -195,14 +191,15 @@ CAPABILITIES(/obj/structure/closet)
 /obj/structure/closet/examine(mob/user)
 	. = ..()
 	if(Adjacent(user) || isobserver(user))
-		var/content_size = slot_used(CONTAINER_SLOT_INTERIOR)
+		var/content_size = cell_grid_taken_cells(src)
+		var/cells = grid_w * grid_h
 		if(!content_size)
 			. += "It is empty."
-		else if(storage_capacity > content_size*4)
+		else if(cells > content_size*4)
 			. += "It is barely filled."
-		else if(storage_capacity > content_size*2)
+		else if(cells > content_size*2)
 			. += "It is less than half full."
-		else if(storage_capacity > content_size)
+		else if(cells > content_size)
 			. += "There is still some free space."
 		else
 			. += "It is full."
@@ -263,7 +260,7 @@ CAPABILITIES(/obj/structure/closet)
 	if(!can_close())
 		return 0
 
-	// The ledger enforces storage_capacity: whatever doesn't fit stays out.
+	// The interior's cell grid decides: whatever has no free cells stays out.
 	if(store_misc)
 		store_misc()
 	if(store_items)
@@ -284,7 +281,7 @@ CAPABILITIES(/obj/structure/closet)
 
 // Each store_* proc moves what it finds on the turf into the interior slot and
 // returns how many went in. The slot refuses anchored or BUCKLED(src) things and
-// anything that would overflow storage_capacity.
+// anything that has no free rectangle in the cell grid.
 
 //Cham Projector Exception
 /obj/structure/closet/proc/store_misc()
@@ -647,26 +644,24 @@ SETTER(/obj/structure/closet, storage_cost)
 
 /datum/relation_definition/slot/closet_interior/admission_read_keys(obj/structure/closet/holder, atom/movable/thing, mob/actor)
 	. = ..()
-	. += list(list(holder, nameof(holder.storage_capacity)), list(thing, nameof(thing.anchored)))
+	. += list(list(holder, nameof(holder.grid_w)), list(holder, nameof(holder.grid_h)), list(holder, CELL_GRID_KEY), list(thing, nameof(thing.anchored)))
+	// Room depends on every resident's footprint too.
+	FOR_REAL_CONTENTS(var/atom/movable/resident, holder)
+		if(isitem(resident))
+			var/obj/item/RI = resident
+			. += list(list(RI, nameof(RI.w_class)), list(RI, ITEM_RULES_KEY))
+		else if(isliving(resident))
+			var/mob/living/RL = resident
+			. += list(list(RL, nameof(RL.mob_size)))
+		else if(istype(resident, /obj/structure/closet))
+			var/obj/structure/closet/RC = resident
+			. += list(list(RC, nameof(RC.storage_cost)))
 	if(istype(thing, /obj/item))
 		var/obj/item/I = thing
 		. += list(list(I, nameof(I.w_class)))
 	else if(istype(thing, /mob/living))
 		var/mob/living/L = thing
 		. += list(list(L, nameof(L.mob_size)), list(L, nameof(L.pinned)), list(L, LK_BUCKLED_TO))
-	else if(istype(thing, /obj/structure/closet))
-		var/obj/structure/closet/C = thing
-		. += list(list(C, nameof(C.storage_cost)))
-
-// Finite live-budget queries follow current resident costs as well as candidate admission.
-/datum/relation_definition/slot/closet_interior/cost_read_keys(atom/holder, atom/movable/thing)
-	. = list()
-	if(isitem(thing))
-		var/obj/item/I = thing
-		. += list(list(I, nameof(I.w_class)))
-	else if(isliving(thing))
-		var/mob/living/L = thing
-		. += list(list(L, nameof(L.mob_size)))
 	else if(istype(thing, /obj/structure/closet))
 		var/obj/structure/closet/C = thing
 		. += list(list(C, nameof(C.storage_cost)))

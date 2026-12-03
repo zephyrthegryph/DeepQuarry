@@ -173,6 +173,8 @@ CAPABILITIES(/obj/item/toy/plushie/carp)
 	return OP_OK
 
 CAPABILITIES(/obj/item/toy/plushie)
+	cell_grid(w = 1, h = 1, holds = nameof(stored_item))
+	double_click_on("cell_grid.open")
 	configure(item_sounds(drop = SFX_ITEMS_DROP_PLUSHIE))
 	owns_one(nameof(stored_item), /obj/item)
 	op("hug", in_hand(), stance(I_HELP), label("Hug"), then(PROC_REF(interaction_hug)))

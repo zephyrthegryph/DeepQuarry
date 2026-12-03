@@ -80,7 +80,8 @@
 /obj/structure/closet/secure_closet/hos
 	name = "head of security's locker"
 	req_access = list(ACCESS_HOS)
-	storage_capacity = 2.6 * MOB_MEDIUM
+	grid_w = 8
+	grid_h = 7 // was 2.6 * MOB_MEDIUM storage units
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/security/hos
 
 	starts_with = list(
@@ -138,7 +139,8 @@ CAPABILITIES(/obj/structure/closet/secure_closet/hos)
 
 /obj/structure/closet/secure_closet/warden
 	name = "warden's locker"
-	storage_capacity = 42
+	grid_w = 8
+	grid_h = 6 // was 42 storage units
 	req_access = list(ACCESS_ARMORY)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/security/warden
 
@@ -359,8 +361,8 @@ REGISTRY_MEMBERSHIP(/obj/structure/closet/secure_closet/brig, REGISTRY_BRIG_CLOS
 	name = "head of security's attire"
 	req_access = list(ACCESS_HOS)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/security/hos
-	storage_capacity = 2.5 * MOB_MEDIUM
-
+	grid_w = 8
+	grid_h = 7 // was 2.5 * MOB_MEDIUM storage units
 	starts_with = list(
 		/obj/item/clothing/head/helmet/HoS,
 		/obj/item/clothing/head/helmet/HoS/hat,
@@ -407,8 +409,8 @@ REGISTRY_MEMBERSHIP(/obj/structure/closet/secure_closet/brig, REGISTRY_BRIG_CLOS
 	name = "head of security's gear"
 	req_access = list(ACCESS_HOS)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/security/hos
-	storage_capacity = 2.5 * MOB_MEDIUM
-
+	grid_w = 8
+	grid_h = 7 // was 2.5 * MOB_MEDIUM storage units
 	starts_with = list(
 		/obj/item/cartridge/hos,
 		/obj/item/taperoll/police,
@@ -440,8 +442,8 @@ REGISTRY_MEMBERSHIP(/obj/structure/closet/secure_closet/brig, REGISTRY_BRIG_CLOS
 	name = "NanoTrasen security officer's locker"
 	req_access = list(ACCESS_BRIG)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/nanotrasen/security
-	storage_capacity = 3.5 * MOB_MEDIUM
-
+	grid_w = 8
+	grid_h = 9 // was 3.5 * MOB_MEDIUM storage units
 	starts_with = list(
 		/obj/item/clothing/suit/storage/vest/nanotrasen,
 		/obj/item/clothing/head/helmet,
@@ -486,8 +488,8 @@ CAPABILITIES(/obj/structure/closet/secure_closet/nanotrasen_security)
 	name = "NanoTrasen commander's locker"
 	req_access = list(ACCESS_BRIG)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/nanotrasen/commander
-	storage_capacity = 3.5 * MOB_MEDIUM
-
+	grid_w = 8
+	grid_h = 9 // was 3.5 * MOB_MEDIUM storage units
 	starts_with = list(
 		/obj/item/clothing/head/helmet/HoS,
 		/obj/item/clothing/suit/storage/vest/hos,
@@ -540,8 +542,8 @@ CAPABILITIES(/obj/structure/closet/secure_closet/nanotrasen_commander)
 	name = "NanoTrasen warden's locker"
 	req_access = list(ACCESS_BRIG)
 	closet_appearance = /datum/decl/closet_appearance/secure_closet/nanotrasen/warden
-	storage_capacity = 3.5 * MOB_MEDIUM
-
+	grid_w = 8
+	grid_h = 9 // was 3.5 * MOB_MEDIUM storage units
 	starts_with = list(
 		/obj/item/clothing/suit/storage/vest/warden,
 		/obj/item/clothing/under/nanotrasen/security/warden,

@@ -681,6 +681,8 @@ CAPABILITIES(/obj/machinery/power/rtg/fake_gen)
 		asplod()
 
 CAPABILITIES(/obj/machinery/power/rtg/abductor)
+	cell_grid(w = 1, h = 2, holds = nameof(cell))
+	double_click_on("cell_grid.open")
 	owns_one(nameof(cell), /obj/item/cell/void, starts = nameof(starting_cell))
 	op("take_cell", hand(), label("Take out"), wait(0), when(req_empty_hand()), when(nameof(cell)), needs(req_operable()), then(PROC_REF(cell_taken)))
 	op("insert_cell", item(/obj/item/cell/void), label("Insert void cell"), wait(0), when(not(nameof(cell))), put_in(nameof(cell)), then(PROC_REF(cell_inserted)))

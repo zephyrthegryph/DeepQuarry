@@ -137,6 +137,8 @@
 	return FALSE
 
 CAPABILITIES(/obj/machinery/reagent_refinery/grinder)
+	cell_grid(w = 10, h = 10, holds = nameof(holdingitems))
+	double_click_on("cell_grid.open")
 	configure(uses_power(idle = 5, active = 300))
 	after_init(0, then(PROC_REF(apply_default_parts)))
 	without("reagent_refinery_set_transfer_amount")

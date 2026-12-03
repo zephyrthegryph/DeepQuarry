@@ -1,6 +1,7 @@
 author: "zephyrthegryph"
 delete-after: true
 changes:
-  - rscadd: "Inventories are grids of cells: bags, boxes, belts, pockets and other storage hold items as rectangles of cells sized by the item, placed where you click or drag them, turned with a middle click, and refused where they don't fit."
-  - rscadd: "Double-clicking a hot plate, bunsen burner, condenser, ice machine, chem master, grinder, chem dispenser, injector maker, cell charger, recharger, cryo cell, sleeper or portable atmospherics machine opens its item grid over the machine."
+  - rscadd: "Inventories are grids of cells: bags, boxes, belts, pockets and other storage hold items as rectangles of cells sized by the item, placed where you click or drag them, and refused where they don't fit. Press R or right-click while dragging an item to turn it."
+  - rscadd: "Lockers, crates and body bags fit things by size too: a locker holds two people, and what doesn't fit stays out when it closes."
+  - rscadd: "Double-clicking a machine or device that holds items (hot plates, chem masters, grinders, rechargers, APCs, heaters, vending machines' coin slot, flashlights, PDAs, headsets and many more) opens its item grid over it, and the grid updates as its contents change."
   - rscdel: "The storage volume bar and slot-count storage are gone."

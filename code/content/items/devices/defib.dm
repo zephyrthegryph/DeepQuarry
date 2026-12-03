@@ -13,6 +13,8 @@
 	var/obj/item/cell/bcell = null
 
 CAPABILITIES(/obj/item/defib_kit)
+	cell_grid(w = 1, h = 2, holds = nameof(bcell))
+	double_click_on("cell_grid.open")
 	setup(PROC_REF(tether_paddles))
 	configure(movable_motion(unacidable = TRUE))
 	configure(item_handling(preserve = 1))

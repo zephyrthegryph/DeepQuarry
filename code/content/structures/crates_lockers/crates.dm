@@ -4,6 +4,9 @@
 	icon = 'icons/obj/closets/bases/crate.dmi'
 	closet_appearance = /datum/decl/closet_appearance/crate
 	dir = 4 //Spawn facing 'forward' by default.
+	// A crate held forty things of any size: forty normal items' cells.
+	grid_w = 10
+	grid_h = 8
 	var/points_per_crate = 5
 	/// A cable runs from the lid to an electropack inside: whoever opens it is shocked. Written through set_rigged().
 	var/rigged = 0
@@ -77,7 +80,7 @@ CAPABILITIES(/obj/structure/closet/crate)
 		return 0
 
 	playsound(src, close_sound, 50, 1, -3)
-	// Each object costs one unit (storage_cost_of); the ledger stops at storage_capacity.
+	// Each object takes its footprint's cells; what has no free rectangle stays out.
 	for(var/obj/O in get_turf(src))
 		if(O.density || O.anchored || istype(O,/obj/structure/closet) || istype(O,/obj/effect/abstract))
 			continue
@@ -88,10 +91,6 @@ CAPABILITIES(/obj/structure/closet/crate)
 		move_into(src, null, O)
 
 	set_opened(FALSE)
-	return 1
-
-/// Crates count objects, not sizes.
-/obj/structure/closet/crate/storage_cost_of(atom/movable/thing)
 	return 1
 
 /// A crate takes no person a grab holds.

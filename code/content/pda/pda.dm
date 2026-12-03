@@ -73,6 +73,8 @@
 	look.overlay("light-o", when = flashlight_lit)
 
 CAPABILITIES(/obj/item/pda)
+	cell_grid(w = 3, h = 1, holds = list(nameof(cartridge), nameof(pai), nameof(id)))
+	double_click_on("cell_grid.open")
 	setup(PROC_REF(item_pda_setup))
 	configure(item_worn(slots = SLOT_ID | SLOT_BELT))
 	setup(PROC_REF(configure_wrist_slots))

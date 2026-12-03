@@ -185,6 +185,7 @@ MSG_DEF_SELF(portable/cell_present, "There is already a power cell installed.")
 MSG_DEF_SELF(portable/no_cell, "There is no power cell installed.")
 
 CAPABILITIES(/obj/machinery/portable_atmospherics/powered)
+	configure(cell_grid(w = 3, h = 2, holds = list(nameof(holding), nameof(cell))))
 	owns_one(nameof(cell), /obj/item/cell, starts = PROC_REF(starting_cell))
 	op("cell_in", item(/obj/item/cell), label("Insert power cell"), wait(0), when(nameof(use_cell)),
 		needs(req_empty(nameof(cell), because = MSG(portable/cell_present))), put_in(nameof(cell)), says(MSG(portable/cell_in)), then(PROC_REF(cell_changed)))

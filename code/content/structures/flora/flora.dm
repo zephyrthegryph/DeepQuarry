@@ -293,6 +293,8 @@ TYPE_TABLE(/obj/structure/flora/ausbushes/fullgrass, ausbush_icon_choice, list("
 
 // the pot's own Use and Insert replace flora's harvest and uproot (the original overrides never called ..())
 CAPABILITIES(/obj/structure/flora/pottedplant)
+	cell_grid(w = 1, h = 1, holds = nameof(stored_item))
+	double_click_on("cell_grid.open")
 	owns_one(nameof(stored_item), /obj/item)
 	without("item")
 	without("uproot")

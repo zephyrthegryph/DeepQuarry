@@ -11,8 +11,10 @@
 	var/datum/capability/lib/storage/C = cap_of(holder, CAP_STORAGE)
 	if(!C)
 		return
-	// Room is the cell grid's: its size and the placements in it.
+	// Room is the cell grid's: its size, the placements in it and every resident's footprint.
 	. += list(list(holder, CELL_GRID_KEY))
+	FOR_REAL_CONTENTS(var/obj/item/resident, holder)
+		. += list(list(resident, ITEM_RULES_KEY), list(resident, nameof(resident.w_class)))
 	var/datum/capability/lib/cell_grid/G = cell_grid_of(holder)
 	if(G && istext(G.w))
 		. += list(list(holder, G.w))

@@ -105,6 +105,8 @@
 
 
 CAPABILITIES(/obj/item/melee/energy)
+	cell_grid(w = 1, h = 2, holds = nameof(bcell))
+	double_click_on("cell_grid.open")
 	configure(item_combat(sharp = FALSE, edge = FALSE, armor_penetration = 0))
 	op("item", item(/obj/item), then(PROC_REF(interaction_item)))
 	op("recolor", hand(), ungated(), gesture(GESTURE_ALT), label("Recolor"), when(nameof(colorable)),

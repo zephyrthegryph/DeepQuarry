@@ -29,6 +29,8 @@
 
 
 CAPABILITIES(/obj/item/radio_jammer)
+	cell_grid(w = 1, h = 2, holds = nameof(power_source))
+	double_click_on("cell_grid.open")
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	owns_one(nameof(power_source), /obj/item/cell/device/weapon, starts = /obj/item/cell/device/weapon)
 	/// Drains its cell while switched on.

@@ -76,13 +76,26 @@ and the close button. A piece draws the thing's appearance moved to the middle o
 | click a cell with a thing in hand | `grid_cell` `click_on()` | `cell_grid_place()`: into the holder at that cell (turned if only that fits) |
 | click a cell or a piece with an empty hand | `click_on()` | a click on the thing (it is taken out, examined with shift, ...), submitted to the inbox |
 | click a piece with another thing in hand | `grid_piece` `click_on()` | a click of the held thing on the holder: quick insert at the first free cell |
-| middle click a piece | `grid_piece` `click_on()` | `cell_grid_turn()` |
-| drag a piece onto a cell (any open grid) | `grid_piece` `drag_onto()` | `cell_grid_place()`: moves within the holder or into the other one |
+| R (the throw-mode key) or a right click while dragging a piece | `/client/Southwest()` keybinding, the living mob's `input_client_mouse()` hook; the piece's `drag_over()` marks the drag | `cell_grid_turn_dragged()`: the piece is drawn turned and dropped turned |
+| drag a piece onto a cell (any open grid) | `grid_piece` `drag_onto()` | `cell_grid_place(turned =)`: moves within the holder or into the other one |
 | drag a piece anywhere else | `drag_onto()` | the drag goes on as the thing's own drag (`input_submit()` of a drag event) |
 | click a holder with a thing in hand | the holder's own ops (`storage.put_in`, the machine's op) | quick insert: first free cell |
 | double click a holder | `double_click_on()` | storage: its own `open_on_double_click()`; a machine: `double_click_on("cell_grid.open")` runs the `cell_grid.open` op |
 
 Every placement decision is logged as `CELL_GRID: ...` in the world log (automatic first-free placements only with `GLOB.cell_grid_trace`).
+
+Live windows: `cell_grid()` declares `on_change()` of each held var and of the slot's published occupancy
+(`cond_published(SLOT_OCCUPANCY_KEY)`), so an open window redraws whenever the contents change by any path (a machine's own op, a timer, another
+player), with no polling.
+
+## Closets and crates
+
+The interior slot's capacity units are gone: `/obj/structure/closet` has `grid_w`/`grid_h` (a locker 8x5, a crate 10x8; the lockers that
+had more units got more rows, body bags 8x5, the mass body bag 12x10) and the interior admits what has a free rectangle
+(`req_loose()` plus the cells requirement). Footprints of what goes in a closet: items by w_class, creatures by `mob_size`
+(`/mob/living/grid_footprint()`, `code/content/inventory/footprints.dm`: miniscule 1x1, tiny 2x2, small 2x4, medium 4x5, large 5x6, bigger 8x5), a
+closet by its `storage_cost` in cells (8 wide), other structures 2x2. Closing takes in what fits and leaves the rest on the turf, as before; a mapped
+closet grows rows to take in its turf (`rows_short(extra =)`).
 
 ## Player saves
 
@@ -93,55 +106,51 @@ loads fuller than its grid grows rows (`calibrate_size()`).
 
 ## Holders covered
 
-Ledger slot (`slot = CONTAINER_SLOT_STORAGE`): every `/obj/item/storage` subtype (bags, backpacks, boxes, belts, pockets
-(`/obj/item/storage/internal`), pouches, wallets, toolboxes, kits, lockboxes, RPEDs, eggs and cocoons).
+Ledger slots: every `/obj/item/storage` subtype (`CONTAINER_SLOT_STORAGE`), every `/obj/structure/closet` (crates, lockers, body bags:
+`CONTAINER_SLOT_INTERIOR`) and the bonfire (`CONTAINER_SLOT_FUEL`).
 
-Relation vars (`holds =`, with `double_click_on("cell_grid.open")`):
+Relation vars (`holds =`, opened by `double_click_on("cell_grid.open")`; a subtype that holds more uses `configure(cell_grid(...))`):
 
-| Holder | Holds | Grid |
-|---|---|---|
-| `/obj/machinery/chem_hot_plate` | `held_container` | 1x2 |
-| `/obj/machinery/bunsen_burner` | `held_container` | 1x2 |
-| `/obj/machinery/chem_condenser` | `held_container` | 1x2 |
-| `/obj/machinery/chem_ice_machine` | `held_container` | 1x2 |
-| `/obj/machinery/chem_master` | `beaker`, `loaded_pill_bottle` | 2x2 |
-| `/obj/machinery/reagentgrinder` | `beaker`, `holdingitems` | 6x2 |
-| `/obj/machinery/chemical_dispenser` | `container` | 1x2 |
-| `/obj/machinery/injector_maker` | `beaker` | 1x2 |
-| `/obj/machinery/cell_charger` | `charging` | 1x2 |
-| `/obj/machinery/recharger` | `charging` | 2x2 |
-| `/obj/machinery/atmospherics/unary/cryo_cell` | `beaker` | 1x2 |
-| `/obj/machinery/sleeper` | `beaker` | 1x2 |
-| `/obj/machinery/portable_atmospherics` | `holding` | 2x2 |
+- Chemistry and medical machines: hot plate, bunsen burner, condenser, ice machine, chem master (beaker, pill bottle), grinder (beaker, items),
+  chem dispenser, chem synthesizer (catalyst), injector maker, distillery (tank, cell, both beakers), cryo cell, sleeper, clone pod (beakers),
+  biogenerator (beaker), DNA console and cloning console (disk), medical records console (ID).
+- Power and engineering: cell charger, recharger, space heater, APC, battery rack, abductor RTG, emergency shield generator, mining drill,
+  fusion core (sample), fuel injector (assembly), particle smasher, portable atmospherics (tank; powered ones also the cell), fuel tank (rig).
+- Other machines and structures: vending machines (coin), mining equipment vendor (ID), parts lathe (board), washing machine, maintenance
+  recycler, janitor cart (bag, mop, replacer, spray), potted plant and plushie structure (hidden item), noticeboard (papers).
+- Items: flashlight, baton, energy melee, defibrillator, suit cooling unit, personal shield generator, UAV, translocator, radio jammer, mapping
+  unit, rig (cell), headset (encryption keys), tape recorder, PDA (cartridge, pAI, ID), chem grenade (beakers, detonator), flamethrower (tank),
+  hypospray (vial), funnel (filter), pizza box, locket, dosimeter, gaiter (mask), shoes (boot knife), plushie, grenade circuit, backup implanter.
 
-### Left out, with reasons
+### Left out, with reasons (each needs a decision or a model change first)
 
-- **Closets and crates** (`/obj/structure/closet`): their interior holds mobs and structures as well as items, measured by `storage_capacity`
-  units with its own sizing (`closet_fit_log`); a grid needs footprints for mobs and closets first. Next lane.
-- **Ore bag** (`/obj/item/ore_bag`) and **the dogborg sleeper**: counters of ore and prey, not storage; nothing to place.
-- **Machines holding parts or boards only** (APCs, lights, airlock electronics, telecomms radios, fusion cores, port generators, battery
-  racks): their contents are fitted by a construction step, not put in and taken out as inventory.
-- **Remaining one-slot machines** not in the table (vending, smartfridges, microwaves, ovens, biogenerator, autolathe/protolathe material
-  slots, the item bank, hydroponics trays, bodyscanners): each needs its insert path checked against `cell_grid_insert()` (which submits the
-  held thing as a click on the machine) and a grid sized to its own limits; about 180 files declare item relations or slots. They take the same
-  two lines (`cell_grid(...)`, `double_click_on("cell_grid.open")`).
-- **Tables**: not containers.
+- **Microwave, biogenerator's plants, toilet cistern**: items sit in plain `contents` (`own_bring_in(src, nameof(contents))`), not a slot or a
+  declared var. Converting them means giving each a ledger slot; no new state was invented here.
+- **Ovens, fryers, grills (appliances)**: `cooking_objs` holds `/datum/cooking_item` records that wrap the container.
+- **Smartfridge stock and vending stock**: `/datum/stored_item` records with counted copies that have no atom.
+- **Seed storage**: `/datum/seed_pile` records. **Autolathe and other lathes**: inserted sheets become material amounts.
+  **Hydroponics trays**: the plant is a seed datum. **Item bank**: stores a type in the savefile, holds nothing.
+- **Disposal unit**: a ledger slot with no size limit that takes mobs; a grid would add a limit it never had.
+- **Ammo magazines**: rounds up to 100 per magazine; a grid would need a second size var pair (or a cap of 12x10 rounds).
+- **Ceiling lights**: thousands of instances, and the bulb is changed with a click already.
+- **Parts fitted by a construction step** (frames, circuits, airlock electronics, modular computer hardware, mech parts), mob and AI internals,
+  datum or record vars.
 
 ## Tests
 
 `code/tests/unit_tests/dq_cell_grid_tests.dm`: footprints (and a declared footprint), placement and refusal (taken cell, off the grid, full),
-rotation (lying across to fit, turning in place, turning refused), quick insert from the hand, moving between containers (and a refused move),
+rotation (lying across to fit, turning in place, turning refused, turning while dragging), quick insert from the hand, moving between containers (and a refused move),
 old-save auto-placement (a saved cell kept, no cell placed first free, a taken saved cell moved, a bag growing rows), a machine holder (the
-hot plate's container gets a cell, its window is anchored in the world) and a carried storage's window on the HUD. The storage tests
+hot plate's container gets a cell, its window is anchored in the world, and redraws live), one representative per family (a device's cell, a
+machine's cell, people in a locker), a carried storage's window on the HUD, and a roundstart census (`dq_cell_grid_roundstart_census`, run with
+`--full-map`) that every starting item has a cell. The storage tests
 (`dq_storage_tests.dm`, `dq_p2_storage_behaviour.dm`, the `interim_storage_*` and toolbox tests) were moved from storage-cost units and slot
 counts to cells.
 
-## Open questions
+## Decided (2026-12-03)
 
-1. Bulk containers over 12x10 (the Santa bag, the advanced and bluespace RPEDs) lose capacity. Keep the cap, page the window, or give them a
-   count model of their own?
-2. Tiny things now take a full cell in small-item containers (boxes hold 8 tiny things, were 14). Should tiny be a half cell (two per cell)?
-3. Rotation is a middle click on the piece. Another binding (a key while dragging, the R key)?
-4. A machine's window does not redraw when its contents change by another path while it is open (it redraws on any grid action and on
-   reopen). Should `cell_grid(holds =)` add an `on_change()` of the held vars?
-5. Which of the left-out holders come next, and should closets get footprints for mobs and structures?
+1. The 12x10 cap stays: the Santa bag and the RPEDs hold less.
+2. Tiny things take a whole cell.
+3. Rotation is R or a right click while dragging (middle click removed).
+4. Windows update live (on_change of the contents).
+5. The per-item placement row is accepted; its roundstart count is measured by the census test.

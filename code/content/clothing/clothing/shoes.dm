@@ -38,6 +38,8 @@
 MSG_DEF_SELF(shoes/layer_locked, "It cannot be worn above your suit.")
 
 CAPABILITIES(/obj/item/clothing/shoes)
+	cell_grid(w = 1, h = 2, holds = nameof(holding))
+	double_click_on("cell_grid.open")
 	variants(nameof(variant), PROC_REF(variant_table))
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = SHOES_SLOWDOWN)))
 	fits_as(FIT_NO_TESHARI_VOX)

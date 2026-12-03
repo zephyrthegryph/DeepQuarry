@@ -2564,6 +2564,7 @@
 #include "code\content\interactions\tools.dm"
 #include "code\content\interfaces\appearance.dm"
 #include "code\content\inventory\cell_grid_input.dm"
+#include "code\content\inventory\footprints.dm"
 #include "code\content\links\link_watch.dm"
 #include "code\content\locations\locations.dm"
 #include "code\content\locations\nyx.dm"

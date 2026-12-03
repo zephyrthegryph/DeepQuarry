@@ -58,13 +58,14 @@
 /proc/p2cl_set_tamper_proof(obj/structure/closet/crate/secure/C, level)
 	C.tamper_proof = level
 
-/// How many units of room the closet has in all.
+/// How many cells the closet's grid has in all.
 /proc/p2cl_capacity(obj/structure/closet/C)
-	return C.storage_capacity
+	return C.grid_w * C.grid_h
 
-/// Sets how much the closet holds (a fixture tuning a type, not a player input).
-/proc/p2cl_set_capacity(obj/structure/closet/C, units)
-	C.set_storage_capacity(units)
+/// Cuts the closet's grid to `w` x `h` cells (a fixture tuning a type, not a player input).
+/proc/p2cl_set_capacity(obj/structure/closet/C, w, h)
+	C.set_grid_w(w)
+	C.set_grid_h(h)
 
 /// The shown icon state of the closet (what a player sees: the lock and the weld).
 /proc/p2cl_icon(obj/structure/closet/C)
@@ -349,9 +350,9 @@
 	var/turf/at = tile(2, 2)
 	var/obj/structure/closet/C = make(/obj/structure/closet, at)
 	var/mob/living/carbon/human/H = person()
-	p2cl_set_capacity(C, 6)
+	p2cl_set_capacity(C, 3, 2)
 	open_it(H, C)
-	// a small item costs 1 unit (half its size class, rounded up), a normal one 2, a large one 2, a huge one 3
+	// a small item takes 1 cell, a normal one 1x2, a large one 2x2, a huge one 2x3
 	var/list/small = list()
 	for(var/i in 1 to 8)
 		small += probe(at, /obj/item/p2_closet_probe/normal)
@@ -360,16 +361,16 @@
 	for(var/obj/item/I as anything in small)
 		if(I.loc == C)
 			inside++
-	TEST_ASSERT_EQUAL(inside, 3, "six units hold three normal items (cost 2 each)")
+	TEST_ASSERT_EQUAL(inside, 3, "a 3x2 grid holds three normal items (1x2 each)")
 	TEST_ASSERT_EQUAL(length(p2cl_contents(C)), 3, "and the closet agrees")
 
-/// A bigger thing costs more room: one large item fills what three small ones would.
+/// A bigger thing takes more cells.
 /datum/unit_test/dq_p2_closet/big_items_cost_more_room
 /datum/unit_test/dq_p2_closet/big_items_cost_more_room/run_gate()
 	var/turf/at = tile(2, 2)
 	var/obj/structure/closet/C = make(/obj/structure/closet, at)
 	var/mob/living/carbon/human/H = person()
-	p2cl_set_capacity(C, 6)
+	p2cl_set_capacity(C, 4, 3)
 	open_it(H, C)
 	var/obj/item/big_one = probe(at, /obj/item/p2_closet_probe/huge)
 	var/obj/item/big_two = probe(at, /obj/item/p2_closet_probe/huge)
@@ -379,7 +380,7 @@
 	for(var/obj/item/I in list(big_one, big_two, big_three))
 		if(I.loc == C)
 			inside++
-	TEST_ASSERT_EQUAL(inside, 2, "six units hold two huge items (cost 3 each)")
+	TEST_ASSERT_EQUAL(inside, 2, "a 4x3 grid holds two huge items (2x3 each)")
 
 /// Another closet standing on the tile stops this one from closing.
 /datum/unit_test/dq_p2_closet/another_closet_blocks_closing
@@ -1038,13 +1039,13 @@
 	TEST_ASSERT_EQUAL(bystander.loc, at, "the person stayed")
 	TEST_ASSERT_EQUAL(neighbour.loc, at, "and the closet stayed")
 
-/// A crate counts objects, not sizes: each costs one unit.
+/// A crate fits things by their footprints too: large ones take 2x2 each.
 /datum/unit_test/dq_p2_closet/crate_counts_objects
 /datum/unit_test/dq_p2_closet/crate_counts_objects/run_gate()
 	var/turf/at = tile(2, 2)
 	var/obj/structure/closet/crate/C = make(/obj/structure/closet/crate, at)
 	var/mob/living/carbon/human/H = person(tile(1, 2))
-	p2cl_set_capacity(C, 4)
+	p2cl_set_capacity(C, 4, 4)
 	open_it(H, C)
 	var/list/things = list()
 	for(var/i in 1 to 6)
@@ -1054,7 +1055,7 @@
 	for(var/obj/item/I as anything in things)
 		if(I.loc == C)
 			inside++
-	TEST_ASSERT_EQUAL(inside, 4, "four units hold four things whatever their size")
+	TEST_ASSERT_EQUAL(inside, 4, "a 4x4 grid holds four large things (2x2 each)")
 
 /// A crate closes even when something stands in the way of a closet.
 /datum/unit_test/dq_p2_closet/crate_closes_with_a_closet_beside_it

@@ -106,6 +106,8 @@
 	return occupant_mob
 
 CAPABILITIES(/obj/machinery/clonepod)
+	cell_grid(w = nameof(container_limit), h = 2, holds = nameof(containers))
+	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
 	// Linked console: the pod is one of its pods (two-sided; clears when either dies).
 	links(/obj/machinery/clonepod::connected, /obj/machinery/computer/cloning::pods, b_many = TRUE)

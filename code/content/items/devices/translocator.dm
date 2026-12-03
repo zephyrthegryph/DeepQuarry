@@ -40,6 +40,8 @@
 
 
 CAPABILITIES(/obj/item/perfect_tele)
+	cell_grid(w = 1, h = 2, holds = nameof(power_source))
+	double_click_on("cell_grid.open")
 	setup(PROC_REF(rebuild_radial_images))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	ref_many(nameof(beacons))
