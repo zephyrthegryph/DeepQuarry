@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The character preview now redraws at once when a limb is amputated, made robotic or restored in character setup."
+  - bugfix: "A limb restored in character setup comes back on the preview instead of staying missing or robotic."

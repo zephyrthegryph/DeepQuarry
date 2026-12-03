@@ -286,6 +286,10 @@
 		"preview_loadout" = TRUE,
 		"preview_job" = TRUE,
 		"animations_toggle" = TRUE,
+		// The limbs and organs settings carry no tab of their own (the Organs editor writes them), yet the mannequin wears them:
+		// an amputated, robotic or restored limb must redraw the preview.
+		"organ_data" = TRUE,
+		"rlimb_data" = TRUE,
 	)
 	return preview_keys[preference.savefile_key]
 
@@ -294,6 +298,7 @@
 		return
 	var/profile_started = TICK_USAGE_REAL
 	updating_preview_icon = TRUE
+	log_world("preferences preview rebuild ([client_ckey], south_only=[south_only], limbs=[json_encode(read_preference(/datum/preference/organ_data))], robolimbs=[json_encode(read_preference(/datum/preference/rlimb_data))])")
 	try
 		dq_render_preview(south_only)
 	catch(var/exception/e)
