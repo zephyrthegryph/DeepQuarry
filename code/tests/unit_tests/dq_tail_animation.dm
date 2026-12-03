@@ -46,9 +46,11 @@
 		if(MA.plane == FLOAT_PLANE)
 			return MA
 
-/// The tail the human shows facing south (its lower layer).
+/// The tail the human shows facing south (its lower layer). A species tail keeps only the facings of its layer, and that picture is baked off the main
+/// thread (human_bake.dm): the tail is left out until the bake lands, so wait for it (a baked picture is one state, HUMAN_BAKE_STATE).
 /datum/unit_test/proc/dq_ta_south_tail(mob/living/carbon/human/H)
 	refresh_flush()
+	dq_hb_settle()
 	return dq_ta_sprite(H.look_layers()[TAIL_LOWER_LAYER])
 
 /// Asserts the drawn `layer` plays `state` of `file` (a multi-frame state) with every frame the source has. `drawn_state` is the state
@@ -100,6 +102,7 @@
 /datum/unit_test/dq_tail_animation_species
 
 /datum/unit_test/dq_tail_animation_species/Run()
+	test_driver_begin()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
 	H.set_species(SPECIES_UNATHI)
 	H.set_dir(SOUTH)
@@ -107,14 +110,15 @@
 	var/file = H.species.get_tail_animation(H)
 	var/tail = H.species.get_tail(H)
 	var/idle = "[tail]_idle[H.tail_idle_variant()]"
-	dq_ta_assert_animated(dq_ta_south_tail(H), file, idle, "unathi tail on its own", "")
+	dq_ta_assert_animated(dq_ta_south_tail(H), file, idle, "unathi tail on its own", HUMAN_BAKE_STATE)
 	H.animate_tail_stop()
 	refresh_flush()
-	dq_ta_assert_still(dq_ta_south_tail(H), file, "[tail]_static", "unathi tail stopped", "")
+	dq_ta_assert_still(dq_ta_south_tail(H), file, "[tail]_static", "unathi tail stopped", HUMAN_BAKE_STATE)
 	H.animate_tail_start()
 	refresh_flush()
 	TEST_ASSERT(findtext(H.tail_anim_state, "[tail]_slow"), "a wagging species tail plays its slow loop, got [H.tail_anim_state]")
-	dq_ta_assert_animated(dq_ta_south_tail(H), file, H.tail_anim_state, "unathi tail wagging", "")
+	dq_ta_assert_animated(dq_ta_south_tail(H), file, H.tail_anim_state, "unathi tail wagging", HUMAN_BAKE_STATE)
 	H.death()
 	refresh_flush()
-	dq_ta_assert_still(dq_ta_south_tail(H), file, "[tail]_static", "dead unathi tail", "")
+	dq_ta_assert_still(dq_ta_south_tail(H), file, "[tail]_static", "dead unathi tail", HUMAN_BAKE_STATE)
+	test_driver_end()
