@@ -279,6 +279,11 @@ CAPABILITIES(/datum/preferences)
 	var/list/step_ms = list()
 	var/step_started = TICK_USAGE_REAL
 	character.set_species(read_preference(/datum/preference/choiced/species))
+	// The preview mannequin is reused across renders and set_species() keeps the body when the species is unchanged: a limb an earlier
+	// render amputated or made robotic would stay that way after the setting is restored. Start each render from the species' own parts.
+	if(ismannequin(character))
+		character.species.create_organs(character)
+		log_world("preferences preview ([client_ckey]): the mannequin's parts rebuilt from the [character.species.name] body before the limb settings apply")
 	step_ms["set_species"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
 	// Special Case: This references variables owned by two different datums, so do it here.
 	// apply pipeline:

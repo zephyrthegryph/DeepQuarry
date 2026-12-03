@@ -40,6 +40,7 @@ SYSTEM_DEF(lighting)
 			planet_shandlers[planet] = new /datum/planet_sunlight_handler(planet)
 
 	light_step(0, TRUE)
+	client_flat_lights_boot() // the characters made before lighting started (the map's) take their flat lights, lit by the step above
 	// The boot's lighting work, split: the sources (their reaches and the corner layer's lights) and the corner layer drained to the end.
 	log_world("lighting init: the first step took [round((REALTIMEOFDAY - init_started) * 100)] ms, the corner layer [round(GLOB.lighting_smooth_ms - smooth_ms_before)] ms of it ([GLOB.lighting_smooth_samples_taken] samples, [GLOB.lighting_smooth_redraws] redraws, [length(GLOB.lighting_smooth_underlays)] lit tiles; Rust [round(GLOB.lighting_smooth_rust_ms)] ms, DM underlays [round(GLOB.lighting_smooth_apply_ms)] ms); [length(GLOB.lighting_smooth_dirty)] left to sample, [lighting_smooth_redraw_count()] to redraw")
 

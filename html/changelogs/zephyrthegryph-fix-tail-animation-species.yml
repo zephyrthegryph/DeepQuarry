@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "The animated species tail test waits for the off-thread tail bake before judging the drawn frames"
