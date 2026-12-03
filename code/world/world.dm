@@ -401,7 +401,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 							break
 				if(is_live)
 					live++
-				var/owner_type = "[rec?.owner?.type]"
+				var/owner_type = "[rec?.owner()?.type]"
 				by_owner[owner_type] = (by_owner[owner_type] || 0) + 1
 				by_behaviour["[bname][is_live ? "" : " (stale)"]"] = (by_behaviour["[bname][is_live ? "" : " (stale)"]"] || 0) + 1
 		return json_encode(list("total" = total, "live" = live, "stale" = total - live, "max_bucket" = max_bucket, "by_owner" = by_owner, "by_behaviour" = by_behaviour))

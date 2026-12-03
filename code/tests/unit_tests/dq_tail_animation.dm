@@ -53,7 +53,7 @@
 
 /// Asserts the drawn `layer` plays `state` of `file` (a multi-frame state) with every frame the source has. `drawn_state` is the state
 /// the image names: a species tail names its state in the whole sheet, a coloured custom tail is a composed icon of that one state ("").
-/datum/unit_test/proc/dq_ta_assert_animated(drawn, file, state, label, drawn_state = state)
+/datum/unit_test/proc/dq_ta_assert_animated(mutable_appearance/drawn, file, state, label, drawn_state = state)
 	if(!drawn)
 		return Fail("[label]: nothing was drawn", __FILE__, __LINE__)
 	if((drawn.icon_state || "") != drawn_state)
@@ -67,7 +67,7 @@
 		return Fail("[label]: the drawn '[state]' keeps [got] of the source's [source] distinct frames", __FILE__, __LINE__)
 
 /// Asserts the drawn `layer` is the still `state` (one frame in its source).
-/datum/unit_test/proc/dq_ta_assert_still(drawn, file, state, label, drawn_state = state)
+/datum/unit_test/proc/dq_ta_assert_still(mutable_appearance/drawn, file, state, label, drawn_state = state)
 	if(!drawn)
 		return Fail("[label]: nothing was drawn", __FILE__, __LINE__)
 	if((drawn.icon_state || "") != drawn_state)

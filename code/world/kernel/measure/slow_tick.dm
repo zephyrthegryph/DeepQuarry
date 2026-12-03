@@ -16,7 +16,7 @@
 	var/threshold = KM_SLOW_TRACE_PERCENT
 	/// The ring of this tick's spans (fixed size KM_SLOW_SPANS); the first `n` are live.
 	var/list/span_kind
-	var/list/span_name
+	var/list/span_key
 	var/list/span_phase
 	var/list/span_ms
 	var/n = 0
@@ -36,7 +36,7 @@
 
 /datum/slow_tick/New()
 	span_kind = new /list(KM_SLOW_SPANS)
-	span_name = new /list(KM_SLOW_SPANS)
+	span_key = new /list(KM_SLOW_SPANS)
 	span_phase = new /list(KM_SLOW_SPANS)
 	span_ms = new /list(KM_SLOW_SPANS)
 
@@ -54,7 +54,7 @@
 			if(span_ms[i] < span_ms[at])
 				at = i
 	span_kind[at] = kind
-	span_name[at] = name
+	span_key[at] = name
 	span_phase[at] = phase
 	span_ms[at] = ms
 	if(n >= KM_SLOW_SPANS)
@@ -110,7 +110,7 @@
 	for(var/i in 1 to n)
 		var/kind = span_kind[i]
 		var/phase = span_phase[i]
-		rows += list(list(km_span_kind_name(kind), "[span_name[i]]", span_ms[i], phase))
+		rows += list(list(km_span_kind_name(kind), "[span_key[i]]", span_ms[i], phase))
 		if((kind == KM_SPAN_ITEM || kind == KM_SPAN_DRAIN) && phase >= 1 && phase <= KERNEL_PHASE_COUNT)
 			item_by_phase[phase] = (item_by_phase[phase] || 0) + span_ms[i]
 	var/datum/km_systems/registry = km_systems()

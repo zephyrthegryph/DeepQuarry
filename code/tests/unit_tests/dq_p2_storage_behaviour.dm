@@ -771,6 +771,42 @@
 			found = TRUE
 	TEST_ASSERT(found, "the interaction menu offers Open for the carried box")
 
+/// The player's report: holding an item and double-clicking a carried bag put the item in (the double click's first click) and then opened it. Through
+/// BYOND's own callbacks (atom/Click, the second press, atom/DblClick) the double click only opens the bag; a single click still puts the item in,
+/// once the double-click window has passed.
+/datum/unit_test/dq_p2_storage/double_click_with_item_only_opens
+/datum/unit_test/dq_p2_storage/double_click_with_item_only_opens/run_gate()
+	var/mob/living/carbon/human/H = sb_actor()
+	var/obj/item/storage/box/box = sb_make(/obj/item/storage/box)
+	var/obj/item/p2_storage_probe/item = sb_make(/obj/item/p2_storage_probe)
+	input_force_room(TRUE)
+	sb_empty_hands(H)
+	H.put_in_inactive_hand(box)
+	H.put_in_active_hand(item)
+	H.set_use_stance(I_HELP)
+	STATE_SET(H, cooldowns, next_click, 0)
+	with_actor(H, box, "Click", null, "mapwindow.map", "icon-x=16;icon-y=16;left=1;button=left")
+	TEST_ASSERT_EQUAL(item.loc, H, "the first click of a double click does not put the item in yet")
+	test_time(1)
+	input_submit(new /datum/input_event/click/client_mouse(H, INPUT_MOUSE_DOWN, box, null, null, "mapwindow.map", "left=1"))
+	input_submit(new /datum/input_event/click/client_mouse(H, INPUT_MOUSE_UP, box, null, null, "mapwindow.map", "left=1"))
+	STATE_SET(H, cooldowns, next_click, 0)
+	with_actor(H, box, "DblClick", null, "mapwindow.map", "icon-x=16;icon-y=16;left=1;button=left")
+	sb_settle()
+	TEST_ASSERT(sb_is_open(H, box), "the double click opens the box")
+	TEST_ASSERT_EQUAL(H.get_active_hand(), item, "and the item stays in the hand")
+	TEST_ASSERT_EQUAL(sb_count(box), 0, "nothing was put in")
+	box.close(H)
+
+	// A single click with the item: held for the window, then it is put in.
+	STATE_SET(H, cooldowns, next_click, 0)
+	with_actor(H, box, "Click", null, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(item.loc, H, "a single click waits out the double-click window")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW + 1)
+	TEST_ASSERT_EQUAL(item.loc, box, "then it puts the item in")
+	TEST_ASSERT(!sb_is_open(H, box), "without opening the box")
+	input_force_room(null)
+
 /datum/unit_test/dq_p2_storage/box_folds_only_when_empty
 /datum/unit_test/dq_p2_storage/box_folds_only_when_empty/run_gate()
 	var/mob/living/carbon/human/H = sb_actor()

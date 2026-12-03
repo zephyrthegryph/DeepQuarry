@@ -1,0 +1,137 @@
+// A double click does not also do the single click's work (code/engine/kernel/inbox.dm, SSinput.hold_click()): BYOND sends the first press of a double
+// click as a Click and the second as a DblClick, so a plain click on an atom that declares a double_click_on() entry is held for
+// INPUT_DOUBLE_CLICK_WINDOW. A DblClick on the same target drops it; otherwise it runs as a single click when the window ends. Every test drives
+// BYOND's own callbacks (atom/Click, atom/DblClick through with_actor(), as a client's input arrives) on the kernel test clock, with the fixtures of
+// dq_input_one_path_tests.dm: a probe that declares click_on() and double_click_on(), and a plain structure that declares neither.
+
+/datum/unit_test/dq_double_click_hold
+	abstract_type = /datum/unit_test/dq_double_click_hold
+
+/datum/unit_test/dq_double_click_hold/proc/rows_of(list/seen, what)
+	. = 0
+	for(var/list/row as anything in seen)
+		if(row[1] == what)
+			.++
+
+/// A single click on an atom that declares a double click waits out the window, then runs once, as a single click.
+/datum/unit_test/dq_double_click_hold/single_after_window
+
+/datum/unit_test/dq_double_click_hold/single_after_window/Run()
+	test_driver_begin()
+	input_force_room(TRUE)
+	var/turf/T = dq_containment_floor()
+	var/mob/living/carbon/human/dq_one_path_actor/user = allocate(/mob/living/carbon/human/dq_one_path_actor, T)
+	var/obj/structure/dq_one_path_probe/probe = allocate(/obj/structure/dq_one_path_probe, T)
+
+	with_actor(user, probe, "Click", T, "mapwindow.map", "icon-x=16;icon-y=16;left=1;button=left")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 0, "the click is held while a double click may follow")
+	TEST_ASSERT_EQUAL(length(SSinput.waiting(user)), 1, "the clicker's inbox holds it")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW - 1)
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 0, "it is still held just before the window ends")
+	test_time(2)
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 1, "when the window ends it runs once, as a single click")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "double"), 0, "and nothing double-clicked")
+	TEST_ASSERT_EQUAL(length(SSinput.waiting(user)), 0, "nothing is held any more")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 1, "and it never runs again")
+	input_force_room(null)
+	test_driver_end()
+
+/// A double click (Click, the second press and release, DblClick) runs only the double_click_on() entry: the held click is dropped.
+/datum/unit_test/dq_double_click_hold/double_runs_only_double
+
+/datum/unit_test/dq_double_click_hold/double_runs_only_double/Run()
+	test_driver_begin()
+	input_force_room(TRUE)
+	var/turf/T = dq_containment_floor()
+	var/mob/living/carbon/human/dq_one_path_actor/user = allocate(/mob/living/carbon/human/dq_one_path_actor, T)
+	var/obj/structure/dq_one_path_probe/probe = allocate(/obj/structure/dq_one_path_probe, T)
+
+	with_actor(user, probe, "Click", T, "mapwindow.map", "left=1")
+	test_time(2)
+	// The second press and its release come between the Click and the DblClick: they must not release the held click.
+	input_submit(new /datum/input_event/click/client_mouse(user, INPUT_MOUSE_DOWN, probe, null, T, "mapwindow.map", "left=1"))
+	input_submit(new /datum/input_event/click/client_mouse(user, INPUT_MOUSE_UP, probe, null, T, "mapwindow.map", "left=1"))
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 0, "the second press does not release the held click")
+	with_actor(user, probe, "DblClick", T, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "double"), 1, "the double click runs double_click_on() once")
+	TEST_ASSERT_EQUAL(length(SSinput.waiting(user)), 0, "and the held click is gone from the inbox")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 0, "and the single click never runs")
+	TEST_ASSERT_EQUAL(rows_of(user.path_seen, "default_click"), 0, "nor the default click handling")
+	TEST_ASSERT_EQUAL(rows_of(user.path_seen, "default_double"), 0, "nor the default double click")
+	input_force_room(null)
+	test_driver_end()
+
+/// A double click the entry declines (INPUT_FALLTHROUGH) was a click after all: the held click runs, once, before the default double click.
+/datum/unit_test/dq_double_click_hold/declined_double_runs_click
+
+/datum/unit_test/dq_double_click_hold/declined_double_runs_click/Run()
+	test_driver_begin()
+	input_force_room(TRUE)
+	var/turf/T = dq_containment_floor()
+	var/mob/living/carbon/human/dq_one_path_actor/user = allocate(/mob/living/carbon/human/dq_one_path_actor, T)
+	var/obj/structure/dq_one_path_probe/declining/probe = allocate(/obj/structure/dq_one_path_probe/declining, T)
+
+	with_actor(user, probe, "Click", T, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 0, "the click is held")
+	with_actor(user, probe, "DblClick", T, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "double"), 1, "the double click reaches the declining entry")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 1, "which gives the held click back: it runs once")
+	TEST_ASSERT_EQUAL(rows_of(user.path_seen, "default_double"), 1, "then the default double click")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 1, "and the click never runs a second time")
+	input_force_room(null)
+	test_driver_end()
+
+/// Clicks that are not held: an atom with no double click resolves at once, and so does a modifier click (examine, pull, point) on one that has one.
+/// A click on another atom runs a held click first, in order.
+/datum/unit_test/dq_double_click_hold/unheld_clicks_resolve_at_once
+
+/datum/unit_test/dq_double_click_hold/unheld_clicks_resolve_at_once/Run()
+	test_driver_begin()
+	input_force_room(TRUE)
+	var/turf/T = dq_containment_floor()
+	var/mob/living/carbon/human/dq_one_path_actor/user = allocate(/mob/living/carbon/human/dq_one_path_actor, T)
+	var/obj/structure/dq_one_path_probe/probe = allocate(/obj/structure/dq_one_path_probe, T)
+	var/obj/structure/dq_one_path_plain/plain = allocate(/obj/structure/dq_one_path_plain, T)
+
+	TEST_ASSERT(!input_click_waits_for_double(plain, "left=1"), "a type with no double_click_on() is not held")
+	with_actor(user, plain, "Click", T, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(rows_of(user.path_seen, "default_click"), 1, "a click on it resolves at once, with no time passing")
+	TEST_ASSERT_EQUAL(length(SSinput.waiting(user)), 0, "and nothing is held")
+
+	for(var/mods in list("left=1;shift=1", "left=1;ctrl=1", "left=1;alt=1", "middle=1", "middle=1;shift=1", "right=1"))
+		TEST_ASSERT(!input_click_waits_for_double(probe, mods), "a [mods] click is not held")
+	with_actor(user, probe, "Click", T, "mapwindow.map", "left=1;shift=1")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 1, "a shift-click on an atom that declares a double click resolves at once")
+	with_actor(user, probe, "Click", T, "mapwindow.map", "left=1;ctrl=1")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 2, "and so does a ctrl-click")
+	TEST_ASSERT_EQUAL(length(SSinput.waiting(user)), 0, "nothing was held")
+
+	// A held click, then a click on something else before its window ends: the held one runs first, then the new one, both at once.
+	with_actor(user, probe, "Click", T, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 2, "a plain click on the probe is held")
+	with_actor(user, plain, "Click", T, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 3, "a click elsewhere runs the held click first")
+	TEST_ASSERT_EQUAL(rows_of(user.path_seen, "default_click"), 2, "and then itself")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 3, "the held click ran once only")
+	input_force_room(null)
+	test_driver_end()
+
+/// A type that answers click_on() and double_click_on() with one handler counts the second press as one more click: nothing to tell apart, nothing held.
+/obj/structure/dq_one_path_probe/same_handler
+
+CAPABILITIES(/obj/structure/dq_one_path_probe/same_handler)
+	click_on(PROC_REF(probe_click))
+	double_click_on(PROC_REF(probe_click))
+
+/datum/unit_test/dq_double_click_hold/same_handler_not_held
+
+/datum/unit_test/dq_double_click_hold/same_handler_not_held/Run()
+	var/turf/T = dq_containment_floor()
+	var/obj/structure/dq_one_path_probe/same_handler/probe = allocate(/obj/structure/dq_one_path_probe/same_handler, T)
+	TEST_ASSERT(!input_click_waits_for_double(probe, "left=1"), "a double click that is the click handler again does not hold the click")
+	var/obj/structure/dq_one_path_probe/other = allocate(/obj/structure/dq_one_path_probe, T)
+	TEST_ASSERT(input_click_waits_for_double(other, "left=1"), "a double click of its own does")

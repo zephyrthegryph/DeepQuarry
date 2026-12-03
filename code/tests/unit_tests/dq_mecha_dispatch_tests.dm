@@ -36,3 +36,10 @@
 	TEST_ASSERT_EQUAL(mech.get_charge(), mech.dyngetcharge(), "an idle relay should report the chassis's own charge")
 	relay.detach()
 	TEST_ASSERT_NULL(mech.energy_relay, "detaching the relay should clear the chassis ref")
+
+/// The phoron generator names its fuel from the fuel type's initial name (a typed local: DreamMaker rejects initial() on an untyped var's member).
+/datum/unit_test/dq_mecha_generator_fuel_name
+
+/datum/unit_test/dq_mecha_generator_fuel_name/Run()
+	var/obj/item/mecha_parts/mecha_equipment/generator/gen = allocate(/obj/item/mecha_parts/mecha_equipment/generator, test_floor())
+	TEST_ASSERT_EQUAL(gen.fuel_name(), "solid " + MAT_PHORON, "the phoron generator names its fuel as the phoron sheet does")

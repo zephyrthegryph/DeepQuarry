@@ -98,6 +98,9 @@ before code/content/items/weapons/id?cards/cards.dm code/content/items/weapons/i
 before code/content/casino/board_games/four_in_a_row.dm code/content/casino/board_games/tic_tac_toe.dm   # change_win_count()
 before code/content/mob/living/simple_mob/subtypes/animal/passive/possum.dm code/domains/ai/ports/possum.dm  # respond_to_damage()
 before code/content/reagents/reagents/content/food/** code/content/reagents/reagents/content/alcohol/**   # nutriment_factor
+before code/library/items/trait.dm code/content/traits/trait_sources.dm   # the content file implements the trait capability's hold_trait()/release_trait()
+before code/content/tgui_modules/late_choices.dm code/content/client/preferences/types/character/names.dm   # names.dm implements late_choices/late_join_name()
+before code/library/ui/tgui_input/matrix.dm code/content/appearance/portrait_cache.dm   # the content file implements the colour matrix's flat_picture()
 before code/content/refinery/core/industrial_reagent_machines.dm code/content/refinery/core/industrial_reagent_pump.dm   # minimum_reagents_for_transfer
 before code/content/stockmarket/stocks.dm code/content/admin/admin_report_panel.dm   # displayValues()
 before code/content/integrated_electronics/core/special_pins/list_pin.dm code/content/integrated_electronics/list_pin_panel.dm   # interact()

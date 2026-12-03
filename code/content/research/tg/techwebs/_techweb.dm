@@ -174,8 +174,9 @@ CAPABILITIES(/datum/techweb)
 /datum/techweb/proc/add_design_by_id(id, custom = FALSE, list/add_to)
 	return add_design(SSresearch.techweb_design_by_id(id), custom, add_to)
 
-/// Called when a techweb design is researched (datum/design/researched_design, custom)
-ACTION(techweb_add_design, datum/design/researched_design, custom, FIXED, notice = /datum/notice/techweb_add_design)
+/// Called when a techweb design is researched (researched_design: the /datum/design_techweb, custom). The field is typed /datum: a field typed
+/// with a REGISTRY_TYPE type gets an ownership annotation from the actions generator that the ownership lint never uses (doc/rewrite/native_compiler_issues.md).
+ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /datum/notice/techweb_add_design)
 
 /datum/techweb/proc/add_design(datum/design_techweb/design, custom = FALSE, list/add_to)
 	if(!istype(design))
