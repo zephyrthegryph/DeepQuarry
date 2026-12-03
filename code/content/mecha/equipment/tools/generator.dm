@@ -23,7 +23,8 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/generator)
 
 /// The fuel's name for messages. The fuel itself is only the fuel_amount count; no stack is held inside, because a held stack would be material the design never paid for.
 /obj/item/mecha_parts/mecha_equipment/generator/proc/fuel_name()
-	return initial(fuel_type.name)
+	var/obj/item/fuel = fuel_type
+	return initial(fuel.name)
 
 /// One cycle while generating and mounted. Answers TRUE when it shut itself down (the nuclear reactor's pulse reads that).
 /obj/item/mecha_parts/mecha_equipment/generator/proc/generator_step(datum/act/timer/A)

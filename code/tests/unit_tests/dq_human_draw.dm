@@ -119,7 +119,7 @@
 	test_driver_end()
 
 /// TRUE when the layer has no visible pixel facing `facing`: its own icon and every part it is made of (emissive blockers are not part of the picture).
-/datum/unit_test/proc/dq_hd_blank_facing(I, facing)
+/datum/unit_test/proc/dq_hd_blank_facing(image/I, facing)
 	if(I.icon)
 		var/icon/frame = icon(I.icon, I.icon_state, facing)
 		for(var/x in 1 to frame.Width())

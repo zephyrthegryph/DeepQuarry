@@ -194,3 +194,33 @@ CAPABILITY_DEF(every_options_member_ticker, CAP_EVERY_OPTIONS_MEMBER_TICKER, key
 	TEST_ASSERT(!after_pending(S, timer_key), "A revoked sweep never re-arms its timer")
 	leave(/datum/system/every_options_members, first, src)
 	leave(/datum/system/every_options_members, second, src)
+
+GLOBAL_LIST_EMPTY(dq_every_dispatch_seen)
+
+/// An every() handler for the dispatch fault test: throws for "bad", records the rest.
+/proc/dq_every_dispatch_row(tag)
+	if(tag == "bad")
+		CRASH("deliberate every() row fault")
+	GLOB.dq_every_dispatch_seen += tag
+
+/// One every() row that throws is that row's: the shared dispatch item runs the rows after it and is never faulted or parked for it.
+/datum/unit_test/dq_every_dispatch_isolates_a_faulting_row/Run()
+	var/datum/work_item/every_dispatch/W = new(TYPE_PROC_REF(/datum/work_item/every_dispatch, perform), WORK_EVERY_TICK)
+	GLOB.dq_every_dispatch_seen = list()
+	for(var/tag in list("first", "bad", "last"))
+		LAZYADD(W.pending, list(list(GLOBAL_PROC_REF(dq_every_dispatch_row), list(list(tag), null))))
+	var/list/saved_capture = GLOB.dq_caught_capture
+	GLOB.dq_caught_capture = list()
+	var/result = STEP_YIELD
+	for(var/i in 1 to 10) // a loaded test tick can yield between rows; it resumes where it stopped
+		result = W.perform(W, null, 0)
+		if(result != STEP_YIELD)
+			break
+	var/list/caught = GLOB.dq_caught_capture
+	GLOB.dq_caught_capture = saved_capture
+	TEST_ASSERT_EQUAL(result, STEP_PARK, "the batch ran to the end")
+	TEST_ASSERT_EQUAL(jointext(GLOB.dq_every_dispatch_seen, ","), "first,last", "the rows before and after the faulting one ran")
+	TEST_ASSERT_EQUAL(W.row_faults, 1, "the fault is counted on the item")
+	TEST_ASSERT_EQUAL(length(caught), 1, "and reported: [json_encode(caught)]")
+	TEST_ASSERT(!W.parked && !W.fault_parked && !W.consecutive_faults, "the shared item itself never faulted")
+	qdel(W, force = TRUE)

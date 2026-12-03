@@ -181,13 +181,19 @@ PROC_SUMMARY(/datum/system/proc/ready) // a lazy system initializes once, on fir
 	W.next_run = min(W.next_run, world.time + interval)
 	kernel().work_due_reset()
 
-/// Skips the next `cycles` runs of the system's work items: a pass that cost a lot buys the tick a rest.
-/datum/system/proc/postpone(cycles = 1)
-	if(!can_fire || cycles < 1)
+/// Rests the system's work items for `delay` (a time: `postpone(0.5 SECONDS)`) past their next run: a pass that cost a
+/// lot buys the tick a rest. Safe to call from inside the item's own run: the kernel applies the rest after the run
+/// sets its next due date (work_item/postponed_to), so the run does not overwrite it.
+/datum/system/proc/postpone(delay)
+	if(!can_fire || delay <= 0)
 		return
-	for(var/datum/work_item/W as anything in kernel().work_by_owner[type])
-		W.next_run = max(W.next_run, world.time) + W.interval * cycles
-	kernel().work_due_reset()
+	var/datum/controller/kernel/K = kernel()
+	var/now = isnull(K.test_now) ? world.time : K.test_now
+	for(var/datum/work_item/W as anything in K.work_by_owner[type])
+		var/until = max(W.next_run, now) + delay
+		W.postponed_to = max(W.postponed_to, until)
+		W.next_run = max(W.next_run, until)
+	K.work_due_reset()
 
 /// The kernel calls this after each memberless run of one of the system's work items: `ms` is its cost, `yielded` TRUE
 /// when it ran out of budget and will run again ahead of its interval (a yielded run is not a completed one).

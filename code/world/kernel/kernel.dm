@@ -192,9 +192,15 @@
 	if(!light && sched && isnull(sched.manual_time) && sched_runs(init_stage))
 		var/sb_start = TICK_USAGE
 		var/sb_ledger = km_ledger_enter(KM_CAT_SCHED, "scheduler", "pass_begin")
-		sched.pass_begin(tick_limit)
-		slow_span_since(KM_SPAN_LOOP, "sched.pass_begin", sb_start, KERNEL_PHASE_N)
-		stat_tick_begin()
+		// The pass bookends are isolated like the phases: a runtime here would end loop() and stop input and timers until the restart.
+		try
+			sched.pass_begin(tick_limit)
+			slow_span_since(KM_SPAN_LOOP, "sched.pass_begin", sb_start, KERNEL_PHASE_N)
+			stat_tick_begin()
+		catch(var/exception/sb_e)
+			var/sb_e_msg = phase_fault(KERNEL_PHASE_N, sb_e, FALSE)
+			if(!expect_errors)
+				dq_report_caught(sb_e, "kernel: [sb_e_msg]")
 		km_ledger_leave(sb_ledger)
 		sched_ms_tick = TICK_USAGE_TO_MS(sb_start)
 		// N
@@ -252,12 +258,22 @@
 		// The scheduler pass is N through R: phase K's host services (input, verbs, tgui, ...) are not part of it.
 		var/se_start = TICK_USAGE
 		var/se_ledger = km_ledger_enter(KM_CAT_SCHED, "scheduler", "pass_end")
-		sched.pass_end()
+		try
+			sched.pass_end()
+		catch(var/exception/se_e)
+			var/se_e_msg = phase_fault(KERNEL_PHASE_R, se_e, FALSE)
+			if(!expect_errors)
+				dq_report_caught(se_e, "kernel: [se_e_msg]")
 		km_ledger_leave(se_ledger)
 		slow_span_since(KM_SPAN_LOOP, "sched.pass_end", se_start, KERNEL_PHASE_G)
 		sched_ms_tick += TICK_USAGE_TO_MS(se_start)
 		var/pass_ms = TICK_USAGE_TO_MS(sched.pass_start)
-		note_behaviours(pass_ms, sched_ms_tick)
+		try
+			note_behaviours(pass_ms, sched_ms_tick)
+		catch(var/exception/nb_e)
+			var/nb_e_msg = phase_fault(KERNEL_PHASE_R, nb_e, FALSE)
+			if(!expect_errors)
+				dq_report_caught(nb_e, "kernel: [nb_e_msg]")
 
 	// G: whatever is left, with a floor once a second.
 	var/g_start = TICK_USAGE
@@ -298,16 +314,25 @@
 /// Records a caught fault, and reports it through dq_report_caught() (the runtime log; a test run counts it) unless
 /// errors are expected.
 /datum/controller/kernel/proc/report_fault(exception/e, msg)
-	LAZYADD(fault_log, msg)
-	if(length(fault_log) > 200)
-		fault_log.Cut(1, 101)
+	note_fault(msg)
 	if(!expect_errors)
 		dq_report_caught(e, "kernel: [msg]")
 
+/// Files `msg` in the kernel's fault log (bounded), without reporting it: for a catch that reports the exception itself.
+/datum/controller/kernel/proc/note_fault(msg)
+	LAZYADD(fault_log, msg)
+	if(length(fault_log) > 200)
+		fault_log.Cut(1, 101)
+
 /// A runtime escaped phase `phase`: it is logged and counted, and the tick goes on.
-/datum/controller/kernel/proc/phase_fault(phase, exception/e)
+/datum/controller/kernel/proc/phase_fault(phase, exception/e, report = TRUE)
 	phase_faults++
-	report_fault(e, "kernel phase [phase_letter(phase)] aborted: [e] ([e.file]:[e.line])")
+	var/msg = "kernel phase [phase_letter(phase)] aborted: [e] ([e.file]:[e.line])"
+	if(report)
+		report_fault(e, msg)
+	else
+		note_fault(msg)
+	return msg
 
 /// The letter of a KERNEL_PHASE_*.
 /proc/phase_letter(phase)

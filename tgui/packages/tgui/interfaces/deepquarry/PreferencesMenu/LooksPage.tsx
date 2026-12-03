@@ -11,7 +11,7 @@ import { type DollRegion, ZoneDoll } from '../shared/ZoneDoll';
 import { WidgetGrid } from './CategoryPage';
 import {
   ColorStrip,
-  ColorSwatch,
+  ColorField,
   normalizeHex,
   PALETTE_SLOTS,
   PaletteSlots,
@@ -519,7 +519,7 @@ const SecondEarCell = ({
   return (
     <Box style={swatchCell}>
       {shown && (
-        <ColorSwatch
+        <ColorField
           color={color ?? fallback ?? '#ffffff'}
           onPick={(hex) => send('set_color', { index, color: hex })}
         />

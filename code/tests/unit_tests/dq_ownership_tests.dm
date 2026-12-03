@@ -484,3 +484,19 @@ CAPABILITIES(/obj/own_test_keyed_source)
 CAPABILITIES(/datum/own_test_hook_holder)
 	ref_one(nameof(subject), on_other_deleted = OTHER_DELETE_ME)
 	ref_one(nameof(tracked), on_unlink = PROC_REF(tracked_gone))
+
+/// rel_list_holds() on an alist trusts a key index row only when the alist really holds the member under that key: a row left behind
+/// (a dead member whose slot a new datum reused) must not read as membership.
+/datum/unit_test/dq_rel_list_holds_rechecks_key_rows/Run()
+	var/datum/holder = new
+	var/datum/member = new
+	var/datum/other = new
+	var/alist/L = alist("a" = other)
+	rel_keys_note(holder, "test_map", member, "a") // a stale row: the index says `member` sits under "a", the alist holds `other` there
+	TEST_ASSERT(!rel_list_holds(L, holder, "test_map", member), "a stale key row is not membership")
+	L["a"] = member
+	TEST_ASSERT(rel_list_holds(L, holder, "test_map", member), "a row the alist agrees with is")
+	rel_keys_clear(holder, "test_map")
+	qdel(holder)
+	qdel(member)
+	qdel(other)

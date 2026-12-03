@@ -1,16 +1,22 @@
 // The character setup's one colour model.
 //
 //  - The palette is five named slots (Primary ... Extra 2), each its own colour preference.
-//  - ColorChoice: a colour field. Five slot dots plus a Custom swatch, the selected one highlighted. A dot links
-//    the field (it saves the slot's name and follows the slot); Custom gives the field its own colour.
-//  - ColorSwatch: a swatch opening a popover of the palette's colours and Custom, a colour picker in place.
+//  - ColorField: every colour field. Clicking its swatch opens a popup listing the five palette slots (colour and
+//    name; choosing one links the field to the slot and it follows it) and a Custom button, a colour picker for a
+//    free colour. A palette slot itself (`ownsColor`) skips the list and opens the picker.
 //  - ColorStrip: a body part's colour fields and opacity.
-//  - PaletteSlots: the slots themselves, each with its paint shortcut: while a slot is the brush, clicking a
-//    field assigns it.
+//  - PaletteSlots: the slots themselves, each editable through its ColorField.
 //
 // The palette reaches every field through ColorToolsContext, which DQCharacterSetup fills from the cached values.
 
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
 import { type HsvaColor, hexToHsva, hsvaToHex } from 'tgui-core/color';
@@ -40,16 +46,15 @@ export const PALETTE_SLOTS: Array<{
 export const isSlotName = (value: unknown): value is SlotName =>
   PALETTE_SLOTS.some((s) => s.slot === value);
 
+/// The slot a stored link names, or null for a colour of its own.
+export const slotOf = (value: unknown): SlotName | null =>
+  isSlotName(value) ? value : null;
+
 export type ColorTools = {
   /// Each slot's current colour.
   slots: Record<SlotName, string>;
   /// Pref key -> the slot it links to ("" or absent: its own colour).
   links: Record<string, string>;
-  /// Every colour the character already wears, distinct, in the order they appear.
-  inUse: string[];
-  /// The slot being painted with, if any.
-  brush: SlotName | null;
-  setBrush: (slot: SlotName | null) => void;
 };
 
 /// The slots' colours from the preference values.
@@ -66,9 +71,6 @@ export const slotColors = (
 export const ColorToolsContext = createContext<ColorTools>({
   slots: {} as Record<SlotName, string>,
   links: {},
-  inUse: [],
-  brush: null,
-  setBrush: () => {},
 });
 
 export const useColorTools = () => useContext(ColorToolsContext);
@@ -84,82 +86,6 @@ export const normalizeHex = (value: unknown): string | null => {
   }
   return null;
 };
-
-/// The colours the character already uses: every "#rrggbb" among the preference values (a colour pref, or a
-/// list of them), distinct, at most `limit`.
-export const colorsInUse = (
-  values: Record<string, unknown>,
-  limit = 16,
-): string[] => {
-  const seen = new Set<string>();
-  for (const value of Object.values(values)) {
-    for (const item of Array.isArray(value) ? value : [value]) {
-      const hex =
-        typeof item === 'string' && HEX.test(item) ? normalizeHex(item) : null;
-      if (hex) seen.add(hex);
-      if (seen.size >= limit) return [...seen];
-    }
-  }
-  return [...seen];
-};
-
-export type ColorCategory = 'skin' | 'hair' | 'eyes' | 'other';
-
-/// Which curated set suits a colour, from the pref key or the label that names it.
-export const colorCategory = (name: string | undefined): ColorCategory => {
-  const n = (name ?? '').toLowerCase();
-  if (/hair|facial|beard|gradient|grad_/.test(n)) return 'hair';
-  if (/eye/.test(n)) return 'eyes';
-  if (/skin|body|fur|scale/.test(n)) return 'skin';
-  return 'other';
-};
-
-/// A short curated set per category, offered as quick swatches beside the Custom picker.
-export const SUGGESTED_COLORS: Record<ColorCategory, string[]> = {
-  skin: [
-    '#f5d7c3',
-    '#e8b796',
-    '#c8a283',
-    '#a97c5b',
-    '#7c5438',
-    '#523221',
-    '#d9e4ec',
-    '#9fc7a0',
-  ],
-  hair: [
-    '#0f0f10',
-    '#3b2a1c',
-    '#5a3b1e',
-    '#8b5a2b',
-    '#c28a45',
-    '#e6c88a',
-    '#b3342d',
-    '#c8c8cc',
-  ],
-  eyes: [
-    '#3b2a1c',
-    '#6b4a2b',
-    '#2e6f9e',
-    '#3f8f5a',
-    '#7a8f3f',
-    '#8a8a92',
-    '#a2306b',
-    '#d4a017',
-  ],
-  other: [
-    '#ffffff',
-    '#c8c8cc',
-    '#6b6b73',
-    '#1c1c20',
-    '#b3342d',
-    '#d98a2b',
-    '#3f8f5a',
-    '#2e6f9e',
-  ],
-};
-
-export const suggestedColors = (name: string | undefined): string[] =>
-  SUGGESTED_COLORS[colorCategory(name)];
 
 const swatchStyle = (color: string, size = 1.25) => ({
   display: 'inline-block',
@@ -223,41 +149,84 @@ export const InlineColorPicker = ({
   );
 };
 
-/// One colour: a swatch that opens its popover. The popover offers the palette's colours and Custom, a picker in
-/// place. `onLink`, for a field that can follow a slot, links it to the slot picked (the slot it follows, `linked`,
-/// is highlighted); without it a slot's colour is copied through `onPick`, which also takes the custom colour.
-export const ColorSwatch = ({
+export type PaletteRow = {
+  slot: SlotName;
+  label: string;
+  color: string;
+  selected: boolean;
+};
+
+/// The popup's palette rows: each slot's name and current colour. A field that can link has its linked slot
+/// selected; one that cannot has the slot whose colour it already shows selected.
+export const paletteRows = (
+  slots: Record<SlotName, string>,
+  hex: string,
+  linked: SlotName | null,
+  canLink: boolean,
+): PaletteRow[] =>
+  PALETTE_SLOTS.map(({ slot, label }) => {
+    const color = normalizeHex(slots[slot]) ?? '#000000';
+    return {
+      slot,
+      label,
+      color,
+      selected: canLink ? linked === slot : color === hex,
+    };
+  });
+
+/// Every colour field in the character setup. Its swatch (and `label`, `hex`) opens a popup: the five palette slots
+/// with their colours and names, and Custom, a colour picker for a free colour. With `onLink` a slot choice links
+/// the field to the slot (it follows the slot, `linked` is highlighted); without it the slot's colour is copied
+/// through `onPick`, which also takes the custom colour. `ownsColor` is for a palette slot itself: there is no
+/// slot to link to, so the popup is the picker alone.
+export const ColorField = ({
   color,
   label,
   onPick,
   onLink,
   linked,
+  ownsColor,
   showHex,
   extra,
 }: {
   color: string;
   label?: string;
-  /// Unused: the curated sets are gone.
-  category?: string;
   onPick: (hex: string) => void;
   onLink?: (slot: SlotName) => void;
   linked?: SlotName | null;
-  /// Unused: Custom picks in place now instead of opening BYOND's picker.
-  onCustom?: () => void;
+  ownsColor?: boolean;
   showHex?: boolean;
-  /// Extra rows for the popover (e.g. a pref's "unset" action).
+  /// Extra rows for the popup (e.g. a pref's "unset" action).
   extra?: ReactNode;
 }) => {
   const { slots } = useColorTools();
   const hex = normalizeHex(color) ?? '#000000';
   const [open, setOpen] = useState(false);
-  const [custom, setCustom] = useState(false);
+  const [custom, setCustom] = useState(!!ownsColor);
   const setOpenState = (value: boolean) => {
     setOpen(value);
-    if (!value) setCustom(false);
+    if (!value) setCustom(!!ownsColor);
   };
+  const trigger = useRef<HTMLSpanElement>(null);
+  // Floating takes no click or dismiss handling of its own once `handleOpen` is given (it passes no interactions),
+  // so the swatch toggles the popup and a press anywhere else closes it.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (
+        target?.closest?.('.dq-color-popup') ||
+        trigger.current?.contains(target as Node)
+      ) {
+        return;
+      }
+      setOpenState(false);
+    };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [open]);
   const pickedSlot = linked ?? null;
-  const customSelected = onLink ? !pickedSlot : true;
+  const rows = paletteRows(slots, hex, pickedSlot, !!onLink);
   return (
     <Floating
       placement="bottom-start"
@@ -270,10 +239,11 @@ export const ColorSwatch = ({
         borderRadius: '0.25em',
         boxShadow: '0 0.3em 1em rgba(0,0,0,0.6)',
         padding: '0.4em',
-        width: '13em',
+        width: '14em',
       }}
       content={
         <Box
+          className="dq-color-popup"
           onKeyDown={(e) => {
             if (e.key === 'Escape') setOpenState(false);
           }}
@@ -283,50 +253,45 @@ export const ColorSwatch = ({
               {label}
             </Box>
           )}
-          <Label fontSize="0.85em" mb={0.2}>
-            Palette
-          </Label>
-          <Box
-            style={{
-              display: 'flex',
-              gap: '0.3em',
-              marginBottom: '0.4em',
-            }}
-          >
-            {PALETTE_SLOTS.map(({ slot, label: slotLabel }) => {
-              const slotHex = slots[slot] ?? '#000000';
-              const selected = onLink
-                ? pickedSlot === slot
-                : normalizeHex(slotHex) === hex;
-              return (
-                <span
-                  key={slot}
-                  className="dq-slot-dot"
-                  title={onLink ? `Link to ${slotLabel}` : slotLabel}
+          {!ownsColor && (
+            <Box
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.1em',
+                marginBottom: '0.4em',
+              }}
+            >
+              {rows.map((row) => (
+                <Button
+                  key={row.slot}
+                  fluid
+                  className="dq-slot-choice"
+                  color="transparent"
+                  selected={row.selected}
+                  tooltip={onLink ? `Follow ${row.label}` : undefined}
                   onClick={() => {
-                    if (onLink) onLink(slot);
-                    else onPick(slotHex);
+                    if (onLink) onLink(row.slot);
+                    else onPick(row.color);
                     setOpenState(false);
                   }}
-                  style={{
-                    ...swatchStyle(slotHex, 1.25),
-                    borderRadius: '50%',
-                    cursor: 'pointer',
-                    outline: selected ? '0.15em solid #fff' : undefined,
-                    outlineOffset: '0.08em',
-                  }}
-                />
-              );
-            })}
-          </Box>
-          <Button
-            fluid
-            icon="eye-dropper"
-            selected={custom || (customSelected && !!onLink)}
-            onClick={() => setCustom((v) => !v)}
-          >
-            Custom
-          </Button>
+                >
+                  <span style={swatchStyle(row.color, 1)} /> {row.label}
+                </Button>
+              ))}
+            </Box>
+          )}
+          {!ownsColor && (
+            <Button
+              fluid
+              className="dq-custom-choice"
+              icon="eye-dropper"
+              selected={custom || (!!onLink && !pickedSlot)}
+              onClick={() => setCustom((v) => !v)}
+            >
+              Custom
+            </Button>
+          )}
           {custom && (
             <InlineColorPicker
               initial={hex}
@@ -341,7 +306,10 @@ export const ColorSwatch = ({
       }
     >
       <span
+        ref={trigger}
         className="dq-swatch"
+        onClick={() => setOpenState(!open)}
+        data-link={pickedSlot ?? 'custom'}
         title={label ? `${label}: ${hex}` : hex}
         style={{
           display: 'inline-flex',
@@ -363,139 +331,44 @@ export const ColorSwatch = ({
   );
 };
 
-/// A colour preference's swatch: writes through dq_update_preference / dq_pick_color.
-export const PrefColorSwatch = ({
+/// A colour preference's field: writes through dq_update_preference. A linkable one (it has an entry in the
+/// links) follows a chosen slot; a palette slot (`ownsColor`) is edited with the picker alone.
+export const PrefColorField = ({
   prefKey,
   value,
   label,
   showHex,
   extra,
+  ownsColor,
 }: {
   prefKey: string;
   value: unknown;
   label?: string;
   showHex?: boolean;
   extra?: ReactNode;
+  ownsColor?: boolean;
 }) => {
   const { act } = useBackend();
+  const { links } = useColorTools();
+  const write = (v: string) =>
+    act('dq_update_preference', { key: prefKey, value: v });
+  const linkable = !ownsColor && prefKey in links;
+  const link = links[prefKey];
   return (
-    <ColorSwatch
+    <ColorField
       color={String(value ?? '#000000')}
       label={label}
       showHex={showHex}
       extra={extra}
-      onPick={(hex) =>
-        act('dq_update_preference', { key: prefKey, value: hex })
-      }
+      ownsColor={ownsColor}
+      onPick={write}
+      onLink={linkable ? write : undefined}
+      linked={slotOf(link)}
     />
   );
 };
 
 export type StripColor = { key: string; label: string };
-
-/// A colour field: the five slot dots plus Custom. `link` is the slot it follows, if any. `onLink` links it,
-/// `onPick` gives it a colour of its own (Custom picks it in place). While a slot is the brush, a click
-/// anywhere on the field assigns that slot.
-export const ColorChoice = ({
-  color,
-  link,
-  label,
-  onLink,
-  onPick,
-  compact,
-}: {
-  color: string;
-  link?: string;
-  label?: string;
-  /// Unused: the curated sets are gone.
-  category?: string;
-  onLink: (slot: SlotName) => void;
-  onPick: (hex: string) => void;
-  /// Unused: Custom picks in place now instead of opening BYOND's picker.
-  onCustom?: () => void;
-  /// One swatch; the slots move into its popover (a table cell).
-  compact?: boolean;
-}) => {
-  const { slots, brush } = useColorTools();
-  const linked = isSlotName(link) ? link : null;
-  const hex = normalizeHex(color) ?? '#000000';
-  if (compact) {
-    return (
-      <span
-        className="dq-color-choice"
-        data-link={linked ?? 'custom'}
-        title={linked ? `Linked to ${linked}` : hex}
-        onClickCapture={(e) => {
-          if (!brush) return;
-          e.stopPropagation();
-          e.preventDefault();
-          onLink(brush);
-        }}
-        style={{
-          display: 'inline-flex',
-          borderRadius: '0.25em',
-          cursor: brush ? 'copy' : undefined,
-        }}
-      >
-        <ColorSwatch
-          color={hex}
-          onPick={onPick}
-          onLink={onLink}
-          linked={linked}
-        />
-      </span>
-    );
-  }
-  return (
-    <span
-      className="dq-color-choice"
-      data-link={linked ?? 'custom'}
-      onClickCapture={(e) => {
-        if (!brush) return;
-        e.stopPropagation();
-        e.preventDefault();
-        onLink(brush);
-      }}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: '0.3em',
-        padding: '0.15em 0.3em',
-        borderRadius: '0.25em',
-        background: 'rgba(255,255,255,0.05)',
-        cursor: brush ? 'copy' : undefined,
-      }}
-    >
-      {label && <span style={{ minWidth: '4.5em' }}>{label}</span>}
-      {PALETTE_SLOTS.map(({ slot, label: slotLabel }) => (
-        <span
-          key={slot}
-          className="dq-slot-dot"
-          title={`Link to ${slotLabel}`}
-          onClick={() => onLink(slot)}
-          style={{
-            ...swatchStyle(slots[slot] ?? '#000000', 1.25),
-            borderRadius: '50%',
-            cursor: 'pointer',
-            outline: linked === slot ? '0.15em solid #fff' : undefined,
-            outlineOffset: '0.08em',
-          }}
-        />
-      ))}
-      <span
-        style={{
-          borderRadius: '0.25em',
-          outline: linked ? undefined : '0.15em solid #fff',
-          outlineOffset: '0.08em',
-          display: 'inline-flex',
-        }}
-      >
-        <ColorSwatch color={hex} label="Custom" onPick={onPick} />
-      </span>
-    </span>
-  );
-};
 
 /// A body part's colour fields and opacity.
 export const ColorStrip = ({
@@ -505,7 +378,7 @@ export const ColorStrip = ({
   compact,
 }: {
   colors: StripColor[];
-  /// Swatches only, and opacity sliders that shrink: for table cells.
+  /// Opacity sliders that shrink: for table cells.
   compact?: boolean;
   /// Opacity prefs (0-255) shown after the fields.
   alphas?: StripColor[];
@@ -523,12 +396,11 @@ export const ColorStrip = ({
       }}
     >
       {colors.map((c) => (
-        <SwatchAnchor key={c.key} prefKey={c.key}>
-          <ColorChoice
+        <SwatchAnchor key={c.key}>
+          <ColorField
             color={String(values[c.key] ?? '#000000')}
-            link={links[c.key]}
-            label={c.label}
-            compact={compact}
+            label={c.label || undefined}
+            linked={slotOf(links[c.key])}
             onLink={(slot) =>
               act('dq_update_preference', { key: c.key, value: slot })
             }
@@ -539,7 +411,7 @@ export const ColorStrip = ({
         </SwatchAnchor>
       ))}
       {(alphas ?? []).map((a) => (
-        <SwatchAnchor key={a.key} prefKey={a.key} grow>
+        <SwatchAnchor key={a.key} grow>
           <Box
             style={{
               display: 'flex',
@@ -575,7 +447,6 @@ const SwatchAnchor = ({
   children,
   grow,
 }: {
-  prefKey: string;
   children: ReactNode;
   grow?: boolean;
 }) => (
@@ -589,35 +460,24 @@ const SwatchAnchor = ({
   </Box>
 );
 
-/// The palette: each slot's colour and name. Clicking the name makes it the brush.
+/// The palette: each slot's name and colour. Clicking a slot's colour opens the picker, and the change is written
+/// to that slot's preference at once.
 export const PaletteSlots = ({
   values,
 }: {
   values: Record<string, unknown>;
-}) => {
-  const { brush, setBrush } = useColorTools();
-  return (
-    <Box style={{ display: 'flex', flexDirection: 'column', gap: '0.2em' }}>
-      {PALETTE_SLOTS.map(({ slot, prefKey, label }) => (
-        <SwatchAnchor key={slot} prefKey={prefKey}>
-          <Box style={{ display: 'flex', alignItems: 'center', gap: '0.3em' }}>
-            <PrefColorSwatch prefKey={prefKey} value={values[prefKey]} />
-            <Button
-              fluid
-              color="transparent"
-              selected={brush === slot}
-              tooltip={
-                brush === slot
-                  ? 'Stop painting'
-                  : `Paint: click colour fields to link them to ${label}`
-              }
-              onClick={() => setBrush(brush === slot ? null : slot)}
-            >
-              {label}
-            </Button>
-          </Box>
-        </SwatchAnchor>
-      ))}
-    </Box>
-  );
-};
+}) => (
+  <Box style={{ display: 'flex', flexDirection: 'column', gap: '0.2em' }}>
+    {PALETTE_SLOTS.map(({ slot, prefKey, label }) => (
+      <SwatchAnchor key={slot}>
+        <PrefColorField
+          prefKey={prefKey}
+          value={values[prefKey]}
+          label={label}
+          showHex
+          ownsColor
+        />
+      </SwatchAnchor>
+    ))}
+  </Box>
+);

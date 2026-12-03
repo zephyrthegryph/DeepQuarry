@@ -129,6 +129,9 @@ GLOBAL_VAR(stat_dead_source) // never set: a hold whose datum source is gone kee
 	var/problem = stat_hold_refusal(E, def, source, value, lasts, clock, override, key)
 	if(!problem && override && def.rule == STAT_RULE_SET)
 		problem = "a SET stat has no override: grant or revoke instead"
+	// An untimed hold that outlives its source would have no source, no end and nothing release() can name once the source dies.
+	if(!problem && outlives_source && isnull(lasts) && isnull(until))
+		problem = "outlives_source = TRUE needs lasts = or until =: an untimed hold that outlived its source could never be released"
 	if(problem)
 		declare_report("hold([E?.type], [def ? def.name : stat]): [problem]")
 		return null
