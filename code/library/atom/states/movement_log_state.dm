@@ -3,6 +3,7 @@
 
 /datum/movement_log_state
 	parent_type = /datum/lazy_state
+	/// The fields of one holder's row.
 	var/last_high_pressure_movement_air_cycle = 0
 	/// Direction of the last step (the old /atom/movable last_move), written by Move()/doMove(); a stopped mover holds nothing.
 	var/last_move = 0

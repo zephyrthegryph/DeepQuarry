@@ -84,6 +84,12 @@ gen_names+=(check_variants)
 gen_names+=(check_mapping_dme)
 if selftest_wanted '^tools/(build/(gen_mapping_dme|dm_filecache)\.py|ci/(variant_census|check_variants)\.py)$'; then run_gen gen_mapping_incremental tools/build/gen_mapping_dme.py --verify-incremental; gen_names+=(gen_mapping_incremental); fi
 
+# Tracked text source is valid UTF-8 (BYOND 516 and Biome read it so): a cp1252 dash or quote fails here. Fixtures that hold invalid bytes on
+# purpose are listed under [lint.utf8] in tools/ci/lint_scopes.toml.
+run_gen check_utf8 tools/ci/check_utf8.py --check
+gen_names+=(check_utf8)
+if selftest_wanted '^tools/ci/(check_utf8\.py|lint_scopes\.toml)$'; then run_gen check_utf8_selftest tools/ci/check_utf8.py --selftest; gen_names+=(check_utf8_selftest); fi
+
 # .gitattributes must name files that exist and merge drivers that exist (a move once left the _unit_tests.dm union rule dead).
 ( bash tools/ci/check_gitattributes.sh >"$gen_dir/gitattributes_check.out" 2>&1; echo $? >"$gen_dir/gitattributes_check.rc" ) &
 gen_names+=(gitattributes_check)

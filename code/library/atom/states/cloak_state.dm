@@ -3,5 +3,6 @@
 
 /datum/cloak_state
 	parent_type = /datum/lazy_state
+	/// The fields of one holder's row.
 	var/image/cloak_selfimage
 	var/cloaked = FALSE

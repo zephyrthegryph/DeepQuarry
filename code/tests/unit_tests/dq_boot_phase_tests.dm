@@ -27,3 +27,30 @@
 	GLOB.boot_phase_us = saved_us
 	GLOB.boot_phase_calls = saved_calls
 	GLOB.boot_phase_type_us = saved_types
+
+/// The boot split (code/engine/kernel/boot_phase.dm): the boot map load filled a row per kind of atom it scanned, with its atom count, and a row per
+/// step of closing the load frame; the logged line names every row and the total, and a lazy system init that ran inside the load is named in it.
+/datum/unit_test/dq_atoms_boot_split_filled
+
+/datum/unit_test/dq_atoms_boot_split_filled/Run()
+	var/list/split = GLOB.atoms_boot_split
+	TEST_ASSERT(!isnull(split["turfs"]) && split["turfs"] >= 0, "the boot map load timed the turfs it initialized")
+	TEST_ASSERT(GLOB.atoms_boot_split_counts["turfs"] > 0, "the boot split counted the turfs the map scan initialized")
+	for(var/step in list("relation index flush", "stat settles", "machine power binds", "decl and heat binds", "after_init entries", "queued deletions"))
+		TEST_ASSERT(!isnull(split[step]), "the boot split has no row for the frame's closing step '[step]'")
+	var/total = 0
+	for(var/step in split)
+		TEST_ASSERT(split[step] >= 0, "the boot split row '[step]' is negative")
+		total += split[step]
+	var/line = atoms_boot_split_text(list())
+	TEST_ASSERT(findtext(line, "turfs ") && findtext(line, "after_init entries ") && findtext(line, "total [round(total / 1000000, 0.01)]s"), "the logged split line misses a row or its total: [line]")
+	// A lazy init recorded after the snapshot is named; one recorded before it is not.
+	var/list/saved = lazy_system_init_ds?.Copy()
+	if(!lazy_system_init_ds)
+		lazy_system_init_ds = list()
+	lazy_system_init_ds["dq_test lazy system"] += 5
+	var/list/before = lazy_system_init_ds.Copy()
+	TEST_ASSERT(!findtext(atoms_boot_split_text(before), "dq_test lazy system"), "a lazy init that ran before the load is named in its split")
+	lazy_system_init_ds["dq_test lazy system"] += 12
+	TEST_ASSERT(findtext(atoms_boot_split_text(before), "dq_test lazy system 1.2s"), "a lazy init that ran inside the load is not named with its own seconds")
+	lazy_system_init_ds = saved

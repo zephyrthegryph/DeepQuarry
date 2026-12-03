@@ -156,7 +156,7 @@ its prebuilt DLL; "after" is `rewrite/k-boot` with the 4b DLL.
 | DreamDaemon private, booted | ~1,550 MB | 1,440-1,540 MB |
 
 Two earlier base boots taken while two Rust/DM builds ran on the machine gave
-110 s and 85 s, so treat single-boot timings as ±5 s.
+110 s and 85 s, so treat single-boot timings as Â±5 s.
 
 `benchmark_rust_mark()` now also logs `BENCH_RUST_MARK` lines, and SSair marks
 its turf visuals step and its first eight fires, so a boot keeps its memory

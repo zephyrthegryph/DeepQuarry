@@ -162,15 +162,15 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 		return !!cation && cation != CHEM_ION_HYDROGEN && cation != CHEM_ION_HEAVY_METAL
 	return is_organic() && has_group(CHEM_GROUP_AMINE) && !has_group(CHEM_GROUP_CARBOXYL) && !has_group(CHEM_GROUP_PHOSPHATE)
 
-/// A copy with `from` (a group) replaced by `to` once; null when it does not have `from`. `to` null takes the group away.
-/datum/chem_structure/proc/swap_group(from, to)
+/// A copy with `from` (a group) replaced by `replacement` once; null when it does not have `from`. `replacement` null takes the group away.
+/datum/chem_structure/proc/swap_group(from, replacement)
 	RETURN_TYPE(/datum/chem_structure)
 	if(!(from in groups))
 		return null
 	var/list/made = groups.Copy()
 	made -= from // removes one
-	if(to)
-		made += to
+	if(replacement)
+		made += replacement
 	return chem_structure_make(cores, made, links, cation, anion)
 
 /// A copy with a metal centre of this metal (a cation) bound on: null when it already has one.
@@ -193,14 +193,14 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	made += group
 	return chem_structure_make(cores, made, links, cation, anion)
 
-/// A copy with `from` (a core) replaced by `to` once; null when it does not have `from`.
-/datum/chem_structure/proc/swap_core(from, to)
+/// A copy with `from` (a core) replaced by `replacement` once; null when it does not have `from`.
+/datum/chem_structure/proc/swap_core(from, replacement)
 	RETURN_TYPE(/datum/chem_structure)
 	if(!(from in cores))
 		return null
 	var/list/made = cores.Copy()
 	made -= from
-	made += to
+	made += replacement
 	return chem_structure_make(made, groups, links, cation, anion)
 
 // ---- derived: formula ----

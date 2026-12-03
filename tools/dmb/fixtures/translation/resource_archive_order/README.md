@@ -14,9 +14,9 @@ The `reparent_next_pass`, `explicit_lexical_parent`, and `reparent_parent_late` 
 
 `procedure_group_first` and `field_group_first` distinguish the first procedure-group creation from the first resource-bearing field declaration. An earlier resource-free procedure seeds the procedure group, producing B,A; otherwise field A followed by procedure B produces A,B.
 
-`reparented_procedure_group` requires C,A,B: the explicitly reparented owner’s procedure resources also wait for its actual parent in the next pass.
+`reparented_procedure_group` requires C,A,B: the explicitly reparented ownerâ€™s procedure resources also wait for its actual parent in the next pass.
 
-`reparented_descendants` requires C,A,B: lexical descendants share an explicitly reparented ancestor’s unresolved actual-parent dependency.
+`reparented_descendants` requires C,A,B: lexical descendants share an explicitly reparented ancestorâ€™s unresolved actual-parent dependency.
 
 `client_procedure_namespaces` requires B,A,C: an earlier explicit `/proc` namespace groups later ordinary procedures ahead of an intervening bare `New` body and a later `/verb` namespace. `bare_method_empty_phase` requires A,B and rejects treating an earlier empty bare method as creation of the explicit `/proc` namespace.
 
