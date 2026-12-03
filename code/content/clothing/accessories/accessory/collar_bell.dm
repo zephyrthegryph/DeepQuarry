@@ -7,7 +7,7 @@
 	var/jingled = 0
 
 CAPABILITIES(/obj/item/clothing/accessory/collar/bell)
-	op("bell_jinglebell_verb", menu(), label("Jingle Bell"), needs(carried()), then(PROC_REF(bell_jinglebell_verb)))
+	op("bell_jinglebell_verb", menu(button = "Jingle Bell"), label("Jingle Bell"), needs(carried()), then(PROC_REF(bell_jinglebell_verb)))
 
 /// Old verb "Jingle Bell".
 /obj/item/clothing/accessory/collar/bell/proc/bell_jinglebell_verb(datum/act/op/A)

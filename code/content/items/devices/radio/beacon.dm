@@ -50,4 +50,4 @@ REGISTRY_MEMBERSHIP(/obj/item/radio/beacon, REGISTRY_BEACONS)
 
 /// Old object verbs.
 CAPABILITIES(/obj/item/radio/beacon)
-	op("alter_signal_effect", menu(), label("Alter Beacon's Signal"), needs(carried()), asks(/datum/prompt/text, fields = list("question" = "Enter the beacon's new signal code.", "title" = "Alter Beacon's Signal", "default" = nameof(code), "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0), step = "beacon_signal"), then(PROC_REF(alter_signal_effect)))
+	op("alter_signal_effect", menu(button = "Alter Beacon's Signal"), label("Alter Beacon's Signal"), needs(carried()), asks(/datum/prompt/text, fields = list("question" = "Enter the beacon's new signal code.", "title" = "Alter Beacon's Signal", "default" = nameof(code), "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0), step = "beacon_signal"), then(PROC_REF(alter_signal_effect)))

@@ -8,7 +8,7 @@
 
 CAPABILITIES(/obj/item/clothing/glasses/hud/health/eyepatch)
 	configure(item_worn(covers = 0))
-	op("switch_eye", menu(), label("Switch Eyepatch"), needs(carried(), req(PROC_REF(eye_switch_allowed), because = MSG(op/not_available))), then(PROC_REF(eye_switched)))
+	op("switch_eye", inputs(hand(), menu(button = "Switch Eyepatch")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), when(carried()), label("Switch Eyepatch"), needs(req(PROC_REF(eye_switch_allowed), because = MSG(op/not_available))), then(PROC_REF(eye_switched)))
 
 
 /obj/item/clothing/glasses/hud/health/eyepatch/proc/eye_switch_allowed(datum/act/op/A)

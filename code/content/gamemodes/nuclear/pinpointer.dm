@@ -349,7 +349,7 @@ CAPABILITIES(/obj/item/pinpointer/shuttle)
 /// Old object verbs.
 CAPABILITIES(/obj/item/pinpointer/advpinpointer)
 	ref_one(nameof(target))
-	op("advpinpointer_toggle_mode_effect", menu(), label("Toggle Pinpointer Mode"),
+	op("advpinpointer_toggle_mode_effect", inputs(hand(), menu(button = "Toggle Pinpointer Mode")), answers(INTENT_TOGGLE), when(carried()), label("Toggle Pinpointer Mode"),
 		asks(/datum/prompt/choice/pinpointer_carried/mode, fields = list("title" = "Pinpointer Mode Select", "question" = "Please select the mode you want to put the pinpointer in.", "choices" = list("Location", "Disk Recovery", "Other Signature"), "buttons" = TRUE), step = "mode"),
 		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the x coordinate to search for."), step = "location_x", when = PROC_REF(mode_is_location)),
 		asks(/datum/prompt/number/pinpointer_coordinate, fields = list("question" = "Please input the y coordinate to search for."), step = "location_y", when = PROC_REF(mode_is_location)),

@@ -74,7 +74,7 @@ CAPABILITIES(/obj/item/gun/energy/chameleon)
 	the appropriate verb in the chameleon items tab. Any beams or projectiles fired from this gun are actually holograms and useless for actual combat. \
 	Projecting these holograms over distance uses a little bit of charge."))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(chameleon_emp_reveal)))
-	op("energy_chameleon_change_verb", menu(), label("Change Gun Appearance"), needs(carried()), asks(/datum/prompt/choice, fields = list("question" = "Choose an appearance.", "title" = "Chameleon", "choices" = computed(PROC_REF(energy_chameleon_change_verb_a1_choices)), "timeout" = 0), step = "a1"), then(PROC_REF(energy_chameleon_change_verb)))
+	op("energy_chameleon_change_verb", menu(button = "Change Gun Appearance"), label("Change Gun Appearance"), needs(carried()), asks(/datum/prompt/choice, fields = list("question" = "Choose an appearance.", "title" = "Chameleon", "choices" = computed(PROC_REF(energy_chameleon_change_verb_a1_choices)), "timeout" = 0), step = "a1"), then(PROC_REF(energy_chameleon_change_verb)))
 
 /// Old verb "Change Gun Appearance".
 /obj/item/gun/energy/chameleon/proc/energy_chameleon_change_verb_a1_choices(datum/act/op/A)

@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/pda)
 	owns_one(nameof(pai), /obj/item/paicard)
 	drag_onto(PROC_REF(mousedrop_input))
 	interface("Pda", title = "Personal Data Assistant", state = nameof(GLOB.tgui_inventory_state), forwards = nameof(current_app), pressed = PROC_REF(pda_pressed))
-	ui_shape(theme = nullable(schema_text()), owner = nullable(schema_text()), ownjob = nullable(schema_text()), idInserted = bool(), idLink = schema_text(), useRetro = bool(), touch_silent = bool(), cartridge_name = schema_text(), stationTime = schema_text(), app = row(name = schema_text(), icon = schema_text(), template = schema_text(), has_back = bool(), is_home = bool()), apps = map_of(schema_text(), list_of(row(name = schema_text(), icon = schema_text(), notify_icon = schema_text(), ref = num()))), categories = list_of(schema_text()), pai = bool(), notifying = map_of(schema_text(), bool()))
+	ui_shape(theme = nullable(schema_text()), owner = nullable(schema_text()), ownjob = nullable(schema_text()), idInserted = bool(), idLink = schema_text(), useRetro = bool(), touch_silent = bool(), cartridge_name = schema_text(), pen = bool(), stationTime = schema_text(), app = row(name = schema_text(), icon = schema_text(), template = schema_text(), has_back = bool(), is_home = bool()), apps = map_of(schema_text(), list_of(row(name = schema_text(), icon = schema_text(), notify_icon = schema_text(), ref = num()))), categories = list_of(schema_text()), pai = bool(), notifying = map_of(schema_text(), bool()))
 	without("ui_open")
 	op("Home", ui_act("Home"), then(PROC_REF(ui_act_home)))
 	op("StartProgram", ui_act("StartProgram", arg("program", schema_ref(/datum/data/pda/app))), then(PROC_REF(ui_act_startprogram)))
@@ -96,10 +96,9 @@ CAPABILITIES(/obj/item/pda)
 	op("item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(interaction_item)))
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), when(req_actor_kind(/mob/living/silicon, not = TRUE)), then(PROC_REF(interaction_alt)))
 	op("pda_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(pda_self)))
-	op("pda_verb_reset", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Reset PDA"), when(req_actor_kind(/mob/living/silicon, not = TRUE)), needs(carried()), then(PROC_REF(pda_verb_reset)))
-	op("pda_verb_remove_id", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Remove id"), when(req_actor_kind(/mob/living/silicon, not = TRUE)), needs(carried()), then(PROC_REF(pda_verb_remove_id)))
-	op("pda_verb_remove_pen", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Remove pen"), when(req_actor_kind(/mob/living/silicon, not = TRUE)), needs(carried()), then(PROC_REF(pda_verb_remove_pen)))
-	op("pda_verb_remove_cartridge", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Remove cartridge"), when(req_actor_kind(/mob/living/silicon, not = TRUE)), needs(carried(), req(PROC_REF(can_remove_cartridge_holds))), then(PROC_REF(pda_verb_remove_cartridge)))
+	// The Settings section's buttons: reset to the home screen and take the slotted pen out (the ID and the cartridge already eject there and by Alt-click).
+	op("ResetPda", ui_act("ResetPda"), then(PROC_REF(ui_act_reset_pda)))
+	op("RemovePen", ui_act("RemovePen"), then(PROC_REF(ui_act_remove_pen)))
 	owns_one(nameof(id), on_destroy = ON_DESTROY_DELETE, only_if = nameof(delete_id), otherwise = ON_DESTROY_SPILL)
 	ref_many(nameof(notifying_programs))
 	ref_one(nameof(current_app))
@@ -375,62 +374,17 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 	else
 		to_chat(user, span_notice("This PDA does not have a pen in it."))
 
-/// Old Reset PDA verb.
-/obj/item/pda/proc/pda_verb_reset(datum/act/op/A)
-	var/mob/user = A.actor
-	if(can_use(user))
-		start_program(find_program(/datum/data/pda/app/main_menu))
-		rel_clear(src, nameof(notifying_programs))
-		to_chat(user, span_notice("You press the reset button on \the [src]."))
-	else
-		to_chat(user, span_notice("You cannot do this while restrained."))
-
-/// Old Remove id verb.
-/obj/item/pda/proc/pda_verb_remove_id(datum/act/op/A)
-	var/mob/user = A.actor
-	if ( can_use(user) )
-		if(id)
-			remove_id(user)
-		else
-			to_chat(user, span_notice("This PDA does not have an ID in it."))
-	else
-		to_chat(user, span_notice("You cannot do this while restrained."))
-
-/// Old Remove pen verb.
-/obj/item/pda/proc/pda_verb_remove_pen(datum/act/op/A)
-	var/mob/user = A.actor
-	if ( can_use(user) )
-		remove_pen(user)
-	else
-		to_chat(user, span_notice("You cannot do this while restrained."))
-
-/// Requirement: TRUE, or why the cartridge can't be ejected. Silicons are turned away silently by the verb.
-/obj/item/pda/proc/can_remove_cartridge_reason(mob/user)
-	if(!can_use(user))
-		return "you cannot do this while restrained"
-	if(isnull(cartridge))
-		return "there's no cartridge to eject"
-	return null
-
-/// Requirement: the cartridge can be ejected.
-/obj/item/pda/proc/can_remove_cartridge_holds(datum/act/op/A)
-	return can_remove_cartridge_reason(A.actor)
-
-/// Why can_remove_cartridge_holds refuses.
-/obj/item/pda/proc/pda_verb_remove_cartridge(datum/act/op/A)
-	var/mob/user = A.actor
-	cartridge.forceMove(get_turf(src))
-	if(ismob(loc))
-		var/mob/M = loc
-		M.put_in_hands(cartridge)
-	if (cartridge.radio)
-		rel_clear(cartridge.radio, nameof(/obj/item/radio/integrated::hostpda))
-	to_chat(user, span_notice("You remove \the [cartridge] from the [name]."))
-	play_sfx(src, SFX_MACHINES_ID_SWIPE, 2)
-	rel_take(src, nameof(cartridge))
-	update_programs()
-	update_shortcuts()
+/// The window's Reset button: back to the home screen, every notification cleared.
+/obj/item/pda/proc/ui_act_reset_pda(datum/act/op/A)
+	. = TRUE
 	start_program(find_program(/datum/data/pda/app/main_menu))
+	rel_clear(src, nameof(notifying_programs))
+	to_chat(A.actor, span_notice("You press the reset button on \the [src]."))
+
+/// The window's pen button: the slotted pen comes out, into a free hand when there is one.
+/obj/item/pda/proc/ui_act_remove_pen(datum/act/op/A)
+	. = TRUE
+	remove_pen(A.actor)
 
 /obj/item/pda/proc/id_check(mob/user, choice)//To check for IDs; 1 for in-pda use, 2 for out of pda use.
 	if(choice == 1)

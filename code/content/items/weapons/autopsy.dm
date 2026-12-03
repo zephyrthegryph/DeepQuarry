@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/autopsy_scanner)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_DEVICE, pickup = SFX_ITEMS_PICKUP_DEVICE))
 	owns_many(nameof(chemtraces))
 	owns_many(nameof(wdata))
-	op("print_data_effect", menu(), label("Print Data"), needs(req_adjacent(), req_capable(), req(PROC_REF(can_print_data_holds))), then(PROC_REF(print_data_effect)))
+	op("print_data_effect", menu(button = "Print Data"), label("Print Data"), needs(req_adjacent(), req_capable(), req(PROC_REF(can_print_data_holds))), then(PROC_REF(print_data_effect)))
 
 /datum/autopsy_data_scanner
 	var/weapon = null // this is the DEFINITE weapon type that was used

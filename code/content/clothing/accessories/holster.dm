@@ -75,7 +75,7 @@ CAPABILITIES(/obj/item/clothing/accessory/holster)
 	holder_takes(req_tag(TAG_HOLSTERABLE, because = MSG(holster/not_holsterable)))
 	op("holster_draw_hand", hand(), ungated(), stance(I_HURT), priority(OP_PRIORITY_DEFAULT - 1), label("Draw"), then(PROC_REF(holster_draw_hand)))
 	op("holster_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Holster item"), then(PROC_REF(holster_item)))
-	op("holster_quick_holster_verb", menu(), label("Holster"), needs(carried()), then(PROC_REF(holster_quick_holster_verb)))
+	op("holster_quick_holster_verb", menu(button = "Holster"), label("Holster"), needs(carried()), then(PROC_REF(holster_quick_holster_verb)))
 	owns_one(nameof(holstered), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand: draw from an attached holster in combat mode.

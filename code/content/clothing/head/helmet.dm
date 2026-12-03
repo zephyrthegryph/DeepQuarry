@@ -286,7 +286,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/combat/bedevere)
 	configure(atom_rules(armor_spec = "melee=80;bullet=50;laser=10"))
 	configure(item_protection(siemens = 2))
 	op("bedevere_visor_self", in_hand(), label("Toggle visor"), then(PROC_REF(bedevere_visor_self)))
-	op("bedevere_toggle_verb", menu(), label("Adjust helmet visor"), needs(carried()), then(PROC_REF(bedevere_toggle_verb_op)))
+	op("bedevere_toggle_verb", inputs(hand(), menu(button = "Adjust helmet visor")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust helmet visor"), when(carried()), then(PROC_REF(bedevere_toggle_verb_op)))
 
 /// The bedevere_toggle_verb op: the verb's effect, as the old resolver ran it.
 /obj/item/clothing/head/helmet/combat/bedevere/proc/bedevere_toggle_verb_op(datum/act/op/A)
@@ -346,7 +346,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/combat/bedevere_costume)
 	configure(atom_rules(armor_spec = ""))
 	configure(item_protection(siemens = 1))
 	op("bedevere_costume_visor_self", in_hand(), label("Toggle visor"), then(PROC_REF(bedevere_costume_visor_self)))
-	op("bedevere_costume_toggle_verb", menu(), label("Adjust helmet visor"), needs(carried()), then(PROC_REF(bedevere_costume_toggle_verb_op)))
+	op("bedevere_costume_toggle_verb", inputs(hand(), menu(button = "Adjust helmet visor")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust helmet visor"), when(carried()), then(PROC_REF(bedevere_costume_toggle_verb_op)))
 
 /// The bedevere_costume_toggle_verb op: the verb's effect, as the old resolver ran it.
 /obj/item/clothing/head/helmet/combat/bedevere_costume/proc/bedevere_costume_toggle_verb_op(datum/act/op/A)

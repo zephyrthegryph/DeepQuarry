@@ -30,7 +30,7 @@
 	has_sensor = FALSE // Reveals ling, and doesn't make sense anyway!
 
 CAPABILITIES(/obj/item/clothing/under/chameleon/changeling)
-	op("changeling_under_shred_verb", menu(), label("Shred Jumpsuit"), needs(carried()), then(PROC_REF(changeling_under_shred_verb)))
+	op("changeling_under_shred_verb", menu(button = "Shred Jumpsuit"), label("Shred Jumpsuit"), needs(carried()), then(PROC_REF(changeling_under_shred_verb)))
 
 /// Old verb "Shred Jumpsuit".
 /obj/item/clothing/under/chameleon/changeling/proc/changeling_under_shred_verb(datum/act/op/A)
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/clothing/under/chameleon/changeling)
 
 CAPABILITIES(/obj/item/clothing/head/chameleon/changeling)
 	configure(atom_rules(emp_protection = EMP_PROTECT_SELF))
-	op("changeling_head_shred_verb", menu(), label("Shred Helmet"), needs(carried()), then(PROC_REF(changeling_head_shred_verb)))
+	op("changeling_head_shred_verb", menu(button = "Shred Helmet"), label("Shred Helmet"), needs(carried()), then(PROC_REF(changeling_head_shred_verb)))
 
 /// Old verb "Shred Helmet".
 /obj/item/clothing/head/chameleon/changeling/proc/changeling_head_shred_verb(datum/act/op/A)
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/item/clothing/head/chameleon/changeling)
 
 CAPABILITIES(/obj/item/clothing/suit/chameleon/changeling)
 	configure(atom_rules(emp_protection = EMP_PROTECT_SELF))
-	op("changeling_suit_shred_verb", menu(), label("Shred Suit"), needs(carried()), then(PROC_REF(changeling_suit_shred_verb)))
+	op("changeling_suit_shred_verb", menu(button = "Shred Suit"), label("Shred Suit"), needs(carried()), then(PROC_REF(changeling_suit_shred_verb)))
 
 /// Old verb "Shred Suit".
 /obj/item/clothing/suit/chameleon/changeling/proc/changeling_suit_shred_verb(datum/act/op/A)
@@ -101,7 +101,7 @@ CAPABILITIES(/obj/item/clothing/suit/chameleon/changeling)
 
 CAPABILITIES(/obj/item/clothing/shoes/chameleon/changeling)
 	configure(atom_rules(emp_protection = EMP_PROTECT_SELF))
-	op("changeling_shoes_shred_verb", menu(), label("Shred Shoes"), needs(carried()), then(PROC_REF(changeling_shoes_shred_verb)))
+	op("changeling_shoes_shred_verb", menu(button = "Shred Shoes"), label("Shred Shoes"), needs(carried()), then(PROC_REF(changeling_shoes_shred_verb)))
 
 /// Old verb "Shred Shoes".
 /obj/item/clothing/shoes/chameleon/changeling/proc/changeling_shoes_shred_verb(datum/act/op/A)
@@ -126,7 +126,7 @@ CAPABILITIES(/obj/item/clothing/shoes/chameleon/changeling)
 
 CAPABILITIES(/obj/item/storage/backpack/chameleon/changeling)
 	configure(atom_rules(emp_protection = EMP_PROTECT_SELF))
-	op("changeling_backpack_shred_verb", menu(), label("Shred Backpack"), needs(carried()), then(PROC_REF(changeling_backpack_shred_verb)))
+	op("changeling_backpack_shred_verb", menu(button = "Shred Backpack"), label("Shred Backpack"), needs(carried()), then(PROC_REF(changeling_backpack_shred_verb)))
 
 /// Old verb "Shred Backpack".
 /obj/item/storage/backpack/chameleon/changeling/proc/changeling_backpack_shred_verb(datum/act/op/A)
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/item/storage/backpack/chameleon/changeling)
 
 CAPABILITIES(/obj/item/clothing/gloves/chameleon/changeling)
 	configure(atom_rules(emp_protection = EMP_PROTECT_SELF))
-	op("changeling_gloves_shred_verb", menu(), label("Shred Gloves"), needs(carried()), then(PROC_REF(changeling_gloves_shred_verb)))
+	op("changeling_gloves_shred_verb", menu(button = "Shred Gloves"), label("Shred Gloves"), needs(carried()), then(PROC_REF(changeling_gloves_shred_verb)))
 
 /// Old verb "Shred Gloves".
 /obj/item/clothing/gloves/chameleon/changeling/proc/changeling_gloves_shred_verb(datum/act/op/A)
@@ -180,7 +180,7 @@ CAPABILITIES(/obj/item/clothing/gloves/chameleon/changeling)
 
 CAPABILITIES(/obj/item/clothing/mask/chameleon/changeling)
 	configure(atom_rules(emp_protection = EMP_PROTECT_SELF))
-	op("changeling_mask_shred_verb", menu(), label("Shred Mask"), needs(carried()), then(PROC_REF(changeling_mask_shred_verb)))
+	op("changeling_mask_shred_verb", menu(button = "Shred Mask"), label("Shred Mask"), needs(carried()), then(PROC_REF(changeling_mask_shred_verb)))
 
 /// Old verb "Shred Mask".
 /obj/item/clothing/mask/chameleon/changeling/proc/changeling_mask_shred_verb(datum/act/op/A)
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/item/clothing/mask/chameleon/changeling)
 
 CAPABILITIES(/obj/item/clothing/glasses/chameleon/changeling)
 	configure(atom_rules(emp_protection = EMP_PROTECT_SELF))
-	op("changeling_glasses_shred_verb", menu(), label("Shred Glasses"), needs(carried()), then(PROC_REF(changeling_glasses_shred_verb)))
+	op("changeling_glasses_shred_verb", menu(button = "Shred Glasses"), label("Shred Glasses"), needs(carried()), then(PROC_REF(changeling_glasses_shred_verb)))
 
 /// Old verb "Shred Glasses".
 /obj/item/clothing/glasses/chameleon/changeling/proc/changeling_glasses_shred_verb(datum/act/op/A)
@@ -226,7 +226,7 @@ CAPABILITIES(/obj/item/clothing/glasses/chameleon/changeling)
 
 CAPABILITIES(/obj/item/storage/belt/chameleon/changeling)
 	configure(atom_rules(emp_protection = EMP_PROTECT_SELF))
-	op("changeling_belt_shred_verb", menu(), label("Shred Belt"), needs(carried()), then(PROC_REF(changeling_belt_shred_verb)))
+	op("changeling_belt_shred_verb", menu(button = "Shred Belt"), label("Shred Belt"), needs(carried()), then(PROC_REF(changeling_belt_shred_verb)))
 
 /// Old verb "Shred Belt".
 /obj/item/storage/belt/chameleon/changeling/proc/changeling_belt_shred_verb(datum/act/op/A)
@@ -253,7 +253,7 @@ CAPABILITIES(/obj/item/storage/belt/chameleon/changeling)
 
 CAPABILITIES(/obj/item/card/id/syndicate/changeling)
 	setup(PROC_REF(register_to_carrier))
-	op("changeling_syndicate_shred_verb", menu(), label("Shred ID Card"), needs(carried()), then(PROC_REF(changeling_syndicate_shred_verb)))
+	op("changeling_syndicate_shred_verb", menu(button = "Shred ID Card"), label("Shred ID Card"), needs(carried()), then(PROC_REF(changeling_syndicate_shred_verb)))
 	click_on(PROC_REF(click_input))
 
 /// Old verb "Shred ID Card".

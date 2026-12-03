@@ -14,7 +14,7 @@ MATERIAL_MIX(/obj/item/implanter, list(MAT_STEEL = 500, MAT_GLASS = 500))
 CAPABILITIES(/obj/item/implanter)
 	configure(movable_motion(throw_range = 5, throw_speed = 1))
 	op("toggle", in_hand(), label("Toggle"), then(PROC_REF(implanter_self)))
-	op("remove_implant", menu(), label("Remove Implant"), needs(carried()), then(PROC_REF(remove_implant_effect)))
+	op("remove_implant", inputs(hand(), menu(button = "Remove Implant")), answers(INTENT_EJECT), label("Remove Implant"), when(carried()), then(PROC_REF(remove_implant_effect)))
 	// Implanting the target: at once into yourself, else five seconds while it holds still (it has to be on the tile it was on when the work began).
 	op("implant", ai(), takes("patient", "start_turf"), wait(PROC_REF(implant_time), keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(implant_done)))
 	owns_one(nameof(imp), on_destroy = ON_DESTROY_CONTAINED)

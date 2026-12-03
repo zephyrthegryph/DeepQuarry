@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 		asks(/datum/prompt/choice, fields = list("title" = "Vac Settings", "question" = computed(PROC_REF(settings_question)), "choices" = computed(PROC_REF(settings_choices)), "timeout" = 0), when = PROC_REF(has_output)),
 		then(PROC_REF(setting_chosen)))
 	// the old object verb
-	op("sprites", menu(), label("Toggle Vac-Pack Sprites"), needs(carried()),
+	op("sprites", menu(button = "Toggle Vac-Pack Sprites"), label("Toggle Vac-Pack Sprites"), needs(carried()),
 		asks(/datum/prompt/choice, fields = list("title" = "Vac-Pack Visibility Options", "question" = "Vac-Pack Visibility Options", "choices" = list("Show Pack", "Show Tube", "Hidden"), "timeout" = 0)),
 		then(PROC_REF(visibility_chosen)))
 	ref_one(nameof(vac_owner), /mob/living)

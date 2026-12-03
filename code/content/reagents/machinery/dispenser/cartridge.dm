@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/reagent_containers/chem_disp_cartridge)
 		transfer_min = nameof(min_transfer_amount),
 		transfer_max = nameof(max_transfer_amount),
 		taps = list(/obj/structure/reagent_dispensers))
-	op("label", menu(), label("Set Cartridge Label"), asks(/datum/prompt/text, fields = list("question" = "Label for it:")), then(PROC_REF(label_set)))
+	op("label", item(/obj/item/pen), label("Set Cartridge Label"), asks(/datum/prompt/text, fields = list("question" = "Label for it:")), then(PROC_REF(label_set)))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
 /obj/item/reagent_containers/chem_disp_cartridge/proc/variant_table()

@@ -23,8 +23,8 @@
 		))
 
 CAPABILITIES(/obj/item/gun/energy/sizegun)
-	op("select_size", menu(), label("Select Size"), needs(carried(), req_capable()), then(PROC_REF(size_menu_chosen)))
-	op("spin_dial", menu(), label("Spin Size Dial"), needs(carried(), req_capable()), then(PROC_REF(dial_spun)))
+	op("select_size", menu(button = "Select Size"), label("Select Size"), needs(carried(), req_capable()), then(PROC_REF(size_menu_chosen)))
+	op("spin_dial", menu(button = "Spin Size Dial"), label("Spin Size Dial"), needs(carried(), req_capable()), then(PROC_REF(dial_spun)))
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), wait(0), then(PROC_REF(wirecutter_used)))
 
 /// A size gun changes size and harms no one: its holder may fire it at themselves in any stance.

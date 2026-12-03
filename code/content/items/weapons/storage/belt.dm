@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/storage/belt)
 	configure(item_combat(attack_verbs = list("whipped", "lashed", "disciplined")))
 	configure(item_sounds(equip = SFX_ITEMS_TOOLBELT_EQUIP, drop = SFX_ITEMS_DROP_TOOLBELT, pickup = SFX_ITEMS_PICKUP_TOOLBELT))
 	configure(storage(max_size = ITEMSIZE_NORMAL))
-	op("layer", menu(), label("Switch Belt Layer"), needs(carried(), req(PROC_REF(can_switch_layer))), then(PROC_REF(toggle_layer_effect)))
+	op("layer", menu(button = "Switch Belt Layer"), label("Switch Belt Layer"), needs(carried(), req(PROC_REF(can_switch_layer))), then(PROC_REF(toggle_layer_effect)))
 
 /// Some belts are only ever worn under the suit.
 /obj/item/storage/belt/proc/can_switch_layer(datum/act/op/A)

@@ -15,7 +15,7 @@
 CAPABILITIES(/obj/item/clothing/glasses/omnihud/eng/meson)
 	configure(item_worn(covers = 0))
 	op("omnihud_meson_projector_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle projector"), then(PROC_REF(omnihud_meson_projector_self)))
-	op("meson_toggleprojector_verb", menu(), label("Toggle projector"), needs(carried()), then(PROC_REF(meson_toggleprojector_verb)))
+	op("meson_toggleprojector_verb", menu(button = "Toggle projector"), label("Toggle projector"), needs(carried()), then(PROC_REF(meson_toggleprojector_verb)))
 
 /// Old attack_self.
 /obj/item/clothing/glasses/omnihud/eng/meson/proc/omnihud_meson_projector_self(datum/act/op/A)

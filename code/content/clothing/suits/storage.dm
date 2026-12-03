@@ -34,7 +34,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage)
 
 CAPABILITIES(/obj/item/clothing/suit/storage/toggle)
 	configure(item_worn(hides = HIDEHOLSTER))
-	op("toggle_toggle_verb", menu(), label("Toggle Coat Buttons"), needs(carried()), then(PROC_REF(toggle_toggle_verb)))
+	op("toggle_toggle_verb", inputs(hand(), menu(button = "Toggle Coat Buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle Coat Buttons"), when(carried()), then(PROC_REF(toggle_toggle_verb)))
 
 /// Old verb "Toggle Coat Buttons".
 /obj/item/clothing/suit/storage/toggle/proc/toggle_toggle_verb(datum/act/op/A)
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle)
 
 CAPABILITIES(/obj/item/clothing/suit/storage/hooded/toggle)
 	configure(item_worn(hides = HIDEHOLSTER))
-	op("hooded_toggle_toggle_verb", menu(), label("Toggle Coat Buttons"), needs(carried()), then(PROC_REF(hooded_toggle_toggle_verb)))
+	op("hooded_toggle_toggle_verb", inputs(hand(), menu(button = "Toggle Coat Buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle Coat Buttons"), when(carried()), then(PROC_REF(hooded_toggle_toggle_verb)))
 
 /// Old verb "Toggle Coat Buttons".
 /obj/item/clothing/suit/storage/hooded/toggle/proc/hooded_toggle_toggle_verb(datum/act/op/A)
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/vest)
 	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SECURITY))
 	configure(item_worn(covers = CHEST, flags = THICKMATERIAL))
 	configure(item_protection(cold_parts = CHEST, min_cold = ARMOR_MIN_COLD_PROTECTION_TEMPERATURE, heat_parts = CHEST, max_heat = ARMOR_MAX_HEAT_PROTECTION_TEMPERATURE, siemens = 0.6))
-	op("vest_toggle_verb", menu(), label("Adjust Badge"), needs(carried()), then(PROC_REF(vest_toggle_verb)))
+	op("vest_toggle_verb", inputs(hand(), menu(button = "Adjust Badge")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust Badge"), when(carried()), then(PROC_REF(vest_toggle_verb)))
 
 /// Old verb "Adjust Badge".
 /obj/item/clothing/suit/storage/vest/proc/vest_toggle_verb(datum/act/op/A)

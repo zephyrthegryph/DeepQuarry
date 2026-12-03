@@ -204,7 +204,7 @@ CAPABILITIES(/obj/item/clothing/glasses/night)
 CAPABILITIES(/obj/item/clothing/glasses/eyepatch)
 	configure(item_worn(covers = 0))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_GLOVES, pickup = SFX_ITEMS_PICKUP_GLOVES))
-	op("eyepatch_switcheye_verb", menu(), label("Switch Eyepatch"), needs(carried()), then(PROC_REF(eyepatch_switcheye_verb)))
+	op("eyepatch_switcheye_verb", inputs(hand(), menu(button = "Switch Eyepatch")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Switch Eyepatch"), when(carried()), then(PROC_REF(eyepatch_switcheye_verb)))
 
 /// Old verb "Switch Eyepatch".
 /obj/item/clothing/glasses/eyepatch/proc/eyepatch_switcheye_verb(datum/act/op/A)
@@ -228,7 +228,7 @@ CAPABILITIES(/obj/item/clothing/glasses/eyepatch)
 CAPABILITIES(/obj/item/clothing/glasses/eyepatchwhite)
 	configure(item_worn(covers = 0))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_GLOVES, pickup = SFX_ITEMS_PICKUP_GLOVES))
-	op("eyepatchwhite_switcheye_verb", menu(), label("Switch Eyepatch"), needs(carried()), then(PROC_REF(eyepatchwhite_switcheye_verb)))
+	op("eyepatchwhite_switcheye_verb", inputs(hand(), menu(button = "Switch Eyepatch")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Switch Eyepatch"), when(carried()), then(PROC_REF(eyepatchwhite_switcheye_verb)))
 
 /// Old verb "Switch Eyepatch".
 /obj/item/clothing/glasses/eyepatchwhite/proc/eyepatchwhite_switcheye_verb(datum/act/op/A)
@@ -408,7 +408,7 @@ CAPABILITIES(/obj/item/clothing/glasses/welding)
 	configure(item_rules(actions_types = list(/datum/action/item_action/flip_welding_goggles)))
 	configure(item_worn(flags = AIRTIGHT))
 	op("welding_goggles_flip_self", in_hand(), label("Flip"), then(PROC_REF(welding_goggles_flip_self)))
-	op("welding_toggle_verb", menu(), label("Adjust welding goggles"), needs(carried()), then(PROC_REF(welding_toggle_verb_op)))
+	op("welding_toggle_verb", inputs(hand(), menu(button = "Adjust welding goggles")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust welding goggles"), when(carried()), then(PROC_REF(welding_toggle_verb_op)))
 
 /// The welding_toggle_verb op: the verb's effect, as the old resolver ran it.
 /obj/item/clothing/glasses/welding/proc/welding_toggle_verb_op(datum/act/op/A)
@@ -653,7 +653,7 @@ CAPABILITIES(/obj/item/clothing/glasses/aerogelgoggles)
 	fits_as(FIT_TESHARI)
 	configure(item_worn(flags = AIRTIGHT, covers = EYES))
 	op("aerogel_goggles_flip_self", in_hand(), label("Flip"), then(PROC_REF(aerogel_goggles_flip_self)))
-	op("aerogelgoggles_toggle_verb", menu(), label("Adjust Orange Goggles"), needs(carried()), then(PROC_REF(aerogelgoggles_toggle_verb_op)))
+	op("aerogelgoggles_toggle_verb", inputs(hand(), menu(button = "Adjust Orange Goggles")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust Orange Goggles"), when(carried()), then(PROC_REF(aerogelgoggles_toggle_verb_op)))
 
 /// The aerogelgoggles_toggle_verb op: the verb's effect, as the old resolver ran it.
 /obj/item/clothing/glasses/aerogelgoggles/proc/aerogelgoggles_toggle_verb_op(datum/act/op/A)

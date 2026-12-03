@@ -118,6 +118,17 @@
 	if(seat && !QDELETED(seat))
 		.[seat] = ABILITY_CATEGORY_VEHICLE
 
+/// Is the button op `key` of a carried thing `source` one of its holder's abilities? Not when the op's when() names a var of `source` that is false:
+/// such a var says whether this one has the feature at all (an exosuit's when(nameof(defence_mode_possible)), a suit's when(nameof(recolourable))).
+/// It is read when the list is synced (equip, drop, buckle, the pilot seat), so it is for a var that does not change while the thing is carried; the
+/// op's other conditions and requirements are asked when the button is shown and used.
+/proc/op_button_offered(datum/source, datum/op_index/index, key)
+	var/datum/op_plan/plan = index.by_key[key]
+	for(var/cond in plan?.conds)
+		if(istext(cond) && (cond in source.vars) && !op_key_value(source, cond))
+			return FALSE
+	return TRUE
+
 /// Does `D` have any op with a button (its own type's or a grant's)? An item with none changes nobody's ability list when it is equipped or dropped.
 /proc/op_has_buttons(datum/D)
 	for(var/datum/op_index/index as anything in op_indexes_of(D))
@@ -154,7 +165,7 @@
 			var/list/buttons = op_index_buttons(index)
 			for(var/key in buttons)
 				var/id = source == src ? key : op_ability_sync_id(source, key)
-				if(wanted[id])
+				if(wanted[id] || (source != src && !op_button_offered(source, index, key)))
 					continue
 				var/list/button = buttons[key]
 				wanted[id] = list(source, key, button[1], section || button[2] || ABILITY_CATEGORY_SPECIES)

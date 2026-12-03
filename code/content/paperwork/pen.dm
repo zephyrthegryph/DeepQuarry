@@ -288,7 +288,7 @@ CAPABILITIES(/obj/item/pen/reagent/paralysis)
 // Its self-use comes before the pen's own click (the old EXTEND listed the child's specs first).
 CAPABILITIES(/obj/item/pen/chameleon)
 	op("pen_signature", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Set signature"), then(PROC_REF(interaction_signature)))
-	op("pen_colour", menu(), label("Change Pen Colour"), needs(carried()), then(PROC_REF(chameleon_pen_colour_op)))
+	op("pen_colour", menu(button = "Change Pen Colour"), label("Change Pen Colour"), needs(carried()), then(PROC_REF(chameleon_pen_colour_op)))
 
 /// Old attack_self.
 /obj/item/pen/chameleon/proc/interaction_signature(datum/act/op/A)

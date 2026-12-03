@@ -15,7 +15,7 @@ CAPABILITIES(/obj/item/assembly/electronic_assembly)
 	without("attach")
 	owns_one(nameof(EA), starts = /obj/item/electronic_assembly/device)
 	op("electronic_assembly_interaction_item", item(/obj/item), then(PROC_REF(electronic_assembly_interaction_item)))
-	op("device_assembly_verb_toggle", menu(), label("Open/Close Device Assembly"), needs(carried()), then(PROC_REF(device_assembly_verb_toggle)))
+	op("device_assembly_verb_toggle", inputs(hand(), menu(button = "Open/Close Device Assembly")), answers(INTENT_OPEN), label("Open/Close Device Assembly"), when(carried()), then(PROC_REF(device_assembly_verb_toggle)))
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 
 /obj/item/assembly/electronic_assembly/proc/bind_electronic_holder()

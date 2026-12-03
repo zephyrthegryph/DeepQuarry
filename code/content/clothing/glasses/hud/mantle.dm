@@ -12,7 +12,7 @@
 
 CAPABILITIES(/obj/item/clothing/glasses/omnihud/mantle)
 	configure(item_worn(covers = EYES, hides = HIDEFACE))
-	op("mantle_switcheye_verb", menu(), label("Toggle Autocorrective Vision"), needs(carried()), then(PROC_REF(mantle_switcheye_verb)))
+	op("mantle_switcheye_verb", menu(button = "Toggle Autocorrective Vision"), label("Toggle Autocorrective Vision"), needs(carried()), then(PROC_REF(mantle_switcheye_verb)))
 
 /// Old verb "Toggle Autocorrective Vision".
 /obj/item/clothing/glasses/omnihud/mantle/proc/mantle_switcheye_verb(datum/act/op/A)

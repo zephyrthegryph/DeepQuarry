@@ -33,12 +33,12 @@ CAPABILITIES(/obj/item/taperecorder)
 	// the old attack_self: stop playing or recording, or start recording
 	op("use", in_hand(), label("Record or stop"), needs(req(PROC_REF(use_self_refusal))), then(PROC_REF(interaction_self)))
 	// the old object verbs
-	op("eject", menu(), label("Eject Tape"), needs(carried(), req(PROC_REF(eject_refusal))), then(PROC_REF(verb_eject)))
-	op("record", menu(), label("Start Recording"), needs(carried(), req(PROC_REF(record_refusal))), then(PROC_REF(verb_record)))
-	op("stop", menu(), label("Stop"), needs(carried()), then(PROC_REF(verb_stop)))
-	op("wipe", menu(), label("Wipe Tape"), needs(carried(), req(PROC_REF(wipe_refusal))), then(PROC_REF(verb_wipe)))
-	op("playback", menu(), label("Playback Tape"), needs(carried(), req(PROC_REF(playback_refusal))), then(PROC_REF(verb_playback)))
-	op("print", menu(), label("Print Transcript"), needs(carried(), req(PROC_REF(print_refusal))), then(PROC_REF(verb_print)))
+	op("eject", inputs(hand(), menu(button = "Eject Tape")), answers(INTENT_EJECT), when(carried()), label("Eject Tape"), needs(req(PROC_REF(eject_refusal))), then(PROC_REF(verb_eject)))
+	op("record", menu(button = "Start Recording"), label("Start Recording"), needs(carried(), req(PROC_REF(record_refusal))), then(PROC_REF(verb_record)))
+	op("stop", menu(button = "Stop"), label("Stop"), needs(carried()), then(PROC_REF(verb_stop)))
+	op("wipe", menu(button = "Wipe Tape"), label("Wipe Tape"), needs(carried(), req(PROC_REF(wipe_refusal))), then(PROC_REF(verb_wipe)))
+	op("playback", menu(button = "Playback Tape"), label("Playback Tape"), needs(carried(), req(PROC_REF(playback_refusal))), then(PROC_REF(verb_playback)))
+	op("print", menu(button = "Print Transcript"), label("Print Transcript"), needs(carried(), req(PROC_REF(print_refusal))), then(PROC_REF(verb_print)))
 
 /obj/item/taperecorder/var/recording = 0
 // The requirements as op parts: each old check is TRUE or why not.

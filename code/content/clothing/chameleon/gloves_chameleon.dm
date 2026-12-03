@@ -15,7 +15,7 @@
 
 CAPABILITIES(/obj/item/clothing/gloves/chameleon)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(chameleon_emp_reveal)))
-	op("gloves_chameleon_change_verb", menu(), label("Change Gloves Appearance"), needs(carried()), asks(/datum/prompt/choice, fields = list("question" = "Choose an appearance.", "title" = "Chameleon", "choices" = computed(PROC_REF(gloves_chameleon_change_verb_a1_choices)), "timeout" = 0), step = "a1"), then(PROC_REF(gloves_chameleon_change_verb)))
+	op("gloves_chameleon_change_verb", menu(button = "Change Gloves Appearance"), label("Change Gloves Appearance"), needs(carried()), asks(/datum/prompt/choice, fields = list("question" = "Choose an appearance.", "title" = "Chameleon", "choices" = computed(PROC_REF(gloves_chameleon_change_verb_a1_choices)), "timeout" = 0), step = "a1"), then(PROC_REF(gloves_chameleon_change_verb)))
 
 /// Old verb "Change Gloves Appearance".
 /obj/item/clothing/gloves/chameleon/proc/gloves_chameleon_change_verb_a1_choices(datum/act/op/A)

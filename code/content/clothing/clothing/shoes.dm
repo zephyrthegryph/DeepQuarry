@@ -56,8 +56,8 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	op("shoes_draw_knife_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 2), label("Shoes draw knife hand"), then(PROC_REF(shoes_draw_knife_hand)))
 	op("shoes_shake_out_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 2), label("Shoes shake out self"), then(PROC_REF(shoes_shake_out_self)))
 	op("shoes_stuff_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 2), label("Shoes stuff item"), then(PROC_REF(shoes_stuff_item)))
-	op("shoes_toggle_layer_verb", menu(), label("Switch Shoe Layer"), needs(carried(), req_not(req_is(nameof(shoes_under_pants), -1), because = MSG(shoes/layer_locked))), then(PROC_REF(shoes_toggle_layer_verb)))
-	op("shoes_draw_knife_verb", menu(), label("Draw Boot Knife"), needs(carried(), req(PROC_REF(pred_holding_knife_holds))), then(PROC_REF(shoes_draw_knife_verb)))
+	op("shoes_toggle_layer_verb", menu(button = "Switch Shoe Layer"), label("Switch Shoe Layer"), needs(carried(), req_not(req_is(nameof(shoes_under_pants), -1), because = MSG(shoes/layer_locked))), then(PROC_REF(shoes_toggle_layer_verb)))
+	op("shoes_draw_knife_verb", inputs(hand(), menu(button = "Draw Boot Knife")), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 4), when(carried()), label("Draw Boot Knife"), needs(req(PROC_REF(pred_holding_knife_holds))), then(PROC_REF(shoes_draw_knife_verb)))
 	setup(PROC_REF(set_inside_emotes))
 
 /// Native requirement: return null or the component refusal.

@@ -35,7 +35,7 @@ CAPABILITIES(/obj/item/chem_funnel)
 	owns_one(nameof(filter), /obj/item/chem_filter)
 	op("insert_filter", item(/obj/item/chem_filter), label("Put the filter in the funnel"), \
 		needs(req(PROC_REF(filter_slot_free))), then(PROC_REF(filter_inserted)))
-	op("remove_filter", menu(), when(req_actor_kind(/mob/living)), label("Take the filter out"), \
+	op("remove_filter", inputs(hand(), menu(button = "Take the filter out")), answers(INTENT_EJECT), when(req_actor_kind(/mob/living)), label("Take the filter out"), \
 		needs(req_capable(), req(PROC_REF(filter_in_place), silent = TRUE)), then(PROC_REF(filter_removed)))
 
 MSG_DEF_SELF(chem_funnel/has_filter, "There is a filter in the funnel already.")

@@ -342,8 +342,8 @@ CAPABILITIES(/obj/item/xenoarch_multi_tool)
 	owns_one(nameof(anomaly_scanner), starts = /obj/item/ano_scanner)
 	owns_one(nameof(depth_scanner), starts = /obj/item/depth_scanner)
 	op("view_depth_scans", in_hand(), then(PROC_REF(depth_requested)))
-	op("swap_functionality", menu(), label("Swap Functionality"), needs(carried(), req_adjacent(), req_capable(), req(PROC_REF(operator_living), because = MSG(op/not_available))), then(PROC_REF(functionality_swapped)))
-	op("scan_anomalies", menu(), label("Scan for Anomalies"), needs(carried(), req_adjacent(), req_capable(), req(PROC_REF(operator_living), because = MSG(op/not_available))), then(PROC_REF(anomalies_requested)))
+	op("swap_functionality", inputs(hand(), menu(button = "Swap Functionality")), answers(INTENT_TOGGLE), when(carried()), label("Swap Functionality"), needs(req_adjacent(), req_capable(), req(PROC_REF(operator_living), because = MSG(op/not_available))), then(PROC_REF(functionality_swapped)))
+	op("scan_anomalies", menu(button = "Scan for Anomalies"), label("Scan for Anomalies"), needs(carried(), req_adjacent(), req_capable(), req(PROC_REF(operator_living), because = MSG(op/not_available))), then(PROC_REF(anomalies_requested)))
 
 
 

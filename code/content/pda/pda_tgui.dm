@@ -53,6 +53,7 @@
 
 
 	data["cartridge_name"] = cartridge ? cartridge.name : ""
+	data["pen"] = locate_within(src, /obj/item/pen) ? TRUE : FALSE
 	data["stationTime"] = stationtime2text() //worldtime2stationtime(world.time) // Aaa which fucking one is canonical there's SO MANY
 
 	var/datum/data/pda/app/app = current_app()
@@ -110,6 +111,12 @@
 				P.unnotify()
 		rel_take(src, nameof(/obj/item/pda::cartridge))
 		update_shortcuts()
+		// Held or worn, the cartridge comes out into a free hand (what the old Remove cartridge verb did).
+		if(ismob(loc))
+			var/mob/holder = loc
+			holder.put_in_hands(C)
+		to_chat(A.actor, span_notice("You remove \the [C] from \the [src]."))
+		play_sfx(src, SFX_MACHINES_ID_SWIPE, 2)
 
 /obj/item/pda/proc/ui_act_authenticate(datum/act/op/A)
 	var/mob/user = A.actor

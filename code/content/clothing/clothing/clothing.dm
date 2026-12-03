@@ -93,12 +93,13 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 	removetie_proc(A.actor)
 	return OP_OK
 
-/// Old click_alt: take off an attached accessory. Falls through to the default alt-click, as before.
+/// Alt-click with an accessory on: take one off (only a candidate while there is one, so with none the clothing's own Alt toggle answers).
 /obj/item/clothing/proc/clothing_remove_accessory_alt(datum/act/op/A)
 	var/mob/user = A.actor
-	if(Adjacent(user) || user == src.loc)
-		removetie_proc(user)
-	return OP_DECLINE
+	if(!Adjacent(user) && user != src.loc)
+		return OP_DECLINE
+	removetie_proc(user)
+	return OP_OK
 
 /obj/item/clothing/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
 	. = ..()

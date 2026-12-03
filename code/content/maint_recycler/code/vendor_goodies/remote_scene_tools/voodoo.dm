@@ -64,7 +64,7 @@ CAPABILITIES(/obj/item/storage/box/remote_scene_tools/voodoo)
 
 
 CAPABILITIES(/obj/item/remote_scene_tool/voodoo_doll)
-	op("voodoo_doll_verb_toggle_fun", menu(), label("Disable Special Rendering"), needs(carried()), then(PROC_REF(voodoo_doll_verb_toggle_fun)))
+	op("voodoo_doll_verb_toggle_fun", menu(button = "Disable Special Rendering"), label("Disable Special Rendering"), needs(carried()), then(PROC_REF(voodoo_doll_verb_toggle_fun)))
 
 /// Old Disable Special Rendering verb: Disables the displacement-based rendering on the doll, leaving it as just a doll at all times.
 /obj/item/remote_scene_tool/voodoo_doll/proc/voodoo_doll_verb_toggle_fun(datum/act/op/A)
