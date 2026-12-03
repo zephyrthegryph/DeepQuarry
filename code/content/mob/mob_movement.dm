@@ -36,6 +36,9 @@
 /client/Southeast()
 	diagonal_action(SOUTHEAST)
 /client/Southwest()
+	// R (the throw mode key) while a cell grid piece is dragged turns the piece instead (code/content/inventory/cell_grid_input.dm).
+	if(cell_grid_turn_dragged(mob))
+		return
 	diagonal_action(SOUTHWEST)
 
 /client/proc/diagonal_action(direction)

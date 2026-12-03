@@ -100,9 +100,10 @@ STAT(/mob/living, autofire_on, ANY)
 		return FALSE
 	return TRUE
 
-/// The client's mouse as this mob (code/engine/kernel/entry.dm): a press on the map with a gun that fires automatically starts the burst, a release
+/// The client's mouse as this mob (code/engine/kernel/entry.dm): a right click while a cell grid piece is dragged turns it; a press on the map with a gun that fires automatically starts the burst, a release
 /// stops it, and a drag with the button down sweeps the fire onto whatever the cursor is over (a point on the map, not a HUD element).
 /mob/living/input_client_mouse(kind, atom/target, atom/over, params)
+	cell_grid_drag_mouse(src, kind, params) // a right click turns a dragged cell grid piece; the release ends its drag
 	switch(kind)
 		if(INPUT_MOUSE_DOWN)
 			if(!client?.autofire_is_map_left_click(target, params))

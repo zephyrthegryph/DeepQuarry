@@ -33,8 +33,17 @@ CAPABILITY_TYPE(cell_grid, CAP_CELL_GRID, /datum/capability/lib/cell_grid, key =
 	return /datum/cap_data/cell_grid
 
 /datum/capability/lib/cell_grid/entries()
-	return list(
+	. = list(
 		op("open", menu(), when(CAP_PROC(opens_here)), label("Look inside"), then(CAP_PROC(open_for))))
+	// Open windows follow the contents however they change: a ledger slot publishes its occupancy, a held var its own change.
+	if(slot)
+		. += on_change(cond_published(SLOT_OCCUPANCY_KEY), ANY, then(CAP_PROC(contents_changed)))
+	for(var/name in (islist(holds) ? holds : (holds ? list(holds) : list())))
+		. += on_change(name, ANY, then(CAP_PROC(contents_changed)))
+
+/// What the holder holds changed by some path (a machine's own op, a timer, another player): its open windows are drawn again.
+/datum/capability/lib/cell_grid/proc/contents_changed(datum/act/A)
+	cell_grid_refresh(A.holder)
 
 /// The open windows of one holder, one per viewer.
 /datum/cap_data/cell_grid
@@ -279,11 +288,12 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	if(changed)
 		cell_grid_changed(holder)
 
-/// How many more rows the grid would need for every thing it holds to have a place (a mapped or spawned bag that starts fuller than its grid).
-/datum/capability/lib/cell_grid/proc/rows_short(atom/holder)
+/// How many more rows the grid would need for every thing it holds (and `extra`, things about to go in) to have a place (a mapped or spawned bag
+/// that starts fuller than its grid, a closet taking in the loose things on its turf).
+/datum/capability/lib/cell_grid/proc/rows_short(atom/holder, list/extra = null)
 	var/list/occ = new /list(width(holder) * height(holder))
 	var/list/left = list()
-	for(var/atom/movable/AM as anything in things_in(holder))
+	for(var/atom/movable/AM as anything in things_in(holder) + (extra || list()))
 		var/cell = first_free(holder, AM, occ)
 		if(!cell)
 			left += AM
@@ -302,7 +312,8 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 
 /// Puts `thing` at column `x`, row `y` of `holder`'s grid for `user`: a move within the grid when the holder already has it, else an insertion
 /// asking for that cell (from the hand, or from another holder). It lies as it lay, or turned when only that fits. TRUE when it ends up there.
-/proc/cell_grid_place(atom/holder, atom/movable/thing, x, y, mob/user)
+/// `turned`: lay it that way (TRUE across, FALSE upright) rather than as it lay; it is still turned the other way when only that fits.
+/proc/cell_grid_place(atom/holder, atom/movable/thing, x, y, mob/user, turned = null)
 	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
 	if(!C || !thing || thing == holder)
 		return FALSE
@@ -310,6 +321,8 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	var/before = STATE_PEEK(thing, movable_misc, grid_cell)
 	if(before)
 		rot = CELL_ROT(before)
+	if(!isnull(turned))
+		rot = !!turned // a drag turned with R or a right click lies the way it was turned
 	if(thing in C.things_in(holder))
 		var/cell = C.fit_near(holder, thing, x, y, rot, C.occupancy(holder, thing))
 		if(!cell)
@@ -538,6 +551,9 @@ CAPABILITIES(/datum/cell_grid_view)
 		var/list/ext = cell_extent(AM, cell)
 		// The piece sits on the bottom left cell of its rectangle; the thing is drawn at the rectangle's middle.
 		P.screen_loc = loc_at(CELL_X(cell) - 1, gh - (CELL_Y(cell) + ext[2] - 1))
+		P.laid_cell = cell
+		P.set_drag_turned(FALSE)
+		rel_clear(P, nameof(P.dragged_by))
 		P.show_thing(AM, CELL_ROT(cell), ext[1], ext[2])
 		P.name = AM.name
 	for(var/atom/movable/screen/grid_piece/gone as anything in stale)
@@ -579,9 +595,17 @@ CAPABILITIES(/atom/movable/screen/grid_cell)
 	var/atom/movable/thing
 	/// How the thing looks here: its appearance, moved to the middle of its rectangle and turned with it.
 	var/mutable_appearance/shown
+	/// The mob dragging this piece now (set by its drag_over(), cleared on the drop or the mouse's release), or null.
+	var/mob/dragged_by
+	/// The drag was turned (R or a right click while dragging): it is drawn and dropped the other way round.
+	var/drag_turned = FALSE
+	/// The placement the piece was last laid out at (its turn and rectangle), for drawing it turned while dragged.
+	var/laid_cell
+SCHEMA(/atom/movable/screen/grid_piece, laid_cell, num())
 
 CAPABILITIES(/atom/movable/screen/grid_piece)
 	ref_one(nameof(thing), /atom/movable)
+	ref_one(nameof(dragged_by), /mob)
 
 /atom/movable/screen/grid_piece/draw(datum/look/look)
 	..()
@@ -597,3 +621,4 @@ CAPABILITIES(/atom/movable/screen/grid_piece)
 	MA.transform = rotated ? turn(matrix(), 90) : matrix()
 	set_shown(MA)
 	draw_now(src)
+

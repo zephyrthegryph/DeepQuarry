@@ -7,7 +7,21 @@ CAPABILITIES_PART(/atom/movable/screen/grid_cell, grid_cell_input)
 
 CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	click_on(PROC_REF(piece_clicked))
+	drag_over(PROC_REF(piece_dragging))
 	drag_onto(PROC_REF(piece_dropped))
+
+/// R while a grid piece is dragged turns it (the throw mode key's own use otherwise: /client/Southwest()); so does a right click while the left
+/// button drags (cell_grid_drag_mouse(), from the living mob's mouse hook).
+/proc/cell_grid_drag_mouse(mob/user, kind, params)
+	switch(kind)
+		if(INPUT_MOUSE_DOWN)
+			var/list/mods = params2list(params)
+			if(mods["right"] && cell_grid_dragged_piece(user))
+				cell_grid_turn_dragged(user)
+		if(INPUT_MOUSE_UP)
+			var/list/mods = params2list(params)
+			if(!mods["right"])
+				cell_grid_drag_ended(user)
 
 /atom/movable/screen/grid_cell/proc/cell_clicked(datum/act/input/A)
 	var/mob/user = A.actor
@@ -33,10 +47,6 @@ CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	var/atom/holder = master_ref
 	if(!thing || !user)
 		return TRUE
-	var/list/mods = params2list(A.params)
-	if(mods["middle"])
-		cell_grid_turn(holder, thing, user)
-		return TRUE
 	var/atom/target = click_target(user)
 	log_input("Input: [key_name(user)] clicked [thing] ([thing.type]) in the grid of [holder]: the click goes to [target]")
 	input_submit(new /datum/input_event/click(user, target, null, null, A.params))
@@ -48,14 +58,23 @@ CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	var/obj/item/held = user?.get_active_hand()
 	return (held && held != thing && held != master_ref) ? master_ref : thing
 
-/// Dropped onto a cell (of this grid or another open one): moved there. Dropped anywhere else: the drop is the thing's own.
+/// Each step of a drag of this piece: it is the one its dragger is dragging now (so R or a right click turns it).
+/atom/movable/screen/grid_piece/proc/piece_dragging(datum/act/input/A)
+	if(A.actor && dragged_by != A.actor)
+		rel_set(src, nameof(dragged_by), A.actor)
+
+/// Dropped onto a cell (of this grid or another open one): moved there, turned if it was turned while dragged. Dropped anywhere else: the drop is the
+/// thing's own.
 /atom/movable/screen/grid_piece/proc/piece_dropped(datum/act/input/A)
 	var/mob/user = A.actor
+	var/turned = drag_turned ? !CELL_ROT(laid_cell) : null
+	rel_clear(src, nameof(dragged_by))
+	set_drag_turned(FALSE)
 	if(!thing || !user)
 		return TRUE
 	var/atom/movable/screen/grid_cell/cell = A.over
 	if(istype(cell))
-		cell_grid_place(cell.master_ref, thing, cell.cell_x, cell.cell_y, user)
+		cell_grid_place(cell.master_ref, thing, cell.cell_x, cell.cell_y, user, turned)
 		return TRUE
 	var/atom/movable/screen/grid_piece/other = A.over
 	if(istype(other))
@@ -64,8 +83,39 @@ CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 			var/datum/capability/lib/cell_grid/C = cell_grid_of(into)
 			var/spot = C?.first_free(into, thing, C.occupancy(into))
 			if(spot)
-				cell_grid_place(into, thing, CELL_X(spot), CELL_Y(spot), user)
+				cell_grid_place(into, thing, CELL_X(spot), CELL_Y(spot), user, turned)
 		return TRUE
 	var/list/native = A.native || list()
 	input_submit(new /datum/input_event/drag(user, thing, A.over, list(native["src_location"], native["over_location"], native["src_control"], native["over_control"], A.params)))
 	return TRUE
+
+/// The piece `user` is dragging in the grid it has open, or null.
+/proc/cell_grid_dragged_piece(mob/user)
+	var/datum/cell_grid_view/V = user?.s_active ? cell_grid_view_of(user.s_active, user) : null
+	for(var/atom/movable/screen/grid_piece/P as anything in V?.pieces)
+		if(P.dragged_by == user)
+			return P
+	return null
+
+/// Turns the thing `user` is dragging (R, or a right click, while the drag is in progress): it is drawn turned and dropped turned. TRUE when there was one.
+/proc/cell_grid_turn_dragged(mob/user)
+	var/atom/movable/screen/grid_piece/P = cell_grid_dragged_piece(user)
+	if(!P?.thing)
+		return FALSE
+	P.set_drag_turned(!P.drag_turned)
+	var/rotated = CELL_ROT(P.laid_cell) ? !P.drag_turned : P.drag_turned
+	var/list/fp = cell_footprint(P.thing)
+	P.show_thing(P.thing, rotated, rotated ? fp[2] : fp[1], rotated ? fp[1] : fp[2])
+	log_input("Input: [key_name(user)] turned [P.thing] ([P.thing.type]) while dragging it: it will lie [rotated ? "across" : "upright"]")
+	return TRUE
+
+/// The drag of `user`'s piece ended without a drop on a grid (the button was let go): the piece is drawn as it lies again.
+/proc/cell_grid_drag_ended(mob/user)
+	var/atom/movable/screen/grid_piece/P = cell_grid_dragged_piece(user)
+	if(!P)
+		return
+	rel_clear(P, nameof(P.dragged_by))
+	if(P.drag_turned && P.thing)
+		P.set_drag_turned(FALSE)
+		var/list/ext = cell_extent(P.thing, P.laid_cell)
+		P.show_thing(P.thing, CELL_ROT(P.laid_cell), ext[1], ext[2])
