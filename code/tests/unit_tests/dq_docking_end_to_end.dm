@@ -237,8 +237,7 @@
 	while(waited < DQ_DOCK_E2E_FLIGHT_LIMIT && !(S.location == FERRY_LOCATION_OFFSITE && S.moving_status == SHUTTLE_IDLE && S.process_state == IDLE_STATE))
 		wait_real(2 SECONDS)
 		waited += 2 SECONDS
-	TEST_ASSERT(S.location == FERRY_LOCATION_OFFSITE, "the empty arrivals shuttle undocked and went back after [waited / (1 SECOND)] s: \
-		shuttle side {[dq_dock_e2e_describe(S.shuttle_docking_controller)]}")
+	TEST_ASSERT(S.location == FERRY_LOCATION_OFFSITE, "the empty arrivals shuttle undocked and went back after [waited / (1 SECOND)] s: shuttle side {[dq_dock_e2e_describe(S.shuttle_docking_controller)]}")
 
 // ---- A late joiner is made in place on the arrivals shuttle (never walking in), as the join does ----
 

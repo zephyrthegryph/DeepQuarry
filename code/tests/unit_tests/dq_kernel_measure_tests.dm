@@ -735,7 +735,7 @@
 	S.span(KM_SPAN_ITEM, "late_heavy", 90, KERNEL_PHASE_P)
 	var/found = FALSE
 	for(var/i in 1 to S.n)
-		if(S.span_name[i] == "late_heavy")
+		if(S.span_key[i] == "late_heavy")
 			found = TRUE
 	TEST_ASSERT(found, "a heavy span arriving at a full ring displaces a light one")
 	TEST_ASSERT_EQUAL(S.n, KM_SLOW_SPANS, "the ring never grows past its size")
@@ -755,7 +755,7 @@
 	var/datum/slow_tick/S = live.slow
 	var/at = 0
 	for(var/i in 1 to S.n)
-		if(S.span_name[i] == W.key)
+		if(S.span_key[i] == W.key)
 			at = i
 	TEST_ASSERT(at, "the run left a span named by the item's key ([S.n] spans)")
 	TEST_ASSERT(S.span_ms[at] >= 2, "with its time: [S.span_ms[at]] ms")
