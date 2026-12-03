@@ -4,4 +4,6 @@ changes:
   - rscadd: "Inventories are grids of cells: bags, boxes, belts, pockets and other storage hold items as rectangles of cells sized by the item, placed where you click or drag them, and refused where they don't fit. Press R or right-click while dragging an item to turn it."
   - rscadd: "Lockers, crates and body bags fit things by size too: a locker holds two people, and what doesn't fit stays out when it closes."
   - rscadd: "Double-clicking a machine or device that holds items (hot plates, chem masters, grinders, rechargers, APCs, heaters, vending machines' coin slot, flashlights, PDAs, headsets and many more) opens its item grid over it, and the grid updates as its contents change."
+  - rscadd: "Microwaves, biogenerators, toilet cisterns, disposal bins and ammo magazines (a cell per round) have item grids too. Parts that need a tool or an open panel to remove still need it through the grid."
+  - rscadd: "Creatures take grid cells by their size: a shrunken person fits a backpack pocket, and one that grows too big for where it is stored is put out."
   - rscdel: "The storage volume bar and slot-count storage are gone."
