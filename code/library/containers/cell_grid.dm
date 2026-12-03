@@ -144,9 +144,20 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 /datum/capability/lib/cell_grid/proc/opens_here(datum/act/op/A)
 	return !!opens
 
+/// Opening is a toggle: a double click (or "Look inside") on a holder whose grid the actor already has open closes it.
 /datum/capability/lib/cell_grid/proc/open_for(datum/act/op/A)
+	if(cell_grid_close_if_open(A.holder, A.actor))
+		return OP_OK
 	cell_grid_show(A.holder, A.actor)
 	return OP_OK
+
+/// Closes `holder`'s grid for `user` when it is open for them (the second half of a toggle: the double click that opened it, again). TRUE when it closed.
+/proc/cell_grid_close_if_open(atom/holder, mob/user)
+	if(!holder || !user || !cell_grid_view_of(holder, user))
+		return FALSE
+	log_world("CELL_GRID: [key_name(user)] closed the grid of [holder] ([holder.type]) by opening it again")
+	cell_grid_close(holder, user)
+	return TRUE
 
 // ---- footprints and placements ----
 
@@ -279,6 +290,18 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 					return cell
 	return null
 
+/// Where `thing` lands when put at column `x`, row `y` lying `rot` (cell_grid_place(), a drop, the placement preview): the placement there as it
+/// lies, else turned, when the cells are free and, for a thing going in from elsewhere, the holder's slot takes it (its whole admission: kind, size,
+/// room, letting go); else null, refused. A holder that keeps things in declared vars (`holds`) decides the rest with its own ops when it is put in.
+/// Reads only.
+/datum/capability/lib/cell_grid/proc/placement_at(atom/holder, atom/movable/thing, x, y, rot, mob/user)
+	var/cell = fit_near(holder, thing, x, y, rot, occupancy(holder, thing))
+	if(!cell || (thing in things_in(holder)))
+		return cell
+	if(slot && dq_ledger_refusal(thing, holder, slot, user))
+		return null
+	return cell
+
 /// Where `thing` would go if it went in now: the cell asked for (a placement it carries for this holder while not in it yet), else the first free.
 /// Null when it has no room (or the cell asked for is taken). Reads only: a requirement asks it.
 /datum/capability/lib/cell_grid/proc/room_for(atom/holder, atom/movable/thing)
@@ -372,7 +395,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	if(!isnull(turned))
 		rot = !!turned // a drag turned with R or a right click lies the way it was turned
 	if(thing in C.things_in(holder))
-		var/cell = C.fit_near(holder, thing, x, y, rot, C.occupancy(holder, thing))
+		var/cell = C.placement_at(holder, thing, x, y, rot, user)
 		if(!cell)
 			log_world("CELL_GRID: [key_name(user)] could not move [thing] ([thing.type]) to [x],[y] in [holder] ([holder.type]): taken or off the grid")
 			if(user)
@@ -420,6 +443,11 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 /// taken by a click on them, as ever.
 /obj/proc/grid_take_out(atom/movable/thing, mob/user)
 	return user?.grid_receive(thing, src)
+
+/// What this mob would put into a cell grid by clicking a cell now (a mob with hands: what is in its active hand, /mob/grid_held_thing() in
+/// code/content/inventory/cell_grid_input.dm), or null. The placement preview shows it.
+/mob/proc/grid_held_thing()
+	return null
 
 /// Receives `thing` taken out of `from` through a cell grid: a mob with hands takes it in one (/mob/living/grid_receive()).
 /mob/proc/grid_receive(atom/movable/thing, atom/from)
@@ -529,6 +557,14 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	var/list/cells
 	var/list/pieces
 	var/atom/movable/screen/close/closer
+	/// The ghost of what the viewer would put down, over the cells it would take (made with the window, one per viewer's window).
+	var/atom/movable/screen/grid_preview/preview
+	/// The cell the mouse is over (hovered, or dragged over), or null.
+	var/atom/movable/screen/grid_cell/hovered
+	/// What the preview shows now: the thing, its placement and whether it would go there (redrawn only when one of them changes).
+	var/atom/movable/preview_thing
+	var/preview_cell = 0
+	var/preview_fits = FALSE
 
 CAPABILITIES(/datum/cell_grid_view)
 	ref_one(nameof(holder), /obj)
@@ -536,6 +572,9 @@ CAPABILITIES(/datum/cell_grid_view)
 	owns_many(nameof(cells), /atom/movable/screen/grid_cell)
 	owns_many(nameof(pieces), /atom/movable/screen/grid_piece)
 	owns_one(nameof(closer), /atom/movable/screen/close)
+	owns_one(nameof(preview), /atom/movable/screen/grid_preview)
+	ref_one(nameof(hovered), /atom/movable/screen/grid_cell)
+	ref_one(nameof(preview_thing), /atom/movable)
 
 /datum/cell_grid_view/New(obj/H, mob/M)
 	..()
@@ -545,6 +584,8 @@ CAPABILITIES(/datum/cell_grid_view)
 	rel_set(closer, nameof(closer.master_ref), H)
 	closer.icon_state = "storage_close"
 	closer.hud_layerise()
+	// The preview is on the screen with the window from the start, drawn nowhere (no screen_loc) until something is held over a cell.
+	rel_set(src, nameof(preview), new /atom/movable/screen/grid_preview())
 
 /// Whether the viewer carries the holder (it is in the viewer, at any depth): the window is then drawn on the HUD, not over the holder.
 /datum/cell_grid_view/proc/carried()
@@ -564,6 +605,8 @@ CAPABILITIES(/datum/cell_grid_view)
 		. += pieces
 	if(closer)
 		. += closer
+	if(preview)
+		. += preview
 
 /// The screen_loc of the tile `dx`, `dy` tiles from where the window's bottom left cell is drawn (with a pixel offset).
 /datum/cell_grid_view/proc/loc_at(dx, dy, px = 16, py = 16)
@@ -634,6 +677,66 @@ CAPABILITIES(/datum/cell_grid_view)
 		V.screen -= (before - after)
 		V.screen += (after - before)
 		// a world-anchored window moves with the viewer's eye, so every screen_loc above was rewritten: nothing else to send
+	// What was moved, put in or taken out may change where the held thing would go (or empty the hand that held it).
+	preview_cell = 0
+	update_preview()
+
+/// The mouse is over `cell` of this window now (null: over none of its cells). The preview follows it; the same cell again changes nothing.
+/datum/cell_grid_view/proc/set_hovered_cell(atom/movable/screen/grid_cell/cell)
+	if(cell == hovered)
+		return
+	if(cell)
+		rel_set(src, nameof(hovered), cell)
+	else
+		rel_clear(src, nameof(hovered))
+	update_preview()
+
+/// What the viewer would put down on a cell now and how it would lie, list(thing, rot), or null: the piece it drags in this window (turned as the drag
+/// is), else what is in its active hand (lying as it last lay in a grid), as cell_grid_place() lays them.
+/datum/cell_grid_view/proc/preview_subject()
+	for(var/atom/movable/screen/grid_piece/P as anything in pieces)
+		if(P.dragged_by && P.dragged_by == viewer && P.thing)
+			return list(P.thing, P.drag_turned ? !CELL_ROT(P.laid_cell) : CELL_ROT(P.laid_cell))
+	var/atom/movable/held = viewer?.grid_held_thing()
+	if(!held || held == holder)
+		return null
+	var/before = STATE_PEEK(held, movable_misc, grid_cell)
+	return list(held, before ? CELL_ROT(before) : 0)
+
+/// Shows where what the viewer holds or drags would go on the hovered cell: its footprint there (turned when only that fits), green when it would go,
+/// red when the placement would be refused (placement_at(), the answer the drop and the click get). Clears it when there is no cell or nothing to put.
+/datum/cell_grid_view/proc/update_preview()
+	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
+	var/list/subject = (hovered && C && !QDELETED(holder)) ? preview_subject() : null
+	if(!subject)
+		clear_preview()
+		return
+	var/atom/movable/thing = subject[1]
+	var/target = C.placement_at(holder, thing, hovered.cell_x, hovered.cell_y, subject[2], viewer)
+	var/cell = target || CELL_MAKE(hovered.cell_x, hovered.cell_y, subject[2])
+	var/fits = !!target
+	if(preview?.screen_loc && preview_thing == thing && preview_cell == cell && preview_fits == fits)
+		return
+	rel_set(src, nameof(preview_thing), thing)
+	preview_cell = cell
+	preview_fits = fits
+	var/list/ext = cell_extent(thing, cell)
+	preview.screen_loc = loc_at(CELL_X(cell) - 1, C.height(holder) - (CELL_Y(cell) + ext[2] - 1))
+	preview.show(thing, CELL_ROT(cell), ext[1], ext[2], fits)
+	if(GLOB.cell_grid_trace)
+		log_world("CELL_GRID: preview for [key_name(viewer)]: [thing] ([thing.type]) at [CELL_X(cell)],[CELL_Y(cell)][CELL_ROT(cell) ? " turned" : ""] of [holder] ([holder.type]): [fits ? "fits" : "refused"]")
+
+/// Takes the preview away (the mouse left the grid, the hand emptied, the drag ended).
+/datum/cell_grid_view/proc/clear_preview()
+	if(!preview?.screen_loc)
+		return
+	preview.screen_loc = null
+	preview.clear()
+	rel_clear(src, nameof(preview_thing))
+	preview_cell = 0
+	preview_fits = FALSE
+	if(GLOB.cell_grid_trace)
+		log_world("CELL_GRID: preview for [key_name(viewer)] on [holder] ([holder?.type]) cleared")
 
 /// Takes the window off the viewer's screen.
 /datum/cell_grid_view/proc/unshow()
@@ -670,24 +773,116 @@ CAPABILITIES(/atom/movable/screen/grid_cell)
 	var/drag_turned = FALSE
 	/// The placement the piece was last laid out at (its turn and rectangle), for drawing it turned while dragged.
 	var/laid_cell
+	/// The size in cells of the frame drawn round the thing (its footprint as it lies), so a thing of several cells reads as one; 0 draws none.
+	var/outline_w = 0
+	var/outline_h = 0
 SCHEMA(/atom/movable/screen/grid_piece, laid_cell, num())
+SCHEMA(/atom/movable/screen/grid_piece, outline_w, num())
+SCHEMA(/atom/movable/screen/grid_piece, outline_h, num())
 
 CAPABILITIES(/atom/movable/screen/grid_piece)
 	ref_one(nameof(thing), /atom/movable)
 	ref_one(nameof(dragged_by), /mob)
 
+/// The frame round its footprint first, then the thing over it.
 /atom/movable/screen/grid_piece/draw(datum/look/look)
 	..()
+	if(outline_w && outline_h)
+		look.overlay(cell_grid_rect_image(CELL_GRID_RECT_TOP, outline_w, outline_h))
+		look.overlay(cell_grid_rect_image(CELL_GRID_RECT_BOTTOM, outline_w, outline_h))
+		look.overlay(cell_grid_rect_image(CELL_GRID_RECT_LEFT, outline_w, outline_h))
+		look.overlay(cell_grid_rect_image(CELL_GRID_RECT_RIGHT, outline_w, outline_h))
 	if(shown)
 		look.overlay(shown)
 
 /atom/movable/screen/grid_piece/proc/show_thing(atom/movable/AM, rotated, fw, fh)
+	set_shown(cell_grid_thing_appearance(AM, rotated, fw, fh))
+	set_outline_w(fw)
+	set_outline_h(fh)
+	draw_now(src)
+
+/// How `AM` is drawn over a fw x fh rectangle of cells from its bottom left cell: its appearance at the rectangle's middle, turned with it.
+/proc/cell_grid_thing_appearance(atom/movable/AM, rotated, fw, fh)
 	var/mutable_appearance/MA = new(AM)
 	MA.plane = FLOAT_PLANE
 	MA.layer = FLOAT_LAYER
 	MA.pixel_x = (fw - 1) * 16
 	MA.pixel_y = (fh - 1) * 16
 	MA.transform = rotated ? turn(matrix(), 90) : matrix()
-	set_shown(MA)
+	return MA
+
+/// Where the held or dragged thing would go: its footprint over the cells it would take, tinted green when it would go there and red when it would
+/// be refused, with the thing's ghost in it. It never takes the mouse (the cells under it keep their hover and clicks).
+/atom/movable/screen/grid_preview
+	name = ""
+	icon = 'icons/effects/effects.dmi'
+	icon_state = "nothing"
+	plane = PLANE_PLAYER_HUD_ABOVE
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	/// The footprint shown, in cells; 0 shows nothing.
+	var/preview_w = 0
+	var/preview_h = 0
+	/// Whether the thing would go there (green) or be refused (red).
+	var/preview_fits = FALSE
+	/// The thing's ghost over the footprint.
+	var/mutable_appearance/ghost
+SCHEMA(/atom/movable/screen/grid_preview, preview_w, num())
+SCHEMA(/atom/movable/screen/grid_preview, preview_h, num())
+
+CAPABILITIES(/atom/movable/screen/grid_preview)
+
+/atom/movable/screen/grid_preview/draw(datum/look/look)
+	..()
+	if(preview_w && preview_h)
+		look.overlay(cell_grid_rect_image(preview_fits ? CELL_GRID_RECT_FITS : CELL_GRID_RECT_REFUSED, preview_w, preview_h))
+	if(ghost)
+		look.overlay(ghost)
+
+/atom/movable/screen/grid_preview/proc/show(atom/movable/AM, rotated, fw, fh, fits)
+	var/mutable_appearance/MA = cell_grid_thing_appearance(AM, rotated, fw, fh)
+	MA.alpha = 140
+	MA.color = fits ? "#a0ffa0" : "#ffa0a0"
+	set_ghost(MA)
+	set_preview_w(fw)
+	set_preview_h(fh)
+	set_preview_fits(fits)
 	draw_now(src)
+
+/atom/movable/screen/grid_preview/proc/clear()
+	set_ghost(null)
+	set_preview_w(0)
+	set_preview_h(0)
+	draw_now(src)
+
+// ---- the rectangles: one shared image per kind and footprint size, never one per thing ----
+
+DECLARE_SHARED_CACHE_EX(cell_grid_rects, GLOBAL_PROC_REF(build_cell_grid_rect_image), SC_NEVER, 512, 0)
+
+/// The shared image of a fw x fh rectangle of cells drawn from its bottom left cell: one edge of the frame round a stored thing
+/// (CELL_GRID_RECT_TOP, _BOTTOM, _LEFT, _RIGHT) or the preview's fill (CELL_GRID_RECT_FITS, _REFUSED). Built once per kind and size.
+/proc/cell_grid_rect_image(kind, fw, fh)
+	READS_FROM()
+	return CACHED_KEY(cell_grid_rects, "[kind]|[fw]|[fh]", kind, fw, fh)
+
+/// A plain white tile stretched over the rectangle (a 2 pixel line along one edge for a frame's edge), tinted. A transform scales and moves an
+/// overlay about its tile's middle, so a stretch of n tiles moves (n - 1) * 16 pixels to start at the bottom left cell.
+/proc/build_cell_grid_rect_image(kind, fw, fh)
+	var/line = 2 / world.icon_size
+	var/matrix/M
+	var/colour = "#c8c8c8"
+	var/alpha = 200
+	switch(kind)
+		if(CELL_GRID_RECT_TOP)
+			M = matrix(fw, 0, (fw - 1) * 16, 0, line, fh * world.icon_size - 1 - 16)
+		if(CELL_GRID_RECT_BOTTOM)
+			M = matrix(fw, 0, (fw - 1) * 16, 0, line, 1 - 16)
+		if(CELL_GRID_RECT_LEFT)
+			M = matrix(line, 0, 1 - 16, 0, fh, (fh - 1) * 16)
+		if(CELL_GRID_RECT_RIGHT)
+			M = matrix(line, 0, fw * world.icon_size - 1 - 16, 0, fh, (fh - 1) * 16)
+		else
+			M = matrix(fw, 0, (fw - 1) * 16, 0, fh, (fh - 1) * 16)
+			colour = kind == CELL_GRID_RECT_FITS ? "#30ff30" : "#ff3030"
+			alpha = 70
+	return look_overlay_image('icons/effects/effects.dmi', "white", alpha = alpha, color = colour, transform = M, appearance_flags = PIXEL_SCALE | RESET_COLOR | RESET_ALPHA)
 

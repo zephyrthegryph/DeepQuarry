@@ -1,9 +1,10 @@
 // The input of an open cell grid window (code/library/containers/cell_grid.dm, doc/rewrite/proposals/cell_inventory.md): what a click or a drag on a
-// cell or on a thing in it does. Through the kernel input path only (click_on(), drag_onto()); a click goes on to the thing or the holder as a click
-// event of its own, so reach, ops and logging apply as for any click.
+// cell or on a thing in it does, and the placement preview that follows the mouse. Through the kernel input path only (click_on(), drag_onto(),
+// drag_over(), hover()); a click goes on to the thing or the holder as a click event of its own, so reach, ops and logging apply as for any click.
 
 CAPABILITIES_PART(/atom/movable/screen/grid_cell, grid_cell_input)
 	click_on(PROC_REF(cell_clicked))
+	hover(PROC_REF(cell_hovered))
 
 CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	click_on(PROC_REF(piece_clicked))
@@ -12,6 +13,33 @@ CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 
 /// R while a grid piece is dragged turns it (the throw mode key's own use otherwise: /client/Southwest()); so does a right click while the left
 /// button drags (cell_grid_drag_mouse(), from the living mob's mouse hook).
+// The placement preview (/datum/cell_grid_view/proc/update_preview()) follows what the viewer holds: a change of hands or of what is in them is
+// seen again while the viewer has a grid open.
+CAPABILITIES_PART(/mob/living, living_grid_preview)
+	on_change(nameof(hand), ANY, then(PROC_REF(grid_preview_hands_changed)))
+	on_change(cond_published(SLOT_OCCUPANCY_KEY), ANY, then(PROC_REF(grid_preview_hands_changed)))
+
+/// The active hand, or what a hand holds, changed: the open grid's preview shows what is held now (or goes, when the hand emptied).
+/mob/living/proc/grid_preview_hands_changed(datum/act/A)
+	if(!s_active)
+		return
+	cell_grid_view_of(s_active, src)?.update_preview()
+
+/// A mob puts into a grid what is in its active hand (cell_clicked()).
+/mob/grid_held_thing()
+	return get_active_hand()
+
+/// The mouse entering or leaving a cell of an open grid: the preview of what the viewer holds follows it.
+/atom/movable/screen/grid_cell/proc/cell_hovered(datum/act/input/A)
+	var/datum/cell_grid_view/V = cell_grid_view_of(master_ref, A.actor)
+	if(!V)
+		return TRUE
+	if(A.entered)
+		V.set_hovered_cell(src)
+	else if(V.hovered == src)
+		V.set_hovered_cell(null)
+	return TRUE
+
 /proc/cell_grid_drag_mouse(mob/user, kind, params)
 	switch(kind)
 		if(INPUT_MOUSE_DOWN)
@@ -67,10 +95,17 @@ CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	var/obj/item/held = user?.get_active_hand()
 	return (held && held != thing && held != master_ref) ? master_ref : thing
 
-/// Each step of a drag of this piece: it is the one its dragger is dragging now (so R or a right click turns it).
+/// Each step of a drag of this piece: it is the one its dragger is dragging now (so R or a right click turns it), and the preview shows where it would
+/// go on the cell of this grid it is over (none over anything else).
 /atom/movable/screen/grid_piece/proc/piece_dragging(datum/act/input/A)
-	if(A.actor && dragged_by != A.actor)
+	if(!A.actor)
+		return
+	var/datum/cell_grid_view/V = cell_grid_view_of(master_ref, A.actor)
+	if(dragged_by != A.actor)
 		rel_set(src, nameof(dragged_by), A.actor)
+		V?.update_preview()
+	var/atom/movable/screen/grid_cell/cell = A.over
+	V?.set_hovered_cell((istype(cell) && cell.master_ref == master_ref) ? cell : null)
 
 /// Dropped onto a cell (of this grid or another open one): moved there, turned if it was turned while dragged. Dropped anywhere else: the drop is the
 /// thing's own.
@@ -79,6 +114,7 @@ CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	var/turned = drag_turned ? !CELL_ROT(laid_cell) : null
 	rel_clear(src, nameof(dragged_by))
 	set_drag_turned(FALSE)
+	cell_grid_view_of(master_ref, user)?.set_hovered_cell(null) // the drag ended: its preview goes
 	if(!thing || !user)
 		return TRUE
 	var/atom/movable/screen/grid_cell/cell = A.over
@@ -115,6 +151,7 @@ CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	var/rotated = CELL_ROT(P.laid_cell) ? !P.drag_turned : P.drag_turned
 	var/list/fp = cell_footprint(P.thing)
 	P.show_thing(P.thing, rotated, rotated ? fp[2] : fp[1], rotated ? fp[1] : fp[2])
+	cell_grid_view_of(P.master_ref, user)?.update_preview()
 	log_input("Input: [key_name(user)] turned [P.thing] ([P.thing.type]) while dragging it: it will lie [rotated ? "across" : "upright"]")
 	return TRUE
 
@@ -124,6 +161,7 @@ CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	if(!P)
 		return
 	rel_clear(P, nameof(P.dragged_by))
+	cell_grid_view_of(P.master_ref, user)?.set_hovered_cell(null) // the drag ended: its preview goes
 	if(P.drag_turned && P.thing)
 		P.set_drag_turned(FALSE)
 		var/list/ext = cell_extent(P.thing, P.laid_cell)

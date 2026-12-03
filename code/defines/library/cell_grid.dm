@@ -16,3 +16,12 @@
 
 /// The key a holder publishes when a placement in its grid changes without its contents changing (a thing moved or turned in place).
 #define CELL_GRID_KEY "cell_grid"
+
+/// The kinds of rectangle cell_grid_rect_image() draws over a fw x fh footprint: a frame's edges round a stored thing, and the placement preview's fill
+/// where the held or dragged thing would go (it fits) or would be refused.
+#define CELL_GRID_RECT_TOP "top"
+#define CELL_GRID_RECT_BOTTOM "bottom"
+#define CELL_GRID_RECT_LEFT "left"
+#define CELL_GRID_RECT_RIGHT "right"
+#define CELL_GRID_RECT_FITS "fits"
+#define CELL_GRID_RECT_REFUSED "refused"

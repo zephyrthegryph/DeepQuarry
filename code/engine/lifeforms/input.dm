@@ -98,7 +98,12 @@
 			A.release()
 			return reply != INPUT_FALLTHROUGH
 		if(istext(handler))
-			perform_op(actor, holder, handler, null, ORIGIN_CLICK)
+			// A double click names its op the way a menu pick does (double_click_on("cell_grid.open"): an op bound with menu(), which takes no plain
+			// click): it runs as chosen by key, through the same gates as a click. Every other input's op runs as the click it is.
+			var/origin = input == INPUT_DOUBLE_CLICK ? ORIGIN_MENU : ORIGIN_CLICK
+			var/datum/op_result/result = perform_op(actor, holder, handler, null, origin)
+			if(result?.outcome == ACT_REFUSED)
+				log_input("Input: [key_name(actor)]'s [input] on [holder] ([holder.type]) ran its op \"[handler]\": refused ([reason_text(result.reason)])")
 			return TRUE
 	return .
 

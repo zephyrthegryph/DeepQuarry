@@ -1554,6 +1554,7 @@
 #include "dq_tanning_rack_wetness_tests.dm"
 #include "dq_casino_prompt_flow_tests.dm"
 #include "dq_cell_grid_tests.dm"
+#include "dq_cell_grid_ui_tests.dm"
 #include "dq_native_machine_refresh_tests.dm"
 #include "dq_spasm_use_flow_tests.dm"
 #include "dq_decl_cleanup_tests.dm"

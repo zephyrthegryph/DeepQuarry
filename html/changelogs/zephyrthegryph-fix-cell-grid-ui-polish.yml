@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Double-clicking a bag, machine or closet whose inventory grid is open now closes it."
+  - qol: "Holding or dragging an item over an inventory grid shows where it would go: green where it fits, red where it doesn't, turned as it would lie."
+  - qol: "Each item in an inventory grid has a box around the cells it takes, so a large item reads as one item."

@@ -81,7 +81,7 @@ CAPABILITIES(/obj/item/storage)
 	log_input("Input: [key_name(A.actor)] clicked the carried [src] ([type]) once: not opened (a double click opens it).")
 	return OP_OK
 
-/// A double click opens a storage the person carries, whatever is in the active hand (a single click does not: the storage capability's "hold" op
+/// A double click closes a storage the person is looking into, and opens one the person carries, whatever is in the active hand (a single click does not: the storage capability's "hold" op
 /// answers it, and the inbox holds the first click of a double click and drops it when this takes the double click, so a held item is not put in
 /// first). It runs the capability's "open" op with an empty hand: opening is not a use of the held item, and the op's own conditions decide the
 /// rest (the storage on the person, a locked case's show_to()). What the op does not take goes on to the mob's double click, and the held first
@@ -90,6 +90,11 @@ CAPABILITIES(/obj/item/storage)
 	var/mob/user = A.actor
 	if(!user)
 		return INPUT_FALLTHROUGH
+	// A toggle, like every grid's "open": the double click on a storage whose grid is open for this person closes it, carried or not, and the click
+	// held for it is dropped (it is not also the single click's work).
+	if(cell_grid_close_if_open(src, user))
+		log_input("Input: [key_name(user)] double-clicked [src] ([type]) while looking into it: closed.")
+		return TRUE
 	var/obj/item/held = user.get_active_hand()
 	var/datum/op_result/result = perform_op(user, src, "storage.open", null, ORIGIN_CLICK)
 	var/opened = result && result.outcome != ACT_REFUSED
