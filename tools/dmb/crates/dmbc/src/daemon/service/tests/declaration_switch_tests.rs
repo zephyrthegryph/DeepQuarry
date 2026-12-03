@@ -170,3 +170,53 @@ fn a_new_process_patches_another_declaration_sets_stored_base() {
     eprintln!("first build of another declaration set in a new process:\n{report}");
     assert!(missed.is_empty(), "compiled whole: {missed:?}\n{report}");
 }
+
+/// What the daemon does after its reply to a whole compile: the base of that compile is stored to the file of its text.
+fn store_whole_compile_base(shared: &Arc<Shared>, roots: &Roots) {
+    let mut retained = request(roots, 0, false);
+    retained.no_cache = false;
+    let slot = shared.slot(retained.project.clone(), Some(&retained));
+    let host = slot.lock_host().unwrap();
+    host.spill_patch_base_after_whole_compile(None);
+}
+
+/// The test server's restarts (2026-12-02): each restart is a new session (the last one was evicted for idleness or the
+/// memory budget, or the daemon restarted), and each brings a declaration edit. A session derives the tree of its edit from
+/// the tree it held, and the base it stores names that derived tree; before derived trees were stored, the next new session
+/// found no tree of the newest base ("no alias"), restored an older predecessor, and the edit against that older tree (here
+/// an added type) compiled whole. Now the newest set's tree is the predecessor and the next declaration edit (an appended
+/// proc, with a body edit) patches; its output equals a fresh compile.
+#[test]
+fn a_new_session_after_an_eviction_patches_from_the_declaration_set_the_evicted_session_derived() {
+    let body = |source: &str, value: usize| source.replace("return a + 1", &format!("return a + {value}"));
+    let added_type = format!("{TREE}/datum/added\n    var/k = 2\n");
+    let appended = format!("{added_type}/proc/appended()\n    return 9\n");
+    let roots = Roots::new();
+    let applied = || crate::retained_output::applied(&roots.manifest(0));
+    {
+        // The evicted session: lane A whole, then an added type (a whole compile from the tree the session held).
+        let mut first = shared();
+        Arc::get_mut(&mut first).unwrap().max_workers = 2;
+        roots.edit(0, &body(TREE, 2));
+        build(&first, &roots);
+        store_whole_compile_base(&first, &roots);
+        roots.edit(0, &body(&added_type, 3));
+        let built = build(&first, &roots);
+        store_whole_compile_base(&first, &roots);
+        equals_fresh(&built, &roots, "the evicted session's added type");
+    }
+    // The new session: an appended proc and a body edit on top of the set the evicted session derived.
+    let mut second = shared();
+    Arc::get_mut(&mut second).unwrap().max_workers = 2;
+    roots.edit(0, &body(&appended, 4));
+    let start = applied();
+    let built = build(&second, &roots);
+    assert_eq!(applied(), start + 1, "the new session compiled whole instead of patching the evicted session's base");
+    equals_fresh(&built, &roots, "the new session's appended proc");
+    // And a body edit after it, in the same session, patches as well.
+    roots.edit(0, &body(&appended, 5));
+    let start = applied();
+    let built = build(&second, &roots);
+    assert_eq!(applied(), start + 1, "the body edit after the restore compiled whole");
+    equals_fresh(&built, &roots, "the body edit after the restore");
+}

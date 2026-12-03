@@ -316,13 +316,66 @@ fn a_hinted_predecessor_of_other_rows_is_restored_and_the_edit_is_computed_from_
         crate::metadata_update::splice::first_difference(&next.snapshot.tree, &fresh(&appended).snapshot.tree),
         None
     );
-    assert_eq!(store.count(), 1, "a tree derived from a predecessor is not stored");
-    // A hint of an identity nothing stored: built as in a new process, and stored.
+    assert_eq!(store.count(), 2, "a tree derived from a predecessor is stored too");
+    // A new process of the derived rows restores the derived tree: no rebuild, nothing stored again, equal to a fresh build by
+    // declaration position (a derived tree keeps the slots its session gave it).
     let mut state = with_store(&store);
     state.hint_predecessors(vec![0x1234]);
-    let built = build(Some(&mut state), &appended);
+    let restored = build(Some(&mut state), &appended);
+    assert_eq!(state.restored(), 1);
+    assert_eq!(state.rebuilds(), 0);
+    assert_eq!(
+        crate::metadata_update::splice::first_difference(&restored.snapshot.tree, &fresh(&appended).snapshot.tree),
+        None
+    );
+    assert_eq!(store.count(), 2);
+    // A hint of an identity nothing stored and rows nothing stored: built as in a new process, and stored.
+    let other = format!("{appended}/proc/other_helper()\n\treturn 5\n");
+    let mut state = with_store(&store);
+    state.hint_predecessors(vec![0x1234]);
+    let built = build(Some(&mut state), &other);
     assert_eq!(state.predecessors_restored(), 0);
     assert_eq!(state.rebuilds(), 1);
-    assert_eq!(first_difference(&built.snapshot.tree, &fresh(&appended).snapshot.tree), None);
-    assert_eq!(store.count(), 2);
+    assert_eq!(first_difference(&built.snapshot.tree, &fresh(&other).snapshot.tree), None);
+    assert_eq!(store.count(), 3);
+}
+
+/// A session's declaration edits (update, splice and rebuild paths, each derived from the tree before it) store every new
+/// declaration set once, and a new process hinted with the newest one restores it as its predecessor: the chain a test
+/// server follows across restarts, each a new session after an eviction, never falls back to an older tree.
+#[test]
+fn every_declaration_set_a_session_derives_is_stored_once_and_is_the_next_processs_predecessor() {
+    let store = Arc::new(Memory::default());
+    let mut session = with_store(&store);
+    build(Some(&mut session), SOURCE);
+    assert_eq!(store.count(), 1);
+    let edits = [
+        SOURCE.replace("count = 3", "count = 9"),
+        format!("{}/datum/thing/var/extra = 2\n", SOURCE.replace("count = 3", "count = 9")),
+        format!("{}/datum/thing/var/extra = 2\n/datum/added\n\tvar/k = 1\n", SOURCE.replace("count = 3", "count = 9")),
+    ];
+    let mut identities = Vec::new();
+    for (index, edit) in edits.iter().enumerate() {
+        let next = build(Some(&mut session), edit);
+        identities.push(next.snapshot.tree.identity());
+        assert_eq!(store.count(), index + 2, "edit {index}: the derived declaration set was not stored");
+    }
+    assert!(session.metadata_updates() + session.rebuilds() >= 3);
+    // A body edit and a revert to a stored set store nothing again.
+    build(Some(&mut session), &edits[2].replace("return 7", "return 8"));
+    build(Some(&mut session), &edits[1]);
+    assert_eq!(store.count(), 4, "a declaration set already stored was stored again");
+    // A new process with one more proc, hinted with the newest set: that tree is its predecessor and the append is relative to it.
+    let newest = *identities.last().unwrap();
+    let appended = format!("{}/proc/appended_helper()\n\treturn 3\n", edits[2]);
+    let mut state = with_store(&store);
+    state.hint_predecessors(vec![newest, identities[0]]);
+    let next = build(Some(&mut state), &appended);
+    assert_eq!(state.predecessors_restored(), 1);
+    assert_eq!(state.rebuilds(), 0, "the edit was not derived from the newest stored set");
+    assert_eq!(next.snapshot.tree.appended_callables().map(|appended| appended.from_identity), Some(newest));
+    assert_eq!(
+        crate::metadata_update::splice::first_difference(&next.snapshot.tree, &fresh(&appended).snapshot.tree),
+        None
+    );
 }
