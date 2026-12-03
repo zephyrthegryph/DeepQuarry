@@ -138,6 +138,9 @@ pub struct Type {
     path_last_slash: usize,
     pub location: Location,
     location_specificity: usize,
+    /// Where a parse made the type (its first mention): the graph is in this order, so a type a splice adds goes where a parse puts it
+    /// (`ObjectTree::splice_patch_ex`).
+    created: Location,
     /// Variables which this type has declarations or overrides for.
     #[get_size(size_fn = heap_size_of_index_map)]
     pub vars: IndexMap<String, TypeVar, RandomState>,
@@ -793,6 +796,7 @@ impl Default for ObjectTreeBuilder {
             path_last_slash: usize::MAX,
             location: Default::default(),
             location_specificity: 0,
+            created: Location::builtins(),
             vars: Default::default(),
             procs: Default::default(),
             parent_type: NodeIndex::end(),
@@ -958,6 +962,7 @@ impl ObjectTreeBuilder {
 
     pub(crate) fn subtype_or_add(&mut self, location: Location, parent: NodeIndex, child: &str, len: usize) -> NodeIndex {
         if let Some(&target) = self.inner[parent].children.get(child) {
+            note_mention(location, target, len);
             let node = &mut self.inner[target];
             if node.location_specificity > len {
                 node.location_specificity = len;
@@ -976,6 +981,7 @@ impl ObjectTreeBuilder {
             procs: Default::default(),
             location,
             location_specificity: len,
+            created: location,
             parent_type: NodeIndex::end(),
             docs: Default::default(),
             id: self.symbols.allocate(),
@@ -984,6 +990,7 @@ impl ObjectTreeBuilder {
         });
         self.inner[parent].children.insert(child.to_owned(), node);
         self.inner.types.insert(path, node);
+        note_mention(location, node, len);
         node
     }
 
@@ -1442,15 +1449,212 @@ pub struct PatchType {
     pub var_decls: Vec<(String, VarDeclaration)>,
     pub procs: Vec<(String, Vec<ProcValue>)>,
     pub proc_decls: Vec<(String, ProcDeclaration)>,
+    /// The file's own best mention of the type: (specificity, location), the pair a parse keeps the smallest of ([`record_mentions`]).
+    /// Present when the tree the patch was taken from recorded its mentions (a file parsed alone does).
+    #[serde(default)]
+    pub mention: Option<(u32, Location)>,
+    /// The file's first mention of the type: where a parse makes it when no earlier file mentions it.
+    #[serde(default)]
+    pub first: Option<Location>,
+    /// The type's doc comments, when it is located in the file (a type the file adds takes them).
+    #[serde(default)]
+    pub docs: Option<DocCollection>,
+}
+
+/// The best mention of each type in each file a parse read: (file, type) -> (specificity, location), the smallest pair. A type's location
+/// is the smallest such pair over every file, so the mentions of one file say whether its edit moves the location ([`ObjectTree::splice_patch`]).
+pub type Mentions = std::collections::HashMap<(crate::FileId, NodeIndex), (usize, Location, Location)>;
+
+thread_local! {
+    static MENTIONS: std::cell::RefCell<Option<Mentions>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Starts (or stops) recording [`Mentions`] for the parses on this thread.
+pub fn record_mentions(on: bool) {
+    MENTIONS.with(|m| *m.borrow_mut() = on.then(Mentions::default));
+}
+
+/// The mentions recorded on this thread since [`record_mentions`] (and stops recording).
+pub fn take_mentions() -> Option<Mentions> {
+    MENTIONS.with(|m| m.borrow_mut().take())
+}
+
+fn note_mention(location: Location, node: NodeIndex, len: usize) {
+    if location.is_builtins() {
+        return;
+    }
+    MENTIONS.with(|m| {
+        if let Some(map) = m.borrow_mut().as_mut() {
+            let slot = map.entry((location.file, node)).or_insert((len, location, location));
+            if (len, location) < (slot.0, slot.1) {
+                slot.0 = len;
+                slot.1 = location;
+            }
+            if location < slot.2 {
+                slot.2 = location;
+            }
+        }
+    });
+}
+
+/// What [`ObjectTree::splice_patch_ex`] did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Spliced {
+    /// Definitions whose body, parameters or location changed, plus proc entries added, removed or redefined.
+    pub changed: usize,
+    /// Whether the structure changed: a proc entry added, removed or given another signature (what `Sem::structure_digest` reads).
+    pub structural: bool,
+}
+
+/// The first definition of a proc entry: where a parse made the entry (builtins first). A type's entries are in this order.
+fn first_mention(tp: &TypeProc) -> Location {
+    tp.value.iter().map(|v| v.location).min().unwrap_or_else(Location::builtins)
+}
+
+/// A proc entry's shape as the structure digest reads it: each definition's parameters and whether it has a body, and the declaration.
+fn proc_shape(tp: &TypeProc) -> String {
+    let mut s = String::new();
+    for v in &tp.value {
+        s.push('(');
+        for p in v.parameters.iter() {
+            s.push_str(&format!("{}:{}:{}:{:?},", p.name, p.var_type.flags.bits(), p.var_type.type_path.join("/"), p.input_type));
+        }
+        s.push_str(if v.code.has_body() { ")b" } else { ")n" });
+    }
+    if let Some(d) = &tp.declaration {
+        s.push_str(&format!("d{:?}{}{:?}", d.kind, d.flags.bits(), d.return_type));
+    }
+    s
 }
 
 impl ObjectTree {
     /// Everything located in `file`.
     pub fn file_patch(&self, file: crate::FileId) -> FilePatch {
+        self.file_patch_with(file, None)
+    }
+
+    /// Where this tree and `other` differ, first `max` places (a debugging aid for `DQ_MODEL_VERIFY`: which type, var or proc a splice
+    /// got wrong). Symbol ids are not compared.
+    pub fn differences(&self, other: &ObjectTree, max: usize) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut note = |s: String| {
+            if out.len() < max {
+                out.push(s);
+            }
+        };
+        if self.graph.len() != other.graph.len() {
+            note(format!("{} types, the other has {}", self.graph.len(), other.graph.len()));
+        }
+        for (i, (a, b)) in self.graph.iter().zip(other.graph.iter()).enumerate() {
+            let p = &a.path;
+            if a.path != b.path {
+                note(format!("type #{i}: {} here, {} there", a.path, b.path));
+                continue;
+            }
+            if a.location != b.location || a.location_specificity != b.location_specificity {
+                note(format!("{p}: location {:?}/{} here, {:?}/{} there", a.location, a.location_specificity, b.location, b.location_specificity));
+            }
+            if a.created != b.created {
+                note(format!("{p}: made at {:?} here, {:?} there", a.created, b.created));
+            }
+            if a.parent_path != b.parent_path || a.parent_type != b.parent_type {
+                note(format!("{p}: parents {:?}/{:?} here, {:?}/{:?} there", a.parent_path, a.parent_type, b.parent_path, b.parent_type));
+            }
+            if a.children != b.children {
+                note(format!("{p}: children differ"));
+            }
+            if a.docs != b.docs {
+                note(format!("{p}: docs differ"));
+            }
+            let av: Vec<&String> = a.vars.keys().collect();
+            let bv: Vec<&String> = b.vars.keys().collect();
+            if av != bv {
+                note(format!("{p}: vars {:?} here, {:?} there", av, bv));
+            }
+            for (n, va) in &a.vars {
+                let Some(vb) = b.vars.get(n) else { continue };
+                if va.value.location != vb.value.location || va.value.expression != vb.value.expression || va.value.constant != vb.value.constant {
+                    note(format!("{p}/{n}: value differs ({:?} here, {:?} there)", va.value.location, vb.value.location));
+                }
+                if va.declaration.as_ref().map(|d| (d.location, &d.var_type)) != vb.declaration.as_ref().map(|d| (d.location, &d.var_type)) {
+                    note(format!("{p}/{n}: declaration differs"));
+                }
+            }
+            let ap: Vec<&String> = a.procs.keys().collect();
+            let bp: Vec<&String> = b.procs.keys().collect();
+            if ap != bp {
+                let first = ap.iter().zip(bp.iter()).position(|(x, y)| x != y).unwrap_or(ap.len().min(bp.len()));
+                note(format!("{p}: proc entries differ from #{first} ({:?} here, {:?} there; {} and {} entries)", ap.get(first), bp.get(first), ap.len(), bp.len()));
+            }
+            for (n, pa) in &a.procs {
+                let Some(pb) = b.procs.get(n) else { continue };
+                if pa.value.len() != pb.value.len() {
+                    note(format!("{p}/{n}: {} definitions here, {} there", pa.value.len(), pb.value.len()));
+                    continue;
+                }
+                for (k, (x, y)) in pa.value.iter().zip(pb.value.iter()).enumerate() {
+                    if x.location != y.location {
+                        note(format!("{p}/{n} #{k}: at {:?} here, {:?} there", x.location, y.location));
+                    } else if x.parameters != y.parameters {
+                        note(format!("{p}/{n} #{k}: parameters differ"));
+                    } else if x.code != y.code {
+                        // The first place the two bodies' debug forms part, with a little of each.
+                        let (dx, dy) = (format!("{:?}", &*x.code), format!("{:?}", &*y.code));
+                        let at = dx.bytes().zip(dy.bytes()).position(|(c, d)| c != d).unwrap_or(dx.len().min(dy.len()));
+                        let cut = |s: &str| s.get(at.saturating_sub(60)..(at + 120).min(s.len())).unwrap_or("").to_string();
+                        note(format!("{p}/{n} #{k}: body differs: here ..{}.. there ..{}..", cut(&dx), cut(&dy)));
+                    } else if x.docs != y.docs {
+                        note(format!("{p}/{n} #{k}: docs differ"));
+                    }
+                }
+                let da = pa.declaration.as_ref().map(|d| (d.location, d.kind, d.flags, &d.return_type));
+                let db = pb.declaration.as_ref().map(|d| (d.location, d.kind, d.flags, &d.return_type));
+                if da != db {
+                    note(format!("{p}/{n}: declaration differs"));
+                }
+            }
+        }
+        if self.types != other.types {
+            note("the path index differs".to_string());
+        }
+        out
+    }
+
+    /// Clears every type's doc comments. A splice keeps an existing type's docs as they were (a type collects them from every file that
+    /// documents it, so one file's edit cannot say what they become); nothing in DeepQuarry's analyzer reads them.
+    pub fn clear_type_docs(&mut self) {
+        for t in self.graph.iter_mut() {
+            t.docs = DocCollection::default();
+        }
+    }
+
+    /// Clears every symbol id (types, var and proc declarations): two trees that differ only in them compare equal after.
+    pub fn clear_symbol_ids(&mut self) {
+        for t in self.graph.iter_mut() {
+            t.id = SymbolId(0);
+            for v in t.vars.values_mut() {
+                if let Some(d) = v.declaration.as_mut() {
+                    d.id = SymbolId(0);
+                }
+            }
+            for p in t.procs.values_mut() {
+                if let Some(d) = p.declaration.as_mut() {
+                    d.id = SymbolId(0);
+                }
+            }
+        }
+    }
+
+    /// [`file_patch`](Self::file_patch) with the file's own type mentions from the parse that made this tree ([`take_mentions`]).
+    pub fn file_patch_with(&self, file: crate::FileId, mentions: Option<&Mentions>) -> FilePatch {
         let in_file = |l: &Location| l.file == file;
         let mut out = FilePatch::default();
-        for t in &self.graph {
-            let mut pt = PatchType { path: t.path.clone(), location: in_file(&t.location).then_some(t.location), ..Default::default() };
+        for (ix, t) in self.graph.iter().enumerate() {
+            let seen = mentions.and_then(|m| m.get(&(file, NodeIndex::new(ix))));
+            let mention = seen.map(|(s, l, _)| (*s as u32, *l));
+            let first = seen.map(|(_, _, f)| *f);
+            let docs = in_file(&t.location).then(|| t.docs.clone()).filter(|d| !d.is_empty());
+            let mut pt = PatchType { path: t.path.clone(), location: in_file(&t.location).then_some(t.location), mention, first, docs, ..Default::default() };
             for (name, tv) in &t.vars {
                 if in_file(&tv.value.location) {
                     pt.vals.push((name.clone(), tv.value.clone()));
@@ -1472,7 +1676,7 @@ impl ObjectTree {
                     }
                 }
             }
-            if pt.location.is_some() || !pt.vals.is_empty() || !pt.var_decls.is_empty() || !pt.procs.is_empty() || !pt.proc_decls.is_empty() {
+            if pt.location.is_some() || pt.mention.is_some() || !pt.vals.is_empty() || !pt.var_decls.is_empty() || !pt.procs.is_empty() || !pt.proc_decls.is_empty() {
                 out.types.push(pt);
             }
         }
@@ -1485,23 +1689,133 @@ impl ObjectTree {
         self.splice_patch(file, &partial.file_patch(file))
     }
 
+    /// Adds the types `patch` names that the tree does not have (a type the file alone mentions, so no other file made it): each where a
+    /// parse makes it, in the order of the first mentions ([`Type::created`]), with every node index after it moved up. Refused: a new
+    /// type with vars of its own (their initial values are evaluated with the whole tree), one whose first mention is unknown, and a tree
+    /// whose types are not in the order they were made. Returns how many were added.
+    fn add_patch_types(&mut self, file: crate::FileId, patch: &FilePatch) -> Result<usize, String> {
+        let mut new: Vec<&PatchType> = patch.types.iter().filter(|t| !t.path.is_empty() && !self.types.contains_key(&t.path)).collect();
+        if new.is_empty() {
+            return Ok(0);
+        }
+        for t in &new {
+            if !t.vals.is_empty() || !t.var_decls.is_empty() {
+                return Err(format!("type {} is new and has vars", t.path));
+            }
+            match (t.first, t.mention) {
+                (Some(f), Some((_, l))) if f.file == file && l.file == file => {}
+                _ => return Err(format!("type {} is new and the file's mentions of it are unknown", t.path)),
+            }
+        }
+        // A parent before its child: a parse makes every step of a path, outermost first.
+        new.sort_by_key(|t| (t.first.unwrap(), t.path.matches('/').count()));
+        for t in &new {
+            let path = t.path.as_str();
+            let last = path.rfind('/').unwrap_or(0);
+            let (parent_path, child) = (&path[..last], &path[last + 1..]);
+            let parent = if parent_path.is_empty() { NodeIndex::new(0) } else { *self.types.get(parent_path).ok_or_else(|| format!("type {path} is new under a missing {parent_path}"))? };
+            let first = t.first.unwrap();
+            let (spec, loc) = t.mention.map(|(s, l)| (s as usize, l)).unwrap();
+            // After every type made before it (or at its spot: its parent, made by the same mention).
+            let at = 1 + self.graph[1..].partition_point(|x| x.created <= first);
+            // The graph is in the order the types were made; around this spot it must be, or the spot is not where a parse puts it.
+            if (at > 1 && first < self.graph[at - 1].created) || self.graph.get(at).is_some_and(|n| n.created < first) || (at > 2 && self.graph[at - 1].created < self.graph[at - 2].created) {
+                return Err(format!("type {path} is new and the types around its place are not in the order they were made"));
+            }
+            self.shift_nodes(at);
+            let parent = if parent.index() >= at { NodeIndex::new(parent.index() + 1) } else { parent };
+            // A top-level path's parent type is /datum (`assign_parent_types`); any other's is the path it is under.
+            let parent_type = if parent_path.is_empty() { self.types.get("/datum").copied().unwrap_or(NodeIndex::new(0)) } else { parent };
+            self.graph.insert(at, Type {
+                path: path.to_string(),
+                path_last_slash: last,
+                location: loc,
+                location_specificity: spec,
+                created: first,
+                vars: Default::default(),
+                procs: Default::default(),
+                parent_path: parent,
+                parent_type,
+                docs: t.docs.clone().unwrap_or_default(),
+                id: SymbolId(0),
+                children: Default::default(),
+            });
+            self.graph[parent.index()].children.insert(child.to_string(), NodeIndex::new(at));
+            self.types.insert(path.to_string(), NodeIndex::new(at));
+        }
+        Ok(new.len())
+    }
+
+    /// Moves every node index at or after `at` up by one (a type is about to be inserted there).
+    fn shift_nodes(&mut self, at: usize) {
+        let bump = |n: &mut NodeIndex| {
+            if *n != NodeIndex::end() && n.index() >= at {
+                *n = NodeIndex::new(n.index() + 1);
+            }
+        };
+        for t in self.graph.iter_mut() {
+            bump(&mut t.parent_path);
+            bump(&mut t.parent_type);
+            for c in t.children.values_mut() {
+                bump(c);
+            }
+        }
+        for v in self.types.values_mut() {
+            bump(v);
+        }
+    }
+
+    /// [`splice_patch_ex`](Self::splice_patch_ex), counting the changed definitions.
+    pub fn splice_patch(&mut self, file: crate::FileId, patch: &FilePatch) -> Result<usize, String> {
+        self.splice_patch_ex(file, patch).map(|s| s.changed)
+    }
+
     /// Replaces what `file` contributes to this tree with `patch` ([`ObjectTree::file_patch`] of a tree holding its new text).
     ///
-    /// Only an edit that leaves the structure alone is accepted: the same types, var and proc definitions in the same order, the same
-    /// declarations and the same var value expressions. What may change is every proc body, parameter default and location in `file`.
-    /// Anything else is an `Err` and the caller parses the whole tree: the result is then the tree a full parse of the new text gives.
-    pub fn splice_patch(&mut self, file: crate::FileId, patch: &FilePatch) -> Result<usize, String> {
-        use std::collections::HashMap;
+    /// Accepted: every proc body, parameter default and location in `file` changing; a proc entry the file alone defines (every
+    /// definition of that name on that type, and its declaration, are in the file) added, removed or redefined, in the place a parse
+    /// gives it (a type's entries are in the order of their first definition); a type's location moving by the file's own mentions
+    /// ([`PatchType::mention`]: the smallest (specificity, location) pair wins, as in a parse). Refused (an `Err`, and the caller parses
+    /// the whole tree): a new type, a var declared, valued or re-valued differently, a definition added to or removed from a proc another
+    /// file defines too, a changed signature of such a proc, a type whose mentions in the file became less specific while it was located
+    /// there. An accepted edit gives the tree a full parse of the new text gives, up to the symbol ids of new proc declarations (nothing
+    /// reads them).
+    pub fn splice_patch_ex(&mut self, file: crate::FileId, patch: &FilePatch) -> Result<Spliced, String> {
+        use std::collections::{HashMap, HashSet};
         let in_file = |l: &Location| l.file == file;
-        let mut p_type_loc: HashMap<&str, Location> = HashMap::new();
+        let mut p_type: HashMap<&str, &PatchType> = HashMap::new();
         let mut p_vals: HashMap<(&str, &str), &VarValue> = HashMap::new();
         let mut p_var_decls: HashMap<(&str, &str), &VarDeclaration> = HashMap::new();
         let mut p_procs: HashMap<(&str, &str), &Vec<ProcValue>> = HashMap::new();
         let mut p_proc_decls: HashMap<(&str, &str), &ProcDeclaration> = HashMap::new();
-        for t in &patch.types {
-            if let Some(l) = t.location {
-                p_type_loc.insert(t.path.as_str(), l);
+        // Each type's proc entries in the patch, in the partial tree's order (the order the file defines them in).
+        let mut p_type_procs: HashMap<&str, Vec<&str>> = HashMap::new();
+        // The file's first mention of each type it mentions.
+        let firsts: HashMap<&str, Location> = patch.types.iter().filter_map(|t| t.first.map(|f| (t.path.as_str(), f))).collect();
+        // Where a parse makes each type: the file's first mention when it is the earliest. A type made somewhere else in the graph than
+        // where it is would move every node after it: refused. (Before the new types go in, which are placed by these.)
+        let mut made: Vec<Location> = self.graph.iter().map(|t| t.created).collect();
+        for (i, t) in self.graph.iter().enumerate().skip(1) {
+            let first = firsts.get(t.path.as_str()).copied();
+            made[i] = match first {
+                Some(f) if f < t.created || t.created.file == file => f,
+                None if t.created.file == file => return Err(format!("type {} was made by the file, which no longer mentions it", t.path)),
+                _ => t.created,
+            };
+        }
+        // Every type whose making moved must still sit between its neighbours (a parse makes the types in the order of the mentions).
+        for i in 1..made.len() {
+            if made[i] != self.graph[i].created && ((i > 1 && made[i] < made[i - 1]) || made.get(i + 1).is_some_and(|n| *n < made[i])) {
+                return Err(format!("type {} would be made elsewhere in the type graph", self.graph[i].path));
             }
+        }
+        for (t, m) in self.graph.iter_mut().zip(made) {
+            t.created = m;
+        }
+        // Types the file adds go into the graph first, where a parse makes them; their procs are then the file's own entries below.
+        let added = self.add_patch_types(file, patch)?;
+        for t in &patch.types {
+            p_type.insert(t.path.as_str(), t);
             for (name, v) in &t.vals {
                 p_vals.insert((t.path.as_str(), name.as_str()), v);
             }
@@ -1510,20 +1824,43 @@ impl ObjectTree {
             }
             for (name, vals) in &t.procs {
                 p_procs.insert((t.path.as_str(), name.as_str()), vals);
+                p_type_procs.entry(t.path.as_str()).or_default().push(name.as_str());
             }
             for (name, d) in &t.proc_decls {
                 p_proc_decls.insert((t.path.as_str(), name.as_str()), d);
             }
         }
-        let mut changed = 0usize;
+        let mut out = Spliced { changed: added, structural: added > 0 };
         let mut seen_var_decls = 0usize;
-        let mut seen_procs = 0usize;
-        let mut seen_proc_decls = 0usize;
+        let mut used_procs: HashSet<(String, String)> = HashSet::new();
+        let mut used_proc_decls: HashSet<(String, String)> = HashSet::new();
         for t in self.graph.iter_mut() {
-            let path = t.path.as_str();
-            if in_file(&t.location) {
-                let Some(l) = p_type_loc.get(path) else { return Err(format!("type {path} is no longer located in the file")) };
-                t.location = *l;
+            let path_owned = t.path.clone();
+            let path = path_owned.as_str();
+            let pt = p_type.get(path).copied();
+            if !path.is_empty() {
+                let mention = pt.and_then(|p| p.mention);
+                if in_file(&t.location) {
+                    match (mention, pt.and_then(|p| p.location)) {
+                        // The file made the location: its best mention now is the location while it is no less specific (every other
+                        // file's mentions lost to the old one, so they lose to an equal or better one here).
+                        (Some((s, l)), _) if s as usize <= t.location_specificity => {
+                            t.location = l;
+                            t.location_specificity = s as usize;
+                        }
+                        (Some(_), _) => return Err(format!("type {path}: its mentions in the file became less specific")),
+                        // A patch without mentions (from a tree that did not record them): the location it gives, as before.
+                        (None, Some(l)) => t.location = l,
+                        (None, None) => return Err(format!("type {path} is no longer located in the file")),
+                    }
+                } else if let Some((s, l)) = mention {
+                    // Another file made the location and every mention this file had lost to it: a new one wins only if smaller.
+                    if (s as usize, l) < (t.location_specificity, t.location) {
+                        t.location = l;
+                        t.location_specificity = s as usize;
+                        out.changed += 1;
+                    }
+                }
             }
             for (name, tv) in t.vars.iter_mut() {
                 let key = (path, name.as_str());
@@ -1549,7 +1886,27 @@ impl ObjectTree {
                     }
                 }
             }
+            // The entries the file alone defines: every definition and the declaration are in it. The patch replaces them whole.
+            let owned: HashSet<String> = t
+                .procs
+                .iter()
+                .filter(|(_, tp)| tp.value.iter().all(|v| in_file(&v.location)) && tp.declaration.as_ref().is_none_or(|d| in_file(&d.location)))
+                .map(|(n, _)| n.clone())
+                .collect();
+            // The patch's entries that are the file's alone after the edit: owned ones, and names the type has no entry for.
+            let fresh: Vec<&str> = p_type_procs.get(path).map(|v| v.iter().copied().filter(|n| owned.contains(*n) || !t.procs.contains_key(*n)).collect()).unwrap_or_default();
+            if !owned.is_empty() || !fresh.is_empty() {
+                // A parse makes a type's entries in the order of their first definition; a tree that is not in that order (an older
+                // splice moved definitions within a file) cannot say where a new one goes.
+                let keys: Vec<Location> = t.procs.values().map(first_mention).collect();
+                if keys.windows(2).any(|w| w[1] < w[0]) {
+                    return Err(format!("the procs of {path} are not in definition order"));
+                }
+            }
             for (name, tp) in t.procs.iter_mut() {
+                if owned.contains(name) {
+                    continue;
+                }
                 let key = (path, name.as_str());
                 let mine: Vec<usize> = tp.value.iter().enumerate().filter(|(_, v)| in_file(&v.location)).map(|(i, _)| i).collect();
                 if !mine.is_empty() {
@@ -1564,11 +1921,11 @@ impl ObjectTree {
                             return Err(format!("proc {path}/{name}: the signature changed"));
                         }
                         if tp.value[*i].code != v.code || tp.value[*i].parameters != v.parameters || tp.value[*i].location != v.location {
-                            changed += 1;
+                            out.changed += 1;
                         }
                         tp.value[*i] = v.clone();
                     }
-                    seen_procs += 1;
+                    used_procs.insert((path.to_string(), name.clone()));
                 }
                 if let Some(d) = tp.declaration.as_mut() {
                     if in_file(&d.location) {
@@ -1578,15 +1935,64 @@ impl ObjectTree {
                         }
                         d.location = p.location;
                         d.return_type = p.return_type.clone();
-                        seen_proc_decls += 1;
+                        used_proc_decls.insert((path.to_string(), name.clone()));
                     }
                 }
             }
+            if owned.is_empty() && fresh.is_empty() {
+                continue;
+            }
+            // Rebuild the entries: the others as they are, the file's own from the patch, in the order of first definition. A tie between
+            // one of each (two entries first defined at one spot, as one macro can) has no known order.
+            let before: Vec<(String, String)> = t.procs.iter().map(|(n, tp)| (n.clone(), proc_shape(tp))).collect();
+            let old = std::mem::take(&mut t.procs);
+            let mut entries: Vec<(Location, bool, String, TypeProc)> = Vec::with_capacity(old.len() + fresh.len());
+            for (name, tp) in old {
+                if !owned.contains(&name) {
+                    entries.push((first_mention(&tp), false, name, tp));
+                }
+            }
+            for name in &fresh {
+                let key = (path, *name);
+                let value: Vec<ProcValue> = p_procs.get(&key).map(|v| (*v).clone()).unwrap_or_default();
+                if value.is_empty() {
+                    return Err(format!("proc {path}/{name} has a declaration and no definition"));
+                }
+                let declaration = p_proc_decls.get(&key).map(|d| (*d).clone());
+                if declaration.is_some() {
+                    used_proc_decls.insert((path.to_string(), name.to_string()));
+                }
+                used_procs.insert((path.to_string(), name.to_string()));
+                let tp = TypeProc { value, declaration };
+                entries.push((first_mention(&tp), true, name.to_string(), tp));
+            }
+            // Stable: the other entries keep their order among themselves, the file's keep the patch's.
+            entries.sort_by_key(|e| e.0);
+            if entries.windows(2).any(|w| w[0].0 == w[1].0 && w[0].1 != w[1].1) {
+                return Err(format!("the procs of {path}: two entries are first defined at one spot"));
+            }
+            let mut rebuilt: IndexMap<String, TypeProc, RandomState> = IndexMap::with_capacity_and_hasher(entries.len(), Default::default());
+            for (_, _, name, tp) in entries {
+                rebuilt.insert(name, tp);
+            }
+            t.procs = rebuilt;
+            let after: Vec<(String, String)> = t.procs.iter().map(|(n, tp)| (n.clone(), proc_shape(tp))).collect();
+            if before != after {
+                out.structural = true;
+            }
+            out.changed += owned.len().max(fresh.len());
         }
-        // Everything the new text defines must have had a place in the old tree (a new definition is a structure change). A var value the
-        // file sets that a later file overrides is not in the tree either way.
-        if seen_var_decls != p_var_decls.len() || seen_procs != p_procs.len() || seen_proc_decls != p_proc_decls.len() {
-            return Err("the file defines something new".to_string());
+        // Everything the new text defines must have had a place in the old tree or be an entry of its own (a var, or a definition of a
+        // proc another file defines too, is a structure change). A var value the file sets that a later file overrides is not in the
+        // tree either way.
+        if seen_var_decls != p_var_decls.len() {
+            return Err("the file declares a new var".to_string());
+        }
+        if let Some((path, name)) = p_procs.keys().find(|(p, n)| !used_procs.contains(&(p.to_string(), n.to_string()))) {
+            return Err(format!("the file adds a definition of {path}/{name}, which another file defines too"));
+        }
+        if let Some((path, name)) = p_proc_decls.keys().find(|(p, n)| !used_proc_decls.contains(&(p.to_string(), n.to_string()))) {
+            return Err(format!("the file declares {path}/{name}, which another file defines"));
         }
         for (path, name) in p_vals.keys() {
             let ix = if path.is_empty() { Some(NodeIndex(0)) } else { self.types.get(*path).copied() };
@@ -1595,7 +2001,7 @@ impl ObjectTree {
                 return Err(format!("var value {path}/{name} is new"));
             }
         }
-        Ok(changed)
+        Ok(out)
     }
 }
 

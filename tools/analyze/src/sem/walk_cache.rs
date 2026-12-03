@@ -37,6 +37,10 @@ pub enum Dep {
     Proc(String, String),
     /// `Sem::var_decl(ty, name)`.
     Var(String, String),
+    /// A proc looked up by name on some type (`Sem::proc_ref`, `Sem::global_proc`, `ReadsEngine::overrides`): every type's entry for
+    /// it (`Sem::proc_name_digest`). The walk context holds the types and vars only (`Sem::type_digest`), so a proc added or removed
+    /// changes only the walks that looked its name up.
+    ProcName(String),
 }
 
 fn dep_id(d: &Dep) -> u64 {
@@ -53,6 +57,10 @@ fn dep_id(d: &Dep) -> u64 {
             h.update(a.as_bytes());
             h.update(b"|");
             h.update(b.as_bytes());
+        }
+        Dep::ProcName(a) => {
+            h.update(b"N");
+            h.update(a.as_bytes());
         }
     }
     u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().unwrap())
@@ -420,6 +428,7 @@ fn digest_dep(sem: &Sem, d: &Dep) -> u64 {
             Some(v) => h64(format!("{}|{}|{}|{}|{}|{}", v.declared, v.is_static, v.is_const, v.is_tmp, v.file, v.line).as_bytes()) | 1,
             None => 2,
         },
+        Dep::ProcName(name) => sem.proc_name_digest(name),
     }
 }
 

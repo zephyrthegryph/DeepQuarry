@@ -55,7 +55,14 @@ fn directive_file_edits_splice_exactly_or_parse_whole() {
     std::fs::copy(repo_root().join("tools/ci/lint_scopes.toml"), root.join("tools/ci/lint_scopes.toml")).unwrap();
     std::fs::write(root.join("code/a.dm"), DEFINES).unwrap();
     std::fs::write(root.join("code/b.dm"), LATER).unwrap();
-    std::fs::write(root.join("deepquarry.dme"), "#include \"code/a.dm\"\n#include \"code/b.dm\"\n").unwrap();
+    // More files after them than the tail holds (`model_store::TAIL_MAX`): a.dm is outside the tail, where a changed directive is a
+    // full parse (tests/model_store_tail.rs covers the tail).
+    let mut dme = String::from("#include \"code/a.dm\"\n#include \"code/b.dm\"\n");
+    for i in 0..dq_analyze::sem::model_store::TAIL_MAX + 4 {
+        std::fs::write(root.join(format!("code/fill_{i:03}.dm")), format!("/proc/fill_{i}()\n\treturn {i}\n")).unwrap();
+        dme.push_str(&format!("#include \"code/fill_{i:03}.dm\"\n"));
+    }
+    std::fs::write(root.join("deepquarry.dme"), dme).unwrap();
     std::env::set_var("DQ_ANALYZE_CACHE", base.join("cache"));
     std::env::set_var("DQ_ANALYZE_SHARED_CACHE", "off");
     std::env::set_var("DQ_WALK_CACHE", "off");
