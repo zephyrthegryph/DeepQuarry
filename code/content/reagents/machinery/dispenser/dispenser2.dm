@@ -27,7 +27,6 @@
 
 CAPABILITIES(/obj/machinery/chemical_dispenser)
 	cell_grid(w = 1, h = 2, holds = nameof(container))
-	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_WRENCH))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(wrench_time = 2 SECONDS, interface_sound = SFX_SWITCH))

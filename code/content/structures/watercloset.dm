@@ -45,7 +45,6 @@
 
 CAPABILITIES(/obj/structure/toilet)
 	cell_grid(w = 5, h = 2, slot = CONTAINER_SLOT_CISTERN)
-	double_click_on("cell_grid.open")
 	slot(CONTAINER_SLOT_INTERNALS) // the default slot: the bin, the crystal and what is flushed in; the cistern's own is the one below
 	slot(CONTAINER_SLOT_CISTERN, fits = part_make(/datum/entry/part/req/storage/cells))
 	setup(PROC_REF(connect_initial_plumbing))

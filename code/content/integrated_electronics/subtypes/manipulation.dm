@@ -173,7 +173,6 @@ CAPABILITIES(/obj/item/integrated_circuit/manipulation/weapon_firing)
 
 CAPABILITIES(/obj/item/integrated_circuit/manipulation/grenade)
 	cell_grid(w = 1, h = 1, holds = nameof(attached_grenade))
-	double_click_on("cell_grid.open")
 	setup(PROC_REF(attach_starting_grenade))
 	owns_one(nameof(attached_grenade), /obj/item/grenade)
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))

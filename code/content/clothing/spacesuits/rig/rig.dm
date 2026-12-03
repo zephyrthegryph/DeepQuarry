@@ -99,7 +99,6 @@ SCHEMA(/obj/item/rig, offline_slowdown, num())
 
 CAPABILITIES(/obj/item/rig)
 	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(cell_reachable))))
-	double_click_on("cell_grid.open")
 	configure(atom_rules(armor_spec = "melee=40;bullet=5;laser=20;energy=5;bomb=35;bio=100;rad=20"))
 	configure(item_rules(actions_types = list(/datum/action/item_action/hardsuit_interface, /datum/action/item_action/toggle_heatsink)))
 	configure(movable_motion(unacidable = TRUE))

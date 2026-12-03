@@ -81,7 +81,7 @@ and the close button. A piece draws the thing's appearance moved to the middle o
 | drag a piece onto a cell (any open grid) | `grid_piece` `drag_onto()` | `cell_grid_place(turned =)`: moves within the holder or into the other one |
 | drag a piece anywhere else | `drag_onto()` | the drag goes on as the thing's own drag (`input_submit()` of a drag event) |
 | click a holder with a thing in hand | the holder's own ops (`storage.put_in`, the machine's op) | quick insert: first free cell |
-| double click a holder | `double_click_on()` | storage: its own `open_on_double_click()` (carried: `storage.open`; in reach: `storage.toggle_open`; only opens or closes); a machine: `double_click_on("cell_grid.open")` runs the `cell_grid.open` op. A HUD inventory slot and a grid piece stand in for their item (`double_click_on(via =)`); the held first click and the trailing Click a client sends after the DblClick are dropped |
+| right click a holder (in the world, worn, in hand, on its HUD slot, or shown as a piece inside another open grid) | `atom/proc/input_right_click()` (engine hook, `code/engine/kernel/inbox.dm`, run first in `input_event/click/resolve()` for a plain right click), `/atom/movable/input_right_click()` in `cell_grid_input.dm`; the HUD slot (`click_input()`) and the grid piece (`piece_clicked()`) forward it to their item | `toggle_cell_grid()`: closes the grid when the actor has it open, else opens it: storage by its own override (carried: `storage.open`; in reach: `storage.toggle_open`), a machine by the `cell_grid.open` op. The interaction menu no longer opens for a container (it stays on everything else); a non-living actor keeps it. Double click and alt-click open nothing, and no container declares `double_click_on()`, so a click on one is never held. A right click over a grid cell (turning what is held, above) is not on the container and still turns |
 
 Every placement decision is logged as `CELL_GRID: ...` in the world log (automatic first-free placements only with `GLOB.cell_grid_trace`).
 
@@ -120,7 +120,7 @@ loads fuller than its grid grows rows (`calibrate_size()`).
 Ledger slots: every `/obj/item/storage` subtype (`CONTAINER_SLOT_STORAGE`), every `/obj/structure/closet` (crates, lockers, body bags:
 `CONTAINER_SLOT_INTERIOR`) and the bonfire (`CONTAINER_SLOT_FUEL`).
 
-Relation vars (`holds =`, opened by `double_click_on("cell_grid.open")`; a subtype that holds more uses `configure(cell_grid(...))`):
+Relation vars (`holds =`, opened by a right click; a subtype that holds more uses `configure(cell_grid(...))`):
 
 - Chemistry and medical machines: hot plate, bunsen burner, condenser, ice machine, chem master (beaker, pill bottle), grinder (beaker, items),
   chem dispenser, chem synthesizer (catalyst), injector maker, distillery (tank, cell, both beakers), cryo cell, sleeper, clone pod (beakers),

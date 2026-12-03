@@ -77,7 +77,6 @@
 
 CAPABILITIES(/obj/machinery/chemical_synthesizer)
 	cell_grid(w = 1, h = 2, holds = nameof(catalyst), access = needs(req_is(nameof(busy), FALSE, because = MSG(chemical_synthesizer/busy))))
-	double_click_on("cell_grid.open")
 	per_type(nameof(dispense_reagents), PROC_REF(build_dispense_reagents), copy_on_write = TRUE)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_WRENCH))
 	configure(movable_motion(unacidable = TRUE))

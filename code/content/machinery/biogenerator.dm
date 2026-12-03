@@ -127,7 +127,6 @@
 
 CAPABILITIES(/obj/machinery/biogenerator)
 	cell_grid(w = 6, h = 4, slot = CONTAINER_SLOT_BIOGENERATOR, holds = nameof(beaker))
-	double_click_on("cell_grid.open")
 	slot(CONTAINER_SLOT_BIOGENERATOR, fits = part_make(/datum/entry/part/req/storage/cells))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 40))

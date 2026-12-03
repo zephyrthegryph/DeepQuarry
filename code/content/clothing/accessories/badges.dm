@@ -320,7 +320,6 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/sheriff)
 
 CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 	cell_grid(w = 1, h = 1, holds = nameof(current_film))
-	double_click_on("cell_grid.open")
 	setup(PROC_REF(show_initial_film_state))
 	configure(item_worn(slots = SLOT_TIE))
 	owns_one(nameof(current_film), /obj/item/dosimeter_film, starts = /obj/item/dosimeter_film)

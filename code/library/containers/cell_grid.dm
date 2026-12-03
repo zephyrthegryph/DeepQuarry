@@ -4,7 +4,8 @@
 //       cell_grid(w = nameof(/obj/item/storage::grid_w), h = nameof(/obj/item/storage::grid_h), slot = CONTAINER_SLOT_STORAGE, opens = FALSE)
 //   CAPABILITIES(/obj/machinery/chem_hot_plate)
 //       cell_grid(w = 1, h = 2, holds = nameof(held_container))
-//       double_click_on("cell_grid.open")
+//
+// A right click on a holder toggles its window (/atom/movable/input_right_click(), code/content/inventory/cell_grid_input.dm); no other click opens it.
 //
 // What the holder keeps is either a ledger slot (`slot`: a storage item, whose slot's requirements refuse a thing that has no room) or declared
 // relation vars (`holds`: a var name or a list of them, a machine's beaker and pill bottle, whose own ops still decide what goes in; the grid is only
@@ -144,14 +145,14 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 /datum/capability/lib/cell_grid/proc/opens_here(datum/act/op/A)
 	return !!opens
 
-/// Opening is a toggle: a double click (or "Look inside") on a holder whose grid the actor already has open closes it.
+/// Opening is a toggle: a right click (or "Look inside") on a holder whose grid the actor already has open closes it.
 /datum/capability/lib/cell_grid/proc/open_for(datum/act/op/A)
 	if(cell_grid_close_if_open(A.holder, A.actor))
 		return OP_OK
 	cell_grid_show(A.holder, A.actor)
 	return OP_OK
 
-/// Closes `holder`'s grid for `user` when it is open for them (the second half of a toggle: the double click that opened it, again). TRUE when it closed.
+/// Closes `holder`'s grid for `user` when it is open for them (the second half of a toggle: the right click that opened it, again). TRUE when it closed.
 /proc/cell_grid_close_if_open(atom/holder, mob/user)
 	if(!holder || !user || !cell_grid_view_of(holder, user))
 		return FALSE

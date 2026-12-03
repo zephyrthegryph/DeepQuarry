@@ -55,7 +55,6 @@ MATERIAL_MIX(/obj/item/backup_implanter, list(MAT_STEEL = 2000, MAT_GLASS = 2000
 
 CAPABILITIES(/obj/item/backup_implanter)
 	cell_grid(w = nameof(max_implants), h = 1, holds = nameof(imps))
-	double_click_on("cell_grid.open")
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/resleeving)))
 	configure(movable_motion(throw_range = 5, throw_speed = 1))
 	setup(PROC_REF(load_implants))

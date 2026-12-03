@@ -8,10 +8,29 @@ CAPABILITIES_PART(/atom/movable/screen/grid_cell, grid_cell_input)
 
 CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	click_on(PROC_REF(piece_clicked))
-	// A double click on a piece is its thing's (a box in a bag opens), and the piece's click is held for it only when the thing tells one apart.
+	// A double click on a piece is its thing's (an item with a double click of its own), and the piece's click is held for it only when the thing tells one apart.
 	double_click_on(PROC_REF(piece_double_clicked), via = PROC_REF(piece_thing_for))
 	drag_over(PROC_REF(piece_dragging))
 	drag_onto(PROC_REF(piece_dropped))
+
+/// A plain right click on a container (a storage item, a machine with a grid) toggles its grid: the person's own, in the world, worn or in hand, instead of the
+/// interaction menu. A ghost or other non-living actor keeps the menu. A right click on a cell of an open grid (turning what is held) is not on the
+/// container, so it never reaches this.
+/atom/movable/input_right_click(mob/user, params)
+	if(!isliving(user) || !cell_grid_of(src))
+		return FALSE
+	return toggle_cell_grid(user)
+
+/// Opens `user`'s window onto this holder's grid, or closes it when it is open (cell_grid.open: the same gates and reach as the menu's "Look inside").
+/// TRUE when the right click was taken.
+/atom/movable/proc/toggle_cell_grid(mob/user)
+	if(cell_grid_close_if_open(src, user))
+		log_input("Input: [key_name(user)] right-clicked [src] ([type]) while looking into it: closed.")
+		return TRUE
+	var/datum/op_result/result = perform_op(user, src, "cell_grid.open", null, ORIGIN_MENU)
+	var/opened = result && result.outcome != ACT_REFUSED
+	log_input("Input: [key_name(user)] right-clicked [src] ([type]): [opened ? "opened" : "not opened ([reason_text(result?.reason) || "no outcome"])"].")
+	return TRUE
 
 /// R while a grid piece is dragged turns it (the throw mode key's own use otherwise: /client/Southwest()); so does a right click while the left
 /// button drags (cell_grid_drag_mouse(), from the living mob's mouse hook). With a thing in hand, a right click on the grid or R while the mouse is
@@ -104,6 +123,9 @@ CAPABILITIES_PART(/mob/living, living_grid_preview)
 		log_input("Input: [key_name(user)] right-clicked [thing] ([thing.type]) in the grid of [holder] holding something: turning what is held, not putting it in")
 		cell_grid_view_of(holder, user)?.turn_held()
 		return TRUE
+	// A right click on a container shown in the grid (a box in a bag) toggles its own grid, as on the box anywhere else (a thing in hand turns first, above).
+	if(mods["right"] && !mods["shift"] && !mods["ctrl"] && !mods["alt"] && !mods["middle"] && cell_grid_of(thing) && isliving(user))
+		return thing.toggle_cell_grid(user)
 	// An empty hand on a thing a holder keeps in a var (a device's cell, a machine's beaker) takes it out through the grid's own op, so the
 	// holder's step (an open panel, a screwdriver) is asked; a storage item's thing is clicked as ever (it is picked up).
 	if(target == thing && !istype(holder, /obj/item/storage) && !mods["shift"] && !mods["alt"] && !mods["ctrl"])

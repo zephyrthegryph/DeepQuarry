@@ -537,7 +537,7 @@ CAPABILITIES(/atom/movable/screen)
 CAPABILITIES(/atom/movable/screen/inventory)
 	hover(PROC_REF(slot_hovered))
 	click_on(PROC_REF(click_input))
-	// A click on a slot where its item shows no pixels lands on the slot, not the item: a double click there is the item's (a worn bag opens), and
+	// A click on a slot where its item shows no pixels lands on the slot, not the item: a double click there is the item's own, and
 	// the slot's click is held for it only when the item tells a double click apart.
 	double_click_on(PROC_REF(slot_double_clicked), via = PROC_REF(slot_item_for))
 
@@ -554,8 +554,14 @@ CAPABILITIES(/atom/movable/screen/inventory)
 	log_input("Input: [key_name(A.actor)] double-clicked the [name] slot: the double click of [I] ([I.type]) in it, [took ? "taken by its entry" : "not taken"]")
 	return took ? TRUE : INPUT_FALLTHROUGH
 
-/// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
+/// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm). A plain right click on a slot whose item
+/// is a container is the item's own right click (it toggles its grid).
 /atom/movable/screen/inventory/proc/click_input(datum/act/input/A)
+	if(input_click_right_plain(A.params))
+		var/obj/item/in_slot = slot_item_for(A.actor)
+		if(in_slot && in_slot.input_right_click(A.actor, A.params))
+			log_input("Input: [key_name(A.actor)] right-clicked the [name] slot: the right click of [in_slot] ([in_slot.type]) in it.")
+			return TRUE
 	return click_with_actor(A.actor, A.native["location"], A.native["control"], A.params)
 
 /atom/movable/screen/inventory/click_with_actor(mob/user, location, control, params)

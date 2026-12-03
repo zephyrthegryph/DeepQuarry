@@ -40,7 +40,6 @@
 
 CAPABILITIES(/obj/item/uav)
 	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(grid_screwdriver_held))))
-	double_click_on("cell_grid.open")
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 1.5)))
 	configure(atom_rules(light_system = MOVABLE_LIGHT_DIRECTIONAL))
 	configure(movable_motion(cone_y = 5))

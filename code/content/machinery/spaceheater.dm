@@ -39,7 +39,6 @@ MSG_DEF_SELF(space_heater/cell_present, "there is already a power cell inside")
 
 CAPABILITIES(/obj/machinery/space_heater)
 	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(hatch_open))))
-	double_click_on("cell_grid.open")
 	configure(atom_rules(bubble_icon = "engineering"))
 	configure(machine_usage(interface_sound = SFX_SWITCH, interact_offline = TRUE))
 	default_parts()

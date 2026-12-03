@@ -2132,7 +2132,6 @@ CAPABILITIES(/obj/item/clothing/suit/fluff/nikki)
 
 CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 	cell_grid(w = 1, h = 1, holds = nameof(translocator))
-	double_click_on("cell_grid.open")
 	configure(atom_rules(description_fluff = "Despite what Nikki Yumeno may believe, her hat is not in fact a magical artifact of teleportation magicks. \
 	It is however the result of clever utilization of bluespace technology combined with style. Like a classic magician's trick, \
 	the power of this hat lies in the hidden compartment hidden on the inside, into which a personal translocation device can be \

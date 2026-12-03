@@ -59,42 +59,38 @@ CAPABILITIES(/obj/item/storage)
 		then(PROC_REF(feed_replacer)))
 	cell_grid(w = nameof(/obj/item/storage::grid_w), h = nameof(/obj/item/storage::grid_h), slot = CONTAINER_SLOT_STORAGE, opens = FALSE)
 	drag_onto(PROC_REF(mousedrop_input))
-	// A single click of an empty hand on a carried storage is "hold" (it stays where it is); a double click opens it.
+	// A single click of an empty hand on a carried storage is "hold" (it stays where it is); a right click opens it (toggle_cell_grid()).
 	op("hold", hand(), when(PROC_REF(clicked_carried)), then(PROC_REF(single_click_carried)))
 	click_order(BIND_HAND, "hold", "storage.open")
-	double_click_on(PROC_REF(open_on_double_click))
 	setup(PROC_REF(storage_start))
 
 /// An empty hand's click on this storage while the person carries it (a click only: the menu lists "Open", not this).
 /obj/item/storage/proc/clicked_carried(datum/act/op/A)
 	return (A.origin & ORIGIN_CLICK) && isnull(A.held) && loc == A.actor
 
-/// A single click of an empty hand on a carried storage does not open it (a double click does, open_on_double_click()), and the click is
-/// answered here so it is not the item's pick-up either (that took a worn bag off the back, and a double click's first click would). A
+/// A single click of an empty hand on a carried storage does not open it (a right click does, toggle_cell_grid()), and the click is
+/// answered here so it is not the item's pick-up either (that took a worn bag off the back, and a right click is the way to open it). A
 /// storage in a pocket still comes to the hand, as it did, unless it is used from the pocket (`pocketable`).
 /obj/item/storage/proc/single_click_carried(datum/act/op/A)
 	var/mob/living/carbon/human/H = A.actor
 	if(istype(H) && !pocketable && !H.get_active_hand() && (H.get_equipped_item(SLOT_ID_POCKET_L) == src || H.get_equipped_item(SLOT_ID_POCKET_R) == src))
 		H.put_in_hands(src)
-		log_input("Input: [key_name(H)] clicked [src] ([type]) in a pocket: it comes to the hand (a double click opens it).")
+		log_input("Input: [key_name(H)] clicked [src] ([type]) in a pocket: it comes to the hand (a right click opens it).")
 		return OP_OK
-	log_input("Input: [key_name(A.actor)] clicked the carried [src] ([type]) once: not opened (a double click opens it).")
+	log_input("Input: [key_name(A.actor)] clicked the carried [src] ([type]) once: not opened (a right click opens it).")
 	return OP_OK
 
-/// A double click closes a storage the person is looking into, and opens one the person carries or can reach, whatever is in the active hand, and
-/// does nothing else (a single click does not open it: the storage capability's "hold" op answers it, and the inbox holds the first click of a double
-/// click and drops it when this takes the double click, so a held item is never put in by a double click). A carried storage runs the capability's
+/// A right click closes a storage the person is looking into, and opens one the person carries or can reach, whatever is in the active hand, and
+/// does nothing else (a single click puts a held item in at once). A carried storage runs the capability's
 /// "open" op with an empty hand (a pocketed one comes to the hand, a locked case's show_to() decides), else its window opens directly
 /// (toggle_window()); one on the floor or in another holder runs its "toggle_open" op, which opens it for a person in reach. A refusal is logged and
-/// still takes the double click.
-/obj/item/storage/proc/open_on_double_click(datum/act/input/A)
-	var/mob/user = A.actor
+/// still takes the click.
+/obj/item/storage/toggle_cell_grid(mob/user)
 	if(!user)
-		return INPUT_FALLTHROUGH
-	// A toggle, like every grid's "open": the double click on a storage whose grid is open for this person closes it, carried or not, and the click
-	// held for it is dropped (it is not also the single click's work).
+		return FALSE
+	// A toggle, like every grid's "open": the right click on a storage whose grid is open for this person closes it, carried or not.
 	if(cell_grid_close_if_open(src, user))
-		log_input("Input: [key_name(user)] double-clicked [src] ([type]) while looking into it: closed.")
+		log_input("Input: [key_name(user)] right-clicked [src] ([type]) while looking into it: closed.")
 		return TRUE
 	var/obj/item/held = user.get_active_hand()
 	var/carried = loc == user
@@ -106,16 +102,16 @@ CAPABILITIES(/obj/item/storage)
 		why = reason_text(result?.reason)
 		if(!opened)
 			// The "open" op (and "toggle_open") answer "not available" for a storage in the other hand while the active hand holds something
-			// (dq_cell_grid_double_click_with_held_item); a storage the person carries needs no reach, so its window opens as the alt-click's
+			// (dq_cell_grid_right_click_with_held_item); a storage the person carries needs no reach, so its window opens as the alt-click's
 			// toggle_window() opens it (show_to() still decides).
-			log_input("Input: [key_name(user)] double-clicked the carried [src] ([type]): its \"open\" op was refused ([why || "no outcome"]), opening its window directly.")
+			log_input("Input: [key_name(user)] right-clicked the carried [src] ([type]): its \"open\" op was refused ([why || "no outcome"]), opening its window directly.")
 			opened = toggle_window(user)
 	else
 		// On the floor or in another holder: the "toggle_open" op opens it for a person in reach.
 		var/datum/op_result/result = perform_op(user, src, "storage.toggle_open", null, ORIGIN_MENU)
 		opened = result && result.outcome != ACT_REFUSED
 		why = reason_text(result?.reason)
-	log_input("Input: [key_name(user)] double-clicked [carried ? "the carried " : ""][src] ([type]) at [loc] holding [held ? "[held] ([held.type])" : "nothing"]: [opened ? "opened" : "not opened ([why || "no outcome"])"]; the click held for it is dropped either way.")
+	log_input("Input: [key_name(user)] right-clicked [carried ? "the carried " : ""][src] ([type]) at [loc] holding [held ? "[held] ([held.type])" : "nothing"]: [opened ? "opened" : "not opened ([why || "no outcome"])"].")
 	return TRUE
 
 /// A held light replacer that has room takes the good bulbs out of a storage.

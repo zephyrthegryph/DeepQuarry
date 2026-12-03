@@ -48,7 +48,6 @@ MSG_DEF(microwave/ejecting, span_notice("You try to open %T% and remove its cont
 
 CAPABILITIES(/obj/machinery/microwave)
 	cell_grid(w = nameof(/obj/machinery/microwave::grid_w), h = nameof(/obj/machinery/microwave::grid_h), slot = CONTAINER_SLOT_MICROWAVE)
-	double_click_on("cell_grid.open")
 	slot(CONTAINER_SLOT_MICROWAVE, fits = part_make(/datum/entry/part/req/storage/cells))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_PANEL | MACHINE_MAINT_FRAME))
 	configure(movable_motion(unacidable = TRUE))

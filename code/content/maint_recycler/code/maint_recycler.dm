@@ -108,7 +108,6 @@
 
 CAPABILITIES(/obj/machinery/maint_recycler)
 	cell_grid(w = 2, h = 3, holds = nameof(inserted_item))
-	double_click_on("cell_grid.open")
 	configure(atom_rules(description_fluff = "While the original owners stopped their partnership with NT after a data theft scandal, the machine itself has been adopted by endless hoardes of vintage hardware enthusiasts to \"Keep Maint Clean™️\" and facilitate what has to be the galaxy's most neurodivergent black market "))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_RECYCLER_TYPING))

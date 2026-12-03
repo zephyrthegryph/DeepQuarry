@@ -21,7 +21,6 @@
 
 CAPABILITIES(/obj/item/melee/baton)
 	cell_grid(w = 1, h = 2, holds = nameof(bcell))
-	double_click_on("cell_grid.open")
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_thrown(force = 7))
 	configure(item_combat(force = 15, sharp = FALSE, edge = FALSE, attack_verbs = list("beaten")))

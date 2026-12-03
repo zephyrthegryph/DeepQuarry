@@ -217,7 +217,6 @@
 
 CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 	cell_grid(w = 1, h = 1, holds = nameof(inserted_id))
-	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
 	per_type(nameof(prize_list), PROC_REF(build_prize_list))
 	owns_many(nameof(extra_prizes))

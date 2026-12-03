@@ -123,7 +123,6 @@ CAPABILITIES(/obj/structure/reagent_dispensers/watertank/high)
 
 CAPABILITIES(/obj/structure/reagent_dispensers/fueltank)
 	cell_grid(w = 1, h = 1, holds = nameof(rig))
-	double_click_on("cell_grid.open")
 	owns_one(nameof(rig), /obj/item/assembly_holder)
 	configure(reagents(add = list(REAGENT_ID_FUEL = 1000)))
 	climb()

@@ -73,7 +73,6 @@ MSG_DEF(closet/break_begin, "You lean on the back of %T% and start pushing the d
 // started by the Resist verb through container_resist()).
 CAPABILITIES(/obj/structure/closet)
 	cell_grid(w = nameof(/obj/structure/closet::grid_w), h = nameof(/obj/structure/closet::grid_h), slot = CONTAINER_SLOT_INTERIOR)
-	double_click_on("cell_grid.open")
 	configure(obj_rules(insulation = 0.5))
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_GENERIC))
 	click_order(TOOL_WELDER, "cut_apart", "weld_shut.toggle")

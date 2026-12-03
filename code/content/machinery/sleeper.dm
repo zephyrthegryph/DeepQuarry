@@ -88,7 +88,6 @@ CAPABILITIES(/obj/machinery/sleep_console)
 
 CAPABILITIES(/obj/machinery/sleeper)
 	cell_grid(w = 1, h = 2, holds = nameof(beaker))
-	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(movable_motion(unacidable = TRUE))
 	configure(uses_power(idle = 15, active = 200))

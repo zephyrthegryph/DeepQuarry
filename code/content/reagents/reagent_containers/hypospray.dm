@@ -86,7 +86,6 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray)
 // is in the other hand. What the vial held is the hypospray's while it is in.
 CAPABILITIES(/obj/item/reagent_containers/hypospray/vial)
 	cell_grid(w = 1, h = 1, holds = nameof(loaded_vial))
-	double_click_on("cell_grid.open")
 	setup(PROC_REF(prepare_starting_vial))
 	owns_one(nameof(loaded_vial), /obj/item/reagent_containers/glass/beaker/vial, starts = /obj/item/reagent_containers/glass/beaker/vial)
 	configure(injector(slow = nameof(prototype), vial = nameof(loaded_vial)))

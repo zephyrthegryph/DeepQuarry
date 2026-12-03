@@ -42,7 +42,6 @@ MSG_DEF_SELF(particle_smasher/has_container, "It already has a container attache
 // anything else that can come out of the hand goes into its fabrication storage while there is room. A wrench secures it to the floor.
 CAPABILITIES(/obj/machinery/particle_smasher)
 	cell_grid(w = 5, h = 2, holds = list(nameof(target), nameof(reagent_container), nameof(storage)))
-	double_click_on("cell_grid.open")
 	setup(PROC_REF(prepare_recipes))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(energy), wakes_on = list(nameof(energy)))
 	owns_many(nameof(recipes))

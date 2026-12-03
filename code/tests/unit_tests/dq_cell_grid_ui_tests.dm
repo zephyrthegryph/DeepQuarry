@@ -1,4 +1,4 @@
-// The cell grid window's polish (code/library/containers/cell_grid.dm, code/content/inventory/cell_grid_input.dm): a double click toggles a holder's
+// The cell grid window's polish (code/library/containers/cell_grid.dm, code/content/inventory/cell_grid_input.dm): a right click toggles a holder's
 // window, the placement preview agrees with where the thing actually goes, and every stored thing is framed by its footprint. Fixtures:
 // dq_cell_grid_tests.dm (dq_cell_box(), dq_cell_item()) and dq_input_one_path_tests.dm (the actor that records the default click handling).
 
@@ -8,45 +8,50 @@
 			return C
 	return null
 
-/// A double click on a machine whose grid is open closes it, through BYOND's own callbacks on the kernel test clock, and the click held for the
-/// double click is dropped, not run as a single click.
-/datum/unit_test/dq_cell_grid_double_click_toggles/Run()
+/// A right click on a machine toggles its grid, and on a carried box too, through BYOND's own callbacks on the kernel test clock. Neither a double
+/// click nor an alt-click opens a container, and none of these clicks is ever held for a double click.
+/datum/unit_test/dq_cell_grid_right_click_toggles/Run()
 	test_driver_begin()
 	input_force_room(TRUE)
 	var/turf/T = dq_containment_floor()
 	var/mob/living/carbon/human/dq_one_path_actor/user = allocate(/mob/living/carbon/human/dq_one_path_actor, T)
 	var/obj/machinery/chem_hot_plate/plate = allocate(/obj/machinery/chem_hot_plate, get_step(T, EAST))
-	var/cancelled = SSinput.held_cancelled
+	var/released = SSinput.held_total
 
-	with_actor(user, plate, "Click", plate.loc, "mapwindow.map", "left=1")
-	with_actor(user, plate, "DblClick", plate.loc, "mapwindow.map", "left=1")
-	TEST_ASSERT_NOTNULL(cell_grid_view_of(plate, user), "a double click opens the plate's grid")
-	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
-
-	with_actor(user, plate, "Click", plate.loc, "mapwindow.map", "left=1")
-	with_actor(user, plate, "DblClick", plate.loc, "mapwindow.map", "left=1")
-	TEST_ASSERT_NULL(cell_grid_view_of(plate, user), "a second double click closes it")
+	with_actor(user, plate, "Click", plate.loc, "mapwindow.map", "right=1")
+	TEST_ASSERT_NOTNULL(cell_grid_view_of(plate, user), "a right click opens the plate's grid at once")
+	with_actor(user, plate, "Click", plate.loc, "mapwindow.map", "right=1")
+	TEST_ASSERT_NULL(cell_grid_view_of(plate, user), "a second right click closes it")
 	TEST_ASSERT(user.s_active != plate, "and the viewer is no longer looking into it")
-	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
-	TEST_ASSERT_EQUAL(SSinput.held_cancelled - cancelled, 2, "both double clicks dropped the click held for them")
-	TEST_ASSERT_EQUAL(length(SSinput.waiting(user)), 0, "nothing is left waiting")
-	var/singles = 0
+	var/menus = 0
 	for(var/list/row as anything in user.path_seen)
 		if(row[1] == "default_click")
-			singles++
-	TEST_ASSERT_EQUAL(singles, 0, "no single click ran")
+			menus++
+	TEST_ASSERT_EQUAL(menus, 0, "the right click was the plate's own: the click router never saw it")
 
-	// A carried storage toggles the same way (its own double click entry).
+	// A double click and an alt-click open nothing.
+	with_actor(user, plate, "DblClick", plate.loc, "mapwindow.map", "left=1")
+	TEST_ASSERT_NULL(cell_grid_view_of(plate, user), "a double click does not open the plate's grid")
+	with_actor(user, plate, "Click", plate.loc, "mapwindow.map", "left=1;alt=1")
+	TEST_ASSERT_NULL(cell_grid_view_of(plate, user), "nor does an alt-click")
+	TEST_ASSERT(!input_click_waits_for_double(plate, "left=1"), "a plain click on the plate is not held for a double click")
+	TEST_ASSERT_EQUAL(SSinput.held_total, released, "no click was held")
+
+	// A carried storage toggles the same way.
 	var/obj/item/storage/box/B = dq_cell_box(T, 2, 2)
 	user.put_in_active_hand(B)
-	with_actor(user, B, "Click", null, "mapwindow.map", "left=1")
-	with_actor(user, B, "DblClick", null, "mapwindow.map", "left=1")
-	TEST_ASSERT_NOTNULL(cell_grid_view_of(B, user), "a double click opens a carried box")
-	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
-	with_actor(user, B, "Click", null, "mapwindow.map", "left=1")
-	with_actor(user, B, "DblClick", null, "mapwindow.map", "left=1")
+	with_actor(user, B, "Click", null, "mapwindow.map", "right=1")
+	TEST_ASSERT_NOTNULL(cell_grid_view_of(B, user), "a right click opens a carried box")
+	with_actor(user, B, "Click", null, "mapwindow.map", "right=1")
 	TEST_ASSERT_NULL(cell_grid_view_of(B, user), "and a second one closes it")
 	TEST_ASSERT_EQUAL(B.loc, user, "the box stays in the hand")
+	with_actor(user, B, "Click", null, "mapwindow.map", "left=1")
+	with_actor(user, B, "DblClick", null, "mapwindow.map", "left=1")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
+	TEST_ASSERT_NULL(cell_grid_view_of(B, user), "a double click does not open a box")
+	with_actor(user, B, "Click", null, "mapwindow.map", "left=1;alt=1")
+	TEST_ASSERT_NULL(cell_grid_view_of(B, user), "nor does an alt-click")
+	TEST_ASSERT_EQUAL(SSinput.held_total, released, "and nothing was held")
 	input_force_room(null)
 	test_driver_end()
 
@@ -222,57 +227,50 @@
 	TEST_ASSERT(cell_grid_rect_image(CELL_GRID_RECT_TOP, 1, 2) != cell_grid_rect_image(CELL_GRID_RECT_TOP, 2, 1), "a different size has its own")
 	cell_grid_close(B, H)
 
-/// A real client sends one double click as Click, DblClick, Click (the release of the second press arrives after the DblClick). With a thing in hand,
-/// a double click on a holder only opens its grid: neither the held first click nor that trailing click puts the thing in. Each case is the atom the
-/// click actually lands on: a box on the floor, a worn backpack's HUD slot (where the bag shows no pixels), a box in the other hand, and a machine.
-/// A single click afterwards still runs as a click, so the holds do not swallow ordinary clicks.
-/datum/unit_test/dq_cell_grid_double_click_with_held_item/Run()
+/// With a thing in hand, a right click on a holder only opens its grid, and a single click puts the thing in at once (no click is held). Each case is
+/// the atom the click actually lands on: a box on the floor, a worn backpack's HUD slot (where the bag shows no pixels), a box in the other hand, a
+/// machine, and a box shown inside another holder's open grid.
+/datum/unit_test/dq_cell_grid_right_click_with_held_item/Run()
 	test_driver_begin()
 	input_force_room(TRUE)
 	var/turf/T = dq_containment_floor()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	var/obj/item/held = dq_cell_item(T, ITEMSIZE_SMALL)
 	H.put_in_active_hand(held)
-	// No click of a double click may run as a single click (that is what put the held item in): none is released, every trailing one is dropped.
-	var/released = SSinput.held_released
-	var/tails = SSinput.double_tails_dropped
+	var/held_before = SSinput.held_total
 
 	// A box on the floor beside the person.
 	var/obj/item/storage/box/floor_box = dq_cell_box(get_step(T, EAST), 2, 2)
-	dq_real_double_click(H, floor_box, floor_box.loc)
-	TEST_ASSERT_NOTNULL(cell_grid_view_of(floor_box, H), "a double click opens a box on the floor in reach")
+	dq_right_click(H, floor_box, floor_box.loc)
+	TEST_ASSERT_NOTNULL(cell_grid_view_of(floor_box, H), "a right click opens a box on the floor in reach")
 	TEST_ASSERT_EQUAL(held.loc, H, "and the held item stays in the hand")
-	dq_real_double_click(H, floor_box, floor_box.loc)
-	TEST_ASSERT_NULL(cell_grid_view_of(floor_box, H), "a second double click closes it")
+	dq_right_click(H, floor_box, floor_box.loc)
+	TEST_ASSERT_NULL(cell_grid_view_of(floor_box, H), "a second right click closes it")
 	TEST_ASSERT_EQUAL(held.loc, H, "still not putting the item in")
 	var/obj/item/storage/box/far_box = dq_cell_box(locate(T.x + 4, T.y, T.z), 2, 2)
-	dq_real_double_click(H, far_box, far_box.loc)
+	dq_right_click(H, far_box, far_box.loc)
 	TEST_ASSERT_NULL(cell_grid_view_of(far_box, H), "a box out of reach does not open")
 
-	// A worn backpack, double-clicked on its HUD slot: the slot screen object receives the clicks, and stands in for the bag.
+	// A worn backpack, right-clicked on its HUD slot: the slot screen object receives the click, and stands in for the bag.
 	var/obj/item/storage/backpack/pack = allocate(/obj/item/storage/backpack, T)
 	TEST_ASSERT(H.equip_to_slot_if_possible(pack, SLOT_ID_BACK, quiet = TRUE), "the backpack is worn")
 	var/atom/movable/screen/inventory/slot = new
 	slot.name = "back"
 	slot.slot_id = SLOT_ID_BACK
-	TEST_ASSERT(input_click_waits_for_double(slot, "left=1", H), "a click on the slot of a bag is held for a double click")
-	dq_real_double_click(H, slot, null)
-	TEST_ASSERT_NOTNULL(cell_grid_view_of(pack, H), "a double click on the back slot opens the worn backpack")
+	TEST_ASSERT(!input_click_waits_for_double(slot, "left=1", H), "a click on the slot of a bag is not held")
+	dq_right_click(H, slot, null)
+	TEST_ASSERT_NOTNULL(cell_grid_view_of(pack, H), "a right click on the back slot opens the worn backpack")
 	TEST_ASSERT_EQUAL(held.loc, H, "and the held item stays in the hand")
-	dq_real_double_click(H, slot, null)
+	dq_right_click(H, slot, null)
 	TEST_ASSERT_NULL(cell_grid_view_of(pack, H), "and closes it again")
-	var/atom/movable/screen/inventory/empty_slot = new
-	empty_slot.name = "belt"
-	empty_slot.slot_id = SLOT_ID_BELT
-	TEST_ASSERT(!input_click_waits_for_double(empty_slot, "left=1", H), "a click on an empty slot is never held")
 
 	// A box in the other hand, clicked itself.
 	var/obj/item/storage/box/hand_box = dq_cell_box(T, 2, 2)
 	TEST_ASSERT(H.put_in_inactive_hand(hand_box), "a box goes in the other hand")
-	dq_real_double_click(H, hand_box, null)
-	TEST_ASSERT_NOTNULL(cell_grid_view_of(hand_box, H), "a double click opens a box in the other hand")
+	dq_right_click(H, hand_box, null)
+	TEST_ASSERT_NOTNULL(cell_grid_view_of(hand_box, H), "a right click opens a box in the other hand")
 	TEST_ASSERT_EQUAL(held.loc, H, "and the held item stays in the hand")
-	dq_real_double_click(H, hand_box, null)
+	dq_right_click(H, hand_box, null)
 	TEST_ASSERT_NULL(cell_grid_view_of(hand_box, H), "and closes it")
 
 	// A machine, with something it takes in hand.
@@ -280,31 +278,40 @@
 	var/obj/item/reagent_containers/glass/beaker/beaker = allocate(/obj/item/reagent_containers/glass/beaker, T)
 	H.drop_item()
 	H.put_in_active_hand(beaker)
-	dq_real_double_click(H, plate, plate.loc)
-	TEST_ASSERT_NOTNULL(cell_grid_view_of(plate, H), "a double click opens the plate's grid")
+	dq_right_click(H, plate, plate.loc)
+	TEST_ASSERT_NOTNULL(cell_grid_view_of(plate, H), "a right click opens the plate's grid")
 	TEST_ASSERT_EQUAL(beaker.loc, H, "and the beaker stays in the hand")
 	TEST_ASSERT_NULL(plate.held_container, "the plate holds nothing")
-	dq_real_double_click(H, plate, plate.loc)
+	dq_right_click(H, plate, plate.loc)
 	TEST_ASSERT_NULL(cell_grid_view_of(plate, H), "and a second one closes it")
+	TEST_ASSERT_EQUAL(SSinput.held_total, held_before, "no click was held")
 
-	TEST_ASSERT_EQUAL(SSinput.held_released - released, 0, "no click of any of those double clicks ran as a single click")
-	TEST_ASSERT_EQUAL(SSinput.double_tails_dropped - tails, 9, "the trailing Click of each of the nine double clicks was dropped")
+	// Right click over a cell of an open grid, holding a thing: it turns the thing, it does not close the grid.
+	var/obj/item/storage/box/open_box = dq_cell_box(T, 3, 3)
+	H.drop_item()
+	var/obj/item/turnable = dq_cell_item(T, ITEMSIZE_NORMAL)
+	H.put_in_active_hand(turnable)
+	cell_grid_show(open_box, H)
+	var/datum/cell_grid_view/V = cell_grid_view_of(open_box, H)
+	TEST_ASSERT_NOTNULL(V, "the box's grid is open")
+	var/atom/movable/screen/grid_cell/cell = dq_grid_cell_at(V, 1, 1)
+	var/rot_before = V.held_rotation()
+	with_actor(H, cell, "Click", null, "mapwindow.map", "right=1;icon-x=16;icon-y=16")
+	TEST_ASSERT_NOTNULL(cell_grid_view_of(open_box, H), "a right click over a cell with a thing in hand leaves the grid open")
+	TEST_ASSERT(V.held_rotation() != rot_before, "and turns the thing")
+	TEST_ASSERT_EQUAL(turnable.loc, H, "without putting it in")
+	cell_grid_close(open_box, H)
 
-	// The control: one click is still a click (it waits out the window, then runs as the single click it is).
-	with_actor(H, floor_box, "Click", floor_box.loc, "mapwindow.map", "left=1")
-	TEST_ASSERT_EQUAL(length(SSinput.waiting(H)), 1, "a single click waits for a double click that may follow")
-	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
-	TEST_ASSERT_EQUAL(SSinput.held_released - released, 1, "then runs as a single click")
-	TEST_ASSERT_EQUAL(length(SSinput.waiting(H)), 0, "nothing is left waiting")
+	// A single click on a bag with a thing in hand puts it in at once.
+	var/obj/item/storage/box/put_box = dq_cell_box(get_step(T, NORTH), 3, 3)
+	with_actor(H, put_box, "Click", put_box.loc, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(turnable.loc, put_box, "a single click puts the held thing in with no time passing")
+	TEST_ASSERT_EQUAL(SSinput.held_total, held_before, "and was not held")
 	qdel(slot)
-	qdel(empty_slot)
 	input_force_room(null)
 	test_driver_end()
 
-/// One double click as a real client sends it: Click, DblClick, then the second press's release as a Click, then the window passes.
-/datum/unit_test/proc/dq_real_double_click(mob/user, atom/target, location)
-	with_actor(user, target, "Click", location, "mapwindow.map", "left=1")
-	test_time(1)
-	with_actor(user, target, "DblClick", location, "mapwindow.map", "left=1")
-	with_actor(user, target, "Click", location, "mapwindow.map", "left=1")
+/// One right click as a client sends it (the click itself; nothing follows it).
+/datum/unit_test/proc/dq_right_click(mob/user, atom/target, location)
+	with_actor(user, target, "Click", location, "mapwindow.map", "right=1")
 	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)

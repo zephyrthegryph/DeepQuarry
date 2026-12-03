@@ -62,7 +62,6 @@ MSG_DEF_SELF(chem_master/pill_bottle_loaded, "A pill bottle is already loaded in
 // is asked inline (a modal of the window); a modal that chained to another (a count, then the name) is one op with two steps.
 CAPABILITIES(/obj/machinery/chem_master)
 	cell_grid(w = 2, h = 2, holds = list(nameof(beaker), nameof(loaded_pill_bottle)))
-	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(wrench_time = 2 SECONDS, interface_sound = SFX_BUTTON))

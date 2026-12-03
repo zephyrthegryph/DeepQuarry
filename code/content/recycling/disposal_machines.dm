@@ -43,7 +43,6 @@ MSG_DEF_SELF(disposal/controls_unpowered, "The disposal units power is disabled.
 CAPABILITIES(/obj/machinery/disposal)
 	// Its bin is a cell grid: a person (4x5) and the trash around them (8x6). Flushing empties it as ever.
 	cell_grid(w = 8, h = 6, slot = CONTAINER_SLOT_DISPOSAL)
-	double_click_on("cell_grid.open")
 	setup(PROC_REF(join_network), mapload = TRUE)
 	on_notice(/datum/notice/disposal_receive, then(PROC_REF(on_disposal_receive)))
 	configure(uses_power(active = 2200, idle = 100))

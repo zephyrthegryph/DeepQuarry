@@ -156,8 +156,12 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /datum/input_event/click/proc/native_args()
 	return list("location" = location, "control" = control, "params" = params)
 
-/// The type's click_on() entry first (a driver-built click is the ops' own and runs no declared entry), then the click router.
+/// The target's own answer to a plain right click first (input_right_click(): a container toggles its grid instead of the interaction menu opening), then
+/// the type's click_on() entry (a driver-built click is the ops' own and runs no declared entry), then the click router.
 /datum/input_event/click/resolve()
+	if(!driven && actor && target && input_click_right_plain(params) && target.input_right_click(actor, params))
+		log_input("Input: [key_name(actor)]'s right click on [target] ([target.type]) was answered by the target itself, not the interaction menu.")
+		return null
 	if(!driven && input_dispatch(target, actor, INPUT_CLICK_ON, params, null, FALSE, native_args()))
 		return null
 	return input_resolve_click(src)
@@ -664,6 +668,18 @@ SYSTEM_DEF(input)
 		if(!isatom(stands_for) || stands_for == target || !input_click_waits_for_double(stands_for, params, actor))
 			return FALSE
 	return input_click_plain(params)
+
+/// A plain right click: the right button with no modifier key (alt-right is the secondary alternate, shift, ctrl and the middle button are clicks of their own).
+/proc/input_click_right_plain(params)
+	if(!params)
+		return FALSE
+	var/list/mods = params2list(params)
+	return !!mods["right"] && !(mods["shift"] || mods["ctrl"] || mods["alt"] || mods["middle"])
+
+/// What a plain right click on this atom does by itself, instead of what the click router would do (the interaction menu): TRUE when it did it. Content
+/// overrides it (a container toggles its cell grid, code/content/inventory/cell_grid_input.dm); the host answers nothing.
+/atom/proc/input_right_click(mob/user, params)
+	return FALSE
 
 /// A plain click: the left button (or none named, a driver's click) with no modifier key. Shift, ctrl and alt (examine, pull, the alt action), the
 /// middle button (point) and the right button (the menu) are clicks of their own, never the first half of a double click a type declares.

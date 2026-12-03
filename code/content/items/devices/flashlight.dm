@@ -33,7 +33,6 @@ MATERIAL_MIX(/obj/item/flashlight, list(MAT_STEEL = 50,MAT_GLASS = 20))
 
 CAPABILITIES(/obj/item/flashlight)
 	cell_grid(w = 1, h = 2, holds = nameof(cell))
-	double_click_on("cell_grid.open")
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_flashlight)))
 	configure(atom_rules(light_system = MOVABLE_LIGHT_DIRECTIONAL))
 	configure(movable_motion(cone_y = -7))

@@ -28,7 +28,6 @@
 
 CAPABILITIES(/obj/machinery/computer/cloning)
 	cell_grid(w = 1, h = 1, holds = nameof(diskette))
-	double_click_on("cell_grid.open")
 	setup(PROC_REF(prepare_scan_modules))
 	configure(light_glow(color = "#315ab4"))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(autoprocess), wakes_on = list(nameof(autoprocess)))

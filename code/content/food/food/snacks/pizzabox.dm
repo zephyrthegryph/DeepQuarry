@@ -16,7 +16,6 @@
 // other hand; a box goes on a shut box up to five high, a pizza into an open one, and a pen writes on the tag of a shut one.
 CAPABILITIES(/obj/item/pizzabox)
 	cell_grid(w = 2, h = 2, holds = nameof(pizza))
-	double_click_on("cell_grid.open")
 	configure(item_handling(center_x = 16, center_y = 6))
 	owns_one(nameof(pizza), /obj/item/reagent_containers/food/snacks/sliceable/pizza, starts = nameof(pizza_type))
 	ref_many(nameof(boxes), /obj/item/pizzabox)

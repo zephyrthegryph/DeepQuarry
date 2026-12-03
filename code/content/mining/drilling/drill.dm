@@ -61,7 +61,6 @@ MSG_DEF_SELF(mining_drill/cell_shut, "The cell is behind the panel, and the dril
 
 CAPABILITIES(/obj/machinery/mining/drill)
 	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(cell_reachable))))
-	double_click_on("cell_grid.open")
 	per_type(nameof(ore_types), PROC_REF(build_ore_types), copy_on_write = TRUE)
 	per_type(nameof(stored_ore), PROC_REF(build_stored_ore), copy_on_write = TRUE)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))

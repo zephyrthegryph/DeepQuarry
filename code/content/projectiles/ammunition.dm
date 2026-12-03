@@ -164,7 +164,6 @@ CAPABILITIES(/obj/item/ammo_casing)
 CAPABILITIES(/obj/item/ammo_magazine)
 	// Its rounds sit in a cell grid, a cell each, ten to a row (100 rounds: 10x10). stored_ammo stays the one count: the grid only places them.
 	cell_grid(size = PROC_REF(ammo_grid_size), holds = nameof(stored_ammo))
-	double_click_on("cell_grid.open")
 	configure(movable_motion(throw_range = 10, throw_speed = 4))
 	configure(item_handling(preserve = 1))
 	setup(PROC_REF(item_ammo_magazine_setup))

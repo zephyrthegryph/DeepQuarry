@@ -13,7 +13,6 @@
 
 CAPABILITIES(/obj/structure/noticeboard)
 	cell_grid(w = 5, h = 1, holds = nameof(notices))
-	double_click_on("cell_grid.open")
 	setup(PROC_REF(collect_initial_notices))
 	owns_many(nameof(notices))
 	interface("NoticeBoard")

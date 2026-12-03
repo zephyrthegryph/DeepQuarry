@@ -120,7 +120,6 @@ STAT(/obj/machinery/vending, shoot_inventory, ANY)
 
 CAPABILITIES(/obj/machinery/vending)
 	cell_grid(w = 1, h = 1, holds = nameof(coin))
-	double_click_on("cell_grid.open")
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_BUTTON))
 	click_order(BIND_HAND, "ui_open", "check_logs")

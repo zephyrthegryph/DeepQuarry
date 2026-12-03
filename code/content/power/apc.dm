@@ -155,7 +155,6 @@ MSG_DEF(apc/reset_done, "You finish resetting the APC.", "%U% resets the APC wit
 
 CAPABILITIES(/obj/machinery/power/apc)
 	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req_space_open(SPACE_CELL)))
-	double_click_on("cell_grid.open")
 	on_notice(/datum/notice/machinery_broken, then(PROC_REF(apc_broken)))
 	configure(atom_rules(integrity_failure = 0.5, description_antag = "This can be emagged to unlock it.  It will cause the APC to have a blue error screen. \
 	Wires can be pulsed remotely with a signaler attached to it.  A powersink will also drain any APCs connected to the same wire the powersink is on."))

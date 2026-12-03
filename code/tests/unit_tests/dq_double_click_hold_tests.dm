@@ -168,3 +168,37 @@ CAPABILITIES(/obj/structure/dq_one_path_probe/same_handler)
 	TEST_ASSERT_EQUAL(SSinput.double_tails_dropped - dropped, 1, "nothing else was dropped")
 	input_force_room(null)
 	test_driver_end()
+
+/// The window is 0.3 s: a click waits that long for a double click (every single click on a bag is delayed by it), a DblClick that arrives just inside it
+/// still drops the held click, and the trailing Click of the second release (about 0.1 s after the DblClick) is dropped well within the same window.
+/datum/unit_test/dq_double_click_hold/window_is_three_tenths
+
+/datum/unit_test/dq_double_click_hold/window_is_three_tenths/Run()
+	TEST_ASSERT_EQUAL(INPUT_DOUBLE_CLICK_WINDOW, 3, "the window is 0.3 s (3 ds)")
+	test_driver_begin()
+	input_force_room(TRUE)
+	var/turf/T = dq_containment_floor()
+	var/mob/living/carbon/human/dq_one_path_actor/user = allocate(/mob/living/carbon/human/dq_one_path_actor, T)
+	var/obj/structure/dq_one_path_probe/probe = allocate(/obj/structure/dq_one_path_probe, T)
+	var/dropped = SSinput.double_tails_dropped
+
+	// A single click runs when 0.3 s have passed, not before.
+	with_actor(user, probe, "Click", T, "mapwindow.map", "left=1")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW - 1)
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 0, "still held 0.2 s after the click")
+	test_time(2)
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 1, "run as a single click once 0.3 s passed")
+
+	// A DblClick just inside the window cancels the held click; its trailing Click 0.2 s later is dropped.
+	with_actor(user, probe, "Click", T, "mapwindow.map", "left=1")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW - 1)
+	with_actor(user, probe, "DblClick", T, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "double"), 1, "the double click ran")
+	TEST_ASSERT_EQUAL(length(SSinput.waiting(user)), 0, "and took the held click out of the inbox")
+	test_time(2)
+	with_actor(user, probe, "Click", T, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(SSinput.double_tails_dropped - dropped, 1, "the trailing Click 0.2 s after the DblClick is dropped")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 1, "no other single click ran")
+	input_force_room(null)
+	test_driver_end()

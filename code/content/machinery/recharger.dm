@@ -83,7 +83,6 @@ GLOBAL_LIST_INIT(recharger_battery_exempt, list(
 
 CAPABILITIES(/obj/machinery/recharger)
 	cell_grid(w = 2, h = 2, holds = nameof(charging))
-	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
 	setup(PROC_REF(settle_power))
 	configure(uses_power(idle = 4, active = 40000))

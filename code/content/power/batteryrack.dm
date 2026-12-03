@@ -47,7 +47,6 @@ MSG_DEF_SELF(batteryrack/full, "It has no empty slot for that.")
 
 CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 	cell_grid(w = nameof(max_cells), h = 2, holds = nameof(internal_cells))
-	double_click_on("cell_grid.open")
 	setup(PROC_REF(sync_look))
 	default_parts()
 	without("tryinput")

@@ -43,7 +43,6 @@
 
 CAPABILITIES(/obj/item/mapping_unit)
 	cell_grid(w = 1, h = 2, holds = nameof(cell))
-	double_click_on("cell_grid.open")
 	setup(PROC_REF(prepare_mapper_images))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	every(2 SECONDS, then(PROC_REF(mapping_unit_step)), when = nameof(updating))

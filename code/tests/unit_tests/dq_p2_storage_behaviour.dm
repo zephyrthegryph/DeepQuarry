@@ -175,19 +175,17 @@
 	input_submit(new /datum/input_event/click(H, S, null, null, "left=1"))
 	sb_settle()
 
-/// The actor holds `S` in the other hand and double-clicks it with an empty active hand (a single click does not open a carried storage).
+/// The actor holds `S` in the other hand and right-clicks it with an empty active hand (a single click does not open a carried storage).
 /datum/unit_test/dq_p2_storage/proc/sb_open_held(mob/living/carbon/human/H, obj/item/S)
 	sb_empty_hands(H)
 	H.put_in_inactive_hand(S)
-	sb_double_click(H, S)
+	sb_right_click(H, S)
 
-/// A player's double click on `target`: the client sends the click and then the double click, as BYOND does.
-/datum/unit_test/dq_p2_storage/proc/sb_double_click(mob/living/carbon/human/H, atom/target)
+/// A player's right click on `target`: it toggles the storage's grid.
+/datum/unit_test/dq_p2_storage/proc/sb_right_click(mob/living/carbon/human/H, atom/target)
 	H.set_use_stance(I_HELP)
 	STATE_SET(H, cooldowns, next_click, 0)
-	input_submit(new /datum/input_event/click(H, target, null, null, "left=1"))
-	STATE_SET(H, cooldowns, next_click, 0)
-	input_submit(new /datum/input_event/click/double(H, target, null, null, "left=1"))
+	input_submit(new /datum/input_event/click(H, target, null, null, "right=1"))
 	sb_settle()
 
 /// A player's single click on `target` with an empty active hand.
@@ -741,9 +739,9 @@
 	TEST_ASSERT(sb_in_hands(H, bottle), "an empty hand on a pocketed storage takes it to the hand")
 	TEST_ASSERT(!sb_is_open(H, bottle), "and does not open it")
 
-/// A single click on a bag the person carries does not open it (nor take a worn one off the back); a double click does.
-/datum/unit_test/dq_p2_storage/carried_bag_opens_on_double_click
-/datum/unit_test/dq_p2_storage/carried_bag_opens_on_double_click/run_gate()
+/// A single click on a bag the person carries does not open it (nor take a worn one off the back); a right click does.
+/datum/unit_test/dq_p2_storage/carried_bag_opens_on_right_click
+/datum/unit_test/dq_p2_storage/carried_bag_opens_on_right_click/run_gate()
 	var/mob/living/carbon/human/H = sb_actor()
 	var/obj/item/storage/backpack/pack = sb_make(/obj/item/storage/backpack)
 	sb_empty_hands(H)
@@ -752,8 +750,8 @@
 	TEST_ASSERT(!sb_is_open(H, pack), "a single click on the worn backpack does not open it")
 	TEST_ASSERT_EQUAL(H.get_equipped_item(SLOT_ID_BACK), pack, "and leaves it on the back")
 	TEST_ASSERT(!sb_in_hands(H, pack), "not in a hand")
-	sb_double_click(H, pack)
-	TEST_ASSERT(sb_is_open(H, pack), "a double click on the worn backpack opens it")
+	sb_right_click(H, pack)
+	TEST_ASSERT(sb_is_open(H, pack), "a right click on the worn backpack opens it")
 	TEST_ASSERT_EQUAL(H.get_equipped_item(SLOT_ID_BACK), pack, "where it is worn")
 	pack.close(H)
 	// held in the other hand: the same
@@ -763,8 +761,8 @@
 	sb_single_click(H, box)
 	TEST_ASSERT(!sb_is_open(H, box), "a single click on a box in the other hand does not open it")
 	TEST_ASSERT_EQUAL(H.get_inactive_hand(), box, "and leaves it in that hand")
-	sb_double_click(H, box)
-	TEST_ASSERT(sb_is_open(H, box), "a double click opens it")
+	sb_right_click(H, box)
+	TEST_ASSERT(sb_is_open(H, box), "a right click opens it")
 	// the right-click menu still lists Open
 	var/found = FALSE
 	for(var/list/row as anything in interaction_menu_data(H, box)["available"])
@@ -772,11 +770,9 @@
 			found = TRUE
 	TEST_ASSERT(found, "the interaction menu offers Open for the carried box")
 
-/// The player's report: holding an item and double-clicking a carried bag put the item in (the double click's first click) and then opened it. Through
-/// BYOND's own callbacks (atom/Click, the second press, atom/DblClick) the double click only opens the bag; a single click still puts the item in,
-/// once the double-click window has passed.
-/datum/unit_test/dq_p2_storage/double_click_with_item_only_opens
-/datum/unit_test/dq_p2_storage/double_click_with_item_only_opens/run_gate()
+/// With an item in hand, a right click on a carried bag only opens it, and a single click puts the item in at once (no click is held for a double click).
+/datum/unit_test/dq_p2_storage/right_click_with_item_only_opens
+/datum/unit_test/dq_p2_storage/right_click_with_item_only_opens/run_gate()
 	var/mob/living/carbon/human/H = sb_actor()
 	var/obj/item/storage/box/box = sb_make(/obj/item/storage/box)
 	var/obj/item/p2_storage_probe/item = sb_make(/obj/item/p2_storage_probe)
@@ -786,25 +782,17 @@
 	H.put_in_active_hand(item)
 	H.set_use_stance(I_HELP)
 	STATE_SET(H, cooldowns, next_click, 0)
-	with_actor(H, box, "Click", null, "mapwindow.map", "icon-x=16;icon-y=16;left=1;button=left")
-	TEST_ASSERT_EQUAL(item.loc, H, "the first click of a double click does not put the item in yet")
-	test_time(1)
-	input_submit(new /datum/input_event/click/client_mouse(H, INPUT_MOUSE_DOWN, box, null, null, "mapwindow.map", "left=1"))
-	input_submit(new /datum/input_event/click/client_mouse(H, INPUT_MOUSE_UP, box, null, null, "mapwindow.map", "left=1"))
-	STATE_SET(H, cooldowns, next_click, 0)
-	with_actor(H, box, "DblClick", null, "mapwindow.map", "icon-x=16;icon-y=16;left=1;button=left")
+	with_actor(H, box, "Click", null, "mapwindow.map", "icon-x=16;icon-y=16;right=1;button=right")
 	sb_settle()
-	TEST_ASSERT(sb_is_open(H, box), "the double click opens the box")
+	TEST_ASSERT(sb_is_open(H, box), "the right click opens the box")
 	TEST_ASSERT_EQUAL(H.get_active_hand(), item, "and the item stays in the hand")
 	TEST_ASSERT_EQUAL(sb_count(box), 0, "nothing was put in")
 	box.close(H)
 
-	// A single click with the item: held for the window, then it is put in.
+	// A single click with the item puts it in at once.
 	STATE_SET(H, cooldowns, next_click, 0)
 	with_actor(H, box, "Click", null, "mapwindow.map", "left=1")
-	TEST_ASSERT_EQUAL(item.loc, H, "a single click waits out the double-click window")
-	test_time(INPUT_DOUBLE_CLICK_WINDOW + 1)
-	TEST_ASSERT_EQUAL(item.loc, box, "then it puts the item in")
+	TEST_ASSERT_EQUAL(item.loc, box, "a single click puts the item in with no wait")
 	TEST_ASSERT(!sb_is_open(H, box), "without opening the box")
 	input_force_room(null)
 

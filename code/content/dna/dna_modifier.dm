@@ -360,7 +360,6 @@ MSG_DEF_SELF(dna_console/not_standing, "You need to stand at the console.")
 // console not irradiating and the user standing on a tile; opening it wants a connected scanner and a user outside it.
 CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 	cell_grid(w = 1, h = 1, holds = nameof(disk), access = needs(req(PROC_REF(user_standing))))
-	double_click_on("cell_grid.open")
 	setup(PROC_REF(create_buffers))
 	finds(nameof(connected), /obj/machinery/dna_scannernew) // the scanner next to it (it keeps its own facing)
 	configure(uses_power(idle = 10, active = 400))

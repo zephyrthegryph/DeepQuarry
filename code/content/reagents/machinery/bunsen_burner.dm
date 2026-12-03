@@ -91,7 +91,6 @@
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
 CAPABILITIES(/obj/machinery/bunsen_burner)
 	cell_grid(w = 1, h = 2, holds = nameof(held_container))
-	double_click_on("cell_grid.open")
 	tabletop(carry = TRUE)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	default_parts()
