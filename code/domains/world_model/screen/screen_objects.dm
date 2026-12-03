@@ -537,6 +537,22 @@ CAPABILITIES(/atom/movable/screen)
 CAPABILITIES(/atom/movable/screen/inventory)
 	hover(PROC_REF(slot_hovered))
 	click_on(PROC_REF(click_input))
+	// A click on a slot where its item shows no pixels lands on the slot, not the item: a double click there is the item's (a worn bag opens), and
+	// the slot's click is held for it only when the item tells a double click apart.
+	double_click_on(PROC_REF(slot_double_clicked), via = PROC_REF(slot_item_for))
+
+/// The item in this slot for `user` (what a double click on the slot stands for), or null.
+/atom/movable/screen/inventory/proc/slot_item_for(mob/user)
+	return (user && slot_id) ? user.get_equipped_item(slot_id) : null
+
+/// A double click on the slot is the double click of the item in it: its own double_click_on() entry answers (the click held for it is then dropped).
+/atom/movable/screen/inventory/proc/slot_double_clicked(datum/act/input/A)
+	var/obj/item/I = slot_item_for(A.actor)
+	if(!I)
+		return INPUT_FALLTHROUGH
+	var/took = input_dispatch(I, A.actor, INPUT_DOUBLE_CLICK, A.params, null, FALSE, A.native)
+	log_input("Input: [key_name(A.actor)] double-clicked the [name] slot: the double click of [I] ([I.type]) in it, [took ? "taken by its entry" : "not taken"]")
+	return took ? TRUE : INPUT_FALLTHROUGH
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
 /atom/movable/screen/inventory/proc/click_input(datum/act/input/A)

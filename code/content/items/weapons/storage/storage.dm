@@ -81,11 +81,12 @@ CAPABILITIES(/obj/item/storage)
 	log_input("Input: [key_name(A.actor)] clicked the carried [src] ([type]) once: not opened (a double click opens it).")
 	return OP_OK
 
-/// A double click closes a storage the person is looking into, and opens one the person carries, whatever is in the active hand (a single click does not: the storage capability's "hold" op
-/// answers it, and the inbox holds the first click of a double click and drops it when this takes the double click, so a held item is not put in
-/// first). It runs the capability's "open" op with an empty hand: opening is not a use of the held item, and the op's own conditions decide the
-/// rest (the storage on the person, a locked case's show_to()). What the op does not take goes on to the mob's double click, and the held first
-/// click runs as the single click it was (a bag on the floor still takes the held item).
+/// A double click closes a storage the person is looking into, and opens one the person carries or can reach, whatever is in the active hand, and
+/// does nothing else (a single click does not open it: the storage capability's "hold" op answers it, and the inbox holds the first click of a double
+/// click and drops it when this takes the double click, so a held item is never put in by a double click). A carried storage runs the capability's
+/// "open" op with an empty hand (a pocketed one comes to the hand, a locked case's show_to() decides), else its window opens directly
+/// (toggle_window()); one on the floor or in another holder runs its "toggle_open" op, which opens it for a person in reach. A refusal is logged and
+/// still takes the double click.
 /obj/item/storage/proc/open_on_double_click(datum/act/input/A)
 	var/mob/user = A.actor
 	if(!user)
@@ -96,10 +97,26 @@ CAPABILITIES(/obj/item/storage)
 		log_input("Input: [key_name(user)] double-clicked [src] ([type]) while looking into it: closed.")
 		return TRUE
 	var/obj/item/held = user.get_active_hand()
-	var/datum/op_result/result = perform_op(user, src, "storage.open", null, ORIGIN_CLICK)
-	var/opened = result && result.outcome != ACT_REFUSED
-	log_input("Input: [key_name(user)] double-clicked [src] ([type]) holding [held ? "[held] ([held.type])" : "nothing"]: [opened ? "opened" : "not opened ([result?.reason || "no outcome"])"].")
-	return opened ? TRUE : INPUT_FALLTHROUGH
+	var/carried = loc == user
+	var/opened = FALSE
+	var/why
+	if(carried)
+		var/datum/op_result/result = perform_op(user, src, "storage.open", null, ORIGIN_CLICK)
+		opened = result && result.outcome != ACT_REFUSED
+		why = reason_text(result?.reason)
+		if(!opened)
+			// The "open" op (and "toggle_open") answer "not available" for a storage in the other hand while the active hand holds something
+			// (dq_cell_grid_double_click_with_held_item); a storage the person carries needs no reach, so its window opens as the alt-click's
+			// toggle_window() opens it (show_to() still decides).
+			log_input("Input: [key_name(user)] double-clicked the carried [src] ([type]): its \"open\" op was refused ([why || "no outcome"]), opening its window directly.")
+			opened = toggle_window(user)
+	else
+		// On the floor or in another holder: the "toggle_open" op opens it for a person in reach.
+		var/datum/op_result/result = perform_op(user, src, "storage.toggle_open", null, ORIGIN_MENU)
+		opened = result && result.outcome != ACT_REFUSED
+		why = reason_text(result?.reason)
+	log_input("Input: [key_name(user)] double-clicked [carried ? "the carried " : ""][src] ([type]) at [loc] holding [held ? "[held] ([held.type])" : "nothing"]: [opened ? "opened" : "not opened ([why || "no outcome"])"]; the click held for it is dropped either way.")
+	return TRUE
 
 /// A held light replacer that has room takes the good bulbs out of a storage.
 /obj/item/storage/proc/has_bulbs_for(datum/act/op/A)

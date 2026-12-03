@@ -28,8 +28,11 @@
 	return entry_make(ENTRY_INPUT, "input:[INPUT_CLICK_ON]", list("input" = INPUT_CLICK_ON, "handler" = handler))
 
 /// double_click_on(PROC_REF(x)): x(datum/act/input/A) on the native DblClick of the holder.
-/proc/double_click_on(handler)
-	return entry_make(ENTRY_INPUT, "input:[INPUT_DOUBLE_CLICK]", list("input" = INPUT_DOUBLE_CLICK, "handler" = handler))
+/// `via = PROC_REF(y)`: the holder stands in for another atom's double click (a HUD inventory slot for the item in it, a grid piece for its thing):
+/// y(mob/actor) returns that atom or null, and a plain click on the holder is held for a double click only when that atom declares one of its own
+/// (input_click_waits_for_double()), so a click on the holder of nothing that opens is never delayed. x forwards the double click to it.
+/proc/double_click_on(handler, via = null)
+	return entry_make(ENTRY_INPUT, "input:[INPUT_DOUBLE_CLICK]", list("input" = INPUT_DOUBLE_CLICK, "handler" = handler, "via" = via))
 
 /proc/drag_onto(handler, onto = null)
 	return entry_make(ENTRY_INPUT, "input:[INPUT_DRAG_ONTO]", list("input" = INPUT_DRAG_ONTO, "handler" = handler, "onto" = onto))

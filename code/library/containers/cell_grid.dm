@@ -18,8 +18,8 @@
 //
 // The window (/datum/cell_grid_view, one per viewer) draws the cells and the things at their places: at the bottom of the screen for a holder the
 // viewer carries, else over the holder in the world. Its input (code/content/inventory/cell_grid_input.dm): a click on a cell with a thing in hand puts it
-// there; a click on a thing with an empty hand is a click on the thing (it is taken); a middle click turns it; dragging a thing onto a cell moves it
-// there, in the same holder or into another one.
+// there, lying the way it lies (a right click or R over the grid turns it first); a click on a thing with an empty hand is a click on the thing (it
+// is taken); dragging a thing onto a cell moves it there (R or a right click while dragging turns it), in the same holder or into another one.
 //
 // Every placement decision is logged under "CELL_GRID:" (the automatic ones while GLOB.cell_grid_trace is on).
 
@@ -266,18 +266,26 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	var/list/ext = cell_extent(thing, cell)
 	return cells_free(occ, width(holder), height(holder), CELL_X(cell), CELL_Y(cell), ext[1], ext[2])
 
-/// Column `x`, row `y`: the placement there as it lies, else turned, else null.
-/datum/capability/lib/cell_grid/proc/fit_near(atom/holder, atom/movable/thing, x, y, rot, list/occ)
-	var/cell = CELL_MAKE(x, y, rot)
-	if(fits_at(holder, thing, cell, occ))
-		return cell
-	var/list/fp = cell_footprint(thing)
-	if(fp[1] == fp[2])
+/// The placement `thing` lying `rot` takes when put at column `x`, row `y` (a cell of the grid): that cell as its top left, shifted back inside the
+/// grid where its footprint would hang off the right or bottom edge. It is never turned: a thing lies the way it lies, or the way the player turned
+/// it. Null when x, y is not a cell of the grid, or the footprint lying that way is bigger than the grid. Reads only.
+/datum/capability/lib/cell_grid/proc/anchor_at(atom/holder, atom/movable/thing, x, y, rot)
+	var/gw = width(holder)
+	var/gh = height(holder)
+	if(x < 1 || y < 1 || x > gw || y > gh)
 		return null
-	cell = CELL_MAKE(x, y, !rot)
-	return fits_at(holder, thing, cell, occ) ? cell : null
+	var/list/ext = cell_extent(thing, CELL_MAKE(1, 1, rot))
+	if(ext[1] > gw || ext[2] > gh)
+		return null
+	return CELL_MAKE(min(x, gw - ext[1] + 1), min(y, gh - ext[2] + 1), rot)
 
-/// The first free placement for `thing`, row by row from the top left, as it lies and then turned; null when there is none.
+/// Column `x`, row `y`: the placement there lying `rot` (anchor_at()) when its cells are free against `occ`, else null.
+/datum/capability/lib/cell_grid/proc/fit_at(atom/holder, atom/movable/thing, x, y, rot, list/occ)
+	var/cell = anchor_at(holder, thing, x, y, rot)
+	return (cell && fits_at(holder, thing, cell, occ)) ? cell : null
+
+/// The first free placement for `thing`, row by row from the top left, as it lies and then turned; null when there is none. Only where nobody chose a
+/// cell (quick insert, a thing settled into a holder, a drop onto another holder's piece) may a thing be turned to find room.
 /datum/capability/lib/cell_grid/proc/first_free(atom/holder, atom/movable/thing, list/occ)
 	var/gw = width(holder)
 	var/gh = height(holder)
@@ -290,12 +298,12 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 					return cell
 	return null
 
-/// Where `thing` lands when put at column `x`, row `y` lying `rot` (cell_grid_place(), a drop, the placement preview): the placement there as it
-/// lies, else turned, when the cells are free and, for a thing going in from elsewhere, the holder's slot takes it (its whole admission: kind, size,
-/// room, letting go); else null, refused. A holder that keeps things in declared vars (`holds`) decides the rest with its own ops when it is put in.
-/// Reads only.
+/// Where `thing` lands when put at column `x`, row `y` lying `rot` (cell_grid_place(), a drop, the placement preview): the placement there lying
+/// that way (shifted back inside the grid at an edge, anchor_at(); never turned), when the cells are free and, for a thing going in from elsewhere,
+/// the holder's slot takes it (its whole admission: kind, size, room, letting go); else null, refused. A holder that keeps things in declared vars
+/// (`holds`) decides the rest with its own ops when it is put in. Reads only.
 /datum/capability/lib/cell_grid/proc/placement_at(atom/holder, atom/movable/thing, x, y, rot, mob/user)
-	var/cell = fit_near(holder, thing, x, y, rot, occupancy(holder, thing))
+	var/cell = fit_at(holder, thing, x, y, rot, occupancy(holder, thing))
 	if(!cell || (thing in things_in(holder)))
 		return cell
 	if(slot && dq_ledger_refusal(thing, holder, slot, user))
@@ -382,8 +390,9 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 // ---- moves ----
 
 /// Puts `thing` at column `x`, row `y` of `holder`'s grid for `user`: a move within the grid when the holder already has it, else an insertion
-/// asking for that cell (from the hand, or from another holder). It lies as it lay, or turned when only that fits. TRUE when it ends up there.
-/// `turned`: lay it that way (TRUE across, FALSE upright) rather than as it lay; it is still turned the other way when only that fits.
+/// asking for that cell (from the hand, or from another holder). It lies as it lay, never turned by itself: where its footprint would hang off the
+/// grid's edge it is shifted back inside (anchor_at()), and where it still does not fit it is refused. TRUE when it ends up there.
+/// `turned`: lay it that way (TRUE across, FALSE upright) rather than as it lay (a drag turned with R or a right click, a held thing turned the same way).
 /proc/cell_grid_place(atom/holder, atom/movable/thing, x, y, mob/user, turned = null)
 	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
 	if(!C || !thing || thing == holder)
@@ -407,7 +416,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 		cell_grid_refresh(holder)
 		return TRUE
 	// Into the holder: ask for the cell, then put it in the holder's own way; the asked cell is kept by cell_grid_settle() when it is free.
-	var/cell = C.fit_near(holder, thing, x, y, rot, C.occupancy(holder, thing)) || CELL_MAKE(x, y, rot)
+	var/cell = C.anchor_at(holder, thing, x, y, rot) || CELL_MAKE(x, y, rot)
 	var/atom/old_holder = STATE_REF(thing, movable_misc, grid_holder)
 	cell_place_set(thing, holder, cell)
 	cell_grid_changed(holder)
@@ -565,6 +574,12 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	var/atom/movable/preview_thing
 	var/preview_cell = 0
 	var/preview_fits = FALSE
+	/// The thing in the viewer's hand that the viewer turned (a right click or R over the grid) before putting it down: it goes in the other way
+	/// round from how it lies (preview_subject()). Null when nothing held is turned.
+	var/atom/movable/held_turned_for
+	/// Whether layout() has put the window on the viewer's client's screen: until then every screen object of it is new there, the close button and
+	/// the preview (made with the window) as much as the cells.
+	var/on_screen = FALSE
 
 CAPABILITIES(/datum/cell_grid_view)
 	ref_one(nameof(holder), /obj)
@@ -575,6 +590,7 @@ CAPABILITIES(/datum/cell_grid_view)
 	owns_one(nameof(preview), /atom/movable/screen/grid_preview)
 	ref_one(nameof(hovered), /atom/movable/screen/grid_cell)
 	ref_one(nameof(preview_thing), /atom/movable)
+	ref_one(nameof(held_turned_for), /atom/movable)
 
 /datum/cell_grid_view/New(obj/H, mob/M)
 	..()
@@ -675,11 +691,20 @@ CAPABILITIES(/datum/cell_grid_view)
 	var/client/V = viewer?.client
 	if(V)
 		V.screen -= (before - after)
-		V.screen += (after - before)
+		V.screen += screen_additions(before, after)
+		if(!on_screen)
+			on_screen = TRUE
+			log_world("CELL_GRID: the [gw]x[gh] window of [holder] ([holder.type]) put on [key_name(viewer)]'s screen: [length(after)] screen objects, the preview and the close button among them")
 		// a world-anchored window moves with the viewer's eye, so every screen_loc above was rewritten: nothing else to send
 	// What was moved, put in or taken out may change where the held thing would go (or empty the hand that held it).
 	preview_cell = 0
 	update_preview()
+
+/// What layout() adds to the viewer's screen, given the window's screen objects before and after it laid them out: the new ones, and the first time
+/// the window goes on the screen all of them. The close button and the preview are made with the window, before its first layout: a difference
+/// against `before` alone never put them on the screen (no preview and no close button were ever seen in a client).
+/datum/cell_grid_view/proc/screen_additions(list/before, list/after)
+	return on_screen ? (after - before) : after.Copy()
 
 /// The mouse is over `cell` of this window now (null: over none of its cells). The preview follows it; the same cell again changes nothing.
 /datum/cell_grid_view/proc/set_hovered_cell(atom/movable/screen/grid_cell/cell)
@@ -692,7 +717,8 @@ CAPABILITIES(/datum/cell_grid_view)
 	update_preview()
 
 /// What the viewer would put down on a cell now and how it would lie, list(thing, rot), or null: the piece it drags in this window (turned as the drag
-/// is), else what is in its active hand (lying as it last lay in a grid), as cell_grid_place() lays them.
+/// is), else what is in its active hand (lying as it last lay in a grid, the other way round when the viewer turned it: held_turned_for), as
+/// cell_grid_place() lays them.
 /datum/cell_grid_view/proc/preview_subject()
 	for(var/atom/movable/screen/grid_piece/P as anything in pieces)
 		if(P.dragged_by && P.dragged_by == viewer && P.thing)
@@ -701,10 +727,42 @@ CAPABILITIES(/datum/cell_grid_view)
 	if(!held || held == holder)
 		return null
 	var/before = STATE_PEEK(held, movable_misc, grid_cell)
-	return list(held, before ? CELL_ROT(before) : 0)
+	var/rot = before ? CELL_ROT(before) : 0
+	return list(held, held_turned_for == held ? !rot : rot)
 
-/// Shows where what the viewer holds or drags would go on the hovered cell: its footprint there (turned when only that fits), green when it would go,
-/// red when the placement would be refused (placement_at(), the answer the drop and the click get). Clears it when there is no cell or nothing to put.
+/// The way the held thing goes down on a cell of this window now (TRUE lying across, FALSE upright): how preview_subject() lays it, so the click puts
+/// it where the preview showed it. Null when the viewer holds nothing to put in.
+/datum/cell_grid_view/proc/held_rotation()
+	var/atom/movable/held = viewer?.grid_held_thing()
+	if(!held || held == holder)
+		return null
+	var/before = STATE_PEEK(held, movable_misc, grid_cell)
+	var/rot = before ? CELL_ROT(before) : 0
+	return held_turned_for == held ? !rot : rot
+
+/// Turns the thing the viewer holds before it is put down (a right click on a cell, or R, while the mouse is over this window): the preview shows the
+/// turned footprint and a click puts it down that way. TRUE when there was a thing to turn.
+/datum/cell_grid_view/proc/turn_held()
+	var/atom/movable/held = viewer?.grid_held_thing()
+	if(!held || held == holder)
+		return FALSE
+	if(held_turned_for == held)
+		rel_clear(src, nameof(held_turned_for))
+	else
+		rel_set(src, nameof(held_turned_for), held)
+	var/list/fp = cell_footprint(held)
+	log_input("Input: [key_name(viewer)] turned the held [held] ([held.type], [fp[1]]x[fp[2]]) over the grid of [holder] ([holder.type]): it will go in [held_rotation() ? "lying across" : "upright"]")
+	update_preview()
+	return TRUE
+
+/// The held thing went down (or out of the hand): a turn chosen for it is spent, the next thing held lies as it lies.
+/datum/cell_grid_view/proc/forget_held_turn()
+	if(held_turned_for)
+		rel_clear(src, nameof(held_turned_for))
+
+/// Shows where what the viewer holds or drags would go on the hovered cell: its footprint there lying the way it lies (shifted inside the grid at an
+/// edge, never turned by itself), green when it would go, red when the placement would be refused (placement_at(), the answer the drop and the click
+/// get). Clears it when there is no cell or nothing to put.
 /datum/cell_grid_view/proc/update_preview()
 	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
 	var/list/subject = (hovered && C && !QDELETED(holder)) ? preview_subject() : null
@@ -713,7 +771,7 @@ CAPABILITIES(/datum/cell_grid_view)
 		return
 	var/atom/movable/thing = subject[1]
 	var/target = C.placement_at(holder, thing, hovered.cell_x, hovered.cell_y, subject[2], viewer)
-	var/cell = target || CELL_MAKE(hovered.cell_x, hovered.cell_y, subject[2])
+	var/cell = target || C.anchor_at(holder, thing, hovered.cell_x, hovered.cell_y, subject[2]) || CELL_MAKE(hovered.cell_x, hovered.cell_y, subject[2])
 	var/fits = !!target
 	if(preview?.screen_loc && preview_thing == thing && preview_cell == cell && preview_fits == fits)
 		return
@@ -743,6 +801,7 @@ CAPABILITIES(/datum/cell_grid_view)
 	var/client/V = viewer?.client
 	if(V)
 		V.screen -= screen_atoms()
+	on_screen = FALSE
 
 /// One cell of an open grid: a click with a thing in hand puts it here; a click with an empty hand on a taken cell is a click on what takes it.
 /atom/movable/screen/grid_cell

@@ -87,11 +87,44 @@
 	TEST_ASSERT(cell_grid_place(square, blocker, 1, 2, null), "a small item goes under it")
 	TEST_ASSERT(!cell_grid_turn(square, stick, null), "with the cell below taken it cannot stand up again")
 	TEST_ASSERT(CELL_ROT(cell_placement(stick, square)), "and still lies across")
-	// Asked for a cell where it fits only turned, it is turned.
+	// Asked for a cell where it fits only turned, it is not turned by itself: it is refused, and goes in when it is turned by the player.
 	var/obj/item/storage/box/other = dq_cell_box(T, 2, 1)
 	var/obj/item/second_long = dq_cell_item(T, ITEMSIZE_NORMAL)
-	TEST_ASSERT(cell_grid_place(other, second_long, 1, 1, null), "a 1x2 item asked into a 2x1 grid goes in")
-	TEST_ASSERT(CELL_ROT(cell_placement(second_long, other)), "turned to fit")
+	TEST_ASSERT(!cell_grid_place(other, second_long, 1, 1, null), "a 1x2 item asked upright into a 2x1 grid is refused, not turned")
+	TEST_ASSERT_NULL(cell_placement(second_long, other), "and has no placement there")
+	TEST_ASSERT(cell_grid_place(other, second_long, 1, 1, null, TRUE), "turned by the player, it goes in")
+	TEST_ASSERT(CELL_ROT(cell_placement(second_long, other)), "lying across")
+
+/// Put down on the bottom row (or the last column), a thing whose footprint would hang off the grid's edge is shifted back inside it, lying as it
+/// lies: it is never turned to fit (a 1x2 box clicked onto the bottom row of a backpack went in lying across).
+/datum/unit_test/dq_cell_grid_no_implicit_rotation_at_edge/Run()
+	var/turf/T = dq_containment_floor()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	var/obj/item/storage/box/B = dq_cell_box(T, 4, 2)
+	var/obj/item/long = dq_cell_item(T, ITEMSIZE_NORMAL)
+	H.put_in_active_hand(long)
+	TEST_ASSERT(cell_grid_place(B, long, 2, 2, H), "a 1x2 item put on the bottom row goes in")
+	TEST_ASSERT_EQUAL(cell_placement(long, B), CELL_MAKE(2, 1, FALSE), "upright, shifted up one row so it stays on the grid")
+	// Moving it within the grid: the same.
+	TEST_ASSERT(cell_grid_place(B, long, 4, 2, H), "moved to the bottom right cell")
+	TEST_ASSERT_EQUAL(cell_placement(long, B), CELL_MAKE(4, 1, FALSE), "it stands in the last column, upright")
+	// Lying across, it is shifted left at the right edge.
+	TEST_ASSERT(cell_grid_place(B, long, 4, 2, H, TRUE), "turned and moved to the bottom right")
+	TEST_ASSERT_EQUAL(cell_placement(long, B), CELL_MAKE(3, 2, TRUE), "lying across the last two cells of the bottom row")
+	// Where the shifted footprint is taken it is refused, never turned to fit.
+	var/obj/item/storage/box/flat = dq_cell_box(T, 3, 2)
+	var/obj/item/blocker = dq_cell_item(T, ITEMSIZE_SMALL)
+	TEST_ASSERT(cell_grid_place(flat, blocker, 1, 1, null), "a small item takes the top left")
+	var/obj/item/stick = dq_cell_item(T, ITEMSIZE_NORMAL)
+	H.put_in_active_hand(stick)
+	TEST_ASSERT(!cell_grid_place(flat, stick, 1, 2, H), "upright under the blocker there is no room")
+	TEST_ASSERT_EQUAL(stick.loc, H, "it stays in the hand, not turned into the free bottom row")
+	TEST_ASSERT(!cell_grid_place(flat, stick, 4, 1, H), "a column off the grid is no cell at all")
+	var/datum/capability/lib/cell_grid/C = cell_grid_of(flat)
+	TEST_ASSERT_NULL(C.anchor_at(flat, dq_cell_item(T, ITEMSIZE_HUGE), 1, 1, FALSE), "a footprint bigger than the grid has no anchor")
+	// Quick insert (no cell chosen) still looks for room both ways (dq_cell_grid_rotation: a 1x2 item into a 2x1 grid lies across).
+	TEST_ASSERT(flat.insert_item(stick), "quick insert puts it in")
+	TEST_ASSERT_EQUAL(cell_placement(stick, flat), CELL_MAKE(2, 1, FALSE), "at the first free place, upright where that fits")
 
 /datum/unit_test/dq_cell_grid_quick_insert_from_hand/Run()
 	var/turf/T = dq_containment_floor()

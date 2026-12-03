@@ -596,6 +596,11 @@ SYSTEM_DEF(input)
 	/// TRUE while the drain item is parked (the drain found nothing queued): the enqueue that ends the idle wakes it, and every other
 	/// enqueue reads this flag instead of looking the item up.
 	var/drain_parked = FALSE
+	/// lane key -> list(REF of the target, kernel clock until): the double click just submitted on an atom that tells one apart, whose second
+	/// press's release still comes as a Click (submit_double(), take_double_tail()).
+	var/list/double_tails
+	/// Those trailing Clicks dropped since boot.
+	var/double_tails_dropped = 0
 	/// Clicks held for a double click since boot, and how each ended: dropped for the double click's entry, or run as a single click.
 	var/held_total = 0
 	var/held_cancelled = 0
@@ -619,7 +624,9 @@ SYSTEM_DEF(input)
 /// BYOND's Click (code/engine/kernel/entry.dm): a plain click on an atom that tells a double click apart is held for INPUT_DOUBLE_CLICK_WINDOW
 /// (SSinput.hold_click()); any other click goes to the inbox at once, as input_submit() would take it. Returns TRUE when it resolved on the spot.
 /proc/input_submit_click(datum/input_event/click/E)
-	if(input_click_waits_for_double(E.target, E.params))
+	if(input_click_waits_for_double(E.target, E.params, E.actor))
+		if(SSinput.take_double_tail(E))
+			return FALSE
 		SSinput.hold_click(E)
 		return FALSE
 	return SSinput.submit(E)
@@ -631,7 +638,9 @@ SYSTEM_DEF(input)
 /// Does a click on `target` wait to see whether a double click follows? Only a plain click (input_click_plain()) on a type that declares a
 /// double_click_on() entry whose handler is not its click_on() handler again: a type that answers both with one handler counts the second press as
 /// one more click, so there is nothing to tell apart. Every other click (no double click declared, examine, pull, point, the menu) is not held.
-/proc/input_click_waits_for_double(atom/target, params)
+/// A target whose entry stands in for another atom (double_click_on(via =): a HUD slot for its item) waits only when that atom, as `actor` finds
+/// it now, would wait itself.
+/proc/input_click_waits_for_double(atom/target, params, mob/actor = null)
 	if(!target || QDELETED(target))
 		return FALSE
 	var/datum/lifeform_plan/P = input_plan_of(target)
@@ -639,15 +648,21 @@ SYSTEM_DEF(input)
 		return FALSE
 	var/double_handler
 	var/click_handler
+	var/via
 	for(var/datum/centry/C as anything in P.inputs)
 		var/datum/entry/E = C.item
 		var/input = E.args["input"]
 		if(input == INPUT_DOUBLE_CLICK && isnull(double_handler))
 			double_handler = E.args["handler"]
+			via = E.args["via"]
 		else if(input == INPUT_CLICK_ON && isnull(click_handler))
 			click_handler = E.args["handler"]
 	if(isnull(double_handler) || double_handler == click_handler)
 		return FALSE
+	if(via)
+		var/atom/stands_for = istext(via) && hascall(target, via) ? call(target, via)(actor) : null
+		if(!isatom(stands_for) || stands_for == target || !input_click_waits_for_double(stands_for, params, actor))
+			return FALSE
 	return input_click_plain(params)
 
 /// A plain click: the left button (or none named, a driver's click) with no modifier key. Shift, ctrl and alt (examine, pull, the alt action), the
@@ -690,7 +705,27 @@ SYSTEM_DEF(input)
 		log_input("Input: [D.actor ? key_name(D.actor) : "nobody"] double-clicked [D.target] ([D.target?.type]) [INPUT_DOUBLE_CLICK_WINDOW - (head.hold_until - op_now())] ds after the click held for it.")
 		head.for_double = TRUE
 		head.hold_until = op_now() + INPUT_DOUBLE_CLICK_WINDOW
+	// The release of the double click's second press reaches the server as one more Click on the same target, after the DblClick (a real client
+	// sends Click, DblClick, Click for one double click: seen in the test server's input log, the third about 0.1 s after the DblClick). On an
+	// atom that tells a double click apart that Click is part of the double click, not a click of its own: take_double_tail() drops it.
+	if(D.target && input_click_waits_for_double(D.target, D.params, D.actor))
+		LAZYSET(double_tails, D.lane_key(), list(REF(D.target), op_now() + INPUT_DOUBLE_CLICK_WINDOW))
 	return submit(D)
+
+/// Is `E` the Click a real client sends when the second press of a double click on the same target is let go (submit_double())? It is dropped, and
+/// logged; TRUE when it was. Only the first Click on that target within INPUT_DOUBLE_CLICK_WINDOW of the DblClick is taken, so a click after it
+/// is a click again.
+/datum/system/input/proc/take_double_tail(datum/input_event/click/E)
+	var/source = E.lane_key()
+	var/list/tail = LAZYACCESS(double_tails, source)
+	if(!tail)
+		return FALSE
+	LAZYREMOVE(double_tails, source)
+	if(tail[1] != REF(E.target) || op_now() > tail[2])
+		return FALSE
+	double_tails_dropped++
+	log_input("Input: dropped [E.actor ? key_name(E.actor) : "nobody"]'s click on [E.target] ([E.target?.type]): the release of the double click on it, not a click of its own ([double_tails_dropped] dropped so far).")
+	return TRUE
 
 /// The click held for the double click `D` (on its target, its DblClick arrived), taken out of the inbox; null when there is none.
 /datum/system/input/proc/take_click_held_for(datum/input_event/click/double/D)

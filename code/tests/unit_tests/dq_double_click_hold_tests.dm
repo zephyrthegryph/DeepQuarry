@@ -135,3 +135,36 @@ CAPABILITIES(/obj/structure/dq_one_path_probe/same_handler)
 	TEST_ASSERT(!input_click_waits_for_double(probe, "left=1"), "a double click that is the click handler again does not hold the click")
 	var/obj/structure/dq_one_path_probe/other = allocate(/obj/structure/dq_one_path_probe, T)
 	TEST_ASSERT(input_click_waits_for_double(other, "left=1"), "a double click of its own does")
+
+/// A real client sends one double click as Click, DblClick, Click: the release of the second press reaches the server as one more Click, about 0.1 s
+/// after the DblClick (the test server's input log). That Click is part of the double click: it is dropped, not held and run as a single click. Only
+/// that one is: the next click is a click again.
+/datum/unit_test/dq_double_click_hold/trailing_click_dropped
+
+/datum/unit_test/dq_double_click_hold/trailing_click_dropped/Run()
+	test_driver_begin()
+	input_force_room(TRUE)
+	var/turf/T = dq_containment_floor()
+	var/mob/living/carbon/human/dq_one_path_actor/user = allocate(/mob/living/carbon/human/dq_one_path_actor, T)
+	var/obj/structure/dq_one_path_probe/probe = allocate(/obj/structure/dq_one_path_probe, T)
+	var/dropped = SSinput.double_tails_dropped
+
+	with_actor(user, probe, "Click", T, "mapwindow.map", "left=1")
+	test_time(2)
+	with_actor(user, probe, "DblClick", T, "mapwindow.map", "left=1")
+	test_time(1)
+	with_actor(user, probe, "Click", T, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(SSinput.double_tails_dropped - dropped, 1, "the Click after the DblClick is dropped as the double click's own")
+	TEST_ASSERT_EQUAL(length(SSinput.waiting(user)), 0, "it is not held")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "double"), 1, "the double click ran once")
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 0, "and no single click ran, for either press")
+
+	// The next click is a click: held, then run once.
+	with_actor(user, probe, "Click", T, "mapwindow.map", "left=1")
+	TEST_ASSERT_EQUAL(length(SSinput.waiting(user)), 1, "a later click is held again")
+	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
+	TEST_ASSERT_EQUAL(rows_of(probe.path_seen, "click"), 1, "and runs as a single click")
+	TEST_ASSERT_EQUAL(SSinput.double_tails_dropped - dropped, 1, "nothing else was dropped")
+	input_force_room(null)
+	test_driver_end()

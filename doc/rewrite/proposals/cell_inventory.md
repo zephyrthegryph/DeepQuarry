@@ -73,14 +73,15 @@ and the close button. A piece draws the thing's appearance moved to the middle o
 
 | Input | Entry | Effect |
 |---|---|---|
-| click a cell with a thing in hand | `grid_cell` `click_on()` | `cell_grid_place()`: into the holder at that cell (turned if only that fits) |
+| click a cell with a thing in hand | `grid_cell` `click_on()` | `cell_grid_place()`: into the holder at that cell, lying as it lies (never turned by itself; shifted back inside the grid where it would hang off an edge, `anchor_at()`; else refused) |
+| right click a cell or a piece, or R over the grid, with a thing in hand | `grid_cell`/`grid_piece` `click_on()`, `/client/Southwest()` (`cell_grid_turn_held()`) | the held thing is turned before it goes down (`held_turned_for`); the preview shows it, the left click puts it in that way; never an insert |
 | click a cell or a piece with an empty hand | `click_on()` | a click on the thing (it is taken out, examined with shift, ...), submitted to the inbox |
 | click a piece with another thing in hand | `grid_piece` `click_on()` | a click of the held thing on the holder: quick insert at the first free cell |
 | R (the throw-mode key) or a right click while dragging a piece | `/client/Southwest()` keybinding, the living mob's `input_client_mouse()` hook; the piece's `drag_over()` marks the drag | `cell_grid_turn_dragged()`: the piece is drawn turned and dropped turned |
 | drag a piece onto a cell (any open grid) | `grid_piece` `drag_onto()` | `cell_grid_place(turned =)`: moves within the holder or into the other one |
 | drag a piece anywhere else | `drag_onto()` | the drag goes on as the thing's own drag (`input_submit()` of a drag event) |
 | click a holder with a thing in hand | the holder's own ops (`storage.put_in`, the machine's op) | quick insert: first free cell |
-| double click a holder | `double_click_on()` | storage: its own `open_on_double_click()`; a machine: `double_click_on("cell_grid.open")` runs the `cell_grid.open` op |
+| double click a holder | `double_click_on()` | storage: its own `open_on_double_click()` (carried: `storage.open`; in reach: `storage.toggle_open`; only opens or closes); a machine: `double_click_on("cell_grid.open")` runs the `cell_grid.open` op. A HUD inventory slot and a grid piece stand in for their item (`double_click_on(via =)`); the held first click and the trailing Click a client sends after the DblClick are dropped |
 
 Every placement decision is logged as `CELL_GRID: ...` in the world log (automatic first-free placements only with `GLOB.cell_grid_trace`).
 
