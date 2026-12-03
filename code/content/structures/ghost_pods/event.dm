@@ -68,7 +68,7 @@
 		return
 
 	var/mob/living/simple_mob/vore/morph/newMorph = new /mob/living/simple_mob/vore/morph(get_turf(src))
-	newMorph.voremob_loaded = TRUE // On-demand belly loading.
+	newMorph.set_voremob_loaded(TRUE) // On-demand belly loading.
 	if(M.mind)
 		M.mind.transfer_to(newMorph)
 	to_chat(M, span_notice("You are a " + span_bold("Morph") + ", somehow having gotten aboard the station in your wandering. \

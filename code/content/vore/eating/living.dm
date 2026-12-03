@@ -2061,8 +2061,8 @@ CAPABILITIES(/datum/vore_panel_button)
 	ref_one(nameof(screen_icon))
 
 CAPABILITIES_PART(/mob/living, vore)
-	op("vore_check_nutrition", menu(desc = "Check your current nutrition level."), label("Check Nutrition"), needs(req_self()), then(PROC_REF(vore_check_nutrition_op)))
-	op("print_healthbars", menu(), label("Print Prey Healthbars"), needs(req_self()), then(PROC_REF(print_healthbars_op)))
+	op("vore_check_nutrition", menu(button = "Check Nutrition", bind = "ability_vore_check_nutrition", desc = "Check your current nutrition level.", category = ABILITY_CATEGORY_GENERAL), label("Check Nutrition"), needs(req_self()), then(PROC_REF(vore_check_nutrition_op)))
+	op("print_healthbars", menu(button = "Print Prey Healthbars", bind = "ability_print_healthbars", desc = "Print the health of everyone inside you.", category = ABILITY_CATEGORY_GENERAL), label("Print Prey Healthbars"), needs(req_self()), then(PROC_REF(print_healthbars_op)))
 	// A pred (or whoever feeds the prey to it) waits out the swallow time; the prey moving or the actor leaving ends it (vore_procs.dm). The wait is silent: a devour is not announced by a cog.
 	op("devour", ai(), takes("pred", "belly", "duration", "message_range"), silent_wait(), wait(PROC_REF(devour_duration)), then(PROC_REF(devour_done)))
 	spontaneous_vore()

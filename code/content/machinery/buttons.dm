@@ -72,7 +72,7 @@ CAPABILITIES(/obj/machinery/button/mob_spawner_button)
 	if(!istype(mobspawned(), /mob/living/simple_mob))
 		rel_clear(src, nameof(mobspawned))
 		return TRUE
-	mobspawned().voremob_loaded = TRUE
+	mobspawned().set_voremob_loaded(TRUE)
 	mobspawned().init_vore()
 	if(neutral == TRUE)
 		mobspawned().set_faction("neutral")

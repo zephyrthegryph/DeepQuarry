@@ -157,6 +157,9 @@ CAPABILITIES(/datum/interaction_menu)
 	if(!inspect_can_reach(user, target))
 		to_chat(user, span_warning("You are too far from \the [target]."))
 		return
+	if(!inspect_lists_verbs(user, target))
+		log_input("Input: [key_name(user)] asked for the verb [verb_name] on [target] ([target.type]), whose verbs are not listed.")
+		return FALSE
 	for(var/procpath/target_verb as anything in target.verbs)
 		if(target_verb?.name != verb_name || target_verb.hidden)
 			continue

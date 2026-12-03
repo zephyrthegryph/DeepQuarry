@@ -142,7 +142,7 @@
 
 //Code to remove metroid from someone
 CAPABILITIES(/mob/living/simple_mob/metroid/juvenile)
-	op("evolve", menu(desc = "This will let you advance to next form."), label("Evolve"), needs(req_self(), req(PROC_REF(evolve_ready))), then(PROC_REF(evolve_op)))
+	op("evolve", menu(button = "Evolve", bind = "ability_evolve", desc = "This will let you advance to next form."), label("Evolve"), needs(req_self(), req(PROC_REF(evolve_ready))), then(PROC_REF(evolve_op)))
 	configure(living_rules(use_modern_ai = TRUE, max_nutrition = 1000))
 	ref_one(nameof(victim), /mob/living)
 	op("metroid_juvenile_hand", hand(), ungated(), then(PROC_REF(metroid_juvenile_interaction_hand)))

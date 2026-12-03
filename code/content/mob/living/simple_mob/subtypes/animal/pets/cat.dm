@@ -250,7 +250,7 @@ MSG_DEF_SELF(cat/named, "%T% already has a name!")
 
 /// Naming with a pen: asked, then written by cat_name_entered(). The one question is an asks() step of each op (a pen and a penlight).
 CAPABILITIES(/mob/living/simple_mob/animal/passive/cat)
-	op("become_friends", menu(), label("Become Friends"), when(req_actor_kind(/mob/living)), needs(req_adjacent(), req(PROC_REF(become_friends_ready))), then(PROC_REF(become_friends_op)))
+	op("become_friends", menu(desc = "Make friends with the animal. It follows its one friend around."), label("Become Friends"), when(req_actor_kind(/mob/living)), needs(req_adjacent(), req(PROC_REF(become_friends_ready))), then(PROC_REF(become_friends_op)))
 	configure(butchery_rules(meat_amount = 1))
 	ref_one(nameof(friend), /mob/living)
 	op("name_with_pen", item(/obj/item/pen), label("Use"), needs(req_is(nameof(named), FALSE, because = MSG(cat/named))), asks(/datum/prompt/text, fields = list("title" = "Name", "question" = computed(PROC_REF(name_question)), "max_len" = MAX_NAME_LEN, "encode" = FALSE, "name_text" = TRUE, "timeout" = 0), step = "name"), then(PROC_REF(cat_name_entered)))

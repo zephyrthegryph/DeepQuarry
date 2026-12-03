@@ -311,9 +311,9 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 	var/identifying_gender
 
 CAPABILITIES(/mob/living/carbon/brain/caught_soul)
-	op("ar_project", menu(desc = "Project your form into Augmented Reality for those around your predator with the appearance of your loaded character."), label("AR/SR Project"), needs(req_self()), then(PROC_REF(ar_project_op)))
-	op("jump_to_owner", menu(desc = "Jump your projection back to the owner of the soulcatcher you're inside."), label("Jump to Owner"), needs(req_self()), then(PROC_REF(jump_to_owner_op)))
-	op("reenter_soulcatcher", menu(desc = "Leave AR projection and drop back into the soulcatcher."), label("Re-enter Soulcatcher"), needs(req_self()), then(PROC_REF(reenter_soulcatcher_op)))
+	op("ar_project", menu(button = "AR/SR Project", bind = "ability_ar_project", desc = "Project your form into Augmented Reality for those around your predator with the appearance of your loaded character."), label("AR/SR Project"), needs(req_self()), then(PROC_REF(ar_project_op)))
+	op("jump_to_owner", menu(button = "Jump to Owner", bind = "ability_jump_to_owner", desc = "Jump your projection back to the owner of the soulcatcher you're inside."), label("Jump to Owner"), needs(req_self()), then(PROC_REF(jump_to_owner_op)))
+	op("reenter_soulcatcher", menu(button = "Re-enter Soulcatcher", bind = "ability_reenter_soulcatcher", desc = "Leave AR projection and drop back into the soulcatcher."), label("Re-enter Soulcatcher"), needs(req_self()), then(PROC_REF(reenter_soulcatcher_op)))
 	configure(mob_rules(universal_understand = TRUE))
 	configure(mob_kind(use_me = 1))
 	ref_one(nameof(nif))

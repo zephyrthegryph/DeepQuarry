@@ -54,7 +54,7 @@
 		)
 
 CAPABILITIES(/mob/living/simple_mob/mechanical/technomancer_golem)
-	op("test_giving_spells", menu(), label("Test giving spells"), asks(/datum/prompt/choice, fields = list("question" = "What spell?", "title" = "Give spell", "choices" = computed(PROC_REF(test_giving_spells_choices)), "timeout" = 0), step = "spell"), then(PROC_REF(test_giving_spells_op)))
+	op("test_giving_spells", menu(button = "Test Giving Spells", bind = "ability_test_giving_spells", desc = "Put one of your known spells in your hand."), when(req_self()), label("Test giving spells"), asks(/datum/prompt/choice, fields = list("question" = "What spell?", "title" = "Give spell", "choices" = computed(PROC_REF(test_giving_spells_choices)), "timeout" = 0), step = "spell"), then(PROC_REF(test_giving_spells_op)))
 	configure(mob_rules(faction = FACTION_GOLEM))
 	configure(living_rules(delete_on_death = TRUE))
 	ref_one(nameof(master), /mob/living)
