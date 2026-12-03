@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/storage/quickdraw)
 	icon_state = "syringe_case"
 
 	w_class = ITEMSIZE_SMALL
-	max_storage_space = ITEMSIZE_TINY * 6 //Capable of holding six syringes
+	grid_w = 3
 
 	//Can hold syringes and autoinjectors, but also pills if you really wanted. Syringe-shaped objects like pens and cigarettes also fit, but why would you do that?
 
@@ -55,6 +55,7 @@ CAPABILITIES(/obj/item/storage/quickdraw/syringe_case)
 		/obj/item/clothing/mask/smokable/cigarette), max_size = ITEMSIZE_TINY))
 
 /obj/item/storage/quickdraw/syringe_case/clotting
+	grid_h = 1
 	desc = "A small case for safely carrying sharps around. This one is deluxe!"
 	starts_with = list(
 		/obj/item/reagent_containers/hypospray/autoinjector/biginjector/clotting,
@@ -73,6 +74,7 @@ CAPABILITIES(/obj/item/storage/quickdraw/syringe_case/clotting)
 		/obj/item/clothing/mask/smokable/cigarette), max_size = ITEMSIZE_SMALL))
 
 /obj/item/storage/quickdraw/syringe_case/bonemed
+	grid_h = 1
 	desc = "A small case for safely carrying sharps around. This one is deluxe!"
 	starts_with = list(
 		/obj/item/reagent_containers/hypospray/autoinjector/bonemed,
@@ -91,6 +93,7 @@ CAPABILITIES(/obj/item/storage/quickdraw/syringe_case/bonemed)
 		/obj/item/clothing/mask/smokable/cigarette), max_size = ITEMSIZE_SMALL))
 
 /obj/item/storage/quickdraw/syringe_case/clonemed
+	grid_h = 1
 	desc = "A small case for safely carrying sharps around. This one is deluxe!"
 	starts_with = list(
 		/obj/item/reagent_containers/hypospray/autoinjector/clonemed,

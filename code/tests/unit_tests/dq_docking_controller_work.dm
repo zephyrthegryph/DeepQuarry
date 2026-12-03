@@ -59,12 +59,15 @@
 	var/obj/item/clipboard/held = allocate(/obj/item/clipboard, floor)
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, floor)
 	bag.handle_item_insertion(stored, TRUE)
-	var/atom/movable/storage_slot/slot = allocate(/atom/movable/storage_slot, null, stored)
-	TEST_ASSERT_EQUAL(slot.slot_click_target(user, stored), stored, "an empty hand clicks the stored item")
+	var/atom/movable/screen/grid_piece/slot = allocate(/atom/movable/screen/grid_piece)
+	rel_set(slot, nameof(slot.thing), stored)
+	rel_set(slot, nameof(slot.master_ref), bag)
+	TEST_ASSERT_EQUAL(slot.click_target(user), stored, "an empty hand clicks the stored item")
 	user.put_in_active_hand(held)
 	TEST_ASSERT_EQUAL(user.get_active_hand(), held, "the clipboard is in hand")
-	TEST_ASSERT_EQUAL(slot.slot_click_target(user, stored), bag, "an item in hand clicks the bag")
-	TEST_ASSERT_EQUAL(slot.slot_click_target(user, held), held, "holding the slot's own item still clicks it")
+	TEST_ASSERT_EQUAL(slot.click_target(user), bag, "an item in hand clicks the bag")
+	rel_set(slot, nameof(slot.thing), held)
+	TEST_ASSERT_EQUAL(slot.click_target(user), held, "holding the piece's own item still clicks it")
 
 // ---- Airlock docking ports: doors, pump and controller of each port on the radio ----
 

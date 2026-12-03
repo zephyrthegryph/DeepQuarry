@@ -118,12 +118,9 @@ CAPABILITIES(/obj/item/vac_attachment)
 			to_chat(user, span_warning("Trash bag not found. Shutting down."))
 			return
 		var/obj/item/storage/bag/trash/B = output_atom
-		var/total_storage_space = 0
-		for(var/obj/item/thing in contents_of(B))//no more leniency on this one. We check it all. B
-			total_storage_space += thing.get_storage_cost()
-			if(total_storage_space >= B.max_storage_space)
-				to_chat(user, span_warning("Trash bag full. Empty trash bag contents to continue."))
-				return
+		if(!cell_grid_free_cells(B))
+			to_chat(user, span_warning("Trash bag full. Empty trash bag contents to continue."))
+			return
 	if(istype(output_atom, /obj/item/dogborg/sleeper))
 		var/obj/item/dogborg/sleeper/B = output_atom
 		if(LAZYLEN(B.contents) >= B.max_item_count)
@@ -216,7 +213,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 					continue
 				if(istype(output_atom,/obj/item/storage/bag/trash))
 					var/obj/item/storage/bag/trash/B = output_atom
-					if(LAZYLEN(B.contents) >= B.max_storage_space)
+					if(!cell_grid_free_cells(B))
 						to_chat(user, span_warning("Trash bag full. Empty trash bag contents to continue."))
 						break
 				sucklimit -= 1
@@ -347,10 +344,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 		if(caneat.vore_prefs.devourable && caneat.vore_prefs.can_be_drop_prey)
 			if(istype(output_atom, /obj/item/storage))//check if a mob holder's gonna fit there!
 				var/obj/item/storage/target_storage = output_atom
-				var/total_storage_space = ITEMSIZE_COST_SMALL
-				for(var/obj/item/thing in contents_of(target_storage))
-					total_storage_space += thing.get_storage_cost()
-				if(total_storage_space > target_storage.max_storage_space)
+				if(!cell_grid_free_cells(target_storage))
 					return FALSE
 			return TRUE
 	return FALSE

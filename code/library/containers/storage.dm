@@ -1,16 +1,16 @@
 // storage(...) (doc/rewrite/final_api.html, section 11 "Containers and slots"; section 16): a holder that keeps items in its storage slot and the
 // ops that put things in, open it and empty it.
 //
-//   CAPABILITIES(/obj/item/storage,
-//       storage(space = nameof(/obj/item/storage::max_storage_space), slots = nameof(/obj/item/storage::storage_slots), max_size = ITEMSIZE_SMALL))
+//   CAPABILITIES(/obj/item/storage)
+//       storage(max_size = ITEMSIZE_SMALL)
+//       cell_grid(w = nameof(/obj/item/storage::grid_w), h = nameof(/obj/item/storage::grid_h), slot = CONTAINER_SLOT_STORAGE, opens = FALSE)
 //   CAPABILITIES(/obj/item/storage/belt/utility, configure(storage(accepts = list(/obj/item/tool/crowbar, ...), max_size = ITEMSIZE_NORMAL)))
 //
-// What a storage takes is a fact of its type, so `accepts`, `refuses` and `max_size` are written in its declaration; the sizes (`space`, `slots`) and
-// the switches are the name of a var of the holder that says them (`space = nameof(max_storage_space)`): a type keeps those on its own var lines,
-// defaults and all, and a subtype or a map changes them there. A single instance narrows what it takes with storage_restrict() (an exact-fit kit).
+// What a storage takes is a fact of its type, so `accepts`, `refuses` and `max_size` are written in its declaration; the switches are the name of a
+// var of the holder that says them: a type keeps those on its own var lines, defaults and all, and a subtype or a map changes them there. A single
+// instance narrows what it takes with storage_restrict() (an exact-fit kit). How much it holds is its cell grid (cell_grid(), code/library/containers/
+// cell_grid.dm): every item takes a rectangle of cells, and an item that has no free rectangle does not go in.
 //
-//   space      capacity in storage-cost units (get_storage_cost() of each item)
-//   slots      most things it holds, or null for no count limit (also picks the boxed window over the volume bar)
 //   accepts    types it takes (null: anything that fits by size; an empty list takes nothing)
 //   refuses    types it never takes
 //   max_size   the largest w_class it takes (null: any)
@@ -20,8 +20,8 @@
 //   pocketable it can be used while it sits in a pocket (an empty hand on a pocketed one otherwise takes it to the hand)
 //   quiet      types of held item whose refusal is not said (a tool that does something else to the storage: a hand labeler)
 //
-// The contents live in the storage slot of the containment ledger (CONTAINER_SLOT_STORAGE): the slot's refusal and capacity are this capability's
-// rules, so move_into(), slot_transfer() and every code path that puts an item in apply them. Ops (all keyed "storage.<name>"):
+// The contents live in the storage slot of the containment ledger (CONTAINER_SLOT_STORAGE): the slot's refusal is this capability's rules (room
+// in the cell grid among them), so move_into(), slot_transfer() and every code path that puts an item in apply them. Ops (all keyed "storage.<name>"):
 //
 //   put_in          a held item clicked on the storage, when it fits
 //   refuse          the same click when it does not fit: the reason is said, and the click goes on (passes()) to the held item's own use of its target
@@ -39,7 +39,7 @@
 
 MSG_DEF_SELF(storage/not_empty, "There is something in it.")
 
-CAPABILITY_TYPE(storage, CAP_STORAGE, /datum/capability/lib/storage, key = NONE, space = null, slots = null, accepts = null, refuses = null, max_size = null, empties = null, gather_toggle = null, special = null, pocketable = null, quiet = null)
+CAPABILITY_TYPE(storage, CAP_STORAGE, /datum/capability/lib/storage, key = NONE, accepts = null, refuses = null, max_size = null, empties = null, gather_toggle = null, special = null, pocketable = null, quiet = null)
 
 /datum/capability/lib/storage
 
@@ -174,28 +174,16 @@ MSG_DEF_SELF(storage/too_big_to_climb, "You don't fit in there.")
 		D.set_max_size(max_size)
 		D.set_has_max_size(TRUE)
 
-/// The capacity of the holder's storage slot, in storage-cost units.
-/datum/capability/lib/storage/proc/space_of(atom/holder)
-	return setting(holder, space, 0)
-
-/// Most things the holder holds, or null for no limit.
-/datum/capability/lib/storage/proc/slots_of(atom/holder)
-	return setting(holder, slots, null)
-
-/// Things that count against the count limit: the things in the storage slot.
-/datum/capability/lib/storage/proc/count_in(atom/holder)
-	return storage_total(holder)
-
 // ---- the rules: the storage slot's accepts (admission.md D4c: containers are slots, their checks are requirements) ----
 
 MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 
-/// The storage requirements, in their stated order (D2h): an item, one the mover can let go of, room in the count, the kind (narrowed per instance),
-/// the size, no container as big as the bag, nothing stuck to a hand. Each reads the holder's storage() capability.
+/// The storage requirements, in their stated order (D2h): an item, one the mover can let go of, the kind (narrowed per instance), the size, no
+/// container as big as the bag, nothing stuck to a hand, and a free rectangle of cells for it. Each reads the holder's storage() or cell_grid() capability.
 /proc/storage_requirements()
-	return list(part_make(/datum/entry/part/req/storage/item), part_make(/datum/entry/part/req/storage/released), part_make(/datum/entry/part/req/storage/count),
+	return list(part_make(/datum/entry/part/req/storage/item), part_make(/datum/entry/part/req/storage/released),
 		part_make(/datum/entry/part/req/storage/kind), part_make(/datum/entry/part/req/storage/size), part_make(/datum/entry/part/req/storage/not_as_big),
-		part_make(/datum/entry/part/req/storage/not_stuck))
+		part_make(/datum/entry/part/req/storage/not_stuck), part_make(/datum/entry/part/req/storage/cells))
 
 /datum/entry/part/req/storage
 	part_name = "req_storage"
@@ -218,12 +206,13 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 		return msg_reason("you can't let go of \the [W]")
 	return null
 
-/datum/entry/part/req/storage/count/refusal(datum/act/op/A)
-	var/datum/capability/lib/storage/C = cap(A)
-	var/limit = C?.slots_of(A.holder)
-	if(!isnull(limit) && C.count_in(A.holder) >= limit)
-		return msg_reason("\the [A.holder] is full")
-	return null
+/// Room in the cell grid: a free rectangle for the item (the cell it asks for, when it asks for one: cell_grid_place()).
+/datum/entry/part/req/storage/cells/refusal(datum/act/op/A)
+	var/datum/capability/lib/cell_grid/G = cell_grid_of(A.holder)
+	var/atom/movable/thing = A.target
+	if(!G || !istype(thing))
+		return null
+	return G.room_refusal(A.holder, thing)
 
 /datum/entry/part/req/storage/kind/refusal(datum/act/op/A)
 	var/datum/capability/lib/storage/C = cap(A)
@@ -268,26 +257,15 @@ MSG_DEF_SELF(storage/not_an_item, "that can't go in a container")
 
 // ---- the slot ----
 
-/// The slot of a storage item: internal, measured in storage-cost units. Destroyed, it spills its contents (a forced delete deletes them:
-/// admission.md D10). Its refusal and
-/// capacity are the holder's storage() capability's.
+/// The slot of a storage item: internal, with no capacity of its own (room is the cell grid's, a requirement). Destroyed, it spills its contents (a
+/// forced delete deletes them: admission.md D10). Its refusal is the holder's storage() capability's.
 /datum/relation_definition/slot/storage
 	holder = /obj/item/storage
 	slot_id = CONTAINER_SLOT_STORAGE
 	name = "storage"
 	exposure = SLOT_EXPOSURE_INTERNAL
-	capacity_model = SLOT_CAPACITY_UNITS
+	capacity_model = SLOT_CAPACITY_NONE
 	drop_policy = SLOT_DROP_SPILL
-
-/datum/relation_definition/slot/storage/capacity_for(atom/holder)
-	var/datum/capability/lib/storage/C = cap_of(holder, CAP_STORAGE)
-	return C ? C.space_of(holder) : 0
-
-/datum/relation_definition/slot/storage/cost(atom/holder, atom/movable/thing)
-	if(isitem(thing))
-		var/obj/item/I = thing
-		return I.get_storage_cost()
-	return ITEMSIZE_COST_NO_CONTAINER
 
 /datum/relation_definition/slot/storage/accepts_requirements()
 	return storage_requirements()

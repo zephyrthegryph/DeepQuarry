@@ -236,7 +236,8 @@ CAPABILITIES(/obj/item/storage/pill_bottle/dice_nerd)
 	icon = 'icons/obj/dice.dmi'
 	icon_state = "dicecup"
 	w_class = ITEMSIZE_SMALL
-	storage_slots = 5
+	grid_w = 5
+	grid_h = 1
 	special_handling = TRUE
 
 

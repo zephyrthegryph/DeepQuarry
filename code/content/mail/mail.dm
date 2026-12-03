@@ -404,8 +404,8 @@ CAPABILITIES(/obj/structure/closet/crate/mail/full)
 	icon = 'icons/obj/bureaucracy.dmi'
 	icon_state = "mailbag"
 	w_class = ITEMSIZE_NORMAL
-	storage_slots = 31
-	max_storage_space = 50
+	grid_w = 12
+	grid_h = 6
 	use_to_pickup = TRUE
 	allow_quick_gather = TRUE
 
@@ -427,8 +427,7 @@ CAPABILITIES(/obj/item/storage/bag/mail)
 
 /obj/item/storage/bag/mail/borg/proc/upgrade()
 	name += " of holding"
-	set_storage_slots(45)
-	set_max_storage_space(75)
+	size_grid_for(45, ITEMSIZE_NORMAL)
 
 // Mail Scanner
 /obj/item/mail_scanner

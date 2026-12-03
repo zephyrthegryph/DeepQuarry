@@ -420,6 +420,13 @@ Example: `slot(SLOT_HIDDEN_UPLINK, accepts = /obj/item/uplink/hidden, capacity =
 Replaces / bans: hand-rolled `contents` handling.
 Notes: slot changes publish `slot_inserted` / `slot_removed` (`code/engine/refs/containment/notices.dm:2`).
 
+#### `cell_grid(w =, h =, slot =, holds =, opens =)`
+Need: a holder players put things into and take them out of: a grid of cells, each thing a rectangle at a placement, refused where it does not fit, shown in a window (HUD when carried, over the holder in the world otherwise).
+Defined: `code/library/containers/cell_grid.dm:28`; design `doc/rewrite/proposals/cell_inventory.md`
+Example: `cell_grid(w = nameof(/obj/item/storage::grid_w), h = nameof(/obj/item/storage::grid_h), slot = CONTAINER_SLOT_STORAGE, opens = FALSE)` on `/obj/item/storage`; `cell_grid(w = 1, h = 2, holds = nameof(held_container))` with `double_click_on("cell_grid.open")` on the hot plate.
+Replaces / bans: the storage capacity model (`max_storage_space`, `storage_slots`, the storage-cost slot capacity and the volume-bar HUD).
+Notes: placements live on the thing (`movable_misc` lazy state `grid_cell`, `grid_holder`); occupancy is derived, never stored. Verbs: `cell_grid_place()`, `cell_grid_turn()`, `cell_grid_show()`, `cell_grid_close()`, `cell_grid_refresh()`; footprints `cell_footprint()` (`item_rules(footprint =)` overrides w_class).
+
 #### `rel_set`, `rel_add`, `rel_remove`, `rel_clear`, `rel_take`, `rel_move`
 Need: the one write verb set for declared relations; each dispatches on the declared kind (ref, owned, weak, shared).
 Defined: `code/engine/declare/relations.dm:360`, `rel_add` at `code/engine/declare/relations.dm:390`

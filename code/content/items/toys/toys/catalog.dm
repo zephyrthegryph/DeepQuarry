@@ -419,7 +419,8 @@ CAPABILITIES(/obj/item/tool/screwdriver/sdriver)
 	desc = "A toy recreation of the Time Capsule from Professor Who. Can hold up to two action figures."
 	icon = 'icons/obj/toy.dmi'
 	icon_state = "time_cap"
-	max_storage_space = ITEMSIZE_COST_TINY * 2
+	grid_w = 2
+	grid_h = 1
 	use_sound = SFX_MACHINES_CLICK
 
 CAPABILITIES(/obj/item/storage/box/timecap)

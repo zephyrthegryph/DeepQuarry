@@ -1,11 +1,3 @@
-// Library storage cost provider: every input used by get_storage_cost, even
-// when current storage_cost is nonzero and temporarily masks w_class.
-/datum/relation_definition/slot/storage/cost_read_keys(atom/holder, atom/movable/thing)
-	. = list()
-	if(isitem(thing))
-		var/obj/item/I = thing
-		. += list(list(I, ITEM_RULES_KEY), list(I, nameof(I.w_class)))
-
 /datum/relation_definition/slot/stock/cost_read_keys(atom/holder, atom/movable/thing)
 	. = list()
 	if(istype(thing, /obj/item/stack))
@@ -19,10 +11,13 @@
 	var/datum/capability/lib/storage/C = cap_of(holder, CAP_STORAGE)
 	if(!C)
 		return
-	if(istext(C.space))
-		. += list(list(holder, C.space))
-	if(istext(C.slots))
-		. += list(list(holder, C.slots))
+	// Room is the cell grid's: its size and the placements in it.
+	. += list(list(holder, CELL_GRID_KEY))
+	var/datum/capability/lib/cell_grid/G = cell_grid_of(holder)
+	if(G && istext(G.w))
+		. += list(list(holder, G.w))
+	if(G && istext(G.h))
+		. += list(list(holder, G.h))
 	var/datum/cap_data/storage/D = C.narrowed(holder)
 	if(D)
 		. += list(list(D, nameof(D.accepts)), list(D, nameof(D.has_accepts)), list(D, nameof(D.max_size)), list(D, nameof(D.has_max_size)))

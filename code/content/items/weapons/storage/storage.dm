@@ -10,11 +10,12 @@
 //   S.gather_all(turf, user)             quick-gather everything on a tile
 //   S.drop_contents(user)                quick-empty onto the floor
 //
-// Capacity is the slot's: the ledger keeps the storage-cost units used (max_storage_space is the limit) and storage_slots caps the count, so no
-// check re-adds the contents. What a storage takes is declared with its capability: configure(storage(accepts = list(types), refuses = list(types),
-// max_size = ITEMSIZE_X)) in the type's CAPABILITIES list; restrict_hold() narrows one instance (an exact-fit kit).
+// Room is the cell grid's (cell_grid(), code/library/containers/cell_grid.dm, doc/rewrite/proposals/cell_inventory.md): grid_w x grid_h cells,
+// each item a rectangle of cells at a placement it carries; an item that has no free rectangle is refused. What a storage takes is declared with
+// its capability: configure(storage(accepts = list(types), refuses = list(types), max_size = ITEMSIZE_X)) in the type's CAPABILITIES list;
+// restrict_hold() narrows one instance (an exact-fit kit).
 //
-// The HUD (/datum/storage_hud) is made when someone opens the storage and deleted when the last viewer closes it, so a storage nobody is looking
+// The window (/datum/cell_grid_view) is made for each viewer who opens the storage and deleted when they close it, so a storage nobody is looking
 // into has no screen objects.
 //
 // For use_to_pickup and allow_quick_gather, see /obj/item/attackby() (items.dm).
@@ -29,18 +30,11 @@
 	w_class = ITEMSIZE_NORMAL
 	MATERIAL_BULK(MAT_FIBERS, 50)
 
-	/// Mobs looking into this storage.
-	var/list/is_seeing
-	/// The open HUD, shared by everyone in is_seeing. Null when nobody looks.
-	var/tmp/datum/storage_hud/hud
-
-	/// Capacity in storage-cost units (get_storage_cost()).
-	var/max_storage_space = ITEMSIZE_COST_SMALL * 4
-	/// Most things this holds, or null for no count limit. Also picks the
-	/// boxed HUD layout over the volume bar.
-	var/storage_slots = null
+	/// Columns of its cell grid (an item takes cell_footprint() cells: tiny and small 1x1, normal 1x2, large 2x2, huge 2x3).
+	var/grid_w = 2
+	/// Rows of its cell grid.
+	var/grid_h = 2
 	var/use_to_pickup	//Set this to make it possible to use this item in an inverse way, so you can have the item in your hand and click items on the floor to pick them up.
-	var/display_contents_with_number	//Set this to make the storage item group contents of the same type and display them as a number.
 	var/allow_quick_empty	//Set this variable to allow the object to have the 'empty' verb, which dumps all the contents on the floor.
 	var/allow_quick_gather	//Set this variable to allow the object to have the 'toggle mode' verb, which quickly collects all items from a tile.
 	var/collection_mode = 1;  //0 = pick one at a time, 1 = pick all on tile
@@ -55,8 +49,6 @@
 CAPABILITIES(/obj/item/storage)
 	configure(obj_rules(show_messages = 1))
 	storage(
-		space = nameof(/obj/item/storage::max_storage_space),
-		slots = nameof(/obj/item/storage::storage_slots),
 		max_size = ITEMSIZE_SMALL,
 		empties = nameof(/obj/item/storage::allow_quick_empty),
 		gather_toggle = nameof(/obj/item/storage::allow_quick_gather),
@@ -65,8 +57,7 @@ CAPABILITIES(/obj/item/storage)
 		quiet = list(/obj/item/hand_labeler))
 	op("feed_replacer", item(/obj/item/lightreplacer), when(PROC_REF(has_bulbs_for)), label("Refill the light replacer"),
 		then(PROC_REF(feed_replacer)))
-	owns_one(nameof(hud), /datum/storage_hud)
-	ref_many(nameof(is_seeing), /mob)
+	cell_grid(w = nameof(/obj/item/storage::grid_w), h = nameof(/obj/item/storage::grid_h), slot = CONTAINER_SLOT_STORAGE, opens = FALSE)
 	drag_onto(PROC_REF(mousedrop_input))
 	// A single click of an empty hand on a carried storage is "hold" (it stays where it is); a double click opens it.
 	op("hold", hand(), when(PROC_REF(clicked_carried)), then(PROC_REF(single_click_carried)))
@@ -151,7 +142,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
 // ---- Lifecycle ----
 
-/// Once the storage is made: its starting contents are made (or dropped), and its capacity grows to fit what it holds.
+/// Once the storage is made: its starting contents are made (or dropped), and its grid grows to fit what it holds.
 /obj/item/storage/proc/storage_start()
 	if(LAZYLEN(starts_with) && !empty)
 		// starts_with values are list(count, variant). See code/datums/variants/spawn_with_variant.dm.
@@ -170,8 +161,6 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 // closes on everyone looking into it and leaves its wearer.
 /obj/item/storage/on_destroy(force)
 	close_all()
-	for(var/mob/M as anything in is_seeing?.Copy())
-		hide_from(M)
 	if(ismob(loc))
 		var/mob/M = loc
 		M.remove_from_mob(src)
@@ -187,14 +176,17 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 /obj/item/storage/emp_act(severity, recursive)
 	return ..()
 
-/// Spawned and mapped contents may not fit the type's capacity: grow it to
-/// fit. Runs once at Initialize, over what was made inside.
+/// Spawned and mapped contents may not fit the type's grid: it grows rows until they do, and every item gets its place. Runs once at
+/// Initialize, over what was made inside.
 /obj/item/storage/proc/calibrate_size()
-	var/total_storage_space = 0
-	for(var/obj/item/I in contents)
-		total_storage_space += I.get_storage_cost()
-	if(total_storage_space)
-		set_max_storage_space(max(total_storage_space, max_storage_space))
+	var/datum/capability/lib/cell_grid/G = cell_grid_of(src)
+	if(!G)
+		return
+	var/short = G.rows_short(src)
+	if(short)
+		log_world("CELL_GRID: [src] ([type]) starts with more than its [grid_w]x[grid_h] grid holds: [short] row\s added")
+		set_grid_h(min(CELL_GRID_MAX_H, grid_h + short))
+	G.settle(src)
 
 // ---- Insertion ----
 
@@ -249,6 +241,10 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 				else if(W.w_class >= 3) //Otherwise they can only see large or normal items from a distance...
 					M.show_message(span_notice("\The [user] puts [W] into [src]."))
 	return TRUE
+
+/// A cell grid's insertion (cell_grid_place()): the storage's own, which says why when it is refused.
+/obj/item/storage/grid_put_in(atom/movable/thing, mob/user)
+	return isitem(thing) && try_insert(thing, user)
 
 /// insert_item() that tells `user` why when it's refused.
 /obj/item/storage/proc/try_insert(obj/item/W, mob/user, prevent_warning = FALSE)
@@ -319,12 +315,16 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	for(var/obj/item/I in slot_contents(CONTAINER_SLOT_STORAGE))
 		. += I
 
-/// Keep the HUD in step with every move in or out, however it happened.
+/// Every move in or out, however it happened: a newcomer gets its cell (the one it asked for, else the first free), a leaver gives its cell up,
+/// and the open windows follow.
 /obj/item/storage/on_slot_changed(slot_id, atom/movable/thing, inserted)
 	PUBLISH_CHANGE(src, STORAGE_CONTENTS_KEY)
-	if(hud)
-		refresh_hud()
-	// A worn storage shows what is in it on the wearer's sprite.
+	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
+		cell_place_set(thing, null, null)
+	var/datum/capability/lib/cell_grid/G = cell_grid_of(src)
+	if(G && inserted)
+		G.settle(src)
+	cell_grid_refresh(src)
 
 // ---- Gather and empty ----
 
@@ -440,7 +440,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
 /// Opens the storage for `user`, or closes it when they are looking into it. FALSE when it did neither (not a living thing).
 /obj/item/storage/proc/toggle_window(mob/user)
-	if(user in is_seeing)
+	if(user.s_active == src)
 		close(user)
 		return TRUE
 	if(!isliving(user))
@@ -487,352 +487,38 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 		var/obj/belly/B = user.loc
 		if(isliving(user) && (!isbelly(B) || !(B.mode_flags & DM_FLAG_MUFFLEITEMS)))
 			playsound(src, src.use_sound, 50, 0, -5)
-	if(user.s_active && user.s_active != src)
-		user.s_active.close(user)
 	show_to(user)
 
 /obj/item/storage/proc/close(mob/user)
-	hide_from(user)
-	rel_clear(user, nameof(/mob::s_active))
+	cell_grid_close(src, user)
 
 /obj/item/storage/proc/close_all()
-	for(var/mob/M in can_see_contents())
+	for(var/mob/M as anything in cell_grid_viewers(src))
 		close(M)
 		. = 1
 
+/// Who is looking into it now: a viewer that has gone (no client, or looking at something else) is closed out.
 /obj/item/storage/proc/can_see_contents()
 	var/list/cansee = list()
-	for(var/mob/M in is_seeing?.Copy())
+	for(var/mob/M as anything in cell_grid_viewers(src))
 		if(M.s_active == src && M.client)
 			cansee |= M
 		else
-			hide_from(M)
+			cell_grid_close(src, M)
 	return cansee
 
-/// Shows the HUD to `user`, making it if nobody else is looking. A viewer
-/// without a client is tracked the same way (can_see_contents() drops it).
+/// Shows the grid to `user` (a hidden thing inside may spring first: on_found()). A viewer without a client is tracked the same way
+/// (can_see_contents() drops it).
 /obj/item/storage/proc/show_to(mob/user)
 	if(user.s_active != src)
 		for(var/obj/item/I as anything in stored_items())
 			if(I.on_found(user))
 				return
-	if(user.s_active && user.s_active != src)
-		user.s_active.hide_from(user)
+	cell_grid_show(src, user)
 
-	if(!hud)
-		rel_set(src, nameof(hud), new /datum/storage_hud(src))
-	rel_add(src, nameof(is_seeing), user)
-	rel_set(user, nameof(/mob::s_active), src)
-	var/client/C = user.client
-	if(C)
-		C.screen += hud.screen_atoms()
-		C.screen += hud.shown
-
-/// Takes the HUD off `user`'s screen. The last viewer out deletes it.
+/// Takes the grid off `user`'s screen.
 /obj/item/storage/proc/hide_from(mob/user)
-	rel_remove(src, nameof(is_seeing), user)
-	var/client/C = user.client
-	if(C && hud)
-		C.screen -= hud.screen_atoms()
-		for(var/obj/item/I as anything in hud.shown)
-			if(I.loc != user)
-				C.screen -= I
-	if(user.s_active == src)
-		rel_clear(user, nameof(/mob::s_active))
-	if(!LAZYLEN(is_seeing))
-		rel_clear(src, nameof(hud))
-
-/// Lays the HUD out again after a change, for everyone looking.
-/obj/item/storage/proc/refresh_hud()
-	if(!hud)
-		return
-	var/list/before = hud.screen_atoms() + hud.shown
-	hud.layout()
-	var/list/after = hud.screen_atoms() + hud.shown
-	var/list/gone = before - after
-	var/list/added = after - before
-	for(var/mob/M as anything in is_seeing)
-		var/client/C = M.client
-		if(!C)
-			continue
-		for(var/atom/movable/A as anything in gone)
-			if(A.loc != M)
-				C.screen -= A
-		C.screen += added
-
-/// Legacy name for refresh_hud(), still called by the vore egg (C7).
-/obj/item/storage/proc/orient2hud()
-	refresh_hud()
-
-/// The screen objects for one open storage. Made on the first open, deleted
-/// when the last viewer closes it, and shared by everyone looking in.
-/datum/storage_hud
-	var/obj/item/storage/storage
-	/// Boxed layout: the "block" background. Bar layout: start, continue, end.
-	var/list/atom/movable/screen/storage/backdrop
-	var/atom/movable/screen/close/closer
-	/// One click catcher per shown item.
-	var/list/atom/movable/storage_slot/catchers
-	/// Relation list view: items placed on screen, in layout order (one per type with
-	/// display_contents_with_number). on_destroy() unpins each.
-	var/list/obj/item/shown
-	/// The catchers the running layout() has not matched to an item yet (null between layouts).
-	var/list/layout_stale
-
-CAPABILITIES(/datum/storage_hud)
-	owns_one(nameof(closer), /atom/movable/screen/close)
-	owns_many(nameof(backdrop))
-	owns_many(nameof(catchers))
-	ref_many(nameof(shown), /obj/item)
-	ref_one(nameof(storage), /obj/item/storage)
-
-GLOBAL_VAR_INIT(storage_hud_count, 0)
-
-/datum/storage_hud/New(obj/item/storage/S)
-	..()
-	rel_set(src, nameof(storage), S)
-	rel_set(src, nameof(backdrop), list())
-	rel_set(src, nameof(catchers), list())
-	var/obj/item/storage/master = S
-	if(S.storage_slots)
-		rel_add(src, nameof(backdrop), new_backdrop(master, "block"))
-	else
-		rel_add(src, nameof(backdrop), new_backdrop(master, "storage_start"))
-		rel_add(src, nameof(backdrop), new_backdrop(master, "storage_continue"))
-		rel_add(src, nameof(backdrop), new_backdrop(master, "storage_end"))
-	rel_set(src, nameof(closer), new /atom/movable/screen/close())
-	rel_set(closer, nameof(closer.master_ref), master)
-	closer.icon_state = "storage_close"
-	closer.hud_layerise()
-	GLOB.storage_hud_count++
-	layout()
-
-
-// shown items lose their count text; the global hud count drops.
-/datum/storage_hud/on_destroy(force)
-	GLOB.storage_hud_count--
-	for(var/obj/item/I as anything in shown)
-		I.maptext = ""
-	..()
-
-/datum/storage_hud/proc/new_backdrop(obj/item/storage/master, state)
-	var/atom/movable/screen/storage/B = new()
-	B.name = "storage"
-	rel_set(B, nameof(B.master_ref), master)
-	B.set_icon_state(state)
-	return B
-
-/// Every screen object to put on a viewer's screen (items are in `shown`).
-/datum/storage_hud/proc/screen_atoms()
-	. = backdrop + closer
-	if(storage.storage_slots)
-		. += catchers
-
-/// Places the items and sizes the backdrop.
-/datum/storage_hud/proc/layout()
-	// The catchers (and the box segments they carry) are kept across a re-layout: one that still stands for a shown item is moved in place, a
-	// new item gets a new one drawn at once, and only the ones left over are deleted. Making them all again leaves the new ones undrawn until the
-	// draw queue reaches them, which shows as the box around every stored item flashing on each insert and removal.
-	layout_stale = catchers ? catchers.Copy() : list()
-	var/list/items = storage.hud_order(storage.stored_items())
-	var/list/counts
-	if(storage.display_contents_with_number)
-		counts = list()
-		var/list/samples = list()
-		for(var/obj/item/I as anything in items)
-			var/key = storage.hud_group_key(I)
-			if(isnull(counts[key]))
-				samples += I
-				counts[key] = 0
-			counts[key] += storage.hud_group_amount(I)
-		for(var/obj/item/I as anything in items - samples)
-			I.screen_loc = null
-		items = samples
-	rel_clear(src, nameof(shown))
-	for(var/obj/item/I as anything in items)
-		rel_add(src, nameof(shown), I)
-	if(storage.storage_slots)
-		boxes_layout(counts)
-	else
-		bar_layout()
-	for(var/atom/movable/storage_slot/gone as anything in layout_stale)
-		rel_remove(src, nameof(catchers), gone)
-	layout_stale = null
-
-/// The catcher that stands for `I`: the one it had before this layout, else a new one.
-/datum/storage_hud/proc/add_catcher(obj/item/I)
-	var/atom/movable/storage_slot/SS
-	for(var/atom/movable/storage_slot/old as anything in layout_stale)
-		if(old.held_item == I)
-			SS = old
-			layout_stale -= old
-			break
-	if(!SS)
-		SS = new(null, I)
-		rel_add(src, nameof(catchers), SS)
-	SS.screen_loc = I.screen_loc
-	SS.mouse_opacity = MOUSE_OPACITY_OPAQUE
-	return SS
-
-/// Fixed-size storage (belts, boxes): a grid up to seven wide.
-/datum/storage_hud/proc/boxes_layout(list/counts)
-	var/rows = 0
-	var/cols = min(7, storage.storage_slots) - 1
-	if(length(shown) > 7)
-		rows = round((length(shown) - 1) / 7) // 7 is the maximum allowed width.
-	var/atom/movable/screen/storage/boxes = backdrop[1]
-	boxes.screen_loc = "4:16,2:16 to [4+cols]:16,[2+rows]:16"
-	var/cx = 4
-	var/cy = 2 + rows
-	for(var/obj/item/I as anything in shown)
-		I.screen_loc = "[cx]:16,[cy]:16"
-		if(counts)
-			var/n = counts[storage.hud_group_key(I)]
-			I.maptext = span_white("[n > 1 ? "[n]" : ""]")
-		else
-			I.maptext = ""
-		I.hud_layerise()
-		add_catcher(I)
-		cx++
-		if(cx > 4 + cols)
-			cx = 4
-			cy--
-	closer.screen_loc = "[4+cols+1]:16,2:16"
-
-/// Volume storage (bags): a bar sized to max_storage_space, each item a
-/// segment sized to its storage cost.
-/datum/storage_hud/proc/bar_layout()
-	SHOULD_NOT_SLEEP(TRUE)
-	// Static prototypes, mutated per item: this proc must never sleep.
-	var/static/mutable_appearance/stored_start
-	var/static/mutable_appearance/stored_continue
-	var/static/mutable_appearance/stored_end
-	if(!stored_start)
-		stored_start = mutable_appearance(icon = 'icons/mob/screen1.dmi', icon_state = "stored_start", layer = 0.1, plane = PLANE_PLAYER_HUD_ITEMS)
-		stored_continue = mutable_appearance(icon = 'icons/mob/screen1.dmi', icon_state = "stored_continue", layer = 0.1, plane = PLANE_PLAYER_HUD_ITEMS)
-		stored_end = mutable_appearance(icon = 'icons/mob/screen1.dmi', icon_state = "stored_end", layer = 0.1, plane = PLANE_PLAYER_HUD_ITEMS)
-
-	// Smaller capacities get a shorter bar; halved so boxes of tiny things aren't cluttered.
-	var/baseline_max_storage_space = INVENTORY_STANDARD_SPACE / 2
-	var/storage_cap_width = 2 //length of sprite for start and end of the box representing total storage space
-	var/stored_cap_width = 4 //length of sprite for start and end of the box representing the stored item
-	var/max_space = max(1, storage.max_storage_space)
-	var/storage_width = min(round(224 * max_space / baseline_max_storage_space, 1), 274)
-
-	var/atom/movable/screen/storage/bar_start = backdrop[1]
-	var/atom/movable/screen/storage/bar_continue = backdrop[2]
-	var/atom/movable/screen/storage/bar_end = backdrop[3]
-	vis_clear(bar_start)
-
-	var/matrix/M = matrix()
-	M.Scale((storage_width - storage_cap_width * 2 + 3) / 32, 1)
-	bar_continue.transform = M
-
-	bar_start.screen_loc = "4:16,2:16"
-	bar_continue.screen_loc = "4:[storage_cap_width+(storage_width-storage_cap_width*2)/2+2],2:16"
-	bar_end.screen_loc = "4:[19+storage_width-storage_cap_width],2:16"
-
-	var/startpoint = 0
-	var/endpoint = 1
-	for(var/obj/item/I as anything in shown)
-		startpoint = endpoint + 1
-		endpoint += storage_width * I.get_storage_cost() / max_space
-
-		var/matrix/M_start = matrix()
-		var/matrix/M_continue = matrix()
-		var/matrix/M_end = matrix()
-		M_start.Translate(startpoint, 0)
-		M_continue.Scale((endpoint - startpoint - stored_cap_width * 2) / 32, 1)
-		M_continue.Translate(startpoint + stored_cap_width + (endpoint - startpoint - stored_cap_width * 2) / 2 - 16, 0)
-		M_end.Translate(endpoint - stored_cap_width, 0)
-		// The catcher hangs off bar_start through vis_contents, so its screen_loc is ignored and it would sit on the first segment
-		// (the topmost catcher took every click there): stretch it over its own segment, and undo that on the bar images it draws.
-		var/matrix/M_catch = matrix()
-		M_catch.Scale(max(1, endpoint - startpoint) / 32, 1)
-		M_catch.Translate((startpoint + endpoint) / 2 - 16, 0)
-		var/matrix/M_undo = matrix(M_catch)
-		M_undo.Invert()
-		stored_start.transform = M_start * M_undo
-		stored_continue.transform = M_continue * M_undo
-		stored_end.transform = M_end * M_undo
-
-		I.screen_loc = "4:[round((startpoint+endpoint)/2)],2:16"
-		I.maptext = ""
-		I.hud_layerise()
-		var/atom/movable/storage_slot/SS = add_catcher(I)
-		// The three bar images are shared and mutated per item, so each slot keeps a snapshot of how they look for it now.
-		SS.set_bars(list(new /mutable_appearance(stored_start), new /mutable_appearance(stored_continue), new /mutable_appearance(stored_end)))
-		SS.set_segment(M_catch)
-		draw_now(SS) // its box segments are on it before the client sees the layout
-		log_world("storage_hud: [storage] bar slot for [I] spans [startpoint]..[endpoint] px from the bar start")
-		vis_add(bar_start, SS)
-
-	closer.screen_loc = "4:[storage_width+19],2:16"
-
-/// HUD order for `items` (a fresh list, safe to sort). Default: insertion order.
-/obj/item/storage/proc/hud_order(list/items)
-	return items
-
-/// With display_contents_with_number: what groups items into one icon.
-/obj/item/storage/proc/hud_group_key(obj/item/I)
-	return I.type
-
-/// With display_contents_with_number: how much one item adds to its group's number.
-/obj/item/storage/proc/hud_group_amount(obj/item/I)
-	return 1
-
-/// Click catcher behind each stored item, so clicks on its backdrop reach the item.
-/atom/movable/storage_slot
-	name = "stored - "
-	icon = 'icons/effects/effects.dmi'
-	icon_state = "nothing"
-	plane = PLANE_PLAYER_HUD_ITEMS
-	layer = 0.1
-	alpha = 200
-	/// Relation view: the stored item this catcher stands for.
-	var/obj/item/held_item
-
-CAPABILITIES(/atom/movable/storage_slot)
-	param(nameof(held_item), pos = 1, apply = PROC_REF(name_for))
-	click_on(PROC_REF(slot_click))
-	ref_one(nameof(held_item), /obj/item)
-
-/// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The slot is named for the item it holds.
-/atom/movable/storage_slot/proc/name_for(obj/item/item)
-	ASSERT(item)
-	name += item.name
-
-/// The backdrop bar images (start, middle, end) behind the stored item, as they looked when the slot was laid out.
-/atom/movable/storage_slot/var/list/bars
-
-/// Where the catcher sits along the bar: stretched and moved over the item's segment, so a click on the segment reaches this item and not the catcher of another.
-/atom/movable/storage_slot/var/matrix/segment
-
-/atom/movable/storage_slot/draw(datum/look/look)
-	..()
-	if(segment)
-		look.set_transform(segment)
-	for(var/bar in bars)
-		look.overlay(bar)
-
-/// The native Click's actor, handed over by the engine (click_on()): clicking a slot is clicking the stored item, through the clicker's input inbox.
-/atom/movable/storage_slot/proc/slot_click(datum/act/input/A)
-	var/obj/item/I = held_item
-	if(!I)
-		log_input("Input: [key_name(A.actor)] clicked a storage slot ([src]) that holds nothing: refused.")
-		return TRUE
-	// The click's own params go on with it: a shift click on a stored item is an examine, an alt click its alternate, not a plain use.
-	if(GLOB.fab_trace)
-		log_input("Input: [key_name(A.actor)] clicked the storage slot of [I] ([I.type]) in [I.loc] with params '[A.params]'.")
-	input_submit(new /datum/input_event/click(A.actor, slot_click_target(A.actor, I), null, null, A.params))
-	return TRUE
-
-/// What a click on this slot lands on: with another item in hand, the bag (the hand's item goes into it); with an empty hand, the stored item.
-/atom/movable/storage_slot/proc/slot_click_target(mob/actor, obj/item/stored)
-	var/obj/item/in_hand = actor?.get_active_hand()
-	if(in_hand && in_hand != stored && istype(stored.loc, /obj/item/storage))
-		return stored.loc
-	return stored
+	cell_grid_close(src, user)
 
 // ---- Sizes ----
 
@@ -891,21 +577,35 @@ CAPABILITIES(/atom/movable/storage_slot)
 			else
 				return ITEMSIZE_COST_NO_CONTAINER
 
+/// A fitted kit: its grid is cut to what it starts with (one row of their footprints side by side, wrapped at the widest grid), and it takes only those
+/// types, no bigger than the biggest. Runs at Initialize, over what was made inside.
 /obj/item/storage/proc/make_exact_fit()
-	// Runs at Initialize for fitted kits: read contents, don't make a ledger.
 	var/list/items = list()
 	for(var/obj/item/I in contents)
 		items += I
-	set_storage_slots(length(items))
-
 	var/list/types = list()
 	var/max_size = 0
-	set_max_storage_space(0)
+	var/width = 0
+	var/tallest = 1
 	for(var/obj/item/I as anything in items)
 		types |= I.type
 		max_size = max(I.w_class, max_size)
-		set_max_storage_space(max_storage_space + (I.get_storage_cost()))
+		var/list/fp = cell_footprint(I)
+		width += fp[1]
+		tallest = max(tallest, fp[2])
+	var/rows = max(1, CEILING(width / CELL_GRID_MAX_W, 1))
+	set_grid_w(clamp(width, 1, CELL_GRID_MAX_W))
+	set_grid_h(min(CELL_GRID_MAX_H, rows * tallest))
+	log_world("CELL_GRID: [src] ([type]) fits its [length(items)] starting item\s exactly: [grid_w]x[grid_h]")
 	restrict_hold(types, max_size)
+	cell_grid_of(src)?.settle(src)
+
+/// Sizes the grid for `count` things of up to w_class `biggest` side by side (an accessory's pockets, a fitted case).
+/obj/item/storage/proc/size_grid_for(count, biggest = ITEMSIZE_SMALL)
+	var/list/size = cell_grid_size_for(count, biggest)
+	set_grid_w(size[1])
+	set_grid_h(size[2])
+	cell_grid_refresh(src)
 
 /// Narrows what this one storage takes: `types` replaces the types it accepts, `max_size` the largest w_class (null keeps what the type says).
 /obj/item/storage/restrict_hold(list/types, max_size)
@@ -920,7 +620,8 @@ CAPABILITIES(/atom/movable/storage_slot)
 	icon = 'icons/obj/items.dmi'
 	icon_state = "trinketbox"
 	var/open = 0
-	storage_slots = 1
+	grid_w = 1
+	grid_h = 1
 	var/open_state
 	var/closed_state
 	special_handling = TRUE

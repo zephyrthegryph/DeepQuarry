@@ -677,8 +677,8 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/khcrystal)
 	icon_state = "khlifebox"
 	desc = "This case can only hold the VM-LC91-1 and a manual."
 	item_state_slots = list(slot_r_hand_str = "syringe_kit", slot_l_hand_str = "syringe_kit")
-	storage_slots = 2
-	max_storage_space = ITEMSIZE_COST_SMALL * 2
+	grid_w = 2
+	grid_h = 1
 	w_class = ITEMSIZE_SMALL
 
 
@@ -1024,7 +1024,8 @@ CAPABILITIES(/obj/item/melee/baton/fluff/stunstaff)
 	item_icons = list(slot_back_str = 'icons/vore/custom_clothes_mob.dmi', slot_l_hand_str = 'icons/vore/custom_items_left_hand_vr.dmi', slot_r_hand_str = 'icons/vore/custom_items_right_hand_vr.dmi')
 
 	w_class = ITEMSIZE_HUGE
-	max_storage_space = 16
+	grid_w = 3
+	grid_h = 3
 
 
 CAPABILITIES(/obj/item/storage/backpack/fluff/stunstaff)
@@ -1323,7 +1324,8 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/glass2/fluff/claraflask)
 	desc = "A SkyTron 3000 cigarette case with no additional functions. The buttons and CRT monitor are completely for show and have no functions. Seriously. "
 	icon_state = "charlotte"
 	icon = 'icons/vore/custom_items_vr.dmi'
-	storage_slots = 7
+	grid_w = 7
+	grid_h = 1
 	icon_type = "charlotte"
 	open_state = "charlotte0"
 	closed_state = "charlotte"
@@ -1385,7 +1387,7 @@ CAPABILITIES(/obj/item/clothing/accessory/storage/ritualharness/fluff/antoinette
 
 /// Its knife and vial loops, with a knife and a vial in them (setup()).
 /obj/item/clothing/accessory/storage/ritualharness/fluff/antoinette/proc/stock_loops()
-	hold.max_storage_space = ITEMSIZE_COST_SMALL * 2
+	hold.size_grid_for(2, ITEMSIZE_SMALL)
 	var/static/list/holds = list(/obj/item/material/knife, /obj/item/reagent_containers/glass/bottle)
 	hold.restrict_hold(holds)
 

@@ -3,7 +3,7 @@
 	var/obj/item/storage/internal/pockets // owned: the internal storage object that holds the pockets' contents
 
 CAPABILITIES(/obj/item/clothing/suit/storage)
-	owns_one(nameof(pockets), starts = /obj/item/storage/internal, starts_set = list("max_storage_space" = ITEMSIZE_COST_SMALL * 2))
+	owns_one(nameof(pockets), starts = /obj/item/storage/internal, starts_set = list("grid_w" = 2, "grid_h" = 1))
 	op("suit_pockets_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Suit pockets hand"), then(PROC_REF(suit_pockets_hand)))
 	op("suit_pockets_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Suit pockets item"), then(PROC_REF(suit_pockets_item)))
 
@@ -135,5 +135,5 @@ CAPABILITIES(/obj/item/clothing/suit/storage/vest)
 CAPABILITIES(/obj/item/clothing/suit/storage/vest/heavy)
 	configure(atom_rules(armor_spec = "melee=50;bullet=40;laser=40;energy=25;bomb=25"))
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 0.5)))
-	owns_one(nameof(pockets), starts = /obj/item/storage/internal, starts_set = list("max_storage_space" = ITEMSIZE_COST_SMALL * 4)) // four pockets
+	owns_one(nameof(pockets), starts = /obj/item/storage/internal, starts_set = list("grid_w" = 2, "grid_h" = 2)) // four pockets
 

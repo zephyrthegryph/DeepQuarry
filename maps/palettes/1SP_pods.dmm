@@ -8513,12 +8513,14 @@
 /obj/item/gun/projectile/shotgun/pump/rifle/scoped,
 /obj/item/gun/projectile/shotgun/pump/rifle,
 /obj/item/storage/box/syndie_kit{
-	max_storage_space = 20;
+	grid_w = 5;
+	grid_h = 2;
 	name = "box of 7.62mm clips";
 	starts_with = list(/obj/item/ammo_magazine/clip/c762=10)
 	},
 /obj/item/storage/box/syndie_kit{
-	max_storage_space = 20;
+	grid_w = 5;
+	grid_h = 2;
 	name = "box of 7.62mm clips";
 	starts_with = list(/obj/item/ammo_magazine/clip/c762=10)
 	},

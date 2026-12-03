@@ -3,7 +3,7 @@
 	desc = "A satchel for storing scavenged salvage. There be tresure."
 	icon = 'icons/obj/mining.dmi'
 	w_class = ITEMSIZE_NORMAL
-	storage_slots = 15
+	grid_w = 8
 
 
 CAPABILITIES(/obj/item/storage/bag/salvage)

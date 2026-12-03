@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/clothing/accessory/storage)
 	op("storage_accessory_empty_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Empty"), then(PROC_REF(storage_accessory_empty_self)))
 
 /obj/item/clothing/accessory/storage/proc/size_accessory_storage()
-	hold.max_storage_space = slots * 2
+	hold.size_grid_for(slots, ITEMSIZE_SMALL)
 	if (!hide_on_roll)
 		on_rolled["down"] = icon_state
 
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/clothing/accessory/storage/knifeharness)
 
 /// Sizes the harness's storage for two knives and loads it with them.
 /obj/item/clothing/accessory/storage/knifeharness/proc/stock_knives()
-	hold.max_storage_space = ITEMSIZE_COST_SMALL * 2
+	hold.size_grid_for(2, ITEMSIZE_SMALL)
 	var/static/list/knives = list(/obj/item/material/knife/machete/hatchet/unathiknife, /obj/item/material/knife, /obj/item/material/knife/plastic)
 	hold.restrict_hold(knives)
 

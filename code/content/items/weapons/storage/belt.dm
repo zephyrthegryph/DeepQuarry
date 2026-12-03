@@ -3,8 +3,7 @@
 	desc = "Can hold various things."
 	icon = 'icons/inventory/belt/item.dmi'
 	icon_state = "utility"
-	storage_slots = 7
-	max_storage_space = ITEMSIZE_COST_NORMAL * 7 //This should ensure belts always have enough room to store whatever.
+	grid_w = 7
 	sprite_sheets = list(
 		SPECIES_TESHARI = 'icons/inventory/belt/mob_teshari.dmi',
 		SPECIES_WEREBEAST = 'icons/inventory/belt/mob_werebeast.dmi'
@@ -140,7 +139,7 @@ CAPABILITIES(/obj/item/storage/belt/utility)
 	desc = "Holds tools, looks snazzy."
 	icon_state = "utilitybelt_ce"
 	item_state = "utility_ce"
-	storage_slots = 8	//If they get better everything-else, why not the belt too?
+	grid_w = 8
 
 
 CAPABILITIES(/obj/item/storage/belt/utility/chief)
@@ -197,8 +196,8 @@ CAPABILITIES(/obj/item/storage/belt/utility/chief)
 	name = "tool-belt of holding"
 	desc = "A belt that uses localized bluespace pockets to hold more items than expected!"
 	icon_state = "utility_holding"
-	storage_slots = 14 //twice the amount as a normal belt
-	max_storage_space = ITEMSIZE_COST_NORMAL * 14
+	grid_w = 12
+	grid_h = 4
 
 
 
@@ -296,8 +295,8 @@ CAPABILITIES(/obj/item/storage/belt/medical)
 	name = "medical belt of holding"
 	desc = "A belt that uses localized bluespace pockets to hold more items than expected!"
 	icon_state = "med_holding"
-	storage_slots = 14 //twice the amount as a normal belt
-	max_storage_space = ITEMSIZE_COST_NORMAL * 14
+	grid_w = 12
+	grid_h = 4
 
 /obj/item/storage/belt/security
 	name = "security belt"
@@ -344,7 +343,6 @@ CAPABILITIES(/obj/item/storage/belt/security)
 	name = "forensic utility belt"
 	desc = "A belt for holding forensics equipment."
 	icon_state = "security"
-	storage_slots = 7
 
 
 CAPABILITIES(/obj/item/storage/belt/detective)
@@ -389,7 +387,7 @@ CAPABILITIES(/obj/item/storage/belt/detective)
 	name = "soul stone belt"
 	desc = "Designed for ease of access to the shards during a fight, as to not let a single enemy spirit slip away"
 	icon_state = "soulstone"
-	storage_slots = 6
+	grid_w = 6
 
 
 CAPABILITIES(/obj/item/storage/belt/soulstone)
@@ -422,7 +420,7 @@ CAPABILITIES(/obj/item/storage/belt/soulstone)
 	icon = 'icons/obj/abductor.dmi'
 	icon_state = "belt"
 	item_state = "security"
-	storage_slots = 8
+	grid_w = 8
 
 
 CAPABILITIES(/obj/item/storage/belt/medical/alien)
@@ -469,7 +467,7 @@ CAPABILITIES(/obj/item/storage/belt/medical/alien)
 	name = "championship belt"
 	desc = "Proves to the world that you are the strongest!"
 	icon_state = "champion"
-	storage_slots = 1
+	grid_w = 1
 
 	// The legacy can_hold named the luchador mask as a string, which never
 	// matched, so the belt has always refused everything. Kept as-is for P3's
@@ -482,8 +480,7 @@ CAPABILITIES(/obj/item/storage/belt/champion)
 	name = "combat belt"
 	desc = "Can hold security gear like handcuffs and flashes, with more pouches for more storage."
 	icon_state = "swat"
-	storage_slots = 9
-	max_storage_space = ITEMSIZE_COST_NORMAL * 7
+	grid_w = 9
 
 
 CAPABILITIES(/obj/item/storage/belt/security/tactical)
@@ -525,7 +522,8 @@ CAPABILITIES(/obj/item/storage/belt/security/tactical)
 	name = "shotgun bandolier"
 	desc = "Designed to hold shotgun shells. Can't really hold more than that."
 	icon_state = "bandolier1"
-	storage_slots = 8
+	grid_w = 8
+	grid_h = 1
 
 
 CAPABILITIES(/obj/item/storage/belt/bandolier)
@@ -549,7 +547,6 @@ CAPABILITIES(/obj/item/storage/belt/bandolier)
 	name = "janitorial belt"
 	desc = "A belt used to hold most janitorial supplies."
 	icon_state = "janitor"
-	storage_slots = 7
 
 
 CAPABILITIES(/obj/item/storage/belt/janitor)
@@ -618,8 +615,7 @@ CAPABILITIES(/obj/item/storage/belt/archaeology)
 	desc = "A dorky fannypack for keeping small items in."
 	icon_state = "fannypack_leather"
 	item_state = "fannypack_leather"
-	storage_slots = null
-	max_storage_space = ITEMSIZE_COST_NORMAL * 2
+	grid_w = 2
 
 
 CAPABILITIES(/obj/item/storage/belt/fannypack)
@@ -680,7 +676,7 @@ CAPABILITIES(/obj/item/storage/belt/fannypack)
 	name = "\improper Donk-Soft bandolier"
 	desc = "A Donk-Soft bandolier! Carry your spare darts anywhere! Ages 8 and up."
 	icon_state = "dbandolier"
-	storage_slots = 8
+	grid_w = 8
 
 
 CAPABILITIES(/obj/item/storage/belt/dbandolier)
@@ -691,8 +687,7 @@ CAPABILITIES(/obj/item/storage/belt/dbandolier)
 	desc = "A versatile belt with several pouches. It can hold a very wide variety of items, but less items overall than a dedicated belt. Still, it's useful for any explorer who wants to be prepared for anything they might find."
 	icon_state = "explo_belt"
 	item_state = "explorer_belt"
-	storage_slots = 5	//makes it strictly inferior to any specialized belt as they have seven slots, but it's far more versatile
-	max_storage_space = ITEMSIZE_COST_NORMAL * 5
+	grid_w = 5
 
 
 CAPABILITIES(/obj/item/storage/belt/explorer)
@@ -742,16 +737,14 @@ CAPABILITIES(/obj/item/storage/belt/explorer)
 	desc = "A deluxe belt with many pouches. It can hold a very wide variety of items, but less items overall than a dedicated belt. Still, it's useful for any explorer who wants to be prepared for anything they might find."
 	icon_state = "pathfinder_belt"
 	item_state = "pathfinder_belt"
-	storage_slots = 7	//two more, bringing it on par with normal belts
-	max_storage_space = ITEMSIZE_COST_NORMAL * 7
+	grid_w = 7
 
 /obj/item/storage/belt/miner
 	name = "mining belt"
 	desc = "A versatile and durable looking belt with several pouches and straps. It can hold a very wide variety of items that any typical miner might need out in the deep."
 	icon_state = "mining"
 	item_state = "mining"
-	storage_slots = 6
-	max_storage_space = ITEMSIZE_COST_NORMAL * 6
+	grid_w = 12
 		//Pretty much, if it's in the mining vendor, they should be able to put it on the belt.
 
 
@@ -815,8 +808,7 @@ CAPABILITIES(/obj/item/storage/belt/miner)
 	desc = "A belt used to hold most hydroponics supplies. Suprisingly, not green."
 	icon_state = "plantbelt"
 	item_state = "plantbelt"
-	storage_slots = 5
-	max_storage_space = ITEMSIZE_COST_NORMAL * 5
+	grid_w = 10
 
 CAPABILITIES(/obj/item/storage/belt/hydro)
 	configure(storage(accepts = list(

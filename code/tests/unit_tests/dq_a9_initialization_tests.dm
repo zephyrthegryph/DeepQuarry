@@ -33,7 +33,9 @@
 	var/obj/item/gun/launcher/pneumatic/G = allocate(/obj/item/gun/launcher/pneumatic, test_floor())
 	TEST_ASSERT_NOTNULL(G.item_storage, "The actual launcher owns its hopper before setup")
 	TEST_ASSERT_EQUAL(G.item_storage.name, "hopper", "The declared child is named as the hopper")
-	TEST_ASSERT_EQUAL(G.item_storage.max_storage_space, G.max_storage_space, "The real hopper receives launcher capacity")
+	var/list/hopper_grid = cell_grid_size_for(G.hopper_count, G.hopper_size)
+	TEST_ASSERT_EQUAL(G.item_storage.grid_w, hopper_grid[1], "The real hopper is as wide as the launcher's capacity says")
+	TEST_ASSERT_EQUAL(G.item_storage.grid_h, hopper_grid[2], "and as tall")
 	TEST_ASSERT(isnull(G.item_storage.use_sound), "Opening the hopper does not inherit a generic storage sound")
 
 /datum/unit_test/dq_a9_initialization/magic_charge/Run()

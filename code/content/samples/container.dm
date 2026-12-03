@@ -8,8 +8,8 @@
 	icon_state = "sample_container_0"
 
 	w_class = ITEMSIZE_SMALL
-	storage_slots = 8
-	max_storage_space = ITEMSIZE_TINY * 8
+	grid_w = 8
+	grid_h = 1
 	var/lightcolor = "#EFF1BF"
 
 
@@ -28,7 +28,7 @@ CAPABILITIES(/obj/item/storage/sample_container)
 
 /obj/item/storage/sample_container/afterattack(turf/T as turf, mob/user as mob)
 	for(var/obj/item/research_sample/S in turf_contents_of_type(T, /obj/item/research_sample))
-		if(contents_count(src) >= max_storage_space)
+		if(!cell_grid_free_cells(src))
 			to_chat(user, span_notice("\The [src] is full!"))
 			return
 		else

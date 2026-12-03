@@ -12,7 +12,7 @@
 		SPECIES_WEREBEAST = 'icons/inventory/back/mob_werebeast.dmi'
 		)
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = INVENTORY_STANDARD_SPACE
+	grid_w = 7
 	var/flippable = 0
 	var/side = 0 //0 = right, 1 = left
 
@@ -41,7 +41,8 @@ CAPABILITIES(/obj/item/storage/backpack)
 	name = "bag of holding"
 	desc = "A backpack that opens into a localized pocket of Blue Space."
 	icon_state = "holdingpack"
-	max_storage_space = ITEMSIZE_COST_NORMAL * 14 // 56
+	grid_w = 10
+	grid_h = 3
 
 
 /obj/item/storage/backpack/holding/duffle
@@ -73,7 +74,8 @@ CAPABILITIES(/obj/item/storage/backpack/holding/duffle)
 	return OP_OK
 
 CAPABILITIES(/obj/item/storage/backpack/holding)
-	configure(item_rules(storage_cost = INVENTORY_STANDARD_SPACE + 1))
+	// Wider than a backpack's grid (7x2) and within a duffel bag's (9x2), as its storage cost was more than a backpack holds and less than a duffel.
+	configure(item_rules(storage_cost = INVENTORY_STANDARD_SPACE + 1, footprint = list(8, 2)))
 	configure(storage(refuses = list(/obj/item/storage/backpack/holding)))
 	op("conflict", item(/obj/item/storage/backpack/holding), label("Put in"), then(PROC_REF(bluespace_conflict)))
 
@@ -160,7 +162,7 @@ CAPABILITIES(/obj/item/storage/backpack/holding)
 	icon_state = "duffle"
 	var/tilted = 0
 	var/can_tilt = 1
-	max_storage_space = INVENTORY_DUFFLEBAG_SPACE
+	grid_w = 9
 
 /// Rolled before init (rolls()): half the bags lie tilted.
 /obj/item/storage/backpack/dufflebag/proc/roll_tilted_look(datum/roller/R)
@@ -329,7 +331,7 @@ CAPABILITIES(/obj/item/storage/backpack/dufflebag/syndie)
 	name = "emergency response team backpack"
 	desc = "A spacious backpack with lots of pockets, used by members of the Emergency Response Team."
 	icon_state = "ert_commander"
-	max_storage_space = INVENTORY_DUFFLEBAG_SPACE
+	grid_w = 9
 
 //Commander
 /obj/item/storage/backpack/ert/commander
@@ -468,7 +470,7 @@ CAPABILITIES(/obj/item/storage/backpack/dufflebag/syndie)
 	icon_state = "purse"
 	item_state_slots = list(slot_r_hand_str = "lgpurse", slot_l_hand_str = "lgpurse")
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_COST_NORMAL * 5
+	grid_w = 5
 
 CAPABILITIES(/obj/item/storage/backpack/purse)
 	configure(storage(max_size = ITEMSIZE_NORMAL))
@@ -480,7 +482,7 @@ CAPABILITIES(/obj/item/storage/backpack/purse)
 	desc = "A specially made backpack, designed to help one survive jumping from incredible heights. It sacrifices some storage space for that added functionality."
 	icon_state = "parachute"
 	item_state_slots = list(slot_r_hand_str = "backpack", slot_l_hand_str = "backpack")
-	max_storage_space = ITEMSIZE_COST_NORMAL * 5
+	grid_w = 5
 	/// Packed and ready to open (movement reads the same fact through dq_get_parachute()).
 	var/packed = FALSE
 
@@ -539,7 +541,7 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 	desc = "A saddle that holds items. Seems slightly bulky."
 	item_state = "saddlebag"
 	icon_state = "saddlebag"
-	max_storage_space = INVENTORY_DUFFLEBAG_SPACE //Saddlebags can hold more, like dufflebags
+	grid_w = 9
 	var/taurtype = /datum/sprite_accessory/tail/taur/horse //Acceptable taur type to be wearing this
 	var/no_message = "You aren't the appropriate taur type to wear this!"
 
@@ -557,7 +559,7 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 	item_state = "saddlebag"
 	icon_state = "saddlebag"
 	var/icon_base = "saddlebag"
-	max_storage_space = INVENTORY_DUFFLEBAG_SPACE //Saddlebags can hold more, like dufflebags
+	grid_w = 9
 	var/no_message = "You aren't the appropriate taur type to wear this!"
 
 
@@ -584,7 +586,7 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 	item_state = "taurvest"
 	icon_state = "taurvest"
 	icon_base = "taurvest"
-	max_storage_space = INVENTORY_STANDARD_SPACE
+	grid_w = 7
 
 CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/vest)
 	configure(item_worn(worn_factors = TRAIT_NONE))
@@ -687,7 +689,7 @@ CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/vest)
 /obj/item/storage/backpack/saddlebag_common/lightweight
 	name = "Taur Saddlebags (Light)"
 	desc = "A saddle that holds items. Lighter than its heavier cousin, as the cost of storage space."
-	max_storage_space = INVENTORY_STANDARD_SPACE
+	grid_w = 7
 
 CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/lightweight)
 	configure(item_worn(worn_factors = TRAIT_NONE))
@@ -695,7 +697,7 @@ CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/lightweight)
 /obj/item/storage/backpack/saddlebag_common/robust/lightweight
 	name = "Lightweight Saddlebags"
 	desc = "A saddle that holds items. Lighter than it's robust cousin, at the cost of storage space.."
-	max_storage_space = INVENTORY_STANDARD_SPACE
+	grid_w = 7
 
 CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/robust/lightweight)
 	configure(item_worn(worn_factors = TRAIT_NONE))
@@ -703,7 +705,7 @@ CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/robust/lightweight)
 /obj/item/storage/backpack/saddlebag_common/vest/heavy
 	name = "Taur Duty Vest (Heavy)"
 	desc = "An armored vest with the armor modules replaced with various handy compartments with decent storage capacity. Useless for protection though. Holds more than its lighter cousin.."
-	max_storage_space = INVENTORY_DUFFLEBAG_SPACE
+	grid_w = 9
 
 CAPABILITIES(/obj/item/storage/backpack/saddlebag_common/vest/heavy)
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 0.5)))

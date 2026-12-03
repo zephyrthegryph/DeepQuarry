@@ -34,6 +34,8 @@ MSG_DEF_SELF(injector_maker/rack_full, "Storage is full.")
 MSG_DEF_SELF(injector_maker/filled, "You cannot put a filled injector into the machine.")
 
 CAPABILITIES(/obj/machinery/injector_maker)
+	cell_grid(w = 1, h = 2, holds = nameof(beaker))
+	double_click_on("cell_grid.open")
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_BUTTON, click_volume = 60))
 	configure(uses_power(idle = 5, active = 100))

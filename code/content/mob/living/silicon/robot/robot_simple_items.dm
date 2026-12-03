@@ -659,7 +659,8 @@ CAPABILITIES(/obj/item/gripper)
 /// The selected pocket (one of `pockets`) or item.
 
 /obj/item/storage/internal/gripper
-	max_storage_space = ITEMSIZE_COST_HUGE
+	grid_w = 3
+	grid_h = 3
 
 
 CAPABILITIES(/obj/item/storage/internal/gripper)

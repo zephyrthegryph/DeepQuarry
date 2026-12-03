@@ -26,6 +26,8 @@ MSG_DEF(portable/connected, "You connect %T% to the port.", "%U% connects %T% to
 MSG_DEF(portable/disconnected, "You disconnect %T% from the port.", "%U% disconnects %T% from the port.")
 
 CAPABILITIES(/obj/machinery/portable_atmospherics)
+	cell_grid(w = 2, h = 2, holds = nameof(holding))
+	double_click_on("cell_grid.open")
 	setup(PROC_REF(make_air_contents))
 	after_init(0, then(PROC_REF(port_after_init)))
 	owns_one(nameof(air_contents), on_destroy = ON_DESTROY_PRIVATE_COPY)

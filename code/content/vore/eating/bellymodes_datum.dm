@@ -265,7 +265,6 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 			if(isitem(C) && egg_contents.len == 1) //Only egging one item
 				var/obj/item/I = C
 				B.ownegg().set_w_class(I.w_class)
-				B.ownegg().set_max_storage_space(B.ownegg().w_class)
 				B.slot_remove(I, B.ownegg())
 				if(B.egg_size)
 					B.ownegg().set_icon_scale_x(B.egg_size)
@@ -288,10 +287,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 				if(M.size_multiplier > scale_clamp)
 					scale_clamp = M.size_multiplier
 				var/obj/item/holder/H = new mob_holder_type(B.ownegg(), M)
-				B.ownegg().set_max_storage_space(H.w_class)
 				egg_contents -= M
 		B.ownegg().calibrate_size()
-		B.ownegg().orient2hud()
+		cell_grid_refresh(B.ownegg())
 		B.ownegg().set_w_class(clamp(B.ownegg().w_class * 0.25, 1, 8)) //A total w_class of 16 will result in a backpack sized egg.
 		if(B.egg_size)
 			B.ownegg().set_icon_scale_x(B.egg_size)

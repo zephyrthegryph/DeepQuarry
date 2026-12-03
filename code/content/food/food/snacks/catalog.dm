@@ -7,7 +7,8 @@
 	w_class = ITEMSIZE_TINY
 	starts_with = list(/obj/item/reagent_containers/food/snacks/mint/admints = 6)
 	use_sound = SFX_ITEMS_DROP_PAPER
-	max_storage_space = 6
+	grid_w = 3
+	grid_h = 1
 	foldable = null
 	trash = VARIANT(/obj/item/trash/admints)
 
@@ -24,7 +25,7 @@ CAPABILITIES(/obj/item/storage/box/admints)
 	icon_state = "wings5"
 	var/icon_base = "wings"
 	var/startswith = 5
-	max_storage_space = ITEMSIZE_COST_SMALL * 5
+	grid_w = 3
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/chickenwing = 5
 	)
@@ -46,7 +47,7 @@ CAPABILITIES(/obj/item/storage/box/wings)
 	icon_base = "tray"
 	startswith = 8
 	w_class = ITEMSIZE_SMALL
-	max_storage_space = ITEMSIZE_COST_TINY * 8
+	grid_w = 2
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/cube/protein = 4,
 		/obj/item/reagent_containers/food/snacks/cube/nutriment = 4
@@ -67,7 +68,6 @@ CAPABILITIES(/obj/item/storage/box/wings/tray)
 	icon_base = "bucket"
 	startswith = 6
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_COST_SMALL * 6
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/grub = 6
 	)
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/storage/box/wings/bucket)
 	icon_state = "jaffacake_pack"
 	var/icon_base = "jaffacake_pack"
 	var/startswith = 12
-	max_storage_space = ITEMSIZE_COST_SMALL * 12
+	grid_w = 6
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/jaffacake = 12
 	)
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/item/storage/box/jaffacake)
 	icon_state = "winegum_pack"
 	var/icon_base = "winegum_pack"
 	var/startswith = 20
-	max_storage_space = ITEMSIZE_COST_TINY * 20
+	grid_w = 5
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/winegum = 3,
 		/obj/item/reagent_containers/food/snacks/winegum/orange = 4,
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/storage/box/winegum)
 	icon_state = "saucer_pack"
 	var/icon_base = "saucer_pack"
 	var/startswith = 20
-	max_storage_space = ITEMSIZE_COST_TINY * 20
+	grid_w = 5
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/saucer = 20,
 	)
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/item/storage/box/saucer)
 	icon_state = "custard_cream_pack"
 	var/icon_base = "custard_cream_pack"
 	var/startswith = 12
-	max_storage_space = ITEMSIZE_COST_SMALL * 12
+	grid_w = 6
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/custardcream = 12
 	)
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/item/storage/box/custardcream)
 	icon_state = "bourbon_pack"
 	var/icon_base = "bourbon_pack"
 	var/startswith = 12
-	max_storage_space = ITEMSIZE_COST_SMALL * 12
+	grid_w = 6
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/bourbon = 12
 	)
@@ -177,7 +177,7 @@ CAPABILITIES(/obj/item/storage/box/bourbon)
 	icon_state = "shrimpbanana_pack"
 	var/icon_base = "shrimpbanana_pack"
 	var/startswith = 20
-	max_storage_space = ITEMSIZE_COST_TINY * 20
+	grid_w = 5
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/foam_banana = 10,
 		/obj/item/reagent_containers/food/snacks/foam_shrimp = 10
@@ -198,7 +198,6 @@ CAPABILITIES(/obj/item/storage/box/shrimpsandbananas)
 	icon_state = "rhubarbcustard_pack"
 	var/icon_base = "rhubarbcustard_pack"
 	var/startswith = 15
-	max_storage_space = ITEMSIZE_COST_TINY * 15
 	starts_with = list(
 		/obj/item/reagent_containers/food/snacks/rhubarbcustard = 15,
 	)

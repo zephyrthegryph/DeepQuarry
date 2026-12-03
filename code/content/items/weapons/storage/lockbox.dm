@@ -6,7 +6,7 @@
 	icon_state = "lockbox+l"
 	item_state_slots = list(slot_r_hand_str = "syringe_kit", slot_l_hand_str = "syringe_kit")
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_COST_NORMAL * 4 //The sum of the w_classes of all the items in this storage item.
+	grid_w = 4
 	req_access = list(ACCESS_ARMORY)
 	var/broken = 0
 	var/icon_locked = "lockbox+l"
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/item/storage/lockbox)
 	name = "lockbox of medals"
 	desc = "A lockbox filled with commemorative medals, it has the NanoTrasen logo stamped on it."
 	req_access = list(ACCESS_HEADS)
-	storage_slots = 7
+	grid_w = 7
 	starts_with = list(
 		/obj/item/clothing/accessory/medal/conduct,
 		/obj/item/clothing/accessory/medal/bronze_heart,

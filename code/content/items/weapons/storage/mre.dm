@@ -7,7 +7,7 @@ MRE Stuff
 	desc = "A vacuum-sealed bag containing a day's worth of nutrients for an adult in strenuous situations. There is no visible expiration date on the package."
 	icon = 'icons/obj/food.dmi'
 	icon_state = "mre"
-	max_storage_space = ITEMSIZE_COST_SMALL * 6
+	grid_w = 3
 	var/opened = FALSE
 	var/meal_desc = "This one is menu 1, meat pizza."
 	starts_with = list(
@@ -223,7 +223,8 @@ CAPABILITIES(/obj/item/storage/mre)
 	desc = "A vacuum-sealed bag containing the MRE's main course. Self-heats when opened."
 	icon = 'icons/obj/food.dmi'
 	icon_state = "pouch_medium"
-	storage_slots = 1
+	grid_w = 1
+	grid_h = 1
 	w_class = ITEMSIZE_SMALL
 	var/opened = FALSE
 	starts_with = list(/obj/item/reagent_containers/food/snacks/slice/meatpizza/filled)
@@ -302,7 +303,7 @@ CAPABILITIES(/obj/item/storage/mrebag)
 	icon = 'icons/obj/food.dmi'
 	icon_state = "tgmc_mre"
 	w_class = ITEMSIZE_SMALL
-	storage_slots = 5
+	grid_w = 5
 	foldable = null
 	var/isopened = 0
 

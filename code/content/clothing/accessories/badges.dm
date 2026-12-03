@@ -424,8 +424,8 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 	icon = 'icons/inventory/accessory/item.dmi'
 	icon_state = "dosimeter_case"
 	item_state_slots = list(slot_r_hand_str = "syringe_kit", slot_l_hand_str = "syringe_kit")
-	storage_slots = 5
-	max_storage_space = (ITEMSIZE_COST_SMALL * 4) + (ITEMSIZE_COST_TINY * 1)
+	grid_w = 5
+	grid_h = 1
 	w_class = ITEMSIZE_SMALL
 
 CAPABILITIES(/obj/item/storage/box/dosimeter)

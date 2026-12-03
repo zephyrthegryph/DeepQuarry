@@ -15,7 +15,8 @@
 
 	var/fire_pressure									// Used in fire checks/pressure checks.
 	var/hopper_size = ITEMSIZE_NORMAL					// Hopper intake size.
-	var/max_storage_space = ITEMSIZE_COST_NORMAL * 5	// Total internal storage size.
+	/// How many hopper-sized things the hopper holds (its cell grid is sized for them).
+	var/hopper_count = 5
 	var/tmp/obj/item/tank/tank	// Tank of gas for use in firing the cannon.
 
 	var/obj/item/storage/item_storage
@@ -39,7 +40,7 @@ CAPABILITIES(/obj/item/gun/launcher/pneumatic)
 /obj/item/gun/launcher/pneumatic/proc/configure_hopper()
 	item_storage.name = "hopper"
 	item_storage.restrict_hold(null, hopper_size)
-	item_storage.max_storage_space = max_storage_space
+	item_storage.size_grid_for(hopper_count, hopper_size)
 	item_storage.use_sound = null
 
 /// The pressure question's title.

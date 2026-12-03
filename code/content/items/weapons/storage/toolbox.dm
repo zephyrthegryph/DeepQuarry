@@ -8,7 +8,7 @@
 	icon_state = "red"
 	item_state_slots = list(slot_r_hand_str = "toolbox_red", slot_l_hand_str = "toolbox_red")
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_COST_SMALL * 7 //enough to hold all starting contents
+	grid_w = 4
 	use_sound = SFX_ITEMS_STORAGE_TOOLBOX
 
 CAPABILITIES(/obj/item/storage/toolbox)
@@ -134,7 +134,7 @@ CAPABILITIES(/obj/item/storage/toolbox/syndicate)
  */
 
 /obj/item/storage/toolbox/lunchbox
-	max_storage_space = ITEMSIZE_COST_SMALL * 4 //slightly smaller than a toolbox
+	grid_w = 2
 	name = "rainbow lunchbox"
 	icon = 'icons/obj/storage.dmi'
 	icon_state = "lunchbox_rainbow"
@@ -236,7 +236,7 @@ CAPABILITIES(/obj/item/storage/toolbox/lunchbox)
 	icon_state = "lunchbox_survival"
 	item_state_slots = list(slot_r_hand_str = "toolbox_syndi", slot_l_hand_str = "toolbox_syndi")
 	desc = "A little lunchbox. This one seems to be much sturdier than normal, made of a durable steel!"
-	max_storage_space = ITEMSIZE_COST_SMALL * 6
+	grid_w = 3
 
 /obj/item/storage/toolbox/lunchbox/survival/zaddat
 	name = "zaddat survival lunchbox"

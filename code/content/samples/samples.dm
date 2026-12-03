@@ -204,7 +204,7 @@ CAPABILITIES(/obj/item/research_sample)
 
 	if(istype(P, /obj/item/storage/sample_container))
 		var/obj/item/storage/sample_container/SC = P
-		if(contents_count(SC) >= SC.max_storage_space)
+		if(!cell_grid_free_cells(SC))
 			to_chat(user, span_notice("\The [SC] is full!"))
 			return OP_PASS
 		else

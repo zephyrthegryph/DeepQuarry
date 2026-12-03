@@ -275,7 +275,7 @@ CAPABILITIES(/obj/item/inflatable/door/torn)
 	desc = "Contains inflatable walls and doors."
 	icon_state = "inf_box"
 	w_class = ITEMSIZE_NORMAL
-	max_storage_space = ITEMSIZE_COST_NORMAL * 7
+	grid_w = 7
 	starts_with = list(/obj/item/inflatable/door = 3, /obj/item/inflatable = 4)
 
 

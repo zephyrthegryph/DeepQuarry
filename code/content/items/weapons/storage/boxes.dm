@@ -27,7 +27,7 @@
 	item_state = "syringe_kit"
 	var/foldable = /obj/item/stack/material/cardboard	// BubbleWrap - if set, can be folded (when empty) into a sheet of cardboard
 	var/trash = null  // if set, can be crushed into a trash item when empty
-	max_storage_space = INVENTORY_BOX_SPACE
+	grid_w = 4
 	use_sound = SFX_ITEMS_STORAGE_BOX
 	resistance_flags = FLAMMABLE
 
@@ -313,7 +313,7 @@ CAPABILITIES(/obj/item/storage/box/frags_half_box)
 	name = "box of bread buns"
 	desc = "Freshly baked at some point in the past few months."
 	icon_state = "bun_box"
-	max_storage_space = ITEMSIZE_COST_NORMAL * 5
+	grid_w = 5
 	starts_with = list(/obj/item/reagent_containers/food/snacks/bun = 12)
 
 /obj/item/storage/box/monkeycubes
@@ -471,8 +471,7 @@ CAPABILITIES(/obj/item/storage/box/matches)
 	icon_state = "light"
 	desc = "This box is shaped on the inside so that only light tubes and bulbs fit."
 	item_state_slots = list(slot_r_hand_str = "syringe_kit", slot_l_hand_str = "syringe_kit")
-	storage_slots = 24
-	max_storage_space = ITEMSIZE_COST_SMALL * 24 //holds 24 items of w_class 2
+	grid_w = 12
 	use_to_pickup = TRUE // for picking up broken bulbs, not that most people will try
 
 
@@ -510,7 +509,7 @@ CAPABILITIES(/obj/item/storage/box/lights)
 	icon_state = "portafreezer"
 	item_state_slots = list(slot_r_hand_str = "medicalpack", slot_l_hand_str = "medicalpack")
 	foldable = null
-	max_storage_space = ITEMSIZE_COST_NORMAL * 5 // Formally 21.  Odd numbers are bad.
+	grid_w = 5
 	use_to_pickup = TRUE // for picking up broken bulbs, not that most people will try
 
 
@@ -553,7 +552,7 @@ CAPABILITIES(/obj/item/storage/box/freezer)
 	icon_state = "cap_gun_box"
 	desc = "This box is shaped on the inside so that only the \"Zipper\" Capgun and extra caps can fit."
 	item_state_slots = list(slot_r_hand_str = "syringe_kit", slot_l_hand_str = "syringe_kit")
-	storage_slots = 2
+	grid_w = 2
 	starts_with = list(
 		/obj/item/gun/projectile/revolver/capgun = 1,
 		/obj/item/ammo_magazine/ammo_box/cap = 1
@@ -640,7 +639,7 @@ CAPABILITIES(/obj/item/storage/box/capguntoy)
 	name = "\improper BrainzSnax box"
 	icon_state = "brainzsnax_box"
 	desc = "A box designed to hold canned food. This one has BrainzSnax branding printed on it."
-	max_storage_space = ITEMSIZE_COST_NORMAL * 6
+	grid_w = 6
 	starts_with = list(/obj/item/reagent_containers/food/snacks/canned/brainzsnax = 6)
 
 

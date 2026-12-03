@@ -5,13 +5,12 @@
 	icon_state = "RPED"
 	item_state = "RPED"
 	w_class = ITEMSIZE_HUGE
-	storage_slots = 50
+	grid_w = 12
+	grid_h = 10
 	use_to_pickup = TRUE
 	allow_quick_gather = 1
 	allow_quick_empty = 1
 	collection_mode = 1
-	display_contents_with_number = 1
-	max_storage_space = 100
 	var/panel_req = TRUE
 	var/pshoom_or_beepboopblorpzingshadashwoosh = SFX_ITEMS_RPED
 	var/reskin_ran = FALSE
@@ -90,8 +89,6 @@ CAPABILITIES(/obj/item/storage/part_replacer)
 	name = "advanced rapid part exchange device"
 	desc = "A special mechanical module made to store, sort, and apply standard machine parts. This one has a greatly upgraded storage capacity, \
 	and the ability to hold beakers."
-	storage_slots = 200
-	max_storage_space = 400
 
 
 CAPABILITIES(/obj/item/storage/part_replacer/adv)
@@ -105,8 +102,6 @@ CAPABILITIES(/obj/item/storage/part_replacer/adv)
 	item_state = "DBRPED"
 	desc = "A special mechanical module made to store, sort, and apply standard machine parts. This one has a further increased storage capacity, \
 	and the ability to work on machines with closed maintenance panels."
-	storage_slots = 400
-	max_storage_space = 800
 	panel_req = FALSE
 	pshoom_or_beepboopblorpzingshadashwoosh = SFX_ITEMS_PSHOOM
 	unique_reskin = list("Soulless" = "DBRPED",
@@ -118,8 +113,6 @@ CAPABILITIES(/obj/item/storage/part_replacer/adv)
 	item_state = "DBRPED"
 	desc = "A special mechanical module made to store, sort, and apply standard machine parts. This one has a further increased storage capacity, \
 	and the ability to work on machines at a distance."
-	storage_slots = 400
-	max_storage_space = 800
 	panel_req = FALSE
 	pshoom_or_beepboopblorpzingshadashwoosh = SFX_ITEMS_PSHOOM
 	unique_reskin = list("Soulless" = "DBRPED",

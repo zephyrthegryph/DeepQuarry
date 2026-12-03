@@ -64,6 +64,8 @@ MSG_DEF_SELF(cryo_cell/cold_liquid, "You feel a cold liquid surround you. Your s
 	return HEAT_TARGET_NONE
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
+	cell_grid(w = 1, h = 2, holds = nameof(beaker))
+	double_click_on("cell_grid.open")
 	configure(buckle_rules(lying = FALSE, dir = SOUTH))
 	configure(machine_usage(interact_offline = 1, interface_sound = SFX_MACHINES_BUTTONBEEP, click_volume = 30))
 	setup(PROC_REF(face_initialize_directions))

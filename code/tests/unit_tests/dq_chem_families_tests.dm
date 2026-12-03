@@ -856,15 +856,12 @@
 	for(var/box_type in list(/obj/item/storage/box/chem_funnels, /obj/item/storage/box/chem_electrodes, /obj/item/storage/box/chem_catalysts, /obj/item/storage/box/chem_large_beakers, /obj/item/storage/box/chem_baths, \
 			/obj/item/storage/box/chem_process_stock, /obj/item/storage/box/chem_bench_bottles))
 		var/obj/item/storage/box/B = allocate(box_type, test_floor())
-		var/declared = initial(B.max_storage_space)
 		TEST_ASSERT(length(B.contents), "[box_type] starts with its stock")
-		TEST_ASSERT_EQUAL(B.max_storage_space, declared, "[box_type] was not grown to fit what it starts with")
-		var/total = 0
+		TEST_ASSERT_EQUAL(B.grid_h, initial(B.grid_h), "[box_type] was not grown to fit what it starts with")
 		var/list/stock = list()
 		for(var/obj/item/I in B.contents)
-			total += I.get_storage_cost()
+			TEST_ASSERT(cell_placement(I, B), "[I] has a cell in [box_type]")
 			stock += I
-		TEST_ASSERT(total <= declared, "[box_type] holds [total] of [declared] units")
 		for(var/obj/item/I as anything in stock)
 			I.forceMove(test_floor())
 		for(var/obj/item/I as anything in stock)
@@ -874,8 +871,9 @@
 			TEST_ASSERT(B.insert_item(I, null, TRUE), "[I] is put in [box_type]")
 		var/refilled = 0
 		for(var/obj/item/I in B.contents)
-			refilled += I.get_storage_cost()
-		TEST_ASSERT(refilled && refilled <= declared, "[box_type] holds its stock again within [declared] units")
+			TEST_ASSERT(cell_placement(I, B), "[I] has a cell in [box_type] again")
+			refilled++
+		TEST_ASSERT(refilled, "[box_type] holds its stock again within its [B.grid_w]x[B.grid_h] grid")
 
 /// On the live map the chemistry lab has three hot plates, one condenser, an ice machine and a basin, beside one plate; nothing but the plate stands on a plate's tile; and the lab has the supplies closet and the chemical closet.
 /datum/unit_test/dq_chem_lab_map_is_stocked

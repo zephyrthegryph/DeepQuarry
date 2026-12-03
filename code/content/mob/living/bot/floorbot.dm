@@ -332,7 +332,7 @@ CAPABILITIES(/obj/item/storage/toolbox/mechanical)
 	var/mob/living/user = A.actor
 	var/obj/item/stack/tile/floor/T = A.held
 	if(user.s_active)
-		user.s_active.close(user)
+		cell_grid_close(user.s_active, user)
 	if(T.use(10))
 		var/obj/item/toolbox_tiles/B = new /obj/item/toolbox_tiles
 		user.put_in_hands(B)

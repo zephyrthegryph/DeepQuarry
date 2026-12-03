@@ -35,8 +35,8 @@ CAPABILITIES(/obj/own_transfer_test_holder)
 /// A storage holder that holds one thing.
 /obj/item/storage/own_transfer_test_box
 	name = "test box"
-	storage_slots = 1
-	max_storage_space = ITEMSIZE_COST_NORMAL * 4
+	grid_w = 1
+	grid_h = 1
 	var/obj/item/kept
 
 CAPABILITIES(/obj/item/storage/own_transfer_test_box)

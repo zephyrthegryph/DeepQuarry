@@ -3,7 +3,7 @@
 	desc = "Sterilized equipment within. Do not contaminate."
 	icon = 'icons/obj/forensics.dmi'
 	icon_state = "dnakit"
-	storage_slots = 14
+	grid_w = 12
 
 
 CAPABILITIES(/obj/item/storage/box/swabs)
@@ -17,7 +17,8 @@ CAPABILITIES(/obj/item/storage/box/swabs)
 /obj/item/storage/box/evidence
 	name = "evidence bag box"
 	desc = "A box claiming to contain evidence bags."
-	storage_slots = 7
+	grid_w = 7
+	grid_h = 1
 
 
 CAPABILITIES(/obj/item/storage/box/evidence)
@@ -33,7 +34,7 @@ CAPABILITIES(/obj/item/storage/box/evidence)
 	desc = "Sterilized equipment within. Do not contaminate."
 	icon = 'icons/obj/forensics.dmi'
 	icon_state = "dnakit"
-	storage_slots = 14
+	grid_w = 12
 
 
 CAPABILITIES(/obj/item/storage/box/fingerprints)

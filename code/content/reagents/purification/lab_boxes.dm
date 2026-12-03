@@ -1,12 +1,13 @@
 // The chemistry lab's loose stock, boxed: the supplies closet and the chemical closet hold these instead of a heap of single items
 // (the closets' starts_with in code/content/structures/crates_lockers/closets/secure/medical.dm). Each box holds what its starts_with lists inside its own
-// capacity (INVENTORY_BOX_SPACE, 14 units: small things cost 2, tiny things 1); dq_chem_lab_boxes_fit_their_contents proves it.
+// cell grid (a box is 4x2; small and tiny things take a cell each, normal things 1x2); dq_chem_lab_boxes_fit_their_contents proves it.
 
 /// Funnels and the filters that go in them.
 /obj/item/storage/box/chem_funnels
 	name = "box of funnels and filters"
 	desc = "Two funnels and a stack of paper and charcoal filters for them."
 	icon_state = "box"
+	grid_w = 5 // ten things, a cell each
 	starts_with = list(
 		/obj/item/chem_funnel = 2,
 		/obj/item/chem_filter/paper = 4,
@@ -19,12 +20,12 @@
 	icon_state = "box"
 	starts_with = list(/obj/item/chem_electrode = 3)
 
-/// The catalyst and liner sheets. A sheet stack is a normal-sized item, so this box takes normal items and has the room for the ten it starts with (40 units); sheets of a kind merge as they are put in.
+/// The catalyst and liner sheets. A sheet stack is a normal-sized item (1x2), so this box takes normal items and has the cells for the ten it starts with; sheets of a kind merge as they are put in.
 /obj/item/storage/box/chem_catalysts
 	name = "box of catalyst sheets"
 	desc = "Tungsten sheets for catalysts and phoron glass sheets for liners."
 	icon_state = "box"
-	max_storage_space = ITEMSIZE_COST_NORMAL * 10
+	grid_w = 10
 	starts_with = list(
 		/obj/item/stack/material/tungsten = 6,
 		/obj/item/stack/material/glass/phoronglass = 4)

@@ -12,8 +12,8 @@
 	icon = 'icons/obj/mining.dmi'
 	icon_state = "satchel"
 	w_class = ITEMSIZE_NORMAL
-	storage_slots = 50
-	max_storage_space = ITEMSIZE_COST_NORMAL * 50
+	grid_w = 12
+	grid_h = 10
 
 
 CAPABILITIES(/obj/item/storage/bag/fossils)

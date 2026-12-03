@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - rscadd: "Inventories are grids of cells: bags, boxes, belts, pockets and other storage hold items as rectangles of cells sized by the item, placed where you click or drag them, turned with a middle click, and refused where they don't fit."
+  - rscadd: "Double-clicking a hot plate, bunsen burner, condenser, ice machine, chem master, grinder, chem dispenser, injector maker, cell charger, recharger, cryo cell, sleeper or portable atmospherics machine opens its item grid over the machine."
+  - rscdel: "The storage volume bar and slot-count storage are gone."

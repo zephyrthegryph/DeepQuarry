@@ -12,7 +12,8 @@
 	desc = "A stainless steel-plated carrycase for all your forensic needs. Feels heavy."
 	icon = 'icons/obj/forensics.dmi'
 	icon_state = "case"
-	storage_slots = 14
+	grid_w = 12
+	grid_h = 4
 
 CAPABILITIES(/obj/item/storage/briefcase/crimekit)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_TOOLBOX, pickup = SFX_ITEMS_PICKUP_TOOLBOX))

@@ -28,7 +28,6 @@
 /obj/item/storage/bag
 	allow_quick_gather = 1
 	allow_quick_empty = 1
-	display_contents_with_number = 0 // UNStABLE AS FuCK, turn on when it stops crashing clients
 	use_to_pickup = TRUE
 
 CAPABILITIES(/obj/item/storage/bag)
@@ -46,7 +45,7 @@ CAPABILITIES(/obj/item/storage/bag)
 	item_state_slots = list(slot_r_hand_str = "trashbag", slot_l_hand_str = "trashbag")
 
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_SMALL * 21
+	grid_w = 11
 	resistance_flags = FLAMMABLE
 
 
@@ -70,7 +69,7 @@ CAPABILITIES(/obj/item/storage/bag/trash)
 	name = "trash bag of holding"
 	desc = "The latest and greatest in custodial convenience, a trashbag that is capable of holding vast quantities of garbage."
 	icon_state = "bluetrashbag"
-	max_storage_space = ITEMSIZE_COST_NORMAL * 10 // Slightly less than BoH
+	grid_w = 10
 	resistance_flags = FIRE_PROOF
 
 
@@ -102,7 +101,8 @@ CAPABILITIES(/obj/item/storage/bag/plasticbag)
 	icon = 'icons/obj/hydroponics_machines.dmi'
 	icon_state = "plantbag"
 	desc = "A sturdy bag used to transport fresh produce with ease."
-	max_storage_space = ITEMSIZE_COST_NORMAL * 25
+	grid_w = 10
+	grid_h = 5
 	w_class = ITEMSIZE_SMALL
 	resistance_flags = FLAMMABLE
 
@@ -117,7 +117,8 @@ CAPABILITIES(/obj/item/storage/bag/plants)
 	name = "large plant bag"
 	icon_state = "large_plantbag"
 	desc = "A large and sturdy bag used to transport fresh produce with ease."
-	max_storage_space = ITEMSIZE_COST_NORMAL * 50
+	grid_w = 12
+	grid_h = 9
 
 // -----------------------------
 //        Sheet Snatcher
@@ -133,7 +134,7 @@ CAPABILITIES(/obj/item/storage/bag/plants)
 
 	var/capacity = 500 //the number of sheets it can carry.
 	w_class = ITEMSIZE_NORMAL
-	storage_slots = 7
+	grid_w = 7
 
 	allow_quick_empty = 1 // this function is superceded
 	resistance_flags = FIRE_PROOF
@@ -173,7 +174,7 @@ CAPABILITIES(/obj/item/storage/bag/sheetsnatcher)
 			// we are violating the amount limitation because these are not sane objects
 			sheet.set_amount(sheet.get_amount() + amount, TRUE)
 			S.use(amount) // will qdel() if we use it all
-			refresh_hud()
+			cell_grid_refresh(src)
 			return TRUE
 	if(amount < S.get_amount())
 		var/obj/item/stack/F = S.split(amount)
@@ -181,13 +182,6 @@ CAPABILITIES(/obj/item/storage/bag/sheetsnatcher)
 			return FALSE
 		return TRUE
 	return ..()
-
-// Numbered display shows each stack's sheet count.
-/obj/item/storage/bag/sheetsnatcher/hud_group_key(obj/item/I)
-	return I
-
-/obj/item/storage/bag/sheetsnatcher/hud_group_amount(obj/item/stack/material/I)
-	return I.get_amount()
 
 // Quick-empty drops full-size stacks.
 /obj/item/storage/bag/sheetsnatcher/drop_contents(mob/user)
@@ -254,7 +248,8 @@ CAPABILITIES(/obj/item/storage/bag/sheetsnatcher)
 	icon = 'icons/obj/storage.dmi'
 	icon_state = "cashbag"
 	desc = "A bag for carrying lots of cash. It's got a big dollar sign printed on the front."
-	max_storage_space = ITEMSIZE_COST_NORMAL * 25
+	grid_w = 10
+	grid_h = 5
 	w_class = ITEMSIZE_SMALL
 	resistance_flags = FLAMMABLE
 
@@ -273,7 +268,8 @@ CAPABILITIES(/obj/item/storage/bag/cash)
 	icon = 'icons/obj/storage_vr.dmi'
 	icon_state = "chembag"
 	desc = "A bag for storing pills, patches, and bottles."
-	max_storage_space = 200
+	grid_w = 12
+	grid_h = 9
 	w_class = ITEMSIZE_LARGE
 	resistance_flags = FLAMMABLE
 
@@ -294,7 +290,7 @@ CAPABILITIES(/obj/item/storage/bag/chemistry)
 	icon = 'icons/obj/storage_vr.dmi'
 	icon_state = "xenobag"
 	desc = "A bag for storing various slime products."
-	max_storage_space = ITEMSIZE_COST_SMALL * 12
+	grid_w = 6
 	w_class = ITEMSIZE_SMALL
 	resistance_flags = FLAMMABLE
 
@@ -313,7 +309,7 @@ CAPABILITIES(/obj/item/storage/bag/xeno)
 	icon = 'icons/obj/storage_vr.dmi'
 	icon_state = "biobag"
 	desc = "A bag for storing various biological products."
-	max_storage_space = ITEMSIZE_COST_SMALL * 12
+	grid_w = 6
 	w_class = ITEMSIZE_SMALL
 	resistance_flags = FLAMMABLE
 
@@ -329,7 +325,8 @@ CAPABILITIES(/obj/item/storage/bag/virology)
 	icon = 'icons/obj/storage_vr.dmi'
 	icon_state = "foodbag"
 	desc = "A bag for storing foods of all kinds."
-	max_storage_space = ITEMSIZE_COST_NORMAL * 25
+	grid_w = 10
+	grid_h = 5
 	w_class = ITEMSIZE_SMALL
 	resistance_flags = FLAMMABLE
 
@@ -347,7 +344,8 @@ CAPABILITIES(/obj/item/storage/bag/food)
 	icon = 'icons/obj/storage_vr.dmi'
 	icon_state = "foodbag"
 	desc = "An intergrated bag for storing things of all kinds."
-	max_storage_space = ITEMSIZE_COST_NORMAL * 25
+	grid_w = 10
+	grid_h = 5
 	w_class = ITEMSIZE_SMALL
 	resistance_flags = FIRE_PROOF
 
@@ -373,7 +371,8 @@ CAPABILITIES(/obj/item/storage/bag/serviceborg)
 	icon = 'icons/obj/storage_vr.dmi'
 	icon_state = "detbag"
 	desc = "A bag for storing investigation things. You know, securely."
-	max_storage_space = ITEMSIZE_COST_NORMAL * 15
+	grid_w = 10
+	grid_h = 3
 	w_class = ITEMSIZE_SMALL
 	resistance_flags = FLAMMABLE
 
@@ -396,7 +395,8 @@ CAPABILITIES(/obj/item/storage/bag/detective)
 	item_state_slots = list(slot_r_hand_str = "giftbag", slot_l_hand_str = "giftbag")
 
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_COST_NORMAL * 100 // can store a ton of shit!
+	grid_w = 12
+	grid_h = 10
 	resistance_flags = FIRE_PROOF //ho ho ho
 
 

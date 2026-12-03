@@ -395,7 +395,6 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray/autoinjector)
 	name = "box of emergency injectors"
 	desc = "Contains emergency autoinjectors."
 	icon_state = "syringe"
-	max_storage_space = ITEMSIZE_COST_SMALL * 7 // 14
 	starts_with = list(
 		/obj/item/reagent_containers/hypospray/autoinjector/trauma = 4,
 		/obj/item/reagent_containers/hypospray/autoinjector/detox = 2,

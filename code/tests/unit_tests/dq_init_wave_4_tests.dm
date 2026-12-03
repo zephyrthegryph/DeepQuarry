@@ -21,7 +21,7 @@
 /datum/unit_test/dq_init_wave_4/fluff_box_holds_its_items/Run()
 	var/obj/item/storage/box/fluff/cassandra/box = allocate(/obj/item/storage/box/fluff/cassandra, test_floor())
 	TEST_ASSERT_EQUAL(length(box.contents), length(box.has_items), "the kit holds each item it lists")
-	TEST_ASSERT_EQUAL(box.storage_slots, length(box.has_items), "and has a slot for each")
+	TEST_ASSERT(box.grid_w * box.grid_h >= length(box.has_items), "and has cells for each")
 
 /datum/unit_test/dq_init_wave_4/cameras_share_a_network_list/Run()
 	var/turf/T = test_floor()

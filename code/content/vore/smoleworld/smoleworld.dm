@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/stack/material/smolebricks)
 	icon = 'icons/vore/smoleworld_vr.dmi'
 	icon_state = "smolestorage"
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_COST_SMALL * 7 // most code copied from toolbox
+	grid_w = 4
 	use_sound = SFX_ITEMS_STORAGE_SMOLECASE
 	starts_with = list( /obj/item/stack/material/smolebricks,
 	/obj/item/stack/material/smolebricks, /obj/item/stack/material/smolebricks, /obj/item/stack/material/smolebricks, /obj/item/stack/material/smolebricks,
@@ -447,7 +447,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/snackplanet/virgoprime)
 	icon = 'icons/vore/smoleworld_vr.dmi'
 	icon_state = "sp_storage"
 	w_class = ITEMSIZE_LARGE
-	max_storage_space = ITEMSIZE_COST_SMALL * 7 // most code copied from toolbox
+	grid_w = 4
 	starts_with = list(/obj/item/reagent_containers/food/snacks/snackplanet/phoron,
 	/obj/item/reagent_containers/food/snacks/snackplanet/virgo3b,/obj/item/reagent_containers/food/snacks/snackplanet/moon,
 	/obj/item/reagent_containers/food/snacks/snackplanet/virgoprime

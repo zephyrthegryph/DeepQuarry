@@ -182,8 +182,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 			var/obj/item/storage/box/new_box = new_item
 			var/max_size = pick(1,2,2,3,3,3,4,4)
 			new_box.restrict_hold(null, max_size)
-			var/storage_amount = 2**(max_size-1)
-			new_box.set_max_storage_space(rand(storage_amount, storage_amount * 10))
+			new_box.size_grid_for(rand(1, 10), max_size)
 			if(prob(30))
 				apply_image_decorations = TRUE
 

@@ -21,17 +21,18 @@
 /proc/sb_count(obj/item/storage/S)
 	return length(sb_items(S))
 
-/// The storage's count limit (null: none).
+/// How many one-cell things the storage holds: the cells of its grid.
 /proc/sb_slot_limit(obj/item/storage/S)
-	return S.storage_slots
+	return S.grid_w * S.grid_h
 
-/// The storage's space, in storage-cost units.
+/// The storage's room, in cells.
 /proc/sb_space(obj/item/storage/S)
-	return S.max_storage_space
+	return S.grid_w * S.grid_h
 
-/// Narrow a storage to `limit` things (a test tuning a fixture, not a player input).
-/proc/sb_set_slot_limit(obj/item/storage/S, limit)
-	S.set_storage_slots(limit)
+/// The cells an item takes.
+/proc/sb_cells_of(obj/item/I)
+	var/list/fp = cell_footprint(I)
+	return fp[1] * fp[2]
 
 /// The storage's window is open for this viewer.
 /proc/sb_is_open(mob/M, obj/item/storage/S)
@@ -39,7 +40,7 @@
 
 /// The storage has any window on anybody's screen.
 /proc/sb_has_window(obj/item/storage/S)
-	return !!S.hud
+	return length(cell_grid_viewers(S)) > 0
 
 /// The storage gathers a whole tile at once (not one item at a time).
 /proc/sb_gathers_all(obj/item/storage/S)
@@ -272,7 +273,7 @@
 	var/mob/living/carbon/human/H = sb_actor()
 	var/obj/item/storage/box/B = sb_make(/obj/item/storage/box)
 	var/obj/item/p2_storage_probe/probe = sb_make(/obj/item/p2_storage_probe)
-	var/cost = probe.get_storage_cost()
+	var/cost = sb_cells_of(probe)
 	var/fits = round(sb_space(B) / cost)
 	TEST_ASSERT(fits >= 2, "the fixture box must take at least two probes")
 	TEST_ASSERT_EQUAL(sb_stuff(H, B, /obj/item/p2_storage_probe, fits + 2), fits, "a box takes as many as its space allows")
@@ -283,7 +284,7 @@
 	// a smaller item still does not fit when the space is gone
 	var/obj/item/p2_storage_probe/tiny/small_one = sb_make(/obj/item/p2_storage_probe/tiny)
 	var/left = sb_space(B) - fits * cost
-	if(left < small_one.get_storage_cost())
+	if(left < sb_cells_of(small_one))
 		sb_click(H, B, small_one)
 		TEST_ASSERT(small_one.loc != B, "no space left for even a tiny item")
 
@@ -292,11 +293,11 @@
 	var/mob/living/carbon/human/H = sb_actor()
 	var/obj/item/storage/belt/B = sb_make(/obj/item/storage/belt)
 	var/limit = sb_slot_limit(B)
-	TEST_ASSERT_EQUAL(limit, 7, "a belt has seven slots")
-	TEST_ASSERT_EQUAL(sb_stuff(H, B, /obj/item/p2_storage_probe/tiny, limit + 3), limit, "a belt takes only as many as it has slots")
+	TEST_ASSERT_EQUAL(limit, 14, "a belt has fourteen cells (seven normal items stood upright)")
+	TEST_ASSERT_EQUAL(sb_stuff(H, B, /obj/item/p2_storage_probe/tiny, limit + 3), limit, "a belt takes only as many tiny things as it has cells")
 	var/obj/item/p2_storage_probe/tiny/extra = sb_make(/obj/item/p2_storage_probe/tiny)
 	sb_click(H, B, extra)
-	TEST_ASSERT(extra.loc != B, "the next one is refused for count, not space")
+	TEST_ASSERT(extra.loc != B, "the next one is refused: no free cell")
 	// taking one out frees a slot
 	var/obj/item/first = sb_items(B)[1]
 	sb_empty_hands(H)
@@ -465,7 +466,7 @@
 	var/mob/living/carbon/human/H = sb_actor()
 	var/obj/item/storage/pill_bottle/bottle = sb_make(/obj/item/storage/pill_bottle)
 	var/turf/T = run_loc_floor_bottom_left
-	var/capacity = round(sb_space(bottle) / ITEMSIZE_COST_TINY)
+	var/capacity = sb_space(bottle)
 	var/list/pills = list()
 	for(var/i in 1 to capacity + 3)
 		pills += sb_make(/obj/item/reagent_containers/pill, T)

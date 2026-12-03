@@ -61,9 +61,7 @@
 /atom/movable/screen/close/proc/storage_closed(datum/act/input/A)
 	var/obj/master = master_ref
 	if(master)
-		if(istype(master, /obj/item/storage))
-			var/obj/item/storage/S = master
-			S.close(A.actor)
+		cell_grid_close(master, A.actor)
 	return 1
 
 /atom/movable/screen/item_action
@@ -107,30 +105,6 @@ CAPABILITIES(/atom/movable/screen/grab)
 	click_on(PROC_REF(grab_clicked))
 	op("swallow", hand(), ungated(), label("Nothing"), then(TYPE_PROC_REF(/atom, op_swallow)))
 	op("swallow_2", item(/obj/item), label("Nothing"), then(TYPE_PROC_REF(/atom, op_swallow)))
-
-/atom/movable/screen/storage
-	name = "storage"
-
-CAPABILITIES(/atom/movable/screen/storage)
-	click_on(PROC_REF(click_input))
-
-/// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/storage/proc/click_input(datum/act/input/A)
-	return click_with_actor(A.actor)
-
-/atom/movable/screen/storage/click_with_actor(mob/user, location, control, params)
-	if(!user.checkClickCooldown())
-		return 1
-	if(user.stat || user.has_status(STAT_PARALYZED) || user.has_status(STAT_STUNNED) || user.has_status(STAT_WEAKENED))
-		return 1
-	if (istype(user.loc,/obj/mecha)) // stops inventory actions in a mech
-		return 1
-	var/obj/master = master_ref
-	if(master)
-		var/obj/item/I = user.get_active_hand()
-		if(I)
-			input_submit(new /datum/input_event/click(user, master))
-	return 1
 
 /// The hit areas of the zone-select doll, the one source for the HUD's click and for every window that draws the same doll
 /// (the flavor text picker sends it as data). Each row is list(zone, x1, y1, x2, y2), pixels of the 32x32 art counted from the

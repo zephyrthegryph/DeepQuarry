@@ -334,7 +334,7 @@ CAPABILITIES(/obj/item/cartridge/storage)
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(interaction_self)))
 
 /obj/item/cartridge/storage/proc/size_hold(datum/act/timer/A)
-	hold.max_storage_space = slots * 2
+	hold.size_grid_for(slots, ITEMSIZE_SMALL)
 
 
 /// Old attack_hand.

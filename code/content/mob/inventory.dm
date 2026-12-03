@@ -45,7 +45,8 @@ GLOBAL_LIST_INIT(slot_ids_equipped_items, list(SLOT_ID_BACK, SLOT_ID_HAND_L, SLO
 GLOBAL_LIST_INIT(slot_ids_worn_clothing, list(SLOT_ID_BACK, SLOT_ID_MASK, SLOT_ID_BELT, SLOT_ID_EYES, SLOT_ID_GLOVES, SLOT_ID_HEAD, SLOT_ID_SHOES, SLOT_ID_SUIT, SLOT_ID_UNIFORM))
 
 /mob
-	var/tmp/obj/item/storage/s_active = null // Even ghosts can/should be able to peek into boxes on the ground
+	/// The holder whose cell grid this mob has open (a storage item, a machine: code/library/containers/cell_grid.dm). Even ghosts can peek into boxes on the ground.
+	var/tmp/obj/s_active = null
 
 // ---- Reading ----
 

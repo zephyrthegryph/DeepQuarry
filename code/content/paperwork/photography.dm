@@ -176,7 +176,7 @@ CAPABILITIES(/obj/item/storage/photo_album)
 			return TRUE
 		if(over_object == user && in_range(src, user) || user.contents.Find(src))
 			if(user.s_active)
-				user.s_active.close(user)
+				cell_grid_close(user.s_active, user)
 			show_to(user)
 			return TRUE
 	return TRUE

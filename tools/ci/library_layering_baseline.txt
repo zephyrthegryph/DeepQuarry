@@ -104,7 +104,6 @@ external_dependency	code/library/containers/storage.dm	if(istype(W) && actor && 
 external_dependency	code/library/containers/storage.dm	if(istype(W) && istype(bag) && W.w_class >= bag.w_class && istype(W, /obj/item/storage))
 external_dependency	code/library/containers/storage.dm	if(istype(W) && has_trait(W, TRAIT_NODROP))
 external_dependency	code/library/containers/storage.dm	holder = /obj/item/storage
-external_dependency	code/library/containers/storage.dm	return I.get_storage_cost()
 external_dependency	code/library/containers/storage.dm	var/obj/item/storage/S = A.holder
 external_dependency	code/library/containers/storage.dm	if(W.storage_balks(S, user))
 external_dependency	code/library/containers/storage.dm	W.add_fingerprint(user)

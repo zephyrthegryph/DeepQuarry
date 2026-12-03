@@ -7,7 +7,6 @@
 	icon = 'icons/inventory/pockets/item.dmi'
 
 	icon_state = "medium_generic"
-	max_storage_space = INVENTORY_POUCH_SPACE
 	pocketable = TRUE
 
 	var/insert_delay = 0 SECONDS
@@ -79,21 +78,20 @@ CAPABILITIES(/obj/item/storage/pouch)
 	name = "storage pouch (large)"
 	desc = "This storage pouch can be used to provide a good amount of additional storage for quick access."
 	icon_state = "large_generic"
-	max_storage_space = ITEMSIZE_COST_SMALL*6
+	grid_w = 3
 	remove_delay = 1 SECONDS // Faster.
 
 /obj/item/storage/pouch/small
 	name = "storage pouch (small)"
 	desc = "This storage pouch can be used to provide a small amount of additional storage for quick access."
 	icon_state = "small_generic"
-	max_storage_space = ITEMSIZE_COST_SMALL*2
+	grid_w = 1
 // remove_delay = 1 SECOND // Faster.
 
 /obj/item/storage/pouch/ammo
 	name = "storage pouch (ammo)"
 	desc = "This storage pouch can be used to provide some additional storage for quick access. Can only hold ammunition, cells, explosives, and grenades."
 	icon_state = "ammo"
-	max_storage_space = INVENTORY_POUCH_SPACE
 
 
 CAPABILITIES(/obj/item/storage/pouch/ammo)
@@ -108,7 +106,6 @@ CAPABILITIES(/obj/item/storage/pouch/ammo)
 	name = "storage pouch (tools)"
 	desc = "This storage pouch can be used to provide some additional storage for quick access. Can only hold tools."
 	icon_state = "engineering_tool"
-	max_storage_space = INVENTORY_POUCH_SPACE
 
 
 CAPABILITIES(/obj/item/storage/pouch/eng_tool)
@@ -148,7 +145,6 @@ CAPABILITIES(/obj/item/storage/pouch/eng_tool)
 	name = "storage pouch (supplies)"
 	desc = "This storage pouch can be used to provide some additional storage for quick access. Can only hold engineering supplies."
 	icon_state = "engineering_supply"
-	max_storage_space = INVENTORY_POUCH_SPACE
 
 
 CAPABILITIES(/obj/item/storage/pouch/eng_supply)
@@ -167,7 +163,7 @@ CAPABILITIES(/obj/item/storage/pouch/eng_supply)
 	name = "storage pouch (parts)"
 	desc = "This storage pouch can be used to provide some additional storage for quick access. Can only hold machinery components."
 	icon_state = "part_pouch"
-	max_storage_space = INVENTORY_POUCH_SPACE*2 // yeah lemme give up my pocket to hold FOUR CAPACITORS or have an inferior box... now you can hold eight in your pocket so its at least a box
+	grid_w = 4
 	// Because you deal with so many parts, and the borg needs this anyway...
 	use_to_pickup = TRUE
 	allow_quick_gather = TRUE
@@ -184,14 +180,12 @@ CAPABILITIES(/obj/item/storage/pouch/eng_parts)
 /obj/item/storage/pouch/eng_parts/borg
 	name = "parts storage unit"
 	desc = "Can only hold machinery components."
-	max_storage_space = INVENTORY_POUCH_SPACE*5 // Borgs need some love here, so very expanded space
+	grid_w = 10
 
 /obj/item/storage/pouch/medical
 	name = "storage pouch (medical)"
 	desc = "This storage pouch can be used to provide some additional storage for quick access. Can only hold medical supplies."
 	icon_state = "medical_supply"
-	max_storage_space = INVENTORY_POUCH_SPACE
-	max_storage_space = ITEMSIZE_COST_SMALL*3 // makes it slightly smaller since its a lot of stuff with pocket access
 	remove_delay = 5 // .5 second delay, get the medical things faster because there is no reason to use this otherwise. still gotta stop moving to take things out.
 
 
@@ -226,7 +220,7 @@ CAPABILITIES(/obj/item/storage/pouch/medical)
 	name = "storage pouch (flares)"
 	desc = "This storage pouch can be used to provide some additional storage for quick access. Can only hold flares and glowsticks."
 	icon_state = "flare"
-	storage_slots = 14 // Full box of flares.
+	grid_w = 8
 	remove_delay = 0 // Quick access to light sources.
 
 CAPABILITIES(/obj/item/storage/pouch/flares)
@@ -246,7 +240,7 @@ CAPABILITIES(/obj/item/storage/pouch/flares)
 	name = "storage pouch (holster)"
 	desc = "This storage pouch can be used to provide some additional storage for quick access. Can hold one normal sized weapon."
 	icon_state = "pistol_holster"
-	storage_slots = 1
+	grid_w = 1
 	remove_delay = 0
 
 CAPABILITIES(/obj/item/storage/pouch/holster)
@@ -260,7 +254,7 @@ CAPABILITIES(/obj/item/storage/pouch/holster)
 	name = "storage pouch (melee)"
 	desc = "This storage pouch can be used to provide some additional storage for quick access. Can hold one normal size melee." // make it a melee pouch literally why would you hold ONE BATON
 	icon_state = "baton_holster"
-	storage_slots = 1
+	grid_w = 1
 	remove_delay = 0
 
 CAPABILITIES(/obj/item/storage/pouch/baton)
@@ -280,6 +274,6 @@ CAPABILITIES(/obj/item/storage/pouch/baton)
 	name = "storage pouch of holding"
 	desc = "This storage pouch can be used to provide some additional storage for quick access. Seems to use extradimensional storage!"
 	icon_state = "holdingpouch"
-	max_storage_space = INVENTORY_POUCH_SPACE*2 // Consistency with normal bags of holding
+	grid_w = 4
 
 #undef INVENTORY_POUCH_SPACE

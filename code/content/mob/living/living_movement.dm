@@ -262,8 +262,14 @@ default behaviour is:
 	if(pulledby && moving_diagonally != FIRST_DIAG_STEP && get_dist(src, pulledby) > 1) //seperated from our puller and not in the middle of a diagonal move
 		pulledby.stop_pulling()
 
+	// An open cell grid of something not carried: still in reach, it is drawn again over the holder (it is anchored to where the viewer stands); out of
+	// reach, it closes.
 	if(s_active && !(s_active in contents) && get_turf(s_active) != get_turf(src))	//check !( s_active in contents ) first so we hopefully don't have to call get_turf() so much.
-		s_active.close(src)
+		var/datum/cell_grid_view/V = cell_grid_view_of(s_active, src)
+		if(V && !V.carried() && s_active.Adjacent(src))
+			V.layout()
+		else
+			cell_grid_close(s_active, src)
 
 /mob/living/proc/dragged(mob/living/dragger, oldloc, forced)
 	var/area/A = get_area(src)

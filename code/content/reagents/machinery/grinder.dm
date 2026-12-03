@@ -20,6 +20,8 @@ STAT(/obj/machinery/reagentgrinder, grinding, ANY)
 SOURCE_DEF(grind)
 
 CAPABILITIES(/obj/machinery/reagentgrinder)
+	cell_grid(w = 6, h = 2, holds = list(nameof(beaker), nameof(holdingitems)))
+	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
 	configure(uses_power(idle = 5, active = 100))
 	owns_many(nameof(holdingitems))

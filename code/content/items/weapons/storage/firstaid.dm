@@ -11,7 +11,7 @@
 	name = "first aid kit"
 	desc = "It's an emergency medical kit for those serious boo-boos."
 	icon_state = "firstaid"
-	max_storage_space = ITEMSIZE_COST_SMALL * 7 // 14
+	grid_w = 4
 	var/list/icon_variety
 
 /// Rolled before init (rolls()): a kit with several looks picks one.
@@ -81,14 +81,12 @@ CAPABILITIES(/obj/item/storage/firstaid/surgery)
 	name = "clotting kit"
 	icon_state = "clottingkit"
 	desc = "Contains chemicals to stop bleeding."
-	max_storage_space = ITEMSIZE_COST_SMALL * 7
 	starts_with = list(/obj/item/reagent_containers/hypospray/autoinjector/biginjector/clotting = 8)
 
 /obj/item/storage/firstaid/bonemed
 	name = "bone repair kit"
 	icon_state = "pinky"
 	desc = "Contains chemicals to mend broken bones."
-	max_storage_space = ITEMSIZE_COST_SMALL * 7
 	starts_with = list(/obj/item/reagent_containers/hypospray/autoinjector/bonemed = 8)
 
 /*
@@ -105,7 +103,7 @@ CAPABILITIES(/obj/item/storage/firstaid/surgery)
 	allow_quick_empty = 1
 	use_to_pickup = TRUE
 	use_sound = SFX_ITEMS_STORAGE_PILLBOTTLE
-	max_storage_space = ITEMSIZE_COST_TINY * 14
+	grid_w = 7
 	var/wrapper_color
 	var/label
 
@@ -452,7 +450,7 @@ CAPABILITIES(/obj/item/storage/mrebag/pill)
 /obj/item/storage/pill_bottle/combat
 	name = "pill bottle (Combat)"
 	desc = "A pill bottle filled with some of the rarest medical treatmeants to exist."
-	max_storage_space = ITEMSIZE_COST_TINY * 20
+	grid_w = 10
 	starts_with = list(
 			/obj/item/reagent_containers/pill/peridaxon = 5,
 			/obj/item/reagent_containers/pill/rezadone = 5,

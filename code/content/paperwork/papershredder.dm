@@ -80,7 +80,7 @@ MSG_DEF_SELF(papershredder/empty, "it is empty")
 	if(empty_into && !istype(empty_into))
 		empty_into = null
 
-	if(empty_into && contents_count(empty_into) >= empty_into.storage_slots)
+	if(empty_into && !cell_grid_free_cells(empty_into))
 		to_chat(user, span_notice("\The [empty_into] is full."))
 		return
 
@@ -90,7 +90,7 @@ MSG_DEF_SELF(papershredder/empty, "it is empty")
 		if(empty_into)
 			if(!empty_into.insert_item(SP, user, TRUE))
 				break
-			if(contents_count(empty_into) >= empty_into.storage_slots)
+			if(!cell_grid_free_cells(empty_into))
 				break
 	if(empty_into)
 		if(paperamount)

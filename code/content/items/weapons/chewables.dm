@@ -147,7 +147,8 @@ CAPABILITIES(/obj/item/storage/chewables)
 	icon_state = "chew_generic"
 	item_state = "cigpacket"
 	starts_with = list(/obj/item/clothing/mask/chewable/tobacco/cheap = 6)
-	storage_slots = 6
+	grid_w = 6
+	grid_h = 1
 
 /obj/item/storage/chewables/tobacco/fine
 	name = "tin of Suamalie chewing tobacco"
@@ -163,7 +164,8 @@ CAPABILITIES(/obj/item/storage/chewables)
 	icon_state = "chew_nico"
 	item_state = "Epacket"
 	starts_with = list(/obj/item/clothing/mask/chewable/tobacco/nico = 6)
-	storage_slots = 6
+	grid_w = 6
+	grid_h = 1
 	use_sound = SFX_ITEMS_STORAGE_BOX
 	var/open = 0
 	var/open_state
@@ -238,7 +240,8 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/candy/gum)
 	w_class = ITEMSIZE_TINY
 	starts_with = list(/obj/item/clothing/mask/chewable/candy/gum = 5)
 	use_sound = SFX_ITEMS_DROP_PAPER
-	max_storage_space = 5
+	grid_w = 3
+	grid_h = 1
 	foldable = null
 	trash = VARIANT(/obj/item/trash/gumpack)
 
@@ -352,7 +355,7 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/candy/lolli)
 	w_class = ITEMSIZE_TINY
 	starts_with = list(/obj/item/clothing/mask/chewable/candy/pocky = 8)
 	use_sound = SFX_ITEMS_DROP_PAPER
-	max_storage_space = 8
+	grid_w = 2
 	foldable = null
 	trash = VARIANT(/obj/item/trash/pocky)
 

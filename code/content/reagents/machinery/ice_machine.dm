@@ -25,6 +25,8 @@
 	var/static/radial_remove = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject_input")
 
 CAPABILITIES(/obj/machinery/chem_ice_machine)
+	cell_grid(w = 1, h = 2, holds = nameof(held_container))
+	double_click_on("cell_grid.open")
 	tabletop(carry = TRUE)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(movable_motion(unacidable = TRUE))

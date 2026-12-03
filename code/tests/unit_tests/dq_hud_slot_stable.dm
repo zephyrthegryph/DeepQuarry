@@ -64,17 +64,18 @@
 	H.equip_to_slot_if_possible(mask, SLOT_ID_MASK, quiet = TRUE)
 	settle(slots, "equipping a mask")
 
-// Opening a bag and putting something in or taking something out re-lays its HUD: every click catcher is made again, and the segment pictures they carry
-// (the box around each stored item) are part of their look. A catcher that waits for the draw queue shows no box until it is drawn, which is a flash.
+// Opening a bag and putting something in or taking something out lays its grid window out again. Each stored thing's piece carries the thing's look;
+// a piece that waited for the draw queue would show an empty cell until drawn (a flash), and a piece made again on every change would flash too.
 
 /datum/unit_test/dq_storage_hud_boxes_are_drawn_when_laid_out
 
-/datum/unit_test/dq_storage_hud_boxes_are_drawn_when_laid_out/proc/boxes_drawn(obj/item/storage/bag, step)
-	TEST_ASSERT(bag.hud, "the open bag has its HUD after [step]")
-	TEST_ASSERT(length(bag.hud.catchers) >= 1, "the bag shows a catcher per stored item after [step]")
-	for(var/atom/movable/storage_slot/SS as anything in bag.hud.catchers)
-		TEST_ASSERT(length(SS.overlays) >= 3, "[SS.name] already shows its box segments right after [step], with no drain in between ([length(SS.overlays)] overlays)")
-	return TRUE
+/datum/unit_test/dq_storage_hud_boxes_are_drawn_when_laid_out/proc/pieces_drawn(obj/item/storage/bag, mob/viewer, step)
+	var/datum/cell_grid_view/V = cell_grid_view_of(bag, viewer)
+	TEST_ASSERT(V, "the open bag has its window after [step]")
+	TEST_ASSERT(length(V.pieces) >= 1, "the bag shows a piece per stored item after [step]")
+	for(var/atom/movable/screen/grid_piece/P as anything in V.pieces)
+		TEST_ASSERT(length(P.overlays) >= 1, "[P.name] already shows its item right after [step], with no drain in between ([length(P.overlays)] overlays)")
+	return V
 
 /datum/unit_test/dq_storage_hud_boxes_are_drawn_when_laid_out/Run()
 	var/turf/T = test_floor()
@@ -84,15 +85,16 @@
 	var/obj/item/pen/two = allocate(/obj/item/pen, T)
 	bag.show_to(H)
 	TEST_ASSERT(bag.handle_item_insertion(one, TRUE), "the first pen goes in")
-	if(!boxes_drawn(bag, "the first insert"))
+	var/datum/cell_grid_view/V = pieces_drawn(bag, H, "the first insert")
+	if(!V)
 		return
-	var/atom/movable/storage_slot/first = bag.hud.catchers[1]
+	var/atom/movable/screen/grid_piece/first = V.pieces[1]
 	TEST_ASSERT(bag.handle_item_insertion(two, TRUE), "the second pen goes in")
-	if(!boxes_drawn(bag, "the second insert"))
+	if(!pieces_drawn(bag, H, "the second insert"))
 		return
-	TEST_ASSERT(first in bag.hud.catchers, "the first pen's catcher is kept when another item goes in, not made again")
+	TEST_ASSERT(first in V.pieces, "the first pen's piece is kept when another item goes in, not made again")
 	TEST_ASSERT(!QDELETED(first), "and is not deleted")
-	var/atom/movable/storage_slot/second = bag.hud.catchers[length(bag.hud.catchers)]
+	var/atom/movable/screen/grid_piece/second = V.pieces[length(V.pieces)]
 	bag.remove_from_storage(one, T, H)
-	TEST_ASSERT(second in bag.hud.catchers, "the other pen's catcher is kept when one comes out")
-	boxes_drawn(bag, "a removal")
+	TEST_ASSERT(second in V.pieces, "the other pen's piece is kept when one comes out")
+	pieces_drawn(bag, H, "a removal")

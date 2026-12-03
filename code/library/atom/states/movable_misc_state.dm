@@ -16,7 +16,13 @@
 	var/list/dynamic_lights
 	var/list/recursive_listeners
 	var/throw_source
+	/// Where it sits in the cell grid of the holder it is in (code/library/containers/cell_grid.dm): CELL_MAKE(x, y, rotated), or null when it is not placed.
+	/// Saved with the object (lazy_state_saved.dm), so a reloaded bag keeps its layout; a thing that comes back without one is placed at the first free cell.
+	var/grid_cell
+	/// The holder whose grid grid_cell is a cell of (a weak reference, not saved). Set ahead of an insertion it is a request for that cell.
+	var/grid_holder
 
 CAPABILITIES(/datum/movable_misc_state)
 	ref_one(nameof(throw_source), /turf, weak = TRUE)
+	ref_one(nameof(grid_holder), /obj, weak = TRUE)
 

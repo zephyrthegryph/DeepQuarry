@@ -843,7 +843,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/hos/fluff/lethe)
 	icon_state = "vulpine_belt"
 
 
-	storage_slots = 9
+	grid_w = 9
 
 CAPABILITIES(/obj/item/storage/belt/utility/fluff/vulpine)
 	setup(PROC_REF(stock_tools))

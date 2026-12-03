@@ -61,6 +61,8 @@ MSG_DEF_SELF(chem_master/pill_bottle_loaded, "A pill bottle is already loaded in
 // The window: its buttons are ops, and every modal of the old ui_modal_opened()/ui_modal_answered() pair is an op bound to "modal:<id>" whose question
 // is asked inline (a modal of the window); a modal that chained to another (a count, then the name) is one op with two steps.
 CAPABILITIES(/obj/machinery/chem_master)
+	cell_grid(w = 2, h = 2, holds = list(nameof(beaker), nameof(loaded_pill_bottle)))
+	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(wrench_time = 2 SECONDS, interface_sound = SFX_BUTTON))
@@ -145,7 +147,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 	data["loaded_pill_bottle"] = !!loaded_pill_bottle
 	data["loaded_pill_bottle_name"] = loaded_pill_bottle?.name
 	data["loaded_pill_bottle_contents_len"] = loaded_pill_bottle ? contents_count(loaded_pill_bottle) : null
-	data["loaded_pill_bottle_storage_slots"] = loaded_pill_bottle?.max_storage_space
+	data["loaded_pill_bottle_storage_slots"] = loaded_pill_bottle ? loaded_pill_bottle.grid_w * loaded_pill_bottle.grid_h : null
 
 	data["beaker"] = !!beaker
 	var/list/beaker_reagents_list = list()
@@ -356,7 +358,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 			P.set_color(reagents.get_color())
 		reagents.trans_to_obj(P, amount_per_pill)
 		// Load the pills in the bottle if there's one loaded
-		if(istype(loaded_pill_bottle) && length(loaded_pill_bottle.contents) < loaded_pill_bottle.max_storage_space)
+		if(istype(loaded_pill_bottle) && cell_grid_free_cells(loaded_pill_bottle))
 			P.forceMove(loaded_pill_bottle)
 	return TRUE
 

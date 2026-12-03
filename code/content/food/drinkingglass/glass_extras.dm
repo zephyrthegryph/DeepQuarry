@@ -1,6 +1,6 @@
 /obj/item/storage/box/glass_extras
 	name = "box of cocktail garnishings"
-	storage_slots = 14
+	grid_w = 12
 	starts_with = list(/obj/item/glass_extra = 14)
 
 
