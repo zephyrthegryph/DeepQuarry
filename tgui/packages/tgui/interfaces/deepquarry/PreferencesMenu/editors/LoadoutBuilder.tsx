@@ -42,7 +42,7 @@ import type {
   PrefEditorUnderwear,
   PrefEditorUnderwearStatic,
 } from '../../../generated/_schemas';
-import { ColorChoice, isSlotName } from '../colors';
+import { ColorField, isSlotName } from '../colors';
 import { ColorizedImage, ColorizedImageButton } from '../helper_components';
 import type { EditorProps } from './index';
 
@@ -739,13 +739,11 @@ const ChannelsWidget = ({
   channels,
   picked,
   onSet,
-  onPickChannel,
 }: {
   label: string;
   channels: string[];
   picked: string[];
   onSet: (next: string[]) => void;
-  onPickChannel: (index: number, current: string) => void;
 }) => {
   if (!channels.length) {
     return null;
@@ -764,14 +762,12 @@ const ChannelsWidget = ({
         };
         return (
           <Stack.Item key={CHANNEL_NAMES[i]} mr={1}>
-            <ColorChoice
+            <ColorField
               label={CHANNEL_NAMES[i]}
-              category="clothing_channel"
               color={stored && !isSlotName(stored) ? stored : base}
-              link={isSlotName(stored) ? stored : undefined}
+              linked={isSlotName(stored) ? stored : null}
               onLink={setChannel}
               onPick={setChannel}
-              onCustom={() => onPickChannel(i + 1, stored || base)}
             />
             {!!stored && (
               <Button
@@ -945,14 +941,6 @@ const TweakRow = ({
               gear: item.name,
               tweak: tweak.key,
               value: next,
-            })
-          }
-          onPickChannel={(index, current) =>
-            sendTo(act, 'loadout', 'pick_channel', {
-              gear: item.name,
-              tweak: tweak.key,
-              index,
-              current: isSlotName(current) ? '' : current,
             })
           }
         />

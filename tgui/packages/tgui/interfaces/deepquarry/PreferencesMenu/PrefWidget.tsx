@@ -11,7 +11,7 @@ import {
   Stack,
   TextArea,
 } from 'tgui-core/components';
-import { PrefColorSwatch } from './colors';
+import { PrefColorField } from './colors';
 import { SearchableDropdown, Segmented, SliderBox, Switch } from './controls';
 import { useExpandOnFocus } from './FormattingTextArea';
 import {
@@ -242,7 +242,7 @@ export const PrefWidget = ({ item, onPick }: Props) => {
                 {unsetLabel}
               </Button>
             ) : (
-              <PrefColorSwatch
+              <PrefColorField
                 prefKey={item.key}
                 value={hex}
                 showHex

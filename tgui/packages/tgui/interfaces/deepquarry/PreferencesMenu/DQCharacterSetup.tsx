@@ -15,8 +15,6 @@ import { createLogger } from '../../../logging';
 import { CategoryPage } from './CategoryPage';
 import {
   ColorToolsContext,
-  colorsInUse,
-  type SlotName,
   slotColors,
 } from './colors';
 import type { EditorDataCache, EditorStaticCache } from './editors';
@@ -236,13 +234,9 @@ export const DQCharacterSetup = () => {
   const values = valuesCache;
   const previewAssets = previewCache;
   const [selected, setSelected] = useState<string | null>(null);
-  const [brush, setBrush] = useState<SlotName | null>(null);
   const colorTools = {
     slots: slotColors(values),
     links: colorLinksCache,
-    inUse: colorsInUse(values),
-    brush,
-    setBrush,
   };
   const requestedAt = useRef<Record<string, number>>({});
   const selectCategory = (category: string) => {

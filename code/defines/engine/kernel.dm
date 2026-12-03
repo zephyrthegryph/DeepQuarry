@@ -52,6 +52,11 @@
 #define INPUT_MAX_WAIT_FEEDBACK (0.2 SECONDS)
 /// A wheel notch scrolls or zooms what is under the cursor now; a late one acts on something else.
 #define INPUT_MAX_WAIT_WHEEL (0.3 SECONDS)
+/// How long a plain click on an atom that tells a double click apart (input_click_waits_for_double()) is held for the DblClick that may follow
+/// before it runs as a single click: BYOND's DblClick follows the operating system's double-click time, Windows' default 500 ms
+/// (GetDoubleClickTime()), plus 100 ms for the two clicks' packets reaching the server unevenly. A DblClick on the same target from the same
+/// client inside it drops the held click (code/engine/kernel/inbox.dm, SSinput.hold_click()).
+#define INPUT_DOUBLE_CLICK_WINDOW (0.6 SECONDS)
 /// Tick usage under which a click resolves on the spot; above it the click waits for phase K.
 #define INPUT_CLICK_THRESHOLD 95
 /// The same for every other input (a verb, a Topic, a tgui action, say).

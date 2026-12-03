@@ -98,12 +98,12 @@
 	var/obj/machinery/chem_condenser/C = allocate(/obj/machinery/chem_condenser, T)
 	C.set_anchored(TRUE)
 	C.set_powered(TRUE)
-	var/obj/item/reagent_containers/glass/beaker/catch = allocate(/obj/item/reagent_containers/glass/beaker/large, T)
-	move_into(C, nameof(C.held_container), catch)
+	var/obj/item/reagent_containers/glass/beaker/collector = allocate(/obj/item/reagent_containers/glass/beaker/large, T)
+	move_into(C, nameof(C.held_container), collector)
 	P.set_dial(T0C + 120)
 	P.switch_element(null, TRUE)
 	test_time(60 SECONDS)
-	TEST_ASSERT(catch.reagents.get_reagent_amount(REAGENT_ID_AMMONIA) > 1, "the condenser collected the vapour")
+	TEST_ASSERT(collector.reagents.get_reagent_amount(REAGENT_ID_AMMONIA) > 1, "the condenser collected the vapour")
 	TEST_ASSERT_EQUAL(air.get_moles(/datum/gas/ammonia), 0, "none of it reached the air")
 
 /// Chlorine in a breath burns the lungs; ammonia irritates. Clean air does neither.
