@@ -182,6 +182,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	var/datum/capability/lib/cell_grid/G = cell_grid_of(src)
 	if(!G)
 		return
+	dq_ledger(src) // what was made inside is adopted into the slot before the grid counts it
 	var/short = G.rows_short(src)
 	if(short)
 		log_world("CELL_GRID: [src] ([type]) starts with more than its [grid_w]x[grid_h] grid holds: [short] row\s added")

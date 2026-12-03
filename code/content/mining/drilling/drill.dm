@@ -57,8 +57,10 @@
 	var/need_update_field = 0
 	var/need_player_check = 0
 
+MSG_DEF_SELF(mining_drill/cell_shut, "The cell is behind the panel, and the drill must be off.")
+
 CAPABILITIES(/obj/machinery/mining/drill)
-	cell_grid(w = 1, h = 2, holds = nameof(cell))
+	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(cell_reachable))))
 	double_click_on("cell_grid.open")
 	per_type(nameof(ore_types), PROC_REF(build_ore_types), copy_on_write = TRUE)
 	per_type(nameof(stored_ore), PROC_REF(build_stored_ore), copy_on_write = TRUE)
@@ -225,6 +227,10 @@ CAPABILITIES(/obj/machinery/mining/drill)
 			balloon_alert(user, "you install \the [O]")
 		return TRUE
 	return OP_DECLINE
+
+/// Requirement for the cell grid: the cell is reached through the open panel of a drill that is not running (interaction_use, interaction_attackby).
+/obj/machinery/mining/drill/proc/cell_reachable(datum/act/op/A)
+	return (panel_open && !active) ? null : MSG(mining_drill/cell_shut)
 
 /obj/machinery/mining/drill/proc/label_available(datum/act/op/A)
 	return (!active) ? null : MSG(op/not_available)

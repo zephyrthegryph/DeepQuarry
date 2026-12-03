@@ -17,8 +17,10 @@
 	special_handling = TRUE
 
 
+MSG_DEF_SELF(chem_grenade/locked, "the assembly is locked shut")
+
 CAPABILITIES(/obj/item/grenade/chem_grenade)
-	cell_grid(w = 3, h = 2, holds = list(nameof(beakers), nameof(detonator)))
+	cell_grid(w = 3, h = 2, holds = list(nameof(beakers), nameof(detonator)), access = needs(req(PROC_REF(assembly_open))))
 	double_click_on("cell_grid.open")
 	op("set_timer", menu(), label("Set Timer"), when(PROC_REF(has_timer_detonator)), needs(carried(), req_capable()), then(PROC_REF(timer_menu_chosen)))
 	configure(movable_motion(unacidable = TRUE))
@@ -120,6 +122,10 @@ TYPE_TABLE_DECLARE(/obj/item/grenade/chem_grenade, chem_grenade_containers, list
 /// A casing put together by hand (path 2 is the premade kind, whose screwdriver only turns the timer).
 /obj/item/grenade/chem_grenade/proc/hand_built(datum/act/op/A)
 	return read_once(path) != 2
+
+/// Requirement for the cell grid: the containers and the detonator come out of an assembly that is not locked (interaction_self takes them apart at stage 0 or 1).
+/obj/item/grenade/chem_grenade/proc/assembly_open(datum/act/op/A)
+	return (read_once(stage) < 2) ? null : MSG(chem_grenade/locked)
 
 /// A sealed grenade has no way to be taken apart (unless it is live: the screwdriver may set it off).
 /obj/item/grenade/chem_grenade/proc/sealed_refusal(datum/act/op/A)

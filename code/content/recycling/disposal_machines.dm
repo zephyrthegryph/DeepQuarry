@@ -41,6 +41,9 @@ MSG_DEF_SELF(disposal/controls_inside, "You cannot reach the controls from insid
 MSG_DEF_SELF(disposal/controls_unpowered, "The disposal units power is disabled.")
 
 CAPABILITIES(/obj/machinery/disposal)
+	// Its bin is a cell grid: a person (4x5) and the trash around them (8x6). Flushing empties it as ever.
+	cell_grid(w = 8, h = 6, slot = CONTAINER_SLOT_DISPOSAL)
+	double_click_on("cell_grid.open")
 	setup(PROC_REF(join_network), mapload = TRUE)
 	on_notice(/datum/notice/disposal_receive, then(PROC_REF(on_disposal_receive)))
 	configure(uses_power(active = 2200, idle = 100))
@@ -83,6 +86,22 @@ CAPABILITIES(/obj/machinery/disposal)
 	name = "contents"
 	drop_policy = SLOT_DROP_HOLDER
 	exposure = SLOT_EXPOSURE_INTERNAL
+
+/// What goes in the bin needs a free rectangle of its cell grid, besides what the bin asked before.
+/datum/relation_definition/slot/disposal_bin/accepts_requirements()
+	var/list/before = ..()
+	. = islist(before) ? before.Copy() : (before ? list(before) : list())
+	. += part_make(/datum/entry/part/req/storage/cells)
+
+/// Every move in or out of the bin: a newcomer gets the first free cell, a leaver (flushed, climbed out) gives its cell up.
+/obj/machinery/disposal/on_slot_changed(slot_id, atom/movable/thing, inserted)
+	. = ..()
+	if(slot_id != CONTAINER_SLOT_DISPOSAL)
+		return
+	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
+		cell_place_set(thing, null, null)
+	if(inserted)
+		cell_grid_of(src)?.settle(src)
 
 // create a new disposal
 // find the attached trunk (if present) and init gas resvr.

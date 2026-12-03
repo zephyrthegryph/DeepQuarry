@@ -20,7 +20,6 @@
 	anchored = TRUE
 	var/open = FALSE			//if the lid is up
 	var/cistern = FALSE			//if the cistern bit is open
-	var/w_items = 0				//the combined w_class of all the items in the cistern
 
 	/// Used to both track the crystal needed to upgrade the toilet, and to tell if the toilet is teleplumbed. Set to True in subtypes or mapping if you'd like it to be teleplumbed on init.
 	var/obj/item/teleplumb_crystal = null
@@ -45,6 +44,10 @@
 	return teleplumb_crystal ? "The BS-500, a bluespace rift-rotation-based waste disposal unit for small matter. This one seems remarkably clean." : desc
 
 CAPABILITIES(/obj/structure/toilet)
+	cell_grid(w = 5, h = 2, slot = CONTAINER_SLOT_CISTERN)
+	double_click_on("cell_grid.open")
+	slot(CONTAINER_SLOT_INTERNALS) // the default slot: the bin, the crystal and what is flushed in; the cistern's own is the one below
+	slot(CONTAINER_SLOT_CISTERN, fits = part_make(/datum/entry/part/req/storage/cells))
 	setup(PROC_REF(connect_initial_plumbing))
 	hose_sockets(list(/datum/hose_connector/endless_drain))
 	owns_one(nameof(bin), /obj/item/stock_parts/matter_bin, starts = nameof(bin))
@@ -110,17 +113,19 @@ CAPABILITIES(/obj/structure/toilet)
 /obj/structure/toilet/proc/offers_crystal(datum/act/op/A)
 	return cistern && !open && teleplumb_crystal && ishuman(A.actor) && !swirlie_mob && !cistern_loot_count()
 
-/// What lies in the cistern besides its bin and its crystal.
+/// What lies in the cistern (not its bin and its crystal: those are its internals).
 /obj/structure/toilet/proc/cistern_loot_count()
-	. = 0
-	FOR_REAL_CONTENTS(var/atom/movable/AM, src)
-		if(AM != bin && AM != teleplumb_crystal)
-			.++
+	return length(slot_contents(CONTAINER_SLOT_CISTERN))
 READS_AS(/obj/structure/toilet/proc/cistern_loot_count, TOILET_CISTERN_KEY)
 
 /// What is in the toilet changed: a hand that would look for the crystal asks again.
 /obj/structure/toilet/on_slot_changed(slot_id, atom/movable/thing, inserted)
 	. = ..()
+	if(slot_id == CONTAINER_SLOT_CISTERN)
+		if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
+			cell_place_set(thing, null, null)
+		if(inserted)
+			cell_grid_of(src)?.settle(src)
 	PUBLISH_CHANGE(src, TOILET_CISTERN_KEY)
 
 /// The crystal question was answered: a yes takes it.
@@ -153,11 +158,7 @@ MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 		return OP_OK
 
 	if(cistern && !open)
-		var/list/cistern_loot = list()
-		for(var/atom/movable/AM in contents)
-			if(AM == bin || AM == teleplumb_crystal)
-				continue
-			cistern_loot += AM
+		var/list/cistern_loot = slot_contents(CONTAINER_SLOT_CISTERN)
 
 		if(!length(cistern_loot))
 			//You can take the bluespace crystal out if there's nothing else in the cistern.
@@ -173,7 +174,6 @@ MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 		else
 			I.forceMove(get_turf(src))
 		to_chat(user, span_notice("You find \an [I] in the cistern."))
-		w_items -= I.w_class
 		return OP_OK
 
 	set_open(!open)
@@ -211,12 +211,11 @@ MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 		if(I.w_class > ITEMSIZE_NORMAL) //3
 			to_chat(user, span_notice("\The [I] does not fit."))
 			return OP_OK
-		if(w_items + I.w_class > ITEMSIZE_COST_TINY * 5) // 5 tiny or 2 small and 1 tiny
+		if(!cell_grid_of(src)?.room_for(src, I))
 			to_chat(user, span_notice("The cistern is full."))
 			return OP_OK
-		if(!own_bring_in(src, nameof(contents), I, null, user, TRUE, null, FALSE))
+		if(!move_into(src, CONTAINER_SLOT_CISTERN, I, user))
 			return OP_OK
-		w_items += I.w_class
 		to_chat(user, "You carefully place \the [I] into the cistern.")
 		return OP_OK
 	return OP_DECLINE

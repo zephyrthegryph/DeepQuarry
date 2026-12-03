@@ -115,8 +115,10 @@ CAPABILITIES(/obj/machinery/shield)
 
 MSG_DEF_SELF(shieldgen/rewiring, span_notice("You begin to replace the wires."))
 
+MSG_DEF_SELF(shieldgen/hatch_shut, "The hatch must be open to reach the power cell.")
+
 CAPABILITIES(/obj/machinery/shieldgen)
-	cell_grid(w = 1, h = 2, holds = nameof(cell))
+	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req_is(nameof(is_open), TRUE, because = MSG(shieldgen/hatch_shut))))
 	double_click_on("cell_grid.open")
 	on_notice(/datum/notice/machinery_broken, then(PROC_REF(shieldgen_broken)))
 	configure(atom_rules(integrity_failure = 0.3, emp_integrity_factor = 1))

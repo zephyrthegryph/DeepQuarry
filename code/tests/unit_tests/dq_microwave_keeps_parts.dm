@@ -7,7 +7,7 @@
 	for(var/obj/item/stock_parts/P in microwave.contents)
 		parts++
 	TEST_ASSERT(parts > 0, "the microwave is made with its board's parts inside it")
-	produce.forceMove(microwave)
+	TEST_ASSERT(move_into(microwave, CONTAINER_SLOT_MICROWAVE, produce), "the apple goes into the ingredient slot")
 	var/list/cooking = microwave.cookingContents()
 	TEST_ASSERT_EQUAL(length(cooking), 1, "only the apple put in is an ingredient, not the machine's parts")
 	TEST_ASSERT(produce in cooking, "the apple put in is an ingredient")

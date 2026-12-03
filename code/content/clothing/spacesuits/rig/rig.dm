@@ -98,7 +98,7 @@
 SCHEMA(/obj/item/rig, offline_slowdown, num())
 
 CAPABILITIES(/obj/item/rig)
-	cell_grid(w = 1, h = 2, holds = nameof(cell))
+	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req(PROC_REF(cell_reachable))))
 	double_click_on("cell_grid.open")
 	configure(atom_rules(armor_spec = "melee=40;bullet=5;laser=20;energy=5;bomb=35;bio=100;rad=20"))
 	configure(item_rules(actions_types = list(/datum/action/item_action/hardsuit_interface, /datum/action/item_action/toggle_heatsink)))
@@ -169,6 +169,7 @@ CAPABILITIES(/obj/item/rig)
 	owns_many(nameof(installed_modules))
 	owns_one(nameof(rig_storage), on_destroy = ON_DESTROY_CONTAINED)
 
+MSG_DEF_SELF(rig/panel_shut, "The access panel is shut.")
 MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 MSG_DEF_SELF(rig/not_active, "The suit is not active.")
 MSG_DEF_SELF(rig/visor, "The hardsuit does not have a configurable visor.")
@@ -720,6 +721,12 @@ MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
 		perform_op(M, src, "put_on", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 		return
 	put_on_done(M)
+
+/// Requirement for the cell grid: the cell is reached through the open access panel, and taken out with a screwdriver (rig_attackby.dm).
+/obj/item/rig/proc/cell_reachable(datum/act/op/A)
+	if(!open)
+		return MSG(rig/panel_shut)
+	return grid_screwdriver_held(A)
 
 /obj/item/rig/proc/put_on_cancelled(datum/act/op/A)
 	put_on_failed(A.actor)

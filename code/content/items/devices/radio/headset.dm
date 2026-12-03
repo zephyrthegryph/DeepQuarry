@@ -20,7 +20,7 @@
 
 
 CAPABILITIES(/obj/item/radio/headset)
-	cell_grid(w = 2, h = 1, holds = list(nameof(keyslot1), nameof(keyslot2)))
+	cell_grid(w = 2, h = 1, holds = list(nameof(keyslot1), nameof(keyslot2)), access = needs(req(PROC_REF(grid_screwdriver_held))))
 	double_click_on("cell_grid.open")
 	setup(PROC_REF(prepare_key_channels))
 	configure(item_worn(slots = SLOT_EARS))

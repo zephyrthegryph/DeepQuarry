@@ -173,7 +173,7 @@ CAPABILITIES(/obj/item/toy/plushie/carp)
 	return OP_OK
 
 CAPABILITIES(/obj/item/toy/plushie)
-	cell_grid(w = 1, h = 1, holds = nameof(stored_item))
+	cell_grid(w = 1, h = 1, holds = nameof(stored_item), access = needs(req_is(nameof(opened), TRUE, because = MSG(plushie/sewn_shut))))
 	double_click_on("cell_grid.open")
 	configure(item_sounds(drop = SFX_ITEMS_DROP_PLUSHIE))
 	owns_one(nameof(stored_item), /obj/item)
@@ -200,12 +200,12 @@ CAPABILITIES(/obj/item/toy/plushie)
 
 	if(istype(I, /obj/item/threadneedle) && opened)
 		to_chat(user, "You sew the hole underneath [src].")
-		opened = FALSE
+		set_opened(FALSE)
 		return OP_PASS
 
 	if(is_sharp(I) && !opened)
 		to_chat(user, "You open a small incision in [src]. You can place tiny items inside.")
-		opened = TRUE
+		set_opened(TRUE)
 		return OP_PASS
 
 	if( (!(I.w_class > w_class)) && opened)

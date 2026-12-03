@@ -32,7 +32,7 @@
 	var/effect_color = "#99FFFF"							// Allows for changing shield colors. Default cyan.
 
 CAPABILITIES(/obj/item/personal_shield_generator)
-	cell_grid(w = 1, h = 2, holds = nameof(bcell))
+	cell_grid(w = 1, h = 2, holds = nameof(bcell), access = needs(req(PROC_REF(cell_reachable))))
 	double_click_on("cell_grid.open")
 	configure(atom_rules(description_fluff = "A relatively new invention, made in a collaboration between Hephaestus Industries and a startup known as Kuznetsova Enterprise in the year \
 	2322. Numerous variants of the device have been made for specific tasks, ranging from riot control, mining, biohazard containment, and search and rescue, among \
@@ -195,6 +195,12 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 	else
 		return OP_DECLINE
 	return TRUE
+
+/// Requirement for the cell grid: the cell comes out with a screwdriver, and the parry cell not at all, as the screwdriver op has it.
+/obj/item/personal_shield_generator/proc/cell_reachable(datum/act/op/A)
+	if(istype(grid_taken(A), /obj/item/cell/device/shield_generator/parry))
+		return MSG(shield_generator/no_cell)
+	return grid_screwdriver_held(A)
 
 /// A built-in shield cell (not the parry one): taking it out destroys it.
 /obj/item/personal_shield_generator/proc/cell_builtin(datum/act/A)

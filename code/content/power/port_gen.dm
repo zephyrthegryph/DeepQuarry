@@ -681,7 +681,7 @@ CAPABILITIES(/obj/machinery/power/rtg/fake_gen)
 		asplod()
 
 CAPABILITIES(/obj/machinery/power/rtg/abductor)
-	cell_grid(w = 1, h = 2, holds = nameof(cell))
+	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req_operable()))
 	double_click_on("cell_grid.open")
 	owns_one(nameof(cell), /obj/item/cell/void, starts = nameof(starting_cell))
 	op("take_cell", hand(), label("Take out"), wait(0), when(req_empty_hand()), when(nameof(cell)), needs(req_operable()), then(PROC_REF(cell_taken)))

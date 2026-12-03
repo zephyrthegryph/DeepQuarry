@@ -126,8 +126,9 @@
 
 
 CAPABILITIES(/obj/machinery/biogenerator)
-	cell_grid(w = 1, h = 2, holds = nameof(beaker))
+	cell_grid(w = 6, h = 4, slot = CONTAINER_SLOT_BIOGENERATOR, holds = nameof(beaker))
 	double_click_on("cell_grid.open")
+	slot(CONTAINER_SLOT_BIOGENERATOR, fits = part_make(/datum/entry/part/req/storage/cells))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 40))
 	reagents(1000)
@@ -229,33 +230,26 @@ CAPABILITIES(/obj/machinery/biogenerator)
 	else if(processing)
 		to_chat(user, span_notice("\The [src] is currently processing."))
 	else if(istype(O, /obj/item/storage/bag/plants))
-		var/i = 0
-		for(var/obj/item/reagent_containers/food/snacks/grown/G in contents)
-			i++
-		if(i >= 10)
+		var/moved = 0
+		var/full = FALSE
+		for(var/obj/item/reagent_containers/food/snacks/grown/G in contents_of(O))
+			if(!move_into(src, CONTAINER_SLOT_BIOGENERATOR, G, user))
+				full = TRUE
+				break
+			moved++
+		if(full && !moved)
 			to_chat(user, span_notice("\The [src] is already full! Activate it."))
+		else if(full)
+			to_chat(user, span_notice("You fill \the [src] to its capacity."))
 		else
-			for(var/obj/item/reagent_containers/food/snacks/grown/G in contents_of(O))
-				if(!own_bring_in(src, nameof(contents), G, null, user, TRUE, null, FALSE))
-					continue
-				i++
-				if(i >= 10)
-					to_chat(user, span_notice("You fill \the [src] to its capacity."))
-					break
-			if(i < 10)
-				to_chat(user, span_notice("You empty \the [O] into \the [src]."))
-
-
+			to_chat(user, span_notice("You empty \the [O] into \the [src]."))
 	else if(!istype(O, /obj/item/reagent_containers/food/snacks/grown))
 		to_chat(user, span_notice("You cannot put this in \the [src]."))
 	else
-		var/i = 0
-		for(var/obj/item/reagent_containers/food/snacks/grown/G in contents)
-			i++
-		if(i >= 10)
+		if(!cell_grid_of(src)?.room_for(src, O))
 			to_chat(user, span_notice("\The [src] is full! Activate it."))
 		else
-			if(!own_bring_in(src, nameof(contents), O, null, user, TRUE, null, FALSE))
+			if(!move_into(src, CONTAINER_SLOT_BIOGENERATOR, O, user))
 				return TRUE
 			to_chat(user, span_notice("You put \the [O] in \the [src]"))
 	return TRUE
@@ -276,7 +270,7 @@ CAPABILITIES(/obj/machinery/biogenerator)
 		to_chat(user, span_notice("The biogenerator is in the process of working."))
 		return
 	var/S = 0
-	for(var/obj/item/reagent_containers/food/snacks/grown/I in contents)
+	for(var/obj/item/reagent_containers/food/snacks/grown/I in slot_contents(CONTAINER_SLOT_BIOGENERATOR))
 		S += 5
 		if(I.reagents.get_reagent_amount(REAGENT_ID_NUTRIMENT) < 0.1)
 			set_points(points + 1)
@@ -295,6 +289,16 @@ CAPABILITIES(/obj/machinery/biogenerator)
 /obj/machinery/biogenerator/proc/finish_processing()
 	set_processing(0)
 	play_sfx(src, SFX_MACHINES_BIOGENERATOR_END)
+
+/// Every move in or out of the plant slot: a newcomer gets the first free cell, a leaver gives its cell up.
+/obj/machinery/biogenerator/on_slot_changed(slot_id, atom/movable/thing, inserted)
+	. = ..()
+	if(slot_id != CONTAINER_SLOT_BIOGENERATOR)
+		return
+	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
+		cell_place_set(thing, null, null)
+	if(inserted)
+		cell_grid_of(src)?.settle(src)
 
 /obj/machinery/biogenerator/RefreshParts()
 	..()

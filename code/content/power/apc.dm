@@ -154,7 +154,7 @@ MSG_DEF(apc/replaced_cover, "You replace the damaged APC cover with a new one.",
 MSG_DEF(apc/reset_done, "You finish resetting the APC.", "%U% resets the APC with a beep from %I%.")
 
 CAPABILITIES(/obj/machinery/power/apc)
-	cell_grid(w = 1, h = 2, holds = nameof(cell))
+	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req_space_open(SPACE_CELL)))
 	double_click_on("cell_grid.open")
 	on_notice(/datum/notice/machinery_broken, then(PROC_REF(apc_broken)))
 	configure(atom_rules(integrity_failure = 0.5, description_antag = "This can be emagged to unlock it.  It will cause the APC to have a blue error screen. \

@@ -37,7 +37,9 @@ CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	var/list/occ = C?.occupancy(holder)
 	var/gw = C?.width(holder)
 	var/atom/movable/there = occ && gw ? occ[cell_x + (cell_y - 1) * gw] : null
-	if(there)
+	if(there && !istype(holder, /obj/item/storage) && !length(params2list(A.params) & list("shift", "alt", "ctrl")))
+		cell_grid_take(holder, there, user) // a thing a holder keeps in a var comes out through the grid's op (its step is asked)
+	else if(there)
 		input_submit(new /datum/input_event/click(user, there, null, null, A.params))
 		cell_grid_refresh(holder)
 	return TRUE
@@ -48,6 +50,13 @@ CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	if(!thing || !user)
 		return TRUE
 	var/atom/target = click_target(user)
+	// An empty hand on a thing a holder keeps in a var (a device's cell, a machine's beaker) takes it out through the grid's own op, so the
+	// holder's step (an open panel, a screwdriver) is asked; a storage item's thing is clicked as ever (it is picked up).
+	var/list/mods = params2list(A.params)
+	if(target == thing && !istype(holder, /obj/item/storage) && !mods["shift"] && !mods["alt"] && !mods["ctrl"])
+		log_input("Input: [key_name(user)] clicked [thing] ([thing.type]) in the grid of [holder]: taking it out")
+		cell_grid_take(holder, thing, user)
+		return TRUE
 	log_input("Input: [key_name(user)] clicked [thing] ([thing.type]) in the grid of [holder]: the click goes to [target]")
 	input_submit(new /datum/input_event/click(user, target, null, null, A.params))
 	cell_grid_refresh(holder)

@@ -88,6 +88,16 @@ Live windows: `cell_grid()` declares `on_change()` of each held var and of the s
 (`cond_published(SLOT_OCCUPANCY_KEY)`), so an open window redraws whenever the contents change by any path (a machine's own op, a timer, another
 player), with no polling.
 
+Tool steps: a holder whose part today needs a step to come out or go in (a screwdriver, an open panel or hatch, a machine not busy) declares
+it as `access = needs(...)` on its `cell_grid()`. Through the grid a thing is taken out by the op `cell_grid.take_out` and put in by
+`cell_grid.put_in` (`cell_grid_take()`, `cell_grid_insert()`), and both ops carry that requirement; put in then goes on through the holder's own
+ops, which keep their own requirements. A held-tool step is `grid_screwdriver_held()` (`code/content/items/grid_access.dm`), an open state reuses
+the holder's own requirement proc or `req_is(var)`. An empty-hand click on a piece of such a holder takes the thing out through the op; a storage
+item's thing is clicked as ever (picked up).
+
+Sizes from a proc: `cell_grid(size = PROC_REF(x))` sizes the grid from the holder (a magazine: `max_ammo` cells, ten to a row, so 100 rounds is
+10x10). The magazine's `stored_ammo` stays the one count; loading, unloading and firing are unchanged, the grid only places the rounds.
+
 ## Closets and crates
 
 The interior slot's capacity units are gone: `/obj/structure/closet` has `grid_w`/`grid_h` (a locker 8x5, a crate 10x8; the lockers that
@@ -124,14 +134,21 @@ Relation vars (`holds =`, opened by `double_click_on("cell_grid.open")`; a subty
 
 ### Left out, with reasons (each needs a decision or a model change first)
 
-- **Microwave, biogenerator's plants, toilet cistern**: items sit in plain `contents` (`own_bring_in(src, nameof(contents))`), not a slot or a
-  declared var. Converting them means giving each a ledger slot; no new state was invented here.
-- **Ovens, fryers, grills (appliances)**: `cooking_objs` holds `/datum/cooking_item` records that wrap the container.
-- **Smartfridge stock and vending stock**: `/datum/stored_item` records with counted copies that have no atom.
-- **Seed storage**: `/datum/seed_pile` records. **Autolathe and other lathes**: inserted sheets become material amounts.
-  **Hydroponics trays**: the plant is a seed datum. **Item bank**: stores a type in the savefile, holds nothing.
-- **Disposal unit**: a ledger slot with no size limit that takes mobs; a grid would add a limit it never had.
-- **Ammo magazines**: rounds up to 100 per magazine; a grid would need a second size var pair (or a cap of 12x10 rounds).
+Out of scope by decision (2026-12-03), they keep their menus: smartfridges and vending stock (counted records), seed storage, lathes
+(material amounts), hydroponics trays (a seed datum), ovens, fryers and grills (cooking records), the and the item bank (stores a type, holds nothing).
+
+Disposal units (2026-12-03, reversing the earlier call): the bin's ledger slot is an 8x6 grid (two people at 4x5, or one and the trash around
+them); what has no free rectangle is refused; flushing empties it as before.
+
+Creatures scale: a creature's footprint is its mob_size band's shape times its `size_multiplier`, rounded, at least 1x1
+(`/mob/living/grid_footprint()`); a creature carried as an item (`/obj/item/holder`) takes its own scaled cells in any grid. A creature resized
+while stored (an `on_change(nameof(size_multiplier))` part on `/mob/living`) is placed again for its new size, and put out on the holder's turf
+(logged) when no rectangle is free for it any more.
+
+Converted to a real slot (2026-12-03): the microwave's ingredients, the biogenerator's plants and the toilet cistern's stash each have a ledger slot
+of their own that the grid shows, with the holder's other contents (parts, board, beaker) left out of it.
+
+Kept as is by decision, noted: the mass body bag holds 6 bodies (12x10 cap, a person 4x5), it held 12.
 - **Ceiling lights**: thousands of instances, and the bulb is changed with a click already.
 - **Parts fitted by a construction step** (frames, circuits, airlock electronics, modular computer hardware, mech parts), mob and AI internals,
   datum or record vars.
@@ -153,4 +170,8 @@ counts to cells.
 2. Tiny things take a whole cell.
 3. Rotation is R or a right click while dragging (middle click removed).
 4. Windows update live (on_change of the contents).
-5. The per-item placement row is accepted; its roundstart count is measured by the census test.
+5. The per-item placement row is accepted; its roundstart count is measured by the census test (Southern Cross: 1714 storage items, 11377
+   stored items, 11377 placement rows, 0 unplaced).
+6. Tool steps are requirements on the grid's take and put (`access`).
+7. Ammo magazines get grids (one cell a round, ten to a row); the families above stay off the grid.
+8. Disposals get a grid; creature footprints scale with size_multiplier, and a creature that outgrows its grid is put out.

@@ -48,7 +48,7 @@
 	var/efficiency = 1
 
 CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
-	configure(cell_grid(w = 5, h = 2, holds = list(nameof(holding), nameof(cell), nameof(InputBeaker), nameof(OutputBeaker))))
+	configure(cell_grid(w = 5, h = 2, holds = list(nameof(holding), nameof(cell), nameof(InputBeaker), nameof(OutputBeaker)), access = needs(req(PROC_REF(cell_reachable)))))
 	setup(PROC_REF(remember_base_state))
 	started_work(step = PROC_REF(work_step), starts = TRUE, wakes_on = list(nameof(on), STAT_OPERABLE), unpowered = TRUE)
 	op("distillery_toggle_power", menu(), when(req_actor_kind(/mob/living)), needs(req_capable()), label("Toggle Distillery Heating"), then(PROC_REF(interaction_distillery_toggle_power)))

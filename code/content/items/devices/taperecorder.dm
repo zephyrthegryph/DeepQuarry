@@ -15,7 +15,7 @@ MATERIAL_MIX(/obj/item/taperecorder, list(MAT_STEEL = 60,MAT_GLASS = 30))
 	COOLDOWN_DECLARE(canprint)
 
 CAPABILITIES(/obj/item/taperecorder)
-	cell_grid(w = 1, h = 1, holds = nameof(mytape))
+	cell_grid(w = 1, h = 1, holds = nameof(mytape), access = needs(req(PROC_REF(tape_reachable))))
 	double_click_on("cell_grid.open")
 	configure(movable_motion(throw_range = 20, throw_speed = 4))
 	configure(item_worn(slots = SLOT_BELT))
@@ -49,6 +49,13 @@ CAPABILITIES(/obj/item/taperecorder)
 
 MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 
+
+/// Requirement for the cell grid: the tape comes out as the eject does (can_eject(): a jammed recorder keeps it).
+/obj/item/taperecorder/proc/tape_reachable(datum/act/op/A)
+	if(!mytape)
+		return null
+	var/reason = can_eject(A.actor, src, null)
+	return reason == TRUE ? null : reason
 
 /obj/item/taperecorder/proc/hand_eject_refusal(datum/act/op/A)
 	var/reason = can_hand_eject(A.actor, src, A.held)

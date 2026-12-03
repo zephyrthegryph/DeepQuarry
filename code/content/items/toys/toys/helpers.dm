@@ -27,7 +27,7 @@ CAPABILITIES(/obj/random/carp_plushie)
 			. += span_italics("You can see something in there...")
 
 CAPABILITIES(/obj/structure/plushie)
-	cell_grid(w = 1, h = 2, holds = nameof(stored_item))
+	cell_grid(w = 1, h = 2, holds = nameof(stored_item), access = needs(req_is(nameof(opened), TRUE, because = MSG(plushie/sewn_shut))))
 	double_click_on("cell_grid.open")
 	owns_one(nameof(stored_item), /obj/item)
 	op("punch", hand(), stance(I_HURT), label("Punch"), then(PROC_REF(interaction_punch)))
@@ -90,12 +90,12 @@ CAPABILITIES(/obj/structure/plushie)
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/threadneedle) && opened)
 		to_chat(user, "You sew the hole in [src].")
-		opened = FALSE
+		set_opened(FALSE)
 		return OP_PASS
 
 	if(is_sharp(I) && !opened)
 		to_chat(user, "You open a small incision in [src]. You can place tiny items inside.")
-		opened = TRUE
+		set_opened(TRUE)
 		return OP_PASS
 
 	if(opened)
@@ -214,4 +214,5 @@ CAPABILITIES(/obj/random/miniature)
 	READS_FROM() // a mind is set when a player takes the body; asked when the name is given
 	return !!M?.mind
 
+MSG_DEF_SELF(plushie/sewn_shut, "It is sewn shut.")
 MSG_DEF_SELF(plushie/no_mind, "You can't think of a name.")

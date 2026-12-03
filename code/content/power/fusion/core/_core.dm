@@ -40,7 +40,7 @@ MSG_DEF(fusion_core/sample_loaded, "You secure %I% in %T%'s shielded treatment c
 // replacer works and a multitool sets its ident.
 
 CAPABILITIES(/obj/machinery/power/fusion_core)
-	cell_grid(w = 1, h = 2, holds = nameof(material_sample))
+	cell_grid(w = 1, h = 2, holds = nameof(material_sample), access = needs(req_empty(nameof(owned_field), because = MSG(fusion_core/field_on))))
 	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(uses_power(idle = 50, active = 500))

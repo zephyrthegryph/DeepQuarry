@@ -34,7 +34,9 @@
 	var/loop_cycles = 0
 	var/loop_wait = 1 SECOND
 
-	var/item_capacity = 20
+	/// Columns and rows of its ingredient grid (RefreshParts() sizes them from its matter bins).
+	var/grid_w = 10
+	var/grid_h = 2
 	var/appliancetype = MICROWAVE
 	var/datum/looping_sound/microwave/soundloop
 
@@ -45,6 +47,9 @@ MSG_DEF_SELF(microwave/running, "it is running")
 MSG_DEF(microwave/ejecting, span_notice("You try to open %T% and remove its contents."), span_notice("%U% tries to open %T% and remove its contents."))
 
 CAPABILITIES(/obj/machinery/microwave)
+	cell_grid(w = nameof(/obj/machinery/microwave::grid_w), h = nameof(/obj/machinery/microwave::grid_h), slot = CONTAINER_SLOT_MICROWAVE)
+	double_click_on("cell_grid.open")
+	slot(CONTAINER_SLOT_MICROWAVE, fits = part_make(/datum/entry/part/req/storage/cells))
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_PANEL | MACHINE_MAINT_FRAME))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_BUTTON, click_volume = 30))
@@ -96,7 +101,10 @@ CAPABILITIES(/obj/machinery/microwave)
 		set_icon('icons/obj/kitchen.dmi')
 
 	// Upgrade the microwave based on the ratings of its components
-	item_capacity = (advanced_microwave ? 40 : 10) * mbrating
+	// What the old item count allowed ((40 or 10) per bin rating) is the number of cells, ten to a row, as many rows as the grid can have.
+	var/cells = max(1, (advanced_microwave ? 40 : 10) * mbrating)
+	set_grid_w(min(cells, 10))
+	set_grid_h(min(CEILING(cells / grid_w, 1), CELL_GRID_MAX_H))
 	reagents.maximum_volume = (advanced_microwave ? 200 : 40) * mbrating
 	efficiency = mlrating
 	set_active_power_usage(max(100, 2000 / caprating))
@@ -232,34 +240,38 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 	post_state_change()
 	return OP_OK
 
+/// Whether the ingredient grid has a free rectangle for `thing`.
+/obj/machinery/microwave/proc/has_room_for(atom/movable/thing)
+	return !!cell_grid_of(src)?.room_for(src, thing)
+
+/// Old attackby ingredient loading: a kitchen ingredient (one of a stack) or a bag of plants goes into the ingredient grid, or is refused for want of room.
 /obj/machinery/microwave/proc/try_insert_item(obj/item/O, mob/user)
 	if(is_type_in_list(O, kitchen_acceptable_items()))
-		if(length(cookingContents()) >= (item_capacity))
+		if(!has_room_for(O))
 			to_chat(user, span_warning("\The [src] is full of ingredients, you cannot put more."))
 			return TRUE
 		var/obj/item/stack/our_stack = O
 		if(istype(our_stack) && our_stack.get_amount() > 0)
 			var/obj/item/stack/St = our_stack.split(1)
-			St.forceMove(src)
+			if(!move_into(src, CONTAINER_SLOT_MICROWAVE, St, user))
+				St.merge(our_stack) // it did not go in: the one taken off goes back on the stack
+				return TRUE
 			act_message(user, src, MSG_SELF(span_notice("You add one [O] to %T%.")), MSG_OTHERS(span_notice(span_bold("%U%") + " has added one [O] to %T%.")))
 			return TRUE
-		if(!own_bring_in(src, nameof(contents), O, null, user, TRUE, null, FALSE))
+		if(!move_into(src, CONTAINER_SLOT_MICROWAVE, O, user))
 			return TRUE
 		act_message(user, src, MSG_SELF(span_notice("You add %I% to %T%.")), MSG_OTHERS(span_infoplain(span_bold("%U%") + " has added %I% to %T%.")), item = O)
 		return TRUE
 	if(istype(O, /obj/item/storage/bag/plants)) // There might be a better way about making plant bags dump their contents into a microwave, but it works.
-		var/obj/item/storage/bag/plants/bag = O
 		var/failed = 1
 		for(var/obj/item/G in contents_of(O))
 			if(!G.reagents || !G.reagents.total_volume)
 				continue
 			failed = 0
-			if(length(cookingContents()) >= (item_capacity))
+			if(!has_room_for(G))
 				to_chat(user, span_warning("\The [src] is full of ingredients, you cannot put more."))
 				return TRUE
-			bag.remove_from_storage(G, src)
-			if(length(cookingContents()) >= (item_capacity))
-				break
+			move_into(src, CONTAINER_SLOT_MICROWAVE, G, user)
 
 		if(failed)
 			to_chat(user, "Nothing in \the [O] can be used for cooking.")
@@ -522,7 +534,7 @@ MSG_DEF(microwave/clean_begins, span_notice("You start to clean %T%."), span_inf
 			valid = TRUE
 
 	for(var/atom/movable/R as anything in cooked_items)
-		R.forceMove(src) //Move everything from the buffer back to the container
+		move_into(src, CONTAINER_SLOT_MICROWAVE, R, force = TRUE) //Move everything from the buffer back to the container, as it always came back whatever its size
 
 	QDEL_NULL(temp)//Delete buffer object
 
@@ -648,17 +660,19 @@ CAPABILITIES(/transformation/kitchen/splat)
 
 	. = ..()
 
-/obj/machinery/microwave/proc/cookingContents() // this is a better way to deal with the contents of a microwave, since the previous method is stupid.
-	var/list/workingList = contents.Copy() // Using the copy proc because otherwise the two lists seem to become soul bonded.
-	if(component_parts)
-		workingList -= component_parts
-	workingList -= circuit
-	if(paicard)
-		workingList -= paicard
-	for(var/M in workingList)
-		if(istype(M, circuit)) // Yes, we remove circuit twice. Yes, it's necessary. Yes, it's stupid.
-			workingList -= M
-	return workingList
+/// What is being cooked: the things in the ingredient slot (its parts, board and pAI card are in its internals, not here). A fresh list.
+/obj/machinery/microwave/proc/cookingContents()
+	return slot_contents(CONTAINER_SLOT_MICROWAVE)
+
+/// Every move in or out of the ingredient slot: a newcomer gets the first free cell, a leaver gives its cell up.
+/obj/machinery/microwave/on_slot_changed(slot_id, atom/movable/thing, inserted)
+	. = ..()
+	if(slot_id != CONTAINER_SLOT_MICROWAVE)
+		return
+	if(!inserted && STATE_REF(thing, movable_misc, grid_holder) == src)
+		cell_place_set(thing, null, null)
+	if(inserted)
+		cell_grid_of(src)?.settle(src)
 
 #undef MICROWAVE_FLAGS
 #undef MICROWAVE_NORMAL

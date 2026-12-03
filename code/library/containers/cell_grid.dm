@@ -25,7 +25,7 @@
 
 GLOBAL_VAR_INIT(cell_grid_trace, FALSE)
 
-CAPABILITY_TYPE(cell_grid, CAP_CELL_GRID, /datum/capability/lib/cell_grid, key = NONE, w = null, h = null, slot = null, holds = null, opens = TRUE)
+CAPABILITY_TYPE(cell_grid, CAP_CELL_GRID, /datum/capability/lib/cell_grid, key = NONE, w = null, h = null, size = null, slot = null, holds = null, opens = TRUE, access = null)
 
 /datum/capability/lib/cell_grid
 
@@ -34,7 +34,11 @@ CAPABILITY_TYPE(cell_grid, CAP_CELL_GRID, /datum/capability/lib/cell_grid, key =
 
 /datum/capability/lib/cell_grid/entries()
 	. = list(
-		op("open", menu(), when(CAP_PROC(opens_here)), label("Look inside"), then(CAP_PROC(open_for))))
+		op("open", menu(), when(CAP_PROC(opens_here)), label("Look inside"), then(CAP_PROC(open_for))),
+		// Taking a thing out through the grid, and putting one in, of a holder that keeps it in a var: the holder's own step (an open panel, a
+		// screwdriver turned) is the `access` requirement, the same one its own ops ask today.
+		op("take_out", ai(), takes("thing"), access || list(), then(CAP_PROC(grid_take_op))),
+		op("put_in", ai(), takes("thing"), access || list(), then(CAP_PROC(grid_put_op))))
 	// Open windows follow the contents however they change: a ledger slot publishes its occupancy, a held var its own change.
 	if(slot)
 		. += on_change(cond_published(SLOT_OCCUPANCY_KEY), ANY, then(CAP_PROC(contents_changed)))
@@ -69,20 +73,64 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 	return isnum(value) ? value : fallback
 
 /datum/capability/lib/cell_grid/proc/width(atom/holder)
-	return clamp(setting(holder, w, 1), 1, CELL_GRID_MAX_W)
+	var/list/sized = size ? call(holder, size)() : null
+	return clamp(sized ? sized[1] : setting(holder, w, 1), 1, CELL_GRID_MAX_W)
 
 /datum/capability/lib/cell_grid/proc/height(atom/holder)
-	return clamp(setting(holder, h, 1), 1, CELL_GRID_MAX_H)
+	var/list/sized = size ? call(holder, size)() : null
+	return clamp(sized ? sized[2] : setting(holder, h, 1), 1, CELL_GRID_MAX_H)
+
+/// The op "take_out" (its `access` passed): the thing named comes out to the actor's hands, the holder's own way.
+/datum/capability/lib/cell_grid/proc/grid_take_op(datum/act/op/A)
+	var/obj/holder = A.holder
+	var/atom/movable/thing = handle_get(A.arg("thing"))
+	if(!istype(thing) || !(thing in things_in(holder)))
+		return OP_REFUSED
+	// A thing the holder keeps in a declared var is let go of first (the var is cleared through the relation, so the holder's own reactions to it
+	// run); it is owned again if it cannot be handed over.
+	var/held_in = held_var_of(holder, thing)
+	var/was_list = held_in && islist(holder.vars[held_in])
+	if(held_in)
+		rel_take(holder, held_in, was_list ? thing : null)
+	if(!holder.grid_take_out(thing, A.actor))
+		if(held_in && thing.loc == holder)
+			if(was_list)
+				rel_add(holder, held_in, thing)
+			else
+				rel_set(holder, held_in, thing)
+		log_world("CELL_GRID: [key_name(A.actor)] could not take [thing] ([thing.type]) out of [holder] ([holder.type])")
+		return OP_REFUSED
+	log_world("CELL_GRID: [key_name(A.actor)] took [thing] ([thing.type]) out of [holder] ([holder.type]) through its grid")
+	cell_grid_refresh(holder)
+	return OP_OK
+
+/// The name of the declared var (`holds`) of `holder` that keeps `thing`, or null (a slot's thing, or not held).
+/datum/capability/lib/cell_grid/proc/held_var_of(atom/holder, atom/movable/thing)
+	for(var/name in (islist(holds) ? holds : (holds ? list(holds) : list())))
+		var/value = holder.vars[name]
+		if(value == thing || (islist(value) && (thing in value)))
+			return name
+	return null
+
+/// The op "put_in" (its `access` passed): the thing named goes in, the holder's own way (grid_put_in()).
+/datum/capability/lib/cell_grid/proc/grid_put_op(datum/act/op/A)
+	var/obj/holder = A.holder
+	var/atom/movable/thing = handle_get(A.arg("thing"))
+	if(!istype(thing))
+		return OP_REFUSED
+	return holder.grid_put_in(thing, A.actor) ? OP_OK : OP_REFUSED
 
 /// What the holder keeps in its grid, a fresh list.
 /datum/capability/lib/cell_grid/proc/things_in(atom/holder)
 	. = list()
 	if(slot)
-		// The holder's contents, not slot_contents(): a ledger slot holder keeps everything it holds in that slot, and reading the ledger from
-		// inside its own adoption (on_slot_changed() while it syncs a box made full) would adopt the next thing and recurse once per thing.
-		FOR_REAL_CONTENTS(var/atom/movable/AM, holder)
-			. += AM
-		return
+		// The slot's things as the ledger has them now, without syncing it: syncing from inside its own adoption (on_slot_changed() while it adopts a
+		// box made full) would adopt the next thing and recurse once per thing. A thing not adopted yet arrives with its own on_slot_changed(); a
+		// holder sizing its grid at init syncs first (calibrate_size(), closet_collect_loose()).
+		var/datum/ledger/L = holder.containment_ledger()
+		var/list/in_slot = L?.slots[slot]
+		if(in_slot)
+			. += in_slot
 	var/list/names = islist(holds) ? holds : (holds ? list(holds) : null)
 	for(var/name in names)
 		var/value = holder.vars[name]
@@ -350,11 +398,32 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	log_world("CELL_GRID: [key_name(user)] put [thing] ([thing.type]) at [CELL_X(cell_placement(thing, holder))],[CELL_Y(cell_placement(thing, holder))] in [holder] ([holder.type])")
 	return TRUE
 
-/// Puts `thing` into `holder` the holder's own way (grid_put_in()), then draws its windows again. TRUE when it went in.
+/// Puts `thing` into `holder` through its grid's "put_in" op (the holder's `access` requirement, then its own way in: grid_put_in()), then draws its
+/// windows again. TRUE when it went in.
 /proc/cell_grid_insert(obj/holder, datum/capability/lib/cell_grid/C, atom/movable/thing, mob/user)
-	. = holder.grid_put_in(thing, user)
+	var/datum/op_result/result = perform_op(user, holder, "cell_grid.put_in", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("thing" = handle_of(thing)))
+	if(result?.outcome == ACT_REFUSED && user && result.reason)
+		to_chat(user, span_notice("\The [thing] won't go in \the [holder]: [reason_text(result.reason)]."))
 	cell_grid_refresh(holder)
-	return . && (thing in C.things_in(holder))
+	return result && result.outcome != ACT_REFUSED && (thing in C.things_in(holder))
+
+/// Takes `thing` out of `holder` through its grid's "take_out" op for `user` (the holder's `access` requirement first). TRUE when it came out.
+/proc/cell_grid_take(obj/holder, atom/movable/thing, mob/user)
+	var/datum/op_result/result = perform_op(user, holder, "cell_grid.take_out", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("thing" = handle_of(thing)))
+	if(result?.outcome == ACT_REFUSED && user && result.reason)
+		to_chat(user, span_notice("You can't take \the [thing] out of \the [holder]: [reason_text(result.reason)]."))
+	. = result && result.outcome != ACT_REFUSED && !(thing in cell_grid_of(holder)?.things_in(holder))
+	if(!.)
+		log_world("CELL_GRID: [key_name(user)] taking [thing] ([thing?.type]) out of [holder] ([holder?.type]) through its grid: [result ? "outcome [result.outcome], [reason_text(result.reason)]" : "no op ran"]; it is [thing?.loc == holder ? "still inside" : "out"]")
+
+/// Takes `thing` out of this holder for `user`: by default it goes to the user (grid_receive(): a hand, else the floor). A storage item's things are
+/// taken by a click on them, as ever.
+/obj/proc/grid_take_out(atom/movable/thing, mob/user)
+	return user?.grid_receive(thing, src)
+
+/// Receives `thing` taken out of `from` through a cell grid: a mob with hands takes it in one (/mob/living/grid_receive()).
+/mob/proc/grid_receive(atom/movable/thing, atom/from)
+	return FALSE
 
 /// Puts `thing` into this holder of a cell grid for `user`. By default the holder's own ops decide, as a click of the thing (held by `user`) on the
 /// holder: a machine's rules for its beaker stay its own. A storage item puts it in through its own insertion (/obj/item/storage/grid_put_in()).

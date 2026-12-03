@@ -187,12 +187,11 @@ CAPABILITIES(/obj/structure/toilet/wooden)
 		if(I.w_class > 3)
 			to_chat(user, span_notice("\The [I] does not fit."))
 			return OP_PASS
-		if(w_items + I.w_class > 5)
+		if(!cell_grid_of(src)?.room_for(src, I))
 			to_chat(user, span_notice("The cistern is full."))
 			return OP_PASS
-		user.drop_item()
-		I.forceMove(src)
-		w_items += I.w_class
+		if(!move_into(src, CONTAINER_SLOT_CISTERN, I, user))
+			return OP_PASS
 		to_chat(user, "You carefully place \the [I] into the cistern.")
 		return OP_PASS
 	return OP_PASS

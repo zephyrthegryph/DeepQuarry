@@ -76,7 +76,7 @@
 // The reagents datum acts as the machine's reaction vessel.
 
 CAPABILITIES(/obj/machinery/chemical_synthesizer)
-	cell_grid(w = 1, h = 2, holds = nameof(catalyst))
+	cell_grid(w = 1, h = 2, holds = nameof(catalyst), access = needs(req_is(nameof(busy), FALSE, because = MSG(chemical_synthesizer/busy))))
 	double_click_on("cell_grid.open")
 	per_type(nameof(dispense_reagents), PROC_REF(build_dispense_reagents), copy_on_write = TRUE)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_WRENCH))
@@ -242,6 +242,7 @@ CAPABILITIES(/obj/machinery/chemical_synthesizer)
 	add_cartridge(A.held, A.actor)
 	return OP_OK
 
+MSG_DEF_SELF(chemical_synthesizer/busy, "The machine is busy.")
 MSG_DEF_SELF(chemical_synthesizer/machine_down, "The clamp will not secure the catalyst while the machine is down.")
 MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract reagents from %I%.")
 

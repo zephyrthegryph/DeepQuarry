@@ -18,8 +18,10 @@ MATERIAL_MIX(/obj/item/suit_cooling_unit, list(MAT_STEEL = 15000, MAT_GLASS = 35
 
 	//TODO: make it heat up the surroundings when not in space
 
+MSG_DEF_SELF(suit_cooling/cover_shut, "the cover is screwed shut")
+
 CAPABILITIES(/obj/item/suit_cooling_unit)
-	cell_grid(w = 1, h = 2, holds = nameof(cell))
+	cell_grid(w = 1, h = 2, holds = nameof(cell), access = needs(req_is(nameof(cover_open), TRUE, because = MSG(suit_cooling/cover_shut))))
 	double_click_on("cell_grid.open")
 	configure(movable_motion(throw_range = 4, throw_speed = 1))
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_heatsink)))

@@ -1178,6 +1178,7 @@
 #include "code\content\items\contraband.dm"
 #include "code\content\items\falling_object.dm"
 #include "code\content\items\glassjar.dm"
+#include "code\content\items\grid_access.dm"
 #include "code\content\items\gunbox.dm"
 #include "code\content\items\holosign_creator.dm"
 #include "code\content\items\item_combat.dm"

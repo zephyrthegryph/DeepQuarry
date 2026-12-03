@@ -21,6 +21,12 @@
 #define CONTAINER_SLOT_VEHICLE_CAGE "vehicle"
 /// The wood and logs a bonfire or a fireplace burns.
 #define CONTAINER_SLOT_FUEL "fuel"
+/// The ingredients a microwave cooks (its own parts stay in its internals).
+#define CONTAINER_SLOT_MICROWAVE "microwave"
+/// The grown plants a biogenerator holds to process (its parts and beaker stay out of it).
+#define CONTAINER_SLOT_BIOGENERATOR "biogenerator"
+/// What a toilet's cistern holds (not a var name: "cistern" is the toilet's open-cistern flag).
+#define CONTAINER_SLOT_CISTERN "cistern_items"
 /// A transit tube pod's rider(s) (C11).
 #define CONTAINER_SLOT_TRANSIT_POD "transit_pod"
 /// What a glass jar or tank holds: coins, a creature or a spiderling.

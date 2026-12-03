@@ -182,15 +182,25 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 MSG_DEF(portable/cell_in, "You open the panel on %T% and insert %I%.", "%U% opens the panel on %T% and inserts %I%.")
 MSG_DEF(portable/cell_out, "You open the panel on %T% and remove the power cell.", "%U% opens the panel on %T% and removes the power cell.")
 MSG_DEF_SELF(portable/cell_present, "There is already a power cell installed.")
+MSG_DEF_SELF(portable/cell_fixed, "The power cell cannot be removed.")
 MSG_DEF_SELF(portable/no_cell, "There is no power cell installed.")
 
 CAPABILITIES(/obj/machinery/portable_atmospherics/powered)
-	configure(cell_grid(w = 3, h = 2, holds = list(nameof(holding), nameof(cell))))
+	configure(cell_grid(w = 3, h = 2, holds = list(nameof(holding), nameof(cell)), access = needs(req(PROC_REF(cell_reachable)))))
 	owns_one(nameof(cell), /obj/item/cell, starts = PROC_REF(starting_cell))
 	op("cell_in", item(/obj/item/cell), label("Insert power cell"), wait(0), when(nameof(use_cell)),
 		needs(req_empty(nameof(cell), because = MSG(portable/cell_present))), put_in(nameof(cell)), says(MSG(portable/cell_in)), then(PROC_REF(cell_changed)))
 	op("cell_out", tool(TOOL_SCREWDRIVER), label("Remove power cell"), when(nameof(removeable_cell)),
 		needs(req(PROC_REF(has_cell), because = MSG(portable/no_cell))), says(MSG(portable/cell_out)), then(PROC_REF(take_cell_out)))
+
+/// Requirement for the cell grid: the power cell comes out with a screwdriver, and only where it is removeable (cell_out); the tank is the bay's.
+/obj/machinery/portable_atmospherics/powered/proc/cell_reachable(datum/act/op/A)
+	var/thing = grid_taken(A)
+	if(!thing || thing != cell)
+		return null
+	if(!removeable_cell)
+		return MSG(portable/cell_fixed)
+	return grid_screwdriver_held(A)
 
 /// The cell it comes with (none by default).
 /obj/machinery/portable_atmospherics/powered/proc/starting_cell(datum/act/A)

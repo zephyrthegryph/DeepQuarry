@@ -28,8 +28,10 @@
 
 MSG_DEF_SELF(washing_machine/not_inside, "you aren't inside it")
 
+MSG_DEF_SELF(washing_machine/door_shut, "its door is shut")
+
 CAPABILITIES(/obj/machinery/washing_machine)
-	cell_grid(w = 10, h = 3, holds = nameof(washing))
+	cell_grid(w = 10, h = 3, holds = nameof(washing), access = needs(req(PROC_REF(door_open))))
 	double_click_on("cell_grid.open")
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 4 SECONDS, interface_sound = SFX_BUTTON, click_volume = 40))
@@ -211,6 +213,10 @@ CAPABILITIES(/obj/machinery/washing_machine)
 		set_state(FULL_CLOSED)
 	else
 		to_chat(user, "You can't shove [G?.grab_target()] in unless the washer is empty and open!")
+
+/// Requirement for the cell grid: what is inside is reached with the door open (a shut door lets everything out at once, toggle_door()).
+/obj/machinery/washing_machine/proc/door_open(datum/act/op/A)
+	return (read_once(state) in list(EMPTY_OPEN, FULL_OPEN, BLOODY_OPEN)) ? null : MSG(washing_machine/door_shut)
 
 /// Maintenance only on an empty, shut machine (otherwise the tool's click is taken and nothing happens).
 /obj/machinery/washing_machine/proc/idle_and_empty(datum/act/op/A)

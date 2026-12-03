@@ -102,7 +102,7 @@
 /datum/unit_test/dq_timed_pin_w11C/plushie_find_inside/setup_scene()
 	user = person()
 	var/obj/structure/plushie/P = allocate(/obj/structure/plushie, get_step(user, NORTH))
-	P.opened = TRUE
+	P.set_opened(TRUE)
 	var/obj/item/pen/hidden = allocate(/obj/item/pen, P.loc)
 	move_into(P, nameof(P.stored_item), hidden)
 	target = P
