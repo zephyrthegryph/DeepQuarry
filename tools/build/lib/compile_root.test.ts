@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copyBackOutputs, copyFileRetrying, LINK_ROOT_SUFFIX, lastUseMarker, poolRootName, releaseCompileRoot, removeLink, rootKey, rootPreference, sharedRootEnabled, syncCompileRoot, variantKey, withSharedCompileRoot } from './compile_root';
+import { copyBackOutputs, copyFileRetrying, daemonCompile, LINK_ROOT_SUFFIX, lastDaemonMarker, lastUseMarker, poolRootName, releaseCompileRoot, removeLink, rootKey, rootPreference, sharedRootEnabled, syncCompileRoot, variantKey, withSharedCompileRoot } from './compile_root';
 import { slotOrder } from './machine_slots';
 
 const made: string[] = [];
@@ -242,10 +242,10 @@ test('concurrent compiles of two worktrees take two roots, each a view of its ow
     trees.forEach((wt, tree) => {
       expect(fs.readFileSync(path.join(wt, 'deepquarry.dmb'), 'utf8')).toBe(`OUT ${tree}`);
     });
-    for (const name of fs.readdirSync(roots).filter((entry) => !entry.endsWith('.last-compile'))) {
+    for (const name of fs.readdirSync(roots).filter((entry) => !entry.endsWith('.last-compile') && !entry.endsWith('.last-daemon'))) {
       expect(fs.readdirSync(path.join(roots, name)).filter((entry) => fs.lstatSync(path.join(roots, name, entry)).isSymbolicLink())).toEqual([]);
     }
-    expect(fs.readdirSync(roots).filter((name) => !name.endsWith('.last-compile')).sort()).toEqual([`deepquarry${LINK_ROOT_SUFFIX}`, `deepquarry-r2${LINK_ROOT_SUFFIX}`]);
+    expect(fs.readdirSync(roots).filter((name) => !name.endsWith('.last-compile') && !name.endsWith('.last-daemon')).sort()).toEqual([`deepquarry${LINK_ROOT_SUFFIX}`, `deepquarry-r2${LINK_ROOT_SUFFIX}`]);
     // The last-use marker lives beside each root, never inside it (a new name there would change the root's folder listing).
     for (const name of [`deepquarry${LINK_ROOT_SUFFIX}`, `deepquarry-r2${LINK_ROOT_SUFFIX}`]) {
       expect(fs.existsSync(lastUseMarker(roots, name))).toBe(true);
@@ -257,4 +257,47 @@ test('concurrent compiles of two worktrees take two roots, each a view of its ow
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
   }
+});
+
+test('a worktree goes back to the root its daemon session lives in; one-shot compiles keep off other worktrees\' session roots', () => {
+  const roots = temp('roots');
+  const name = (index: number) => poolRootName('deepquarry', index, LINK_ROOT_SUFFIX);
+  const write = (file: string, worktree: string, at: number) => {
+    fs.writeFileSync(file, `${worktree}\n${new Date(at * 1000).toISOString()}\n`);
+    fs.utimesSync(file, at, at);
+  };
+  const server = 'E:/projects/dq-wt/test-server';
+  // The test server's daemon compile warmed root 1; since then a lane's one-shot compile used root 1 and another root 2.
+  write(lastDaemonMarker(roots, name(1)), server, 1000);
+  write(lastUseMarker(roots, name(1)), 'E:/projects/dq-wt/pool-1', 3000);
+  write(lastUseMarker(roots, name(2)), 'E:/projects/dq-wt/pool-2', 2000);
+  // Recency alone (no worktree) would send the next compile to root 1.
+  expect(rootPreference(roots, 'deepquarry', LINK_ROOT_SUFFIX, 2)).toEqual([1, 2]);
+  // The test server's next daemon compile goes back to its session's root, whoever compiled there since (case and slashes aside).
+  expect(rootPreference(roots, 'deepquarry', LINK_ROOT_SUFFIX, 2, server, true)).toEqual([1, 2]);
+  expect(rootPreference(roots, 'deepquarry', LINK_ROOT_SUFFIX, 2, 'e:\\projects\\dq-wt\\TEST-SERVER', true)).toEqual([1, 2]);
+  // A lane's one-shot compile takes the root no session lives in, though root 1 was used more recently.
+  expect(rootPreference(roots, 'deepquarry', LINK_ROOT_SUFFIX, 2, 'E:/projects/dq-wt/pool-3', false)).toEqual([2, 1]);
+  // A lane goes back to the root it compiled in last, unless that is another worktree's session root and a free one exists.
+  expect(rootPreference(roots, 'deepquarry', LINK_ROOT_SUFFIX, 2, 'E:/projects/dq-wt/pool-2', false)).toEqual([2, 1]);
+  expect(rootPreference(roots, 'deepquarry', LINK_ROOT_SUFFIX, 2, 'E:/projects/dq-wt/pool-1', false)).toEqual([1, 2]);
+  // Two session roots of other worktrees: the one whose daemon compile is older (its session most likely released) first.
+  write(lastDaemonMarker(roots, name(2)), 'E:/projects/dq-wt/pool-5', 1500);
+  write(lastUseMarker(roots, name(3)), 'E:/projects/dq-wt/pool-4', 500);
+  expect(rootPreference(roots, 'deepquarry', LINK_ROOT_SUFFIX, 3, 'E:/projects/dq-wt/pool-3', true)).toEqual([3, 1, 2]);
+  // The daemon switch: DQ_NATIVE_NO_DAEMON=1 is a one-shot compile.
+  expect(daemonCompile({})).toBe(true);
+  expect(daemonCompile({ DQ_NATIVE_NO_DAEMON: '1' })).toBe(false);
+});
+
+test('a daemon compile leaves the session marker beside its root, a one-shot compile only the last-use marker', async () => {
+  const roots = temp('roots');
+  const wt = worktree('a', { 'deepquarry.dme': 'dme', 'code/a.dm': 'A' });
+  const compile = async (_run: { root: string }) => ({ code: 0 });
+  await withSharedCompileRoot(wt, path.join(wt, 'deepquarry.dme'), (r: { code: number }) => r.code === 0, compile, () => {}, { DQ_COMPILE_ROOTS: roots, DQ_NATIVE_NO_DAEMON: '1' } as NodeJS.ProcessEnv);
+  const name = poolRootName('deepquarry', 1, LINK_ROOT_SUFFIX);
+  expect(fs.existsSync(lastUseMarker(roots, name))).toBe(true);
+  expect(fs.existsSync(lastDaemonMarker(roots, name))).toBe(false);
+  await withSharedCompileRoot(wt, path.join(wt, 'deepquarry.dme'), (r: { code: number }) => r.code === 0, compile, () => {}, { DQ_COMPILE_ROOTS: roots } as NodeJS.ProcessEnv);
+  expect(fs.readFileSync(lastDaemonMarker(roots, name), 'utf8').split('\n')[0]).toBe(path.resolve(wt));
 });

@@ -32,6 +32,9 @@ pub struct RetainedSemanticTree {
     predecessor_hints: Vec<u128>,
     /// Predecessors restored from a hint (`hint_predecessors`).
     predecessors_restored: u64,
+    /// Declaration identities whose tree this state restored, stored or found stored (`store_entry`): each new declaration
+    /// set is staged once, whichever path (rebuild, update, splice) resolved it.
+    stored_identities: std::collections::HashSet<u128>,
 }
 /// Resolved front ends on disk (`tree_codec`): a state with no retained entry (a new process or session) restores the
 /// stored entry of its skeleton rows and engine, admitted by the same comparison as a retained one; a tree resolved
@@ -41,6 +44,11 @@ pub trait StoredTrees: Send + Sync {
     fn load(&self, key: u128, admit: &mut dyn FnMut(&[u8]) -> bool);
     /// Offer each stored candidate of the tree with declaration identity `identity` to `admit` until it accepts one.
     fn load_by_identity(&self, identity: u128, admit: &mut dyn FnMut(&[u8]) -> bool);
+    /// Whether a tree of declaration identity `identity` is stored and readable (its alias record and the tree record it
+    /// names), so `store_entry` need not encode it again. A store that cannot tell answers false (the tree is staged again).
+    fn holds_identity(&self, _identity: u128) -> bool {
+        false
+    }
     /// Stage a record for `key`, findable by the tree's declaration identity `identity` as well; `encode` builds its bytes
     /// (`None`: nothing to store) and may run off the request path, but must finish before the request's cache batch is
     /// published.
@@ -306,11 +314,37 @@ impl RetainedSemanticTree {
                 continue;
             }
             self.predecessors_restored += 1;
+            self.stored_identities.insert(identity);
             return Some(entry);
         }
         None
     }
-    /// Stage the entry just built without a predecessor for the next process (`StoredTrees::store`).
+    /// Stage the retained entry for the next process (`StoredTrees::store`) unless its declaration set is stored already.
+    /// Every entry is staged, whichever path resolved it: a tree derived from a retained or restored predecessor (the update,
+    /// splice and rebuild paths) is the tree a session holding those rows holds, and the stored patch base of those rows
+    /// records its identity (`RetainedGeneration`, `Header::declarations`). Leaving derived trees out (before 2026-12-02)
+    /// broke the chain a new process follows: the newest stored base named a tree nobody stored ("no alias"), so the next
+    /// declaration edit in a new session or after an eviction restored an older predecessor, or none, and compiled whole.
+    /// Slots of a derived tree may differ from a fresh build's (stable-slot splice); compile output does not depend on slots
+    /// (`DMB_MEMBER_SLOT_SHUFFLE` proof), and the stored form keeps them, so a restore is the session's own tree.
+    fn store_entry(&mut self, path: &str) {
+        let (Some(store), Some(entry)) = (self.store.as_ref(), self.entry.as_ref()) else {
+            return;
+        };
+        let identity = entry.tree.identity;
+        if !self.stored_identities.insert(identity) {
+            return;
+        }
+        if store.holds_identity(identity) {
+            crate::change_set::record_outcome(format!(
+                "frontend stored tree: {identity:032x} ({path}) is stored already"
+            ));
+            return;
+        }
+        crate::change_set::record_outcome(format!("frontend stored tree: staging {identity:032x} ({path})"));
+        self.store_built();
+    }
+    /// Encode and stage the retained entry (`store_entry` decides whether to).
     fn store_built(&self) {
         let (Some(store), Some(entry)) = (self.store.as_ref(), self.entry.as_ref()) else {
             return;
@@ -732,7 +766,8 @@ impl RetainedSemanticTree {
             let mut ignore_errors = |_: &SnapshotError, _: &[Skeleton], _: &[Provenance]| {};
             let ignore: &mut dyn FnMut(&SnapshotError, &[Skeleton], &[Provenance]) = &mut ignore_errors;
             let difference = match RetainedSemanticTree::new().resolve(built, engine, ignore, executor) {
-                Ok(snapshot) => crate::tree_codec::first_difference(stored, &snapshot.tree),
+                // By declaration position: a stored tree a session derived (stable-slot splice) keeps that session's slots.
+                Ok(snapshot) => crate::metadata_update::splice::first_difference(stored, &snapshot.tree),
                 Err(error) => Some(format!("the built tree failed: {error:?}")),
             };
             crate::change_set::record_outcome(match &difference {
@@ -770,6 +805,7 @@ impl RetainedSemanticTree {
             let restored = entry.restored;
             if restored {
                 self.restored += 1;
+                self.stored_identities.insert(entry.tree.identity);
             }
             tick!("occurrences");
             report!(if restored { "restored" } else { "reuse" });
@@ -1000,6 +1036,7 @@ impl RetainedSemanticTree {
             }
             tick!("capture_dependencies");
             report!(if spliced_dependencies { "splice" } else { "update" });
+            self.store_entry(if spliced_dependencies { "splice" } else { "update" });
             return Ok(TreeSnapshot {
                 tree,
                 occurrences: Arc::new(occurrences),
@@ -1088,8 +1125,8 @@ impl RetainedSemanticTree {
             }
         });
         self.entry = next_entry;
-        if built_without_predecessor && !hinted_predecessor && self.entry.is_some() {
-            self.store_built();
+        if self.entry.is_some() {
+            self.store_entry(if built_without_predecessor && !hinted_predecessor { "built" } else { "rebuilt from a predecessor" });
         }
         self.rebuilds += 1;
         tick!("rebuild");
