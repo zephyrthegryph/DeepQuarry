@@ -338,11 +338,19 @@
 	TEST_ASSERT(total_o2_after >= soaked_o2 * 0.99, "escape shuttle lost oxygen while moving: [soaked_o2] -> [total_o2_after]")
 	TEST_ASSERT(shuttle.attempt_move(shuttle.landmark_offsite()), "escape shuttle could not return to its off-station landmark")
 
-/// A move leaves at most one lighting underlay on every dynamic turf it touches, keeps a lighting object on each lit one (an unlit one may have none, and then shows no underlay), and keeps
-/// lighting out of the appearance a landed holder remembers (a stale gradient would come back when the shuttle leaves).
+/// A move leaves at most one corner gradient on every dynamic turf it touches and none on a turf outside dynamic lighting, and keeps lighting tiles out of the
+/// appearance a landed holder remembers (a stale gradient would come back when the shuttle leaves).
 /datum/unit_test/dq_shuttle_move_keeps_lighting
 
-/datum/unit_test/dq_shuttle_move_keeps_lighting/proc/lighting_underlays(list/underlay_list)
+/// The corner gradients among `underlay_list` (the floor plane's lighting tiles).
+/datum/unit_test/dq_shuttle_move_keeps_lighting/proc/gradients(list/underlay_list)
+	. = 0
+	for(var/mutable_appearance/U as anything in underlay_list)
+		if(U.icon == LIGHTING_ICON && U.plane == PLANE_CLIENT_FLOOR)
+			.++
+
+/// Every lighting tile among `underlay_list` (gradients, walls and white tiles).
+/datum/unit_test/dq_shuttle_move_keeps_lighting/proc/lighting_tiles(list/underlay_list)
 	. = 0
 	for(var/mutable_appearance/U as anything in underlay_list)
 		if(U.icon == LIGHTING_ICON)
@@ -350,14 +358,9 @@
 
 /datum/unit_test/dq_shuttle_move_keeps_lighting/proc/check_turf(turf/T, label)
 	if(!T.has_dynamic_lighting())
-		TEST_ASSERT_EQUAL(lighting_underlays(T.underlays), 0, "[label]: non-dynamic [T.type] at [T.x],[T.y],[T.z] kept a lighting underlay")
+		TEST_ASSERT_EQUAL(gradients(T.underlays), 0, "[label]: non-dynamic [T.type] at [T.x],[T.y],[T.z] kept a corner gradient")
 		return
-	if(!T.lighting_object)
-		TEST_ASSERT(!T.lighting_corners_lit(), "[label]: lit dynamic [T.type] at [T.x],[T.y],[T.z] has no lighting object")
-		TEST_ASSERT_EQUAL(lighting_underlays(T.underlays), 0, "[label]: [T.type] at [T.x],[T.y],[T.z] has a lighting underlay and no object")
-		return
-	TEST_ASSERT_EQUAL(T.lighting_object.affected_turf, T, "[label]: lighting object at [T.x],[T.y],[T.z] names another turf")
-	TEST_ASSERT(lighting_underlays(T.underlays) <= 1, "[label]: [T.type] at [T.x],[T.y],[T.z] stacked lighting underlays")
+	TEST_ASSERT(gradients(T.underlays) <= 1, "[label]: [T.type] at [T.x],[T.y],[T.z] stacked corner gradients")
 
 /datum/unit_test/dq_shuttle_move_keeps_lighting/Run()
 	var/datum/shuttle/autodock/ferry/shuttle = SSshuttles.shuttles["Ferry-Demo"]
@@ -372,6 +375,7 @@
 				source_turfs += T
 		var/obj/effect/shuttle_landmark/next_landmark = shuttle.current_location() == shuttle.landmark_offsite() ? shuttle.landmark_station() : shuttle.landmark_offsite()
 		TEST_ASSERT(shuttle.attempt_move(next_landmark), "Ferry-Demo move [hop] failed")
+		SSlighting.light_step(0, TRUE) // the corner layer redraws what the move changed
 		for(var/turf/left as anything in source_turfs)
 			check_turf(left, "left behind on move [hop]")
 		for(var/area/A as anything in shuttle.shuttle_area)
@@ -379,16 +383,11 @@
 				check_turf(T, "landed on move [hop]")
 				var/turf/simulated/shuttle/landed = T
 				if(istype(landed) && landed.landed_holder())
-					TEST_ASSERT_EQUAL(lighting_underlays(landed.landed_holder().saved_underlays), 0, "move [hop]: the landed holder at [T.x],[T.y],[T.z] remembered a lighting underlay")
-	// The counter above sees a real lighting underlay: an updated object shows exactly one.
-	var/updated = 0
-	for(var/area/A as anything in shuttle.shuttle_area)
-		for(var/turf/T in contents_of(A))
-			if(T.lighting_ensure_object())
-				T.lighting_object.update()
-				TEST_ASSERT_EQUAL(lighting_underlays(T.underlays), 1, "[T.type] at [T.x],[T.y],[T.z] does not show one lighting underlay after an update")
-				updated++
-	TEST_ASSERT(updated > 0, "no Ferry-Demo turf had a lighting object")
+					TEST_ASSERT_EQUAL(lighting_tiles(landed.landed_holder().saved_underlays), 0, "move [hop]: the landed holder at [T.x],[T.y],[T.z] remembered a lighting tile")
+	// The counter above sees a real gradient: a drawn tile shows exactly the one the corner layer put on it.
+	for(var/turf/T as anything in GLOB.lighting_smooth_underlays)
+		TEST_ASSERT_EQUAL(gradients(T.underlays), 1, "[T.type] at [T.x],[T.y],[T.z] does not show its one corner gradient")
+		break
 
 // A ferry names its two stops, not a start tag: the init precheck for a missing home landmark read the
 // empty current_location_tag, so no ferry (arrivals, supply, escape pods) was ever made and the

@@ -1,5 +1,5 @@
 // Lighting smoothing (code/content/lighting/lighting_smoothing.dm): the corner layer shades each turf from four corner values that are the average of the turf
-// and the open turfs on its side of any wall, and switches off cleanly.
+// and the open turfs on its side of any wall.
 
 /// The screen objects client_glow_screen_objects() makes on first use: restored so the state guard sees no leak.
 /proc/dq_smoothing_keep_screens(datum/unit_test/T)
@@ -14,7 +14,7 @@
 		T.set_global(counter, 0)
 	for(var/table in list(nameof(GLOB.lighting_smooth_dirty), nameof(GLOB.lighting_smooth_underlays), nameof(GLOB.lighting_smooth_looks), nameof(GLOB.lighting_smooth_wall_kept)))
 		T.set_global(table, list())
-	corner_layer_clear() // the Rust layer's samples and queue start empty too (client lighting off clears it again at the end)
+	corner_layer_clear() // the Rust layer's samples and queue start empty too
 
 /// Steps the lighting system until the corner layer has nothing left to sample or draw.
 /proc/dq_smoothing_drain()
@@ -39,11 +39,9 @@
 /datum/unit_test/dq_lighting_smoothing_corners
 
 /datum/unit_test/dq_lighting_smoothing_corners/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	client_glow_counters_restore()
 	dq_smoothing_keep_screens(src)
 	TEST_ASSERT(LIGHTING_SMOOTH_GRADIENT_STATE in icon_states(LIGHTING_ICON), "the lighting icon has the gradient state the tiles use (states: [json_encode(icon_states(LIGHTING_ICON))])")
-	client_lighting_set(TRUE)
 	var/atom/movable/screen/plane_master/lighting/lit_master = new
 	client_glow_master_compose(lit_master)
 	TEST_ASSERT_NOTNULL(lit_master.filter_data?["client_spread_add"], "the lighting master still adds the wall spread, so a wall face is lit")
@@ -124,8 +122,6 @@
 		W.set_opacity(FALSE)
 	dq_smoothing_drain()
 	log_test("LIGHTING SMOOTHING CORNERS: [GLOB.lighting_smooth_samples_taken] samples ([GLOB.lighting_smooth_samples_changed] changed), [GLOB.lighting_smooth_corner_updates] corner reads, [GLOB.lighting_smooth_redraws] redraws, [round(GLOB.lighting_smooth_ms, 0.1)] ms in all, [length(GLOB.lighting_smooth_underlays)] lit tiles")
-	client_lighting_set(FALSE)
-	TEST_ASSERT_EQUAL(length(GLOB.lighting_smooth_underlays), 0, "switching client lighting off takes every gradient away")
 
 /// One light that keeps moving: each move samples only the turfs the light reached before and reaches now (not the whole box round it, opaque turfs and all), and
 /// redraws that leave a tile's levels as they were add no underlay. The counters are what the round's log line reports (samples/s, ms): the live round with corners
@@ -133,9 +129,7 @@
 /datum/unit_test/dq_lighting_smoothing_moving_light
 
 /datum/unit_test/dq_lighting_smoothing_moving_light/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	dq_smoothing_keep_screens(src)
-	client_lighting_set(TRUE)
 	var/turf/start = run_loc_floor_bottom_left
 	var/turf/next = locate(start.x + 1, start.y, start.z)
 	var/obj/machinery/light/L = allocate(/obj/machinery/light, start)
@@ -154,7 +148,6 @@
 	log_test("LIGHTING SMOOTHING MOVING LIGHT: [moves] moves, [GLOB.lighting_smooth_samples_taken - taken] samples ([round(per_move, 0.1)] a move, [GLOB.lighting_smooth_samples_changed - changed] changed), [GLOB.lighting_smooth_redraws - redraws] redraws, [ms] ms of wall time in all ([round(ms / moves, 0.1)] a move)")
 	// The room is 25 floor tiles; the old box dirtied (2r+1)^2 turfs twice a move, walls and all.
 	TEST_ASSERT(per_move <= 60, "a move samples only the turfs the light reaches ([per_move] a move)")
-	client_lighting_set(FALSE)
 
 /// A closed door blocks the corner layer like a wall, and a wall's face is lit by the wall spread. A column across the room is wall but for one
 /// airlock on the light's row: shut, the floor behind it stays dark and the door tile carries no gradient; open (its opacity is what the door changes), the light goes through; shut
@@ -163,9 +156,7 @@
 /datum/unit_test/dq_lighting_smoothing_doors
 
 /datum/unit_test/dq_lighting_smoothing_doors/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	dq_smoothing_keep_screens(src)
-	client_lighting_set(TRUE)
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/far = run_loc_floor_top_right
 	var/obj/machinery/light/L = allocate(/obj/machinery/light, T)
@@ -223,7 +214,6 @@
 	for(var/turf/W as anything in wall)
 		W.set_opacity(FALSE)
 	dq_smoothing_drain()
-	client_lighting_set(FALSE)
 
 /// Stairs for the stair lighting test: the test level has nothing above or below to keep a real stair for.
 /obj/structure/stairs/bottom/dq_test_up
@@ -240,9 +230,7 @@
 /datum/unit_test/dq_lighting_smoothing_stairs
 
 /datum/unit_test/dq_lighting_smoothing_stairs/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	dq_smoothing_keep_screens(src)
-	client_lighting_set(TRUE)
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/far = run_loc_floor_top_right
 	var/turf/up_turf = locate(T.x + 2, T.y, T.z)
@@ -274,14 +262,12 @@
 	TEST_ASSERT(max(up_got[1], up_got[2], up_got[3]) >= max(up_floor[1], up_floor[2], up_floor[3]), "the way up is no darker than its floor")
 	TEST_ASSERT(max(down_got[1], down_got[2], down_got[3]) <= max(down_floor[1], down_floor[2], down_floor[3]), "the way down is no lighter than its floor")
 	dq_smoothing_drain()
-	client_lighting_set(FALSE)
 
 /// The boot's corner backlog: an unlit open turf that joins a neighbourhood with no light in it queues no redraw (every corner it touches is dark either way), one with
 /// light near it does, and tiles whose corner levels are the same hold the one underlay.
 /datum/unit_test/dq_lighting_smoothing_boot_backlog
 
 /datum/unit_test/dq_lighting_smoothing_boot_backlog/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	dq_smoothing_keep_screens(src)
 	var/turf/T = run_loc_floor_bottom_left
 	var/list/dark = lighting_smooth_sample_of(T)
@@ -294,7 +280,6 @@
 	TEST_ASSERT(!lighting_smooth_sample(T), "the same dark sample again is no change")
 	corner_layer_clear()
 	// A light: lit tiles get gradients, and tiles at the same levels share one underlay.
-	client_lighting_set(TRUE)
 	var/obj/machinery/light/L = allocate(/obj/machinery/light, T)
 	dq_smoothing_drain()
 	TEST_ASSERT_NOTNULL(L.light?.glow_reach_key, "the fixture glows")
@@ -311,7 +296,6 @@
 	for(var/levels in by_levels)
 		TEST_ASSERT(GLOB.lighting_smooth_looks[levels] == by_levels[levels], "the underlay shown for the levels [levels] is the one held for them")
 	log_test("LIGHTING SMOOTHING BOOT BACKLOG: [length(GLOB.lighting_smooth_underlays)] lit tiles, [GLOB.lighting_smooth_look_made] gradients made, [GLOB.lighting_smooth_look_hits] shared, [GLOB.lighting_smooth_dark_joined] unlit joins, [GLOB.lighting_smooth_redraws] redraws")
-	client_lighting_set(FALSE)
 
 /// The Rust corner layer samples what the DM model works out (client_flat_light_rgb(T), a stair's scale): a white light, a coloured one beside it and a wall
 /// across the room, every open turf of the room compared. Then the draw: every tile the layer drew carries the underlay of the levels it holds, and a quiet step
@@ -319,9 +303,7 @@
 /datum/unit_test/dq_lighting_smoothing_rust_parity
 
 /datum/unit_test/dq_lighting_smoothing_rust_parity/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	dq_smoothing_keep_screens(src)
-	client_lighting_set(TRUE)
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/far = run_loc_floor_top_right
 	allocate(/obj/machinery/light, T)
@@ -364,4 +346,81 @@
 	log_test("LIGHTING SMOOTHING RUST PARITY: [compared] turfs compared ([lit] lit), [drawn] drawn; [GLOB.lighting_smooth_samples_taken] samples in [round(GLOB.lighting_smooth_rust_ms, 0.01)] ms in Rust calls, [GLOB.lighting_smooth_applied] underlays applied in [round(GLOB.lighting_smooth_apply_ms, 0.01)] ms")
 	W.set_opacity(FALSE)
 	dq_smoothing_drain()
-	client_lighting_set(FALSE)
+
+/// Sunlight under client lighting: a turf under the sky takes the sun's colour and strength in its floor sample (the corner layer, the flat-light model and the gameplay level
+/// all see it), an indoor turf with no opening near takes none, a turf beside an opening takes the shade (0.6 of it), and a sun change relights the sunlit turfs through the
+/// budgeted smoothing queue. A fake sun handler is registered for the test level, as an advanced fake sun does.
+/datum/unit_test/dq_client_sun_lights_outdoor_floor
+
+/datum/unit_test/dq_client_sun_lights_outdoor_floor/Run()
+	client_glow_counters_restore()
+	dq_smoothing_keep_screens(src)
+	var/turf/simulated/T = run_loc_floor_bottom_left
+	var/turf/simulated/N = locate(T.x + 1, T.y, T.z)
+	TEST_ASSERT(istype(T) && istype(N) && !IS_OPAQUE_TURF(N), "the room's corner and the turf east of it are open simulated floor")
+	TEST_ASSERT(!T.shandler && !N.shandler, "the test level has no sunlight handlers of its own")
+	set_var(SSlighting, nameof(SSlighting.z_to_pshandler), SSlighting.z_to_pshandler.Copy()) // teardown restores the level's sun
+	var/old_outdoors_t = T.outdoors
+	var/old_outdoors_n = N.outdoors
+	T.set_outdoors(OUTDOORS_NO)
+	N.set_outdoors(OUTDOORS_NO)
+	dq_smoothing_drain()
+	var/list/dark = client_flat_light_rgb(T)
+	var/dark_level = T.get_lumcount()
+	var/datum/simple_sun/sun = new
+	sun.set_brightness(1)
+	sun.color = "#FF8000"
+	var/datum/planet_sunlight_handler/P = new(sun)
+	P.update_sun()
+	SSlighting.register_sunlight_z(T.z, P)
+	for(var/turf/simulated/S as anything in list(T, N))
+		rel_set(S, nameof(S.shandler), new /datum/sunlight_handler(S))
+		S.shandler.manualInit()
+	// Indoors with no opening near: no sun.
+	TEST_ASSERT_NULL(T.sun_light(), "an indoor turf with no opening near takes no sun")
+	dq_smoothing_drain()
+	TEST_ASSERT_EQUAL(json_encode(client_flat_light_rgb(T)), json_encode(dark), "and its floor is as dark as before")
+	// Under the sky: the sun overhead, and the turf beside it in the opening's shade.
+	T.set_outdoors(OUTDOORS_YES)
+	T.shandler.sunlight_check()
+	N.shandler.sunlight_check()
+	TEST_ASSERT_EQUAL(T.shandler.sunlight, SUNLIGHT_OVERHEAD, "the turf under the sky has the sun overhead")
+	TEST_ASSERT_EQUAL(N.shandler.sunlight, TRUE, "the indoor turf beside it is in the opening's shade")
+	TEST_ASSERT(GLOB.lighting_smooth_dirty[T] && GLOB.lighting_smooth_dirty[N], "both wait to be sampled again")
+	dq_smoothing_drain()
+	var/list/lit = client_flat_light_rgb(T)
+	TEST_ASSERT(abs(lit[1] - min(1, dark[1] + P.red)) < 0.001 && abs(lit[2] - min(1, dark[2] + P.green)) < 0.001 && abs(lit[3] - min(1, dark[3] + P.blue)) < 0.001, "the outdoor floor takes the sun's colour and strength ([json_encode(lit)], sun [P.red],[P.green],[P.blue])")
+	TEST_ASSERT(lit[1] > lit[3], "in the sun's own colour: orange, more red than blue")
+	var/list/sample = dq_smoothing_sample(T)
+	for(var/c in 1 to 3)
+		TEST_ASSERT(abs(sample[c] - lit[c]) < 0.001, "the corner layer samples the sun as the DM model works it out (channel [c]: [sample[c]] against [lit[c]])")
+	var/list/shade_sun = N.sun_light()
+	TEST_ASSERT(shade_sun && abs(shade_sun[1] - 0.6 * P.red) < 0.001, "the shaded turf takes 0.6 of the sun ([json_encode(shade_sun)])")
+	var/list/shade = client_flat_light_rgb(N)
+	TEST_ASSERT(shade[1] >= shade_sun[1] - 0.001, "and its floor is lit by it ([json_encode(shade)])")
+	TEST_ASSERT(T.get_lumcount() > dark_level, "the gameplay light level sees the sun ([dark_level] -> [T.get_lumcount()])")
+	TEST_ASSERT(dq_smoothing_underlay_level(T) > 0, "the outdoor tile carries a gradient")
+	// The sun dims: only its sunlit turfs are sampled again, and they take the new light.
+	var/samples = GLOB.lighting_smooth_samples_taken
+	sun.set_brightness(0.25)
+	P.update_sun()
+	TEST_ASSERT_EQUAL(length(GLOB.lighting_smooth_dirty), 2, "a sun change dirties its two sunlit turfs, nothing else")
+	dq_smoothing_drain()
+	TEST_ASSERT_EQUAL(GLOB.lighting_smooth_samples_taken - samples, 2, "and samples just those")
+	var/list/dim = client_flat_light_rgb(T)
+	TEST_ASSERT(dim[1] < lit[1], "the dimmer sun relights the floor ([lit[1]] -> [dim[1]])")
+	sample = dq_smoothing_sample(T)
+	TEST_ASSERT(abs(sample[1] - dim[1]) < 0.001, "and the corner layer follows it")
+	// Back indoors: the sun leaves.
+	T.set_outdoors(OUTDOORS_NO)
+	T.shandler.sunlight_check()
+	N.shandler.sunlight_check()
+	dq_smoothing_drain()
+	TEST_ASSERT_NULL(T.sun_light(), "indoors again, no sun")
+	TEST_ASSERT_EQUAL(length(P.sunlit), 0, "and its sun holds no sunlit turf")
+	for(var/turf/simulated/S as anything in list(T, N))
+		var/datum/sunlight_handler/H = S.shandler
+		rel_clear(S, nameof(S.shandler))
+		qdel(H)
+	T.set_outdoors(old_outdoors_t)
+	N.set_outdoors(old_outdoors_n)

@@ -34,7 +34,8 @@
 /datum/unit_test/dq_pp/Run()
 	test_driver_begin()
 	test_rng(1)
-	var/list/hotspots_before = REGISTRY_MEMBERS(REGISTRY_HOTSPOTS).Copy()
+	var/list/hotspots_registry = REGISTRY_MEMBERS(REGISTRY_HOTSPOTS) // a local first: DreamMaker cannot parse a call on the macro's parenthesised result
+	var/list/hotspots_before = hotspots_registry.Copy()
 	run_pp()
 	for(var/obj/effect/hotspot/fire as anything in REGISTRY_MEMBERS(REGISTRY_HOTSPOTS) - hotspots_before)
 		qdel(fire) // a hot field lights the floor it stands on

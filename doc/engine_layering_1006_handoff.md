@@ -117,4 +117,4 @@ B3:code/modules/power/power_bridge.dm:machines 4
 
 ## Filesystem limitation
 
-Automatic approval review rejected removal of the now-empty `code/engine/library/` disk directory with ìblocked by policy.î Its tracked file and include are gone; the empty directory was left alone.
+Automatic approval review rejected removal of the now-empty `code/engine/library/` disk directory with ‚Äúblocked by policy.‚Äù Its tracked file and include are gone; the empty directory was left alone.

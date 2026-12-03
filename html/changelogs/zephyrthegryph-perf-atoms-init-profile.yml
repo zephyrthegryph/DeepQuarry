@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Server boot is about 35 seconds faster: chemistry no longer re-sorts its reaction tables thousands of times while the map loads."
+  - code_imp: "The boot log has a new 'Atoms boot split' line: where the map load's time goes by kind of atom and by closing step, and which lazily started systems ran inside it."

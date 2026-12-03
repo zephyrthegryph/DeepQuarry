@@ -2,8 +2,7 @@
 /datum/unit_test/dq_lighting_boundary/Run()
 	set_global("coalesce_runs", GLOB.coalesce_runs)
 	set_var(SSlighting, "sources_queue", list())
-	set_var(SSlighting, "corners_queue", list())
-	set_var(SSlighting, "objects_queue", list())
+	set_global(nameof(GLOB.lighting_smooth_dirty), list()) // turfs waiting to be sampled keep the pass busy too
 	var/obj/owner = allocate(/obj)
 	var/datum/light_source/source = allocate(/datum/light_source, owner, owner)
 	// The real source constructor queues its initial update.
@@ -17,17 +16,11 @@
 	SSlighting.unqueue_source(source)
 	TEST_ASSERT_EQUAL(SSlighting.pending_source_count(), 0, "Removing the second occurrence must empty the source queue")
 	TEST_ASSERT(!SSlighting.has_pending_light_updates(), "Removing the only source must leave propagation idle")
-	var/datum/lighting_corner/corner = allocate(/datum/lighting_corner/dummy)
-	defer_cleanup(null, GLOBAL_PROC_REF(qdel), corner, TRUE)
-	SSlighting.queue_corner(corner)
-	SSlighting.queue_corner(corner)
-	TEST_ASSERT_EQUAL(length(SSlighting.corners_queue), 2, "Corner appends must preserve duplicates")
-	TEST_ASSERT(SSlighting.has_pending_light_updates(), "Queued corners must keep propagation busy")
-	SSlighting.unqueue_corner(corner)
-	TEST_ASSERT_EQUAL(length(SSlighting.corners_queue), 1, "Corner removal must preserve the second queued occurrence")
-	TEST_ASSERT(SSlighting.has_pending_light_updates(), "The remaining corner occurrence must keep propagation busy")
-	SSlighting.unqueue_corner(corner)
-	TEST_ASSERT(!SSlighting.has_pending_light_updates(), "Removing the last corner occurrence must leave propagation idle")
+	var/turf/T = test_floor()
+	GLOB.lighting_smooth_dirty[T] = TRUE
+	TEST_ASSERT(SSlighting.has_pending_light_updates(), "A turf waiting to be sampled keeps propagation busy")
+	GLOB.lighting_smooth_dirty -= T
+	TEST_ASSERT(!SSlighting.has_pending_light_updates(), "Sampled, it leaves propagation idle")
 	set_var(SSlighting, "initialized", FALSE)
 	TEST_ASSERT(!SSlighting.is_initialized(), "Readiness must preserve pre-boot false")
 	set_var(SSlighting, "initialized", TRUE)

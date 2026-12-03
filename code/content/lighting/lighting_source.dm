@@ -1,5 +1,5 @@
-// This is where the fun begins.
-// These are the main datums that emit light.
+// The datums that emit light. A light source tracks its atom's glow (range, power, colour) and the turf it shines from; the light
+// itself is its reach in the corner layer (client_glow.dm, client_shadow.dm, lighting_smoothing.dm).
 
 /datum/light_source
 	///The atom we're emitting light from (for example a mob if we're from a flashlight that's being held).
@@ -9,8 +9,6 @@
 
 	///The turf under the source atom.
 	var/turf/source_turf
-	///The turf the top_atom appears to over.
-	var/turf/pixel_turf
 	///Intensity of the emitter light.
 	var/light_power
 	/// The range of the emitted light.
@@ -18,18 +16,10 @@
 	/// The colour of the light, string, decomposed by parse_light_color()
 	var/light_color
 
-	// Variables for keeping track of the colour.
+	// The colour, 0..1 a channel (PARSE_LIGHT_COLOR): the gameplay light level weighs the light by it (client_light_level()).
 	var/lum_r
 	var/lum_g
 	var/lum_b
-
-	// The lumcount values used to apply the light.
-	var/tmp/applied_lum_r
-	var/tmp/applied_lum_g
-	var/tmp/applied_lum_b
-
-	/// List used to store how much we're affecting corners.
-	var/list/datum/lighting_corner/effect_str
 
 	/// Whether we have applied our light yet or not.
 	var/applied = FALSE
@@ -50,7 +40,6 @@ CAPABILITIES(/datum/light_source)
 	// A turf, never the top atom itself: holding a movable here until the first update_corners()
 	// kept a top atom deleted in the meantime alive -> hard delete -> GC_FAILURE_HARD_LOOKUP search.
 	source_turf = isturf(top_atom) ? top_atom : top_atom.loc // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
-	pixel_turf = get_turf_pixel(top_atom) || source_turf // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
 
 	light_power = glow_of(source_atom).power
 	light_range = glow_of(source_atom).range
@@ -61,11 +50,10 @@ CAPABILITIES(/datum/light_source)
 	update()
 
 // lighting engine: the source leaves SSlighting's queue (while queued; SSlighting.fire() steps
-// back one when update_corners() deletes it) and removes its light from the corners it lit.
+// back one when update_corners() deletes it) and its reach leaves the corner layer.
 /datum/light_source/on_destroy(force)
 	if(needs_update != LIGHTING_NO_UPDATE)
 		SSlighting.unqueue_source(src)
-	remove_lum()
 	client_glow_clear()
 	..()
 
@@ -96,98 +84,6 @@ CAPABILITIES(/datum/light_source)
 /datum/light_source/proc/force_update()
 	EFFECT_UPDATE(LIGHTING_FORCE_UPDATE)
 
-// Will cause the light source to recalculate turfs that were removed or added to visibility only.
-/datum/light_source/proc/vis_update()
-	EFFECT_UPDATE(LIGHTING_VIS_UPDATE)
-
-// Macro that applies light to a new corner.
-// It is a macro in the interest of speed, yet not having to copy paste it.
-// If you're wondering what's with the backslashes, the backslashes cause BYOND to not automatically end the line.
-// As such this all gets counted as a single line.
-// The braces and semicolons are there to be able to do this on a single line.
-
-// This exists so we can cache the vars used in this macro, and save MASSIVE time :)
-// Most of this is saving off datum var accesses, tho some of it does actually cache computation
-// You will NEED to call this before you call APPLY_CORNER
-#define SETUP_CORNERS_CACHE(lighting_source) \
-	var/_turf_x = lighting_source.pixel_turf.x; \
-	var/_turf_y = lighting_source.pixel_turf.y; \
-	var/_range_divisor = max(1, lighting_source.light_range); \
-	var/_light_power = lighting_source.light_power; \
-	var/_applied_lum_r = lighting_source.applied_lum_r; \
-	var/_applied_lum_g = lighting_source.applied_lum_g; \
-	var/_applied_lum_b = lighting_source.applied_lum_b; \
-	var/_lum_r = lighting_source.lum_r; \
-	var/_lum_g = lighting_source.lum_g; \
-	var/_lum_b = lighting_source.lum_b; \
-
-#define SETUP_CORNERS_REMOVAL_CACHE(lighting_source) \
-	var/_applied_lum_r = lighting_source.applied_lum_r; \
-	var/_applied_lum_g = lighting_source.applied_lum_g; \
-	var/_applied_lum_b = lighting_source.applied_lum_b;
-
-#define LUM_FALLOFF(C) (1 - CLAMP01(sqrt((C.x - _turf_x) ** 2 + (C.y - _turf_y) ** 2 + LIGHTING_HEIGHT) / _range_divisor))
-
-#define APPLY_CORNER(C)							\
-	. = LUM_FALLOFF(C);							\
-	. *= _light_power;							\
-	var/OLD = effect_str[C];					\
-												\
-	C.update_lumcount							\
-	(											\
-		(. * _lum_r) - (OLD * _applied_lum_r),	\
-		(. * _lum_g) - (OLD * _applied_lum_g),	\
-		(. * _lum_b) - (OLD * _applied_lum_b)	\
-	);											\
-
-#define APPLY_CORNER_NEW(C)						\
-	. = LUM_FALLOFF(C);							\
-	. *= _light_power;							\
-	var/OLD = effect_str[C];					\
-	if (. != 0){								\
-		LAZYADD(C.affecting, src);				\
-		effect_str[C] = .;						\
-	}											\
-	C.update_lumcount							\
-	(											\
-		(. * _lum_r) - (OLD * _applied_lum_r),	\
-		(. * _lum_g) - (OLD * _applied_lum_g),	\
-		(. * _lum_b) - (OLD * _applied_lum_b)	\
-	);											\
-
-#define REMOVE_CORNER(C)						\
-	. = -effect_str[C];							\
-	C.update_lumcount							\
-	(											\
-		. * _applied_lum_r,						\
-		. * _applied_lum_g,						\
-		. * _applied_lum_b						\
-	);
-
-/datum/light_source/proc/remove_lum()
-	SETUP_CORNERS_REMOVAL_CACHE(src)
-	applied = FALSE
-	for (var/datum/lighting_corner/corner as anything in effect_str)
-		LAZYREMOVE(corner.affecting, src) // ALLOW(ownership): lighting engine corner<->source links, kept symmetric by hand (remove_lum / corner on_destroy) on the hottest path
-		REMOVE_CORNER(corner)
-
-	effect_str = null // ALLOW(ownership): lighting engine corner<->source links, kept symmetric by hand (remove_lum / corner on_destroy) on the hottest path
-
-/datum/light_source/proc/recalc_corner(datum/lighting_corner/corner)
-	SETUP_CORNERS_CACHE(src)
-	LAZYINITLIST(effect_str) // ALLOW(ownership): lighting engine corner<->source links, kept symmetric by hand (remove_lum / corner on_destroy) on the hottest path
-	if (effect_str[corner]) // Already have one.
-		REMOVE_CORNER(corner)
-		effect_str[corner] = 0 // ALLOW(ownership): lighting engine corner<->source links, kept symmetric by hand (remove_lum / corner on_destroy) on the hottest path
-
-	APPLY_CORNER(corner)
-	effect_str[corner] = . // ALLOW(ownership): lighting engine corner<->source links, kept symmetric by hand (remove_lum / corner on_destroy) on the hottest path
-
-/// The turfs this light reaches: the world opacity layer's sight from its turf (symmetric shadowcasting in Rust,
-/// code/domains/verdigris/sight/), so darkness plays no part and no luminosity trick is needed.
-/datum/light_source/proc/get_turfs_in_range()
-	return sight_view_turfs(source_turf, CEILING(light_range, 1))
-
 /datum/light_source/proc/update_corners()
 	var/update = FALSE
 	var/atom/source_atom = src.source_atom
@@ -215,26 +111,14 @@ CAPABILITIES(/datum/light_source)
 	if (isturf(top_atom))
 		if (source_turf != top_atom)
 			source_turf = top_atom // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
-			pixel_turf = source_turf // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
 			update = TRUE
 	else if (top_atom.loc != source_turf)
 		source_turf = top_atom.loc // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
-		pixel_turf = get_turf_pixel(top_atom) // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
 		update = TRUE
-	else
-		var/pixel_loc = get_turf_pixel(top_atom)
-		if (pixel_loc != pixel_turf)
-			pixel_turf = pixel_loc // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
-			update = TRUE
 
 	if (!isturf(source_turf))
-		if (applied)
-			remove_lum()
+		applied = FALSE // in nullspace: drawn again in full once it is back on a turf
 		return
-
-	// A pixel offset past the map edge (a tracer or impact effect at the edge) has no turf.
-	if (!pixel_turf)
-		pixel_turf = source_turf // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
 
 	if (light_range && light_power && !applied)
 		update = TRUE
@@ -244,81 +128,12 @@ CAPABILITIES(/datum/light_source)
 		PARSE_LIGHT_COLOR(src)
 		update = TRUE
 
-	else if (applied_lum_r != lum_r || applied_lum_g != lum_g || applied_lum_b != lum_b)
-		update = TRUE
-
 	if (update)
 		needs_update = LIGHTING_CHECK_UPDATE
 		applied = TRUE
 	else if (needs_update == LIGHTING_CHECK_UPDATE)
 		return //nothing's changed
 
-	// Client lighting: the light is its reach in the corner layer; no corner is touched (client_glow.dm).
-	if(GLOB.client_lighting)
-		client_glow_apply()
-		return
-
-	var/list/datum/lighting_corner/corners = list()
-
-	if (source_turf)
-		for(var/turf/T as anything in get_turfs_in_range())
-			if(IS_OPAQUE_TURF(T))
-				continue
-			if (!T.lighting_corners_initialised)
-				GENERATE_MISSING_CORNERS(T)
-
-			corners[T.lighting_corner_NE] = 0
-			corners[T.lighting_corner_SE] = 0
-			corners[T.lighting_corner_SW] = 0
-			corners[T.lighting_corner_NW] = 0
-
-	SETUP_CORNERS_CACHE(src)
-
-	var/list/datum/lighting_corner/new_corners = (corners - src.effect_str)
-	LAZYINITLIST(src.effect_str) // ALLOW(ownership): lighting engine corner<->source links, kept symmetric by hand (remove_lum / corner on_destroy) on the hottest path
-	var/list/effect_str = src.effect_str
-	if (needs_update == LIGHTING_VIS_UPDATE)
-		for (var/datum/lighting_corner/corner in new_corners)
-			APPLY_CORNER_NEW(corner)
-	else
-		for (var/datum/lighting_corner/corner in new_corners)
-			APPLY_CORNER_NEW(corner)
-
-		for (var/datum/lighting_corner/corner in corners - new_corners) // Existing corners
-			. = LUM_FALLOFF(corner);
-			. *= _light_power;
-			var/OLD = effect_str[corner];
-			if (. != 0)
-				effect_str[corner] = .
-			else
-				LAZYREMOVE(corner.affecting, src) // ALLOW(ownership): lighting engine corner<->source links, kept symmetric by hand (remove_lum / corner on_destroy) on the hottest path
-				effect_str -= corner
-			corner.update_lumcount						\
-			(											\
-				(. * _lum_r) - (OLD * _applied_lum_r),	\
-				(. * _lum_g) - (OLD * _applied_lum_g),	\
-				(. * _lum_b) - (OLD * _applied_lum_b)	\
-			);
-#undef APPLY_CORNER_NEW
-
-	var/list/datum/lighting_corner/gone_corners = effect_str - corners
-	for (var/datum/lighting_corner/corner as anything in gone_corners)
-		LAZYREMOVE(corner.affecting, src)
-		REMOVE_CORNER(corner)
-	effect_str -= gone_corners
-
-	applied_lum_r = lum_r
-	applied_lum_g = lum_g
-	applied_lum_b = lum_b
-
-	UNSETEMPTY(src.effect_str)
+	client_glow_apply() // the light is its reach in the corner layer (client_glow.dm)
 
 #undef EFFECT_UPDATE
-#undef LUM_FALLOFF
-#undef REMOVE_CORNER
-#undef APPLY_CORNER
-#undef SETUP_CORNERS_REMOVAL_CACHE
-#undef SETUP_CORNERS_CACHE
-
-
-

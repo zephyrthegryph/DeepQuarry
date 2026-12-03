@@ -12,18 +12,6 @@
 	sources_queue_near -= handle_of(source)
 	sources_queue -= source
 
-/datum/system/lighting/proc/queue_corner(datum/lighting_corner/corner)
-	corners_queue += corner
-
-/datum/system/lighting/proc/unqueue_corner(datum/lighting_corner/corner)
-	corners_queue -= corner
-
-/datum/system/lighting/proc/queue_object(datum/lighting_object/object)
-	objects_queue += object
-
-/datum/system/lighting/proc/unqueue_object(datum/lighting_object/object)
-	objects_queue -= object
-
 /// Fake suns register their precomputed handler before requesting its update.
 /datum/system/lighting/proc/register_sunlight_z(z, datum/planet_sunlight_handler/handler)
 	if(z > length(z_to_pshandler))
@@ -39,9 +27,9 @@
 /datum/system/lighting/proc/pending_source_count()
 	return length(sources_queue) + length(sources_queue_near)
 
-/// The explosion benchmark waits for light propagation, not the sunlight pass.
+/// The explosion benchmark waits for light propagation: the sources and the corner layer's samples.
 /datum/system/lighting/proc/has_pending_light_updates()
-	return length(sources_queue) || length(sources_queue_near) || length(corners_queue) || length(objects_queue)
+	return length(sources_queue) || length(sources_queue_near) || length(GLOB.lighting_smooth_dirty)
 
 /datum/system/lighting/proc/completed_steps()
 	return times_fired

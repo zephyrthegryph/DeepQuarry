@@ -231,8 +231,8 @@
 		var/turf/corner = event_turfs[1]
 		event_center = locate(33, 33, corner.z)
 		stoplag()
-		if(param("client_lighting", 0))
-			client_lighting_fixture(event_turfs) // client lighting on, with lights and walls (client_lighting_play.dm)
+		if(param("lighting_fixture", 0))
+			client_lighting_fixture(event_turfs) // lights and walls on the fixture (client_lighting_play.dm)
 		switch(event_name)
 			if("large_explosion")
 				measure_event(event_name, PROC_REF(trigger_large_explosion))

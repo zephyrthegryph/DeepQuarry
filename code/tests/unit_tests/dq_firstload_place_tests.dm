@@ -22,7 +22,7 @@
 			var/turf/simulated/wall/W = T
 			if(istype(W))
 				joins = W.smooth_mask
-			rows += "[x - x1],[y - y1]:[T.type] init=[(T.flags & ATOM_INITIALIZED) ? 1 : 0] area=[T.loc.type] light=[T.lighting_object ? 1 : 0] air=[air] joins=[joins] [stuff.Join("+")]"
+			rows += "[x - x1],[y - y1]:[T.type] init=[(T.flags & ATOM_INITIALIZED) ? 1 : 0] area=[T.loc.type] air=[air] joins=[joins] [stuff.Join("+")]"
 	return rows
 
 /// A square site of final turfs: a wall ring, alternating floors inside, a closet on some floors.

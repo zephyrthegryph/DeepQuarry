@@ -103,10 +103,8 @@
 /datum/unit_test/dq_flat_light_read_skips_glows_out_of_reach
 
 /datum/unit_test/dq_flat_light_read_skips_glows_out_of_reach/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
 	client_glow_counters_restore()
 	var/turf/T = run_loc_floor_bottom_left
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	var/obj/machinery/light/lamp = allocate(/obj/machinery/light, T)
 	SSlighting.light_step(0, TRUE)
@@ -120,7 +118,6 @@
 	if(far.has_dynamic_lighting()) // a turf outside dynamic lighting carries a white tile whatever the glows do
 		var/list/gone = client_flat_light_rgb(far)
 		TEST_ASSERT_EQUAL(max(gone[1], gone[2], gone[3]), 0, "a turf past the glow's rim draws none of its light")
-	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)
 
 /// A step's parts (the living tail's pieces and the nutrition write among them) are numbered inside the table, so a trace line can name them.
