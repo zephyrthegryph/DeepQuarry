@@ -89,3 +89,38 @@ GLOBAL_LIST_EMPTY(boot_phase_counts)
 		line += " [misses[i]]=[C.misses]m/[C.builds]b/[C.entry_count()]e"
 	log_world("Atoms boot phase ([label]): shared cache misses/builds/entries:[line]")
 	log_world("Atoms boot phase ([label]): op plans built [GLOB.op_plans_built], shared from a parent table's index [GLOB.op_plans_inherited]")
+
+// ---- The boot split (always on): where the boot map load's InitializeAtoms() time goes, in run order ----
+// One line, `Atoms boot split (map atoms): ...`, logged by the atoms system after the boot map load. The rows are exclusive and add up to the run:
+// the atom inits by kind of the outermost atom (its nested inits count to it; the map scan meets the kinds in long runs, so a clock read is taken
+// only where the kind changes), then each step of closing the load frame. A lazily initialized system that first booted inside the run (chemistry
+// from the first holder that reads it) is named with its own seconds, which are part of the row that triggered it.
+
+/// Boot map load only: step -> microseconds, in run order (the atoms system fills it while `booting`).
+GLOBAL_LIST_EMPTY(atoms_boot_split)
+/// Boot map load only: kind of the outermost atom -> atoms initialized by the map scan.
+GLOBAL_LIST_EMPTY(atoms_boot_split_counts)
+/// System name -> deciseconds of its lazy initialize() (datum/system/proc/ready()). A real global: a lazy system may be first used while the globals are made.
+GLOBAL_REAL_VAR(list/lazy_system_init_ds)
+
+/// Adds the microseconds since `since` (an ATOMS_SPLIT_CLOCK reading) to the boot split row `step` and returns the clock now, the next step's start.
+/proc/atoms_boot_split_add(step, since)
+	var/now = rustg_time_microseconds(ATOMS_SPLIT_CLOCK)
+	GLOB.atoms_boot_split[step] += now - since
+	return now
+
+/// The boot split as one line: each row's seconds (with the atom count of a kind row), the total, then the lazy system inits that ran inside the run.
+/proc/atoms_boot_split_text(list/lazy_before)
+	var/list/parts = list()
+	var/total = 0
+	for(var/step in GLOB.atoms_boot_split)
+		var/us = GLOB.atoms_boot_split[step]
+		total += us
+		var/count = GLOB.atoms_boot_split_counts[step]
+		parts += "[step] [round(us / 1000000, 0.01)]s[count ? " ([count] atoms)" : ""]"
+	var/list/lazy = list()
+	for(var/name in lazy_system_init_ds)
+		var/ds = lazy_system_init_ds[name] - (lazy_before?[name] || 0)
+		if(ds > 0)
+			lazy += "[name] [ds / 10]s"
+	return "[jointext(parts, ", ")]; total [round(total / 1000000, 0.01)]s[length(lazy) ? "; lazy system inits inside it: [jointext(lazy, ", ")]" : ""]"

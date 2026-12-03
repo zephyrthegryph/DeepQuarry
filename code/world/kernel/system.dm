@@ -126,7 +126,11 @@ PROC_SUMMARY(/datum/system/proc/ready) // a lazy system initializes once, on fir
 		var/started = REALTIMEOFDAY
 		initialize()
 		initialized = TRUE
-		log_world("System [name] initialized lazily in [(REALTIMEOFDAY - started) / 10]s.")
+		var/took_ds = REALTIMEOFDAY - started
+		if(!lazy_system_init_ds)
+			lazy_system_init_ds = list()
+		lazy_system_init_ds[name] += took_ds // the boot split names the ones that ran inside the map load (code/engine/kernel/boot_phase.dm)
+		log_world("System [name] initialized lazily in [took_ds / 10]s.")
 	return src
 
 /// Called once, after every DAG node has initialized: the bulk first evaluation of the members that

@@ -3,6 +3,7 @@
 
 /datum/economy_state
 	parent_type = /datum/lazy_state
+	/// The fields of one holder's row.
 	var/economic_department
 	var/economic_export_value = 0
 	var/economic_producer_account = 0
