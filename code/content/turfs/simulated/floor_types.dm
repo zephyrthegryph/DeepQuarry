@@ -29,7 +29,6 @@
 	new_holder.decals = T.decals ? T.decals.Copy() : null
 
 	//Set the destination to be like us
-	// ChangeTurf() keeps the lighting object of a dynamic turf and makes or ends one when the type's dynamic lighting differs; the source keeps its own until it changes.
 	var/turf/simulated/shuttle/new_dest = T.ChangeTurf(my_turf().type,,1)
 	new_dest.set_dir(my_turf().dir)
 	new_dest.set_icon_state(my_turf().icon_state)
@@ -44,8 +43,6 @@
 	new_dest.under_turf = my_turf().under_turf
 	new_dest.set_join_flags(my_turf().join_flags)
 	new_dest.join_group = my_turf().join_group
-	if(!new_dest.lighting_object)
-		new_dest.lighting_build_overlay()
 
 	// Associate the holder with the new turf.
 	rel_set(new_holder, nameof(new_holder.my_turf), new_dest)
@@ -53,8 +50,9 @@
 
 	//Update underlays if necessary (interior corners won't have changed).
 	if(new_dest.takes_underlays && !new_dest.interior_corner)
+		var/list/lit = new_dest.lighting_underlays()
 		new_dest.underlay_update()
-		new_dest.lighting_object?.addtoturf() // underlay_update() rewrites the underlays
+		new_dest.underlays |= lit // underlay_update() rewrites the underlays
 
 	return new_dest
 
@@ -69,8 +67,6 @@
 		new_source.restore_overlays(saved_overlays)
 		new_source.set_underlays_keeping_lighting(saved_underlays)
 		new_source.set_decals(decals)
-		if(!new_source.lighting_object)
-			new_source.lighting_build_overlay()
 	else
 		new_source = my_turf().ChangeTurf(base_turf ? base_turf : get_base_turf_by_area(my_turf()),,1)
 

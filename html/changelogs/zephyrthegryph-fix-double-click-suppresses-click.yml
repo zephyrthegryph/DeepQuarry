@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Double-clicking a bag while holding an item only opens the bag; it no longer puts the item in first. A double click on anything with a double-click action no longer also does the single click."

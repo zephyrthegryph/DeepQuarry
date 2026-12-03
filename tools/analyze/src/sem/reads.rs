@@ -720,6 +720,7 @@ impl<'a> ReadsEngine<'a> {
 
     /// The subtypes of `ty` (not `ty` itself) that define their own `name`, sorted.
     pub fn overrides(&self, ty: &str, name: &str) -> std::sync::Arc<Vec<String>> {
+        super::walk_cache::record(|| super::walk_cache::Dep::ProcName(name.to_string()));
         let key = (ty.to_string(), name.to_string());
         if let Some(v) = self.caches.overrides_cache.lock().unwrap().get(&key) {
             return v.clone();
@@ -795,7 +796,8 @@ impl<'a> ReadsEngine<'a> {
             let t0 = std::time::Instant::now();
             let mut h = blake3::Hasher::new();
             h.update(self.flavor().as_bytes());
-            h.update(&self.sem.structure_digest().to_le_bytes());
+            // The types and vars; the procs a walk looked up are its own dependencies (`walk_cache::Dep::ProcName`).
+            h.update(&self.sem.type_digest().to_le_bytes());
             let t1 = t0.elapsed();
             // Of the declarations, a walk reads the tracked vars, the relations and the STAT markers' arguments (`is_tracked`,
             // `is_relation`, `is_stat`), never where a marker sits: a line moved by an edit above it is no change.
@@ -928,7 +930,9 @@ impl<'a> ReadsEngine<'a> {
                 return true;
             }
             if let Some(tr) = self.sem.ty(&t) {
-                if tr.get().procs.contains_key(&format!("__setter_{}", var)) {
+                let setter = format!("__setter_{}", var);
+                super::walk_cache::record(|| super::walk_cache::Dep::ProcName(setter.clone()));
+                if tr.get().procs.contains_key(&setter) {
                     return true;
                 }
             }

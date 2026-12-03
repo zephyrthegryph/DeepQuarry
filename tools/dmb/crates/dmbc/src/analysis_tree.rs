@@ -1327,7 +1327,7 @@ pub(crate) fn parse_from_front(front: Front, checker: bool) -> dq_analyze::sem::
         }),
         finish: finish_errors,
     });
-    dq_analyze::sem::model_store::Parsed { objtree, files, errors, env: None, structure: None, defines: None, raw, fatal: false }
+    dq_analyze::sem::model_store::Parsed { objtree, files, errors, env: None, structure: None, defines: None, raw, fatal: false, tail: None, mentions: None }
 }
 
 /// Registers [`parse_for_analysis`] as dq-analyze's parse provider (used only under `DQ_ANALYZE_PARSE=dmbc`).

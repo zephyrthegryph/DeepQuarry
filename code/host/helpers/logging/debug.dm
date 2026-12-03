@@ -80,3 +80,7 @@ GLOBAL_VAR_INIT(world_log_direct_left, WORLD_LOG_DIRECT_LINES)
 		noting = TRUE
 		log_world("LOG_WORLD_SLOW: a log line of [length(text)] characters took [round(total_ms, 0.1)] ms: runtime log file [round(file_ms, 0.1)] ms, world.log (dd.log) [round(total_ms - file_ms, 0.1)] ms; writer queued/written/failed/recovered [log_file_counts().Join("/")], synchronous log file writes [GLOB.log_sync_writes], tick usage [round(TICK_USAGE_REAL, 1)]%; it began [copytext("[text]", 1, 80)]")
 		noting = FALSE
+
+/// Input-layer debug logging: bindings applied, rebinds, category keys, and the inbox's clicks held for a double click (code/engine/kernel/inbox.dm).
+/proc/log_input(text, list/data)
+	logger.Log(LOG_CATEGORY_DEBUG, text, data)

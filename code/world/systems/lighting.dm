@@ -11,33 +11,27 @@ SYSTEM_DEF(lighting)
 	var/sun_mult = 1.0
 	var/static/list/sources_queue = list() // List of lighting sources queued for update.
 	var/static/list/sources_queue_near = list() // Handles (handle_of()) of the queued sources standing in a chunk some viewer holds: drained before sources_queue (queue_source()).
-	var/static/list/corners_queue = list() // List of lighting corners queued for update.
-	var/static/list/objects_queue = list() // List of lighting objects queued for update.
-	var/static/list/sunlight_queue_active = list() // List of turfs that need to have their sunlight updated
-	var/list/planet_shandlers = list() // Precomputed lighting values for tiles only affected by the sun
+	var/list/planet_shandlers = list() // Each planet's sun as the turfs' sunlight handlers read it (planet_sunlight.dm)
 	var/list/z_to_pshandler = list()
 
 /datum/system/lighting/stat_entry(msg)
-	msg = "L:[length(sources_queue_near)]+[length(sources_queue)]|C:[length(corners_queue)]|O:[length(objects_queue)]"
+	msg = "L:[length(sources_queue_near)]+[length(sources_queue)]|S:[length(GLOB.lighting_smooth_dirty)]"
 	return ..()
 
 
 /datum/system/lighting/initialize()
 	#ifdef UNIT_TESTS
 	if(unit_test_boot_skips(BOOT_NEED_LIGHTING))
-		// initialized stays FALSE, so no turf or light grows a lighting object later either: the world is consistently unlit.
-		unit_test_boot_skipped(BOOT_NEED_LIGHTING, "create_all_lighting_objects (Lighting stays uninitialized)")
-	else if(!initialized)
-		initialized = TRUE
-		create_all_lighting_objects()
-	#else
-	if(!initialized)
-		initialized = TRUE
-		GLOB.client_lighting = TRUE // client-rendered glows from round start: no lighting objects (client_glow.dm)
-		log_world("client lighting: on")
-		lighting_smooth_apply()
-		create_all_lighting_objects()
+		// initialized stays FALSE, so no light reaches the corner layer later either: the world is consistently unlit.
+		unit_test_boot_skipped(BOOT_NEED_LIGHTING, "the white tiles and the corner layer's boot backlog (Lighting stays uninitialized)")
+		return
 	#endif
+	if(initialized)
+		return
+	initialized = TRUE
+	log_world("lighting engine: corner layer floor gradients with the wall spread (client lighting)")
+	lighting_smooth_apply()
+	client_glow_whites_set() // the white tiles that keep turfs outside dynamic lighting bright over the black base
 	var/init_started = REALTIMEOFDAY
 	var/smooth_ms_before = GLOB.lighting_smooth_ms
 
@@ -46,9 +40,8 @@ SYSTEM_DEF(lighting)
 			planet_shandlers[planet] = new /datum/planet_sunlight_handler(planet)
 
 	light_step(0, TRUE)
-	if(GLOB.client_lighting) // the boot's lighting work, split: the sources (their reaches and the corner layer's lights) and the corner layer drained to the end
-		log_world("lighting init: the first step took [round((REALTIMEOFDAY - init_started) * 100)] ms, the corner layer [round(GLOB.lighting_smooth_ms - smooth_ms_before)] ms of it ([GLOB.lighting_smooth_samples_taken] samples, [GLOB.lighting_smooth_redraws] redraws, [length(GLOB.lighting_smooth_underlays)] lit tiles; Rust [round(GLOB.lighting_smooth_rust_ms)] ms, DM underlays [round(GLOB.lighting_smooth_apply_ms)] ms); [length(GLOB.lighting_smooth_dirty)] left to sample, [lighting_smooth_redraw_count()] to redraw")
-	sunlight_queue_active += members_of(SUNLIGHT_AWAKE_KEY) + members_of(SUNLIGHT_AWAKE_KEY) // Run through shandler's twice during lobby wait to get some initial computation out of the way. After these two, the sunlight system will run MUCH faster.
+	// The boot's lighting work, split: the sources (their reaches and the corner layer's lights) and the corner layer drained to the end.
+	log_world("lighting init: the first step took [round((REALTIMEOFDAY - init_started) * 100)] ms, the corner layer [round(GLOB.lighting_smooth_ms - smooth_ms_before)] ms of it ([GLOB.lighting_smooth_samples_taken] samples, [GLOB.lighting_smooth_redraws] redraws, [length(GLOB.lighting_smooth_underlays)] lit tiles; Rust [round(GLOB.lighting_smooth_rust_ms)] ms, DM underlays [round(GLOB.lighting_smooth_apply_ms)] ms); [length(GLOB.lighting_smooth_dirty)] left to sample, [lighting_smooth_redraw_count()] to redraw")
 
 
 /// The light queues drain every tick (it was SSlighting's SS_TICKER fire()).
@@ -64,12 +57,8 @@ SYSTEM_DEF(lighting)
 
 	var/step_start = TICK_USAGE
 	var/start_sources = length(sources_queue) + length(sources_queue_near)
-	var/start_corners = length(corners_queue)
-	var/start_objects = length(objects_queue)
-	var/start_sunlight = length(sunlight_queue_active)
 	var/start_near = length(sources_queue_near)
-	var/list/queue
-	var/i = 0
+	var/start_dirty = length(GLOB.lighting_smooth_dirty)
 
 	// UPDATE SOURCE QUEUE: the lights a viewer holds the chunk of first (a player's own light and the shadows round it never wait behind a power flip across the map), the rest after
 	if(!drain_sources(sources_queue_near, init_tick_checks, TRUE))
@@ -83,69 +72,12 @@ SYSTEM_DEF(lighting)
 	if(!init_tick_checks)
 		KERNEL_SPLIT_TICK
 
-	// UPDATE CORNERS QUEUE
-	queue = corners_queue
-	while(i < length(queue)) //we don't use for loop here because i cannot be changed during an iteration
-		i += 1
-
-		var/datum/lighting_corner/C = queue[i]
-		C.needs_update = FALSE //update_objects() can call qdel if the corner is storing no data
-		C.update_objects()
-
-		// At init the whole queue drains in one pass (S10b: no stoplag yield); afterwards the MC budget splits it.
-		if(!init_tick_checks && KERNEL_OVER_BUDGET)
-			break
-	if (i)
-		queue.Cut(1, i + 1)
-		i = 0
-
-	if(!init_tick_checks)
-		KERNEL_SPLIT_TICK
-
-	// UPDATE OBJECTS QUEUE
-	queue = objects_queue
-	while(i < length(queue)) //we don't use for loop here because i cannot be changed during an iteration
-		i += 1
-
-		var/datum/lighting_object/O = queue[i]
-		if (QDELETED(O))
-			continue
-		O.update()
-		O.needs_update = FALSE
-
-		// At init the whole queue drains in one pass (S10b: no stoplag yield); afterwards the MC budget splits it.
-		if(!init_tick_checks && KERNEL_OVER_BUDGET)
-			break
-	if (i)
-		queue.Cut(1, i + 1)
-		i = 0
-
-
-	if(!init_tick_checks)
-		KERNEL_SPLIT_TICK
-
-	// UPDATE SUNLIGHT QUEUE
-	queue = sunlight_queue_active
-	while(i < length(queue)) //we don't use for loop here because i cannot be changed during an iteration
-		i += 1
-
-		var/datum/sunlight_handler/shandler = queue[i]
-		if (QDELETED(shandler))
-			continue
-		shandler.sunlight_update()
-
-		// At init the whole queue drains in one pass (S10b: no stoplag yield); afterwards the MC budget splits it.
-		if(!init_tick_checks && KERNEL_OVER_BUDGET)
-			break
-	if (i)
-		queue.Cut(1, i + 1)
-
 	var/smooth_started = TICK_USAGE
 	lighting_smooth_step(init_tick_checks) // corner mode: the turfs sampled since the last step, their corners and tiles (lighting_smoothing.dm)
 
 	// A step over a whole tick: what it had to do and what it left, to tell one huge element from a budget that did not bind.
 	if(!init_tick_checks && TICK_USAGE_TO_MS(step_start) > world.tick_lag * 100)
-		log_world("light_step took [TICK_USAGE_TO_MS(step_start)]ms (limit [Kernel.current_ticklimit]%); parts: sources [round(sources_ms, 0.1)], glow flush [round(flush_ms, 0.1)] ([GLOB.client_glow_last_flush_redrawn] light(s) redrawn), smoothing [round(TICK_USAGE_TO_MS(smooth_started), 0.1)]; start: sources [start_sources] ([start_near] near a viewer), corners [start_corners], objects [start_objects], sunlight [start_sunlight]; left: sources [length(sources_queue) + length(sources_queue_near)], corners [length(corners_queue)], objects [length(objects_queue)], sunlight [length(sunlight_queue_active)]")
+		log_world("light_step took [TICK_USAGE_TO_MS(step_start)]ms (limit [Kernel.current_ticklimit]%); parts: sources [round(sources_ms, 0.1)], glow flush [round(flush_ms, 0.1)] ([GLOB.client_glow_last_flush_redrawn] light(s) redrawn), smoothing [round(TICK_USAGE_TO_MS(smooth_started), 0.1)]; start: sources [start_sources] ([start_near] near a viewer), turfs to sample [start_dirty]; left: sources [length(sources_queue) + length(sources_queue_near)], turfs to sample [length(GLOB.lighting_smooth_dirty)]")
 
 /// Drains the light sources in `queue` (one of the two source queues) in order until it is empty or the tick's budget is spent. TRUE when the budget stopped it
 /// with sources left. `handles`: the queue holds handles (the near queue), not the sources.
@@ -183,15 +115,14 @@ SYSTEM_DEF(lighting)
 		queue.Cut(1, i + 1)
 	return FALSE
 
+/// A sun changed (`pshandler`'s, or every planet's): it works out its light again, and its sunlit turfs are sampled again (update_sun()).
 /datum/system/lighting/proc/update_sunlight(datum/planet_sunlight_handler/pshandler)
 	if(istype(pshandler))
 		pshandler.update_sun()
-		if(length(pshandler.shandlers)) sunlight_queue_active |= pshandler.shandlers
-	else
-		for(var/datum/planet/planet in planet_shandlers)
-			var/datum/planet_sunlight_handler/planet_shandler = planet_shandlers[planet]
-			planet_shandler.update_sun()
-		sunlight_queue_active = members_of(SUNLIGHT_AWAKE_KEY).Copy()
+		return
+	for(var/datum/planet/planet in planet_shandlers)
+		var/datum/planet_sunlight_handler/planet_shandler = planet_shandlers[planet]
+		planet_shandler.update_sun()
 
 /datum/system/lighting/proc/get_pshandler_planet(datum/planet/planet)
 	if(!planet_shandlers[planet])

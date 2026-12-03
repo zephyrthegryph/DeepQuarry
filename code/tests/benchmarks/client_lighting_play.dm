@@ -1,10 +1,9 @@
-// Client lighting in play against the DM corner lighting: the same door flips and light moves in both modes, timed through
-// the light pass, plus the reach rebuilds they cause.
+// Client lighting in play: door flips and light moves, timed through the light pass, plus the reach rebuilds they cause.
 //   tools/build/build.sh bench --scenario=client_lighting_play [--arg rounds=20] [--arg doors=40]
 
 /datum/benchmark/client_lighting_play
 	id = "client_lighting_play"
-	description = "Client lighting vs DM lighting: door flips and moving lights through the light pass"
+	description = "Client lighting: door flips and moving lights through the light pass"
 	/// The light-move share of the last play() (the rest is door flips).
 	var/last_move_ms = 0
 
@@ -60,13 +59,6 @@
 	metric("client_play_doors", length(doors), "doors", "none")
 	metric("client_play_lights_moved", length(lights), "lights", "none")
 
-	client_lighting_set(FALSE)
-	SSlighting.light_step(0, TRUE)
-	var/dm_ms = play(doors, lights, rounds)
-	var/dm_move_ms = last_move_ms
-	var/list/dm_loop = contents_loop_ms()
-
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	var/builds = GLOB.client_glow_reach_builds
 	var/reconsiders = GLOB.client_glow_reconsiders
@@ -77,31 +69,25 @@
 	builds = GLOB.client_glow_reach_builds - builds
 	reconsiders = GLOB.client_glow_reconsiders - reconsiders
 	var/list/client_loop = contents_loop_ms()
-	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)
 
-	metric("client_play_dm_ms", dm_ms, "ms")
-	metric("client_play_dm_move_ms", dm_move_ms, "ms")
 	metric("client_play_client_move_ms", client_move_ms, "ms")
 	metric("client_play_client_ms", client_ms, "ms")
 	metric("client_play_reach_builds", builds, "builds", "none")
 	metric("client_play_reach_builds_per_door_flip", length(doors) ? builds / (rounds * length(doors) * 2) : 0, "builds", "none")
 	metric("client_play_opacity_redraws", reconsiders, "redraws", "none")
-	metric("contents_loop_dm_ms", dm_loop[1], "ms")
 	metric("contents_loop_client_ms", client_loop[1], "ms")
-	metric("contents_loop_dm_entries", dm_loop[2], "entries", "none")
 	metric("contents_loop_client_entries", client_loop[2], "entries", "none")
 
-// ---- client lighting on the event fixtures (major_events --arg=client_lighting=1) ----
+// ---- lights and walls on the event fixtures (major_events --arg=lighting_fixture=1) ----
 
 /datum/benchmark
 	/// The client-lit event fixture's counters at its start (client_lighting_fixture()); null without it.
 	var/list/client_fixture
 
-/// Lights and walls for a floor fixture, client lighting on: a light every 6 turfs, a wall line every 8 with gaps. The event then destroys walls, and the lights'
+/// Lights and walls for a floor fixture: a light every 6 turfs, a wall line every 8 with gaps. The event then destroys walls, and the lights'
 /// reaches and the opacity batching work for the explosion.
 /datum/benchmark/proc/client_lighting_fixture(list/turfs)
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	var/lights = 0
 	var/walls = 0
@@ -117,7 +103,7 @@
 	client_fixture = list("lights" = lights, "walls" = walls, "builds" = GLOB.client_glow_reach_builds, "reconsiders" = GLOB.client_glow_reconsiders,
 		"refreshes" = GLOB.client_flat_light_refreshes)
 
-/// The counters the event moved, and the fixture torn down (client lighting off).
+/// The counters the event moved.
 /datum/benchmark/proc/client_lighting_fixture_report()
 	if(!client_fixture)
 		return
@@ -127,4 +113,3 @@
 	metric("client_event_light_redraws", GLOB.client_glow_reconsiders - client_fixture["reconsiders"], "redraws", "none")
 	metric("client_event_flat_light_refreshes", GLOB.client_flat_light_refreshes - client_fixture["refreshes"], "refreshes", "none")
 	client_fixture = null
-	client_lighting_set(FALSE)

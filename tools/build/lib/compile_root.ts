@@ -20,10 +20,14 @@
  *
  * Several compiles at once (tools/dmb/doc/retained_frontend.md, "Several worktrees compiling at once"): each root key has a pool of
  * roots, one per machine-wide `dm_compile` slot (DQ_SLOTS_DM_COMPILE). Holding dm_compile slot N is holding root N
- * (`<key>` for N = 1, `<key>-rN` beyond), so N compiles run at once, each in its own root and hence its own daemon session. The
- * slot a compile takes is the free root used most recently (`rootPreference`): the daemon's memory budget releases the least
- * recently used idle session, so the most recently used root is the one most likely still resident. Each root is also held by its own
- * `dmb_root_<name>` slot (capacity 1), which is what a compile from before the pool takes, so old and new callers never share a root.
+ * (`<key>` for N = 1, `<key>-rN` beyond), so N compiles run at once, each in its own root and hence its own daemon session.
+ * The slot a compile takes is chosen by `rootPreference`: first a root this worktree compiled in last (for a daemon compile, the
+ * root whose daemon session it warmed), then a root no other worktree's daemon session lives in, most recently used first, and only
+ * then a root another worktree's daemon compile used, the least recently used of those first. Before 2026-12-02 the order was
+ * recency alone: a lane's one-shot compile (which keeps no session) took the most recently used root, so the test server, a daemon
+ * compile, found its root busy, took the other one, and the daemon's memory budget released its warm session to admit the new one.
+ * Each root is also held by its own `dmb_root_<name>` slot (capacity 1), which is what a compile from before the pool takes, so old
+ * and new callers never share a root.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -242,28 +246,74 @@ export function copyBackOutputs(root: string, worktree: string, stem: string): s
 export type SharedRootRun = { root: string; relativeManifest: string };
 
 /** The marker a compile leaves beside its root when it ends (`<roots>/<name>.last-compile`, never inside the root: a new name in
- * the root would change its folder listing, which the compiler compares): its mtime is the root's last use, read by `rootPreference`. */
+ * the root would change its folder listing, which the compiler compares): its mtime is the root's last use, its first line the
+ * worktree that compiled there. Read by `rootPreference`. */
 export function lastUseMarker(rootsDir: string, name: string): string {
   return path.join(rootsDir, `${name}.last-compile`);
 }
+/** The marker a daemon compile leaves beside its root (`<roots>/<name>.last-daemon`): the worktree whose resident session the
+ * root holds. A one-shot compile (`DQ_NATIVE_NO_DAEMON=1`, every focused run) keeps no session and leaves it alone. */
+export function lastDaemonMarker(rootsDir: string, name: string): string {
+  return path.join(rootsDir, `${name}.last-daemon`);
+}
+/** Whether this build's native compiles go through the resident daemon (they keep a session in the root). */
+export function daemonCompile(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.DQ_NATIVE_NO_DAEMON ?? '0') !== '1';
+}
 
-/** Root N of a root key: `<key>` for N = 1 (the root every compile used before the pool), `<key>-rN` beyond, with the link suffix
+/** Root N of a key: `<key>` for N = 1 (the root every compile used before the pool), `<key>-rN` beyond, with the link suffix
  * kept last so `syncCompileRoot` still recognises a link root by its name. */
 export function poolRootName(key: string, index: number, linkSuffix = ''): string {
   return `${key}${index > 1 ? `-r${index}` : ''}${linkSuffix}`;
 }
 
-/** The roots 1..usable of a key, most recently used first; a root never used comes after every used one, in number order. */
-export function rootPreference(rootsDir: string, key: string, linkSuffix: string, usable: number): number[] {
-  const used = (index: number): number => {
-    try { return fs.statSync(lastUseMarker(rootsDir, poolRootName(key, index, linkSuffix))).mtimeMs; } catch { return -1; }
-  };
-  const stamps = Array.from({ length: Math.max(usable, 0) }, (_, i) => ({ index: i + 1, at: used(i + 1) }));
-  return stamps.sort((a, b) => (b.at - a.at) || (a.index - b.index)).map((entry) => entry.index);
+function sameWorktree(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  return normalizeTarget(a) === normalizeTarget(b);
+}
+type RootUse = { index: number; at: number; by?: string; daemonAt: number; daemonBy?: string };
+/** A marker's mtime and the worktree on its first line; `at` is -1 when there is no marker. */
+function readUse(file: string): { at: number; by?: string } {
+  try {
+    const at = fs.statSync(file).mtimeMs;
+    const by = fs.readFileSync(file, 'utf8').split(/\r?\n/)[0]?.trim() || undefined;
+    return { at, by };
+  } catch { return { at: -1 }; }
 }
 
-function markRootUsed(rootsDir: string, name: string, worktree: string): void {
-  try { fs.writeFileSync(lastUseMarker(rootsDir, name), `${worktree}\n${new Date().toISOString()}\n`); } catch { /* a hint only */ }
+/**
+ * The roots 1..usable of a key, best first, for a compile of `worktree` (`daemon`: through the resident daemon):
+ *   1. the roots this worktree used last: for a daemon compile the root its session lives in (`.last-daemon` names it) first, then any
+ *      root whose last compile was this worktree's; most recent first;
+ *   2. roots no daemon session of another worktree lives in, most recently used first (a one-shot compile loses nothing anywhere);
+ *   3. roots another worktree's daemon compile used, the least recently used by a daemon first: that session is the one most likely
+ *      released already.
+ * Without a worktree the order is recency alone (the order before 2026-12-02). A root never used comes after every used one of its group.
+ */
+export function rootPreference(rootsDir: string, key: string, linkSuffix: string, usable: number, worktree?: string, daemon = true): number[] {
+  const uses: RootUse[] = Array.from({ length: Math.max(usable, 0) }, (_, i) => {
+    const name = poolRootName(key, i + 1, linkSuffix);
+    const last = readUse(lastUseMarker(rootsDir, name));
+    const owner = readUse(lastDaemonMarker(rootsDir, name));
+    return { index: i + 1, at: last.at, by: last.by, daemonAt: owner.at, daemonBy: owner.by };
+  });
+  const byRecency = (a: RootUse, b: RootUse) => (b.at - a.at) || (a.index - b.index);
+  if (!worktree) return [...uses].sort(byRecency).map((use) => use.index);
+  const ownsSession = (use: RootUse) => daemon && sameWorktree(use.daemonBy, worktree);
+  const mine = (use: RootUse) => ownsSession(use) || sameWorktree(use.by, worktree);
+  const ownedByOther = (use: RootUse) => use.daemonAt >= 0 && !sameWorktree(use.daemonBy, worktree);
+  const first = uses.filter(mine).sort((a, b) => (Number(ownsSession(b)) - Number(ownsSession(a))) || byRecency(a, b));
+  const free = uses.filter((use) => !mine(use) && !ownedByOther(use)).sort(byRecency);
+  const others = uses.filter((use) => !mine(use) && ownedByOther(use)).sort((a, b) => (a.daemonAt - b.daemonAt) || (a.index - b.index));
+  return [...first, ...free, ...others].map((use) => use.index);
+}
+
+function markRootUsed(rootsDir: string, name: string, worktree: string, daemon: boolean): void {
+  const text = `${worktree}\n${new Date().toISOString()}\n`;
+  try { fs.writeFileSync(lastUseMarker(rootsDir, name), text); } catch { /* a hint only */ }
+  if (daemon) {
+    try { fs.writeFileSync(lastDaemonMarker(rootsDir, name), text); } catch { /* a hint only */ }
+  }
 }
 
 /**
@@ -292,9 +342,16 @@ export async function withSharedCompileRoot<T>(
   const pool = Math.max(slotCapacity('dm_compile'), 1);
   // Time spent waiting for the compile slot and the root's own slot: build time a person waits through, never in the compiler's record.
   const asked = Date.now();
-  const compileSlot = await acquireSlot('dm_compile', `native compile ${family} <- ${base}`, log, { order: (usable) => rootPreference(rootsDir, family, suffix, usable) });
+  const daemon = daemonCompile(env);
+  const compileSlot = await acquireSlot('dm_compile', `native compile ${family} <- ${base}`, log, { order: (usable) => rootPreference(rootsDir, family, suffix, usable, base, daemon) });
   const index = compileSlot && compileSlot.index <= pool ? compileSlot.index : 1;
   const key = poolRootName(family, index, suffix);
+  // Said when the root is not the one this compile would have liked (its own was busy): that compile pays a session switch.
+  const preferred = rootPreference(rootsDir, family, suffix, pool, base, daemon)[0];
+  if (preferred !== undefined && preferred !== index) {
+    const owner = readUse(lastDaemonMarker(rootsDir, poolRootName(family, preferred, suffix))).by;
+    log(`compile root: ${poolRootName(family, preferred, suffix)} preferred (${daemon ? 'daemon' : 'one-shot'} compile${owner ? `; daemon session of ${owner}` : ''}) but busy; using ${key}`);
+  }
   const root = path.join(rootsDir, key);
   try {
     return await withSlot(`dmb_root_${key}`, `compile root ${key} <- ${base}`, async () => {
@@ -310,7 +367,7 @@ export async function withSharedCompileRoot<T>(
         }
         return { result };
       } finally {
-        markRootUsed(rootsDir, key, base);
+        markRootUsed(rootsDir, key, base, daemon);
         releaseCompileRoot(root);
       }
     }, log);

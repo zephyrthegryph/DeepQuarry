@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "A test-server restart after a small change patches the previous build instead of compiling the whole game again, also after the compiler released or restarted its session."

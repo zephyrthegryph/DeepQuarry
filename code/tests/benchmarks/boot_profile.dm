@@ -287,13 +287,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 		movables++
 		CHECK_TICK
 	metric("world_movables", movables, "atoms", "none")
-	var/list/lighting = list("objects" = 0, "corners" = 0, "sources" = 0)
-	for(var/datum/lighting_object/O)
-		lighting["objects"]++
-		CHECK_TICK
-	for(var/datum/lighting_corner/C)
-		lighting["corners"]++
-		CHECK_TICK
+	var/list/lighting = list("sources" = 0, "glowing" = length(lighting_smooth_lights()), "lit_tiles" = length(GLOB.lighting_smooth_underlays))
 	for(var/datum/light_source/L)
 		lighting["sources"]++
 		CHECK_TICK

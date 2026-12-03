@@ -132,7 +132,3 @@ GLOBAL_LIST_INIT(keybindings, init_keybindings())
 
 /mob/living/silicon/robot/keybind_profile()
 	return KEYBIND_PROFILE_ROBOT
-
-/// Input-layer debug logging: bindings applied, rebinds, category keys.
-/proc/log_input(text, list/data)
-	logger.Log(LOG_CATEGORY_DEBUG, text, data)

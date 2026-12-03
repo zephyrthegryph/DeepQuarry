@@ -947,7 +947,7 @@ No DM runtime tests or new DeepQuarry performance cohort were run. Full modifier
 fact admission, startup/ABI roster processing and output linking remain migration
 work; these results do not establish full BYOND parity or complete incrementalism.
 
-### Retained map output migration — 9 October
+### Retained map output migration â€” 9 October
 
 Map sources, parsed documents, geometry, descriptors and initializer code now
 reuse through the retained daemon owner and common exact dependency ledger.

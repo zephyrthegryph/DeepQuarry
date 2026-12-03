@@ -302,6 +302,25 @@ fn file_digest(path: &Path) -> Option<u128> {
     Some(u128::from_le_bytes(blake3::hash(&bytes).as_bytes()[..16].try_into().unwrap()))
 }
 
+/// `analyze gen`'s timing line: how long it took, how many passes, how each pass got its model (which files were parsed and why), and
+/// how long a hosted run waited for its turn on the analysis host before it started (time a build sees and this run did not spend).
+fn gen_timing_line(started: std::time::Instant, passes: usize, models: &[String]) -> String {
+    let mut line = format!("gen: {:.1} s", started.elapsed().as_secs_f64());
+    if passes > 0 {
+        line.push_str(&format!(", {} pass(es)", passes));
+    }
+    if !models.is_empty() {
+        let shown: Vec<String> = models.iter().enumerate().map(|(i, m)| if models.len() > 1 { format!("[{}] {}", i + 1, m) } else { m.clone() }).collect();
+        line.push_str(&format!("; model: {}", shown.join("; ")));
+    }
+    if let Some((queued, tail)) = crate::cli::host_wait() {
+        if queued.as_millis() >= 500 || tail.as_millis() >= 500 {
+            line.push_str(&format!("; before it started, waited {:.1} s for the analysis host (other requests) and {:.1} s for the last request's end-of-run work", queued.as_secs_f64(), tail.as_secs_f64()));
+        }
+    }
+    line
+}
+
 fn engine_stamp() -> String {
     // A model from dmbc's front end (`DQ_ANALYZE_PARSE=dmbc`) is its own engine: its outputs are neither the memo nor the shared store's.
     let parse = if crate::sem::provided_parse_selected() { "|parse=dmbc" } else { "" };
@@ -392,6 +411,9 @@ fn ensure_generated_includes(root: &Path) -> Vec<std::path::PathBuf> {
 }
 
 pub fn gen(args: &[String], root: &Path) -> ExitCode {
+    let gen_started = std::time::Instant::now();
+    let _ = super::model_store::take_log();
+    let mut passes = 0usize;
     super::incremental::disable_capture();
     let stubs = if args.iter().any(|a| a == "--check") { Vec::new() } else { ensure_generated_includes(root) };
     super::set_bootstrap_stubs(stubs);
@@ -410,6 +432,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
     // The stage 1 results of the pass that ran it: its files were written, and the next pass only proves stage 0 is still fresh.
     let mut stage1_results: Option<Vec<super::gen::GenResult>> = None;
     for pass in 0..6 {
+        passes = pass + 1;
         let o = Options { root: root.to_path_buf(), lints: vec!["sem/keys".to_string()], ..Default::default() };
         let engine = match Engine::new(crate::run::registry(), o) {
             Ok(e) => e,
@@ -427,6 +450,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
                 for p in paths {
                     println!("fresh {}", p.display());
                 }
+                println!("{}", gen_timing_line(gen_started, 0, &["inputs and outputs unchanged since the last run".to_string()]));
                 return ExitCode::SUCCESS;
             }
             // Another worktree generated these exact inputs: take its files instead of generating them.
@@ -457,6 +481,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
                     for p in paths {
                         println!("fresh {}", p.display());
                     }
+                    println!("{}", gen_timing_line(gen_started, 0, &["another worktree generated these inputs".to_string()]));
                     return ExitCode::SUCCESS;
                 }
             }
@@ -576,6 +601,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
     // and the OS reclaims it at once. A host drops it (`dq_hostio::discard`): forgotten there, the tree and its hold on the
     // model stayed for the life of the daemon, once per request.
     dq_hostio::discard(last_tree);
+    println!("{}", gen_timing_line(gen_started, passes, &super::model_store::take_log()));
     if unstable {
         ExitCode::from(3)
     } else if clean {
