@@ -90,7 +90,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 			var/list/joins = condense.chem_variants(acid_id, G.structures[acid_id], G)
 			for(var/join in joins)
 				var/datum/chem_variant/joined = join
-				var/datum/chem_structure/T = joined.to[1]
+				var/datum/chem_structure/T = joined.products[1]
 				if(!chem_structure_match(T))
 					continue
 				LAZYINITLIST(G.condensed[T.key])
@@ -126,7 +126,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 /proc/chem_route_emit(datum/chem_process/P, datum/chem_variant/V, datum/chem_gen/G, datum/chem_agent/A = null)
 	var/list/matched_ids = list()
 	var/list/residue_ids = list()
-	for(var/entry in V.to)
+	for(var/entry in V.products)
 		if(istext(entry))
 			matched_ids += entry
 			continue

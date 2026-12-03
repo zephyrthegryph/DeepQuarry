@@ -39,7 +39,7 @@
 	var/list/made = chem_process_variants(process_id, id, S, G)
 	for(var/variant in made)
 		var/datum/chem_variant/V = variant
-		for(var/entry in V.to)
+		for(var/entry in V.products)
 			if(istext(entry))
 				keys += entry
 				continue
@@ -153,7 +153,7 @@
 	var/list/split = hydrolyse.chem_variants("dq_ester", ester, joined)
 	TEST_ASSERT_EQUAL(length(split), 1, "hydrolyse undoes the condensation")
 	var/datum/chem_variant/V = split[1]
-	TEST_ASSERT(V.to[1] == "dq_acid" && V.to[2] == "dq_alcohol", "into the acid and the alcohol")
+	TEST_ASSERT(V.products[1] == "dq_acid" && V.products[2] == "dq_alcohol", "into the acid and the alcohol")
 	TEST_ASSERT(REAGENT_ID_WATER in V.agents, "with water")
 	// Neutralise: an acid and a base make the salt; an acid on a silicate sets silanol free.
 	var/datum/chem_gen/real = dq_blk_gen(GLOB.chem_structures)

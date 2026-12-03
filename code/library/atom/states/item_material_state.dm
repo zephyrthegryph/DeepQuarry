@@ -3,6 +3,7 @@
 
 /datum/item_material_state
 	parent_type = /datum/lazy_state
+	/// The fields of one holder's row.
 	var/mat_luminescence = 0
 	var/mat_radioactivity = 0
 	var/mat_toxicity = 0

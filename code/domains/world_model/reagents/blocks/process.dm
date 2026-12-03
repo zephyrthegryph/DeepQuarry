@@ -13,7 +13,7 @@
 	/// Reagent ids of the substrates, 1u each.
 	var/list/from
 	/// What they become, one entry each: a /datum/chem_structure (looked up among the chemicals that exist) or a reagent id (text).
-	var/list/to
+	var/list/products
 	/// reagent id => units added per unit of substrate (an oxidiser, a nitrating acid, water to hydrolyse with).
 	var/list/agents
 	/// reagent id => units also made.
@@ -30,11 +30,11 @@
 	var/list/fallout
 
 /// A variant of these substrates.
-/proc/chem_variant(list/from, list/to, list/agents = null, list/byproducts = null, residue = null, list/kinds = null, list/blocked = null, list/band = null, list/fallout = null)
+/proc/chem_variant(list/from, list/products, list/agents = null, list/byproducts = null, residue = null, list/kinds = null, list/blocked = null, list/band = null, list/fallout = null)
 	RETURN_TYPE(/datum/chem_variant)
 	var/datum/chem_variant/V = new /datum/chem_variant
 	V.from = from
-	V.to = to
+	V.products = products
 	V.agents = agents
 	V.byproducts = byproducts
 	V.residue = residue
