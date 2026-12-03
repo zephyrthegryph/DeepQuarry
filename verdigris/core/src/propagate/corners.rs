@@ -4,8 +4,8 @@
 //!
 //! - the lights, as the floor model sees them ([`CornerLight`]: where the glow stands, its sprite's half width, its drawn alpha and tint, and the
 //!   cells its reach covers), indexed by cell so a sample reads only the lights that reach it;
-//! - the sample of every turf sampled (the light its floor is drawn with: the glows whose reach covers it, each its tint times its alpha times the
-//!   sprite's falloff at the turf's centre, clamped), exactly `client_flat_light_rgb(T, TRUE)`;
+//! - the sample of every turf sampled (the light its floor is drawn with: the lights whose reach covers it, each its tint times its alpha times the
+//!   sprite's falloff at the turf's centre, plus the sunlight DM hands in with the turf, clamped), exactly `client_flat_light_rgb(T)`;
 //! - the tiles waiting for a redraw, and the corner levels each drawn tile was drawn from.
 //!
 //! A redraw works out a tile's four corners (the average of the tile and the open turfs around that corner on its own side of any wall: a
@@ -186,9 +186,10 @@ impl CornerLayer {
         self.queued.clear();
     }
 
-    /// The light the floor of `cell` is drawn with, red green blue 0..1 (`client_flat_light_rgb(T, TRUE)` times the stair `scale`, clamped).
+    /// The light the floor of `cell` is drawn with, red green blue 0..1 (`client_flat_light_rgb(T)` times the stair `scale`, clamped). `sun` is the
+    /// sunlight on the turf (red green blue 0..1, `turf.sun_light()`), added to the lights before the clamp.
     #[must_use]
-    pub fn light_at(&self, cell: u32, scale: f32) -> [f32; 3] {
+    pub fn light_at(&self, cell: u32, scale: f32, sun: [f32; 3]) -> [f32; 3] {
         let Some((tx, ty, tz)) = self.dims.and_then(|d| d.coords(cell)) else {
             return [0.0; 3];
         };
@@ -214,7 +215,7 @@ impl CornerLayer {
             green += strength * light.tint[1] / 255.0;
             blue += strength * light.tint[2] / 255.0;
         }
-        let rgb = [red.min(1.0), green.min(1.0), blue.min(1.0)];
+        let rgb = [(red + sun[0]).min(1.0), (green + sun[1]).min(1.0), (blue + sun[2]).min(1.0)];
         if scale == 1.0 {
             return rgb;
         }
@@ -233,12 +234,12 @@ impl CornerLayer {
         self.levels.get(&cell).map(String::as_str)
     }
 
-    /// Takes a fresh sample of `cell` (`scale` None: a blocker or a turf outside dynamic lighting, which has none) and queues the nine tiles
-    /// it can touch when it changed. TRUE when it changed.
-    pub fn take_sample(&mut self, cell: u32, scale: Option<f32>) -> bool {
+    /// Takes a fresh sample of `cell` (`input` None: a blocker or a turf outside dynamic lighting, which has none; else its stair scale and the
+    /// sunlight on it) and queues the nine tiles it can touch when it changed. TRUE when it changed.
+    pub fn take_sample(&mut self, cell: u32, input: Option<(f32, [f32; 3])>) -> bool {
         self.stats.samples += 1;
         let old = self.samples.get(&cell).copied();
-        let new = scale.map(|s| self.light_at(cell, s));
+        let new = input.map(|(scale, sun)| self.light_at(cell, scale, sun));
         match (old, new) {
             (None, None) => return false,
             (Some(o), Some(n)) if (0..3).all(|c| (n[c] - o[c]).abs() < SAME) => return false,
@@ -408,6 +409,8 @@ mod tests {
     use super::*;
     use crate::grid::Dir;
 
+    const NO_SUN: [f32; 3] = [0.0; 3];
+
     fn setup(n: u32) -> (Grid, CornerLayer) {
         let dims = GridDims::new(n, n, 1).expect("dims");
         let mut layer = CornerLayer::new();
@@ -451,15 +454,15 @@ mod tests {
         let (_g, mut layer) = setup(16);
         layer.put_light(1, lamp(8, 8, 3));
         let dims = GridDims::new(16, 16, 1).unwrap();
-        let centre = layer.light_at(dims.index(8, 8, 0).unwrap(), 1.0);
+        let centre = layer.light_at(dims.index(8, 8, 0).unwrap(), 1.0, NO_SUN);
         assert_eq!(centre, [1.0, 1.0, 1.0]);
-        let two = layer.light_at(dims.index(10, 8, 0).unwrap(), 1.0);
+        let two = layer.light_at(dims.index(10, 8, 0).unwrap(), 1.0, NO_SUN);
         let expect = profile(2.0 * 32.0 / 80.0);
         assert!((two[0] - expect).abs() < 1e-6, "{two:?} against {expect}");
-        let outside = layer.light_at(dims.index(14, 8, 0).unwrap(), 1.0);
+        let outside = layer.light_at(dims.index(14, 8, 0).unwrap(), 1.0, NO_SUN);
         assert_eq!(outside, [0.0; 3], "past the reach there is no light");
         layer.drop_light(1);
-        assert_eq!(layer.light_at(dims.index(8, 8, 0).unwrap(), 1.0), [0.0; 3]);
+        assert_eq!(layer.light_at(dims.index(8, 8, 0).unwrap(), 1.0, NO_SUN), [0.0; 3]);
     }
 
     #[test]
@@ -468,22 +471,43 @@ mod tests {
         layer.put_light(1, lamp(8, 8, 3));
         let dims = GridDims::new(16, 16, 1).unwrap();
         let cell = dims.index(10, 8, 0).unwrap();
-        let floor = layer.light_at(cell, 1.0);
-        let up = layer.light_at(cell, 1.3);
+        let floor = layer.light_at(cell, 1.0, NO_SUN);
+        let up = layer.light_at(cell, 1.3, NO_SUN);
         assert!((up[0] - (floor[0] * 1.3).min(1.0)).abs() < 1e-6);
-        assert_eq!(layer.light_at(dims.index(8, 8, 0).unwrap(), 1.3), [1.0; 3]);
+        assert_eq!(layer.light_at(dims.index(8, 8, 0).unwrap(), 1.3, NO_SUN), [1.0; 3]);
+    }
+
+    #[test]
+    fn sunlight_adds_to_the_lights_before_the_clamp_and_a_sun_change_is_a_new_sample() {
+        let (_g, mut layer) = setup(16);
+        layer.put_light(1, lamp(8, 8, 3));
+        let dims = GridDims::new(16, 16, 1).unwrap();
+        let sun = [0.5, 0.25, 0.0];
+        let dark = dims.index(1, 1, 0).unwrap();
+        assert_eq!(layer.light_at(dark, 1.0, sun), sun, "an unlit outdoor turf takes the sun alone");
+        let two = dims.index(10, 8, 0).unwrap();
+        let lit = layer.light_at(two, 1.0, NO_SUN);
+        let both = layer.light_at(two, 1.0, sun);
+        for c in 0..3 {
+            assert!((both[c] - (lit[c] + sun[c]).min(1.0)).abs() < 1e-6, "channel {c}: {both:?} from {lit:?} and {sun:?}");
+        }
+        let stair = layer.light_at(dark, 1.3, sun);
+        assert!((stair[0] - 0.65).abs() < 1e-6, "a stair scales the sun with the rest: {stair:?}");
+        assert!(layer.take_sample(dark, Some((1.0, sun))), "the sun coming up is a change");
+        assert!(!layer.take_sample(dark, Some((1.0, sun))), "the same sun is none");
+        assert!(layer.take_sample(dark, Some((1.0, NO_SUN))), "the sun going down is a change");
     }
 
     #[test]
     fn a_dark_join_queues_nothing_and_a_lit_one_queues_nine() {
         let (g, mut layer) = setup(16);
         let cell = at(&g, 3, 3);
-        assert!(layer.take_sample(cell, Some(1.0)));
+        assert!(layer.take_sample(cell, Some((1.0, NO_SUN))));
         assert_eq!(layer.stats.dark_joined, 1);
         assert_eq!(layer.redraw_len(), 0);
-        assert!(!layer.take_sample(cell, Some(1.0)), "the same sample again is no change");
+        assert!(!layer.take_sample(cell, Some((1.0, NO_SUN))), "the same sample again is no change");
         layer.put_light(1, lamp(3, 3, 2));
-        assert!(layer.take_sample(cell, Some(1.0)));
+        assert!(layer.take_sample(cell, Some((1.0, NO_SUN))));
         assert_eq!(layer.redraw_len(), 9);
         assert!(layer.take_sample(cell, None), "becoming a blocker is a change");
         assert_eq!(layer.sample(cell), None);
@@ -496,7 +520,7 @@ mod tests {
         for y in 0..16 {
             for x in 0..16 {
                 let c = at(&g, x, y);
-                layer.take_sample(c, Some(1.0));
+                layer.take_sample(c, Some((1.0, NO_SUN)));
             }
         }
         let tile = at(&g, 5, 5);
@@ -519,7 +543,7 @@ mod tests {
         for y in 0..16 {
             for x in 0..16 {
                 let c = at(&g, x, y);
-                layer.take_sample(c, Some(1.0));
+                layer.take_sample(c, Some((1.0, NO_SUN)));
             }
         }
         let tile = at(&g, 5, 5);
@@ -542,11 +566,11 @@ mod tests {
     fn a_new_size_files_the_lights_again() {
         let (_g, mut layer) = setup(16);
         layer.put_light(1, lamp(5, 5, 2));
-        layer.take_sample(GridDims::new(16, 16, 1).unwrap().index(5, 5, 0).unwrap(), Some(1.0));
+        layer.take_sample(GridDims::new(16, 16, 1).unwrap().index(5, 5, 0).unwrap(), Some((1.0, NO_SUN)));
         assert!(!layer.fit(GridDims::new(16, 16, 3).unwrap()), "a level added keeps the samples");
         assert!(layer.sample(GridDims::new(16, 16, 3).unwrap().index(5, 5, 0).unwrap()).is_some());
         let dims = GridDims::new(20, 20, 2).unwrap();
         assert!(layer.fit(dims));
-        assert!(layer.light_at(dims.index(5, 5, 0).unwrap(), 1.0)[0] > 0.9);
+        assert!(layer.light_at(dims.index(5, 5, 0).unwrap(), 1.0, NO_SUN)[0] > 0.9);
     }
 }

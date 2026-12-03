@@ -40,7 +40,7 @@ READS_AS(/proc/watched, WATCHED_KEY)
 			if(!istype(T))
 				CRASH("watched(): WATCH_LUM reads a turf, not [A.type]")
 			value = T.get_lumcount()
-			if(!T.has_dynamic_lighting() || (!GLOB.client_lighting && !T.lighting_ensure_object()))
+			if(!T.has_dynamic_lighting())
 				return watched_band(value, levels, strict) // no dynamic lighting: its lum is fixed
 		if(WATCH_CHARGE)
 			var/obj/machinery/power/smes/S = A
@@ -73,7 +73,7 @@ SYSTEM_DEF(watched)
 	VAR_PRIVATE/list/pending = list()
 	/// Turf handles whose lighting changed since the last pass (lum_changed()), each once.
 	VAR_PRIVATE/list/lum_pending = list()
-	/// Client lighting: turf handle -> "levels" -> list(levels, band last published), the rows a lighting object holds otherwise.
+	/// Turf handle -> "levels" -> list(levels, band last published): the lum bands watched (lum_arm()).
 	VAR_PRIVATE/list/client_lum_watch = list()
 
 /datum/system/watched/reactions()
@@ -110,34 +110,24 @@ SYSTEM_DEF(watched)
 				PUBLISH_CHANGE(A, WATCHED_KEY) // the reader read before this was armed: it reads again, so a move in between is not lost
 	return STEP_PARK
 
-/// Lum bands are DM's own (the lighting engine): the lighting object of `T` remembers each band a reader asked for and the band it last
-/// published, and lighting_object/update() reports the turf here when its corners changed.
-/// Under client lighting there is no lighting object: the rows live here, keyed by the turf's handle, and a glow's shadow mask
-/// rebuild reports the turfs it covered and covers (client_shadow.dm).
+/// Lum bands are DM's own (the lighting engine): the rows live here, keyed by the turf's handle (each band a reader asked for and the band it last published).
+/// A light's reach rebuild reports the turfs it covered and covers (client_shadow.dm), and a sun change its sunlit turfs (client_sun_changed()).
 /datum/system/watched/proc/lum_arm(turf/T, list/levels)
-	var/list/rows
-	if(GLOB.client_lighting)
-		var/handle = handle_of(T)
-		rows = client_lum_watch[handle]
-		if(!rows)
-			rows = client_lum_watch[handle] = list()
-	else
-		var/datum/lighting_object/O = T.lighting_ensure_object()
-		if(!O)
-			return
-		LAZYINITLIST(O.lum_watch)
-		rows = O.lum_watch
+	var/handle = handle_of(T)
+	var/list/rows = client_lum_watch[handle]
+	if(!rows)
+		rows = client_lum_watch[handle] = list()
 	rows[jointext(levels, ",")] = list(levels, watched_band(T.get_lumcount(), levels))
 
-/// The lum band rows watched on `T` (its lighting object's, or the client-lighting table's), or null.
+/// The lum band rows watched on `T`, or null.
 /datum/system/watched/proc/lum_rows(turf/T)
-	return T.lighting_object?.lum_watch || client_lum_watch[handle_of(T)]
+	return client_lum_watch[handle_of(T)]
 
-/// TRUE when any turf's lum is watched under client lighting (a mask rebuild skips the per-turf checks otherwise).
+/// TRUE when any turf's lum is watched (a reach rebuild skips the per-turf checks otherwise).
 /datum/system/watched/proc/client_lum_watching()
 	return length(client_lum_watch) > 0
 
-/// TRUE when a reader watches `T`'s lum under client lighting (the shadow masks report such turfs).
+/// TRUE when a reader watches `T`'s lum (a reach rebuild reports such turfs).
 /datum/system/watched/proc/client_lum_watched(turf/T)
 	return !!client_lum_watch[handle_of(T)]
 

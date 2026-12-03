@@ -61,9 +61,9 @@
 /proc/corner_layer_queue(list/turfs)
 	vg_glow_corner_queue(turfs)
 
-/// Samples the turfs of `pairs` (turf, scale; -1 for no sample). Returns list(changed, dark joins).
-/proc/corner_layer_sample(list/pairs)
-	return vg_glow_corner_sample(pairs)
+/// Samples the turfs of `rows` (turf, scale (-1 for no sample), sun red, sun green, sun blue). Returns list(changed, dark joins).
+/proc/corner_layer_sample(list/rows)
+	return vg_glow_corner_sample(rows)
 
 /// Redraws up to `max` queued tiles: list(taken, then fifteen a changed tile: turf, kind, levels, twelve corner channels). Reads the opacity layer, flushed first.
 /proc/corner_layer_draw(max)

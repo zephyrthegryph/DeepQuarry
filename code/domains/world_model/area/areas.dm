@@ -65,8 +65,8 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 /// An area with dynamic lighting is dark of its own (a setup() hook, once its init chain has returned).
 /area/proc/set_ambient_luminosity()
 	luminosity = !(dynamic_lighting)
-	if(GLOB.client_lighting)
-		set_client_visible_shown(TRUE) // an area made after boot joins the visibility plane
+	if(SSlighting.is_initialized())
+		set_client_visible_shown(TRUE) // an area made after boot joins the visibility plane (client_glow_whites_set() shows the boot's)
 
 /// An area's pass after the map load: its power state and spoiler cover, once its machines exist (area_after_init() is extended by the
 /// away-mission spawns and the turf initializers).
@@ -96,11 +96,8 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 	T.reactor_area_changed()
 	if(old_area)
 		// Handle dynamic lighting update if
-		if(SSlighting.is_initialized() && T.dynamic_lighting && old_area.dynamic_lighting != A.dynamic_lighting)
-			if(A.dynamic_lighting)
-				T.lighting_build_overlay()
-			else
-				T.lighting_clear_overlay()
+		if(SSlighting.is_initialized() && T.dynamic_lighting && old_area.dynamic_lighting != A.dynamic_lighting && !A.dynamic_lighting)
+			T.set_luminosity(1) // outside dynamic lighting BYOND shows the turf whole
 		for(var/atom/movable/AM in turf_contents_of_type(T, /atom/movable))
 			old_area.Exited(AM, A)
 	for(var/atom/movable/AM in turf_contents_of_type(T, /atom/movable))

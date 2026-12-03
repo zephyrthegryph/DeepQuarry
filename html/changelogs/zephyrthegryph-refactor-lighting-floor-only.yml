@@ -2,3 +2,6 @@ author: "zephyrthegryph"
 delete-after: true
 changes:
   - code_imp: "Lighting: the floor-gradient and wall-spread engine is the only client lighting path. The per-client glow holders, baked shadow masks and their Rust baker, mask prefetch, door twins, the glow plane and the lighting compare mode (and its admin verbs) are removed."
+  - rscadd: "Planet sunlight and advanced fake suns light outdoor floors again under the new lighting: the sun's colour and strength reach the floor, the walls beside it, darkness checks and large characters, and day/night changes relight them."
+  - code_imp: "Lighting: the old DM corner lighting engine (lighting corners, lighting objects and their underlays), the client/DM lighting mode switch and its admin verb are removed. Sunlight now only feeds the corner layer."
+  - bugfix: "A landing shuttle no longer keeps the floor's lighting gradient in the turf appearance it remembers."

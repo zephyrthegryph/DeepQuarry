@@ -68,11 +68,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 /datum/sprite_accessory/proc/get_color_channel_count()
 	return do_colouration ? 1 : 0
 
-/datum/sprite_accessory/marking/vox/vox_alt_eyes
-	icon = 'icons/mob/human_races/markings_vox.dmi'
-
 /datum/sprite_accessory/marking/vox/vox_underbeak
 	name = "Vox Underbeak"
+	category = MARKING_CATEGORY_BEAKS
 	icon = 'icons/mob/human_races/markings_vox.dmi'
 	icon_state = "vox_underbeak"
 	body_parts = list(BP_HEAD)
@@ -796,13 +794,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 
 /datum/sprite_accessory/marking/ch/orca_head
 	name = "Orca Head"
+	category = MARKING_CATEGORY_FACE
 	icon_state = "orca"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 	species_allowed = ACCESSORY_AKULA
 
 /datum/sprite_accessory/marking/ch/orca_body
-	name = "Orca Body (female)"
+	name = "Orca Body (Female)"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "orca"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO,BP_GROIN)
@@ -810,6 +810,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 
 /datum/sprite_accessory/marking/ch/orca_legs
 	name = "Orca Legs"
+	category = MARKING_CATEGORY_LEGS
 	icon_state = "orca"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_L_LEG,BP_R_LEG)
@@ -817,156 +818,147 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 
 /datum/sprite_accessory/marking/ch/orca_arms
 	name = "Orca Arms"
+	category = MARKING_CATEGORY_ARMS
 	icon_state = "orca"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_L_ARM,BP_R_ARM)
 	species_allowed = ACCESSORY_AKULA
 /datum/sprite_accessory/marking/ch/athena_lights
-	name = "Hephaestus - Athena lights"
+	name = "Hephaestus - Athena Lights"
+	category = MARKING_CATEGORY_SYNTHETIC
 	icon_state = "athena"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_TORSO,BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/athena_panels
 	name = "Hephaestus - Athena FBP Panels"
+	category = MARKING_CATEGORY_SYNTHETIC
 	icon_state = "athena_p"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_L_FOOT,BP_R_FOOT,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_L_HAND,BP_R_HAND,BP_GROIN,BP_TORSO,BP_HEAD)
-
-/datum/sprite_accessory/marking/ch/athena_panels_body
-	name = "Hephaestus - Athena FBP Panels (body)"
-	icon_state = "athena_p"
-	color_blend_mode = ICON_MULTIPLY
-	body_parts = list(BP_L_FOOT,BP_R_FOOT,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_L_HAND,BP_R_HAND,BP_GROIN,BP_TORSO)
-
-/datum/sprite_accessory/marking/ch/athena_panels_head
-	name = "Hephaestus - Athena FBP Panels (head)"
-	icon_state = "athena_p"
-	color_blend_mode = ICON_MULTIPLY
-	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/rook_lights
-	name = "Bishop - Rook lights"
+	name = "Bishop - Rook Lights"
+	category = MARKING_CATEGORY_SYNTHETIC
 	icon_state = "rook-l"
 	color_blend_mode = ICON_MULTIPLY
-	body_parts = list(BP_L_FOOT,BP_R_FOOT,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_L_HAND,BP_R_HAND,BP_GROIN,BP_TORSO,BP_HEAD)
-
-/datum/sprite_accessory/marking/ch/rook_lights_body
-	name = "Bishop - Rook lights (body)"
-	icon_state = "rook-l"
-	color_blend_mode = ICON_MULTIPLY
-	body_parts = list(BP_L_FOOT,BP_R_FOOT,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_L_HAND,BP_R_HAND,BP_GROIN,BP_TORSO)
-
-/datum/sprite_accessory/marking/ch/rook_lights_head
-	name = "Bishop - Rook lights (head)"
-	icon_state = "rook-l"
-	color_blend_mode = ICON_MULTIPLY
-	body_parts = list(BP_HEAD)
+	body_parts = list(BP_L_FOOT,BP_R_FOOT,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_GROIN,BP_TORSO,BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/grointojaw
-	name = "Groin to mouth marking"
+	name = "Groin to Mouth"
+	category = MARKING_CATEGORY_FULL_BODY
 	icon_state = "grointojaw"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO, BP_HEAD, BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/vale_eyes
 	name = "VALE Eyes"
+	category = MARKING_CATEGORY_EYES
 	icon_state = "vale_eyes"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/vale_belly
 	name = "VALE Belly"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "vale_belly"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO, BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/vale_back
 	name = "VALE Back"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "vale_back"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO)
 
 /datum/sprite_accessory/marking/ch/vulp_skull
-	name = "Vulp Skullface"
+	name = "Vulpkanin Skull Face (Alt)"
+	category = MARKING_CATEGORY_FACE
 	icon_state = "vulpskull"
-	color_blend_mode = ICON_MULTIPLY
-	body_parts = list(BP_HEAD)
-
-/datum/sprite_accessory/marking/ch/voxbeak2
-	name = "Vox Beak (Normal)"
-	icon_state = "vox_beak"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/voxtalons
 	name = "Vox Talons"
+	category = MARKING_CATEGORY_FULL_BODY
 	icon_state = "vox_talons"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_R_ARM,BP_L_ARM,BP_R_HAND,BP_L_HAND,BP_R_LEG,BP_L_LEG,BP_R_FOOT,BP_L_FOOT)
 
 /datum/sprite_accessory/marking/ch/sylveonheadribbons1
 	name = "Sylveon Head Ribbons"
+	category = MARKING_CATEGORY_HORNS
 	icon_state = "sylveon-bowribbons1"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/protogen_snout
 	name = "Protogen Snout"
+	category = MARKING_CATEGORY_SYNTHETIC
 	icon_state = "protogen_snout"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/hshark_snout
 	name = "HShark Snout"
+	category = MARKING_CATEGORY_SNOUTS
 	icon_state = "hshark_snout"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/hshark_head
 	name = "HShark Head"
+	category = MARKING_CATEGORY_FACE
 	icon_state = "hshark"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/ram_horns
 	name = "Ram Horns"
+	category = MARKING_CATEGORY_HORNS
 	icon_state = "ram_horns"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/neckfluff
 	name = "Neck Fluff"
+	category = MARKING_CATEGORY_HORNS
 	icon_state = "neckfluff"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/husky_chest
 	name = "Husky Chest"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "husky"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO, BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/fox_head
 	name = "Fox Head"
+	category = MARKING_CATEGORY_FACE
 	icon_state = "fox"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/fox_chest
 	name = "Fox Chest"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "fox"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO, BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/fox_hsocks
 	name = "Fox Hand Socks"
+	category = MARKING_CATEGORY_ARMS
 	icon_state = "fox"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_R_ARM, BP_R_HAND, BP_L_ARM, BP_L_HAND)
 
 /datum/sprite_accessory/marking/ch/fox_lsocks
 	name = "Fox Leg Socks"
+	category = MARKING_CATEGORY_LEGS
 	icon_state = "fox"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_R_LEG,BP_R_FOOT,BP_L_LEG,BP_L_FOOT)
@@ -974,24 +966,28 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 
 /datum/sprite_accessory/marking/ch/tiger_head
 	name = "Tiger Head"
+	category = MARKING_CATEGORY_FACE
 	icon_state = "tiger"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/tiger_chest
 	name = "Tiger Chest"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "tiger"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO, BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/tiger_arms
 	name = "Tiger Arms"
+	category = MARKING_CATEGORY_ARMS
 	icon_state = "tiger"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_R_ARM, BP_R_HAND, BP_L_ARM, BP_L_HAND)
 
 /datum/sprite_accessory/marking/ch/tiger_legs
 	name = "Tiger Legs"
+	category = MARKING_CATEGORY_LEGS
 	icon_state = "tiger"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_R_LEG,BP_R_FOOT,BP_L_LEG,BP_L_FOOT)
@@ -999,12 +995,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 
 /datum/sprite_accessory/marking/ch/gradient_arms
 	name = "Gradient Arms"
+	category = MARKING_CATEGORY_ARMS
 	icon_state = "gradient"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_R_ARM, BP_R_HAND, BP_L_ARM, BP_L_HAND)
 
 /datum/sprite_accessory/marking/ch/gradient_legs
 	name = "Gradient Legs"
+	category = MARKING_CATEGORY_LEGS
 	icon_state = "gradient"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_R_LEG,BP_R_FOOT,BP_L_LEG,BP_L_FOOT)
@@ -1012,6 +1010,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 
 /datum/sprite_accessory/marking/ch/hawk_talons
 	name = "Hawk Talons (Legs)"
+	category = MARKING_CATEGORY_LEGS
 	icon_state = "hawktalon"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_R_LEG,BP_R_FOOT,BP_L_LEG,BP_L_FOOT)
@@ -1019,6 +1018,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 
 /datum/sprite_accessory/marking/ch/deer_hooves
 	name = "Deer Hooves"
+	category = MARKING_CATEGORY_LEGS
 	icon_state = "deerhoof"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_R_FOOT, BP_L_FOOT)
@@ -1026,48 +1026,56 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 
 /datum/sprite_accessory/marking/ch/frills_simple
 	name = "Frills (Simple)"
+	category = MARKING_CATEGORY_HORNS
 	icon_state = "frills_simple"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/frills_short
 	name = "Frills (Short)"
+	category = MARKING_CATEGORY_HORNS
 	icon_state = "frills_short"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/frills_aquatic
 	name = "Frills (Aquatic)"
+	category = MARKING_CATEGORY_HORNS
 	icon_state = "frills_aqua"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/guilmonhead
 	name = "Guilmon Head"
+	category = MARKING_CATEGORY_FACE
 	icon_state = "guilmon_head"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/guilmonchest
 	name = "Guilmon Chest"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "guilmon_chest"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO)
 
 /datum/sprite_accessory/marking/ch/guilmonchestmarking
 	name = "Guilmon Chest Markings"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "guilmon_marking"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO)
 
 /datum/sprite_accessory/marking/ch/guilmonarms
 	name = "Guilmon Arms"
+	category = MARKING_CATEGORY_ARMS
 	icon_state = "guilmon"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_R_ARM,BP_L_ARM,BP_R_HAND,BP_L_HAND)
 
 /datum/sprite_accessory/marking/ch/guilmonlegs
 	name = "Guilmon Legs"
+	category = MARKING_CATEGORY_LEGS
 	icon_state = "guilmon"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_R_LEG,BP_R_FOOT,BP_L_LEG,BP_L_FOOT)
@@ -1193,7 +1201,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 	species_allowed = ACCESSORY_VOX
 
 /datum/sprite_accessory/marking/ch/teshari_large_eyes_het
-	name = "Teshari large eyes (Heterochromia)"
+	name = "Teshari Large Eyes (Heterochromia)"
+	category = MARKING_CATEGORY_EYES
+	species_allowed = ACCESSORY_TESHARI
 	icon_state = "teshlarge_eyes_het"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
@@ -1201,67 +1211,78 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 // Nightstalker Body Markings
 /datum/sprite_accessory/marking/ch/desert_nightstalker
 	name = "Nightstalker Scales (Desert Coloration)"
+	category = MARKING_CATEGORY_FULL_BODY
 	icon_state = "nightstalker_desert"
 	body_parts = list(BP_R_ARM,BP_L_ARM,BP_R_HAND,BP_L_HAND,BP_R_LEG,BP_L_LEG,BP_R_FOOT,BP_L_FOOT,BP_TORSO,BP_GROIN) // Fullbody markings, save head
 	do_colouration = 0 // Don't color, these are pre-colored markings
 
 /datum/sprite_accessory/marking/ch/desert_nightstalker_head
 	name = "Nightstalker Head (Desert Coloration)"
+	category = MARKING_CATEGORY_FACE
 	icon_state = "nightstalker_desert"
 	body_parts = list(BP_HEAD)
 	do_colouration = 0 // Don't color, these are pre-colored markings
 
 /datum/sprite_accessory/marking/ch/nightstalker_head_center
 	name = "Nightstalker Head, Tricolor (Center)"
+	category = MARKING_CATEGORY_FACE
 	icon_state = "nightstalker_1"
 	body_parts = list(BP_HEAD)
 	color_blend_mode = ICON_MULTIPLY
 
 /datum/sprite_accessory/marking/ch/nightstalker_head_left
 	name = "Nightstalker Head, Tricolor (Left)"
+	category = MARKING_CATEGORY_FACE
 	icon_state = "nightstalker_2"
 	body_parts = list(BP_HEAD)
 	color_blend_mode = ICON_MULTIPLY
 
 /datum/sprite_accessory/marking/ch/nightstalker_head_right
 	name = "Nightstalker Head, Tricolor (Right)"
+	category = MARKING_CATEGORY_FACE
 	icon_state = "nightstalker_3"
 	body_parts = list(BP_HEAD)
 	color_blend_mode = ICON_MULTIPLY
 
 /datum/sprite_accessory/marking/ch/diamondback_nightstalker_outer
 	name = "Nightstalker Scales, Outer"
+	category = MARKING_CATEGORY_FULL_BODY
 	icon_state = "nightstalker_1"
 	body_parts = list(BP_R_ARM,BP_L_ARM,BP_R_HAND,BP_L_HAND,BP_R_LEG,BP_L_LEG,BP_R_FOOT,BP_L_FOOT,BP_TORSO,BP_GROIN) // Fullbody markings, save head
 	color_blend_mode = ICON_MULTIPLY
 
 /datum/sprite_accessory/marking/ch/diamondback_nightstalker_inner
 	name = "Nightstalker Scales, Inner"
+	category = MARKING_CATEGORY_FULL_BODY
 	icon_state = "nightstalker_2"
 	body_parts = list(BP_R_ARM,BP_L_ARM,BP_R_LEG,BP_L_LEG,BP_TORSO,BP_GROIN) // Fullbody markings, save head
 	color_blend_mode = ICON_MULTIPLY
 
 /datum/sprite_accessory/marking/ch/outer_spots
 	name = "Spots, Outer"
+	category = MARKING_CATEGORY_FULL_BODY
 	icon_state = "spots_extremities"
 	body_parts = list(BP_R_ARM,BP_L_ARM,BP_R_LEG,BP_L_LEG,BP_R_FOOT,BP_L_FOOT)
 	color_blend_mode = ICON_MULTIPLY
 
 //Hellscout panel markings
 /datum/sprite_accessory/marking/ch/hellscout_panels_body
-	name = "Erebus - Hellscout FBP Panels (upper body)"
+	name = "Erebus - Hellscout FBP Panels (Upper Body)"
+	category = MARKING_CATEGORY_SYNTHETIC
 	icon_state = "hellscout_p"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_L_ARM,BP_R_ARM,BP_L_HAND,BP_R_HAND,BP_TORSO)
 
 /datum/sprite_accessory/marking/digi/hellscout_panels_legs
-	name = "Erebus - Hellscout FBP Panels (legs)"
+	name = "Erebus - Hellscout FBP Panels (Legs)"
+	category = MARKING_CATEGORY_SYNTHETIC
 	icon_state = "hellscout_p"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_L_FOOT,BP_R_FOOT,BP_L_LEG,BP_R_LEG)
 
 /datum/sprite_accessory/marking/ch/hellscout_panels_head
-	name = "Erebus - Hellscout FBP Panels (head)"
+	name = "Erebus - Hellscout FBP Panels (Head)"
+	category = MARKING_CATEGORY_SYNTHETIC
 	icon_state = "hellscout_p"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
@@ -1269,122 +1290,128 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 //Hellscout abdomen markings
 /datum/sprite_accessory/marking/digi/hellscout_abdomen
 	name = "Erebus - Hellscout FBP Abdomen (Digitigrade)"
+	category = MARKING_CATEGORY_SYNTHETIC
 	icon_state = "hellscout_r"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_L_LEG,BP_R_LEG,BP_GROIN,BP_TORSO)
 
 /datum/sprite_accessory/marking/ch/hellscout_abdomen_p
 	name = "Erebus - Hellscout FBP Abdomen (Plantigrade)"
+	category = MARKING_CATEGORY_SYNTHETIC
 	icon_state = "hellscout_r"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_GROIN,BP_TORSO)
 
 /datum/sprite_accessory/marking/ch/spectre_panels
 	name = "RACS Spectre FBP Panels"
+	category = MARKING_CATEGORY_SYNTHETIC
 	icon_state = "spectre"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_L_FOOT,BP_R_FOOT,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_L_HAND,BP_R_HAND,BP_GROIN,BP_TORSO,BP_HEAD)
 
-/datum/sprite_accessory/marking/ch/spectre_panels_body
-	name = "RACS Spectre FBP Panels (body)"
-	icon_state = "spectre"
-	color_blend_mode = ICON_MULTIPLY
-	body_parts = list(BP_L_FOOT,BP_R_FOOT,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_L_HAND,BP_R_HAND,BP_GROIN,BP_TORSO)
-
-/datum/sprite_accessory/marking/ch/spectre_panels_head
-	name = "RACS Spectre FBP Panels (head)"
-	icon_state = "spectre"
-	color_blend_mode = ICON_MULTIPLY
-	body_parts = list(BP_HEAD)
-
 /datum/sprite_accessory/marking/ch/spectre_eyes
 	name = "RACS Spectre FBP Eyes"
+	category = MARKING_CATEGORY_SYNTHETIC
 	icon_state = "spectre_eyes"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch/organs_gi
 	name = "Internal Organs - Digestive"
+	category = MARKING_CATEGORY_SHAPE
 	icon_state = "organs_gastro"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO,BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/organs_cv
-	name = "Internal Organs - Heart,Lungs"
+	name = "Internal Organs - Heart, Lungs"
+	category = MARKING_CATEGORY_SHAPE
 	icon_state = "organs_cardio" //Look I know cardio doesn't include the lungs but I don't care that's what I'm calling it
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO)
 
 /datum/sprite_accessory/marking/ch/organs_ribs
 	name = "Internal Organs - Ribcage"
+	category = MARKING_CATEGORY_SHAPE
 	icon_state = "organs_ribs"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO)
 
 /datum/sprite_accessory/marking/ch/chestfluff_big
 	name = "Chest Fluff, Big"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "chestfluff_big"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO)
 
 /datum/sprite_accessory/marking/ch/softbelly
 	name = "Belly Fur, Soft"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "softbelly"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO, BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/softbelly_navel
 	name = "Belly Fur, Soft With Navel"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "softbelly_navel"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO, BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/softbelly_fem
 	name = "Belly Fur, Soft (Female)"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "softbelly_fem"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO, BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/softbelly_fem_navel
 	name = "Belly Fur, Soft With Navel (Female)"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "softbelly_fem_navel"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO, BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/chitinbelly
 	name = "Chitinous Scutes"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "chitin_belly"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO, BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/chitinbelly_fem
 	name = "Chitinous Scutes (Female)"
+	category = MARKING_CATEGORY_TORSO
 	icon_state = "chitinbelly_fem"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO, BP_GROIN)
 
 /datum/sprite_accessory/marking/ch/extraeyes
 	name = "Extra Eyes"
+	category = MARKING_CATEGORY_EYES
 	icon_state = "extra_eyes"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/ch_gloss
-	name = "Full body gloss (additive)"
+	name = "Full Body Gloss (Additive)"
+	category = MARKING_CATEGORY_FULL_BODY
 	icon = 'icons/mob/human_races/markings.dmi'
 	color_blend_mode = ICON_ADD
 	icon_state = "gloss"
 	body_parts = list(BP_L_FOOT,BP_R_FOOT,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_L_HAND,BP_R_HAND,BP_GROIN,BP_TORSO,BP_HEAD)
 
 /datum/sprite_accessory/marking/digi/digigloss
-	name = "Body gloss (digitigrade legs)"
+	name = "Digitigrade Gloss"
+	category = MARKING_CATEGORY_DIGITIGRADE
 	icon = 'icons/mob/human_races/markings_digi.dmi'
 	color_blend_mode = ICON_MULTIPLY
 	icon_state = "gloss"
 	body_parts = list(BP_L_LEG,BP_R_LEG,BP_L_FOOT,BP_R_FOOT)
 
 /datum/sprite_accessory/marking/digi/digiglossadd
-	name = "Body gloss (digitigrade legs, additive)"
+	name = "Digitigrade Gloss (Additive)"
+	category = MARKING_CATEGORY_DIGITIGRADE
 	icon = 'icons/mob/human_races/markings_digi.dmi'
 	color_blend_mode = ICON_ADD
 	icon_state = "gloss"
@@ -1410,43 +1437,51 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 /datum/sprite_accessory/marking/yw
 	icon = 'icons/mob/human_races/markings_yw.dmi'
 /datum/sprite_accessory/marking/yw/lizardsnoutsharp
-	name = "Lizard snout (sharp)"
+	name = "Lizard Snout (Sharp)"
+	category = MARKING_CATEGORY_SNOUTS
 	icon_state = "lizard_snout_sharp"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/yw/lizard_snout_sharp_light
 	name = "Lizard Snout (Sharp Light)"
+	category = MARKING_CATEGORY_SNOUTS
 	icon_state = "lizard_snout_sharp_light"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/yw/lizard_snout_round
 	name = "Lizard Snout (Round)"
+	category = MARKING_CATEGORY_SNOUTS
 	icon_state = "lizard_snout_round"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/yw/lizard_snout_round_light
 	name = "Lizard Snout (Round Light)"
+	category = MARKING_CATEGORY_SNOUTS
 	icon_state = "lizard_snout_round_light"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/yw/wolf_snout_light_round
 	name = "Canine Snout (Light Round)"
+	category = MARKING_CATEGORY_SNOUTS
 	icon_state = "wolf_snout_light_round"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_HEAD)
 
 /datum/sprite_accessory/marking/yw/roundhumanoid
 	name = "Round (Humanoid)"
+	category = MARKING_CATEGORY_SHAPE
 	icon_state = "preg_tummy_humanoid"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO,BP_GROIN,BP_L_HAND,BP_R_HAND,BP_L_LEG,BP_R_LEG)
 
 /datum/sprite_accessory/marking/yw/roundteshari
 	name = "Round (Teshari)"
+	category = MARKING_CATEGORY_SHAPE
+	species_allowed = ACCESSORY_TESHARI
 	icon_state = "preg_tummy_teshari"
 	color_blend_mode = ICON_MULTIPLY
 	body_parts = list(BP_TORSO,BP_GROIN,BP_L_HAND,BP_R_HAND,BP_L_LEG,BP_R_LEG)

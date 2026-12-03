@@ -3,6 +3,7 @@
 
 /datum/fire_fx_state
 	parent_type = /datum/lazy_state
+	/// The fields of one holder's row.
 	var/burn_ended_by
 	var/burn_fuel = 0
 	var/burn_overlay

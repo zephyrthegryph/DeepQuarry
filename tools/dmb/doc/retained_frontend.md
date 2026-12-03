@@ -2344,3 +2344,76 @@ prewarm, the test variant by default, a recent record decides; private and devel
   one commit): 37 compiles, 2,035 s in the daemon records. Why the repacked icons differ per worktree is not yet known.
 - Path-keyed prepared inputs and session records (a root's first visit re-prepares about 6.9k inputs): not measured as a separate
   cause here; the new `stages` field will show it (`input_preparation`).
+
+## The test server keeps its compile state between restarts (lane `perf/test-server-warm-compile`, 2026-12-02)
+
+**Symptom.** Every test-server restart (`tools/dq_test_server.sh` -> `bin/server.cmd` -> `build.ts`, a daemon compile of `deepquarry.dme`)
+compiled whole: 76-795 s in `compile-stats.jsonl` on 2026-12-02, each `session=miss(evicted:idle)` or `miss(no-session)` with
+`incremental output declined: no retained output`, although each restart changed a handful of files (the 15:57 one: 9 files, three
+added procs on `/obj/item/storage` and some body edits).
+
+**Causes, from that restart's own log.**
+1. *The newest stored base named a tree nobody stored.* `frontend stored tree of identity a420...: no alias`: the base the previous
+   restart stored (`Header::declarations` = its tree) could not be the new session's predecessor, because only a tree resolved
+   *without* a predecessor was ever stored (`store_built` ran only on that path). A session's declaration edit derives its tree from
+   the tree before (update, splice, rebuild), so after the first restart every stored base named a derived, unstored tree. The new
+   session fell back to an older stored tree (`stored predecessor 2177...: restored`), the edit against that much older tree needed a
+   rebuild (`tree full (override without inherited declaration)`), and no path admits another text after a rebuild: whole compile.
+2. *Two bases stored in one second tie.* `variant_spill::of_variant` sorted by `written_unix` (seconds) then by key, so the newest of
+   two bases written in the same second could be offered second and the older tree became the predecessor.
+3. *The root alternated and the warm session was released.* Compile roots were chosen by recency alone (`rootPreference`). Lanes'
+   focused runs compile one-shot (`DQ_NATIVE_NO_DAEMON=1`, no session) in the same root family, so a lane holding `deepquarry-l1`
+   sent the test server to `deepquarry-r2-l1`: a new session, and the daemon's memory budget released the test server's warm `l1`
+   session to admit it (`dmbd memory budget: released least recently used idle session ...deepquarry-l1`).
+
+**Changes.**
+- `RetainedSemanticTree::store_entry` stages every new declaration set once, whichever path resolved it (`built`, `update`,
+  `splice`, `rebuilt from a predecessor`), unless the store already holds it (`StoredTrees::holds_identity`: the alias and the tree
+  record it names, so an alias left by an evicted segment does not block a new store) or this state restored or stored it. A derived
+  tree keeps its session's member slots (stable-slot splice); compile output does not depend on slots (the `DMB_MEMBER_SLOT_SHUFFLE`
+  proof), so restoring it is restoring the session's own tree. `DMB_FRONTEND_VERIFY` compares a restored tree with a built one by
+  declaration position for the same reason. Cost: one tree encode (about 100 MB, 0.6-0.85 s CPU on a low-priority helper thread,
+  joined before the request's cache flush) per new declaration set in a daemon session, as a whole build already paid.
+- `variant_spill::of_variant` breaks a `written_unix` tie by the file's modification time.
+- `compile_root.ts` `rootPreference(rootsDir, key, suffix, usable, worktree, daemon)`: first the root this worktree's daemon session
+  lives in (`<roots>/<name>.last-daemon`, written only by a daemon compile), then any root this worktree compiled in last, then roots
+  no other worktree's daemon session lives in (most recent first), and only then another worktree's session root (the one its
+  daemon used least recently first). A lane's one-shot compile therefore keeps off the test server's root, and the test server goes
+  back to it. A compile that did not get its preferred root says so (`compile root: <name> preferred (...) but busy; using <key>`).
+  Nothing is pinned: a busy preferred root is still passed over (the queue head never waits for one root), and eviction is unchanged.
+
+**What eviction keeps.** A session released for idleness or the memory budget already stored its patch bases (`store_and_drop`);
+a daemon restart leaves the bases stored after each whole compile and every replaced base. With the trees now stored as well, a new
+session restores the base of its own program text (a body edit) or the newest declaration set's tree as its predecessor (an appended
+proc) and patches.
+
+**Tests.** `tree_codec::tests::every_declaration_set_a_session_derives_is_stored_once_and_is_the_next_processs_predecessor`,
+`a_hinted_predecessor_of_other_rows_is_restored_and_the_edit_is_computed_from_it` (a derived tree is stored and restored for its own
+rows), `declaration_switch::a_new_session_after_an_eviction_patches_from_the_declaration_set_the_evicted_session_derived` (session 1:
+whole, then an added type; session 2 after it is dropped: an appended proc plus a body edit patches, then a body edit patches; each
+equal to a fresh compile; before the change it compiled whole); `compile_root.test.ts` (a worktree goes back to its session root;
+one-shot compiles keep off other worktrees' session roots; the markers).
+
+**Proof on the real project** (production `deepquarry.dme` compiled in place in a lane worktree, private daemon namespaces,
+`DMB_WORKERS=4`, idle priority, a loaded shared machine; this lane's compiler as a dev-fast build, the published `2c8abb63` as
+"before"). Edits in `code/content/interactions/menu.dm`; "eviction" is the memory budget releasing the session
+(`DMB_DAEMON_MEMORY_BUDGET_GB=2`, a second tiny project compiled in the same daemon: `session=miss(evicted:memory-budget)`), "restart" is
+`dmbc --daemon-retire`.
+
+| Step | After (this lane) | Before (published) |
+|---|---|---|
+| A: first build | whole, 209.7 s (new compiler image: cold memos) | whole, 58.6 s |
+| D1: added type, hot session | whole, 95.9 s; derived tree staged (`splice`) | whole, 25.3 s; tree not stored |
+| D2: appended proc + body edit, hot | patch, 17.1 s | - |
+| E: body edit after an eviction | patch, 35.1 s (base and tree restored) | - |
+| F: body edit after a daemon restart | patch, 40.4 s | - |
+| G: appended proc + body edit after a restart (the test server's case) | patch, 39.0 s: predecessor = the tree D2's session derived | whole, 46.9 s |
+
+F and G against a fresh `--no-daemon --no-cache` compile of the same tree: `dmb-equiv --all` EQUIVALENT (G with `--rsc`; the `.rsc`
+sizes are equal). Not byte-identical: an appended proc takes the next procedure index, as on a hot session.
+
+**What is left.** A new session's patch is 35-40 s here against 17 s hot: the front end of a new process (declaration parsing 7 s,
+expansion 2.5 s: `RetainedDeclarations` and the joined expansion are not on disk) and the program-sized preparation stages (about 14 s:
+startup capture, ABI preparation, admission). The directive plan is still keyed by the absolute project path, so a root switch finds
+none (`frontend stored plan: none`); prepared inputs restore from disk (`disk_hits=6919`). A new compiler image still makes the first
+build after it cold (the prewarm on publish covers lanes, not the test server's production variant).

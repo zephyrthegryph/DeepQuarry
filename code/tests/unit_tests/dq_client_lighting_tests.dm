@@ -1,44 +1,29 @@
-// Client lighting (code/content/lighting/client_glow.dm): the live toggle swaps DM lighting for the corner layer and back.
+// Client lighting (code/content/lighting/client_glow.dm): a light is its reach in the corner layer.
 
-/// Turning client lighting on gives a lit fixture a reach in the corner layer and leaves no lighting object anywhere; turning it off
-/// takes the reach away and the lit floor grows its lighting object again.
-/datum/unit_test/dq_client_lighting_toggle
+/// A lit fixture has a reach in the corner layer, measured from its turf, with a strength; its floor is shown to BYOND (the lighting plane does the darkness); and a
+/// deleted light leaves the corner layer and the chunk index.
+/datum/unit_test/dq_client_lighting_light_reaches
 
-/datum/unit_test/dq_client_lighting_toggle/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
+/datum/unit_test/dq_client_lighting_light_reaches/Run()
 	var/turf/T = run_loc_floor_bottom_left
 	var/obj/machinery/light/L = allocate(/obj/machinery/light, T)
+	var/start = REALTIMEOFDAY
 	SSlighting.light_step(0, TRUE)
+	var/step_ms = (REALTIMEOFDAY - start) * 100
 	var/datum/light_source/S = L.light
 	TEST_ASSERT_NOTNULL(S, "the fixture has a light source")
-	var/start = REALTIMEOFDAY
-	client_lighting_set(TRUE)
-	SSlighting.light_step(0, TRUE)
-	var/on_ms = (REALTIMEOFDAY - start) * 100
-	TEST_ASSERT_NOTNULL(S.glow_reach_key, "client lighting on: the light has a reach")
+	TEST_ASSERT_NOTNULL(S.glow_reach_key, "the light has a reach")
 	TEST_ASSERT_EQUAL(S.glow_reach_origin, get_turf(L), "measured from the light's turf")
 	TEST_ASSERT(S.glow_alpha > 0, "the light has a strength (alpha [S.glow_alpha])")
 	TEST_ASSERT(S.glow_reach["0,0"], "its own turf is in its reach")
-	var/glows = length(lighting_smooth_lights())
 	TEST_ASSERT(S in lighting_smooth_lights(), "it is indexed as a glowing light")
-	var/objects = 0
-	for(var/turf/U as anything in block(locate(1, 1, T.z), locate(world.maxx, world.maxy, T.z)))
-		if(U.lighting_object)
-			objects++
-	TEST_ASSERT_EQUAL(objects, 0, "client lighting on: no turf keeps a lighting object")
-	TEST_ASSERT_EQUAL(T.luminosity, 1, "client lighting on: the dynamic floor is shown to BYOND")
-	start = REALTIMEOFDAY
-	client_lighting_set(FALSE)
+	TEST_ASSERT_EQUAL(T.luminosity, 1, "the dynamic floor is shown to BYOND")
+	log_test("CLIENT LIGHTING: one light step with a new fixture took [step_ms] ms ([length(lighting_smooth_lights())] glowing lights)")
+	qdel(L)
 	SSlighting.light_step(0, TRUE)
-	var/off_ms = (REALTIMEOFDAY - start) * 100
-	var/lit_objects = 0
-	for(var/turf/U as anything in block(locate(1, 1, 1), locate(world.maxx, world.maxy, world.maxz)))
-		if(U.lighting_object)
-			lit_objects++
-	log_test("CLIENT LIGHTING: switch on + light pass [on_ms] ms ([glows] glows, 0 lighting objects); switch off + light pass [off_ms] ms ([lit_objects] lighting objects)")
-	TEST_ASSERT_NULL(S.glow_reach_key, "client lighting off: the reach is gone")
+	TEST_ASSERT_NULL(S.glow_reach_key, "a deleted light's reach is gone")
 	TEST_ASSERT_EQUAL(S.glow_alpha, 0, "and its strength")
-	TEST_ASSERT_NOTNULL(T.lighting_object, "client lighting off: the lit floor has its lighting object again")
+	TEST_ASSERT(!(S in lighting_smooth_lights()), "and it is in no chunk")
 
 /// The alpha of a GetPixel() colour.
 /proc/client_lighting_test_alpha(color)
@@ -49,14 +34,12 @@
 /datum/unit_test/dq_client_lighting_shadows
 
 /datum/unit_test/dq_client_lighting_shadows/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/east1 = locate(T.x + 1, T.y, T.z)
 	var/turf/east2 = locate(T.x + 2, T.y, T.z)
 	var/turf/north1 = locate(T.x, T.y + 1, T.z)
 	TEST_ASSERT(east1 && east2 && north1 && !east1.directional_opacity && !east2.directional_opacity && !north1.directional_opacity, "the test floor has clear turfs east and north")
 	var/obj/machinery/light/L = allocate(/obj/machinery/light, T)
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	var/datum/light_source/S = L.light
 	TEST_ASSERT(S?.glow_reach_key, "the light has a reach")
@@ -79,9 +62,6 @@
 	TEST_ASSERT_EQUAL(S?.glow_reach_origin, north1, "the reach followed the moved light")
 	TEST_ASSERT(GLOB.client_glow_reach_builds > builds, "the moved light rebuilt its reach")
 	log_test("CLIENT SHADOWS: [GLOB.client_glow_reach_builds] reach builds, [GLOB.client_glow_reconsiders] opacity-triggered redraws")
-	client_lighting_set(FALSE)
-	SSlighting.light_step(0, TRUE)
-	TEST_ASSERT_NULL(S?.glow_reach_key, "client lighting off: the reach is gone")
 
 /// The lighting step drops a deleted light source left in its queue instead of spinning on it (a caller once re-queued
 /// spent sources, and light_step() stepped back over the same entry forever).
@@ -99,49 +79,12 @@
 	SSlighting.light_step(0, TRUE) // must return
 	TEST_ASSERT(!(S in SSlighting.sources_queue), "the deleted source left the queue")
 
-/// The gameplay light level under client lighting tracks the corner engine's: next to a fixture both are bright and close,
-/// far away and behind a wall both are dark.
-/datum/unit_test/dq_client_light_level_parity
-
-/datum/unit_test/dq_client_light_level_parity/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
-	var/turf/T = run_loc_floor_bottom_left
-	var/obj/machinery/light/L = allocate(/obj/machinery/light, T)
-	SSlighting.light_step(0, TRUE)
-	var/list/probes = list()
-	for(var/dx in 0 to 3)
-		var/turf/P = locate(T.x + dx, T.y, T.z)
-		if(P && !P.directional_opacity)
-			probes += P
-	TEST_ASSERT(length(probes) >= 2, "the test room has open floor east of the fixture")
-	// A floor out of the fixture's reach: whatever else lights it, both engines agree.
-	var/turf/far = locate(min(world.maxx, T.x + 12), T.y, T.z)
-	if(far && !far.directional_opacity)
-		probes += far
-	var/list/old_levels = list()
-	for(var/turf/P as anything in probes)
-		old_levels += P.get_lumcount()
-	client_lighting_set(TRUE)
-	SSlighting.light_step(0, TRUE)
-	var/list/report = list()
-	for(var/i in 1 to length(probes))
-		var/turf/P = probes[i]
-		var/now = P.get_lumcount()
-		report += "+[P.x - T.x]: corners [round(old_levels[i], 0.01)] / client [round(now, 0.01)]"
-		TEST_ASSERT(abs(now - old_levels[i]) <= 0.2, "light level at +[P.x - T.x] differs too much: corner engine [old_levels[i]], client [now]")
-	log_test("CLIENT LIGHT LEVEL: [jointext(report, "; ")]")
-	TEST_ASSERT(probes[1].get_lumcount() > 0.3, "the fixture's own floor is lit under client lighting")
-	client_lighting_set(FALSE)
-	SSlighting.light_step(0, TRUE)
-
 /// A lum band watched on a floor under client lighting moves when a light comes on beside it and when it goes again (the
 /// reach rebuild reports the watched turfs it covers).
 /datum/unit_test/dq_client_lighting_lum_watch
 
 /datum/unit_test/dq_client_lighting_lum_watch/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
 	var/turf/T = run_loc_floor_bottom_left
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	var/list/levels = list(0.6)
 	var/dark_band = watched(T, WATCH_LUM, levels)
@@ -159,7 +102,6 @@
 	SSwatched.arm_pending(0)
 	row = SSwatched.lum_rows(T)[jointext(levels, ",")]
 	TEST_ASSERT_EQUAL(row[2], watched_band(T.get_lumcount(), levels), "the band follows the level once the light is gone")
-	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)
 
 /// Marks every client lighting counter a test may move, so teardown restores them.
@@ -169,40 +111,19 @@
 
 // ---- the screen (client_lighting_screen.dm) ----
 
-/// The dark base: in client mode every client's screen holds a black base on the lighting plane, under the floor light (an unlit
-/// turf would otherwise multiply by nothing and show fully bright), and a turf outside dynamic lighting carries a white tile
-/// over it; DM mode shows neither.
+/// The dark base: every client's screen holds a black base on the lighting plane, under the floor light (an unlit turf would otherwise
+/// multiply by nothing and show fully bright), and a turf outside dynamic lighting carries a white tile over it.
 /datum/unit_test/dq_client_lighting_dark_base
 
 /datum/unit_test/dq_client_lighting_dark_base/Run()
 	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
 		set_global(screen_var, GLOB.vars[screen_var]) // the shared screen objects are made on first use; teardown restores
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
-	TEST_ASSERT_EQUAL(length(client_glow_screen(client_glow_screen_state(null))), 0, "DM lighting: no base on the screen")
 	var/turf/fixed
 	for(var/turf/T as anything in block(locate(1, 1, 1), locate(world.maxx, world.maxy, world.maxz)))
 		if(!T.has_dynamic_lighting())
 			fixed = T
 			break
-	var/phase_started = REALTIMEOFDAY
-	client_lighting_set(TRUE)
-	SSlighting.light_step(0, TRUE)
-	log_test("CLIENT DARK BASE: mode on and one step took [(REALTIMEOFDAY - phase_started) * 100] ms")
-	// Boot path: the map's turfs initialize before the config turns the mode on, at the DM engine's luminosity 0.
-	var/turf/dynamic
-	for(var/turf/T as anything in block(locate(1, 1, 1), locate(world.maxx, world.maxy, world.maxz)))
-		if(T.has_dynamic_lighting())
-			dynamic = T
-			break
-	TEST_ASSERT(dynamic, "the map has a dynamic turf")
-	log_test("CLIENT DARK BASE: found a dynamic turf after [(REALTIMEOFDAY - phase_started) * 100] ms")
-	var/old_luminosity = dynamic.luminosity
-	dynamic.luminosity = 0
-	var/boot_started = REALTIMEOFDAY
-	create_all_lighting_objects()
-	log_test("CLIENT DARK BASE: the boot path took [(REALTIMEOFDAY - boot_started) * 100] ms over [world.maxx * world.maxy * world.maxz] turfs; the corner layer waits on [length(GLOB.lighting_smooth_dirty)] to sample and [lighting_smooth_redraw_count()] to redraw")
-	TEST_ASSERT_EQUAL(dynamic.luminosity, 1, "boot in client mode shows a dynamic turf that initialized dark")
-	dynamic.luminosity = old_luminosity
+	TEST_ASSERT_EQUAL(client_glow_screen_state(null), CLIENT_GLOW_SCREEN_BASE, "with the lighting system up a client is shown the lighting screen")
 	var/list/screen = client_glow_screen(client_glow_screen_state(null))
 	TEST_ASSERT(GLOB.client_glow_base in screen, "client lighting: the screen holds the black base")
 	TEST_ASSERT(GLOB.client_glow_spread_relay in screen, "client lighting: the screen holds the spread relay")
@@ -244,13 +165,7 @@
 	if(fixed)
 		var/area/FA = fixed.loc
 		TEST_ASSERT((white in fixed.underlays) || client_glow_area_white(FA) == white, "a turf outside dynamic lighting ([fixed.type] in [FA.type]) carries a white tile, its own or its area's")
-	log_test("CLIENT DARK BASE: [client_glow_whites_set(TRUE)] area(s) and turf(s) outside dynamic lighting carry a white tile")
-	client_lighting_set(FALSE)
-	SSlighting.light_step(0, TRUE)
-	TEST_ASSERT_EQUAL(length(client_glow_screen(client_glow_screen_state(null))), 0, "DM lighting again: no base")
-	if(fixed)
-		var/area/FA2 = fixed.loc
-		TEST_ASSERT(!(white in fixed.underlays) && !client_glow_area_white(FA2), "DM lighting again: the white tile is gone")
+	log_test("CLIENT DARK BASE: [client_glow_whites_set()] area(s) and turf(s) outside dynamic lighting carry a white tile")
 
 /// Every hidden master the lighting composition reads must be drawn: the base plane master starts at alpha 0, which renders an empty target.
 /datum/unit_test/dq_client_lighting_masters_opaque
@@ -262,19 +177,16 @@
 		qdel(M)
 	return TRUE
 
-/// A sprite bigger than a tile is lit as the turf it stands on: under client lighting it carries a flat light whose grey is that
-/// turf's level, a normal-sized atom carries none, the grey follows a light coming and going and the atom moving, and the flat
-/// light goes with the mode, with the size and with the atom.
+/// A sprite bigger than a tile is lit as the turf it stands on: it carries a flat light whose grey is that turf's level, a normal-sized
+/// atom carries none, the grey follows a light coming and going and the atom moving, and the flat light goes with the size.
 /datum/unit_test/dq_client_flat_light_big_mob
 
 /datum/unit_test/dq_client_flat_light_big_mob/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
 	client_glow_counters_restore()
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/east = locate(T.x + 12, T.y, T.z)
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	var/mob/living/carbon/human/small = allocate(/mob/living/carbon/human, T)
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	H.resize(2, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
 	small.update_transform(TRUE)
@@ -308,8 +220,6 @@
 	TEST_ASSERT(!registry_has(REGISTRY_CLIENT_FLAT_LIT, H), "and it left the registry")
 	H.resize(2, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
 	TEST_ASSERT_NOTNULL(H.flat_light, "big again: it has one")
-	client_lighting_set(FALSE)
-	TEST_ASSERT_NULL(H.flat_light, "DM lighting: no flat light")
 
 /// A big character standing south of a wall: its sprite reaches over the wall tile, where the lighting master adds the wall spread. The silhouette was on the floor
 /// plane, so the master added the spread on top of it there (and the spread, a relay of the floor plane, bloomed the silhouette into the walls): the part of the
@@ -320,11 +230,9 @@
 /datum/unit_test/dq_client_flat_light_over_wall_spread/Run()
 	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
 		set_global(screen_var, GLOB.vars[screen_var]) // the shared screen objects are made on first use; teardown restores
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
 	client_glow_counters_restore()
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	H.resize(2, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE) // twice a tile tall: its upper half is over the tile north of it
 	var/atom/movable/client_flat_light/F = H.flat_light
@@ -361,7 +269,6 @@
 		TEST_ASSERT(flat_over["priority"] < emissives["priority"], "before the emissive masks, so those still punch through")
 	QDEL_NULL(lit_master)
 	log_test("FLAT OVER WALL SPREAD: flat plane [F.plane], filters floor [floor_add["priority"]] spread [spread_add["priority"]] flat [flat_over["priority"]]")
-	client_lighting_set(FALSE)
 
 /// Everything drawn for a player's own character under client lighting, read as the planes and blend modes it really has: the character is
 /// drawn once, under the lighting multiply, and the only thing of it on the flat plane is its flat light, which is a one-colour silhouette (the
@@ -374,10 +281,8 @@
 	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
 		set_global(screen_var, GLOB.vars[screen_var]) // the shared screen objects are made on first use; teardown restores
 	client_glow_counters_restore()
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	H.resize(1.25, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE) // a size above 1: its sprite is a little bigger than a tile
 	TEST_ASSERT_NOTNULL(H.flat_light, "a character a quarter taller than a tile carries a flat light")
@@ -390,7 +295,6 @@
 	// What the client's own screen adds: nothing of the character, and no relay of its plane.
 	for(var/atom/movable/screen/S as anything in client_glow_screen(CLIENT_GLOW_SCREEN_BASE))
 		TEST_ASSERT(S.render_source != H.render_target, "the client screen object [S.type] holds no copy of the character")
-	client_lighting_set(FALSE)
 
 /// A colour as BYOND stores it (a matrix may come back as text), for comparing two.
 /datum/unit_test/proc/client_flat_light_test_colour(color)
@@ -425,11 +329,9 @@
 /datum/unit_test/dq_client_glow_index_covers_reach_box
 
 /datum/unit_test/dq_client_glow_index_covers_reach_box/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	client_glow_counters_restore()
 	var/turf/T = run_loc_floor_bottom_left
 	var/obj/machinery/light/F = allocate(/obj/machinery/light, T)
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	var/datum/light_source/S = F.light
 	TEST_ASSERT_NOTNULL(S?.glow_chunk_box, "a glowing light is indexed")
@@ -461,7 +363,7 @@
 		var/list/moved_chunks = glow_chunk_range(list(max(moved_box[1], 1), max(moved_box[2], 1), min(moved_box[3], world.maxx), min(moved_box[4], world.maxy))) // the index stays on the map
 		TEST_ASSERT_EQUAL(moved_found, (moved_chunks[3] - moved_chunks[1] + 1) * (moved_chunks[4] - moved_chunks[2] + 1), "after a move the light is under the chunks of its new reach box only")
 	var/datum/light_source/gone = S
-	client_lighting_set(FALSE)
+	qdel(F)
 	SSlighting.light_step(0, TRUE)
 	for(var/key in GLOB.client_glow_chunks)
 		TEST_ASSERT(!(gone in GLOB.client_glow_chunks[key]), "a light that stopped glowing is in no chunk ([key])")
@@ -470,14 +372,12 @@
 /datum/unit_test/dq_client_glow_opacity_changes_batched
 
 /datum/unit_test/dq_client_glow_opacity_changes_batched/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	client_glow_counters_restore()
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/east1 = locate(T.x + 1, T.y, T.z)
 	var/turf/north1 = locate(T.x, T.y + 1, T.z)
 	TEST_ASSERT(east1 && north1 && !east1.directional_opacity && !north1.directional_opacity, "the test floor has clear turfs east and north")
 	var/obj/machinery/light/L = allocate(/obj/machinery/light, T)
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	var/datum/light_source/S = L.light
 	TEST_ASSERT_NOTNULL(S?.glow_reach_key, "the light has a reach")
@@ -495,14 +395,12 @@
 	TEST_ASSERT(S.glow_reach["1,0"] && S.glow_reach["0,1"], "each blocker's face is lit")
 	TEST_ASSERT(!S.glow_reach["2,0"] && !S.glow_reach["0,2"], "the floor behind each blocker is in shadow")
 	TEST_ASSERT(!length(GLOB.client_glow_dirty_lights), "the step left nothing waiting")
-	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)
 
 /// Per-event diagnostics are written only while the lighting_trace flag is on: an opacity flush counts a trace line then, none otherwise.
 /datum/unit_test/dq_client_glow_trace_is_profiling_only
 
 /datum/unit_test/dq_client_glow_trace_is_profiling_only/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	client_glow_counters_restore()
 	var/was = CONFIG_GET(flag/lighting_trace)
 	CONFIG_SET(flag/lighting_trace, FALSE)
@@ -511,7 +409,6 @@
 	var/turf/north1 = locate(T.x, T.y + 1, T.z)
 	TEST_ASSERT(east1 && north1 && !east1.directional_opacity && !north1.directional_opacity, "the test floor has clear turfs east and north")
 	allocate(/obj/machinery/light, T)
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	var/lines = GLOB.client_glow_trace_lines
 	allocate(/obj/structure/sight_test_blocker, east1)
@@ -522,20 +419,17 @@
 	SSlighting.light_step(0, TRUE)
 	TEST_ASSERT(GLOB.client_glow_trace_lines > lines, "a flush writes its diagnostic line with tracing on")
 	CONFIG_SET(flag/lighting_trace, was)
-	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)
 
 /// A flat-lit big atom is redone only for a light that reaches it: one beyond the light's reach box is left alone.
 /datum/unit_test/dq_client_flat_light_refresh_is_local
 
 /datum/unit_test/dq_client_flat_light_refresh_is_local/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	client_glow_counters_restore()
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/far = locate(T.x + CLIENT_GLOW_MAX_RANGE * 2 + 6, T.y, T.z)
 	TEST_ASSERT_NOTNULL(far, "a turf well clear of a light's reach exists")
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	H.resize(2, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
 	TEST_ASSERT_NOTNULL(H.flat_light, "a double-size character has a flat light")
@@ -547,7 +441,6 @@
 	SSlighting.light_step(0, TRUE)
 	TEST_ASSERT(GLOB.client_flat_light_refreshes > refreshes, "a light on its turf redoes it")
 	TEST_ASSERT_EQUAL(H.flat_light.lit_key, client_flat_light_key(client_flat_light_rgb(T)), "and its colour is its turf's drawn light")
-	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)
 
 /// The light falloff the floor model uses (the flat lights and the corner layer) is the falloff of the light sprites: the profile table against the pixels of the shipped sprites.
@@ -575,7 +468,6 @@
 /datum/unit_test/dq_client_flat_light_chain/Run()
 	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
 		set_global(screen_var, GLOB.vars[screen_var])
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	client_glow_counters_restore()
 	// The chain: floor plane master -> hidden target -> added by the lighting master over the base -> multiplied over the world.
 	var/list/screen = client_glow_screen_objects()
@@ -599,7 +491,6 @@
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/big = allocate(/mob/living/carbon/human, T)
 	var/mob/living/carbon/human/small = allocate(/mob/living/carbon/human, T)
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	big.resize(2, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
 	small.update_transform(TRUE)
@@ -645,7 +536,6 @@
 			var/list/white = client_flat_light_rgb(F2)
 			TEST_ASSERT_EQUAL(white[1] + white[2] + white[3], 3, "a floor outside dynamic lighting is fully lit")
 			break
-	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)
 
 
@@ -655,7 +545,6 @@
 
 /datum/unit_test/dq_client_glow_door_opens_in_one_step/Run()
 	draw_isolate()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	client_glow_counters_restore()
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/east1 = locate(T.x + 1, T.y, T.z)
@@ -664,7 +553,6 @@
 	var/obj/machinery/door/airlock/D = allocate(/obj/machinery/door/airlock, east1)
 	TEST_ASSERT(D.opacity, "the airlock starts shut and opaque")
 	var/obj/machinery/light/F = allocate(/obj/machinery/light, T)
-	client_lighting_set(TRUE)
 	gaze_view_set("dq-test-viewer", T, null, world.view)
 	SSlighting.light_step(0, TRUE)
 	var/datum/light_source/S = F.light
@@ -683,7 +571,6 @@
 	client_glow_reconsider_flush()
 	TEST_ASSERT(!S.glow_reach["2,0"], "shut again, the floor behind is in shadow")
 	TEST_ASSERT_EQUAL(S.glow_reach_key, shut_key, "and the reach is the shut one again")
-	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)
 
 /// A light far from every viewer is marked far: it redraws after the ones near a viewer.
@@ -691,7 +578,6 @@
 
 /datum/unit_test/dq_client_glow_opacity_marks_near_first/Run()
 	draw_isolate()
-	set_global(nameof(GLOB.client_lighting), FALSE)
 	client_glow_counters_restore()
 	var/turf/home = test_floor()
 	var/turf/far = draw_chunks_from(home, 4)
@@ -701,7 +587,6 @@
 	TEST_ASSERT(home_east && far_east && !home_east.directional_opacity && !far_east.directional_opacity, "clear turfs beside both lights")
 	var/obj/machinery/light/near_light = allocate(/obj/machinery/light, home)
 	var/obj/machinery/light/far_light = allocate(/obj/machinery/light, far)
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	gaze_view_set("dq-test-viewer", home, null, world.view)
 	allocate(/obj/structure/sight_test_blocker, far_east)
@@ -711,29 +596,24 @@
 	var/reconsiders = GLOB.client_glow_reconsiders
 	client_glow_reconsider_flush(TRUE)
 	TEST_ASSERT_EQUAL(GLOB.client_glow_reconsiders, reconsiders + 2, "both were redrawn")
-	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)
 
-/// The darksight overlay (a radial additive glow centred on the player) eases in by how dark the player's turf is. Under client lighting that is the light the floor
-/// is drawn with, not the gameplay light level (which read a lit corridor dark and gave the player's own character a halo); with the mode off it is the gameplay level.
+/// The darksight overlay (a radial additive glow centred on the player) eases in by how dark the player's turf is: the light the floor is drawn with, not the gameplay
+/// light level (which read a lit corridor dark and gave the player's own character a halo).
 /datum/unit_test/dq_client_darksight_follows_drawn_light
 
 /datum/unit_test/dq_client_darksight_follows_drawn_light/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
 	set_global(nameof(GLOB.client_light_level_reads), GLOB.client_light_level_reads) // the drawn-light read counts itself; teardown restores the counter
 	client_glow_counters_restore()
 	var/turf/T = run_loc_floor_bottom_left
-	TEST_ASSERT_EQUAL(client_darksight_brightness(T), T.get_lumcount(), "with client lighting off the gameplay light level decides")
-	client_lighting_set(TRUE)
 	SSlighting.light_step(0, TRUE)
 	allocate(/obj/machinery/light, T)
 	SSlighting.light_step(0, TRUE)
 	var/list/rgb = client_flat_light_rgb(T)
 	var/drawn = max(rgb[1], rgb[2], rgb[3])
 	TEST_ASSERT(drawn > 0, "a light on the turf draws light on its floor")
-	TEST_ASSERT_EQUAL(client_darksight_brightness(T), drawn, "under client lighting the drawn light decides, not the gameplay level ([T.get_lumcount()])")
+	TEST_ASSERT_EQUAL(client_darksight_brightness(T), drawn, "the drawn light decides, not the gameplay level ([T.get_lumcount()])")
 	log_test("CLIENT DARKSIGHT: drawn [drawn] against gameplay level [T.get_lumcount()]")
-	client_lighting_set(FALSE)
 
 /// Night vision is none for a mob with no darksight, grows with see_in_dark, reaches no further than the view, adds at most DARKSIGHT_MAX_ALPHA and
 /// fades out as the floor gets lighter.

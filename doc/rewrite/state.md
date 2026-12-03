@@ -92,7 +92,7 @@ Ad-hoc global lists (radios, PDAs and the messenger, trackers, cameras, machine 
 - **Hard deletes.** Registries remove a common cause of them: a global list still holding a deleted object. The profiled round had 428, at about 140 ms each.
 
 **As built (L3).** `code/__defines/registries.dm` has the API; `code/datums/registries.dm` the datum.
-- A registry is a `/datum/registry` singleton per id (`REGISTRY_PDAS`, `REGISTRY_MACHINES`, …), declared in `code/datums/registry_declarations.dm`. It has `add`, `remove`, `members`, `count`, and optional keyed filing (`keyed = TRUE`, `registry_key()`, `rekey()`, `REGISTRY_KEYED(id, key)`).
+- A registry is a `/datum/registry` singleton per id (`REGISTRY_PDAS`, `REGISTRY_MACHINES`, â€¦), declared in `code/datums/registry_declarations.dm`. It has `add`, `remove`, `members`, `count`, and optional keyed filing (`keyed = TRUE`, `registry_key()`, `rekey()`, `REGISTRY_KEYED(id, key)`).
 - A type declares membership with `REGISTRY_MEMBERSHIP(/type, REGISTRY_X)` next to its definition; subtypes inherit it. The declared set is cached per type. `/atom/on_materialize()` joins and `/atom/on_dematerialize()` leaves; nothing else writes a registry. `skips_registry(id)` is a rare per-instance opt-out fixed at Initialize() (energy-ball miniballs).
 - Readers use `REGISTRY_MEMBERS(id)`: the registry's own list in join order (cameras keep their name-sorted order after the first sort). Copy before deleting members while iterating.
 - Members are strong references, not IDs. Removal is guaranteed instead: `Destroy()` always dematerializes. `dq_registry_no_deleted_members` checks no registry holds a deleted object.

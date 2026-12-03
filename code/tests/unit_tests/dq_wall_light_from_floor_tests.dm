@@ -5,7 +5,6 @@
 /datum/unit_test/dq_wall_spread_sources_the_floor_plane
 
 /datum/unit_test/dq_wall_spread_sources_the_floor_plane/Run()
-	set_global(nameof(GLOB.client_lighting), FALSE) // a failed run leaves the mode off for the next test
 	dq_smoothing_keep_screens(src)
 	client_glow_counters_restore()
 	var/list/all = client_glow_screen_objects()
@@ -55,7 +54,6 @@
 		TEST_ASSERT_EQUAL(m[i], identity, "matrix entry [i] leaves colour alone: the face is never brighter than the floor it is lit from")
 	TEST_ASSERT(findtext(client_glow_spread_describe(), "gain x[CLIENT_GLOW_SPREAD_GAIN]"), "the startup line names the spread parameters")
 	// The lighting master adds the floor, then the spread.
-	client_lighting_set(TRUE)
 	var/atom/movable/screen/plane_master/lighting/lit_master = new
 	client_glow_master_compose(lit_master)
 	var/list/floor_add = lit_master.filter_data?["client_floor_add"]
@@ -78,5 +76,4 @@
 		var/mutable_appearance/MA = GLOB.lighting_smooth_underlays[R]
 		TEST_ASSERT_EQUAL(MA.plane, PLANE_CLIENT_FLOOR, "the gradient at [R.x],[R.y] draws on the floor plane")
 	log_test("WALL LIGHT FROM FLOOR: [length(GLOB.lighting_smooth_underlays)] gradient(s) on the floor plane; spread filters [json_encode(order)]; [client_glow_spread_describe()]")
-	client_lighting_set(FALSE)
 	SSlighting.light_step(0, TRUE)

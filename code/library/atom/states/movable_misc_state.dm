@@ -3,6 +3,7 @@
 
 /datum/movable_misc_state
 	parent_type = /datum/lazy_state
+	/// The fields of one holder's row.
 	var/affecting_dynamic_lumi = 0
 	/// Toggle for autotransfer mechanics (default TRUE; the slot is set only when FALSE).
 	var/autotransferable = TRUE

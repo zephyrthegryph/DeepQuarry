@@ -90,7 +90,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 			var/list/joins = condense.chem_variants(acid_id, G.structures[acid_id], G)
 			for(var/join in joins)
 				var/datum/chem_variant/joined = join
-				var/datum/chem_structure/T = joined.to[1]
+				var/datum/chem_structure/T = joined.products[1]
 				if(!chem_structure_match(T))
 					continue
 				LAZYINITLIST(G.condensed[T.key])
@@ -126,7 +126,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 /proc/chem_route_emit(datum/chem_process/P, datum/chem_variant/V, datum/chem_gen/G, datum/chem_agent/A = null)
 	var/list/matched_ids = list()
 	var/list/residue_ids = list()
-	for(var/entry in V.to)
+	for(var/entry in V.products)
 		if(istext(entry))
 			matched_ids += entry
 			continue
@@ -270,7 +270,13 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	if(!added)
 		return
 	sortTim(GLOB.xform_rules, GLOBAL_PROC_REF(cmp_xform_asc))
+	// `touched` names a bucket once per rule filed in it (a regime's bucket thousands of times): sort each one once. Sorting a bucket at every
+	// mention ran 24 million comparisons, about 40 s of the boot map load (the first reagent holder initializes chemistry).
+	var/list/sorted = list()
 	for(var/list/bucket in touched)
+		if(bucket in sorted)
+			continue
+		sorted += list(bucket)
 		sortTim(bucket, GLOBAL_PROC_REF(cmp_xform_asc))
 	if(!GLOB.xform_owners[/transformation/process_route])
 		GLOB.xform_owners[/transformation/process_route] = new /transformation/process_route

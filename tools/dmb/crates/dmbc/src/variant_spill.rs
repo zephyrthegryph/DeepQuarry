@@ -175,16 +175,23 @@ pub(crate) fn of_variant(dir: &Path, variant: u128) -> Vec<Header> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
-    let mut headers: Vec<Header> = entries
+    let mut headers: Vec<(Header, Option<std::time::SystemTime>)> = entries
         .filter_map(|entry| {
-            let name = entry.ok()?.file_name();
+            let entry = entry.ok()?;
+            let name = entry.file_name();
             let stem = name.to_str()?.strip_suffix(&format!(".{EXTENSION}"))?;
             let key = u128::from_str_radix(stem, 16).ok()?;
-            peek(dir, key).filter(|header| header.variant == variant)
+            let modified = entry.metadata().ok().and_then(|metadata| metadata.modified().ok());
+            peek(dir, key).filter(|header| header.variant == variant).map(|header| (header, modified))
         })
         .collect();
-    headers.sort_by(|a, b| b.written_unix.cmp(&a.written_unix).then(a.key.cmp(&b.key)));
-    headers
+    // `written_unix` is in seconds: two bases stored within one second (a whole compile right after another) tie, and the
+    // newest must still come first (it names the tree a new process takes as its predecessor), so the file's own
+    // modification time breaks the tie before the key does.
+    headers.sort_by(|(a, a_modified), (b, b_modified)| {
+        b.written_unix.cmp(&a.written_unix).then(b_modified.cmp(a_modified)).then(a.key.cmp(&b.key))
+    });
+    headers.into_iter().map(|(header, _)| header).collect()
 }
 
 /// The header of `key`'s file, if there is a current-format one.

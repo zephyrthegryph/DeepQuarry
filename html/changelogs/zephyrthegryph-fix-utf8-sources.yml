@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The supply console shuttle status shows a proper dash when a shuttle has no engine reading"
+  - code_imp: "Source files are checked for valid UTF-8 in the ratchets; six cp1252 files were converted"

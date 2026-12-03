@@ -91,7 +91,7 @@ export const SupplyConsoleShuttleStatus = (props) => {
             {shuttle.location ?? 'No supply shuttle in range'}
           </LabeledList.Item>
           <LabeledList.Item label="Engine">
-            {shuttle.engine ?? '—'}
+            {shuttle.engine ?? 'â€”'}
           </LabeledList.Item>
           {shuttle.mode === 4 ? (
             <LabeledList.Item label="ETA">

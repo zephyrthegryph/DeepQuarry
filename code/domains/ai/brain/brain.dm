@@ -272,7 +272,7 @@ CAPABILITIES(/datum/ai_brain)
 /datum/ai_brain/proc/rebuild_behaviors()
 	if(!holder)
 		return
-	// Innate behaviors via the mob's getter — falls back to the default factory
+	// Innate behaviors via the mob's getter â€” falls back to the default factory
 	// for simple_mobs that haven't been hand-tuned yet.
 	var/list/innate = TYPE_TABLE_GET(holder, get_ai_behaviors)
 	if(!innate && istype(holder, /mob/living/simple_mob))

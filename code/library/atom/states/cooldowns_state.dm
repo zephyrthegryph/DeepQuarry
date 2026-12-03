@@ -4,6 +4,7 @@
 
 /datum/cooldowns_state
 	parent_type = /datum/lazy_state
+	/// The fields of one holder's row.
 	var/breath_sound_cooldown = 0
 	var/chew_cooldown = 0
 	/// when the climb op in flight began

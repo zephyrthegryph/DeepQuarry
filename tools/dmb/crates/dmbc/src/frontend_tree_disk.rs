@@ -149,6 +149,24 @@ impl dm_tree::frontend::StoredTrees for FrontendTreeDisk {
             }
         }
     }
+    /// The alias of `identity` names a tree record the snapshot still holds (the tree record is checked, not only the alias:
+    /// the cache evicts segments, and an alias left over from an evicted tree must not stop the tree being stored again).
+    /// A snapshot not yet readable (the previous request's flush still running) answers false: the tree is staged again.
+    fn holds_identity(&self, identity: u128) -> bool {
+        let Some(snapshot) = self.disk.snapshot_without_waiting() else {
+            return false;
+        };
+        let keys = std::cell::RefCell::new(Vec::new());
+        snapshot.get_candidate(Self::alias_key(identity), |bytes, _| {
+            if let Ok(key) = <[u8; 16]>::try_from(bytes) {
+                keys.borrow_mut().push(u128::from_le_bytes(key));
+            }
+            Ok(false)
+        });
+        keys.into_inner()
+            .into_iter()
+            .any(|key| snapshot.get_candidate(Self::record_key(key), |_, _| Ok(true)).is_some())
+    }
     /// The production tree's record is about 100 MB; encoding it costs 0.6-0.85 s of CPU, off the request path. The alias
     /// record of the tree's identity is staged with it.
     fn store(&self, key: u128, identity: u128, encode: Box<dyn FnOnce() -> Option<Vec<u8>> + Send>) {

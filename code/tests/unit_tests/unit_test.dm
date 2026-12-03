@@ -1408,6 +1408,12 @@ GLOBAL_LIST_EMPTY(dq_atmos_test_declared)
 		"notice_late" = TRUE, "notice_taken" = TRUE, "act_too_deep" = TRUE, "refresh_dispatched_draws_spared" = TRUE, "lazy_states_made" = TRUE, "lazy_states_cleared" = TRUE, "lazy_state_published" = TRUE, "coalesce_runs" = TRUE, // monotonic metrics counters: a first bump from 0 to 1 only looks like a flag flip, so the verdict depended on test order
 		"footsteps_audible" = TRUE, // a monotonic count of audible steps: a first step from 0 to 1 only looks like a flag flip, and any test that moves a mob near a viewer bumps it
 		"refresh_queue_base" = TRUE, // the refresh queue's place counter: it falls back to 0 whenever a drain empties the queue, so it depends on what ran before, not on what the test did
+		// The lighting engine's monotonic metrics counters: it runs in every test world, so any light, door or light-level read bumps them, and a first bump from 0 to 1
+		// only looks like a flag flip.
+		"client_light_level_reads" = TRUE, "client_glow_flushes" = TRUE, "client_glow_flush_changes" = TRUE, "client_glow_reconsiders" = TRUE, "client_glow_reach_builds" = TRUE,
+		"client_glow_last_flush_redrawn" = TRUE, "client_glow_trace_lines" = TRUE, "client_flat_light_makes" = TRUE, "client_flat_light_recolours" = TRUE, "client_flat_light_refreshes" = TRUE,
+		"lighting_smooth_samples_taken" = TRUE, "lighting_smooth_samples_changed" = TRUE, "lighting_smooth_corner_updates" = TRUE, "lighting_smooth_redraws" = TRUE,
+		"lighting_smooth_applied" = TRUE, "lighting_smooth_look_hits" = TRUE, "lighting_smooth_look_made" = TRUE, "lighting_smooth_dark_joined" = TRUE,
 	)
 	return ignored
 

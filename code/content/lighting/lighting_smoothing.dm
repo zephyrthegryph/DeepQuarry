@@ -19,7 +19,7 @@
 // The arithmetic lives in Rust (verdigris/core/src/propagate/corners.rs, binds in verdigris/ffi/src/corners.rs): the lights as the floor sees them (filed
 // from the same sight walk that finds each light's reach, lighting_corner_view()), every turf's sample, the redraw queue and the levels each tile was drawn at. DM
 // fills the dirty queue from events, hands Rust each dirty turf with what only DM knows of it (a blocker or outside dynamic lighting: no sample; a stair's
-// scale), and applies the underlays the redraws answer with. A sample in DM was a walk of its chunk's lights with a text key per light; in Rust it reads
+// scale; the sunlight on it, from its sunlight handler: turf.sun_light()), and applies the underlays the redraws answer with. A sample in DM was a walk of its chunk's lights with a text key per light; in Rust it reads
 // the lights indexed under the turf, and a redraw's twelve corner reads are table reads. lighting_smooth_sample_of() is the DM model, kept as the
 // reference the tests hold the Rust layer to. At boot the whole backlog is drained inside the lighting system's init, so the floors are lit when it is ready.
 
@@ -84,11 +84,8 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 	if(L.glow_key)
 		corner_layer_drop(text2num(L.glow_key))
 
-/// Puts the corner layer in step with client lighting being on or off.
+/// Starts the corner layer (the lighting system's init): every glowing light dirties its reach, and the startup lines say what lights the walls.
 /proc/lighting_smooth_apply()
-	if(!GLOB.client_lighting)
-		lighting_smooth_clear()
-		return
 	// Every glowing light dirties the turfs in its reach: the corner layer is built from the lights as they are now.
 	for(var/datum/light_source/L as anything in lighting_smooth_lights())
 		lighting_smooth_dirty(L)
@@ -105,22 +102,10 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 				found[L] = TRUE
 	return found
 
-/// Takes every gradient underlay off and forgets every sample.
-/proc/lighting_smooth_clear()
-	for(var/turf/T as anything in GLOB.lighting_smooth_underlays)
-		T.underlays -= GLOB.lighting_smooth_underlays[T]
-	GLOB.lighting_smooth_underlays.Cut()
-	GLOB.lighting_smooth_looks.Cut()
-	GLOB.lighting_smooth_dirty.Cut()
-	GLOB.lighting_smooth_wall_kept.Cut()
-	corner_layer_clear()
-
 /// A light changed (it glows, moved, resized, went dark or its mask changed): the turfs it lights now (its reach) and the turfs it lit before (`was_reach` about
 /// `was_at`, or its own place when it did not move; a box when the old reach is not known) are sampled again. Only those: a turf the light never reached is
 /// the same dark before and after, and so is an opaque one (its opacity changing is lighting_smooth_dirty_turf()'s).
 /proc/lighting_smooth_dirty(datum/light_source/L, turf/was_at = null, was_range = 0, list/was_reach = null)
-	if(!GLOB.client_lighting)
-		return
 	var/r = CLIENT_GLOW_RADIUS(L)
 	var/turf/at = L.source_turf || L.glow_reach_origin
 	var/list/reach = L.glow_reach
@@ -144,8 +129,6 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 
 /// `T` changed what it blocks (a wall built, a door opened or closed): it is sampled again, and the nine tiles around it are drawn again when that changes its sample.
 /proc/lighting_smooth_dirty_turf(turf/T)
-	if(!GLOB.client_lighting)
-		return
 	GLOB.lighting_smooth_dirty[T] = TRUE
 	corner_layer_queue(list(T)) // its own tile is drawn again even when its sample is unchanged: that is what releases a walls tile it kept
 
@@ -171,16 +154,33 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 
 /// Takes a fresh sample of `T` in the corner layer and, when it changed, queues the nine tiles it can touch. TRUE when it changed.
 /proc/lighting_smooth_sample(turf/T)
-	return lighting_smooth_sample_batch(list(T, lighting_smooth_scale_of(T))) > 0
+	var/list/rows = list()
+	lighting_smooth_sample_row(rows, T)
+	return lighting_smooth_sample_batch(rows) > 0
 
-/// Samples the turfs of `pairs` (a flat list of turf, lighting_smooth_scale_of()) in one call to the corner layer. Returns how many changed.
-/proc/lighting_smooth_sample_batch(list/pairs)
-	if(!length(pairs))
+/// Adds the row the corner layer samples `T` from to `rows`: the turf, its scale (lighting_smooth_scale_of()) and the sunlight on it (red, green, blue; 0 without).
+/proc/lighting_smooth_sample_row(list/rows, turf/T)
+	var/scale = lighting_smooth_scale_of(T)
+	var/list/sun = scale >= 0 ? T.sun_light() : null
+	rows += T
+	rows += scale
+	if(sun)
+		rows += sun[1]
+		rows += sun[2]
+		rows += sun[3]
+	else
+		rows += 0
+		rows += 0
+		rows += 0
+
+/// Samples the turfs of `rows` (a flat list of five a turf: lighting_smooth_sample_row()) in one call to the corner layer. Returns how many changed.
+/proc/lighting_smooth_sample_batch(list/rows)
+	if(!length(rows))
 		return 0
 	var/started = TICK_USAGE_REAL
-	var/list/got = corner_layer_sample(pairs)
+	var/list/got = corner_layer_sample(rows)
 	GLOB.lighting_smooth_rust_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
-	GLOB.lighting_smooth_samples_taken += length(pairs) / 2
+	GLOB.lighting_smooth_samples_taken += length(rows) / 5
 	GLOB.lighting_smooth_samples_changed += got[1]
 	GLOB.lighting_smooth_dark_joined += got[2]
 	return got[1]
@@ -267,8 +267,6 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 /// minimum is done, so a busy tick still moves them on and the corner layer never takes more than its share of a tick. At boot (`init_tick_checks`) the whole
 /// backlog is drained: the world is not running yet, and the floors are lit when the lighting system says it is ready.
 /proc/lighting_smooth_step(init_tick_checks)
-	if(!GLOB.client_lighting)
-		return
 	var/list/queue = GLOB.lighting_smooth_dirty
 	var/waiting = lighting_smooth_redraw_count()
 	if(!length(queue) && !waiting && !length(GLOB.lighting_smooth_wall_kept))
@@ -277,15 +275,14 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 	sight_sync() // the corners read the opacity layer: what changed since its last flush goes in first
 	var/done = 0
 	while(length(queue) && (init_tick_checks || done < LIGHTING_SMOOTH_SAMPLES_MAX))
-		var/list/pairs = list()
-		while(length(queue) && length(pairs) < 2 * LIGHTING_SMOOTH_SAMPLE_BATCH)
+		var/list/rows = list()
+		while(length(queue) && length(rows) < 5 * LIGHTING_SMOOTH_SAMPLE_BATCH)
 			var/turf/T = queue[length(queue)]
 			queue.len--
 			if(isturf(T))
-				pairs += T
-				pairs += lighting_smooth_scale_of(T)
-		lighting_smooth_sample_batch(pairs)
-		done += length(pairs) / 2
+				lighting_smooth_sample_row(rows, T)
+		lighting_smooth_sample_batch(rows)
+		done += length(rows) / 5
 		if(!init_tick_checks && done >= LIGHTING_SMOOTH_MIN_SAMPLES && (KERNEL_OVER_BUDGET || TICK_USAGE_TO_MS(started) >= LIGHTING_SMOOTH_BUDGET_MS))
 			break
 	// A tile drawn while its neighbours still wait to be sampled is drawn again: wait for the sampling, unless the redraws pile up.
