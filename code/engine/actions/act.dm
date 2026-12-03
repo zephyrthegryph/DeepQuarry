@@ -128,7 +128,13 @@ GLOBAL_VAR(act_next_authority)
 		var/datum/entered_from = hook_enter(A, H)
 		if(!entered_from)
 			continue
-		var/reason = act_needs_refusal(A, H)
+		var/reason
+		try
+			reason = act_needs_refusal(A, H)
+		catch(var/exception/needs_fault)
+			// A requirement that throws refuses (it fails closed): the act ends and goes back to the pool, and the caller carries on.
+			reason = "a requirement of this action failed"
+			dq_report_caught(needs_fault, "act_resolve: needs hook of [A.type] on [entered_from?.type] threw; the action is refused")
 		A.holder = entered_from // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 		if(reason)
 			A.reason = reason
@@ -148,8 +154,11 @@ GLOBAL_VAR(act_next_authority)
 		try
 			took = hook_run_parts(H, A, H.entry.children)
 		catch(var/exception/fault)
-			act_unwind(depth, chain_len, "instead hook of [A.type]", fault)
-			throw fault
+			// A takeover that throws did not take over: depth and chain are unwound, the holder put back, and the action goes on
+			// (the act is still released by its caller, which no longer dies mid-way with the act checked out).
+			act_unwind(depth, chain_len + 1, "instead hook of [A.type]", fault)
+			took = FALSE
+			dq_report_caught(fault, "act_resolve: instead hook of [A.type] on [A.holder?.type] threw; it is skipped")
 		GLOB.act_chain.len--
 		A.holder = entered_from // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 		if(took)
@@ -163,7 +172,10 @@ GLOBAL_VAR(act_next_authority)
 		if(!entered_from)
 			continue
 		hook_context(A, H)
-		act_apply_adjust(A, H)
+		try
+			act_apply_adjust(A, H)
+		catch(var/exception/adjust_fault)
+			dq_report_caught(adjust_fault, "act_resolve: adjusts hook of [A.type] on [A.holder?.type] threw; the other adjustments still apply")
 		A.holder = entered_from // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	A.activation = null // ALLOW(ownership): an engine record the one teardown path drops
 	A.cap = null

@@ -482,8 +482,11 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 		try
 			resolved = resolve_captured(captured, positions, !!(timer_flags & SCHED_TIMER_NULLS_FOR_GONE))
 		catch(var/exception/resolve_fault)
+			// This timer is dropped (it already left the list) and reported; the owner's other timers still fire and are re-armed below.
 			GLOB.handle_resolve_nulled = saved_nulled
-			throw resolve_fault
+			rec.sched.timers_dropped++
+			dq_report_caught(resolve_fault, "scheduler: resolving timer [proc_ref] on [E] ([E.type]) threw; the timer is dropped, the owner's other timers stay armed")
+			continue
 		var/nulled = GLOB.handle_resolve_nulled
 		GLOB.handle_resolve_nulled = saved_nulled
 		if(!resolved)
@@ -525,7 +528,11 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 		var/quiet = GLOB.timer_fire_quiet
 		GLOB.timer_fire_quiet = FALSE
 		if(!quiet && !istype(E, /datum/timer_owner))
-			refresh_dispatched(E, TRUE) // its tracked writes marked their own outputs: no blanket redraw
+			// Guarded like the call: a throw here must not leave the owner's later timers unarmed (timers_reschedule() below).
+			try
+				refresh_dispatched(E, TRUE) // its tracked writes marked their own outputs: no blanket redraw
+			catch(var/exception/refresh_fault)
+				dq_report_caught(refresh_fault, "scheduler: refresh after timer [proc_ref] on [E] ([E.type])")
 	timers_reschedule(rec)
 
 // ---------------------------------------------------------------- keyed timers

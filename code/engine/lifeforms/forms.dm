@@ -253,6 +253,8 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 		return
 	if(P.keeps_if)
 		keeps_if_init(holder, P)
+		if(init_discard_pending?[holder])
+			return // a failed keeps_if() discards it: no starting contents, registries, radio or adjacency for an atom about to go
 	if((P.setup_rows_plain || P.setup_rows_params) && isatom(holder))
 		setup_note(holder, P)
 	if(P.contains)

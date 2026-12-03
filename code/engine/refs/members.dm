@@ -45,7 +45,18 @@
 /// asks the member's reverse index, so adding a member to a big ref_many does not scan it.
 /proc/rel_list_holds(list/L, datum/holder, var_name, datum/member)
 	if(istype(L, /alist))
-		return (member in L) || !isnull(rel_keys_of(holder, var_name, member))
+		if(member in L)
+			return TRUE
+		// The key index is keyed by slot: a row is trusted only when the alist really holds `member` under that key (as own_names() checks), so
+		// a row left behind for a dead member never makes a new datum on its reused slot read as a member.
+		var/keys = rel_keys_of(holder, var_name, member)
+		if(isnull(keys))
+			return FALSE
+		for(var/key in (islist(keys) ? keys : list(keys)))
+			var/held = L[key]
+			if(held == member || (islist(held) && (member in held)))
+				return TRUE
+		return FALSE
 	if(length(L) <= REL_SCAN_MAX)
 		return member in L
 	. = rel_names(holder, var_name, member)
@@ -68,6 +79,8 @@
 		index = alist()
 		rx.rel_keys[var_name] = index
 	var/mkey = SLOT(member)
+	if(!mkey)
+		return // no slot to key it by: a 0 row would be shared by every slotless member (slot_make() reported why)
 	var/current = index[mkey]
 	if(isnull(current))
 		index[mkey] = key

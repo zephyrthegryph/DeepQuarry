@@ -93,6 +93,13 @@
 #define KERNEL_NATIVE_MAX_CATCHUP NATIVE_MAX_CATCHUP
 /// A work item that faults this many runs in a row is parked and admins are told.
 #define KERNEL_FAULT_PARK 5
+/// A fault-parked item is revived (logged) this long after it parked; each further park in a row doubles the rest, up to 16x.
+#define KERNEL_FAULT_COOLDOWN (1 MINUTES)
+/// A member (of a sweep), job or dispatch row that faults this many runs in a row is quarantined for the fault
+/// cool-down: it is skipped and the rest of the sweep runs. It is let back in after the rest; one more fault re-quarantines it.
+#define KERNEL_MEMBER_QUARANTINE 3
+/// The rest before a fault-parked item or a quarantined member is let back in, after `parks` parks in a row.
+#define KERNEL_FAULT_REST(parks) (KERNEL_FAULT_COOLDOWN * (2 ** clamp((parks) - 1, 0, 4)))
 /// A spread member sweep (work_item.spread) that fell behind catches up by at most this many passes' share per pass,
 /// so a stall is paid back over several ticks instead of in one.
 #define KERNEL_SPREAD_CATCHUP 4

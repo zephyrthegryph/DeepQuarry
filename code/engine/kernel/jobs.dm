@@ -86,6 +86,8 @@ SYSTEM_DEF(kernel_jobs)
 	var/started = 0
 	var/finished = 0
 	var/dropped = 0
+	/// Jobs whose step (or then()) threw.
+	var/faulted = 0
 	/// Where the next run starts, so a budget that ends mid-list does not always favour the same jobs.
 	var/datum/kernel_job/next_job
 
@@ -142,14 +144,21 @@ CAPABILITIES(/datum/system/kernel_jobs)
 		A.dt = world.time - J.last_step
 		J.last_step = world.time // ALLOW(sys_world_time_write): the job's own step stamp, read for dt, not an entity expiry
 		var/step_start = TICK_USAGE
-		if(istype(J, /datum/kernel_job/cursor))
-			var/datum/kernel_job/cursor/C = J
-			C.cursor = call(owner, C.slice)(C.cursor)
-			result = isnull(C.cursor) ? JOB_DONE : JOB_MORE
-		else if(istext(J.step))
-			result = call(owner, J.step)(A)
-		else
-			result = call(J.step)(owner, A)
+		try
+			if(istype(J, /datum/kernel_job/cursor))
+				var/datum/kernel_job/cursor/C = J
+				C.cursor = call(owner, C.slice)(C.cursor)
+				result = isnull(C.cursor) ? JOB_DONE : JOB_MORE
+			else if(istext(J.step))
+				result = call(owner, J.step)(A)
+			else
+				result = call(J.step)(owner, A)
+		catch(var/exception/e)
+			// A step that throws would throw again at the head of every pass and starve the jobs behind it: it is
+			// dropped (a half-done job is not retried), its act goes back to the pool, and the pass goes on.
+			A.release()
+			dq_report_caught(e, job_fault(J, owner, e))
+			return
 		J.total_ms += TICK_USAGE_TO_MS(step_start)
 		J.steps++
 		A.release()
@@ -178,8 +187,27 @@ CAPABILITIES(/datum/system/kernel_jobs)
 		if(then && !QDELETED(owner))
 			var/datum/act/timer/D = take(/datum/act/timer)
 			D.holder = owner // ALLOW(ownership): a transient reference: the job is dropped when its owner is deleted, and the act is pooled and reset on release
-			call(owner, then)(D)
+			try
+				call(owner, then)(D)
+			catch(var/exception/e)
+				dq_report_caught(e, "job: then() [then] on [owner.type] threw; the job had finished")
+				faulted++
 			D.release()
+
+/// `J`'s step threw: the job is dropped (logged with the job and its owner), so one bad job never stops the rest.
+/// Returns the context line for the report.
+/datum/system/kernel_jobs/proc/job_fault(datum/kernel_job/J, datum/owner, exception/e)
+	faulted++
+	var/step = J.step
+	if(istype(J, /datum/kernel_job/cursor))
+		var/datum/kernel_job/cursor/C = J
+		step = C.slice
+	var/message = "job: step [step] on [owner?.type] threw after [J.steps] steps: [e] ([e?.file]:[e?.line]); the job is dropped, the other jobs run"
+	log_world(message)
+	if(!QDELETED(J))
+		job_remove(J)
+	dropped++
+	return message
 
 /datum/system/kernel_jobs/metrics()
 	. = ..()
@@ -187,3 +215,4 @@ CAPABILITIES(/datum/system/kernel_jobs)
 	.["started"] = started
 	.["finished"] = finished
 	.["dropped"] = dropped
+	.["faulted"] = faulted

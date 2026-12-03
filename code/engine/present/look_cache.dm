@@ -69,6 +69,22 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 		names += key
 	return sortTim(names, GLOBAL_PROC_REF(cmp_text_asc))
 
+/// One value of a look cache key, written so that no two different values (or runs of values) give the same key text: text is tagged "t" and its
+/// "|" and "\" are escaped (a1 = "x|y", a2 = "z" must not key like a1 = "x", a2 = "y|z"), a file "f", null "_", so neither collides with a number,
+/// a path or the "~" of a look-set base var.
+/proc/look_key_part(v)
+	if(isnull(v))
+		return "_"
+	if(istext(v))
+		return (findtext(v, "|") || findtext(v, "\\")) ? "t[look_key_escape(v)]" : "t[v]"
+	if(isfile(v))
+		return "f[look_key_escape("[v]")]"
+	return "[v]"
+
+/// `text` with "\" and "|" escaped, for look_key_part().
+/proc/look_key_escape(text)
+	return replacetext(replacetext(text, "\\", "\\\\"), "|", "\\!")
+
 /// The cache key of `A`'s next draw, or null when A is not cacheable now. `base` FALSE leaves the base vars (icon_state, dir, ...) out: the key of the
 /// vars the type's draw names alone, which is what the default-look stamp compares (a space turf's icon_state differs per turf and its draw reads none).
 /proc/look_cache_key(atom/A, base = TRUE)
@@ -85,16 +101,16 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 		var/value = vars_of[name]
 		if(!(isnull(value) || isnum(value) || istext(value) || ispath(value) || (isfile(value) && length("[value]"))))
 			return null // (a file with no name is an icon made at runtime: every one would share the key)
-		parts += "[value]"
+		parts += look_key_part(value)
 	if(!base)
 		return jointext(parts, "|")
 	// The base vars no look has set are inputs too (the draw may read them, and an unset one is the mapped value); one a look set is the draw's own output.
 	if(!(isnull(A.icon) || istext(A.icon) || (isfile(A.icon) && length("[A.icon]"))))
 		return null
 	var/was = A.rx?.look_set_bits || 0
-	parts += (was & LOOK_SET_ICON) ? "~" : "[A.icon]"
-	parts += (was & LOOK_SET_ICON_STATE) ? "~" : A.icon_state
-	parts += (was & LOOK_SET_COLOR) ? "~" : A.color
+	parts += (was & LOOK_SET_ICON) ? "~" : look_key_part(A.icon)
+	parts += (was & LOOK_SET_ICON_STATE) ? "~" : look_key_part(A.icon_state)
+	parts += (was & LOOK_SET_COLOR) ? "~" : look_key_part(A.color)
 	parts += (was & LOOK_SET_ALPHA) ? "~" : A.alpha
 	parts += (was & LOOK_SET_DIR) ? "~" : A.dir
 	parts += (was & LOOK_SET_PLANE) ? "~" : A.plane

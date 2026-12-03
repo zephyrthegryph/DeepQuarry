@@ -366,8 +366,7 @@ GLOBAL_LIST_INIT(rx_kind_keys, list(null, null, null, "rel_grant", "rel_listener
 		rx_listener_remove(L)
 	for(var/datum/rx_listener/L as anything in S.listening?.Copy())
 		rx_listener_remove(L)
-	if(GLOB.rx_pending)
-		GLOB.rx_pending -= handle_of(D)
+	// A queued change for D is not removed here: the next rx_drain() skips any entry whose handle no longer resolves (delivery.dm), which drops it.
 	if(S.lookup_scope)
 		rel_clear(S, nameof(S.lookup_scope))
 	if(S.containment_ledger)

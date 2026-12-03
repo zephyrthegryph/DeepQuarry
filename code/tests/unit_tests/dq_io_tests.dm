@@ -131,3 +131,22 @@ GLOBAL_VAR_INIT(io_test_seq, 0)
 	test_time(0.1 SECONDS)
 	TEST_ASSERT("3:three:" in E.log, "the queued job starts once a slot frees and delivers")
 	TEST_ASSERT(!io_job_pending(first), "a delivered job is no longer pending")
+
+/// A cancelled job that has not started yet never starts: it leaves the lane at once (a cancelled write is never run).
+/datum/unit_test/io_transport/io_job_cancel_queued_never_starts
+
+/datum/unit_test/io_transport/io_job_cancel_queued_never_starts/run_io()
+	var/datum/io_test_entity/E = allocate(/datum/io_test_entity)
+	io_job(E, /datum/io_backend/test, "wait", TYPE_PROC_REF(/datum/io_test_entity, io_done), "1")
+	io_job(E, /datum/io_backend/test, "wait", TYPE_PROC_REF(/datum/io_test_entity, io_done), "2")
+	var/seq_before = GLOB.io_test_seq
+	var/queued = io_job(E, /datum/io_backend/test, "write", TYPE_PROC_REF(/datum/io_test_entity, io_done), "3")
+	TEST_ASSERT_EQUAL(GLOB.io_test_seq, seq_before, "over the kind's limit, the third job is queued, not started")
+	TEST_ASSERT(io_job_cancel(queued), "cancel finds the queued job")
+	TEST_ASSERT_EQUAL(io_job_count(), 2, "the cancelled job left the lane at once")
+	for(var/id in GLOB.io_test_ready)
+		GLOB.io_test_ready[id] = "done"
+	test_time(0.1 SECONDS)
+	test_time(0.1 SECONDS)
+	TEST_ASSERT_EQUAL(GLOB.io_test_seq, seq_before, "it never started once a slot freed")
+	TEST_ASSERT(!("3:write:" in E.log), "and never delivered")
