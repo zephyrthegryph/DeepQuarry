@@ -1,8 +1,11 @@
-// Client lighting, big sprites. The lighting plane multiplies the world per screen pixel, so a sprite taller or wider than its tile
-// (a large or size-scaled character, a big simple mob) is lit by the floor light of every tile its pixels cover: its head takes the
-// light of the tile above and looks wrong at a corner. A big atom therefore carries a flat light: a copy of its own sprite
-// (render_source, as the emissive blocker does) drawn over the floor light, in one colour that is the light the floor of the turf it
-// stands on is drawn with. Where the sprite is, the lighting plane then holds that single colour instead of the per-pixel light.
+// Client lighting, characters. The lighting plane multiplies the world per screen pixel, so a sprite is lit by the floor light of every
+// tile its pixels cover: a big sprite's head takes the light of the tile above and looks wrong at a corner, and a normal one is shaded by
+// the floor's corner gradient across its body. Every character (every /mob/living, whatever its size: client_flat_light_wanted()) therefore
+// carries a flat light: a copy of its own sprite (render_source, as the emissive blocker does) drawn over the floor light, in one colour
+// that is the light the floor of the turf it stands on is drawn with. Where the sprite is, the lighting plane then holds that single colour
+// instead of the per-pixel light, so a character in the dark is a dark figure against the floor's gradient. Held and worn items are part of
+// the character's sprite, so they are in the copy and lit with it; items on the floor and other objects keep the floor's gradient.
+// It used to be only for sprites bigger than a tile; normal-size characters were moved onto it by request, for the look it gives in the dark.
 //
 // The plane chain, read from client_lighting_screen.dm: the floor's light (the corner gradient underlays, BLEND_ADD) draws on PLANE_CLIENT_FLOOR
 // and the wall spread (that plane bloomed onto the opaque tiles) on PLANE_CLIENT_SPREAD, hidden render targets the lighting master ADDS over
@@ -16,10 +19,12 @@
 // curve from the glow sprite's gradient (a lit corridor read 0.6 where the floor drew 1.0), has no colour, and ignores a small
 // light's reduced strength, so a character lit by it looked dimmer or glowier than the floor under it.
 //
-// Cheap by construction: only an atom whose sprite is bigger than a tile gets one (client_flat_light_big()); it is registered in
-// REGISTRY_CLIENT_FLAT_LIT, redrawn only when the atom changes size, moves (the moved notice) or a light near it changes
-// (client_flat_lights_refresh() from client_glow_apply()/client_glow_clear()/reach refresh), and the colour is only rewritten
-// when the quantised colour changes. Nothing polls. Every change is logged (log_world) while lighting tracing is on (client_glow_trace_line()).
+// A character gets its flat light when it is made (setup) or when lighting starts (client_flat_lights_boot()) and keeps it while it stands
+// on a turf: inside a locker, a mech, a holder or a belly it has none, and the moved notice brings it back when it steps out. It is
+// registered in REGISTRY_CLIENT_FLAT_LIT, redrawn only when the character changes size, moves (the moved notice) or a light near it changes
+// (client_flat_lights_refresh() from client_glow_apply()/client_glow_clear()/reach refresh) or the sun on its turf does (client_sun_changed()),
+// and the colour is only rewritten when the quantised colour changes. Nothing polls. Every change is logged (log_world) while lighting
+// tracing is on (client_glow_trace_line()).
 
 /// Level steps per channel: the colour is quantised so a slow fade does not rewrite it every light update.
 #define CLIENT_FLAT_LIGHT_STEPS 32
@@ -35,7 +40,7 @@ GLOBAL_VAR_INIT(client_flat_light_refreshes, 0)
 
 REGISTRY_MEMBERSHIP(/atom/movable, REGISTRY_CLIENT_FLAT_LIT)
 
-/// The flat silhouette of a big atom: its own sprite, one colour, on the flat plane the lighting master lays over the floor's light and the wall spread.
+/// The flat silhouette of a character: its own sprite, one colour, on the flat plane the lighting master lays over the floor's light and the wall spread.
 /atom/movable/client_flat_light
 	name = "flat light"
 	plane = PLANE_CLIENT_FLAT
@@ -65,15 +70,27 @@ CAPABILITIES(/atom/movable/client_flat_light)
 	if(harderforce)
 		return ..(destination, direction, movetime)
 
-/// A big atom follows its turf's light as it moves (granted by client_flat_light_update()).
-CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/client_flat_light, key = NONE)
-/datum/capability/client_flat_light
+/// A character takes its flat light when it is made, and follows its turf's light as it moves (into a container and out again included).
+CAPABILITIES_PART(/mob/living, client_flat_light)
+	setup(PROC_REF(client_flat_light_made))
+	on_notice(/datum/notice/moved, then(PROC_REF(client_flat_light_moved)))
 
-/datum/capability/client_flat_light/entries()
-	return list(on_notice(/datum/notice/moved, then(CAP_PROC(flat_light_moved))))
+/mob/living/proc/client_flat_light_made()
+	client_flat_light_update(src)
 
-/datum/capability/client_flat_light/proc/flat_light_moved(datum/act/A)
-	client_flat_light_update(A.holder)
+/mob/living/proc/client_flat_light_moved(datum/act/A)
+	client_flat_light_update(src)
+
+/// Lighting has just started: every character made before it (the map's, at boot) takes its flat light now.
+/proc/client_flat_lights_boot()
+	var/made = GLOB.client_flat_light_makes
+	var/count = 0
+	for(var/mob/living/L as anything in REGISTRY_COPY(REGISTRY_MOBS))
+		if(!istype(L))
+			continue
+		count++
+		client_flat_light_update(L)
+	log_world("client flat light: lighting started, [count] characters checked, [GLOB.client_flat_light_makes - made] flat lights made")
 
 /// The pixel size of `A`'s sprite along its larger side: the declared icon width and height times the scale it is drawn at.
 /proc/client_flat_light_extent(atom/movable/A)
@@ -91,9 +108,11 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 		height = max(height, H.species.icon_height)
 	return max(A.icon_expected_width * abs(scale_x), height * abs(scale_y))
 
-/// TRUE when `A`'s sprite is bigger than one tile.
-/proc/client_flat_light_big(atom/movable/A)
-	return client_flat_light_extent(A) > WORLD_ICON_SIZE + 0.5
+/// TRUE when `A` is lit by a flat light: every character (a living mob), whatever the size of its sprite. One rule: a 32 px character
+/// takes exactly the path a 64 px one does. Objects, and items on the floor, keep the floor's per-pixel gradient; what a character holds
+/// or wears is drawn as part of its sprite, so it is in the silhouette and lit with the character.
+/proc/client_flat_light_wanted(atom/movable/A)
+	return isliving(A)
 
 /// How strongly a glow draws at `f` of its half width from its centre: CLIENT_FLAT_LIGHT_PROFILE, interpolated; 0 at and past the rim.
 /proc/client_flat_light_profile(f)
@@ -164,13 +183,13 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 	var/blue = ((key >> 12) & 63) / CLIENT_FLAT_LIGHT_STEPS
 	return list(0,0,0, 0,0,0, 0,0,0, red,green,blue)
 
-/// Gives `A` its flat light when client lighting is on, its sprite is bigger than a tile and it stands on a turf; takes it away
+/// Gives `A` its flat light when lighting is up, it is a character (client_flat_light_wanted()) and it stands on a turf; takes it away
 /// when any of that stops being true; and sets its colour to the light its turf is drawn with now.
 /proc/client_flat_light_update(atom/movable/A)
 	if(QDELETED(A))
 		return
 	var/turf/T = A.loc
-	if(!SSlighting.is_initialized() || !isturf(T) || !client_flat_light_big(A))
+	if(!SSlighting.is_initialized() || !isturf(T) || !client_flat_light_wanted(A))
 		client_flat_light_drop(A)
 		return
 	var/list/rgb = client_flat_light_rgb(T)
@@ -181,7 +200,6 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 			A.render_target = ref(A) // the name the emissive blocker uses too
 		rel_set(A, nameof(/atom/movable::flat_light), new /atom/movable/client_flat_light(null, A.render_target))
 		registry_join(REGISTRY_CLIENT_FLAT_LIT, A)
-		grant(A, /datum/capability/client_flat_light, A)
 		GLOB.client_flat_light_makes++
 		made = TRUE
 		if(client_glow_trace_line())
@@ -210,12 +228,11 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 	A.flat_light_overlay_cut()
 	rel_clear(A, nameof(/atom/movable::flat_light))
 	registry_leave(REGISTRY_CLIENT_FLAT_LIT, A)
-	revoke(A, /datum/capability/client_flat_light, A)
 	if(client_glow_trace_line())
-		log_world("client flat light: [A] ([A.type]) lost its flat light")
+		log_world("client flat light: [A] ([A.type]) lost its flat light (at [A.loc] [A.loc?.type], lighting [SSlighting.is_initialized() ? "up" : "not started"])")
 
 /// A light near the flat-lit atoms changed (it glows, moved, resized, went dark or its reach changed): each flat-lit atom within its reach takes the new light of its turf.
-/// The registry holds only big atoms, so this walks a handful, not the world; of those only the ones standing within the light's reach box (CLIENT_GLOW_RADIUS about
+/// The registry holds only the characters standing on a turf, not the world's atoms; of those only the ones standing within the light's reach box (CLIENT_GLOW_RADIUS about
 /// its turf, on its level) can have a different level. `was_at` and `was_range` are where and how far it reached before this change (a move or a resize leaves the
 /// atoms of the old reach to be redone too); null for a change that left them as they were. `was_reach` is the reach it had (corner lighting resamples just those turfs).
 /proc/client_flat_lights_refresh(datum/light_source/L, turf/was_at = null, was_range = 0, list/was_reach = null)
