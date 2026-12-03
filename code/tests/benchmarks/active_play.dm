@@ -299,9 +299,9 @@
 				continue
 			op_menu_cache_clear() // cold: no cached menu at all (a state change of B no longer clears what B's change did not touch)
 			var/stamp = TICK_USAGE_REAL
-			var/list/data = interaction_menu_data(A, B)
+			var/list/data = inspect_actions_data(A, B)
 			var/cold_done = TICK_USAGE_REAL
-			interaction_menu_data(A, B)
+			inspect_actions_data(A, B)
 			var/warm_done = TICK_USAGE_REAL
 			menu_cold_ms += TICK_DELTA_TO_MS(cold_done - stamp)
 			menu_warm_ms += TICK_DELTA_TO_MS(warm_done - cold_done)
@@ -323,7 +323,7 @@
 		if(i == 1)
 			GLOB.op_menu_pass1_classes.Cut() // the very first pair of its class: the later pairs read the class's rows
 		var/stamp = TICK_USAGE_REAL
-		interaction_menu_data(A, B)
+		inspect_actions_data(A, B)
 		first_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - stamp)
 		first_reads++
 	metric("ap_menu_first_us", first_reads ? first_ms * 1000 / first_reads : 0, "us")
@@ -341,7 +341,7 @@
 		GLOB.op_menu_pass1_rows.Cut()
 		GLOB.op_menu_pass1_classes.Cut()
 		var/stamp = TICK_USAGE_REAL
-		interaction_menu_data(A, B)
+		inspect_actions_data(A, B)
 		var/mid = TICK_USAGE_REAL
 		op_resolve(A, B, A.get_active_hand(), ORIGIN_MENU, actor_authority(A), null, null, near_misses = FALSE)
 		var/done = TICK_USAGE_REAL
@@ -377,11 +377,11 @@
 		var/mob/living/carbon/human/B = crew[min(i + 1, length(crew))]
 		if(A == B)
 			continue
-		interaction_menu_data(A, B) // primes the cache for this pair
+		inspect_actions_data(A, B) // primes the cache for this pair
 		var/before = GLOB.op_menu_builds
 		op_changed(B)
 		op_changed(A)
-		interaction_menu_data(A, B)
+		inspect_actions_data(A, B)
 		unrelated_builds += GLOB.op_menu_builds - before
 		unrelated_reads++
 	// What the cached menus depend on: per-key reads by key, whole-entity records by the entity's type (the ones an unrelated change still breaks).
@@ -423,7 +423,7 @@
 				continue
 			op_menu_cache_clear() // cold: no cached menu at all (a state change of B no longer clears what B's change did not touch)
 			var/stamp = TICK_USAGE_REAL
-			interaction_menu_data(A, B)
+			inspect_actions_data(A, B)
 			legacy_menu_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - stamp)
 			legacy_reads++
 		stoplag()

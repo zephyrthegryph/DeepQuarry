@@ -5,10 +5,16 @@ import { memo, useState } from 'react';
 import { TitleBar } from 'tgui/dq';
 import { HtmlRenderer } from 'tgui/interfaces/common/HtmlRenderer';
 import {
+  type Chip,
   chipText,
   chipTone,
+  type HiddenRow,
   type InspectData,
   inspectSubtitle,
+  type OpRow,
+  opHint,
+  opKeysText,
+  orderedOps,
   portraitScale,
   type Worn,
 } from './inspect';
@@ -58,6 +64,54 @@ const WornRow = ({ row }: { row: Worn }) => (
   </>
 );
 
+/** One action: a button when it can be picked, greyed with the reason when not, its shortcuts beside the name. */
+const OpButton = ({ row }: { row: OpRow }) => {
+  const keys = opKeysText(row.keys);
+  return (
+    <button
+      type="button"
+      className={`inspect__op${row.enabled ? '' : ' inspect__op--refused'}`}
+      title={opHint(row)}
+      disabled={!row.enabled}
+      onClick={() => act('run', { id: row.id })}
+    >
+      <span className="inspect__opName">{row.name}</span>
+      {!!keys && <span className="inspect__opKeys">{keys}</span>}
+      {!row.enabled && !!row.reason && (
+        <span className="inspect__opReason">{row.reason}</span>
+      )}
+    </button>
+  );
+};
+
+/** A body chip; one that a body op treats (a dislocated joint) is a button for that op. */
+const BodyChip = ({ chip }: { chip: Chip }) => {
+  const className = `inspect__chip inspect__chip--${chipTone(chip.tone)}`;
+  const op = chip.op;
+  if (!op) return <span className={className}>{chipText(chip)}</span>;
+  return (
+    <button
+      type="button"
+      className={`${className} inspect__chip--action`}
+      onClick={() => act('run', { id: op })}
+    >
+      {chipText(chip)}
+    </button>
+  );
+};
+
+const HiddenList = ({ rows }: { rows: HiddenRow[] }) => (
+  <>
+    <div className="inspect__heading">&gt; HIDDEN (STAFF)</div>
+    {rows.map((row) => (
+      <div key={row.id} className="inspect__hidden">
+        <span>{row.name}</span>
+        <span className="inspect__opReason">{row.hidden_by}</span>
+      </div>
+    ))}
+  </>
+);
+
 /** Memoized: a status or misc message does not re-render it. */
 export const InspectTab = memo(({ data }: { data: InspectData | null }) => {
   if (!data) {
@@ -77,7 +131,12 @@ export const InspectTab = memo(({ data }: { data: InspectData | null }) => {
     show_flavor,
     has_ooc,
     primary,
+    ops = [],
+    body_ops = [],
+    hidden,
   } = data;
+  const actions = orderedOps(ops);
+  const bodyActions = orderedOps(body_ops);
   return (
     <div className="inspect">
       <TitleBar
@@ -108,19 +167,21 @@ export const InspectTab = memo(({ data }: { data: InspectData | null }) => {
               </div>
             </>
           )}
-          {body.length > 0 && (
+          {(body.length > 0 || bodyActions.length > 0) && (
             <>
               <div className="inspect__heading">&gt; BODY</div>
               <div className="inspect__chips">
                 {body.map((chip, index) => (
-                  <span
-                    key={index}
-                    className={`inspect__chip inspect__chip--${chipTone(chip.tone)}`}
-                  >
-                    {chipText(chip)}
-                  </span>
+                  <BodyChip key={index} chip={chip} />
                 ))}
               </div>
+              {bodyActions.length > 0 && (
+                <div className="inspect__ops">
+                  {bodyActions.map((row) => (
+                    <OpButton key={row.id} row={row} />
+                  ))}
+                </div>
+              )}
             </>
           )}
           {!!show_flavor && !!flavor && (
@@ -131,6 +192,17 @@ export const InspectTab = memo(({ data }: { data: InspectData | null }) => {
         </div>
         <Portrait src={portrait} />
       </div>
+      {actions.length > 0 && (
+        <>
+          <div className="inspect__heading">&gt; ACTIONS</div>
+          <div className="inspect__ops">
+            {actions.map((row) => (
+              <OpButton key={row.id} row={row} />
+            ))}
+          </div>
+        </>
+      )}
+      {!!hidden && hidden.length > 0 && <HiddenList rows={hidden} />}
       {(!!flavor || !!has_ooc || !!primary) && (
         <div className="inspect__buttons">
           {(!!flavor || !!has_ooc) && (

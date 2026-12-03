@@ -1,9 +1,24 @@
 // The Inspect tab's logic (InspectTab.tsx): the subtitle, chips and portrait scale, so all of it is tested without
 // BYOND. The server side is code/content/examine/inspect_panel.dm.
 
-export type Chip = { label: string; state: string; tone: string };
+/** A body chip; `op` names the body op it is a button for (a dislocated joint's relocation). */
+export type Chip = { label: string; state: string; tone: string; op?: string | null };
 
 export type Worn = { slot: string; name: string; ref: string };
+
+/** One row of the Actions list (inspect_actions.dm inspect_action_rows()): an op the player can pick, or a refused one with the reason. */
+export type OpRow = {
+  id: string;
+  name: string;
+  desc?: string | null;
+  enabled: boolean;
+  reason?: string | null;
+  /** The shortcuts that reach it: "Click", "Alt-click", "Alt+right-click", a bound key. */
+  keys?: string[];
+};
+
+/** A row a requirement hid (staff only): the op and the requirement that hid it. */
+export type HiddenRow = { id: string; name: string; hidden_by: string };
 
 /** What the server sends for the Inspect tab (inspect_panel.dm payload()). */
 export type InspectData = {
@@ -20,6 +35,23 @@ export type InspectData = {
   show_flavor?: boolean;
   has_ooc?: boolean;
   primary?: { id: string; name: string } | null;
+  ops?: OpRow[];
+  body_ops?: OpRow[];
+  hidden?: HiddenRow[] | null;
+};
+
+/** The shortcut line of a row: its keys joined, or null when nothing but the list reaches it. */
+export const opKeysText = (keys?: string[] | null): string | null =>
+  keys && keys.length > 0 ? keys.join(' · ') : null;
+
+/** The hover text of a row: why it is refused, else its description. */
+export const opHint = (row: OpRow): string | undefined =>
+  (!row.enabled && row.reason) || row.desc || undefined;
+
+/** The rows to draw, available ones first, each group keeping the server's order. */
+export const orderedOps = (ops?: OpRow[] | null): OpRow[] => {
+  const rows = ops ?? [];
+  return [...rows.filter((row) => row.enabled), ...rows.filter((row) => !row.enabled)];
 };
 
 /** "KIND · ROLE · DISTANCE", whichever parts the server sent. */

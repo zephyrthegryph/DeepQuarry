@@ -106,7 +106,7 @@ CAPABILITIES(/obj/dq_menu_probe)
 	var/list/after = dq_menu_row(op_menu(H, probe, null), "probe_state")
 	TEST_ASSERT(after?["enabled"], "the row opens when the state does")
 	// the data the window gets: no staff view for a mob with no client
-	var/list/data = interaction_menu_data(H, probe)
+	var/list/data = inspect_actions_data(H, probe)
 	TEST_ASSERT_NULL(data["hidden"], "a player gets no hidden view")
 	// a cyborg is the kind probe_kind is for
 	var/mob/living/silicon/robot/R = allocate(/mob/living/silicon/robot, T)
@@ -152,9 +152,9 @@ CAPABILITIES(/obj/dq_menu_probe)
 /datum/unit_test/dq_interaction_menu_plain_text
 
 /datum/unit_test/dq_interaction_menu_plain_text/Run()
-	TEST_ASSERT_EQUAL(interaction_menu_plain("<span class='warning'>It&#39;s <b>shut</b>.</span>"), "It's shut.", "tags are stripped and entities decoded")
-	TEST_ASSERT_NULL(interaction_menu_plain("<br>"), "markup alone leaves nothing")
-	TEST_ASSERT_NULL(interaction_menu_plain(null), "no text stays none")
+	TEST_ASSERT_EQUAL(inspect_plain("<span class='warning'>It&#39;s <b>shut</b>.</span>"), "It's shut.", "tags are stripped and entities decoded")
+	TEST_ASSERT_NULL(inspect_plain("<br>"), "markup alone leaves nothing")
+	TEST_ASSERT_NULL(inspect_plain(null), "no text stays none")
 
 /// A self Menu lists no legacy verbs (the user's own verbs are the verb panel's).
 /datum/unit_test/dq_interaction_menu_self_no_verbs
@@ -162,8 +162,8 @@ CAPABILITIES(/obj/dq_menu_probe)
 /datum/unit_test/dq_interaction_menu_self_no_verbs/Run()
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
-	var/list/own = interaction_menu_data(H, H)
+	var/list/own = inspect_actions_data(H, H)
 	TEST_ASSERT_EQUAL(length(own["verbs"]), 0, "a self menu lists no legacy verbs: [json_encode(own["verbs"])]")
-	TEST_ASSERT(interaction_menu_is_self(H, H), "the user's own mob is self")
+	TEST_ASSERT(inspect_is_self(H, H), "the user's own mob is self")
 	var/mob/living/carbon/human/other = allocate(/mob/living/carbon/human, T)
-	TEST_ASSERT(!interaction_menu_is_self(H, other), "another mob is not self")
+	TEST_ASSERT(!inspect_is_self(H, other), "another mob is not self")

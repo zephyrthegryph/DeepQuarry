@@ -1163,6 +1163,8 @@ SYSTEM_DEF(input)
 			return "left=1;alt=1"
 		if(GESTURE_MIDDLE)
 			return "middle=1"
+		if(GESTURE_ALT_RIGHT)
+			return "right=1;alt=1"
 	return "left=1"
 
 /// Resolves a click through the input inbox as origin `origin` would, and returns the op's /datum/op_result (null outcome

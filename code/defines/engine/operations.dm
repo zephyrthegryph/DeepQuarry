@@ -88,5 +88,12 @@
 #define GESTURE_SHIFT "shift_click"
 #define GESTURE_DRAG "drag"
 #define GESTURE_RIGHT "right_click"
+/// Alt + right click: turning a thing in place (rotatable()), and what else a type pins to it with gesture(GESTURE_ALT_RIGHT).
+#define GESTURE_ALT_RIGHT "alt_right_click"
+/// The interaction-category keys (INTERACTION_CAT_TOGGLE / _OPEN / _EJECT, try_interaction_category()): each reaches the ops that
+/// answer that one alternate intent, as an Alt-click reaches all three.
+#define GESTURE_KEY_TOGGLE "key_toggle"
+#define GESTURE_KEY_OPEN "key_open"
+#define GESTURE_KEY_EJECT "key_eject"
 
 // ---- action categories (radial / screentip grouping) ----

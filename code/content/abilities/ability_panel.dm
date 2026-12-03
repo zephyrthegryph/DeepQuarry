@@ -57,7 +57,11 @@
 			return 3
 		if(ABILITY_CATEGORY_IMPLANTS)
 			return 4
-	return 5
+		if(ABILITY_CATEGORY_VEHICLE)
+			return 5
+		if(ABILITY_CATEGORY_GENERAL)
+			return 7
+	return 6
 
 /// The abilities of `user` in the player's order: the saved order, then what it does not place by category and gain order.
 /proc/ordered_abilities(mob/user)

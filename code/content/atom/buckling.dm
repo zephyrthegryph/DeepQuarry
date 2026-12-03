@@ -88,6 +88,8 @@
 	post_buckle_mob(M)
 	M.throw_alert("buckled", /atom/movable/screen/alert/restrained/buckled, new_master = src)
 	PUBLISH_CHANGE(M, MOB_KEY_STATUS)
+	// The seat's button ops (a vehicle's rider controls) are the rider's abilities while buckled (op_ability.dm).
+	M.op_abilities_source_changed(src)
 	return TRUE
 
 STAT(/mob/living, buckled, ANY, virtual = TRUE)
@@ -104,6 +106,9 @@ STAT(/mob/living, buckled, ANY, virtual = TRUE)
 	clear_alert("buckled")
 	refresh_submersion()
 	PUBLISH_CHANGE(src, MOB_KEY_STATUS)
+	// The seat's rider controls leave with the rider (op_ability.dm); the link is already gone, so the seat is no source now.
+	if(seat)
+		op_abilities_source_changed(seat, leaving = TRUE)
 
 /// The seat's side of it: its riding offsets are restored and it hears who left.
 /atom/movable/proc/buckle_vacated(mob/living/rider)

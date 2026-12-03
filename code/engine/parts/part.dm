@@ -193,12 +193,16 @@
 /proc/remote()
 	return part_make(/datum/entry/part/bind/remote)
 
-/// menu(button =, bind =, desc =): chosen by key: an ability's button and keybind, or a target's menu entry. `desc` is the hover text the Menu shows beside
-/// the label (what a verb's `set desc` was); op_menu() carries it as the row's "desc".
+/// menu(button =, bind =, desc =, category =): chosen by key: an ability's button and keybind, or a target's menu entry. `desc` is the hover text the Menu shows beside
+/// the label (what a verb's `set desc` was); op_menu() carries it as the row's "desc". `category` (ABILITY_CATEGORY_*) is the Abilities tab section the button
+/// goes in when it is the mob's own op (ABILITY_CATEGORY_GENERAL for its settings; the species' section when not given); a carried item's, a ridden vehicle's
+/// or a piloted exosuit's button goes in that source's section (op_ability.dm).
 /// hint_tool = TRUE beside a tool() binding is no input of its own: the op's tool line stays hidden when the held item does not match, except that
 /// this op is listed greyed, "needs a <tool>", so a player can discover the step (construction() ladders).
-/proc/menu(button = null, bind = null, desc = null, hint_tool = FALSE)
+/proc/menu(button = null, bind = null, desc = null, hint_tool = FALSE, category = null)
 	var/list/menu_args = list("button" = button, "bind" = bind, "desc" = desc)
+	if(istext(category))
+		menu_args["category"] = category
 	if(hint_tool)
 		menu_args["hint_tool"] = TRUE
 	return part_make(/datum/entry/part/bind/menu, menu_args)

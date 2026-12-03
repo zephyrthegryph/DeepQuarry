@@ -5,7 +5,7 @@
 
 /// The labels of the Menu's lines (available and blocked) for `user` on `target`.
 /proc/dq_menu_sanity_labels(mob/user, atom/target)
-	var/list/data = interaction_menu_data(user, target)
+	var/list/data = inspect_actions_data(user, target)
 	. = list()
 	for(var/list/entry as anything in data["available"])
 		. += entry["name"]
@@ -212,7 +212,7 @@
 		for(var/stance in stances)
 			H.set_use_stance(stance)
 			for(var/atom/target as anything in targets)
-				var/list/data = interaction_menu_data(H, target)
+				var/list/data = inspect_actions_data(H, target)
 				var/list/candidates = dq_menu_row_candidates(H, target, held)
 				var/list/seen = list()
 				var/list/lines = list()

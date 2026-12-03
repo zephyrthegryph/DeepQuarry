@@ -74,8 +74,10 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 			return use(user, target, modifiers, params)
 		if(INPUT_ACTION_MENU)
 			return open_interaction_menu(user, target, params)
-		if(INPUT_ACTION_ALTERNATE)
-			if(try_interaction(user, target, user.get_active_hand(), INPUT_ACTION_ALTERNATE))
+		if(INPUT_ACTION_ALTERNATE, INPUT_ACTION_ALTERNATE_SECONDARY)
+			// Alt-click and Alt + right click ask the ops first (a player's click was already resolved among them by the inbox, which try_engine()
+			// knows); what none answers goes on to click_alt() / click_alt_secondary().
+			if(try_interaction(user, target, user.get_active_hand(), action))
 				return TRUE
 	var/handler = handler_for(action)
 	if(handler)

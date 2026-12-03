@@ -7,7 +7,8 @@
  * (tgui-panel/statpanel); its buttons come back as "Inspect-Act" messages (/client/on_stat_panel_message). The target's
  * examine() text is the description; types with structure add it through inspect_sections() (a human's worn
  * items and body status) and the portrait. The panel shows the one current target; a worn item in the list inspects
- * that item.
+ * that item. Below them is the Actions list (inspect_actions.dm): every op the player can pick on the target, the refused ones greyed with
+ * the reason; a human's medical ops are buttons of the body section instead.
  */
 /// The way the portrait faces.
 #define INSPECT_PORTRAIT_DIR NORTH
@@ -81,10 +82,28 @@ CAPABILITIES(/datum/inspect_panel)
 			return TRUE
 		if("ooc")
 			return act_ooc(user)
-		if("primary")
-			return istext(params["id"]) && run_chosen_op(user, target(), params["id"])
+		if("primary", "run")
+			return act_run(user, params["id"])
 	log_input("Input: [key_name(user)] sent unknown Inspect tab action '[action]'.")
 	return FALSE
+
+/// An action of the list (or the primary button, or a body chip's op) was picked: the op runs as a pick by key, and the list is sent again, since
+/// what it did may change what is open now. Only an op the list offers runs.
+/datum/inspect_panel/proc/act_run(mob/user, id)
+	var/atom/shown = target()
+	if(!istext(id) || !shown)
+		return FALSE
+	var/offered = FALSE
+	for(var/list/row as anything in op_menu(user, shown, user.get_active_hand()))
+		if(row["key"] == id)
+			offered = TRUE
+			break
+	if(!offered)
+		log_input("Input: [key_name(user)] picked [id] on [shown] ([shown.type]) from the Inspect tab, which does not list it.")
+		return FALSE
+	log_input("Input: [key_name(user)] picked [id] on [shown] ([shown.type]) from the Inspect tab.")
+	. = run_chosen_op(user, shown, id)
+	push()
 
 /// A worn item of the target was clicked: inspect it. Only what the panel itself lists qualifies.
 /datum/inspect_panel/proc/act_inspect(mob/user, ref)
@@ -118,14 +137,16 @@ CAPABILITIES(/datum/inspect_panel)
 	return inspect_panel_data(user, shown, description, notes) + extra
 
 /// What the panel shows for `target` as seen by `user`: name, kind/role/distance for the subtitle, the description
-/// lines and notes it was given, the structured sections the target declares (worn, body), flavor, OOC and the
-/// first op the user can do. Split out so tests can read it.
+/// lines and notes it was given, the structured sections the target declares (worn, body), flavor, OOC, the
+/// first op the user can do, and the Actions list: "ops" (every row, inspect_action_rows()), "body_ops" (the rows the target shows in its body
+/// section, inspect_body_op_keys(); a chip's "op" names the row it is a button for) and "hidden" (the rows a requirement hid, for staff only, else
+/// null). Split out so tests can read it.
 /proc/inspect_panel_data(mob/user, atom/target, list/description, list/notes)
 	var/list/data = list(
 		"target" = capitalize(target.name),
 		"kind" = target.inspect_kind(user),
 		"role" = target.inspect_role(),
-		"distance" = interaction_menu_distance(user, target),
+		"distance" = inspect_distance(user, target),
 		"description" = description || list(),
 		"notes" = notes || list(),
 		"worn" = list(),
@@ -133,6 +154,9 @@ CAPABILITIES(/datum/inspect_panel)
 		"flavor" = null,
 		"has_ooc" = FALSE,
 		"primary" = null,
+		"ops" = list(),
+		"body_ops" = list(),
+		"hidden" = null,
 	)
 	var/list/sections = target.inspect_sections(user)
 	for(var/section in sections)
@@ -144,9 +168,35 @@ CAPABILITIES(/datum/inspect_panel)
 	if(isliving(target))
 		var/mob/living/subject = target
 		data["has_ooc"] = subject.identity().ooc_notes ? TRUE : FALSE
-	for(var/list/row as anything in interaction_menu_data(user, target)["available"])
+	var/list/actions = inspect_actions_data(user, target)
+	for(var/list/row as anything in actions["available"])
 		data["primary"] = list("id" = row["id"], "name" = row["name"])
 		break
+	data["hidden"] = actions["hidden"]
+	// The body section's own ops come out of the list: a chip whose state one of them treats is its button, the rest are buttons of the section.
+	var/list/body_keys = target.inspect_body_op_keys()
+	var/list/ops = list()
+	var/list/body_ops = list()
+	var/list/by_id = list()
+	for(var/list/row as anything in inspect_action_rows(user, target, actions))
+		by_id[row["id"]] = row
+		if(body_keys && (row["id"] in body_keys))
+			body_ops += list(row)
+		else
+			ops += list(row)
+	data["ops"] = ops
+	data["body_ops"] = body_ops
+	if(length(body_keys) && length(data["body"]))
+		var/list/chips = list()
+		for(var/list/chip as anything in data["body"])
+			var/list/marked = chip.Copy()
+			for(var/key in body_keys)
+				var/list/row = by_id[key]
+				if(row && row["enabled"] && body_keys[key] == chip["state"])
+					marked["op"] = key
+					break
+			chips += list(marked)
+		data["body"] = chips
 	return data
 
 /// Asks for the portrait of `shown` facing `facing`. The picture is composited by rust-g on a worker thread (the server never
@@ -299,7 +349,7 @@ CAPABILITIES(/datum/inspect_portrait_job)
 
 /// The first half of the subtitle: what sort of thing this is.
 /atom/proc/inspect_kind(mob/user)
-	return interaction_menu_role(src)
+	return inspect_kind_of(src)
 
 /// The second half: the role a mob holds, else null.
 /atom/proc/inspect_role()

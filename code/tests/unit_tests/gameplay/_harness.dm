@@ -151,7 +151,7 @@
 
 /// The lines of the right-click menu the player sees on `target`: list(list("id", "name", "enabled")), available ones first.
 /datum/unit_test/dq_gameplay/proc/menu_lines(mob/living/H, atom/target)
-	var/list/data = interaction_menu_data(H, target)
+	var/list/data = inspect_actions_data(H, target)
 	. = list()
 	for(var/list/entry as anything in data["available"])
 		. += list(list("id" = entry["id"], "name" = entry["name"], "enabled" = TRUE))

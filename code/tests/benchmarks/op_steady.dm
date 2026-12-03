@@ -1,6 +1,6 @@
 // Steady-state op cost: twenty crew on the station act every few ticks for minutes of mixed play (melee, an item used on a crewmate and on the
 // floor, a light switched in hand, a right-click menu, an examine, a scalpel on a crewmate (surgery), a wrench on a girder (construction)), each act through the path a player's input takes (op_resolve_click(),
-// interaction_menu_data()). Reports the op system's milliseconds per tick and per act; a --profile run dumps the window's proc profile.
+// inspect_actions_data()). Reports the op system's milliseconds per tick and per act; a --profile run dumps the window's proc profile.
 //   tools/build/build.sh bench --scenario=op_steady [--arg=seconds=300] [--profile]
 
 /datum/benchmark/op_steady
@@ -97,7 +97,7 @@
 						F.forceMove(A.loc)
 					result = op_resolve_click(A, F, F, GESTURE_SELF, ORIGIN_CLICK, TRUE, TRUE)
 				if("menu")
-					interaction_menu_data(A, B)
+					inspect_actions_data(A, B)
 				if("examine")
 					result = op_resolve_click(A, B, T, GESTURE_SHIFT, ORIGIN_CLICK, TRUE, TRUE)
 				if("surgery")

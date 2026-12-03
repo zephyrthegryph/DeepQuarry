@@ -573,6 +573,7 @@
 #include "dq_inspect_panel_tests.dm"
 #include "dq_ability_panel_tests.dm"
 #include "dq_menu_applicability_tests.dm"
+#include "dq_menu_removal_engine_tests.dm"
 #include "dq_domain_snapshot.dm"
 #include "dq_snapshot_files.dm"
 #include "dq_xform_pins.dm"

@@ -110,94 +110,7 @@ CAPABILITIES(/datum/interaction_menu)
 	if(!target)
 		placement["target"] = null
 		return placement
-	return interaction_menu_data(user, target) + placement
-
-/// The Menu's contents for `user` looking at `target`: the target's ops (op_menu(): enabled ones as available, the rest
-/// as blocked with the reason), its legacy verbs and the basic mob actions. Split out so tests can read it.
-/proc/interaction_menu_data(mob/user, atom/target)
-	var/obj/item/held = user.get_active_hand()
-	var/list/available = list()
-	var/list/blocked = list()
-	var/list/hidden_rows = list()
-	for(var/list/row as anything in op_menu(user, target, held, hidden_rows))
-		if(row["enabled"])
-			available += list(list(
-				"id" = row["key"],
-				"name" = interaction_menu_plain(row["label"]),
-				"desc" = interaction_menu_plain(row["desc"]),
-				"category" = null,
-				"keys" = list(),
-			))
-		else
-			blocked += list(list(
-				"id" = row["key"],
-				"name" = interaction_menu_plain(row["label"]),
-				"desc" = interaction_menu_plain(row["desc"]),
-				"category" = null,
-				"reason" = interaction_menu_plain(row["reason"]),
-			))
-	var/list/verb_names = list()
-	// Legacy verbs are the target's own context verbs, so only those a player would pick from a popup are listed: in reach (choosing
-	// one is refused out of reach, ui_act_verb()), and not on the user's own
-	// body, whose verbs are the verb panel's and the keys' (a self menu of every mob verb is noise next to its ops).
-	if(interaction_menu_can_reach(user, target) && !interaction_menu_is_self(user, target))
-		verb_names = interaction_menu_verb_names(target)
-	var/list/admin_view = null
-	if(user.client && check_rights_for(user.client, R_DEBUG | R_ADMIN))
-		// The "Show hidden" view for staff: each row left out, with the requirement that left it out.
-		admin_view = list()
-		for(var/list/hidden_row as anything in hidden_rows)
-			admin_view += list(list("id" = hidden_row["key"], "name" = hidden_row["label"], "hidden_by" = hidden_row["hidden_by"]))
-	return list(
-		"target" = capitalize(interaction_menu_plain(target.name)),
-		"role" = interaction_menu_role(target),
-		"distance" = interaction_menu_distance(user, target),
-		"available" = available,
-		"blocked" = blocked,
-		"actions" = interaction_menu_actions(user, target),
-		"verbs" = verb_names,
-		"hidden" = admin_view,
-	)
-
-/// Text for the menu: tags stripped and entities decoded, since the page draws it as plain text (a refusal or description
-/// written with markup would otherwise show its tags). Null when nothing is left.
-/proc/interaction_menu_plain(text)
-	if(!istext(text))
-		return null
-	var/plain = trim(html_decode(strip_html_properly(text)))
-	return length(plain) ? plain : null
-
-/// Is `target` the user's own body (the mob itself, or the mob its client controls)?
-/proc/interaction_menu_is_self(mob/user, atom/target)
-	return target == user || (user.client && target == user.client.mob)
-
-/// The "ROLE" half of the menu's subtitle: a mob's assigned role, else what kind of thing the target is.
-/proc/interaction_menu_role(atom/target)
-	if(ismob(target))
-		var/mob/M = target
-		return M.mind?.assigned_role || (isliving(M) ? "Living" : "Mob")
-	if(isobj(target))
-		return "Object"
-	if(isturf(target))
-		return "Turf"
-	return "Thing"
-
-/// The "DISTANCE" half of the menu's subtitle: SELF, ADJACENT or the tile count.
-/proc/interaction_menu_distance(mob/user, atom/target)
-	if(target == user)
-		return "SELF"
-	if(user.Adjacent(target))
-		return "ADJACENT"
-	var/dist = get_dist(user, target)
-	return "[dist] TILE[dist == 1 ? "" : "S"]"
-
-/// The mob actions the native popup offered for any target, as list(id, name).
-/proc/interaction_menu_actions(mob/user, atom/target)
-	. = list(list("id" = INPUT_ACTION_INSPECT, "name" = "Examine"))
-	if(ismovable(target) && target != user && isliving(user))
-		. += list(list("id" = INPUT_ACTION_PULL, "name" = "Pull"))
-	if(target != user && isliving(user))
-		. += list(list("id" = INPUT_ACTION_POINT, "name" = "Point at"))
+	return inspect_actions_data(user, target) + placement
 
 /datum/interaction_menu/proc/ui_gate(datum/act/op/A)
 	var/mob/user = A.actor
@@ -222,7 +135,7 @@ CAPABILITIES(/datum/interaction_menu)
 	var/atom/target = target()
 	var/action_id = id
 	var/valid = FALSE
-	for(var/list/entry as anything in interaction_menu_actions(user, target))
+	for(var/list/entry as anything in inspect_basic_actions(user, target))
 		if(entry["id"] == action_id)
 			valid = TRUE
 			break
@@ -241,7 +154,7 @@ CAPABILITIES(/datum/interaction_menu)
 		return FALSE
 	var/atom/target = target()
 	var/verb_name = name
-	if(!interaction_menu_can_reach(user, target))
+	if(!inspect_can_reach(user, target))
 		to_chat(user, span_warning("You are too far from \the [target]."))
 		return
 	for(var/procpath/target_verb as anything in target.verbs)
@@ -261,19 +174,6 @@ CAPABILITIES(/datum/interaction_menu)
 	log_input("Input: [owner() ? key_name(owner()) : "nobody"] interaction menu placed: [report]")
 	return TRUE
 
-/// Runs the op `key` of `target` chosen in the Menu (ORIGIN_MENU), with what the user holds. TRUE when it ran or started.
-/proc/run_chosen_op(mob/user, atom/target, key)
-	if(!user || !target || !istext(key))
-		return FALSE
-	var/datum/op_result/result = perform_op(user, target, key, user.get_active_hand(), ORIGIN_MENU)
-	return result && result.outcome != ACT_REFUSED
-
-/// Whether a legacy verb on `target` can be run from the Menu: the popup offered verbs on things in reach.
-/proc/interaction_menu_can_reach(mob/user, atom/target)
-	if(target == user || get(target, /mob) == user)
-		return TRUE
-	return user.Adjacent(target)
-
 /// The Menu key: opens the Menu on the hovered atom, or the tile in front of the player.
 /client/verb/input_menu()
 	set name = ".input-menu"
@@ -291,25 +191,3 @@ CAPABILITIES(/datum/interaction_menu)
 	return owner
 
 #undef INTERACTION_MENU_CONTROL
-
-/// shape -> the sorted verb names (interaction_menu_verb_names()).
-GLOBAL_LIST_EMPTY(interaction_menu_verb_shapes)
-
-/// The sorted names of `target`'s pickable context verbs (not hidden, named, not a "." command), kept per (type, the exact verb set): a target
-/// granted or stripped any verb has another key. Joining the verbs is one pass; filtering and sorting them is what the key saves. A copy is returned.
-/proc/interaction_menu_verb_names(atom/target)
-	var/list/by_shape = GLOB.interaction_menu_verb_shapes
-	// The whole verb set, in order, is the key: two targets share a list only when they carry the same verbs.
-	var/shape = "[target.type]|[jointext(target.verbs, ",")]"
-	var/list/names = by_shape[shape]
-	if(isnull(names))
-		names = list()
-		for(var/procpath/target_verb as anything in target.verbs)
-			if(!target_verb || target_verb.hidden || !istext(target_verb.name) || copytext(target_verb.name, 1, 2) == ".")
-				continue
-			names += target_verb.name
-		sortTim(names, GLOBAL_PROC_REF(cmp_text_asc))
-		if(length(by_shape) > 512)
-			by_shape.Cut()
-		by_shape[shape] = names
-	return names.Copy()

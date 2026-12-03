@@ -14,11 +14,12 @@
 
 /// The gesture a click's params mean, for the gestures the new resolver takes: a plain left click, an alt-, shift-, ctrl- and middle-click. A
 /// shift-, ctrl- or middle-click that no op answers (no op pins it, as a silicon's remote controls do) goes on to the legacy click (shift
-/// examines, ctrl pulls, middle points). null: the legacy click alone handles it (a right click, a combination of modifiers).
+/// examines, ctrl pulls, middle points). An alt + right click is GESTURE_ALT_RIGHT (rotatable()'s turn); one no op answers goes on to the
+/// legacy click_alt_secondary(). null: the legacy click alone handles it (a plain right click, a combination of modifiers).
 /proc/op_gesture_of_params(params)
 	var/list/modifiers = params2list(params)
 	if(modifiers["right"])
-		return null
+		return (modifiers["alt"] && !modifiers["shift"] && !modifiers["ctrl"] && !modifiers["middle"]) ? GESTURE_ALT_RIGHT : null
 	var/held_down = !!modifiers["shift"] + !!modifiers["ctrl"] + !!modifiers["alt"]
 	if(held_down > 1)
 		return null

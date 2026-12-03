@@ -119,7 +119,7 @@
 			TEST_ASSERT_EQUAL(row["desc"], "Enrage and become vastly stronger for a period of time, however you will be weaker afterwards.", "the description is the old verb's text")
 	TEST_ASSERT(found, "berserk is on the bear's own menu")
 	var/menu_has_desc = FALSE
-	var/list/data = interaction_menu_data(B, B)
+	var/list/data = inspect_actions_data(B, B)
 	for(var/list/entry as anything in data["available"] + data["blocked"])
 		if(entry["id"] == "berserk" && istext(entry["desc"]))
 			menu_has_desc = TRUE

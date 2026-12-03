@@ -765,7 +765,7 @@
 	TEST_ASSERT(sb_is_open(H, box), "a right click opens it")
 	// the right-click menu still lists Open
 	var/found = FALSE
-	for(var/list/row as anything in interaction_menu_data(H, box)["available"])
+	for(var/list/row as anything in inspect_actions_data(H, box)["available"])
 		if(row["id"] == "storage.open")
 			found = TRUE
 	TEST_ASSERT(found, "the interaction menu offers Open for the carried box")

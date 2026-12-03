@@ -169,10 +169,10 @@
 	// The right-click menu's open: on a target not asked about yet (the menu is built), then again (the cached menu).
 	op_menu_cache_clear()
 	started = TICK_USAGE_REAL
-	var/list/menu = interaction_menu_data(H, target)
+	var/list/menu = inspect_actions_data(H, target)
 	var/cold_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 	started = TICK_USAGE_REAL
-	interaction_menu_data(H, target)
+	inspect_actions_data(H, target)
 	TEST_NOTICE(src, "UI_PUSH_COST right-click menu [label]: open [round(cold_ms, 0.01)] ms on a new target, [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - started), 0.01)] ms again, [length(json_encode(menu))] bytes")
 	set_global(nameof(GLOB.op_menu_builds), GLOB.op_menu_builds)
 

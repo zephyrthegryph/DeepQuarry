@@ -47,6 +47,10 @@
 #define ABILITY_CATEGORY_SPECIES "Species"
 #define ABILITY_CATEGORY_SPELLS "Spells"
 #define ABILITY_CATEGORY_IMPLANTS "Implants"
+/// The controls of what the mob rides or pilots: a vehicle's rider buttons, an exosuit's pilot buttons (op_ability.dm).
+#define ABILITY_CATEGORY_VEHICLE "Vehicle"
+/// The mob's own settings and utilities (sleep, look up, give, hide a headset): an own op written menu(button =, category = ABILITY_CATEGORY_GENERAL).
+#define ABILITY_CATEGORY_GENERAL "General"
 
 /// The keybinding id of the hotkey of the ability in list slot `slot`.
 #define ABILITY_SLOT_KEYBIND(slot) "ability_slot_[slot]"

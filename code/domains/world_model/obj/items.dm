@@ -367,6 +367,8 @@ MSG_DEF_SELF(item/module_unavailable, "not possible right now")
 
 	if(!equipping) //We ONLY send these signals when we ACTUALLY drop the item. Because our item code is stupid, swapping items between your hand is 'dropping' them.
 		PUBLISH(src, item_dropped, user = user)
+		// Its button ops stop being the user's abilities (op_ability.dm); a move to another slot keeps them (equipped() syncs again).
+		user?.op_abilities_source_changed(src, leaving = TRUE)
 		if((worn_of(src).flags & DROPDEL) && loc != user && !QDELETED(src))
 			spent(src, user)
 
@@ -427,6 +429,8 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 	PUBLISH(src, item_equipped, equipper = user, slot = slot)
 	PUBLISH(user, mob_equipped_item, equipped_item = src, slot = slot)
 	user.on_equipment_changed()
+	// Its button ops are the wearer's abilities while it is carried (op_ability.dm).
+	user.op_abilities_source_changed(src)
 	var/mob/living/M = loc
 	if(!istype(M))
 		return

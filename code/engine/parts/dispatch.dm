@@ -206,7 +206,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 	if(length(stances) && !(stance in stances))
 		return 0
 	var/pinned = LAZYACCESS(P.selects, "gesture")
-	if(!isnull(pinned) && pinned != gesture)
+	if(!isnull(pinned) && !op_pin_matches(pinned, gesture))
 		return 0
 	return rank
 

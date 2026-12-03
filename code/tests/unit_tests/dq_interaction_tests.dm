@@ -146,7 +146,7 @@
 	var/obj/structure/closet/C = allocate(/obj/structure/closet, T)
 	var/list/rows = op_menu(H, C, null)
 	TEST_ASSERT(length(rows), "a closet has ops for a human")
-	var/list/data = interaction_menu_data(H, C)
+	var/list/data = inspect_actions_data(H, C)
 	var/list/listed = list()
 	for(var/list/entry as anything in data["available"])
 		listed[entry["id"]] = "ok"

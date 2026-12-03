@@ -10,6 +10,21 @@
 /// If you want it to be only for a special mech, you have to go and make an override like in the durand mech.
 //
 
+/// The exosuit's button ops (menu(button =) on /obj/mecha) are its pilot's abilities while they sit in the pilot seat (op_ability.dm), in the
+/// Vehicle section beside the innate mech actions below.
+/mob/living/op_ability_sources(obj/item/leaving = null)
+	. = ..()
+	var/obj/mecha/suit = loc
+	if(istype(suit) && suit.slot_item(MECHA_SLOT_PILOT) == src)
+		.[suit] = ABILITY_CATEGORY_VEHICLE
+
+/// The pilot seat filled or emptied: the pilot gains or loses the exosuit's button ops as abilities.
+/obj/mecha/on_slot_changed(slot_id, atom/movable/thing, inserted)
+	. = ..()
+	if(slot_id == MECHA_SLOT_PILOT && ismob(thing))
+		var/mob/pilot = thing
+		pilot.op_abilities_source_changed(src, leaving = !inserted)
+
 /obj/mecha/proc/GrantActions(mob/living/user, human_occupant = 0)
 	if(human_occupant)
 		eject_action.Grant(user, src)

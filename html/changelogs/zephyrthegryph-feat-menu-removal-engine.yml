@@ -1,0 +1,7 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - rscadd: "The Inspect tab (shift-click) lists every action for what you inspect: available ones as buttons with their shortcuts, refused ones greyed with the reason, construction steps with the tool they need. A human's pulse, joint and embedded-object care are buttons of the body section."
+  - rscadd: "Alt + right click rotates things clockwise (flip-only things turn around); the other turns are in the Inspect actions."
+  - rscadd: "The toggle, open and eject interaction keys now work: each runs what Alt-click would for that one intent."
+  - rscadd: "Carried items, the vehicle you ride and the exosuit you pilot can put their buttons in your Abilities tab (bike engine and exosuit port connection first)."

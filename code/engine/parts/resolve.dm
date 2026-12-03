@@ -157,6 +157,10 @@ GLOBAL_LIST_INIT(op_intents_drop_onto, list(INTENT_DROP_ONTO))
 GLOBAL_LIST_INIT(op_intents_ctrl, list(GESTURE_CTRL))
 GLOBAL_LIST_INIT(op_intents_middle, list(GESTURE_MIDDLE))
 GLOBAL_LIST_INIT(op_intents_right, list(GESTURE_RIGHT))
+GLOBAL_LIST_INIT(op_intents_alt_right, list(GESTURE_ALT_RIGHT))
+GLOBAL_LIST_INIT(op_intents_key_toggle, list(INTENT_TOGGLE))
+GLOBAL_LIST_INIT(op_intents_key_open, list(INTENT_OPEN))
+GLOBAL_LIST_INIT(op_intents_key_eject, list(INTENT_EJECT))
 GLOBAL_LIST_EMPTY(op_intents_none)
 
 /// The intents a gesture means for this actor, in order: the bind profile's intent list. The lists are shared constants: never edit one.
@@ -180,7 +184,25 @@ GLOBAL_LIST_EMPTY(op_intents_none)
 			return GLOB.op_intents_middle
 		if(GESTURE_RIGHT)
 			return GLOB.op_intents_right
+		// Alt + right click is its own token too: only an op that pins it (rotatable()'s turn) answers it.
+		if(GESTURE_ALT_RIGHT)
+			return GLOB.op_intents_alt_right
+		// A category key is one of the three intents an Alt-click means: the toggle key reaches the op an Alt-click would toggle with, never its eject.
+		if(GESTURE_KEY_TOGGLE)
+			return GLOB.op_intents_key_toggle
+		if(GESTURE_KEY_OPEN)
+			return GLOB.op_intents_key_open
+		if(GESTURE_KEY_EJECT)
+			return GLOB.op_intents_key_eject
 	return GLOB.op_intents_none
+
+/// The category keys' gestures (GESTURE_KEY_*): gesture -> TRUE.
+GLOBAL_LIST_INIT(op_key_gestures, list(GESTURE_KEY_TOGGLE = TRUE, GESTURE_KEY_OPEN = TRUE, GESTURE_KEY_EJECT = TRUE))
+
+/// Does an op that pins gesture `pinned` (gesture(G)) take an input of `gesture`? Its own gesture, and an op pinned to the Alt-click also answers a
+/// category key: the key stands for one of the Alt-click's intents, and the intent filter still decides which (answers() narrows it).
+/proc/op_pin_matches(pinned, gesture)
+	return pinned == gesture || (pinned == GESTURE_ALT && GLOB.op_key_gestures[gesture])
 
 /// The intents an op answers through a binding: answers() when written, else what the binding implies.
 /proc/op_answers(datum/op_plan/P, datum/entry/part/bind/B)
@@ -658,7 +680,7 @@ GLOBAL_VAR_INIT(op_resolver_legacy, FALSE)
 			C.dropped_by = GATE_MATCH
 			return
 		var/pinned = LAZYACCESS(P.selects, "gesture")
-		if(!isnull(pinned) && pinned != gesture)
+		if(!isnull(pinned) && !op_pin_matches(pinned, gesture))
 			C.dropped_by = GATE_MATCH
 			return
 	// providers and the reach gate (not for the game acting for itself). A REACH_ANY op still needs its provider when its binding names an affordance
@@ -1635,6 +1657,14 @@ GLOBAL_VAR_INIT(op_count_menu_class_hits, 0)
 			return "Drag"
 		if(GESTURE_RIGHT)
 			return "Right-click"
+		if(GESTURE_ALT_RIGHT)
+			return "Alt+right-click"
+		if(GESTURE_KEY_TOGGLE)
+			return "Toggle key"
+		if(GESTURE_KEY_OPEN)
+			return "Open key"
+		if(GESTURE_KEY_EJECT)
+			return "Eject key"
 	return "[gesture]"
 
 /mob/proc/op_input_stance()

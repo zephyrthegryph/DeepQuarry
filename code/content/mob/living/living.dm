@@ -806,6 +806,7 @@
 	set_hand(target)
 	op_keep_poke(src, OP_KEEP_HAND)
 	update_hand_hud()
+	op_abilities_hand_changed()
 
 	// We just swapped hands, so the thing in our inactive hand will notice it's not the focus
 	var/obj/item/I = get_inactive_hand()

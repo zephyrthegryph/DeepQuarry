@@ -2,8 +2,13 @@
 // module toggles, a simple mob's special attacks. The engine keeps them as ops of the mob (a type's own, or granted with grant()); this keeps
 // one entry in the mob's ability list for each, added when the mob comes to have the op and dropped when it loses it, so the Abilities tab
 // shows them with the items' and the innate powers. Using the entry performs the op exactly as its keybinding does.
+//
+// The button ops of what the mob carries are its abilities too (op_ability_sources()): a held or worn item's (in the Items section), the seat it
+// is buckled to (a vehicle's rider controls) and the exosuit it pilots (the Vehicle section). Such an entry acts for its source: it performs the
+// op on the item (or vehicle) with the mob as the actor, and goes when the mob stops carrying it (sync_op_abilities() on equip, drop, buckle,
+// unbuckle, entering and leaving the exosuit) or when the source is deleted.
 
-/// An ability that is the op `op_key` of the mob it is granted to.
+/// An ability that is the op `op_key` of the mob it is granted to, or of the thing it acts for (action_target(): a carried item, a ridden vehicle).
 /datum/action/op_ability
 	ability_category = ABILITY_CATEGORY_SPECIES
 	check_flags = NONE
@@ -11,19 +16,40 @@
 	var/op_key
 
 /// The mob's own entry: nothing else holds it (no target), so when the mob is deleted the entry goes with it, not only out of its list (the slot
-/// table would keep it, a leak the boot gate reports).
+/// table would keep it, a leak the boot gate reports). An entry for a carried item goes too: the item keeps no hold on it.
 /datum/action/op_ability/owner_unlinked(mob/owner)
 	..()
 	if(QDELETED(owner) && !QDELETED(src))
 		spent(src)
 
-/datum/action/op_ability/ability_id()
-	return "[ability_category]/op/[op_key]"
+/// What has the op: the thing the entry acts for, else the mob that has the entry.
+/datum/action/op_ability/proc/op_holder() as /datum
+	return action_target() || action_owner()
 
-/// The compiled plan of the op for the mob that has it, or null.
+/// The entry's place in the sync: the op key for the mob's own op, the source's handle and the key for a carried thing's.
+/datum/action/op_ability/proc/sync_id()
+	var/datum/source = action_target()
+	return source ? op_ability_sync_id(source, op_key) : op_key
+
+/proc/op_ability_sync_id(datum/source, key)
+	return "[handle_text(handle_of(source))]|[key]"
+
+/datum/action/op_ability/ability_id()
+	var/datum/source = action_target()
+	return source ? "[ability_category]/op/[source.type]/[op_key]" : "[ability_category]/op/[op_key]"
+
+/// The compiled plan of the op for what has it, or null.
 /datum/action/op_ability/proc/plan()
+	var/datum/holder = op_holder()
+	return holder ? op_plan_for(holder, op_key, list()) : null
+
+/// The held item the op is performed with: none for the mob's own op (as its keybinding does), the active hand's for a carried thing's (as a pick
+/// of the op on that thing from the Inspect tab does).
+/datum/action/op_ability/proc/held_for_use()
 	var/mob/owner = action_owner()
-	return owner ? op_plan_for(owner, op_key, list()) : null
+	if(!owner || !action_target())
+		return null
+	return owner.get_active_hand()
 
 /datum/action/op_ability/ability_desc()
 	var/datum/op_plan/plan = plan()
@@ -48,44 +74,104 @@
 	var/ends = owner?.rx?.op_cooldowns?[op_key]
 	return isnum(ends) ? max(0, ends - op_now()) : 0
 
-/// The op's own requirements say whether it can be used and why not (the same answer as the Menu gives).
-/// `menu_rows`: the owner's op_menu() rows when the caller already has them (a push of the Abilities tab reads the menu once for all its
-/// entries, not once per entry: each read evaluates every op's requirements).
+/// The op's own requirements say whether it can be used and why not (the same answer as the Inspect tab gives).
+/// `menu_rows`: the owner's op_menu() rows of its own ops when the caller already has them (a push of the Abilities tab reads the menu once for all
+/// its entries, not once per entry: each read evaluates every op's requirements). A carried thing's entry reads that thing's menu (cached per pair).
 /datum/action/op_ability/ability_refusal(list/menu_rows)
 	var/mob/owner = action_owner()
 	if(!owner)
 		return "nobody has this ability"
 	if(ability_cooldown_left() > 0)
 		return "recharging"
-	for(var/list/row as anything in (islist(menu_rows) ? menu_rows : op_menu(owner, owner, null)))
+	var/datum/source = action_target()
+	var/list/rows
+	if(source)
+		rows = isatom(source) ? op_menu(owner, source, held_for_use()) : list()
+	else
+		rows = islist(menu_rows) ? menu_rows : op_menu(owner, owner, null)
+	for(var/list/row as anything in rows)
 		if(row["key"] == op_key)
 			return row["enabled"] ? null : (row["reason"] || "not available now")
 	return "not available now"
 
 /datum/action/op_ability/Trigger(trigger_flags)
 	var/mob/owner = action_owner()
-	if(!owner)
+	var/datum/holder = op_holder()
+	if(!owner || !holder)
 		return FALSE
-	var/datum/op_result/result = perform_op(owner, owner, op_key, null, ORIGIN_HOTKEY)
+	var/datum/op_result/result = perform_op(owner, holder, op_key, held_for_use(), ORIGIN_HOTKEY)
+	if(holder != owner)
+		log_input("Ability: [key_name(owner)] used [op_key] of [holder] ([holder.type]): [result ? (isnull(result.outcome) ? "started" : result.outcome) : "no result"].")
 	// An op that still waits (a channel, a prompt) comes back with no outcome yet: it was started.
 	return result && (isnull(result.outcome) || (result.outcome & ACT_COMMITTED))
 
-/// Makes the mob's ability list match the ops with a button that it has now: an entry for each, none for an op it lost.
-/mob/proc/sync_op_abilities()
+/// The things whose button ops this mob has as abilities, each -> the section its entries go in (null: the op's own menu(category =), else the
+/// species' section): the mob itself, what it holds and wears, and the seat it is buckled to. `leaving` is an item on its way out (dropped() runs
+/// before it has left the slot): it is not one. A subtype adds what else it carries (an exosuit's pilot: mecha_actions.dm).
+/mob/proc/op_ability_sources(obj/item/leaving = null)
+	. = list()
+	.[src] = null
+	for(var/obj/item/I as anything in get_equipped_items())
+		if(I != leaving && !QDELETED(I))
+			.[I] = ABILITY_CATEGORY_ITEMS
+	var/atom/movable/seat = buckled_to()
+	if(seat && !QDELETED(seat))
+		.[seat] = ABILITY_CATEGORY_VEHICLE
+
+/// Does `D` have any op with a button (its own type's or a grant's)? An item with none changes nobody's ability list when it is equipped or dropped.
+/proc/op_has_buttons(datum/D)
+	for(var/datum/op_index/index as anything in op_indexes_of(D))
+		if(length(op_index_buttons(index)))
+			return TRUE
+	return FALSE
+
+/// The mob's ability list may now miss or have extra entries for `source` (an item equipped or dropped, a seat taken or left): it is synced when
+/// `source` has button ops. `leaving`: `source` is on its way out.
+/mob/proc/op_abilities_source_changed(datum/source, leaving = FALSE)
+	if(!source || !op_has_buttons(source))
+		return
+	log_input("Ability: [key_name(src)] [leaving ? "lost" : "gained"] the button ops of [source] ([source.type]).")
+	sync_op_abilities(leaving ? source : null)
+
+/// The active hand changed: a carried thing's entry is used with what is in it, so its refusal is shown again.
+/mob/proc/op_abilities_hand_changed()
+	for(var/datum/action/op_ability/entry in actions)
+		if(entry.action_target())
+			abilities_changed()
+			return
+
+/// Makes the mob's ability list match the ops with a button that it and what it carries have now: an entry for each, none for an op it lost.
+/// `leaving`: a source on its way out (op_ability_sources()).
+/mob/proc/sync_op_abilities(datum/leaving = null)
 	var/list/wanted = list()
-	// Read from each index's interned button table: a capability change (every equip and drop) walks the activations, not every op of the mob.
-	for(var/datum/op_index/index as anything in op_indexes_of(src))
-		var/list/buttons = op_index_buttons(index)
-		for(var/key in buttons)
-			wanted[key] = buttons[key]
+	var/list/sources = op_ability_sources(leaving)
+	for(var/datum/source as anything in sources)
+		if(source == leaving)
+			continue
+		var/section = sources[source]
+		// Read from each index's interned button table: a capability change (every equip and drop) walks the activations, not every op of the mob.
+		for(var/datum/op_index/index as anything in op_indexes_of(source))
+			var/list/buttons = op_index_buttons(index)
+			for(var/key in buttons)
+				var/id = source == src ? key : op_ability_sync_id(source, key)
+				if(wanted[id])
+					continue
+				var/list/button = buttons[key]
+				wanted[id] = list(source, key, button[1], section || button[2] || ABILITY_CATEGORY_SPECIES)
 	for(var/datum/action/op_ability/entry in actions?.Copy())
-		if(!wanted[entry.op_key])
+		var/id = entry.sync_id()
+		if(!wanted[id])
 			entry.Remove(src)
 			spent(entry)
 		else
-			wanted -= entry.op_key
-	for(var/key in wanted)
-		var/datum/action/op_ability/entry = new
-		entry.name = wanted[key]
-		entry.op_key = key
+			wanted -= id
+	for(var/id in wanted)
+		var/list/row = wanted[id]
+		var/datum/source = row[1]
+		var/datum/action/op_ability/entry = new(source == src ? null : source)
+		entry.name = row[3]
+		entry.op_key = row[2]
+		entry.ability_category = row[4]
+		if(source != src)
+			entry.button_icon_state = null // the button shows the thing it is for
 		entry.Grant(src)
