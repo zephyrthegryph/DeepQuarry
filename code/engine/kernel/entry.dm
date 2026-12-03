@@ -13,11 +13,13 @@
 /atom/Click(location, control, params)
 	if(src)
 		// The click resolves on the spot while the tick has room, and otherwise waits for phase K's drain, in arrival order, behind the clicker's own earlier inputs.
-		input_submit(new /datum/input_event/click(usr, src, location, control, params))
+		// A plain click on an atom that declares its own double click is first held for INPUT_DOUBLE_CLICK_WINDOW (input_submit_click()): BYOND sends
+		// the first press of a double click as a Click, and the double click must not do the single click's work as well.
+		input_submit_click(new /datum/input_event/click(usr, src, location, control, params))
 
 /atom/DblClick(location, control, params)
 	if(src)
-		input_submit(new /datum/input_event/click/double(usr, src, location, control, params))
+		input_submit_double_click(new /datum/input_event/click/double(usr, src, location, control, params))
 
 /atom/MouseWheel(delta_x, delta_y, location, control, params)
 	if(src)

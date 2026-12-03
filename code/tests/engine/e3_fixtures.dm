@@ -109,3 +109,15 @@ CAPABILITIES(/obj/e3_pipe)
 /// A real machine, for the base stats declared on /obj/machinery.
 /obj/machinery/e3_probe
 	name = "e3 probe"
+
+/// A FORMULA that throws while its fuse is lit: the marked drain's fault isolation (one row's runtime must not lose the rest of the batch).
+/obj/e3_bomb
+	name = "e3 bomb"
+	var/e3_fuse = 0
+
+STAT(/obj/e3_bomb, e3_boom, FORMULA, formula = PROC_REF(compute_boom), reads = list("e3_fuse"))
+
+/obj/e3_bomb/proc/compute_boom(datum/act/A)
+	if(e3_fuse)
+		CRASH("deliberate stat recompute fault")
+	return 0

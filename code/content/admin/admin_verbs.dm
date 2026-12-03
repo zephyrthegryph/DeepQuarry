@@ -133,17 +133,19 @@ ADMIN_VERB(check_antagonists, R_HOLDER, "Check Antagonists", "Open the antagonis
 	feedback_add_details("admin_verb","CHA") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ADMIN_VERB(jobbans, R_BAN, "Display Job bans", "View job bans here.", ADMIN_CATEGORY_INVESTIGATE)
+	var/datum/admins/holder = admin_holder_of(user)
 	if(CONFIG_GET(flag/ban_legacy_system))
-		admin_holder_of(user).Jobbans()
+		holder.Jobbans()
 	else
-		admin_holder_of(user).DB_ban_panel(user)
+		holder.DB_ban_panel(user)
 	feedback_add_details("admin_verb","VJB") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ADMIN_VERB(unban_panel, R_BAN, "Unbanning Panel", "Unban players here.", ADMIN_CATEGORY_GAME)
+	var/datum/admins/holder = admin_holder_of(user)
 	if(CONFIG_GET(flag/ban_legacy_system))
-		admin_holder_of(user).unbanpanel()
+		holder.unbanpanel()
 	else
-		admin_holder_of(user).DB_ban_panel(user)
+		holder.DB_ban_panel(user)
 	feedback_add_details("admin_verb","UBP") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ADMIN_VERB(game_panel, R_ADMIN|R_SERVER|R_FUN, "Game Panel", "Look at the state of the game.", ADMIN_CATEGORY_GAME)

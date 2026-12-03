@@ -253,12 +253,22 @@ CAPABILITIES(/datum/io_lane)
 	io_lane_wake(lane)
 	return J.id
 
-/// Cancels job `id`. The rust-g job still finishes; its result is discarded.
+/// Cancels job `id`. A job still queued (not yet handed to rust-g) never starts: it leaves the lane at once, so a cancelled write is
+/// never run. A job rust-g already runs cannot be stopped: it finishes and its result is discarded (logged, so a cancelled write that
+/// still ran is visible).
 /proc/io_job_cancel(id)
-	for(var/datum/io_job/J as anything in GLOB.io_lane.jobs)
-		if(J.id == id)
-			J.on_done = null
-			return TRUE
+	var/datum/io_lane/lane = GLOB.io_lane
+	for(var/datum/io_job/J as anything in lane.jobs)
+		if(J.id != id)
+			continue
+		J.on_done = null
+		if(isnull(J.job_id) && !J.preset_error)
+			rel_take(lane, nameof(lane.jobs), J)
+			lane.count_stat(io_backend(J.backend_type), IO_STAT_DROPPED)
+			spent(J)
+		else
+			log_world("IO: job [id] cancelled while rust-g runs it ([J.backend_type]); it finishes and its result is discarded")
+		return TRUE
 	return FALSE
 
 /proc/io_job_pending(id)

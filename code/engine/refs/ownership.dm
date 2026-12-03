@@ -57,6 +57,10 @@
 	if(!isdatum(D))
 		return TRUE
 	var/holder_ref = SLOT(holder)
+	if(!holder_ref)
+		// A 0 stamp reads as "unowned" (owner_of()): the child would never be released with its owner.
+		OWN_REPORT("[holder.type] has no slot, so [D.type] cannot be stamped as its [var_name]")
+		return FALSE
 	if(D.own_holder_ref)
 		if(D.own_holder_ref == holder_ref && D.own_slot == var_name)
 			return TRUE

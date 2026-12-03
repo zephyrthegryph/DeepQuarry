@@ -18,7 +18,7 @@ import type {
   PrefEditorBodyMarkings,
   PrefEditorBodyMarkingsStatic,
 } from '../../../generated/_schemas';
-import { ColorChoice } from '../colors';
+import { ColorField, slotOf } from '../colors';
 import { Switch } from '../controls';
 import { ColorizedImage, getImage } from '../helper_components';
 import type { EditorProps } from './index';
@@ -242,16 +242,15 @@ const MarkingLayer = ({
             flexWrap: 'wrap',
           }}
         >
-          <ColorChoice
+          <ColorField
             color={color}
-            link={links?.color}
+            linked={slotOf(links?.color)}
             onLink={(slot) =>
               send(act, 'set_color_value', { marking: markingKey, color: slot })
             }
             onPick={(hex) =>
               send(act, 'set_color_value', { marking: markingKey, color: hex })
             }
-            onCustom={() => send(act, 'set_color', { marking: markingKey })}
           />
           <Switch
             checked={anyOn}
@@ -304,11 +303,10 @@ const MarkingLayer = ({
               key={zone}
               style={{ display: 'flex', alignItems: 'center', gap: '0.3em' }}
             >
-              <ColorChoice
+              <ColorField
                 color={z.color}
-                link={links?.[zone]}
+                linked={slotOf(links?.[zone])}
                 label={ZONE_LABELS[zone] ?? zone}
-                category="other"
                 onLink={(slot) =>
                   send(act, 'set_color_value', {
                     marking: markingKey,
@@ -322,9 +320,6 @@ const MarkingLayer = ({
                     zone,
                     color: hex,
                   })
-                }
-                onCustom={() =>
-                  send(act, 'set_zone_color', { marking: markingKey, zone })
                 }
               />
             </Box>

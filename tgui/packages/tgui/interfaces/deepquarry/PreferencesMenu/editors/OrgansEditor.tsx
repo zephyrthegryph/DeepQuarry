@@ -6,7 +6,7 @@
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
 import { Box, Button } from 'tgui-core/components';
-import { ColorChoice } from '../colors';
+import { ColorField, slotOf } from '../colors';
 import { optionBar, SearchableDropdown, Segmented } from '../controls';
 import type { EditorProps } from './index';
 
@@ -91,17 +91,15 @@ export const OrgansEditor = ({
           <Label bold mb={0.2}>
             Body colour
           </Label>
-          <ColorChoice
+          <ColorField
             color={d.body_color ?? '#ffffff'}
-            link={d.body_link}
-            category="other"
+            linked={slotOf(d.body_link)}
             onLink={(slot) =>
               send('set_limb_color', { limb: 'body', color: slot })
             }
             onPick={(hex) =>
               send('set_limb_color', { limb: 'body', color: hex })
             }
-            onCustom={() => send('pick_limb_color', { limb: 'body' })}
           />
         </Box>
       )}
@@ -191,17 +189,17 @@ export const OrgansEditor = ({
                 />
               )}
               {state.status === 'cyborg' && (
-                <ColorChoice
+                <ColorField
                   color={state.color ?? '#ffffff'}
-                  link={
-                    state.forced_by && !state.own_color ? undefined : state.link
+                  linked={
+                    state.forced_by && !state.own_color
+                      ? null
+                      : slotOf(state.link)
                   }
-                  category="other"
                   onLink={(slot) =>
                     send('set_limb_color', { limb, color: slot })
                   }
                   onPick={(hex) => send('set_limb_color', { limb, color: hex })}
-                  onCustom={() => send('pick_limb_color', { limb })}
                 />
               )}
               {state.status === 'cyborg' && limbModels.length > 0 && (

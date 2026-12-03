@@ -150,3 +150,48 @@
 	qdel(E)
 	qdel(D)
 	qdel(rule)
+
+/// A spent slot table never hands out slot 0 as a key: slot_of() fails loudly (it throws, so a consumer that keys on a slot, such as an
+/// owner stamp, stops instead of filing under 0, where unrelated datums would share one row), and handle_of() returns null.
+/datum/unit_test/dq_slots_exhaustion_fails_loudly/Run()
+	var/list/saved_free = handle_free.Copy()
+	var/old_len = length(handle_gens)
+	var/list/reports = list()
+	GLOB.dq_lifecycle_report_capture = reports
+	// Spend the table: every slot up to SLOT_MAX is live or retired and none is free.
+	handle_free.Cut()
+	handle_gens.len = SLOT_MAX
+	handle_data.len = SLOT_MAX
+	handle_types.len = SLOT_MAX
+	handle_ta.len = SLOT_MAX
+	handle_ib.len = SLOT_MAX
+	var/datum/slot_probe/late = new
+	var/datum/slot_probe/holder = new
+	var/threw = FALSE
+	try
+		slot_of(late)
+	catch
+		threw = TRUE
+	var/handle = handle_of(late)
+	var/stamp_threw = FALSE
+	try
+		own_stamp(late, holder, "child")
+	catch
+		stamp_threw = TRUE
+	// Put the table back before asserting, so a failed assertion leaves the world's slots as they were.
+	handle_gens.len = old_len
+	handle_data.len = old_len
+	handle_types.len = old_len
+	handle_ta.len = old_len
+	handle_ib.len = old_len
+	handle_free.Cut()
+	handle_free += saved_free
+	GLOB.dq_lifecycle_report_capture = null
+	TEST_ASSERT(threw, "slot_of() on a spent table throws instead of returning slot 0")
+	TEST_ASSERT_NULL(handle, "handle_of() on a spent table is null")
+	TEST_ASSERT(stamp_threw, "an owner stamp whose holder cannot get a slot fails, it is not stamped as 0 (unowned)")
+	TEST_ASSERT(!late.own_holder_ref, "and the child carries no stamp")
+	TEST_ASSERT_EQUAL(late.handle_slot, 0, "the datum holds no slot")
+	TEST_ASSERT(length(reports) >= 1, "the exhaustion is reported")
+	qdel(late)
+	qdel(holder)

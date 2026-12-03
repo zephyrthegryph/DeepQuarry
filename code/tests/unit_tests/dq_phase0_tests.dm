@@ -106,3 +106,15 @@ GLOBAL_LIST_EMPTY(rx_fx_g_seen)
 	F.set_gate(FALSE)
 	rx_drain()
 	TEST_ASSERT_EQUAL(F.runs, 1, "closing the gate delivers nothing")
+
+/// A holder deleted with a change reaction still queued: the drain drops its entry without delivering it (rx_teardown() leaves it, by design,
+/// since handle_of() no longer names a datum being deleted; the old cleanup there removed nothing).
+/datum/unit_test/dq_rx_teardown_drops_pending/Run()
+	var/datum/rx_fx_loop/holder = new
+	var/handle = handle_of(holder)
+	holder.set_calm(1)
+	TEST_ASSERT(GLOB.rx_pending && GLOB.rx_pending[handle], "the reaction is queued for the drain")
+	qdel(holder)
+	rx_drain()
+	TEST_ASSERT_EQUAL(holder.calm_runs, 0, "the deleted holder's reaction did not run")
+	TEST_ASSERT(!GLOB.rx_pending || isnull(GLOB.rx_pending[handle]), "and its queued entry is gone after the drain")

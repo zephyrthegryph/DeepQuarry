@@ -25,6 +25,8 @@
 
 /// Slots live or retired at once: a handle packs the slot into 19 bits.
 #define SLOT_MAX (SLOT_SPAN - 1)
+/// The table size at which a warning is logged once: 90% of SLOT_MAX.
+#define SLOT_WARN_AT 471858
 
 // The tables are real BYOND globals, made by the first slot_make(): the kernel creates its systems in Genesis, before the GLOB controller exists, and a
 // system owns children (a datum named by its owner's slot), and a managed global would be wiped by its initializer after being used.
@@ -75,12 +77,16 @@ GLOBAL_REAL(slot_leak_counts, /list)
 		return slot_of_turf(D)
 	return isdatum(D) ? D.handle_slot : 0
 
-/// Takes a slot for D, which has none.
-/proc/slot_make(datum/D)
+/// Takes a slot for D, which has none. Slot 0 is never a valid key: when no slot can be had (the table is spent, or D is past its slot
+/// release) this fails loudly. With `soft` (handle_of(), whose callers read null as "gone") it reports and returns 0; otherwise it
+/// throws, so no caller ever files state under slot 0 where unrelated datums would share it.
+/proc/slot_make(datum/D, soft = FALSE)
 	// The table holds D, so a datum that is past phase 5 (its slot already released) must not be named again: the new slot would keep it alive for good.
 	if(D.destroy_phase >= LIFECYCLE_PHASE_SLOTS_RELEASED)
 		dq_lifecycle_report("SLOT: a [D.type] was named after its destroy transaction released its slot; the table would hold it for good")
-		return 0
+		if(soft)
+			return 0
+		CRASH("SLOT: a [D.type] past its slot release cannot be named")
 	if(isnull(handle_gens))
 		handle_gens = list()
 		handle_data = list()
@@ -97,8 +103,14 @@ GLOBAL_REAL(slot_leak_counts, /list)
 	else
 		id = length(gens) + 1
 		if(id > SLOT_MAX)
-			dq_lifecycle_report("SLOT: all [SLOT_MAX] slots are live or retired; a [D.type] cannot be named")
-			return 0
+			dq_lifecycle_report("SLOT: all [SLOT_MAX] slots are live or retired ([slots_retired()] retired); a [D.type] cannot be named")
+			if(soft)
+				return 0
+			CRASH("SLOT: the slot table is spent; a [D.type] cannot be named")
+		if(id == SLOT_WARN_AT)
+			// The table grows only when no freed slot is left to reuse: this many live-or-retired slots at once is far past a normal round.
+			var/warn = "SLOT: [id] of [SLOT_MAX] slots are now live or retired ([length(free)] free); the table runs out at [SLOT_MAX] (see slot_leak_report())"
+			log_world(warn)
 		gens.len++
 		handle_data.len++
 		handle_types.len++
@@ -205,7 +217,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 		return handle_keyed_of(D)
 	if(!isdatum(D) || QDELETED(D))
 		return null
-	var/id = D.handle_slot || slot_make(D)
+	var/id = D.handle_slot || slot_make(D, soft = TRUE)
 	if(!id)
 		return null
 	return id + SLOT_SPAN * handle_gens[id]

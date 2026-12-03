@@ -377,9 +377,16 @@ CAPABILITIES(/datum/system/requests)
 		outcome = REQ_CANCELLED
 	if(outcome == REQ_ANSWERED)
 		R.value = value
-		if(R.valid && R.owner && !call(R.owner, R.valid)(R))
+		// The checks are guarded like the handler: the request already left the registry, so a throw here would leave it open but
+		// unregistered (its window up, its answerer stuck until the timeout). A check that throws ends it cancelled.
+		var/recheck
+		try
+			if(R.valid && R.owner && !call(R.owner, R.valid)(R))
+				outcome = REQ_CANCELLED
+			recheck = outcome == REQ_ANSWERED ? request_recheck(R) : null
+		catch(var/exception/check_fault)
 			outcome = REQ_CANCELLED
-		var/recheck = outcome == REQ_ANSWERED ? request_recheck(R) : null
+			dq_report_caught(check_fault, "request [R.type]: its valid() or re-check threw; the request ends cancelled")
 		if(recheck)
 			R.last_error = recheck
 			log_game("request: [R.type] answer dropped: [recheck]")

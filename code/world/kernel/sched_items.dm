@@ -60,7 +60,7 @@
 		if(SCHED_PIECE_BORROW)
 			S.pass_borrow(limit_abs)
 		if(SCHED_PIECE_LANE)
-			S.pass_lane(lane, limit_abs)
+			S.pass_lane(lane, limit_abs, admitted = TRUE) // run_lane_phase() already passed the lane's gate this pass
 		if(SCHED_PIECE_LEFTOVERS)
 			S.pass_leftovers(limit_abs)
 	K.sched_ms_tick += TICK_USAGE_TO_MS(started)

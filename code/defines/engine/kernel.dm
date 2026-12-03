@@ -52,6 +52,11 @@
 #define INPUT_MAX_WAIT_FEEDBACK (0.2 SECONDS)
 /// A wheel notch scrolls or zooms what is under the cursor now; a late one acts on something else.
 #define INPUT_MAX_WAIT_WHEEL (0.3 SECONDS)
+/// How long a plain click on an atom that tells a double click apart (input_click_waits_for_double()) is held for the DblClick that may follow
+/// before it runs as a single click: BYOND's DblClick follows the operating system's double-click time, Windows' default 500 ms
+/// (GetDoubleClickTime()), plus 100 ms for the two clicks' packets reaching the server unevenly. A DblClick on the same target from the same
+/// client inside it drops the held click (code/engine/kernel/inbox.dm, SSinput.hold_click()).
+#define INPUT_DOUBLE_CLICK_WINDOW (0.6 SECONDS)
 /// Tick usage under which a click resolves on the spot; above it the click waits for phase K.
 #define INPUT_CLICK_THRESHOLD 95
 /// The same for every other input (a verb, a Topic, a tgui action, say).
@@ -93,6 +98,13 @@
 #define KERNEL_NATIVE_MAX_CATCHUP NATIVE_MAX_CATCHUP
 /// A work item that faults this many runs in a row is parked and admins are told.
 #define KERNEL_FAULT_PARK 5
+/// A fault-parked item is revived (logged) this long after it parked; each further park in a row doubles the rest, up to 16x.
+#define KERNEL_FAULT_COOLDOWN (1 MINUTES)
+/// A member (of a sweep), job or dispatch row that faults this many runs in a row is quarantined for the fault
+/// cool-down: it is skipped and the rest of the sweep runs. It is let back in after the rest; one more fault re-quarantines it.
+#define KERNEL_MEMBER_QUARANTINE 3
+/// The rest before a fault-parked item or a quarantined member is let back in, after `parks` parks in a row.
+#define KERNEL_FAULT_REST(parks) (KERNEL_FAULT_COOLDOWN * (2 ** clamp((parks) - 1, 0, 4)))
 /// A spread member sweep (work_item.spread) that fell behind catches up by at most this many passes' share per pass,
 /// so a stall is paid back over several ticks instead of in one.
 #define KERNEL_SPREAD_CATCHUP 4

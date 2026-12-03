@@ -127,6 +127,7 @@ CAPABILITIES(/obj/dq_lazy_table_probe)
 
 /datum/dq_tab_state
 	parent_type = /datum/lazy_state
+	/// The probe row's fields (a doc line here: DreamMaker joins the line after a bare `lazy_state` macro name into it).
 	var/amount = 4
 	var/tag_text
 
