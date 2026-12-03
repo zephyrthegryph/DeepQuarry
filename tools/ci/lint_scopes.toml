@@ -2446,3 +2446,8 @@ exempt_prefixes = ["code/engine/_generated/"]
 # ids and REF() text list keys; handle_of() is the one handle. The engine implements the handles and keeps ordering serials; tests and generated output are exempt.
 [lint.entity_ids]
 exempt_prefixes = ["code/tests/unit_tests/", "code/tests/unit_tests/", "code/tests/benchmarks/", "code/world/tgs/", "code/tests/", "code/engine/"]
+
+# utf8 (tools/ci/check_utf8.py): tracked text source must be valid UTF-8. A fixture that carries invalid bytes on purpose is listed here.
+[lint.utf8]
+exempt_files = []
+exempt_prefixes = ["tools/analyze/fixtures/cache/code/modules/foo/"]
