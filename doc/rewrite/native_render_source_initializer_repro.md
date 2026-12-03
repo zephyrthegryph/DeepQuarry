@@ -30,6 +30,6 @@ with a macro value; a string literal was not tried).
 
 ## Workaround in the tree
 
-`/atom/movable/screen/client_glow_relay` (`code/content/lighting/client_lighting_compare.dm`) sets `render_source` in
+`/atom/movable/screen/client_glow_relay` (`code/content/lighting/client_lighting_compare.dm` (deleted)) sets `render_source` in
 `client_glow_screen_objects()` when the shared relay is made. Two things to fix: the declaration itself, and the diagnostic path,
 which should report the underlying error with its location even when no captured projection matches.
