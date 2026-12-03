@@ -868,7 +868,12 @@ SYSTEM_DEF(input)
 	set waitfor = FALSE // ALLOW(scheduler): kernel code: an input that sleeps (a legacy Topic) detaches here instead of holding phase K
 	var/temp = usr // the inbox runs an input as its actor: the engine sets usr for a resolved input
 	usr = user_mob
-	. = E.resolve()
+	try
+		. = E.resolve()
+	catch(var/exception/fault)
+		// usr is put back before the fault goes on to the drain's catch, so the rest of the tick never runs as this actor.
+		usr = temp
+		throw fault
 	usr = temp
 
 /// Phase K: serves the queues round-robin, each client's oldest first, under the input budget (one event at least).

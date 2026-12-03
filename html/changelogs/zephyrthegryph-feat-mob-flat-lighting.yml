@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Every character, not only large ones, is now lit as a whole by the light of the tile it stands on, so normal-size characters get the same dark silhouette look in the dark that large characters have."

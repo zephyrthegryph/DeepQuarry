@@ -46,6 +46,26 @@
 	scheduler_advance(1.5)
 	TEST_ASSERT(("global" in E.log) && ("typed" in E.log), "both fire through the stored flag")
 
+/// A timer whose captured arguments throw while they resolve is dropped and reported; the owner's later timers stay armed
+/// and fire (the throw used to leave the fire loop before timers_reschedule(), and the owner's wheel deadline was gone).
+/datum/unit_test/engine/core_fix_timer_resolve_fault_keeps_rest
+
+/datum/unit_test/engine/core_fix_timer_resolve_fault_keeps_rest/run_engine(list/made)
+	var/datum/engine_test_entity/E = entity(made)
+	after(E, 1 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("bad"))
+	after(E, 3 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("late"))
+	var/list/T = E.sched_rec.timers
+	T[5] = list(99) // the first timer's captured positions name an argument it does not have: resolving it throws
+	var/list/saved_capture = GLOB.dq_caught_capture
+	GLOB.dq_caught_capture = list()
+	scheduler_advance(1.5)
+	var/list/caught = GLOB.dq_caught_capture
+	GLOB.dq_caught_capture = saved_capture
+	TEST_ASSERT_EQUAL(length(caught), 1, "the resolve fault is reported once: [json_encode(caught)]")
+	TEST_ASSERT(!("bad" in E.log), "the faulting timer does not run")
+	scheduler_advance(2)
+	TEST_ASSERT(("late" in E.log), "the owner's later timer still fires")
+
 // ---------------------------------------------------------------- deadlines
 
 // ---------------------------------------------------------------- interactions

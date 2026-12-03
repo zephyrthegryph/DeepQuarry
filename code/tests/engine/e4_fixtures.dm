@@ -175,4 +175,27 @@ CAPABILITIES(/datum/engine_test_entity/e4_twin)
 	notices_heard++
 	last_bumped = N.bumped
 
+/// A target whose takeover throws: the strike still goes on with its adjustment, and the act is not lost.
+/obj/e4_fixture/faulty
+	var/took_over = 0
+
+CAPABILITIES(/obj/e4_fixture/faulty)
+	extend(/datum/act/e4_strike, instead(then(PROC_REF(absorb_badly))))
+	extend(/datum/act/e4_strike, adjusts_with(GLOBAL_PROC_REF(e4_strike_plus_1)))
+
+/obj/e4_fixture/faulty/proc/absorb_badly(datum/act/A)
+	took_over++
+	CRASH("deliberate instead fault")
+
+/// An adjusts_with() handler that throws (act_resolve() fault isolation).
+/proc/e4_strike_throw(datum/act/e4_strike/A)
+	CRASH("deliberate adjusts fault")
+
+/// A target whose only adjustment throws: the strike still goes on, unadjusted, and the act is not lost. (Its own type, so the
+/// test does not depend on how two extend()s of one action on one type combine.)
+/obj/e4_fixture/faulty_adjust
+
+CAPABILITIES(/obj/e4_fixture/faulty_adjust)
+	extend(/datum/act/e4_strike, adjusts_with(GLOBAL_PROC_REF(e4_strike_throw)))
+
 #endif

@@ -1,52 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import {
-  colorCategory,
-  colorsInUse,
-  isSlotName,
-  SUGGESTED_COLORS,
-  slotColors,
-  suggestedColors,
-} from './colors';
-
-describe('colorCategory', () => {
-  it('reads the category from a pref key or label', () => {
-    expect(colorCategory('hair_color')).toBe('hair');
-    expect(colorCategory('facial_hair_color')).toBe('hair');
-    expect(colorCategory('eyes_color')).toBe('eyes');
-    expect(colorCategory('skin_color')).toBe('skin');
-    expect(colorCategory('Wing colour')).toBe('other');
-    expect(colorCategory(undefined)).toBe('other');
-  });
-  it('has a curated set for every category, all valid hex', () => {
-    for (const set of Object.values(SUGGESTED_COLORS)) {
-      expect(set.length).toBeGreaterThan(0);
-      for (const c of set) expect(c).toMatch(/^#[0-9a-f]{6}$/);
-    }
-    expect(suggestedColors('eyes_color')).toBe(SUGGESTED_COLORS.eyes);
-  });
-});
-
-describe('colorsInUse', () => {
-  it('collects distinct hex values, including lists, and ignores the rest', () => {
-    const used = colorsInUse({
-      skin_color: '#C8A283',
-      hair_color: '#5a3b1e',
-      again: '#c8a283',
-      parts: ['#111111', 'not a colour', 7],
-      name: 'Bob',
-    });
-    expect(used).toEqual(['#c8a283', '#5a3b1e', '#111111']);
-  });
-  it('stops at the limit', () => {
-    const values = Object.fromEntries(
-      Array.from({ length: 30 }, (_, i) => [
-        `c${i}`,
-        `#${String(i).padStart(2, '0')}0000`,
-      ]),
-    );
-    expect(colorsInUse(values, 5)).toHaveLength(5);
-  });
-});
+import * as colors from './colors';
+import { isSlotName, paletteRows, slotColors, slotOf } from './colors';
 
 describe('palette slots', () => {
   it('knows a slot name from a hex', () => {
@@ -59,5 +13,51 @@ describe('palette slots', () => {
     const slots = slotColors({ palette_primary: '#AABBCC' });
     expect(slots.primary).toBe('#aabbcc');
     expect(slots.extra2).toBe('#000000');
+  });
+});
+
+describe('palette rows', () => {
+  const slots = slotColors({
+    palette_primary: '#111111',
+    palette_secondary: '#222222',
+  });
+  it('lists all five slots with their colours and names', () => {
+    const rows = paletteRows(slots, '#999999', null, true);
+    expect(rows.map((r) => r.slot)).toEqual([
+      'primary',
+      'secondary',
+      'tertiary',
+      'extra1',
+      'extra2',
+    ]);
+    expect(rows[0].color).toBe('#111111');
+    expect(rows[0].label).toBe('Primary (skin)');
+    expect(rows.some((r) => r.selected)).toBe(false);
+  });
+  it('selects the linked slot of a field that can link', () => {
+    const rows = paletteRows(slots, '#111111', 'secondary', true);
+    expect(rows.filter((r) => r.selected).map((r) => r.slot)).toEqual([
+      'secondary',
+    ]);
+  });
+  it('selects the slot whose colour a copying field shows', () => {
+    const rows = paletteRows(slots, '#222222', null, false);
+    expect(rows.filter((r) => r.selected).map((r) => r.slot)).toEqual([
+      'secondary',
+    ]);
+  });
+  it('reads a stored link as a slot or nothing', () => {
+    expect(slotOf('tertiary')).toBe('tertiary');
+    expect(slotOf('#ffffff')).toBeNull();
+    expect(slotOf(undefined)).toBeNull();
+  });
+});
+
+describe('no paint mode', () => {
+  it('has no brush in the colour tools or the palette', () => {
+    const tools = Object.keys(colors.ColorToolsContext as object);
+    expect(tools).not.toContain('brush');
+    const names = Object.keys(colors);
+    expect(names.some((n) => /brush|paint/i.test(n))).toBe(false);
   });
 });

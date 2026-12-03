@@ -139,7 +139,7 @@ What is the naming convention for planes or layers?
 /// Client lighting: a white tile on PLANE_LIGHTING, and the floor light's gradient underlays on PLANE_CLIENT_FLOOR. Ordinary layers, above the black screen base.
 #define CLIENT_GLOW_WHITE_LAYER 5
 #define CLIENT_GLOW_LAYER 6
-/// A big atom's flat silhouette on PLANE_CLIENT_FLAT: the lighting master lays that plane over the floor light and the wall spread, so it replaces the light under the sprite with its turf's level (client_flat_light.dm).
+/// A character's flat silhouette on PLANE_CLIENT_FLAT: the lighting master lays that plane over the floor light and the wall spread, so it replaces the light under the sprite with its turf's level (client_flat_light.dm).
 #define CLIENT_GLOW_FLAT_LAYER 7
 	#define LIGHTING_RENDER_TARGET	"LIGHT_PLANE"
 
@@ -186,7 +186,7 @@ What is the naming convention for planes or layers?
 #define PLANE_JANHUD			31 //Stuff seen with janiHUD. Mostly highlight of dirt.
 #define PLANE_CLIENT_FLOOR		32 //Client lighting's floor light (the corner gradient underlays): a hidden render target the lighting master adds, and the source of the wall spread (client_lighting_screen.dm)
 	#define CLIENT_FLOOR_RENDER_TARGET "*CLIENT_FLOOR_PLANE"
-#define PLANE_CLIENT_FLAT		34 //Client lighting's flat lights (big atoms' one-colour silhouettes, client_flat_light.dm): a hidden render target the lighting master lays OVER the floor and the wall spread, so a silhouette replaces both; kept off the floor plane, which the wall spread relays
+#define PLANE_CLIENT_FLAT		34 //Client lighting's flat lights (characters' one-colour silhouettes, client_flat_light.dm): a hidden render target the lighting master lays OVER the floor and the wall spread, so a silhouette replaces both; kept off the floor plane, which the wall spread relays
 	#define CLIENT_FLAT_RENDER_TARGET "*CLIENT_FLAT_PLANE"
 
 #define PLANE_ADMIN2			33 //Purely for shenanigans (above lighting)

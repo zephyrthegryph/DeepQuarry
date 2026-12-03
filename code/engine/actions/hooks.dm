@@ -492,7 +492,9 @@ PROC_SUMMARY(/proc/hook_call) // vars[] / call() dispatcher: the walk cannot ent
 	GLOB.act_depth++
 	. = null
 	try
-		if(ispath(handler))
+		// A GLOBAL_PROC_REF is a /proc path, which ispath() does not count as a path: tested as "not text", or it fell through to
+		// call(holder, /proc/x)(A), whose runtime no try above it catches (the fault escaped act_resolve() and left the act checked out).
+		if(!istext(handler))
 			. = call(handler)(A)
 		else if(copytext(handler, 1, 5) == "cap:")
 			. = call(A.cap, copytext(handler, 5))(A)

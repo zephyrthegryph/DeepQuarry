@@ -164,8 +164,9 @@ CAPABILITIES(/datum/sunlight_handler)
 		SSwatched.lum_changed(T)
 	if(!REGISTRY_COUNT(REGISTRY_CLIENT_FLAT_LIT))
 		return
-	for(var/atom/movable/A as anything in REGISTRY_COPY(REGISTRY_CLIENT_FLAT_LIT))
-		if(A.loc == T)
+	// The turf's own contents, not the registry: every character is flat-lit, and a sunrise changes thousands of turfs.
+	FOR_CONTENTS(var/atom/movable/A as anything, T)
+		if(A.flat_light)
 			client_flat_light_update(A)
 
 /// The pshandler (a relation view).

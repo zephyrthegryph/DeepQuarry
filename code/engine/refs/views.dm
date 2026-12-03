@@ -111,6 +111,8 @@ GLOBAL_ALIST_EMPTY(rel_pending)
 	if(!host.frame_running())
 		return FALSE
 	var/tkey = SLOT(target)
+	if(!tkey || !SLOT(source))
+		return FALSE // no slot to queue under (slot_make() reported why): the caller writes the row itself
 	var/list/pending = GLOB.rel_pending[tkey]
 	var/new_target = isnull(pending)
 	if(new_target)

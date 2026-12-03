@@ -1152,6 +1152,9 @@ PROC_SUMMARY(/proc/stat_factors_arg) // vars[] / call() dispatcher: the walk can
  * marks its readers and the same loop recomputes them, up to DRAIN_MAX_PASSES; an evaluation that does not fit the budget stays queued, the key chain
  * is logged and TEST_REC_SPILL says so. Returns how many evaluations it ran.
  */
+/// Rows of the marked drain whose recompute threw (each reported; the drain went on).
+GLOBAL_VAR_INIT(stat_drain_faults, 0)
+
 /proc/stat_drain_marked(lane = LANE_SIMULATION, fresh = TRUE)
 	. = 0
 	var/budget = stat_lane_budget(lane)
@@ -1184,10 +1187,16 @@ PROC_SUMMARY(/proc/stat_factors_arg) // vars[] / call() dispatcher: the walk can
 			var/started = stat_charge_begin()
 			var/eval_started = TICK_USAGE
 			var/eval_ledger = km_ledger_enter(KM_CAT_STAT_EVAL, E.type, def ? def.name : "contributes_to")
-			if(ct)
-				stat_ct_update(E, ct)
-			else
-				stat_settle_def(E, def)
+			// One row's runtime is that row's: its marked flag is already clear (so a later change marks it again), the fault is
+			// reported with the entity and stat, and the rest of the batch still recomputes.
+			try
+				if(ct)
+					stat_ct_update(E, ct)
+				else
+					stat_settle_def(E, def)
+			catch(var/exception/fault)
+				GLOB.stat_drain_faults++
+				dq_report_caught(fault, "STATS: marked drain on lane [lane]: recompute of [E.type] [def ? def.name : "contributes_to"] threw (drain fault [GLOB.stat_drain_faults]); the rest of the batch runs")
 			km_ledger_leave(eval_ledger)
 			KM_SLOW_INNER(eval_started, "stat [E.type] [def ? def.name : "contributes_to"]")
 			.++

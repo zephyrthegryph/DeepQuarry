@@ -219,6 +219,16 @@
 	test_time(50)
 	TEST_ASSERT_EQUAL(M.e3_draw, 2, "and it ends on its own deadline")
 	TEST_ASSERT_EQUAL(length(held_by(M, STAT_E3_DRAW)), 0, "nothing is held any more")
+	// An untimed hold cannot outlive its source: it would have no source and no end, and release() could never name it.
+	var/obj/e3_source/forever = new
+	var/list/reports = list()
+	GLOB.declare_report_capture = reports
+	var/placed = hold(M, STAT_E3_DRAW, 7, forever, outlives_source = TRUE)
+	GLOB.declare_report_capture = null
+	TEST_ASSERT(!placed, "an untimed outlives_source hold is refused")
+	TEST_ASSERT_EQUAL(length(reports), 1, "and reported")
+	TEST_ASSERT_EQUAL(M.e3_draw, 2, "nothing was held")
+	qdel(forever)
 
 /datum/unit_test/dq_e3/hold_reapply_follows_the_stat
 	needs_clock = TRUE
@@ -369,6 +379,43 @@
 	A.set_channel_on(TRUE)
 	TEST_ASSERT_EQUAL(stat_drain_marked(LANE_SIMULATION), 50, "and back")
 	TEST_ASSERT_EQUAL(first.e3_powered, TRUE, "restored")
+
+/// A recompute that throws mid-batch is that row's fault: the rest of the batch still settles, and the faulting row's marked flag is clear
+/// so a later change marks it again (it used to stay set for good, and the rows after it were lost).
+/datum/unit_test/dq_e3/settle_marked_drain_isolates_a_faulting_row
+
+/datum/unit_test/dq_e3/settle_marked_drain_isolates_a_faulting_row/run_e3()
+	var/list/fan = make_fan(20)
+	var/obj/e3_apc/A = fan[1]
+	var/list/loads = fan[2]
+	var/obj/e3_bomb/B = allocate(/obj/e3_bomb)
+	var/datum/stat_def/boom = stat_def_of(STAT_E3_BOOM)
+	set_var(B, nameof(B.e3_fuse), 1) // raw on purpose: the test marks the row itself (stat_mark below)
+	stat_mark(B, boom) // marked first: before the fix, a throw here lost every row after it
+	A.set_channel_on(FALSE)
+	set_global(nameof(GLOB.stat_drain_faults), 0)
+	var/faults = GLOB.stat_drain_faults
+	var/list/saved_capture = GLOB.dq_caught_capture
+	GLOB.dq_caught_capture = list()
+	stat_drain_marked(LANE_SIMULATION)
+	var/list/caught = GLOB.dq_caught_capture
+	GLOB.dq_caught_capture = saved_capture
+	TEST_ASSERT_EQUAL(GLOB.stat_drain_faults - faults, 1, "the faulting row is counted")
+	TEST_ASSERT_EQUAL(length(caught), 1, "and reported: [json_encode(caught)]")
+	var/settled = 0
+	for(var/obj/e3_load/L as anything in loads)
+		if(!L.e3_powered)
+			settled++
+	TEST_ASSERT_EQUAL(settled, 20, "every other row of the batch still settled")
+	TEST_ASSERT_EQUAL(stat_marked_count(), 0, "nothing is left marked")
+	var/datum/stat_record/rec = B.rx?.stats
+	TEST_ASSERT(!rec?.marked?[boom.skey], "the faulting row's marked flag is clear")
+	set_var(B, nameof(B.e3_fuse), 0) // raw on purpose: the test marks the row itself (stat_mark below)
+	stat_mark(B, boom)
+	TEST_ASSERT_EQUAL(stat_marked_count(), 1, "so a later change marks it again")
+	stat_drain_marked(LANE_SIMULATION)
+	A.set_channel_on(TRUE)
+	stat_drain_marked(LANE_SIMULATION)
 
 /datum/unit_test/dq_e3/settle_marked_drain_spills_under_a_budget
 

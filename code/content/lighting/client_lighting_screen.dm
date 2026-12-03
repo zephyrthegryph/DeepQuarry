@@ -8,8 +8,8 @@
 // The floor plane. The floor's light is the corner layer's gradient underlays (lighting_smoothing.dm), drawn on PLANE_CLIENT_FLOOR, a hidden render target. The lighting plane master
 // adds that plane over its black base with a layer filter (client_glow_master_compose()): the same picture as the underlays drawn on the lighting plane itself.
 //
-// The flat plane. Big atoms' flat silhouettes (client_flat_light.dm) draw on PLANE_CLIENT_FLAT, a hidden render target the lighting master lays over everything it added
-// (a normal blend, after the floor and the spread), so under a big sprite the light is exactly the silhouette's colour. They used to draw on the floor plane above the
+// The flat plane. Characters' flat silhouettes (client_flat_light.dm) draw on PLANE_CLIENT_FLAT, a hidden render target the lighting master lays over everything it added
+// (a normal blend, after the floor and the spread), so under a character the light is exactly the silhouette's colour. They used to draw on the floor plane above the
 // gradients, which replaced the gradients but not the wall spread: where a big sprite stood over a wall tile (a tall character south of a wall) the master added the wall's
 // spread on top of the silhouette, so the part of the sprite over the wall was lit twice and a hard line ran across it at the tile edge; and the spread bloomed the
 // silhouette itself into the walls beside it.
@@ -48,7 +48,7 @@
 	alpha = 255 // the base plane master is alpha 0, and a hidden render target at alpha 0 renders empty: the world goes black (client rig)
 	appearance_flags = PLANE_MASTER | NO_CLIENT_COLOR
 
-/// The flat silhouettes of big atoms, laid over the lighting plane by its master's filter after the floor and the spread (client_flat_light.dm).
+/// The flat silhouettes of characters, laid over the lighting plane by its master's filter after the floor and the spread (client_flat_light.dm).
 /atom/movable/screen/plane_master/client_flat
 	plane = PLANE_CLIENT_FLAT
 	render_target = CLIENT_FLAT_RENDER_TARGET
@@ -151,7 +151,7 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 	M.remove_filter("client_flat_over")
 	M.add_filter("client_floor_add", -2, list(type = "layer", render_source = CLIENT_FLOOR_RENDER_TARGET, blend_mode = BLEND_ADD))
 	M.add_filter("client_spread_add", -1, list(type = "layer", render_source = CLIENT_SPREAD_RENDER_TARGET, blend_mode = BLEND_ADD))
-	// Over both, not added: under a big sprite the light is the silhouette's colour alone, never the floor's or a wall's spread on top of it.
+	// Over both, not added: under a character the light is the silhouette's colour alone, never the floor's or a wall's spread on top of it.
 	M.add_filter("client_flat_over", 0, list(type = "layer", render_source = CLIENT_FLAT_RENDER_TARGET, blend_mode = BLEND_OVERLAY))
 
 /// The screen state a client wants now: the lighting screen objects once the lighting system is up.
