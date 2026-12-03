@@ -122,6 +122,10 @@ GLOBAL_LIST_EMPTY(lazy_state_tables)
 		log_world("LAZY STATE: [holder.type].[feature] written while its holder is being deleted; the state is discarded")
 		return S
 	var/slot = slot_of(holder)
+	if(!slot)
+		// Slot 0 would be one row shared by every holder that has no slot: the state is discarded, as for a deleted holder.
+		log_world("LAZY STATE: [holder.type].[feature] has no slot to file under; the state is discarded")
+		return S
 	var/alist/rows = GLOB.lazy_state_tables[feature]
 	if(!rows)
 		rows = alist()

@@ -177,8 +177,8 @@
 		qdel(M)
 	return TRUE
 
-/// A sprite bigger than a tile is lit as the turf it stands on: it carries a flat light whose grey is that turf's level, a normal-sized
-/// atom carries none, the grey follows a light coming and going and the atom moving, and the flat light goes with the size.
+/// A big character is lit as the turf it stands on: it carries a flat light whose grey is that turf's level, so does a normal-sized one,
+/// the grey follows a light coming and going and the character moving, and changing size keeps it (the rule is "a character", not a size).
 /datum/unit_test/dq_client_flat_light_big_mob
 
 /datum/unit_test/dq_client_flat_light_big_mob/Run()
@@ -191,13 +191,13 @@
 	H.resize(2, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
 	small.update_transform(TRUE)
 	TEST_ASSERT_NOTNULL(H.flat_light, "a double-size character has a flat light")
-	TEST_ASSERT_NULL(small.flat_light, "a normal-size character has none")
+	TEST_ASSERT_NOTNULL(small.flat_light, "so does a normal-size character: every character is flat-lit")
 	TEST_ASSERT_EQUAL(H.flat_light.plane, PLANE_CLIENT_FLAT, "the flat light is on the flat plane, laid over the floor's light and the wall spread instead of being added to by them")
 	TEST_ASSERT(H.plane < PLANE_LIGHTING, "a character is drawn under the lighting plane's multiplication ([H.plane])")
 	TEST_ASSERT(!(H.appearance_flags & PLANE_MASTER), "a character is not a plane master")
 	TEST_ASSERT(H.flat_light.layer > CLIENT_GLOW_LAYER, "it is drawn above the floor's gradients")
 	TEST_ASSERT_EQUAL(H.flat_light.render_source, H.render_target, "it copies the atom's own sprite")
-	TEST_ASSERT(registry_has(REGISTRY_CLIENT_FLAT_LIT, H) && !registry_has(REGISTRY_CLIENT_FLAT_LIT, small), "only the big atom is registered")
+	TEST_ASSERT(registry_has(REGISTRY_CLIENT_FLAT_LIT, H) && registry_has(REGISTRY_CLIENT_FLAT_LIT, small), "both characters are registered")
 	var/dark_key = H.flat_light.lit_key
 	TEST_ASSERT_EQUAL(dark_key, client_flat_light_key(client_flat_light_rgb(T)), "its colour is the light its turf is drawn with")
 	// A light on the turf lifts the colour without anything asking the atom.
@@ -214,12 +214,69 @@
 	client_flat_light_update(H)
 	TEST_ASSERT_EQUAL(GLOB.client_flat_light_recolours, recolours, "an unchanged level rewrites nothing")
 	log_test("CLIENT FLAT LIGHT: [GLOB.client_flat_light_makes] made, [GLOB.client_flat_light_recolours] recolours")
-	// Shrinking it back takes the flat light away.
+	// Shrinking it back keeps the flat light: size does not decide.
 	H.resize(1, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
-	TEST_ASSERT_NULL(H.flat_light, "back to normal size: no flat light")
-	TEST_ASSERT(!registry_has(REGISTRY_CLIENT_FLAT_LIT, H), "and it left the registry")
+	TEST_ASSERT_NOTNULL(H.flat_light, "back to normal size: it keeps its flat light")
+	TEST_ASSERT(registry_has(REGISTRY_CLIENT_FLAT_LIT, H), "and stays registered")
 	H.resize(2, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
-	TEST_ASSERT_NOTNULL(H.flat_light, "big again: it has one")
+	TEST_ASSERT_NOTNULL(H.flat_light, "big again: it still has one")
+
+/// Every character is flat-lit, whatever its size: a 32 px character and a 32 px simple mob take the path a double-size one does, from the moment
+/// they are made (no resize or transform call first), on the same plane, layer and flags, with the same colour on the same turf. What a character
+/// holds is part of its sprite (no flat light of its own); an item on the floor keeps the floor's gradient. Inside a container a character has
+/// no flat light; out on a turf again it has one back (the moved notice).
+/datum/unit_test/dq_client_flat_light_any_size
+
+/datum/unit_test/dq_client_flat_light_any_size/Run()
+	client_glow_counters_restore()
+	var/turf/T = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/big = allocate(/mob/living/carbon/human, T)
+	var/mob/living/carbon/human/small = allocate(/mob/living/carbon/human, T)
+	var/mob/living/simple_mob/animal/passive/mouse/mouse = allocate(/mob/living/simple_mob/animal/passive/mouse, T)
+	var/obj/item/clothing/gloves/combat/loose = allocate(/obj/item/clothing/gloves/combat, T)
+	SSlighting.light_step(0, TRUE)
+	TEST_ASSERT(client_flat_light_extent(small) <= WORLD_ICON_SIZE + 0.5, "the small character's sprite is one tile ([client_flat_light_extent(small)] px)")
+	TEST_ASSERT(client_flat_light_extent(mouse) <= WORLD_ICON_SIZE + 0.5, "so is the mouse's ([client_flat_light_extent(mouse)] px)")
+	TEST_ASSERT_NOTNULL(small.flat_light, "a 32 px character has a flat light as soon as it is made")
+	TEST_ASSERT_NOTNULL(mouse.flat_light, "so does a 32 px simple mob")
+	big.resize(2, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
+	TEST_ASSERT_NOTNULL(big.flat_light, "and the double-size character")
+	for(var/mob/living/L as anything in list(small, mouse))
+		var/atom/movable/client_flat_light/F = L.flat_light
+		TEST_ASSERT_EQUAL(F.plane, PLANE_CLIENT_FLAT, "[L]: on the flat plane, not lit by the floor's gradient")
+		TEST_ASSERT_EQUAL(F.plane, big.flat_light.plane, "[L]: the plane the big character's is on")
+		TEST_ASSERT_EQUAL(F.layer, big.flat_light.layer, "[L]: at its layer")
+		TEST_ASSERT_EQUAL(F.appearance_flags, big.flat_light.appearance_flags, "[L]: with its flags")
+		TEST_ASSERT_EQUAL(F.render_source, L.render_target, "[L]: a copy of its own sprite")
+		TEST_ASSERT_EQUAL(F.lit_key, big.flat_light.lit_key, "[L]: the same colour as the big character on the same turf")
+		TEST_ASSERT(registry_has(REGISTRY_CLIENT_FLAT_LIT, L), "[L]: registered, so a light near it recolours it")
+	// A light on the turf lifts all three the same way.
+	allocate(/obj/machinery/light, T)
+	SSlighting.light_step(0, TRUE)
+	var/lit_key = client_flat_light_key(client_flat_light_rgb(T))
+	TEST_ASSERT(lit_key > 0, "the turf is lit")
+	TEST_ASSERT_EQUAL(small.flat_light.lit_key, lit_key, "the small character takes the turf's light")
+	TEST_ASSERT_EQUAL(mouse.flat_light.lit_key, lit_key, "so does the mouse")
+	TEST_ASSERT_EQUAL(big.flat_light.lit_key, lit_key, "and the big character")
+	// Objects keep the floor's gradient.
+	TEST_ASSERT_NULL(loose.flat_light, "an item on the floor has no flat light: it is lit by the floor's gradient")
+	TEST_ASSERT(!client_flat_light_wanted(loose), "the rule is a character, not an object")
+	// A held item is drawn as part of the character's sprite, which the silhouette copies: it has none of its own.
+	if(small.put_in_hands(loose))
+		client_flat_light_update(loose)
+		TEST_ASSERT_NULL(loose.flat_light, "a held item has no flat light of its own: it is in its holder's silhouette")
+	// Into a container and out again: none inside, back on the turf.
+	var/obj/structure/closet/C = allocate(/obj/structure/closet, T)
+	mouse.forceMove(C)
+	client_flat_light_update(mouse) // the moved notice does this in play; the test clock does not deliver it here
+	TEST_ASSERT_NULL(mouse.flat_light, "inside a closet: no flat light")
+	TEST_ASSERT(!registry_has(REGISTRY_CLIENT_FLAT_LIT, mouse), "and not registered")
+	mouse.forceMove(T)
+	client_flat_light_update(mouse)
+	TEST_ASSERT_NOTNULL(mouse.flat_light, "out on the turf again: the flat light is back")
+	TEST_ASSERT_EQUAL(mouse.flat_light.lit_key, lit_key, "lit as the turf")
+	log_test("FLAT LIGHT ANY SIZE: small [client_flat_light_extent(small)] px key [small.flat_light.lit_key], mouse [client_flat_light_extent(mouse)] px key [mouse.flat_light.lit_key], big [client_flat_light_extent(big)] px key [big.flat_light.lit_key]")
+	SSlighting.light_step(0, TRUE)
 
 /// A big character standing south of a wall: its sprite reaches over the wall tile, where the lighting master adds the wall spread. The silhouette was on the floor
 /// plane, so the master added the spread on top of it there (and the spread, a relay of the floor plane, bloomed the silhouette into the walls): the part of the
@@ -461,8 +518,8 @@
 	TEST_ASSERT_EQUAL(client_flat_light_profile(0), 1, "full at the centre")
 
 /// The plane and blend chain that lights a character, as the screen is built: the flat light replaces the gradients (same plane, above them), the floor plane is a hidden
-/// target the lighting master ADDS over its black base, and what the silhouette holds is what the floor of its tile is drawn with, in colour, for a big sprite;
-/// a normal sprite has none because the floor's own per-pixel light is already exact. A character in the dark is dark, in a light is lit, never brighter than the floor.
+/// target the lighting master ADDS over its black base, and what the silhouette holds is what the floor of its tile is drawn with, in colour, for every
+/// character, normal size included (dq_client_flat_light_any_size). A character in the dark is dark, in a light is lit, never brighter than the floor.
 /datum/unit_test/dq_client_flat_light_chain
 
 /datum/unit_test/dq_client_flat_light_chain/Run()
@@ -494,7 +551,8 @@
 	SSlighting.light_step(0, TRUE)
 	big.resize(2, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
 	small.update_transform(TRUE)
-	TEST_ASSERT_NULL(small.flat_light, "a normal-size character has no flat light: it is lit by the per-pixel light under it, which is the floor's light exactly")
+	TEST_ASSERT_NOTNULL(small.flat_light, "a normal-size character has a flat light too: it is lit as its turf, like the big one")
+	TEST_ASSERT_EQUAL(small.flat_light.plane, big.flat_light.plane, "on the same plane as the big one's")
 	var/atom/movable/client_flat_light/F = big.flat_light
 	TEST_ASSERT_NOTNULL(F, "a big character has a flat light")
 	TEST_ASSERT_EQUAL(F.plane, PLANE_CLIENT_FLAT, "the silhouette is on the flat plane, which the lighting master lays over the gradients and the wall spread it replaces")

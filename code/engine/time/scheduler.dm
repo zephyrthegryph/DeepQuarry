@@ -382,17 +382,22 @@ GLOBAL_DATUM(live_scheduler, /datum/time_scheduler)
 	for(var/lane in 1 to LANE_COUNT)
 		pass_lane(lane, tick_limit)
 
-/// One lane's share of the pass.
-/datum/time_scheduler/proc/pass_lane(lane, tick_limit)
-	// L3 lanes are shed under an overrun streak (kernel/latency.dm); the borrow pass above still
-	// serves any ring near its staleness bound, and the floor admits one pass a second.
-	if(!kernel_admit_lane(lane))
+/// One lane's share of the pass. `admitted` is TRUE when the caller already passed the lane's latency gate (the kernel's
+/// lane piece: run_lane_phase() asked it): asking again in the same pass would spend the lane's floor twice and shed it.
+/datum/time_scheduler/proc/pass_lane(lane, tick_limit, admitted = FALSE)
+	if(!lane_admitted(lane, admitted))
 		return
 	limit = min(TICK_USAGE + pass_avail * (lane == LANE_PRESENTATION && presentation_boosted() ? SCHED_BOOT_DRAW_SHARE : lane_share[lane]), tick_limit)
 	cap = harness_caps ? harness_caps[lane] : 0
 	calls = 0
 	if(!run_lane_guarded(lane, pass_t))
 		pass_done = FALSE
+
+/// Whether `lane` runs this pass. L3 lanes are shed under an overrun streak (kernel/latency.dm); the borrow pass
+/// still serves any ring near its staleness bound, and the floor admits one pass a second. One pass asks the gate once:
+/// a caller that already asked passes `admitted`.
+/datum/time_scheduler/proc/lane_admitted(lane, admitted = FALSE)
+	return admitted || kernel_admit_lane(lane)
 
 /// 4. Leftover budget.
 /datum/time_scheduler/proc/pass_leftovers(tick_limit)

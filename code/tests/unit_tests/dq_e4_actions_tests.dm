@@ -53,6 +53,48 @@
 	TEST_ASSERT_EQUAL(T.heard_committed, 1, "a cancelled strike is not a committed one")
 	TEST_ASSERT_EQUAL(T.heard_any, 3, "the ACT_ANY listener heard the refusal")
 
+/// A takeover that throws is that hook's fault: it is skipped and the adjustments after it still apply, the
+/// caller gets its act back (it is not lost from the pool mid-way) and the nesting depth and chain are unwound.
+/datum/unit_test/dq_e4/a_throwing_hook_is_isolated
+
+/datum/unit_test/dq_e4/a_throwing_hook_is_isolated/run_e4()
+	var/obj/e4_fixture/faulty/T = allocate(/obj/e4_fixture/faulty)
+	var/depth = GLOB.act_depth
+	var/chain = length(GLOB.act_chain)
+	var/list/saved_capture = GLOB.dq_caught_capture
+	GLOB.dq_caught_capture = list()
+	var/datum/act/e4_strike/F = ACT_ATTEMPT(T, e4_strike, 10)
+	var/list/caught = GLOB.dq_caught_capture
+	GLOB.dq_caught_capture = saved_capture
+	TEST_ASSERT_EQUAL(T.took_over, 1, "the takeover ran")
+	TEST_ASSERT_EQUAL(length(caught), 1, "the fault was reported: [json_encode(caught)]")
+	TEST_ASSERT(!ACT_REFUSED_BY(F), "a takeover that threw did not take the action over: the caller has its act")
+	TEST_ASSERT_EQUAL(ACT_FINAL(F, amount, 10), 11, "the adjustments after the failed takeover still applied")
+	TEST_ASSERT_EQUAL(length(GLOB.act_chain), chain, "the chain was unwound")
+	if(!ACT_REFUSED_BY(F))
+		act_done(F)
+	TEST_ASSERT_EQUAL(GLOB.act_depth, depth, "the nesting depth is back where it was")
+
+/// A throwing adjusts_with() is skipped and reported: the caller still gets its act, unadjusted, and the depth and chain are unwound.
+/datum/unit_test/dq_e4/a_throwing_adjustment_is_isolated
+
+/datum/unit_test/dq_e4/a_throwing_adjustment_is_isolated/run_e4()
+	var/obj/e4_fixture/faulty_adjust/T = allocate(/obj/e4_fixture/faulty_adjust)
+	var/depth = GLOB.act_depth
+	var/chain = length(GLOB.act_chain)
+	var/list/saved_capture = GLOB.dq_caught_capture
+	GLOB.dq_caught_capture = list()
+	var/datum/act/e4_strike/F = ACT_ATTEMPT(T, e4_strike, 10)
+	var/list/caught = GLOB.dq_caught_capture
+	GLOB.dq_caught_capture = saved_capture
+	TEST_ASSERT_EQUAL(length(caught), 1, "the adjustment's fault was reported: [json_encode(caught)]")
+	TEST_ASSERT(!ACT_REFUSED_BY(F), "a throwing adjustment does not refuse the action: the caller has its act")
+	TEST_ASSERT_EQUAL(ACT_FINAL(F, amount, 10), 10, "the throwing adjustment changed nothing")
+	TEST_ASSERT_EQUAL(length(GLOB.act_chain), chain, "the chain was unwound")
+	if(!ACT_REFUSED_BY(F))
+		act_done(F)
+	TEST_ASSERT_EQUAL(GLOB.act_depth, depth, "the nesting depth is back where it was")
+
 /datum/unit_test/dq_e4/act_pass_allocates_nothing
 
 /datum/unit_test/dq_e4/act_pass_allocates_nothing/run_e4()

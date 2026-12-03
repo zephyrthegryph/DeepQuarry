@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "The compiled click no longer loses its survivors when a relative-priority shape is materialised twice; the click parity tests no longer pin line numbers."

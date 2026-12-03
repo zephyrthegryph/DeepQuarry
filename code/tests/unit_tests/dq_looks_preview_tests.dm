@@ -211,3 +211,42 @@
 	cancel_after(P, "preferences_preview_full")
 	fdel(P.path)
 	qdel(P, TRUE)
+
+/// The Organs editor's limb settings (amputated, robotic, restored) redraw the preview and reach the mannequin that is drawn:
+/// the limb is missing after an amputation, robotic with a prosthetic, and back after being restored.
+/datum/unit_test/dq_limb_change_regenerates_preview
+
+/datum/unit_test/dq_limb_change_regenerates_preview/Run()
+	var/datum/preferences/dq_test_stub/P = dq_palette_test_prefs()
+	var/datum/preference_editor/organs/editor = GLOB.preference_editors_by_key["organs"]
+	var/list/steps = list(
+		list(BP_L_ARM, "amputated"),
+		list(BP_L_ARM, "normal"),
+		list(BP_L_LEG, "cyborg"),
+		list(BP_L_LEG, "normal"),
+	)
+	for(var/list/step in steps)
+		var/limb = step[1]
+		var/status = step[2]
+		var/before = dq_test_preview_signature(P)
+		var/generation = P.dq_preview_generation
+		cancel_after(P, "preferences_preview_full")
+		TEST_ASSERT_EQUAL(editor.handle_action(P, "set_external_status", list("limb" = limb, "status" = status), null), PREF_UPDATE_ACCEPTED, "[limb] [status] accepted")
+		TEST_ASSERT(P.dq_preview_generation > generation, "[limb] [status] started a preview render")
+		TEST_ASSERT(after_left(P, "preferences_preview_full") > 0, "[limb] [status] scheduled the render of every direction")
+		TEST_ASSERT_NOTEQUAL(dq_test_preview_signature(P), before, "[limb] [status] changed what the preview draws")
+		var/mob/living/carbon/human/dummy/mannequin/mannequin = get_mannequin(P.client_ckey)
+		var/obj/item/organ/external/O = mannequin.organs_by_name[limb]
+		switch(status)
+			if("amputated")
+				TEST_ASSERT(!O || O.is_stump(), "[limb] is gone from the mannequin")
+			if("cyborg")
+				TEST_ASSERT(O && !O.is_stump() && O.robotic, "[limb] is robotic on the mannequin")
+			if("normal")
+				TEST_ASSERT(O && !O.is_stump() && !O.robotic, "[limb] is back on the mannequin, organic")
+	cancel_after(P, "preferences_preview_full")
+	// Let the last render and its push to the windows finish, so nothing of the preferences is left on the scheduler.
+	var/deadline = world.time + 15 SECONDS
+	UNTIL((!P.dq_preview_jobs_in_flight && !P.dq_data_push_pending) || world.time > deadline)
+	fdel(P.path)
+	qdel(P, TRUE)

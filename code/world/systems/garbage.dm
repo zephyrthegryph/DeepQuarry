@@ -378,7 +378,7 @@ SYSTEM_DEF(garbage)
 	var/time = MS2DS(tick_usage)
 
 	if (time > 0.1 SECONDS)
-		postpone(time)
+		postpone(time) // rests GC as long as the hard delete took
 	var/threshold = 0.5 // Default, make a config
 	if (threshold && (time > threshold SECONDS))
 		if (!(type_info.qdel_flags & QDEL_ITEM_ADMINS_WARNED))

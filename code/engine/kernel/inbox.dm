@@ -101,6 +101,12 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /datum/input_event/proc/expired()
 	return !isnull(max_wait) && (op_now() - arrived_clock) > max_wait
 
+/// Does this input, arriving while its client holds `head`, a click held for a double click (SSinput.hold_click()), run that click first? Every input
+/// that acts does, so the held click keeps its place before it; the pointer's own feedback (the presses and the drag between a double click's two clicks,
+/// a hover, the wheel) does not, or the second press of every double click would release the first click before the DblClick arrives.
+/datum/input_event/proc/releases_held_click(datum/input_event/click/head)
+	return TRUE
+
 /// May a full inbox shed this event (when it can coalesce)? An input that only ever undoes something (a tooltip's close) must not be lost: what it
 /// closes would stay open.
 /datum/input_event/proc/sheddable()
@@ -122,6 +128,11 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 	/// Driver-built clicks: the held item and the gesture the click stands for.
 	var/atom/movable/held
 	var/gesture = GESTURE_CLICK
+	/// A click held for a double click (SSinput.hold_click()) waits at the head of its client's inbox until this kernel clock (op_now()) time, and then
+	/// runs as a single click; 0 when it is not held.
+	var/hold_until = 0
+	/// TRUE once the DblClick on the same target arrived (SSinput.submit_double()): the double click's resolve() decides whether this click runs.
+	var/for_double = FALSE
 
 /datum/input_event/click/New(mob/user, atom/clicked, location, control, params)
 	..(user)
@@ -205,9 +216,30 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /datum/input_event/click/double/event_key()
 	return "input.double_click"
 
+/// A double click settles the click held for it itself (resolve()); a click held on another target runs first.
+/datum/input_event/click/double/releases_held_click(datum/input_event/click/head)
+	return !(head.for_double && head.target == target)
+
+/// A double click that is dropped (stale, too late) takes the click held for it with it: logged, so a lost click is never silent.
+/datum/input_event/click/double/gate()
+	. = ..()
+	if(.)
+		var/datum/input_event/click/first = SSinput.take_click_held_for(src)
+		if(first)
+			log_input("Input: [actor ? key_name(actor) : "nobody"]'s double click on [target] ([target?.type]) was dropped ([.]), and the click held for it with it.")
+
+/// The type's double_click_on() entry first, for a plain double click (one with a modifier key or another button is not what the entry declares, as
+/// its first click was not held: input_click_plain()). The click held for it is dropped when the entry takes it; what no entry takes runs the held
+/// click as the single click it was, then the mob's double click.
 /datum/input_event/click/double/resolve()
-	if(!driven && input_dispatch(target, actor, INPUT_DOUBLE_CLICK, params, null, FALSE, native_args()))
+	var/datum/input_event/click/first = SSinput.take_click_held_for(src)
+	if(!driven && input_click_plain(params) && input_dispatch(target, actor, INPUT_DOUBLE_CLICK, params, null, FALSE, native_args()))
+		if(first)
+			SSinput.held_cancelled++
+			log_input("Input: [key_name(actor)] double-clicked [target] ([target.type]): its double_click_on() took it, and the click held for it was dropped.")
 		return null
+	if(first)
+		SSinput.release_click(first, "the double click on it was not taken by a double_click_on() entry")
 	actor.input_double_click(target, params)
 	return null
 
@@ -225,6 +257,9 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 
 /datum/input_event/click/wheel/coalesce_key()
 	return null
+
+/datum/input_event/click/wheel/releases_held_click(datum/input_event/click/head)
+	return FALSE
 
 /datum/input_event/click/wheel/event_key()
 	return "input.wheel"
@@ -255,6 +290,9 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /datum/input_event/click/hover/sheddable()
 	return entered
 
+/datum/input_event/click/hover/releases_held_click(datum/input_event/click/head)
+	return FALSE
+
 /datum/input_event/click/hover/event_key()
 	return "input.hover"
 
@@ -271,6 +309,9 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /datum/input_event/click/pressed
 	metered_as_click = FALSE
 	max_wait = INPUT_MAX_WAIT_FEEDBACK
+
+/datum/input_event/click/pressed/releases_held_click(datum/input_event/click/head)
+	return FALSE
 
 /datum/input_event/click/pressed/event_key()
 	return "input.pressed"
@@ -305,6 +346,9 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /// A drag keeps only its latest position; a press and a release never coalesce.
 /datum/input_event/click/client_mouse/coalesce_key()
 	return kind == INPUT_MOUSE_DRAG ? "mouse_drag" : null
+
+/datum/input_event/click/client_mouse/releases_held_click(datum/input_event/click/head)
+	return FALSE
 
 /datum/input_event/click/client_mouse/event_key()
 	return "input.[kind]"
@@ -552,6 +596,10 @@ SYSTEM_DEF(input)
 	/// TRUE while the drain item is parked (the drain found nothing queued): the enqueue that ends the idle wakes it, and every other
 	/// enqueue reads this flag instead of looking the item up.
 	var/drain_parked = FALSE
+	/// Clicks held for a double click since boot, and how each ended: dropped for the double click's entry, or run as a single click.
+	var/held_total = 0
+	var/held_cancelled = 0
+	var/held_released = 0
 
 /datum/system/input/reactions()
 	. = ..()
@@ -568,17 +616,142 @@ SYSTEM_DEF(input)
 /proc/input_submit(datum/input_event/E)
 	return SSinput.submit(E)
 
+/// BYOND's Click (code/engine/kernel/entry.dm): a plain click on an atom that tells a double click apart is held for INPUT_DOUBLE_CLICK_WINDOW
+/// (SSinput.hold_click()); any other click goes to the inbox at once, as input_submit() would take it. Returns TRUE when it resolved on the spot.
+/proc/input_submit_click(datum/input_event/click/E)
+	if(input_click_waits_for_double(E.target, E.params))
+		SSinput.hold_click(E)
+		return FALSE
+	return SSinput.submit(E)
+
+/// BYOND's DblClick: the click held for it, when it was on the same target, waits for it (SSinput.submit_double()), and the double click goes to the inbox.
+/proc/input_submit_double_click(datum/input_event/click/double/E)
+	return SSinput.submit_double(E)
+
+/// Does a click on `target` wait to see whether a double click follows? Only a plain click (input_click_plain()) on a type that declares a
+/// double_click_on() entry whose handler is not its click_on() handler again: a type that answers both with one handler counts the second press as
+/// one more click, so there is nothing to tell apart. Every other click (no double click declared, examine, pull, point, the menu) is not held.
+/proc/input_click_waits_for_double(atom/target, params)
+	if(!target || QDELETED(target))
+		return FALSE
+	var/datum/lifeform_plan/P = input_plan_of(target)
+	if(!P)
+		return FALSE
+	var/double_handler
+	var/click_handler
+	for(var/datum/centry/C as anything in P.inputs)
+		var/datum/entry/E = C.item
+		var/input = E.args["input"]
+		if(input == INPUT_DOUBLE_CLICK && isnull(double_handler))
+			double_handler = E.args["handler"]
+		else if(input == INPUT_CLICK_ON && isnull(click_handler))
+			click_handler = E.args["handler"]
+	if(isnull(double_handler) || double_handler == click_handler)
+		return FALSE
+	return input_click_plain(params)
+
+/// A plain click: the left button (or none named, a driver's click) with no modifier key. Shift, ctrl and alt (examine, pull, the alt action), the
+/// middle button (point) and the right button (the menu) are clicks of their own, never the first half of a double click a type declares.
+/proc/input_click_plain(params)
+	if(!params)
+		return TRUE
+	var/list/mods = params2list(params)
+	return !(mods["shift"] || mods["ctrl"] || mods["alt"] || mods["middle"] || mods["right"])
+
+// A click held for a double click waits at the head of its client's inbox (hold_click()), where every input of the client's waits, with hold_until set:
+// the inbox's queue is what holds it, so nothing else names it. The drain serves the feedback inputs behind it (a press, a hover) and releases it when
+// its window ends; an input that acts releases it on arrival (submit()), so it keeps its place before that input; the DblClick on the same target
+// marks it for the double click (submit_double()), whose resolve() takes it out (take_click_held_for()) and drops it or runs it.
+
+/// The click held at the head of `queue` (a client's inbox), or null.
+/datum/system/input/proc/held_head(list/queue)
+	if(!length(queue))
+		return null
+	var/datum/input_event/click/head = queue[1]
+	return (istype(head) && head.hold_until) ? head : null
+
+/// Holds `E`, a plain click on an atom that declares a double click, for INPUT_DOUBLE_CLICK_WINDOW at the head of its client's inbox (behind anything
+/// already waiting there). A click already held there runs first, as the single click it was.
+/datum/system/input/proc/hold_click(datum/input_event/click/E)
+	var/source = E.lane_key()
+	var/datum/input_event/click/head = held_head(inboxes[source])
+	if(head)
+		release_head(source, "another click arrived")
+	E.hold_until = op_now() + INPUT_DOUBLE_CLICK_WINDOW
+	held_total++
+	log_input("Input: held [E.actor ? key_name(E.actor) : "nobody"]'s click on [E.target] ([E.target.type]) for [INPUT_DOUBLE_CLICK_WINDOW] ds: it declares a double click ([held_total] held so far).")
+	enqueue(E, source, inboxes[source])
+
+/// BYOND's DblClick: a click held on the same target waits for this double click (its resolve() decides, take_click_held_for()), for one more
+/// window at most, so a double click that never resolves cannot hold it for ever. Then the double click goes to the inbox (submit()).
+/datum/system/input/proc/submit_double(datum/input_event/click/double/D)
+	var/datum/input_event/click/head = held_head(inboxes[D.lane_key()])
+	if(head && head.target == D.target && !head.for_double)
+		log_input("Input: [D.actor ? key_name(D.actor) : "nobody"] double-clicked [D.target] ([D.target?.type]) [INPUT_DOUBLE_CLICK_WINDOW - (head.hold_until - op_now())] ds after the click held for it.")
+		head.for_double = TRUE
+		head.hold_until = op_now() + INPUT_DOUBLE_CLICK_WINDOW
+	return submit(D)
+
+/// The click held for the double click `D` (on its target, its DblClick arrived), taken out of the inbox; null when there is none.
+/datum/system/input/proc/take_click_held_for(datum/input_event/click/double/D)
+	var/source = D.lane_key()
+	var/list/queue = inboxes[source]
+	var/datum/input_event/click/head = held_head(queue)
+	if(!head || !head.for_double || head.target != D.target)
+		return null
+	queue.Cut(1, 2)
+	if(!length(queue))
+		inbox_done(source)
+	head.hold_until = 0
+	head.for_double = FALSE
+	return head
+
+/// The click held at the head of `source`'s inbox runs as the single click it was: `why` is logged.
+/datum/system/input/proc/release_head(source, why)
+	var/list/queue = inboxes[source]
+	var/datum/input_event/click/head = held_head(queue)
+	if(!head)
+		return
+	queue.Cut(1, 2)
+	if(!length(queue))
+		inbox_done(source)
+	release_click(head, why)
+
+/// A held click, out of the inbox, runs as a single click: it arrives anew (the hold was the server's wait, not the player's), so it resolves on the
+/// spot while the tick has room and else waits in order. It is gated first, as a queued input is: the actor, the client or the target may have gone.
+/datum/system/input/proc/release_click(datum/input_event/click/E, why)
+	E.hold_until = 0
+	E.for_double = FALSE
+	E.arrived_clock = op_now()
+	var/reason = E.gate()
+	if(reason)
+		dropped_stale++
+		log_input("Input: [E.actor ? key_name(E.actor) : "nobody"]'s held click on [E.target] ([E.target?.type]) was dropped when released ([why]): [reason].")
+		return
+	held_released++
+	log_input("Input: released [key_name(E.actor)]'s held click on [E.target] ([E.target.type]) as a single click: [why].")
+	submit(E)
+
 /datum/system/input/proc/submit(datum/input_event/E)
+	var/source = E.lane_key()
+	var/list/queue = inboxes[source]
+	var/datum/input_event/click/head = held_head(queue)
+	if(head)
+		if(E.releases_held_click(head))
+			// The client's held click came first: it runs (or queues) before this input.
+			release_head(source, "a later [E.event_key()] from the same client arrived")
+		else if(length(queue) == 1)
+			queue = null // only a held click waits, and this input does not release it: it does not wait behind it
 	E.arrived_time = world.time // ALLOW(sys_world_time_write): the inbox's own arrival stamp, read for the wait metrics, not an entity expiry
 	E.arrived_usage = TICK_USAGE
 	E.arrived_clock = op_now()
-	var/source = E.lane_key()
 	if(E.rate_limited && source && !E.coalesce_key() && rate_exceeded(source))
 		// An input that cannot coalesce is not bounded by the soft cap, so its rate is: the newest is refused, never one already waiting.
 		rate_refused++
 		refuse(E, source, "more than [INPUT_CLIENT_RATE_MAX] such inputs in [INPUT_RATE_WINDOW / (1 SECONDS)] second")
 		return FALSE
-	var/list/queue = inboxes[source]
+	if(queue)
+		queue = inboxes[source] // what is waiting now (a released click may have run or queued)
 	// has_room() inlined: this is the stretch between an input's arrival stamp and its dispatch stamp, which the wait metrics count.
 #ifdef UNIT_TESTS
 	if(!length(queue) && (isnull(room_override) ? TRUE : room_override)) // a test world boots through ticks past 100%: only room_override decides
@@ -591,7 +764,7 @@ SYSTEM_DEF(input)
 		latency.input_bins[1]++ // record_input(0): an input that ran on arrival waited no ticks
 		run_event(E, FALSE, latency, TRUE)
 		return TRUE
-	enqueue(E, source, queue)
+	enqueue(E, source, inboxes[source])
 	return FALSE
 
 /// Does the tick have room for `E` now: the test override, else TICK_USAGE under the event kind's threshold.
@@ -695,7 +868,12 @@ SYSTEM_DEF(input)
 	set waitfor = FALSE // ALLOW(scheduler): kernel code: an input that sleeps (a legacy Topic) detaches here instead of holding phase K
 	var/temp = usr // the inbox runs an input as its actor: the engine sets usr for a resolved input
 	usr = user_mob
-	. = E.resolve()
+	try
+		. = E.resolve()
+	catch(var/exception/fault)
+		// usr is put back before the fault goes on to the drain's catch, so the rest of the tick never runs as this actor.
+		usr = temp
+		throw fault
 	usr = temp
 
 /// Phase K: serves the queues round-robin, each client's oldest first, under the input budget (one event at least).
@@ -729,6 +907,24 @@ SYSTEM_DEF(input)
 			var/list/queue = inboxes[source]
 			if(!length(queue))
 				inbox_done(source)
+				continue
+			var/datum/input_event/click/head = held_head(queue)
+			if(head)
+				if(op_now() >= head.hold_until)
+					release_head(source, head.for_double ? "its double click never resolved" : "no double click came in [INPUT_DOUBLE_CLICK_WINDOW] ds")
+					served++
+					if(length(inboxes[source]))
+						still += source
+					continue
+				if(length(queue) < 2)
+					continue // only a click held for a double click waits: the lane stays ready, and the drain looks again next tick
+				// What waits behind a held click does not release it (submit()): a press, a hover, the double click it waits for.
+				var/datum/input_event/behind = queue[2]
+				queue.Cut(2, 3)
+				if(length(queue) > 1)
+					still += source
+				served++
+				run_event(behind)
 				continue
 			var/datum/input_event/E = queue[1]
 			queue.Cut(1, 2)
@@ -806,6 +1002,9 @@ SYSTEM_DEF(input)
 	.["rate_refused"] = rate_refused
 	.["expired"] = expired
 	.["near_cap_warnings"] = near_cap_warnings
+	.["held_clicks"] = held_total
+	.["held_cancelled"] = held_cancelled
+	.["held_released"] = held_released
 	var/list/depth = depth_stats()
 	.["depth_max"] = depth[1]
 	.["depth_p95"] = depth[2]

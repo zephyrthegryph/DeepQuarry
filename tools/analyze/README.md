@@ -254,8 +254,15 @@ full-model parse after a DM edit went from 17-19 s to 10-12 s.
 **The model and the walks are kept between runs** (`src/sem/model_store.rs`, `src/sem/walk_cache.rs`, October 2026). The parsed object
 tree is stored in `data/analyze-cache/sem-model*.bin` (a base in 16 slices decoded on all cores, about 220 MB, plus a small delta of
 per-file patches) with the full parse's macro history. After an edit, each changed file is parsed alone from the macro state at its
-start (about 70 ms) and its definitions are spliced into the stored tree; a structure change, a directive, a define or a `.dme` edit is a
-full parse. Every walk records the procs it entered and the var declarations it read; `walks.bin` (+ `walks-delta.bin`, about 130 MB) keeps
+start (about 70 ms) and its definitions are spliced into the stored tree. A proc entry only the edited file defines may be added, removed,
+reordered or re-signed (the entries go where a parse puts them, first definition first), and a type only the edited file mentions may
+be added when it has no vars (a unit test: it goes where a parse makes it, in first-mention order); a type's location follows the
+file's own mentions. A type removed, a new or re-valued var, a definition added to a proc another file defines too, a directive before
+the tail, a define file or a `.dme` edit is a full parse. The tail (the last `model_store::TAIL_MAX` files after the last `#include`, where the
+generated files sit) is keyed apart from the macro environment: when a tail file's directives change (`plans.dm` renumbers its
+`CGK_` keys), the tail from that file on is parsed again in one parse and only the tail files' bodies key differently. Every model build
+is named in `analyze gen`'s `gen:` timing line (which files were parsed and why, and in a hosted run how long it waited for its turn). Every walk records the procs it entered, the var declarations it read and the proc names it looked up (`Dep::ProcName`; the walk
+context digests the types and vars, `Sem::type_digest`, so a proc added under a name no walk looked up keeps every walk); `walks.bin` (+ `walks-delta.bin`, about 130 MB) keeps
 each result with their digests, so after an edit only the walks that touched the changed file run again. `DQ_MODEL_VERIFY=1` and
 `DQ_WALK_VERIFY=1` re-check every reuse against a full parse / fresh walk (they must report no difference); `DQ_MODEL_STORE=off` and
 `DQ_WALK_CACHE=off` disable them. `analyze gen` after a one-file DM edit: about 4-5 s (30 s before, 57 s at the start of

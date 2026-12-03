@@ -427,3 +427,61 @@ exit records beside them; the compiler attempt evidence is `data/compiler-attemp
 it needs (the pair's store entry, the slots root, or the receipt directory) is missing when the replaying world asks for it, which looks like world 0's pair being released or evicted
 (`DMB_PAIR_BUDGET_GB` / `dq_disk_budget.sh enforce`, run at lease, release and daemon start) between its compile and the replays. Name the missing path in the error, and keep the pair
 leased until the last replaying world has acquired it.
+
+## Open 2026-12-02: four forms native accepts and DreamMaker rejects (production dme, master 48538c86783)
+
+A `DQ_COMPILER=dreammaker` compile of the production dme failed with 10 errors that the native compiler accepted. The tree was changed to forms
+both accept (lane `fix/dreammaker-compile-errors`); the compiler gaps below stay open. Each needs a native diagnostic (or, for the first, DreamMaker's
+token behaviour) and a repro in the `dm_equiv` corpus.
+
+1. **A function-like macro name at the end of a line eats the newline in DreamMaker.** `var/list/span_name` (line end) followed by `var/list/span_phase`:
+   `span_name(str)` is a macro (`code/defines/host/span.dm`), DreamMaker looks past the newline for its `(`, finds none, and emits the name with the line
+   break lost: `span_namevar/list/span_phase: missing =`, then every use of `span_phase` is undefined. Native keeps the newline (as a C preprocessor does).
+   Mid-line uses (`span_name = new ...`, `S.span_name[i]`) are fine in both. Tree fix: the var is `span_key` (`code/world/kernel/measure/slow_tick.dm`).
+   To close: native should either reproduce the join (then fail the same way) or warn on a var or identifier that shares a function-like macro's name.
+2. **A declaration naming a type that does not exist.** `ACTION(techweb_add_design, datum/design/researched_design, ...)` declared a context var typed
+   `/datum/design`, which no file defines (designs are `/datum/design_techweb`); the generated `actions.dm` carried it. DreamMaker: `undefined type`.
+   Native accepted the undefined path silently. Tree fix: the field is typed `datum/researched_design` (nothing reads it off the notice). It is not
+   `datum/design_techweb/...` because of an analyzer gap: the actions generator (`tools/analyze/src/gens/actions.rs`, `owned()`) puts
+   `// ALLOW(ownership)` on every typed field write, but the ownership lint does not count a `REGISTRY_TYPE(...)` type (or a `FLYWEIGHT_TYPES` one)
+   as an entity, so `allow_annotations --unused` rejects the generated line. To close: skip the annotation for registry and flyweight types
+   (read the `REGISTRY_TYPE` lines as markers); that is an analyzer change, which rebuilds the shared dmbc, so it was left out of this lane.
+3. **`initial(x.name)` on an untyped var.** `var/fuel_type = /obj/item/stack/material/phoron` then `initial(fuel_type.name)`: DreamMaker needs a declared
+   type on the receiver (`fuel_type.name: undefined var`, `initial: bad variable`). Native resolved it on the value. Tree fix: a typed local
+   (`var/obj/item/fuel = fuel_type`, `code/content/mecha/equipment/tools/generator.dm`).
+4. **`d?.proc_name?.type` with no call parentheses.** `rec?.owner?.type`, where `owner()` is a proc of `/datum/scheduler_record` and there is no `owner` var:
+   DreamMaker rejects `.owner` and `.owner.type` as undefined. Native accepted it (a runtime read of a var that does not exist). Tree fix: `rec?.owner()?.type`
+   (`code/world/world.dm`, the `deadlinecensus` diagnostic).
+5. **A call on an untyped call result names the proc by another type's display name in DreamMaker.** `admin_holder_of(user).DB_ban_panel(user)`
+   (`RETURN_TYPE(/datum/admins)` does not type the receiver for DreamMaker): DreamMaker emits the dynamic call with the name of the first
+   `DB_ban_panel` it knows, `/client/proc/DB_ban_panel`'s `set name = "Banning Panel"`; native emits `DB ban panel`. dmb-equiv `proc.bytecode` on
+   `/datum/admin_verb/jobbans` and `unban_panel`. Tree fix: a typed local (`var/datum/admins/holder`, `code/content/admin/admin_verbs.dm`). Same family as
+   the open unit-test cause (an untyped receiver naming a member declared on several types).
+6. **A proc override that precedes its `proc/` definition in include order.** DreamMaker lists the type's procs as `[proc/x, x]` (and warns
+   `override_before_def`), native as `[x, proc/x]` (dmb-equiv `type.type_procs` on `/datum/capability/lib/trait` `hold_trait`,
+   `/datum/tgui_input_colormatrix` `flat_picture`, `/datum/tgui_module/late_choices` `late_join_name`). Tree fix: `before` rules in
+   `tools/build/dme_spec.txt` put the library definition first. Native should emit DreamMaker's table order (or warn as DreamMaker does).
+7. **DreamMaker parse quirks in the unit-test dme** (native parses both; both are forms the tree already avoids elsewhere): a bare
+   `parent_type = /datum/lazy_state` followed directly by a `var/` line (`lazy_state` is a function-like macro: item 1; master's pattern is a doc
+   line after it, `code/tests/unit_tests/dq_lazy_state_tests.dm`), and `MACRO(...)?[k]` (`ALAZYACCESS(...)?[H]`, `code/tests/unit_tests/dq_life_seq_tests.dm`;
+   taken into a local first). And `x.icon` on an untyped parameter (`dq_hd_blank_facing(I, ...)`, `dq_ta_assert_animated(drawn, ...)`,
+   `dq_ta_assert_still(drawn, ...)`): DreamMaker rejects a member read on an untyped receiver (`I.icon: undefined var`), native reads it by name at
+   runtime. The parameters are typed (`image/I`, `mutable_appearance/drawn`). Native should reject `.member` on an untyped receiver as DreamMaker does.
+   And a local named `catch` (`dq_chem_gas_tests.dm`, `dq_chem_vapour_tests.dm`; renamed `collector`): DreamMaker reserves it (`invalid variable name:
+   reserved word`), native does not (like `to`, fixed in 48538c86783).
+8. **Two unit-test bytecode differences (tree fixed, compiler open).** (a) `locate(T) in A || locate(T) in B`: DreamMaker parses the container of
+   the first `in` as `A || (locate(T) in B)` (`LocatePos ; JmpOr` before `LocateType`), native as `(locate(T) in A) || (locate(T) in B)`
+   (`dq_firstload_turbolift_one_load`; now parenthesised). Native's reading is the intended one, but it is not DreamMaker's: native should parse `in` after
+   `locate()` with DreamMaker's precedence. (b) `__LINE__` inside a macro call whose string continues on the next line with `\`: DreamMaker gives the
+   first line (241), native the last (242) (`dq_docking_end_to_end/arrivals_passenger`; now one line).
+9. **Still open after the tree fixes: `proc.global_init_order` in the production dme (1 difference).** 17 of 1,659 initializer statements run in
+   another order. Every one is a proc static that names, or lives in a proc of, the `/turf/simulated` subtree: `get_wall_connections()`'s
+   `unconnected`, the `blend_objects`/`noblend_objects` triples, `damage_overlays`, `adjusts`, `has_rocks`, `lava_safeties_typecache` (the one that runs
+   code: `typecacheof()`), `join_carefully`/`join_always`, `ore_types`, `floors_that_need_lattice`, plus `make_types_fancy()`'s `TYPES_SHORTCUTS` and
+   `/obj/mecha/micro`'s `destroyable_obj` (both list `/turf/simulated/...` paths). DreamMaker allocates them in a later pass (statements 1631-1659 of
+   `<global-init>`); native in the first (from 495). Statics in procs of other types next to them (`/proc/wall_thermite_coat()`'s `coat`, the
+   `/obj/item/rcd` radial images) keep the same order. So DreamMaker treats the `/turf/simulated` subtree as unresolved on the first walk and
+   `startup_order.rs` does not: likely the late-subtree rule around `/turf/simulated`'s `parent_type = /turf/open`
+   (`code/domains/world_model/turf/simulated.dm`) or `/turf/space`'s (`code/content/turfs/space/space.dm`). Not observable today (the
+   initializers are lists and a pure typecache), but it breaks the "production reproduces exactly" claim of `startup_order.rs`. Reproduce:
+   `bash tools/ci/dm_equiv.sh`, then `dmb-equiv dump-proc <dmb> "<global-init>"` on both worlds and diff the `SetVar global:` lines.

@@ -27,7 +27,7 @@ GLOBAL_VAR_INIT(client_glow_trace_lines, 0)
 	glow_alpha = clamp(round(255 * min(light_power, 1) * (range <= CLIENT_GLOW_SMALL_RANGE ? CLIENT_GLOW_SMALL_SCALE : 1)), 0, 255) // a device's small light reads far stronger than the corner lighting's at the same power
 	client_glow_reach_apply(CEILING(range, 1), (pixel_bounds - WORLD_ICON_SIZE) * 0.5) // the reach (client_shadow.dm), and the light filed in the corner layer
 	applied = TRUE
-	client_flat_lights_refresh(src, was_at, was_range, was_reach) // big sprites near it, or near where it was, take the new light of their turf (client_flat_light.dm)
+	client_flat_lights_refresh(src, was_at, was_range, was_reach) // characters near it, or near where it was, take the new light of their turf (client_flat_light.dm)
 
 /// This light stops glowing (it went off or was deleted).
 /datum/light_source/proc/client_glow_clear()

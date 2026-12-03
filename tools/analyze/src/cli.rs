@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::baseline::Mode;
 use crate::run::{self, Engine, Options};
@@ -251,8 +251,14 @@ pub fn root_in(argv: &[String], cwd: &Path) -> PathBuf {
 /// carries over), inside a `dq_hostio` scope; afterwards the run state is reset (`crate::host`), so the next request starts as a
 /// fresh process would.
 pub fn run_hosted(argv: Vec<String>, env: std::collections::HashMap<String, String>, cwd: PathBuf, sink: std::sync::Arc<dq_hostio::Sink>) -> Hosted {
+    let asked = Instant::now();
+    WAITING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let _one = HOSTED.lock().unwrap_or_else(|e| e.into_inner());
+    WAITING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    let queued = asked.elapsed();
+    let t = Instant::now();
     take_pending_reset();
+    *HOST_WAIT.lock().unwrap_or_else(|e| e.into_inner()) = Some((queued, t.elapsed()));
     let tail_scope = (env.clone(), cwd.clone());
     let scope = dq_hostio::Scope { env, cwd, sink };
     let worker = std::thread::Builder::new().name("analyze-request".into()).stack_size(64 << 20).spawn(move || {
@@ -386,6 +392,26 @@ fn take_pending_reset() {
 
 /// Serializes hosted requests and the read-ahead between them.
 static HOSTED: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// How long the running hosted request waited before it started: for its turn (another request or a read-ahead held the host, for this
+/// worktree or another), and for the last request's end-of-run work. None standalone.
+static HOST_WAIT: std::sync::Mutex<Option<(Duration, Duration)>> = std::sync::Mutex::new(None);
+
+/// Hosted requests waiting for their turn ([`HOSTED`]). A read-ahead gives way to them: it is skipped, or stops decoding, while one waits
+/// (a read-ahead of one worktree's model held another worktree's `analyze gen` for minutes on a busy machine).
+static WAITING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Whether a hosted request is waiting for its turn (a read-ahead in progress stops early).
+pub fn request_waiting() -> bool {
+    WAITING.load(std::sync::atomic::Ordering::Relaxed) > 0
+}
+
+/// [`HOST_WAIT`]: (waited for the turn, the last request's end-of-run work), when the running request is hosted.
+pub fn host_wait() -> Option<(Duration, Duration)> {
+    if !crate::incr::hosted() {
+        return None;
+    }
+    *HOST_WAIT.lock().unwrap_or_else(|e| e.into_inner())
+}
 /// The root whose stored model and walks are read ahead (decoded in memory for its next request), if any.
 static HOSTED_ROOT: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
@@ -395,6 +421,12 @@ static HOSTED_ROOT: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(No
 pub fn prewarm_hosted(argv: &[String], env: std::collections::HashMap<String, String>, cwd: PathBuf) {
     let _one = HOSTED.lock().unwrap_or_else(|e| e.into_inner());
     take_pending_reset();
+    if request_waiting() {
+        // Another request (often another worktree's) is waiting: its turn comes first; reading this root ahead would hold it.
+        eprint_host(b"analyze: read-ahead skipped: a request is waiting\n");
+        *HOSTED_ROOT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        return;
+    }
     let argv = argv.to_vec();
     let scope = dq_hostio::Scope { env, cwd, sink: std::sync::Arc::new(|_, _| {}) };
     let done = std::thread::Builder::new().name("analyze-prewarm".into()).stack_size(64 << 20).spawn(move || {

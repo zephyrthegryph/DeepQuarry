@@ -315,6 +315,8 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 
 /// Makes every survivor a record in R.ordered (a shape with a relative priority, the parity check): the walk then reads the records.
 /proc/op_fast_materialize(datum/op_resolution/R)
+	if(isnull(R.fast_rows))
+		return // already records in R.ordered (a shape with a relative priority makes them when the resolution is built); making them again would empty R.ordered
 	while(op_fast_more(R))
 		pass()
 	var/list/made = list()

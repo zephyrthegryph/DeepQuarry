@@ -61,3 +61,23 @@
 	var/list/failed = K.decode(RUSTG_JOB_ERROR)
 	TEST_ASSERT_NULL(failed[1], "a panicked job has no result")
 	TEST_ASSERT_NOTNULL(failed[2], "and an error")
+
+/// An input whose resolve() throws: world.input_run() must put usr back before the fault goes on.
+/datum/input_event/test_throwing
+
+/datum/input_event/test_throwing/resolve()
+	CRASH("deliberate input fault")
+
+/// A thrown input handler leaves usr as it was: the rest of the tick never runs as the faulting player's mob.
+/datum/unit_test/kernel_input_run_restores_usr
+	boot_needs = list()
+
+/datum/unit_test/kernel_input_run_restores_usr/Run()
+	var/mob/before = usr
+	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human)
+	var/datum/input_event/test_throwing/E = new(actor)
+	try
+		world.input_run(actor, E)
+	catch
+		// the fault goes on to the caller (the inbox drain reports it); here it is expected
+	TEST_ASSERT_EQUAL(usr, before, "usr is put back after the throw")

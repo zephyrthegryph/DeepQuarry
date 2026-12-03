@@ -380,6 +380,39 @@ CAPABILITIES(/obj/item/dq_forms_keeps)
 	TEST_ASSERT(!QDELETED(held), "a holding keeps_if() keeps it")
 	TEST_ASSERT(!init_discard_pending?[held], "and leaves no mark")
 
+/// Counts how many were made (its keeps_if() always holds).
+GLOBAL_VAR_INIT(dq_forms_keeps_children_made, 0)
+/obj/item/dq_forms_keeps_child
+
+/obj/item/dq_forms_keeps_child/proc/count_made()
+	GLOB.dq_forms_keeps_children_made++
+	return TRUE
+
+CAPABILITIES(/obj/item/dq_forms_keeps_child)
+	keeps_if(PROC_REF(count_made))
+
+/// A keeps_if() holder with starting contents.
+/obj/item/dq_forms_keeps_parent
+	var/obj/item/dq_forms_keeps_child/child
+
+/obj/item/dq_forms_keeps_parent/proc/on_a_mob()
+	return ismob(loc)
+
+CAPABILITIES(/obj/item/dq_forms_keeps_parent)
+	keeps_if(PROC_REF(on_a_mob))
+	owns_one(nameof(child), /obj/item/dq_forms_keeps_child, starts = /obj/item/dq_forms_keeps_child)
+
+/// An atom a failed keeps_if() discards skips the rest of lifeform_init() (registries, radio, adjacency) and is still discarded cleanly.
+/datum/unit_test/dq_forms_keeps_if_stops_init/Run()
+	var/turf/T = dq_containment_floor()
+	var/obj/item/dq_forms_keeps_parent/loose = new(T)
+	TEST_ASSERT(QDELETED(loose), "a failed keeps_if() discards the atom")
+	TEST_ASSERT(!loose.child || QDELETED(loose.child), "and what it already owned goes with it")
+	TEST_ASSERT(!init_discard_pending?[loose], "and leaves no mark")
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	var/obj/item/dq_forms_keeps_parent/held = allocate(/obj/item/dq_forms_keeps_parent, H)
+	TEST_ASSERT(!QDELETED(held) && held.child, "a kept one still gets its contents")
+
 /// owns_one(starts_set =, on_lost =): the occupant is configured once built; the holder hears it leave.
 /obj/item/dq_forms_set_child
 	var/tuned = 0

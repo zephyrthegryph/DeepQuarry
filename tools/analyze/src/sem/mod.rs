@@ -111,6 +111,9 @@ pub struct Sem {
     env_key: u128,
     file_keys: HashMap<dreammaker::FileId, u128>,
     structure: std::sync::OnceLock<u128>,
+    /// [`Sem::type_digest`] and [`Sem::proc_name_digest`]'s table, once.
+    types_only: std::sync::OnceLock<u128>,
+    proc_names: std::sync::OnceLock<HashMap<String, u64>>,
     /// [`Sem::placement_digest`], once.
     placement: std::sync::OnceLock<u128>,
     globals: std::sync::OnceLock<globals::GlobalIndex>,
@@ -176,8 +179,18 @@ impl Sem {
         };
         let t_build = std::time::Instant::now();
         let parsed = if real { model_store::obtain(root, tree, &dme_path)? } else { parse_dme(&dme_path, &[], None)? };
-        let model_store::Parsed { objtree, files: file_list, errors, env, structure, .. } = parsed;
-        let env_key = if real { env.unwrap_or_else(|| model_store::environment(tree, root, &dme_path, &file_list)) } else { 0 };
+        let model_store::Parsed { objtree, files: file_list, errors, env, structure, tail, .. } = parsed;
+        let (env_key, tail) = if real {
+            match (env, tail) {
+                (Some(e), Some(t)) => (e, Some(t)),
+                _ => {
+                    let (e, t) = model_store::environment(tree, root, &dme_path, &file_list);
+                    (e, Some(t))
+                }
+            }
+        } else {
+            (0, None)
+        };
         let t_parsed = t_build.elapsed();
         let mut files: HashMap<dreammaker::FileId, String> = HashMap::new();
         let mut def_index: HashMap<String, Vec<(u32, String, String)>> = HashMap::new();
@@ -286,8 +299,19 @@ impl Sem {
         if dq_hostio::var("DQ_ANALYZE_TRACE").is_ok() {
             eprintln!("analyze: sem build: parse {:.1?}, index {:.1?}, layering {:.1?}", t_parsed, t_indexed - t_parsed, t_build.elapsed() - t_indexed);
         }
-        let file_keys: HashMap<dreammaker::FileId, u128> = files.iter().filter_map(|(id, rel)| tree.get(rel).map(|f| (*id, f.hash))).collect();
-        Ok(Sem { objtree, files, layering_type_defs, layering_owner_defs, root: root.to_path_buf(), errors, def_index, type_loc, touched: Default::default(), touched_rel: Default::default(), full: real, env_key, file_keys, structure: structure.map(std::sync::OnceLock::from).unwrap_or_default(), placement: Default::default(), globals: Default::default(), writes: Default::default() })
+        // A tail file's bodies are also a function of the tail's directives (`model_store::TailKeys`): its key carries their digest.
+        let tail_ids: std::collections::HashSet<dreammaker::FileId> = tail.as_ref().map(|t| t.paths.iter().filter_map(|p| file_list.get_id(p)).collect()).unwrap_or_default();
+        let tail_digest = tail.as_ref().map(|t| t.digest).unwrap_or(0);
+        let file_keys: HashMap<dreammaker::FileId, u128> = files
+            .iter()
+            .filter_map(|(id, rel)| {
+                tree.get(rel).map(|f| {
+                    let key = if tail_ids.contains(id) { crate::incr::mix(&[f.hash, tail_digest]) } else { f.hash };
+                    (*id, key)
+                })
+            })
+            .collect();
+        Ok(Sem { objtree, files, layering_type_defs, layering_owner_defs, root: root.to_path_buf(), errors, def_index, type_loc, touched: Default::default(), touched_rel: Default::default(), full: real, env_key, file_keys, structure: structure.map(std::sync::OnceLock::from).unwrap_or_default(), types_only: Default::default(), proc_names: Default::default(), placement: Default::default(), globals: Default::default(), writes: Default::default() })
     }
 
     pub fn rel(&self, loc: Location) -> &str {
@@ -422,6 +446,67 @@ impl Sem {
         })
     }
 
+    /// [`structure_digest`](Self::structure_digest) without the procs: types and parents, each var's declaration and initial constant. A
+    /// walk reads the procs by name ([`proc_ref`](Self::proc_ref), [`global_proc`](Self::global_proc), `ReadsEngine::overrides`), each
+    /// recorded as a `walk_cache::Dep::ProcName` and digested by [`proc_name_digest`](Self::proc_name_digest): a proc added under a
+    /// name no walk looked up keeps every stored walk. (Types stay in the context: recording every type a walk looks up cost more in
+    /// validation and in walks redone between `analyze gen` passes than a new type's redone walks.)
+    pub fn type_digest(&self) -> u128 {
+        *self.types_only.get_or_init(|| {
+            let mut h = blake3::Hasher::new();
+            for t in self.objtree.iter_types() {
+                let ty = t.get();
+                h.update(ty.path.as_bytes());
+                h.update(b"<");
+                if let Some(p) = t.parent_type() {
+                    h.update(p.get().path.as_bytes());
+                }
+                for (name, v) in &ty.vars {
+                    h.update(b"|v");
+                    h.update(name.as_bytes());
+                    if let Some(d) = &v.declaration {
+                        h.update(format!("{}:{}:{:?}", d.var_type.flags.bits(), d.var_type.type_path.join("/"), d.var_type.input_type).as_bytes());
+                    }
+                    h.update(format!("={:?}", v.value.constant).as_bytes());
+                }
+                h.update(b"\n");
+            }
+            u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap())
+        })
+    }
+
+    /// Every type's entry for the proc `name`, digested: which types have one, in type order, each definition's parameters, whether it
+    /// has a body and the file it is in, and the declaration. What a walk that looked `name` up on any type can have seen of the procs
+    /// (the bodies it entered are `walk_cache::Dep::Proc`).
+    pub fn proc_name_digest(&self, name: &str) -> u64 {
+        let all = self.proc_names.get_or_init(|| {
+            let mut hs: HashMap<String, blake3::Hasher> = HashMap::new();
+            for t in self.objtree.iter_types() {
+                let ty = t.get();
+                for (pname, p) in &ty.procs {
+                    let h = hs.entry(pname.clone()).or_default();
+                    h.update(ty.path.as_bytes());
+                    h.update(b"(");
+                    for value in &p.value {
+                        h.update(b"(");
+                        for prm in value.parameters.iter() {
+                            h.update(format!("{}:{}:{}:{:?},", prm.name, prm.var_type.flags.bits(), prm.var_type.type_path.join("/"), prm.input_type).as_bytes());
+                        }
+                        h.update(if value.code.has_body() { b")b" } else { b")n" });
+                        h.update(self.file_of(value.location).unwrap_or("").as_bytes());
+                    }
+                    if let Some(d) = &p.declaration {
+                        h.update(format!("d{:?}{}{:?}", d.kind, d.flags.bits(), d.return_type).as_bytes());
+                    }
+                    h.update(b"\n");
+                }
+            }
+            hs.into_iter().map(|(k, h)| (k, u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().unwrap()))).collect()
+        });
+        // A name no type defines digests as one value of its own (a walk that found nothing sees it appear).
+        all.get(name).copied().unwrap_or(5) | 1
+    }
+
     /// A digest of where the structure sits: the file of every type, var declaration and proc definition (no lines). With
     /// [`structure_digest`](Self::structure_digest) it names what a judgement may read about the rest of the model besides
     /// declarations (`VarSig::file`, `Sem::rel` of another definition), so a judgement kept per file under both is current
@@ -491,10 +576,12 @@ impl Sem {
     }
 
     pub fn proc_ref(&self, ty: &str, name: &str) -> Option<ProcRef<'_>> {
+        walk_cache::record(|| walk_cache::Dep::ProcName(name.to_string()));
         self.ty(ty)?.get_proc(name)
     }
 
     pub fn global_proc(&self, name: &str) -> Option<ProcRef<'_>> {
+        walk_cache::record(|| walk_cache::Dep::ProcName(name.to_string()));
         self.objtree.root().get_proc(name)
     }
 
@@ -635,6 +722,8 @@ pub fn parse_for_checker_with_env(dme_path: &Path, config_dme: &Path, env: Parse
 
 fn parse_source_env(dme_path: &Path, preregister: &[PathBuf], source: Source, history: bool, checker: Option<&Path>, env: Option<ParseEnvironment>) -> Result<model_store::Parsed, String> {
     let config = checker.map(|p| p.to_path_buf());
+    // A few files parsed alone: record where they mention each type (what a splice needs to place a type's location).
+    let alone = matches!(source, Source::Alone(..));
     const BATCH: usize = 8192;
     let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<dreammaker::lexer::LocatedToken>>(64);
     let dme_for_pp = dme_path.to_path_buf();
@@ -699,6 +788,7 @@ fn parse_source_env(dme_path: &Path, preregister: &[PathBuf], source: Source, hi
     }
     let fatal;
     let objtree = {
+        dreammaker::objtree::record_mentions(alone);
         let mut parser = dreammaker::parser::Parser::new(&parse_ctx, rx.into_iter().flatten());
         parser.enable_procs();
         dreammaker::parser::hold_parse_summary(config.is_some());
@@ -711,6 +801,7 @@ fn parse_source_env(dme_path: &Path, preregister: &[PathBuf], source: Source, hi
         }
         tree
     };
+    let mentions = dreammaker::objtree::take_mentions();
     let (ctx, defines) = match pp_thread.join() {
         Ok(r) => r?,
         Err(_) => return Err("preprocessor thread panicked".to_string()),
@@ -734,7 +825,7 @@ fn parse_source_env(dme_path: &Path, preregister: &[PathBuf], source: Source, hi
         stream.sort_by_key(|e| { let l = e.location(); (l.file, l.line, l.column) });
         model_store::CheckerDiagnostics { stream, summary: dreammaker::parser::take_parse_summary(), finish }
     });
-    Ok(model_store::Parsed { objtree, files: ctx.clone_file_list(), errors, env: None, structure: None, defines, raw, fatal })
+    Ok(model_store::Parsed { objtree, files: ctx.clone_file_list(), errors, env: None, structure: None, defines, raw, fatal, tail: None, mentions: mentions.filter(|_| alone) })
 }
 
 /// One line of a file as the layering index reads it (see `Sem::build_with`).
@@ -809,6 +900,14 @@ impl SemBox {
     /// The model's object tree, when nothing else holds the box any more (the end of a run: `model_store::keep_resident`).
     pub(crate) fn into_objtree(b: std::sync::Arc<SemBox>) -> Option<ObjectTree> {
         std::sync::Arc::try_unwrap(b).ok()?.sem.map(|s| s.objtree)
+    }
+
+    /// [`into_objtree`](Self::into_objtree) with the model's structure digest (computed now if the run did not).
+    pub(crate) fn into_objtree_and_structure(b: std::sync::Arc<SemBox>) -> Option<(ObjectTree, u128)> {
+        std::sync::Arc::try_unwrap(b).ok()?.sem.map(|s| {
+            let d = s.structure_digest();
+            (s.objtree, d)
+        })
     }
 }
 

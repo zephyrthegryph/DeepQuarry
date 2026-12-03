@@ -10,6 +10,9 @@
 	var/result
 	var/fault = FALSE
 	var/list/order
+	var/datum/bad_member
+	var/datum/work_item/rest_item
+	var/rest_until = 0
 
 /datum/test_work_owner/proc/record(dt)
 	calls += 1
@@ -21,6 +24,20 @@
 /datum/test_work_owner/proc/record_member(datum/member, dt)
 	members_seen[member] = (members_seen[member] || 0) + 1
 	dts += dt
+	return result
+
+/// record_member(), but `bad_member` throws.
+/datum/test_work_owner/proc/record_member_bad(datum/member, dt)
+	members_seen[member] = (members_seen[member] || 0) + 1
+	if(member == bad_member)
+		CRASH("deliberate member fault")
+	return result
+
+/// record(), and asks for a rest from inside the run (as the garbage system's HardDelete() calls system/postpone()).
+/datum/test_work_owner/proc/record_postpone(dt)
+	calls += 1
+	if(rest_item)
+		rest_item.postponed_to = rest_until
 	return result
 
 /datum/test_work_owner/proc/is_open()
@@ -135,8 +152,24 @@
 	TEST_ASSERT(!faulty.wake(), "an idle wake does not revive a fault-parked item")
 	TEST_ASSERT(faulty.parked && faulty.fault_parked, "the faulted item stays parked after the wake")
 	F.fault = FALSE
-	K.run_item(faulty, WORK_TEST_LIMIT, now + 1000)
-	TEST_ASSERT_EQUAL(faulty.faults, KERNEL_FAULT_PARK, "the fault-parked item did not run after the wake")
+	var/calls_parked = length(F.calls)
+	var/parked_at = now - 10
+	TEST_ASSERT_EQUAL(faulty.next_run, parked_at + KERNEL_FAULT_REST(1), "the park rests one cool-down")
+	K.run_item(faulty, WORK_TEST_LIMIT, now)
+	TEST_ASSERT_EQUAL(length(F.calls), calls_parked, "the fault-parked item does not run inside its rest")
+	K.run_item(faulty, WORK_TEST_LIMIT, faulty.next_run)
+	TEST_ASSERT_EQUAL(length(F.calls), calls_parked + 1, "after its rest the fault-parked item is revived and runs")
+	TEST_ASSERT(!faulty.parked && !faulty.fault_parked, "the revival clears the park")
+	TEST_ASSERT_EQUAL(faulty.fault_parks, 0, "and a clean run ends the park streak")
+	// A revived item that faults again parks at once, for twice as long.
+	F.fault = TRUE
+	faulty.consecutive_faults = KERNEL_FAULT_PARK - 1
+	faulty.fault_parks = 1
+	var/again = faulty.next_run
+	K.run_item(faulty, WORK_TEST_LIMIT, again)
+	TEST_ASSERT(faulty.fault_parked, "a revived item that faults again is parked again")
+	TEST_ASSERT_EQUAL(faulty.next_run, again + KERNEL_FAULT_REST(2), "for twice the rest")
+	F.fault = FALSE
 	TEST_ASSERT(faulty.reset_fault("unit test"), "the explicit reset revives it")
 	TEST_ASSERT(!faulty.parked && !faulty.fault_parked && faulty.consecutive_faults == 0, "the reset clears the park and the streak")
 	TEST_ASSERT(!parking.fault_parked, "an idle STEP_PARK is never a fault park")
@@ -505,3 +538,82 @@
 	TEST_ASSERT(K.phase_ms_total[KERNEL_PHASE_P] >= 0, "phase cost is accounted")
 	var/list/metrics = K.metrics()
 	TEST_ASSERT(!isnull(metrics["phases"]["P"]), "metrics() reports the phases")
+
+/datum/test_work_member/faulty_key
+
+/// A member whose step throws is that member's fault: the sweep goes on past it to the members after it, the item is
+/// never faulted or parked for it, and a member that keeps throwing is quarantined (skipped) until its rest is over.
+/datum/unit_test/kernel_work_member_fault_isolated
+	boot_needs = list()
+
+/datum/unit_test/kernel_work_member_fault_isolated/Run()
+	var/datum/controller/kernel/K = new
+	K.expect_errors = TRUE
+	var/datum/test_work_owner/O = new
+	var/key = /datum/test_work_member/faulty_key
+	var/datum/test_work_member/first = new
+	var/datum/test_work_member/bad = new
+	var/datum/test_work_member/last = new
+	member_join(key, first)
+	member_join(key, bad)
+	member_join(key, last)
+	O.bad_member = bad
+	var/bad_h = handle_of(bad)
+	var/datum/work_item/test_fixture/W = K.register_work(/datum/test_work_owner/faulty, test_work_item(O, TYPE_PROC_REF(/datum/test_work_owner, record_member_bad), interval = 10, members = key))
+	var/now = 100
+	for(var/i in 1 to KERNEL_MEMBER_QUARANTINE)
+		TEST_ASSERT(K.run_item(W, WORK_TEST_LIMIT, now), "pass [i] completes despite the throwing member")
+		now += 10
+	TEST_ASSERT_EQUAL(O.members_seen[first], KERNEL_MEMBER_QUARANTINE, "the member before the thrower ran every pass")
+	TEST_ASSERT_EQUAL(O.members_seen[last], KERNEL_MEMBER_QUARANTINE, "the member after the thrower ran every pass")
+	TEST_ASSERT_EQUAL(W.consecutive_faults, 0, "the item itself never faulted")
+	TEST_ASSERT(!W.parked && !W.fault_parked, "and was never parked")
+	TEST_ASSERT_EQUAL(W.faults, KERNEL_MEMBER_QUARANTINE, "each member runtime is counted")
+	TEST_ASSERT(!isnull(ALAZYACCESS(W.member_quarantine, bad_h)), "the member that kept throwing is quarantined")
+	TEST_ASSERT_EQUAL(W.quarantines, 1, "once")
+	K.run_item(W, WORK_TEST_LIMIT, now)
+	TEST_ASSERT_EQUAL(O.members_seen[bad], KERNEL_MEMBER_QUARANTINE, "a quarantined member is skipped")
+	TEST_ASSERT_EQUAL(O.members_seen[last], KERNEL_MEMBER_QUARANTINE + 1, "while the others run")
+	// After its rest it is let back in; still throwing, it is quarantined again at once, for longer.
+	var/back = W.member_quarantine[bad_h]
+	K.run_item(W, WORK_TEST_LIMIT, back)
+	TEST_ASSERT_EQUAL(O.members_seen[bad], KERNEL_MEMBER_QUARANTINE + 1, "after its rest the member runs again")
+	TEST_ASSERT(ALAZYACCESS(W.member_quarantine, bad_h) >= back + KERNEL_FAULT_REST(2), "one more fault quarantines it again, for longer")
+	// Fixed: it is let back in and its streak ends on a clean run.
+	O.bad_member = null
+	K.run_item(W, WORK_TEST_LIMIT, W.member_quarantine[bad_h])
+	TEST_ASSERT_EQUAL(O.members_seen[bad], KERNEL_MEMBER_QUARANTINE + 2, "a fixed member runs")
+	TEST_ASSERT_NULL(ALAZYACCESS(W.member_faults, bad_h), "and its fault streak is gone")
+	// Leaving the key forgets its fault state (no reference is kept).
+	O.bad_member = bad
+	K.run_item(W, WORK_TEST_LIMIT, W.next_run)
+	TEST_ASSERT(!isnull(ALAZYACCESS(W.member_faults, bad_h)), "a new fault starts a streak")
+	K.member_left(key, bad) // what member_leave() tells the live kernel
+	TEST_ASSERT_NULL(ALAZYACCESS(W.member_faults, bad_h), "a member that left is forgotten")
+	member_purge(bad)
+	member_purge(first)
+	member_purge(last)
+	qdel(first)
+	qdel(bad)
+	qdel(last)
+
+/// A rest asked for from inside the run (system/postpone() from the garbage system's HardDelete()) outlasts the due date the run sets.
+/datum/unit_test/kernel_work_postpone_inside_run
+	boot_needs = list()
+
+/datum/unit_test/kernel_work_postpone_inside_run/Run()
+	var/datum/controller/kernel/K = new
+	K.expect_errors = TRUE
+	var/datum/test_work_owner/O = new
+	var/datum/work_item/test_fixture/W = K.register_work(/datum/test_work_owner/c, test_work_item(O, TYPE_PROC_REF(/datum/test_work_owner, record_postpone), interval = 10))
+	O.rest_item = W
+	O.rest_until = 150
+	K.run_item(W, WORK_TEST_LIMIT, 100)
+	TEST_ASSERT_EQUAL(W.next_run, 150, "the rest asked for inside the run is kept, not overwritten by now + interval")
+	O.rest_item = null
+	K.run_item(W, WORK_TEST_LIMIT, 120)
+	TEST_ASSERT_EQUAL(length(O.calls), 1, "the item does not run inside its rest")
+	K.run_item(W, WORK_TEST_LIMIT, 150)
+	TEST_ASSERT_EQUAL(length(O.calls), 2, "it runs when the rest is over")
+	TEST_ASSERT_EQUAL(W.next_run, 160, "and then keeps its interval")
+	TEST_ASSERT_EQUAL(W.postponed_to, 0, "the spent rest is cleared")
