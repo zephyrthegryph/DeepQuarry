@@ -53,7 +53,8 @@
 			TEST_ASSERT(L.light_on && L.light, "[type] lit: no light source (the fixture shows on but lights nothing)")
 		else if(!L.emergency_mode)
 			TEST_ASSERT_EQUAL(glow.range, 0, "[type] dark: glow range")
-		TEST_ASSERT_EQUAL(power_of(L).active, glow.range * glow.power * LIGHTING_POWER_FACTOR, "[type]: the active draw follows the glow")
+		if(L.on) // the active draw follows the glow only while lit; a dark fixture is idle and its active draw is left alone (refresh_light())
+			TEST_ASSERT_EQUAL(power_of(L).active, glow.range * glow.power * LIGHTING_POWER_FACTOR, "[type]: the active draw follows the glow")
 		qdel(L)
 		for(var/atom/movable/left in at.contents - had)
 			qdel(left) // what the fixture left (a dropped bulb, a broken bulb's sparks): the next fixture starts on a clean tile

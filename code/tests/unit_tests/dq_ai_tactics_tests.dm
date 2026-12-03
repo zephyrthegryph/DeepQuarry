@@ -94,6 +94,7 @@ CAPABILITIES(/mob/living/simple_mob/combat_ai_tactics_subject)
 /datum/unit_test/dq_ai_tactic_attacks_are_ops
 
 /datum/unit_test/dq_ai_tactic_attacks_are_ops/Run()
+	set_global(nameof(GLOB.hop_cache_hits), GLOB.hop_cache_hits) // the target's moves count hits on a counter the leak guard watches
 	var/list/pair = ai_pair(ai_floor(0), ai_floor(3))
 	var/mob/living/simple_mob/S = pair[1]
 	var/mob/living/carbon/human/H = pair[2]
