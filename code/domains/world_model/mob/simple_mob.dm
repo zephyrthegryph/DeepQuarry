@@ -159,7 +159,10 @@ CAPABILITIES(/mob/living/simple_mob)
 	per_type(nameof(friendly), PROC_REF(build_friendly), copy_on_write = TRUE)
 	per_type(nameof(attacktext), PROC_REF(build_attacktext), copy_on_write = TRUE)
 	configure(atom_rules(armor_spec = "bio=100;rad=100"))
-	op("toggle_vore_icons", menu(desc = "Toggle visibility of changed mob sprite when you have eaten other things."), label("Toggle Vore Sprite"), needs(req_self()), then(PROC_REF(toggle_vore_icons_op)))
+	// Another player's toggles on an animal beside them, in the Inspect tab's actions (vore/eating/simple_animal.dm).
+	op("toggle_animal_digestion", menu(desc = "Enables digestion on this mob for 20 minutes."), label("Toggle Animal's Digestion"), when(PROC_REF(vore_toggles_offered)), when(req_actor_kind(/mob/living/carbon/human)), needs(req_adjacent(), req_capable(), req(PROC_REF(vore_toggle_belly_ready))), then(PROC_REF(toggle_digestion_op)))
+	op("toggle_animal_gurgle", menu(desc = "Switches between Fancy and Classic sounds on this mob."), label("Toggle Animal's Gurgle Sounds"), when(PROC_REF(vore_toggles_offered)), when(req_actor_kind(/mob/living)), needs(req_adjacent(), req_capable(), req(PROC_REF(vore_toggle_belly_ready))), then(PROC_REF(toggle_fancygurgle_op)))
+	op("toggle_vore_icons", menu(button = "Toggle Vore Sprite", bind = "ability_toggle_vore_icons", desc = "Toggle visibility of changed mob sprite when you have eaten other things.", category = ABILITY_CATEGORY_GENERAL), label("Toggle Vore Sprite"), needs(req_self()), then(PROC_REF(toggle_vore_icons_op)))
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(simple_mob_blast))))
 	on_notice(/datum/notice/bumped, then(PROC_REF(bumped_by)))
 	configure(living_rules(vore_capacity = 1, use_modern_ai = TRUE, has_huds = TRUE))
@@ -617,7 +620,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 /mob/living/simple_mob/init_vore(force)
 	if(force)
 		set_vore_active(TRUE)
-		voremob_loaded = TRUE
+		set_voremob_loaded(TRUE)
 	if(!vore_active || nature_of(src).no_vore || !voremob_loaded)
 		return
 
@@ -626,9 +629,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	if(!soulgem)
 		rel_set(src, nameof(soulgem), new /obj/soulgem(src))
 
-	// Since they have bellies, add verbs to toggle settings on them.
-	grant(src, granted_verb(/mob/living/simple_mob/proc/toggle_digestion), src)
-	grant(src, granted_verb(/mob/living/simple_mob/proc/toggle_fancygurgle), src)
+	// Its digestion and gurgle toggles are ops offered once the bellies are loaded (vore_toggles_offered()).
 	grant(src, granted_verb(/mob/living/proc/vertical_nom), src)
 	grant(src, granted_verb(/mob/living/simple_mob/proc/animal_nom), src)
 	grant(src, granted_verb(/mob/living/proc/shred_limb), src)

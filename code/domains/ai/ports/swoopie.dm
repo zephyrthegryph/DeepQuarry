@@ -1,7 +1,7 @@
 // Swoopie port — restores the swoop_pests / swoop_trash toggles that lived
 // on the deleted /datum/ai_holder/simple_mob/retaliate/swoopie subtype.
 //
-// The settings live on the mob itself now. The change_settings verb toggles
+// The settings live on the mob itself now. The change_settings op toggles
 // them; a custom target selector consults them when picking a target.
 
 /mob/living/simple_mob/vore/aggressive/corrupthound/swoopie
@@ -38,38 +38,32 @@ TYPE_TABLE(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie, get_ai_t
 		return null
 	return closest_selector.select(brain, filtered)
 
-// Override the change_settings verb to actually flip the toggles now.
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/verb/change_settings()
-	set name = "Change Settings"
-	set desc = "Change the swoopie's settings"
-	set category = VERB_CAT_IC
-	set src in oview(1)
-	settings_request_stage(usr)
+// Its owner's allies set the toggles with the swoopie's change_settings op (the Inspect tab's actions), while no player controls it: a controlled
+// swoopie picks its own targets.
 
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/settings_request_stage(mob/user, setting)
-	if(!user || QDELETED(user))
-		return
-	if(!ai_brain || !IIsAlly(user))
-		to_chat(user, span_warning("\The [src] does not respond to your input."))
-		return
-	if(isnull(setting))
-		open_request(src, /datum/prompt/choice/swoopie_settings, PROC_REF(settings_request_answered), answerer = user, question = "Toggle Swoopie Swooping Options", title = "Swoopie Options", choices = list("Swoop Pests", "Swoop Trash"))
-		return
-	switch(setting)
+/// Whether the swoopie offers its settings to `A.actor`: someone else, and no player is in it.
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/settings_offered(datum/act/op/A)
+	return A.actor != src && !ckey
+
+/// Requirement: it listens only to an ally, and only while its brain runs it.
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/settings_ready(datum/act/op/A)
+	return (ai_brain && IIsAlly(A.actor)) ? null : span_warning("\The [src] does not respond to your input.")
+
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/change_settings_op(datum/act/op/A)
+	var/mob/user = A.actor
+	switch(A.step_value("setting"))
 		if("Swoop Pests")
 			swoop_pests = !swoop_pests
 			to_chat(user, "You press a button on \the [src], [swoop_pests ? "" : "de"]activating its pest seeking routines!")
 		if("Swoop Trash")
 			swoop_trash = !swoop_trash
 			to_chat(user, "You press a button on \the [src], [swoop_trash ? "" : "de"]activating its trash seeking routines!")
-	ai_brain.invalidate_selection()
-
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/settings_request_answered(datum/act/request/context)
-	if(!context.answer)
-		return
-	settings_request_stage(context.request.answerer, context.answer.value)
-	if(!QDELETED(src))
-		SStgui.update_uis(src)
+		else
+			return OP_FAILED
+	log_input("Input: [key_name(user)] set [src] ([type]): pests [swoop_pests], trash [swoop_trash].")
+	ai_brain?.invalidate_selection()
+	SStgui.update_uis(src)
+	return OP_OK
 
 /datum/prompt/choice/swoopie_settings
 	timeout = 0

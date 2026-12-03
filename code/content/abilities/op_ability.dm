@@ -153,11 +153,21 @@
 
 /// Makes the mob's ability list match the ops with a button that it and what it carries have now: an entry for each, none for an op it lost.
 /// `leaving`: a source on its way out (op_ability_sources()).
-/mob/proc/sync_op_abilities(datum/leaving = null)
+///
+/// A player's own op that its requirements hide from them now (a changeling's evolution menu on someone who is not one, the hardsuit
+/// interface outside a suit: FAILS_HIDDEN, when()) is no entry: the tab lists what they could use or what is refused with a reason, as the
+/// Inspect tab's Actions list does. `own_shown` is that answer (op_own_shown_keys(): the mob's own op menu), and only the tab's push reads it
+/// (/datum/ability_panel/push(), every push), so an op that comes into view joins the list then. Any other sync of a player's mob (an equip, a
+/// grant) leaves their own entries as they are and asks for a push: it may run inside a draw or a requirement, where reading the whole menu
+/// is not allowed. A mob with no player keeps every button op: nobody sees its tab, and reading the menu of every mob that equips a thing
+/// would cost more than the entries.
+/mob/proc/sync_op_abilities(datum/leaving = null, list/own_shown = null)
 	var/list/wanted = list()
 	var/list/sources = op_ability_sources(leaving)
+	// A player's own entries wait for the push's menu read.
+	var/own_deferred = client && isnull(own_shown)
 	for(var/datum/source as anything in sources)
-		if(source == leaving)
+		if(source == leaving || (source == src && own_deferred))
 			continue
 		var/section = sources[source]
 		// Read from each index's interned button table: a capability change (every equip and drop) walks the activations, not every op of the mob.
@@ -167,15 +177,27 @@
 				var/id = source == src ? key : op_ability_sync_id(source, key)
 				if(wanted[id] || (source != src && !op_button_offered(source, index, key)))
 					continue
+				if(source == src && own_shown && !own_shown[key])
+					continue
 				var/list/button = buttons[key]
 				wanted[id] = list(source, key, button[1], section || button[2] || ABILITY_CATEGORY_SPECIES)
+	var/changed = FALSE
 	for(var/datum/action/op_ability/entry in actions?.Copy())
+		if(own_deferred && !entry.action_target())
+			continue
 		var/id = entry.sync_id()
 		if(!wanted[id])
 			entry.Remove(src)
 			spent(entry)
+			changed = TRUE
 		else
 			wanted -= id
+	if(length(wanted))
+		changed = TRUE
+	if(own_deferred)
+		abilities_changed()
+	if(changed && client)
+		log_input("Ability: [key_name(src)] ability list synced[own_deferred ? " (own ops wait for the tab's push)" : ""]: [length(wanted)] added.")
 	for(var/id in wanted)
 		var/list/row = wanted[id]
 		var/datum/source = row[1]
@@ -186,3 +208,9 @@
 		if(source != src)
 			entry.button_icon_state = null // the button shows the thing it is for
 		entry.Grant(src)
+
+/// The keys of the mob's own ops its op menu lists for it now (usable, or refused with a reason): key -> TRUE. An op a requirement hides is not one.
+/mob/proc/op_own_shown_keys()
+	. = list()
+	for(var/list/row as anything in op_menu(src, src, null))
+		.[row["key"]] = TRUE
