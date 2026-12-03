@@ -90,17 +90,17 @@ CAPABILITIES(/obj/item/storage)
 	log_input("Input: [key_name(A.actor)] clicked the carried [src] ([type]) once: not opened (a double click opens it).")
 	return OP_OK
 
-/// A double click opens a storage the person carries (a single click does not: the storage capability's "hold" op answers it). It runs the
-/// capability's "open" op with what is in the active hand (nothing when that is the storage itself), so the op's own conditions decide (an empty hand, the storage on the person, a locked
-/// case's show_to()); what the op does not take goes on to the mob's double click.
+/// A double click opens a storage the person carries, whatever is in the active hand (a single click does not: the storage capability's "hold" op
+/// answers it, and the inbox holds the first click of a double click and drops it when this takes the double click, so a held item is not put in
+/// first). It runs the capability's "open" op with an empty hand: opening is not a use of the held item, and the op's own conditions decide the
+/// rest (the storage on the person, a locked case's show_to()). What the op does not take goes on to the mob's double click, and the held first
+/// click runs as the single click it was (a bag on the floor still takes the held item).
 /obj/item/storage/proc/open_on_double_click(datum/act/input/A)
 	var/mob/user = A.actor
 	if(!user)
 		return INPUT_FALLTHROUGH
 	var/obj/item/held = user.get_active_hand()
-	if(held == src)
-		held = null // the storage in the active hand is the one opened, not an item used on it
-	var/datum/op_result/result = perform_op(user, src, "storage.open", held, ORIGIN_CLICK)
+	var/datum/op_result/result = perform_op(user, src, "storage.open", null, ORIGIN_CLICK)
 	var/opened = result && result.outcome != ACT_REFUSED
 	log_input("Input: [key_name(user)] double-clicked [src] ([type]) holding [held ? "[held] ([held.type])" : "nothing"]: [opened ? "opened" : "not opened ([result?.reason || "no outcome"])"].")
 	return opened ? TRUE : INPUT_FALLTHROUGH

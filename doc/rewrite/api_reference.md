@@ -528,10 +528,10 @@ Notes: one wheel deadline per owner; timers are rows in the owner's record. A wh
 
 #### Input: `click_on()`, `double_click_on()`, `drag_onto()`, `drag_over()`, `hover()`, `tooltip()`
 Need: react to mouse input. One path: only `code/engine/kernel/entry.dm` overrides BYOND's `Click`, `DblClick`, `MouseDrop` and the other mouse procs; it reads `usr` once and builds a typed `/datum/input_event`.
-Defined: `code/engine/lifeforms/input.dm:27`; `input_submit` at `code/engine/kernel/inbox.dm:553`
+Defined: `code/engine/lifeforms/input.dm:27`; `input_submit` at `code/engine/kernel/inbox.dm:616`
 Example: `click_on(PROC_REF(dir_clicked))`, `code/content/admin/verbs/buildmode.dm:72`; `drag_onto(PROC_REF(rig_dragged))`, `code/content/clothing/spacesuits/rig/rig.dm:119`
 Replaces / bans: any native mouse-proc override (`mouse_override`, hard ban, generated code included).
-Notes: handler `x(datum/act/input/A)` with `A.actor`, `A.over`, `A.entered`, `A.params`. `INPUT_FALLTHROUGH` (`code/defines/engine/declare/lifeforms.dm:105`) sends the input on to default handling. A subtype re-declaring the form replaces the parent's entry; override the parent's handler and call `..()` to extend.
+Notes: handler `x(datum/act/input/A)` with `A.actor`, `A.over`, `A.entered`, `A.params`. `INPUT_FALLTHROUGH` (`code/defines/engine/declare/lifeforms.dm:105`) sends the input on to default handling. A subtype re-declaring the form replaces the parent's entry; override the parent's handler and call `..()` to extend. A plain click on a type that declares its own `double_click_on()` (not its `click_on()` handler again) is held for `INPUT_DOUBLE_CLICK_WINDOW` and dropped when the DblClick on it is taken by that entry, so a double click never does the single click's work too; any other click resolves at once.
 
 #### `ACTION(name, fields..., FIXED, notice =)` and `ACT_ATTEMPT(E, token, args)`, `act_done(A)`, `act_cancel(A)`
 Need: a typed world event that others may refuse, take over or modify.
