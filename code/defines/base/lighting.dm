@@ -10,38 +10,16 @@
 ///Is a movable light source attached to another movable (its loc), meaning that the lighting component should go one level deeper.
 #define LIGHT_ATTACHED (1<<0)
 
-//Bay lighting engine shit, not in /code/modules/lighting because BYOND is being shit about it
-/// frequency, in 1/10ths of a second, of the lighting process
-#define LIGHTING_INTERVAL       5
-
 #define MINIMUM_USEFUL_LIGHT_RANGE 1.4
 
-/// type of falloff to use for lighting; 1 for circular, 2 for square
-#define LIGHTING_FALLOFF        1
-/// use lambertian shading for light sources
-#define LIGHTING_LAMBERTIAN     0
-/// height off the ground of light sources on the pseudo-z-axis, you should probably leave this alone
+/// Height off the ground of light sources on the pseudo-z-axis: the gameplay light level's distance falloff (client_light_level()).
 #define LIGHTING_HEIGHT         1
-/// Value used to round lumcounts, values smaller than 1/129 don't matter (if they do, thanks sinking points), greater values will make lighting less precise, but in turn increase performance, VERY SLIGHTLY.
-#define LIGHTING_ROUND_VALUE    (1 / 64)
 
-/// icon used for lighting shading effects
+/// The icon of the lighting tiles: the corner gradient state, and the white and transparent tiles.
 #define LIGHTING_ICON 'icons/effects/lighting_object.dmi'
 
-/// If the max of the lighting lumcounts of each spectrum drops below this, disable luminosity on the lighting objects.
-/// Set to zero to disable soft lighting. Luminosity changes then work if it's lit at all.
+/// A light level at or under this reads as dark (darkness checks, a fake sun's dark settings).
 #define LIGHTING_SOFT_THRESHOLD 0
-
-/// If I were you I'd leave this alone.
-#define LIGHTING_BASE_MATRIX \
-	list                     \
-	(                        \
-		1, 1, 1, 0, \
-		1, 1, 1, 0, \
-		1, 1, 1, 0, \
-		1, 1, 1, 0, \
-		0, 0, 0, 1           \
-	)                        \
 
 ///How many tiles standard fires glow.
 #define LIGHT_RANGE_FIRE 3
@@ -65,7 +43,6 @@
 
 //code assumes higher numbers override lower numbers.
 #define LIGHTING_NO_UPDATE 0
-#define LIGHTING_VIS_UPDATE 1
 #define LIGHTING_CHECK_UPDATE 2
 #define LIGHTING_FORCE_UPDATE 3
 
@@ -125,32 +102,7 @@ do { \
 #define LIGHT_BURNED 3
 
 #define SUNLIGHT_RADIUS 9 //Tiles that sunlight penetrates into shade
-#define SUNLIGHT_NONE 0
-#define SUNLIGHT_POSSIBLE 1
-#define SUNLIGHT_CURRENT 2
 #define SUNLIGHT_OVERHEAD 3
-#define SUNLIGHT_ONLY 4
-#define SUNLIGHT_ONLY_SHADE 5
-
-// Keep in mind. Lighting corners accept the bottom left (northwest) set of cords to them as input
-// Handles dynamic light
-#define GENERATE_MISSING_CORNERS(gen_for) \
-	if (!gen_for.lighting_corner_NE) { \
-		gen_for.lighting_corner_NE = new /datum/lighting_corner(gen_for.x, gen_for.y, gen_for.z, gen_for.has_dynamic_lighting()); \
-	} \
-	if (!gen_for.lighting_corner_SE) { \
-		gen_for.lighting_corner_SE = new /datum/lighting_corner(gen_for.x, gen_for.y - 1, gen_for.z, gen_for.has_dynamic_lighting()); \
-	} \
-	if (!gen_for.lighting_corner_SW) { \
-		gen_for.lighting_corner_SW = new /datum/lighting_corner(gen_for.x - 1, gen_for.y - 1, gen_for.z, gen_for.has_dynamic_lighting()); \
-	} \
-	if (!gen_for.lighting_corner_NW) { \
-		gen_for.lighting_corner_NW = new /datum/lighting_corner(gen_for.x - 1, gen_for.y, gen_for.z, gen_for.has_dynamic_lighting()); \
-	} \
-	gen_for.lighting_corners_initialised = TRUE;
-
-/// The awake sunlight handlers live in the membership store under this key (relations proposal D12): a deleted handler leaves it by itself.
-#define SUNLIGHT_AWAKE_KEY "lighting:sunlight_awake"
 
 /// A light fixture draws 2 W per luminosity * range (refresh_light(); the fixtures declare it per type, lighting_fixture_glow.dm).
 #define LIGHTING_POWER_FACTOR 2

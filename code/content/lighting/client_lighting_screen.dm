@@ -1,11 +1,9 @@
 // Client lighting, piece 4: the screen side, run by every client in client lighting mode.
 //
-// The dark base. The lighting plane master multiplies its plane over the world. The DM engine darkens through BYOND itself (a
-// dark dynamic turf is at luminosity 0, so BYOND draws it black) and through its underlays; client lighting shows every
-// dynamic turf (luminosity 1) and its floor light adds onto the plane, so without a base an unlit turf multiplies by nothing (fully
-// bright). So in client mode every client is shown a black base on
-// the lighting plane, under the floor light (client_glow_screen()), and a turf outside dynamic lighting (space, a fullbright area),
-// which the DM engine leaves bright by drawing nothing, carries a white tile on the plane over the base (client_glow_white()).
+// The dark base. The lighting plane master multiplies its plane over the world. BYOND shows every turf (luminosity 1) and the floor light
+// adds onto the plane, so without a base an unlit turf multiplies by nothing (fully bright). So every client is shown a black base on the
+// lighting plane, under the floor light (client_glow_screen()), and a turf outside dynamic lighting (space, a fullbright area) carries a
+// white tile on the plane over the base (client_glow_white()), so it stays bright.
 //
 // The floor plane. The floor's light is the corner layer's gradient underlays (lighting_smoothing.dm), drawn on PLANE_CLIENT_FLOOR, a hidden render target. The lighting plane master
 // adds that plane over its black base with a layer filter (client_glow_master_compose()): the same picture as the underlays drawn on the lighting plane itself.
@@ -156,9 +154,9 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 	// Over both, not added: under a big sprite the light is the silhouette's colour alone, never the floor's or a wall's spread on top of it.
 	M.add_filter("client_flat_over", 0, list(type = "layer", render_source = CLIENT_FLAT_RENDER_TARGET, blend_mode = BLEND_OVERLAY))
 
-/// The screen state a client wants now.
+/// The screen state a client wants now: the lighting screen objects once the lighting system is up.
 /proc/client_glow_screen_state(client/C)
-	return GLOB.client_lighting ? CLIENT_GLOW_SCREEN_BASE : CLIENT_GLOW_SCREEN_NONE
+	return SSlighting.is_initialized() ? CLIENT_GLOW_SCREEN_BASE : CLIENT_GLOW_SCREEN_NONE
 
 /// The screen objects a client in `state` is shown (tests read it). The floor and flat masters are among them: a plane with no master on the screen would draw the gradient
 /// underlays and the silhouettes straight onto the world.
@@ -191,10 +189,6 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 	client_screen_add(C, client_glow_screen(want))
 	C.lighting_screen = want
 
-/proc/client_glow_screens_sync()
-	for(var/client/C as anything in GLOB.clients)
-		client_glow_screen_sync(C)
-
 /// The white tile on `plane`: one shared appearance per plane, so a turf's underlay costs no appearance of its own.
 /proc/client_glow_white_build(plane_text)
 	var/mutable_appearance/white = mutable_appearance(LIGHTING_ICON, "transparent", CLIENT_GLOW_WHITE_LAYER, text2num(plane_text), 255, RESET_COLOR | RESET_ALPHA | RESET_TRANSFORM)
@@ -202,12 +196,12 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 
 DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_build), SC_NEVER)
 
-/// This turf, outside dynamic lighting inside a dynamic area, keeps (or loses) its white tile on the lighting plane
-/// (a turf in an area outside dynamic lighting is covered by the area's tile).
-/turf/proc/client_glow_white(on)
+/// This turf, outside dynamic lighting inside a dynamic area, takes its white tile on the lighting plane (a turf in an area outside dynamic lighting is covered
+/// by the area's tile). TRUE when it carries one.
+/turf/proc/client_glow_white()
 	underlays -= CACHED_FAST(client_glow_white_tiles, "[PLANE_LIGHTING]")
 	var/area/A = loc
-	if(on && !IS_DYNAMIC_LIGHTING(src) && IS_DYNAMIC_LIGHTING(A))
+	if(!IS_DYNAMIC_LIGHTING(src) && IS_DYNAMIC_LIGHTING(A))
 		underlays += CACHED_FAST(client_glow_white_tiles, "[PLANE_LIGHTING]")
 		return TRUE
 	return FALSE
@@ -223,8 +217,8 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 /// (a door opening) keeps its tile until its floor gradient is drawn (lighting_smooth_release_walls() releases it, client_glow_wall_release()), so the tile is never
 /// unlit between the two: the gradient takes the sampling and redraw steps to arrive, and the door swung black for that long.
 /turf/proc/client_glow_wall_sync()
-	var/opaque = GLOB.client_lighting && directional_opacity == ALL_CARDINALS
-	if(!opaque && GLOB.client_lighting && has_dynamic_lighting())
+	var/opaque = directional_opacity == ALL_CARDINALS
+	if(!opaque && has_dynamic_lighting())
 		if(client_walls_tile() in underlays)
 			GLOB.lighting_smooth_wall_kept[src] = TRUE // released once its redraw (lighting_smooth_dirty_turf() queued it) is done: lighting_smooth_release_walls()
 		return
@@ -247,7 +241,7 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 		tile = mutable_appearance(LIGHTING_ICON, "transparent", CLIENT_GLOW_WHITE_LAYER, PLANE_CLIENT_VISIBLE, 255, RESET_COLOR | RESET_ALPHA | RESET_TRANSFORM)
 	return tile
 
-/// The white tile an area outside dynamic lighting draws in client mode (its draw()), or null: BYOND draws an area's overlays on
+/// The white tile an area outside dynamic lighting draws (its draw()), or null: BYOND draws an area's overlays on
 /// every turf of the area, so the whole area stays bright for one appearance (space is most of the map's turfs).
 /proc/client_glow_area_white(area/A)
 	if(!A.client_glow_white_plane)
@@ -261,22 +255,23 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 	/// so the setter redraws the area: an area whose nothing else changes is never redrawn otherwise.
 	var/client_visible_shown = FALSE
 
-/// Everything outside dynamic lighting gets its white tile (on) or loses it, in one pass: an area outside dynamic lighting as
-/// its overlay; inside a dynamic area, a turf outside dynamic lighting as its underlay. Returns how many carry one.
-/proc/client_glow_whites_set(on)
+/// The lighting system's boot pass: everything outside dynamic lighting gets its white tile, an area outside dynamic lighting as its overlay and, inside a dynamic
+/// area, a turf outside dynamic lighting as its underlay; every area draws the visibility tile and every opaque turf joins the walls plane. Returns how many carry a
+/// white tile.
+/proc/client_glow_whites_set()
 	var/n = 0
 	var/start = REALTIMEOFDAY
 	for(var/area/A in world)
-		A.set_client_visible_shown(!!on)
+		A.set_client_visible_shown(TRUE)
 		if(!A.dynamic_lighting)
-			A.set_client_glow_white_plane(on ? PLANE_LIGHTING : 0) // its draw() adds or drops the white tile
+			A.set_client_glow_white_plane(PLANE_LIGHTING) // its draw() adds the white tile
 			n++
 			continue
 		for(var/turf/T as anything in contents_of(A, /turf))
 			if(T.directional_opacity == ALL_CARDINALS)
 				T.client_glow_wall_sync()
-			if(!IS_DYNAMIC_LIGHTING(T) && T.client_glow_white(on))
+			if(!IS_DYNAMIC_LIGHTING(T) && T.client_glow_white())
 				n++
-	log_world("client lighting: [n] area(s) and turf(s) outside dynamic lighting [on ? "carry" : "dropped"] a white tile ([(REALTIMEOFDAY - start) * 100] ms)")
+	log_world("client lighting: [n] area(s) and turf(s) outside dynamic lighting carry a white tile ([(REALTIMEOFDAY - start) * 100] ms)")
 	return n
 

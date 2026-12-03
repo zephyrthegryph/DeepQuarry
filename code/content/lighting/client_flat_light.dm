@@ -148,7 +148,7 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 /// else the gameplay light level. The darksight overlay (a radial BLEND_ADD glow centred on the player, hud_used.dsoverlay) eases in by how dark this says the
 /// turf is; fed the gameplay level, which reads a lit corridor at 0.6 where the floor draws 1.0, it added a halo that peaked on the player's own character.
 /proc/client_darksight_brightness(turf/T)
-	if(!GLOB.client_lighting || !SSlighting.is_initialized())
+	if(!SSlighting.is_initialized())
 		return T.get_lumcount()
 	var/list/rgb = client_flat_light_rgb(T)
 	return max(rgb[1], rgb[2], rgb[3])
@@ -170,7 +170,7 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 	if(QDELETED(A))
 		return
 	var/turf/T = A.loc
-	if(!GLOB.client_lighting || !SSlighting.is_initialized() || !isturf(T) || !client_flat_light_big(A))
+	if(!SSlighting.is_initialized() || !isturf(T) || !client_flat_light_big(A))
 		client_flat_light_drop(A)
 		return
 	var/list/rgb = client_flat_light_rgb(T)
@@ -235,14 +235,5 @@ CAPABILITY_TYPE(client_flat_light, CAP_CLIENT_FLAT_LIGHT, /datum/capability/clie
 		if((near && at.z == T.z && !CLIENT_GLOW_CLEAR_OF(T.x, T.y, 0, near)) || (before && was_at.z == T.z && !CLIENT_GLOW_CLEAR_OF(T.x, T.y, 0, before)))
 			GLOB.client_flat_light_refreshes++
 			client_flat_light_update(A)
-
-/// Client lighting went on (every big living mob takes a flat light) or off (every flat light goes).
-/proc/client_flat_lights_switched(on)
-	if(!on)
-		for(var/atom/movable/A as anything in REGISTRY_COPY(REGISTRY_CLIENT_FLAT_LIT))
-			client_flat_light_drop(A)
-		return
-	for(var/mob/living/M as anything in REGISTRY_COPY(REGISTRY_LIVING_MOBS))
-		client_flat_light_update(M)
 
 #undef CLIENT_FLAT_LIGHT_STEPS

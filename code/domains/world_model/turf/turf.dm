@@ -124,13 +124,12 @@
 			Entered(AM)
 
 	//Lighting related
-	// client lighting: BYOND shows every turf, the lighting plane darkens. A turf whose luminosity already holds it (a space turf's type default) is not
+	// BYOND shows every turf, the lighting plane darkens. A turf whose luminosity already holds it (a space turf's type default) is not
 	// written: set_luminosity() would only assign the same value (or keep it, for a fake-sunlit tile).
-	var/lum = GLOB.client_lighting || !(dynamic_lighting)
-	if(luminosity != lum)
-		set_luminosity(lum)
-	if(GLOB.client_lighting && SSlighting.is_initialized() && !has_dynamic_lighting())
-		client_glow_white(TRUE) // a turf made outside dynamic lighting stays bright over the black base
+	if(luminosity != 1)
+		set_luminosity(1)
+	if(SSlighting.is_initialized() && !has_dynamic_lighting())
+		client_glow_white() // a turf made outside dynamic lighting stays bright over the black base
 
 	if(opacity)
 		directional_opacity = ALL_CARDINALS
@@ -195,11 +194,6 @@ CAPABILITIES(/turf)
 	op("crawl_drag", ai(), takes("thing", "from"), wait(PROC_REF(crawl_drag_time)), then(PROC_REF(crawl_drag_done)))
 	op("dig_grave", ai(), takes("delay"), wait(PROC_REF(grave_time)), then(PROC_REF(grave_dug)))
 	op("graffiti", ai(), takes("message", "click_parameters"), wait(PROC_REF(graffiti_time)), then(PROC_REF(graffiti_done)))
-	ref_one(nameof(lighting_corner_NE), unindexed = TRUE)
-	ref_one(nameof(lighting_corner_NW), unindexed = TRUE)
-	ref_one(nameof(lighting_corner_SE), unindexed = TRUE)
-	ref_one(nameof(lighting_corner_SW), unindexed = TRUE)
-	ref_one(nameof(lighting_object), unindexed = TRUE)
 
 /// The touch op: the old attack_hand.
 /turf/proc/turf_touch_op(datum/act/op/A)

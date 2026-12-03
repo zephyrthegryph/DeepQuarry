@@ -8,7 +8,7 @@
 #define BOOT_NEED_OWN_VALIDATE "own_validate"
 /// The early asset datums (preference menus): built at boot instead of on first get_asset_datum().
 #define BOOT_NEED_EARLY_ASSETS "early_assets"
-/// create_all_lighting_objects(): lighting objects on every turf.
+/// The lighting system's init: the white tiles of everything outside dynamic lighting and the corner layer's boot backlog.
 #define BOOT_NEED_LIGHTING "lighting"
 /// GLOB.autospeaker, the global announcer radio.
 #define BOOT_NEED_RADIO "radio"

@@ -78,13 +78,7 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 	// and turf.fire isn't set under LINDA. Just drop the var since it's only
 	// referenced again at line 92 (commented out).
 	// var/obj/old_fire = null
-	var/old_lighting_corners_initialized = lighting_corners_initialised
 	var/old_dynamic_lighting = dynamic_lighting
-	var/old_lighting_object = lighting_object
-	var/old_lighting_corner_NE = lighting_corner_NE
-	var/old_lighting_corner_SE = lighting_corner_SE
-	var/old_lighting_corner_SW = lighting_corner_SW
-	var/old_lighting_corner_NW = lighting_corner_NW
 	var/old_directional_opacity = directional_opacity
 	var/old_outdoors = outdoors
 	var/old_dangerous_objects = dangerous_objects
@@ -160,7 +154,6 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 		// W.fire was a ZAS hotspot pointer; LINDA hotspots are tracked
 		// in SSair.active_hotspots, not as a turf var.
 		W.RemoveLattice()
-	W.lighting_corners_initialised = old_lighting_corners_initialized
 	var/turf/simulated/W_sim = W
 	if(istype(W_sim) && old_shandler)
 		rel_set(W_sim, nameof(W_sim.shandler), old_shandler)
@@ -200,27 +193,15 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 
 	dangerous_objects = old_dangerous_objects
 
-	rel_set(src, nameof(lighting_corner_NE), old_lighting_corner_NE)
-	rel_set(src, nameof(lighting_corner_SE), old_lighting_corner_SE)
-	rel_set(src, nameof(lighting_corner_SW), old_lighting_corner_SW)
-	rel_set(src, nameof(lighting_corner_NW), old_lighting_corner_NW)
-
 	dynamic_lumcount = old_dynamic_lumcount
 
 	if(SSlighting.is_initialized())
-		rel_set(src, nameof(lighting_object), old_lighting_object)
-
 		directional_opacity = old_directional_opacity
 		if(!defer_explosion_appearance)
 			recalculate_directional_opacity()
 
-		if (!defer_explosion_appearance && dynamic_lighting != old_dynamic_lighting)
-			if (IS_DYNAMIC_LIGHTING(src))
-				lighting_build_overlay()
-			else
-				lighting_clear_overlay()
-		else if(!defer_explosion_appearance && lighting_object && !lighting_object.needs_update)
-			lighting_object.update()
+		if (!defer_explosion_appearance && dynamic_lighting != old_dynamic_lighting && !IS_DYNAMIC_LIGHTING(src))
+			set_luminosity(1) // outside dynamic lighting BYOND shows the turf whole
 
 		if(CONFIG_GET(number/starlight) && !defer_explosion_appearance && !move_batch)
 			for(var/turf/space/space_tile in RANGE_TURFS(1, src))
@@ -229,14 +210,6 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 	// The Rust opacity layer still holds the old turf's mask (the new turf only marks itself when it starts opaque).
 	if(directional_opacity != old_directional_opacity)
 		sight_opacity_changed(src)
-
-	var/turf/simulated/sim_self = src
-	if(lighting_object && istype(sim_self) && sim_self.shandler) //sanity check, but this should never be null for either of the switch cases (lighting_object will be null during initializations sometimes)
-		switch(lighting_object.sunlight_only)
-			if(SUNLIGHT_ONLY)
-				vis_add(src, sim_self.shandler.pshandler().vis_overhead)
-			if(SUNLIGHT_ONLY_SHADE)
-				vis_add(src, sim_self.shandler.pshandler().vis_shade)
 
 	var/is_open = isopenturf(W)
 
@@ -268,8 +241,6 @@ GLOBAL_VAR_INIT(turf_move_new_ms, 0)
 	post_change()
 	if(SSlighting.is_initialized())
 		recalculate_directional_opacity()
-		if(lighting_object && !lighting_object.needs_update)
-			lighting_object.update()
 	if(update_appearance)
 		finalize_explosion_deferred_appearance()
 

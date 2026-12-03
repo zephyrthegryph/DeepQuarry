@@ -84,11 +84,8 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 	if(L.glow_key)
 		corner_layer_drop(text2num(L.glow_key))
 
-/// Puts the corner layer in step with client lighting being on or off.
+/// Starts the corner layer (the lighting system's init): every glowing light dirties its reach, and the startup lines say what lights the walls.
 /proc/lighting_smooth_apply()
-	if(!GLOB.client_lighting)
-		lighting_smooth_clear()
-		return
 	// Every glowing light dirties the turfs in its reach: the corner layer is built from the lights as they are now.
 	for(var/datum/light_source/L as anything in lighting_smooth_lights())
 		lighting_smooth_dirty(L)
@@ -105,22 +102,10 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 				found[L] = TRUE
 	return found
 
-/// Takes every gradient underlay off and forgets every sample.
-/proc/lighting_smooth_clear()
-	for(var/turf/T as anything in GLOB.lighting_smooth_underlays)
-		T.underlays -= GLOB.lighting_smooth_underlays[T]
-	GLOB.lighting_smooth_underlays.Cut()
-	GLOB.lighting_smooth_looks.Cut()
-	GLOB.lighting_smooth_dirty.Cut()
-	GLOB.lighting_smooth_wall_kept.Cut()
-	corner_layer_clear()
-
 /// A light changed (it glows, moved, resized, went dark or its mask changed): the turfs it lights now (its reach) and the turfs it lit before (`was_reach` about
 /// `was_at`, or its own place when it did not move; a box when the old reach is not known) are sampled again. Only those: a turf the light never reached is
 /// the same dark before and after, and so is an opaque one (its opacity changing is lighting_smooth_dirty_turf()'s).
 /proc/lighting_smooth_dirty(datum/light_source/L, turf/was_at = null, was_range = 0, list/was_reach = null)
-	if(!GLOB.client_lighting)
-		return
 	var/r = CLIENT_GLOW_RADIUS(L)
 	var/turf/at = L.source_turf || L.glow_reach_origin
 	var/list/reach = L.glow_reach
@@ -144,8 +129,6 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 
 /// `T` changed what it blocks (a wall built, a door opened or closed): it is sampled again, and the nine tiles around it are drawn again when that changes its sample.
 /proc/lighting_smooth_dirty_turf(turf/T)
-	if(!GLOB.client_lighting)
-		return
 	GLOB.lighting_smooth_dirty[T] = TRUE
 	corner_layer_queue(list(T)) // its own tile is drawn again even when its sample is unchanged: that is what releases a walls tile it kept
 
@@ -284,8 +267,6 @@ GLOBAL_VAR_INIT(lighting_smooth_logged_apply_ms, 0)
 /// minimum is done, so a busy tick still moves them on and the corner layer never takes more than its share of a tick. At boot (`init_tick_checks`) the whole
 /// backlog is drained: the world is not running yet, and the floors are lit when the lighting system says it is ready.
 /proc/lighting_smooth_step(init_tick_checks)
-	if(!GLOB.client_lighting)
-		return
 	var/list/queue = GLOB.lighting_smooth_dirty
 	var/waiting = lighting_smooth_redraw_count()
 	if(!length(queue) && !waiting && !length(GLOB.lighting_smooth_wall_kept))
