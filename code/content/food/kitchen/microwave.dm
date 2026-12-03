@@ -69,7 +69,7 @@ CAPABILITIES(/obj/machinery/microwave)
 	op("microwave_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(microwave_interaction_item)))
 	op("microwave_interaction_eject_pai", hand(), ungated(), stance(I_GRAB), priority(OP_PRIORITY_DEFAULT - 1), label("Eject pAI"), then(PROC_REF(microwave_interaction_eject_pai)))
 	op("microwave_interaction_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 2), label("Use"), then(PROC_REF(microwave_interaction_hand)))
-	op("microwave_verb_eject", menu(), label("Eject content"), needs(req_adjacent(), req_capable()), begins(MSG(microwave/ejecting)), wait(1 SECOND), then(PROC_REF(eject_done)))
+	op("microwave_verb_eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject content"), needs(req_adjacent(), req_capable()), begins(MSG(microwave/ejecting)), wait(1 SECOND), then(PROC_REF(eject_done)))
 
 /obj/machinery/microwave/advanced
 	name = "deluxe microwave"

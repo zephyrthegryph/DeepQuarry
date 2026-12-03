@@ -1,6 +1,12 @@
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
-import { Box, LabeledList, ProgressBar, Section } from 'tgui-core/components';
+import {
+  Box,
+  Button,
+  LabeledList,
+  ProgressBar,
+  Section,
+} from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 
 type Data = {
@@ -16,7 +22,7 @@ type Data = {
 };
 
 export const ResleevingPod = (model) => {
-  const { data } = useBackend<Data>();
+  const { act, data } = useBackend<Data>();
   const {
     occupied,
     name,
@@ -31,7 +37,16 @@ export const ResleevingPod = (model) => {
   return (
     <Window width={300} height={350}>
       <Window.Content>
-        <Section title="Occupant">
+        <Section
+          title="Occupant"
+          buttons={
+            occupied ? (
+              <Button icon="eject" onClick={() => act('eject')}>
+                Eject
+              </Button>
+            ) : null
+          }
+        >
           {occupied ? (
             <>
               <LabeledList>

@@ -47,7 +47,7 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 	owns_one(nameof(confetti_spread), /datum/effect/effect/system)
 	op("hand", hand(), ungated(), label("Spin"), needs(req(PROC_REF(can_spin_holds))), then(PROC_REF(interaction_hand)))
 	op("insert_ball", item(/obj/item/roulette_ball), label("Insert a roulette ball"), then(PROC_REF(interaction_insert_ball)))
-	op("roulette_table_remove_ball_effect", menu(), label("Remove Roulette Ball"), needs(req_adjacent(), req_capable()), then(PROC_REF(roulette_table_remove_ball_effect)))
+	op("roulette_table_remove_ball_effect", inputs(hand(), menu()), answers(INTENT_EJECT), label("Remove Roulette Ball"), needs(req_adjacent(), req_capable()), then(PROC_REF(roulette_table_remove_ball_effect)))
 	owns_one(nameof(ball), starts = /obj/item/roulette_ball, on_destroy = ON_DESTROY_CONTAINED)
 
 /obj/structure/casino_table/roulette_table/examine(mob/user)

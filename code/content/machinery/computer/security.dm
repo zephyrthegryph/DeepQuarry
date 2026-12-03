@@ -115,7 +115,7 @@ CAPABILITIES(/obj/machinery/computer/secure_data)
 		asks(/datum/prompt/text/security_record_edit, fields = list("arguments" = arg_of("arguments"), "inline" = TRUE, "timeout" = 0), step = "edit_text", when = PROC_REF(edit_by_text)),
 		then(PROC_REF(modal_edit)))
 	op("add_c", ui_act("modal:add_c", arg("arguments")), asks(/datum/prompt/text, fields = list("question" = "Please enter your message:", "inline" = TRUE, "timeout" = 0), step = "comment"), then(PROC_REF(modal_add_comment)))
-	op("secure_data_eject_id", menu(), label("Eject ID Card"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_secure_data_eject_id)))
+	op("secure_data_eject_id", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject ID Card"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_secure_data_eject_id)))
 	op("secure_data_insert_id", item(/obj/item/card/id), priority(OP_PRIORITY_DEFAULT), label("Insert ID"), when(req_empty(nameof(scan))), then(PROC_REF(interaction_secure_data_insert_id)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(secure_data_emp)))
 	ref_one(nameof(active1), /datum/data/record)

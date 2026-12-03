@@ -207,6 +207,7 @@
 /datum/unit_test/dq_climb/a_flipped_table_is_climbed_out_the_side_it_faces
 
 /datum/unit_test/dq_climb/a_flipped_table_is_climbed_out_the_side_it_faces/run_gate()
+	set_global(nameof(GLOB.hop_cache_hits), GLOB.hop_cache_hits) // the climbs' steps count hits on a counter the leak guard watches
 	var/turf/at = floor_at(1, 1)
 	var/obj/structure/table/T = allocate(/obj/structure/table/steel, at)
 	var/mob/living/carbon/human/H = actor(floor_at(1, 0))

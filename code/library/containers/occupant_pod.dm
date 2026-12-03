@@ -24,8 +24,8 @@
 // What it brings:
 //   ops     occupant_pod.put_in           a mob dragged onto the pod (by itself: climbing in), after enter_wait
 //           occupant_pod.put_in_grabbed   a grab used on the pod: the grabbed mob, after enter_wait; the grab is used up
-//           occupant_pod.climb_in         "Move Inside" from the context menu
-//           occupant_pod.eject            "Eject" from the context menu: an outsider at once, the occupant after eject_wait_inside
+//           occupant_pod.climb_in         the Inspect tab's "Move Inside" (dragging yourself onto the pod is put_in)
+//           occupant_pod.eject            an Alt-click (INTENT_EJECT, the eject key) or the Inspect tab's "Eject": an outsider at once, the occupant after eject_wait_inside
 //           occupant_pod.busy_tools       a screwdriver or a crowbar while someone is inside: refused, "Someone is inside it."
 //           The three ways in carry TAG_POD_ENTER, so one extend(TAG_POD_ENTER, needs(...)) says what the machine asks of them all.
 //   move    the occupant pressing a direction gets out, when they can act (a while_slotted hook on their relay_movement action).
@@ -90,7 +90,7 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 		op("climb_in", menu(), label("Move Inside"), global.tag(TAG_POD_ENTER),
 			needs(req_conscious(), who), wait(enter_wait), begins(MSG(occupant_pod/begins_climb)), then(CAP_PROC(put_victim_in)),
 			says(MSG(occupant_pod/climbs_in)), logs(LOG_GAME)),
-		op("eject", menu(), label("Eject"), when(OCCUPANT_POD_OCCUPIED),
+		op("eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject"), when(OCCUPANT_POD_OCCUPIED),
 			needs(req_conscious()), wait(CAP_PROC(eject_wait), keeps = TARGET_PRESENT | ALIVE), begins(CAP_PROC(eject_begins_message)),
 			then(CAP_PROC(eject_op)), says(CAP_PROC(eject_message)), logs(LOG_GAME)),
 		op("busy_tools", any_of_tools(TOOL_SCREWDRIVER, TOOL_CROWBAR), label("Open"), when(OCCUPANT_POD_OCCUPIED), priority(OP_PRIORITY_TAKE_OUT), wait(0),

@@ -47,6 +47,9 @@ export const ImplantChair = () => {
           </LabeledList>
           {has_occupant ? (
             <Box mt={2}>
+              <Button icon="eject" onClick={() => act('get_out')}>
+                Eject occupant
+              </Button>
               {ready ? (
                 <Button
                   icon="syringe"

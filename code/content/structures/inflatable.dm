@@ -49,7 +49,7 @@ CAPABILITIES(/obj/structure/inflatable)
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(inflatable_blob))))
 	op("use_hand", hand(), then(PROC_REF(interaction_hand)))
 	op("use_item", item(/obj/item), then(PROC_REF(interaction_item)))
-	op("deflate", menu(), label("Deflate"), then(PROC_REF(hand_deflate_effect)))
+	op("deflate", inputs(hand(), menu()), answers(INTENT_TOGGLE), label("Deflate"), then(PROC_REF(hand_deflate_effect)))
 
 /// A blob punctures the inflatable.
 /obj/structure/inflatable/proc/inflatable_blob(datum/act/hit/blob/A)

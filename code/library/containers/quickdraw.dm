@@ -4,7 +4,7 @@
 //
 // State key QUICKDRAW_DRAWS. While it is on, an empty hand on a case the person carries hands over its first item instead of opening it; off, the case
 // is an ordinary storage. A case in a pocket opens on a touch whatever the mode (a pocketed storage otherwise comes to the hand). Alt-clicking a
-// carried case opens or closes it and switches the mode, and the menu entry "Switch Quickdraw Mode" switches it alone. `starts` is TRUE, or the name
+// carried case opens or closes it and switches the mode, and the grid window's Quick button (cell_grid.dm) or the Inspect tab's "Switch Quickdraw Mode" switches it alone. `starts` is TRUE, or the name
 // of a holder var that says whether the case starts in quickdraw mode.
 //
 // Ops (all keyed "quickdraw.<name>"): draw, switch_alt, switch.

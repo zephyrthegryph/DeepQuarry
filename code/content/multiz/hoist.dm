@@ -129,7 +129,7 @@ CAPABILITIES(/obj/structure/hoist)
 	param(nameof(dir), pos = 1, apply = PROC_REF(hang_hook))
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(hoist_blast_break)))
 	op("hand", hand(), ungated(), label("Use"), when(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon))), begins(PROC_REF(hoist_begins)), wait(PROC_REF(hoist_time)), then(PROC_REF(interaction_hand)))
-	op("hoist_verb_collapse", menu(), label("Collapse Hoist"), when(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon))), needs(req_adjacent(), req_capable()), then(PROC_REF(hoist_verb_collapse)))
+	op("hoist_verb_collapse", inputs(hand(), menu()), answers(INTENT_TOGGLE), label("Collapse Hoist"), when(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon))), needs(req_adjacent(), req_capable()), then(PROC_REF(hoist_verb_collapse)))
 	ref_one(nameof(hoistee))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The hoist hangs its hook on the side it faces.

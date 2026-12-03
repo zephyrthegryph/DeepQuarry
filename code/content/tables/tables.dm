@@ -84,7 +84,8 @@ CAPABILITIES(/obj/structure/table)
 		then(PROC_REF(carpet_laid)), says(MSG(table/carpeted)))
 	op("uncarpet", tool(TOOL_CROWBAR), wait(0), label("Remove carpet"), when(nameof(carpeted)),
 		then(PROC_REF(carpet_lifted)), says(MSG(table/uncarpeted)))
-	op("flip", menu(), label("Flip table"), when(req(PROC_REF(is_flippable))),
+	// Alt + right click flips a standing table over (rotatable()'s gesture: GESTURE_ALT_RIGHT); putting it back is the Inspect tab's action
+	op("flip", inputs(hand(), menu()), gesture(GESTURE_ALT_RIGHT), label("Flip table"), when(req(PROC_REF(is_flippable))),
 		needs(req(PROC_REF(actor_can_flip)), req(PROC_REF(can_flip_away))),
 		then(PROC_REF(flip_over)), says(MSG(table/flipped)))
 	op("put_back", menu(), label("Put table back"), when(req(PROC_REF(is_flipped_up))),

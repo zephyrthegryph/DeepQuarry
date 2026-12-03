@@ -22,9 +22,20 @@
 // there, lying the way it lies (a right click or R over the grid turns it first); a click on a thing with an empty hand is a click on the thing (it
 // is taken); dragging a thing onto a cell moves it there (R or a right click while dragging turns it), in the same holder or into another one.
 //
+// Beside the close button the window has a button for each of the holder's own ops that had no input but a pick by key
+// (GLOB.cell_grid_button_ops: emptying a storage, switching how it gathers, its quickdraw mode), for as long as the viewer can run it; pressing one
+// runs the op as a pick from the Inspect tab's actions does (ORIGIN_MENU).
+//
 // Every placement decision is logged under "CELL_GRID:" (the automatic ones while GLOB.cell_grid_trace is on).
 
 GLOBAL_VAR_INIT(cell_grid_trace, FALSE)
+
+/// The holder ops a grid window shows as buttons, stacked above its close button in this order: op key -> list(the button's text, its hover name).
+GLOBAL_LIST_INIT(cell_grid_button_ops, list(
+	"storage.empty" = list("Empty", "Empty contents"),
+	"storage.gather_mode" = list("Gather", "Switch gathering method"),
+	"quickdraw.switch" = list("Quick", "Switch quickdraw mode"),
+))
 
 CAPABILITY_TYPE(cell_grid, CAP_CELL_GRID, /datum/capability/lib/cell_grid, key = NONE, w = null, h = null, size = null, slot = null, holds = null, opens = TRUE, access = null)
 
@@ -567,6 +578,8 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	var/list/cells
 	var/list/pieces
 	var/atom/movable/screen/close/closer
+	/// The buttons of the holder's ops (GLOB.cell_grid_button_ops) the viewer can run now, above the close button.
+	var/list/buttons
 	/// The ghost of what the viewer would put down, over the cells it would take (made with the window, one per viewer's window).
 	var/atom/movable/screen/grid_preview/preview
 	/// The cell the mouse is over (hovered, or dragged over), or null.
@@ -588,6 +601,7 @@ CAPABILITIES(/datum/cell_grid_view)
 	owns_many(nameof(cells), /atom/movable/screen/grid_cell)
 	owns_many(nameof(pieces), /atom/movable/screen/grid_piece)
 	owns_one(nameof(closer), /atom/movable/screen/close)
+	owns_many(nameof(buttons), /atom/movable/screen/grid_button)
 	owns_one(nameof(preview), /atom/movable/screen/grid_preview)
 	ref_one(nameof(hovered), /atom/movable/screen/grid_cell)
 	ref_one(nameof(preview_thing), /atom/movable)
@@ -622,6 +636,8 @@ CAPABILITIES(/datum/cell_grid_view)
 		. += pieces
 	if(closer)
 		. += closer
+	if(buttons)
+		. += buttons
 	if(preview)
 		. += preview
 
@@ -688,6 +704,7 @@ CAPABILITIES(/datum/cell_grid_view)
 	for(var/atom/movable/screen/grid_piece/gone as anything in stale)
 		rel_remove(src, nameof(pieces), gone)
 	closer.screen_loc = loc_at(gw, 0)
+	lay_buttons(gw)
 	var/list/after = screen_atoms()
 	var/client/V = viewer?.client
 	if(V)
@@ -700,6 +717,44 @@ CAPABILITIES(/datum/cell_grid_view)
 	// What was moved, put in or taken out may change where the held thing would go (or empty the hand that held it).
 	preview_cell = 0
 	update_preview()
+
+/// The keys of the holder's button ops (GLOB.cell_grid_button_ops) the viewer can run now, with what they hold: an op the pick by key would offer
+/// them and not refuse (op_menu(), the rows the Inspect tab lists as available).
+/datum/cell_grid_view/proc/button_ops()
+	. = list()
+	if(!viewer || QDELETED(holder))
+		return
+	var/list/available = list()
+	for(var/list/row as anything in op_menu(viewer, holder, viewer.held_for_ops()))
+		if(row["enabled"])
+			available[row["key"]] = TRUE
+	for(var/key in GLOB.cell_grid_button_ops)
+		if(available[key])
+			. += key
+
+/// Puts a button for each op of button_ops() above the close button (column `gw`), bottom up, and takes away the buttons of ops it no longer has.
+/datum/cell_grid_view/proc/lay_buttons(gw)
+	var/list/wanted = button_ops()
+	var/list/kept = list()
+	for(var/atom/movable/screen/grid_button/old as anything in buttons?.Copy())
+		if(old.op_key in wanted)
+			kept[old.op_key] = old
+		else
+			rel_remove(src, nameof(buttons), old)
+	var/row = 0
+	for(var/key in wanted)
+		var/atom/movable/screen/grid_button/B = kept[key]
+		if(!B)
+			var/list/text = GLOB.cell_grid_button_ops[key]
+			B = new()
+			B.op_key = key
+			B.name = text[2]
+			B.maptext = MAPTEXT("<center>[text[1]]</center>")
+			rel_set(B, nameof(B.master_ref), holder)
+			rel_add(src, nameof(buttons), B)
+			log_world("CELL_GRID: [key_name(viewer)]'s window on [holder] ([holder.type]) shows the [key] button")
+		row++
+		B.screen_loc = loc_at(gw, row)
 
 /// What layout() adds to the viewer's screen, given the window's screen objects before and after it laid them out: the new ones, and the first time
 /// the window goes on the screen all of them. The close button and the preview are made with the window, before its first layout: a difference
@@ -803,6 +858,29 @@ CAPABILITIES(/datum/cell_grid_view)
 	if(V)
 		V.screen -= screen_atoms()
 	on_screen = FALSE
+
+/// A button of an open grid window: one of the holder's ops (GLOB.cell_grid_button_ops), run on the holder when pressed.
+/atom/movable/screen/grid_button
+	name = "button"
+	icon = 'icons/mob/screen1.dmi'
+	icon_state = "block"
+	plane = PLANE_PLAYER_HUD
+	maptext_width = 32
+	maptext_y = 11
+	/// The holder op this button runs.
+	var/op_key
+SCHEMA(/atom/movable/screen/grid_button, op_key, schema_text())
+
+CAPABILITIES(/atom/movable/screen/grid_button)
+	click_on(PROC_REF(button_pressed))
+
+/// Runs the button's op on the holder for whoever pressed it, as a pick from the Inspect tab's actions would.
+/atom/movable/screen/grid_button/proc/button_pressed(datum/act/input/A)
+	var/obj/holder = master_ref
+	if(!holder || !op_key)
+		return
+	var/datum/op_result/result = perform_op(A.actor, holder, op_key, A.actor.held_for_ops(), ORIGIN_MENU)
+	log_world("CELL_GRID: [key_name(A.actor)] pressed the [op_key] button of [holder] ([holder.type]): [result ? (isnull(result.outcome) ? "started" : result.outcome) : "no result"]")
 
 /// One cell of an open grid: a click with a thing in hand puts it here; a click with an empty hand on a taken cell is a click on what takes it.
 /atom/movable/screen/grid_cell

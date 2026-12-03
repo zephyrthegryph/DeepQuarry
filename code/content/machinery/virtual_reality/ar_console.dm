@@ -31,7 +31,8 @@
 CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 	rolls(nameof(produce_species), PROC_REF(roll_produce_species))
 	op("scan_impl", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_scan_impl)))
-	op("eject_impl", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Eject"), needs(req_adjacent(), req_capable(), req(PROC_REF(dq_actor_can_act))), then(PROC_REF(interaction_eject_impl)))
+	without("vr_sleeper_eject")
+	op("eject_impl", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject"), needs(req_adjacent(), req_capable(), req(PROC_REF(dq_actor_can_act))), then(PROC_REF(interaction_eject_impl)))
 
 /obj/machinery/vr_sleeper/alien/proc/interaction_scan_impl(datum/act/op/A)
 	var/mob/user = A.actor

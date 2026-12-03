@@ -45,7 +45,7 @@ CAPABILITIES(/obj/item/picnic_blankets_carried)
 CAPABILITIES(/obj/structure/picnic_blanket_deployed)
 	owns_many(nameof(attached_blankets))
 	// the old object verb: pack it up from the center
-	op("fold_up", menu(), label("Fold up"), needs(req(PROC_REF(pred_can_fold_up), because = MSG(picnic_blanket/center))), then(PROC_REF(picnic_blanket_deployed_fold_up_effect)))
+	op("fold_up", inputs(hand(), menu()), answers(INTENT_TOGGLE), label("Fold up"), needs(req(PROC_REF(pred_can_fold_up), because = MSG(picnic_blanket/center))), then(PROC_REF(picnic_blanket_deployed_fold_up_effect)))
 
 MSG_DEF_SELF(picnic_blanket/center, "Fold it up from the center.")
 

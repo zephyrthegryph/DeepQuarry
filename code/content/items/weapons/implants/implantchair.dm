@@ -29,8 +29,10 @@ CAPABILITIES(/obj/machinery/implantchair)
 	// a grabbed carbon goes into the chair
 	op("put_in", item(/obj/item/grab), label("Put in chair"), then(PROC_REF(interaction_insert)))
 	// the old verbs
-	op("get_out", menu(), label("Eject occupant"), needs(req_conscious()), then(PROC_REF(interaction_get_out)))
+	op("get_out", inputs(hand(), menu(), ui_act("get_out")), ungated(), answers(INTENT_EJECT), label("Eject occupant"), needs(req_conscious()), then(PROC_REF(interaction_get_out)))
 	op("move_inside", menu(), label("Move Inside"), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
+	// a person dragging themselves onto the chair sits in it, as "Move Inside" does (the occupant cannot let themselves out: go_out())
+	op("climb_in", item(/mob/living/carbon), gesture(GESTURE_DRAG), label("Move Inside"), when(PROC_REF(self_dragged)), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
 	op("open_ui_impl", hand(), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 
 /// Sealed occupant slot (C8a, containment.md §10).
@@ -140,6 +142,10 @@ CAPABILITIES(/obj/machinery/implantchair)
 	src.go_out(user)
 	add_fingerprint(user)
 	return OP_OK
+
+/// The mob dragged onto the chair is the one dragging: climbing in.
+/obj/machinery/implantchair/proc/self_dragged(datum/act/op/A)
+	return isliving(A.held) && A.held == A.actor
 
 /obj/machinery/implantchair/proc/interaction_move_inside(datum/act/op/A)
 	var/mob/user = A.actor

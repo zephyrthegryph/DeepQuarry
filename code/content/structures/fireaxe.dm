@@ -29,7 +29,7 @@ CAPABILITIES(/obj/structure/fireaxecabinet)
 	op("hand", hand(), label("Use"), needs(req_is(nameof(locked), FALSE, because = MSG(fireaxecabinet/locked))), then(PROC_REF(interaction_hand)))
 	op("fireaxecabinet_silicon_lock", remote(), label("Toggle lock"), then(PROC_REF(fireaxecabinet_silicon_lock)))
 	op("tk", tk(), label("Interaction tk"), then(PROC_REF(interaction_tk)))
-	op("toggle_openness_effect", menu(), label("Open/Close"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), needs(req_adjacent(), req_capable()), then(PROC_REF(toggle_openness_effect)))
+	op("toggle_openness_effect", inputs(hand(), menu()), answers(INTENT_TOGGLE), label("Open/Close"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), needs(req_adjacent(), req_capable()), then(PROC_REF(toggle_openness_effect)))
 	op("remove_fire_axe_effect", menu(), label("Remove Fire Axe"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), needs(req_adjacent(), req_capable()), then(PROC_REF(remove_fire_axe_effect)))
 	owns_one(nameof(fireaxe), starts = nameof(fireaxe_type), on_destroy = ON_DESTROY_CONTAINED)
 

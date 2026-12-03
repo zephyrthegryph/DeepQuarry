@@ -791,7 +791,11 @@
 		return MSG(req_silent)
 	return null
 
-/// The Climb Wall menu entry.
+/// The mob dragged onto the wall is the one dragging: climbing it.
+/turf/simulated/proc/climb_wall_self_drag(datum/act/op/A)
+	return isliving(A.held) && A.held == A.actor
+
+/// The Climb Wall menu entry, and a climber dragging themselves onto the wall.
 /turf/simulated/proc/climb_wall_chosen(datum/act/op/A)
 	climb_wall_attempt(A.actor)
 	return OP_OK

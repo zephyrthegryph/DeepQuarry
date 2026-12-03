@@ -30,8 +30,8 @@
 //                   click or the menu entry "Open": /obj/item/storage's own "hold" op answers the single click (code/content/items/weapons/storage/storage.dm)
 //   toggle_open     an alt-click: opens or closes it
 //   empty_out       the held storage used in hand (quick-empty types): dumps everything on the floor
-//   empty           the menu entry "Empty Contents"
-//   gather_mode     the menu entry "Switch Gathering Method"
+//   empty           the grid window's Empty button (cell_grid.dm) and the Inspect tab's "Empty contents"
+//   gather_mode     the grid window's Gather button and the Inspect tab's "Switch gathering method"
 //   climb_in        a small mob dragged onto the storage by itself (a micro, a mouse) climbs in as a held creature
 //
 // Picking the storage up closes the windows of whoever was looking inside (/obj/item/storage/pickup()); taking an item out is the item's own
