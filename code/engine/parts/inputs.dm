@@ -44,6 +44,12 @@
 	E.publish_compatibility_click()
 	var/gesture = op_gesture_of_params(E.params)
 	var/obj/held = actor?.held_for_ops()
+	// A plain click on an item in one of your own slots or hands runs its alt action (an op that pins the Alt-click) when it has one; with none, it is the click it always was.
+	if(gesture == GESTURE_CLICK && actor?.clicks_own_item(target) && op_has_ops(target))
+		var/datum/op_result/alt_result = op_resolve_click_with_params(actor, target, held, GESTURE_ALT, ORIGIN_CLICK, E.params, TRUE, TRUE)
+		if(alt_result)
+			log_input("Input: [key_name(actor)]'s click on their own [target] ([target.type]) ran its alt action [alt_result.key || "an op"].")
+			return alt_result
 	if(!isnull(gesture) && target && (op_has_ops(target) || op_has_ops(held) || op_has_click_ops(actor)))
 		var/datum/op_result/result = op_resolve_click_with_params(actor, target, held, gesture, ORIGIN_CLICK, E.params, TRUE, TRUE)
 		if(result)

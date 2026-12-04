@@ -151,7 +151,15 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 /mob/living/proc/activate_held_chosen(datum/act/op/A)
 	return activate_held() ? OP_OK : OP_FAILED
 
-/// Uses the item in the active hand (the Z key, the menu entry); FALSE when the mob cannot.
+/// The hand keys (Q left, E right): selects that hand, or, when it is already the active one, uses the item it holds. TRUE when the key did something.
+/mob/living/proc/hand_key(left)
+	if(!isnull(hand) && (hand ? TRUE : FALSE) == (left ? TRUE : FALSE))
+		log_input("Input: [key_name(src)] pressed the [left ? "left" : "right"] hand key with that hand selected: using the held item.")
+		return activate_held()
+	activate_hand(left ? "l" : "r")
+	return !isnull(hand) && (hand ? TRUE : FALSE) == (left ? TRUE : FALSE)
+
+/// Uses the item in the active hand (the hand key of the selected hand, the menu entry, the menu entry); FALSE when the mob cannot.
 /mob/living/proc/activate_held()
 	if(ismecha(loc))
 		return FALSE
