@@ -1,7 +1,7 @@
 import { store } from '../events/store';
 import { gameAtom } from '../game/atoms';
 import type { GameAtom } from '../game/types';
-import { storedSettingsAtom } from '../settings/atoms';
+import { settingsAtom } from '../settings/atoms';
 import { MESSAGE_TYPE_UNKNOWN, MESSAGE_TYPES } from './constants';
 import { createMessageNode } from './messageNode';
 import { canPageAcceptType } from './model';
@@ -11,7 +11,6 @@ export function exportToDisk(
   cssText: string,
   startRound: number,
   endRound: number,
-  hasTimestamps: boolean,
   page: Page | null,
 ) {
   const game = store.get(gameAtom);
@@ -30,11 +29,11 @@ export function exportToDisk(
   // We have to do it likes this, otherwise we get a security error
   // only 516 can do this btw
   if (startRound < endRound) {
-    getRound(cssText, game, page, opts, hasTimestamps, startRound, endRound);
+    getRound(cssText, game, page, opts, startRound, endRound);
   } else if (startRound > 0) {
-    getRound(cssText, game, page, opts, hasTimestamps, startRound);
+    getRound(cssText, game, page, opts, startRound);
   } else {
-    getRound(cssText, game, page, opts, hasTimestamps);
+    getRound(cssText, game, page, opts);
   }
 }
 
@@ -43,25 +42,18 @@ async function getRound(
   game: GameAtom,
   page: Page | null,
   opts: SaveFilePickerOptions,
-  hasTimestamps: boolean,
   startRound?: number,
   endRound?: number,
 ) {
-  const settings = store.get(storedSettingsAtom);
+  const settings = store.get(settingsAtom);
   const { ckey, token } = game.userData!;
   const messages: SerializedMessage[] = [];
-
-  const d = new Date();
-  const utcOffset = d.getTimezoneOffset() / -60;
 
   let roundToExport = startRound;
   if (!roundToExport) {
     roundToExport = game.roundId ? game.roundId : 0;
   }
   let requestString = `${game.chatlogApiEndpoint}/api/export/${ckey}/${settings.logLineCount}?start_id=${roundToExport}`;
-  if (hasTimestamps) {
-    requestString += `&timezone_offset=${utcOffset}`;
-  }
   if (endRound) {
     requestString += `&end_id=${endRound}`;
   }

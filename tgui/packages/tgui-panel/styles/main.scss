@@ -46,3 +46,8 @@
   --color-section: hsl(from var(--color-base) h s calc(l - 4.2));
   --base-gradient-spread: 0;
 }
+
+// The base text size of the panel (a setting used to set it).
+body {
+  font-size: 13px;
+}
