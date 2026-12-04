@@ -67,11 +67,8 @@
 		"[KEYBIND_PROFILE_ROBOT]|T|Say-verb",
 		"[KEYBIND_PROFILE_ROBOT]|W|KeyDown W",
 		"[KEYBIND_PROFILE_ROBOT]|W+UP|KeyUp W",
-		"[KEYBIND_PROFILE_ROBOT]|X|.northeast",
-		"[KEYBIND_PROFILE_ROBOT]|CTRL+X|.northeast",
 		"[KEYBIND_PROFILE_ROBOT]|Y|Whisper-verb",
 		"[KEYBIND_PROFILE_ROBOT]|CTRL+Y|Whisper-verb",
-		"[KEYBIND_PROFILE_ROBOT]|Z|Use-Held-Item",
 		"[KEYBIND_PROFILE_ROBOT]|CTRL+Z|Use-Held-Module",
 		"[KEYBIND_PROFILE_ROBOT]|U|Rest",
 		"[KEYBIND_PROFILE_ROBOT]|NUMPAD1|body-r-leg",
@@ -149,8 +146,8 @@
 		"[KEYBIND_PROFILE_DEFAULT]|A+UP|KeyUp A",
 		"[KEYBIND_PROFILE_DEFAULT]|D|KeyDown D",
 		"[KEYBIND_PROFILE_DEFAULT]|D+UP|KeyUp D",
-		"[KEYBIND_PROFILE_DEFAULT]|E|quick-equip",
-		"[KEYBIND_PROFILE_DEFAULT]|CTRL+E|quick-equip",
+		"[KEYBIND_PROFILE_DEFAULT]|E|select-right-hand",
+		"[KEYBIND_PROFILE_DEFAULT]|CTRL+E|select-right-hand",
 		"[KEYBIND_PROFILE_DEFAULT]|F|.combat-mode toggle",
 		"[KEYBIND_PROFILE_DEFAULT]|CTRL+F|.combat-mode toggle",
 		"[KEYBIND_PROFILE_DEFAULT]|G|.combat-mode toggle",
@@ -159,8 +156,8 @@
 		"[KEYBIND_PROFILE_DEFAULT]|CTRL+H|holster",
 		"[KEYBIND_PROFILE_DEFAULT]|J|toggle-gun-mode",
 		"[KEYBIND_PROFILE_DEFAULT]|CTRL+J|toggle-gun-mode",
-		"[KEYBIND_PROFILE_DEFAULT]|Q|.northwest",
-		"[KEYBIND_PROFILE_DEFAULT]|CTRL+Q|.northwest",
+		"[KEYBIND_PROFILE_DEFAULT]|Q|select-left-hand",
+		"[KEYBIND_PROFILE_DEFAULT]|CTRL+Q|select-left-hand",
 		"[KEYBIND_PROFILE_DEFAULT]|R|.southwest",
 		"[KEYBIND_PROFILE_DEFAULT]|CTRL+R|.southwest",
 		"[KEYBIND_PROFILE_DEFAULT]|S|KeyDown S",
@@ -168,12 +165,8 @@
 		"[KEYBIND_PROFILE_DEFAULT]|T|Say-verb",
 		"[KEYBIND_PROFILE_DEFAULT]|W|KeyDown W",
 		"[KEYBIND_PROFILE_DEFAULT]|W+UP|KeyUp W",
-		"[KEYBIND_PROFILE_DEFAULT]|X|.northeast",
-		"[KEYBIND_PROFILE_DEFAULT]|CTRL+X|.northeast",
 		"[KEYBIND_PROFILE_DEFAULT]|Y|Whisper-verb",
 		"[KEYBIND_PROFILE_DEFAULT]|CTRL+Y|Whisper-verb",
-		"[KEYBIND_PROFILE_DEFAULT]|Z|Use-Held-Item",
-		"[KEYBIND_PROFILE_DEFAULT]|CTRL+Z|Use-Held-Item",
 		"[KEYBIND_PROFILE_DEFAULT]|U|Rest",
 		"[KEYBIND_PROFILE_DEFAULT]|B|Resist",
 		"[KEYBIND_PROFILE_DEFAULT]|NUMPAD1|body-r-leg",
@@ -468,7 +461,9 @@ CAPABILITIES(/obj/item/dq_input_probe_item)
 	TEST_ASSERT_EQUAL(jointext(detached, ","), "[KEYBIND_MACRO_PREFIX][length(macros) + 1],[KEYBIND_MACRO_PREFIX][length(macros) + 2]", "elements past the new count are detached")
 	TEST_ASSERT_EQUAL(created["W"], "KeyDown W", "W moves")
 	TEST_ASSERT_EQUAL(created["W+UP"], "KeyUp W", "releasing W stops")
-	TEST_ASSERT_EQUAL(created["X"], ".northeast", "X swaps hands")
+	TEST_ASSERT_EQUAL(created["Q"], "select-left-hand", "Q selects the left hand")
+	TEST_ASSERT_NULL(created["X"], "X no longer swaps hands")
+	TEST_ASSERT_NULL(created["Z"], "Z no longer uses the held item")
 	TEST_ASSERT_EQUAL(created["T"], "Say-verb", "T says")
 	TEST_ASSERT_EQUAL(length(created), length(macros), "every macro is created")
 	TEST_ASSERT_NOTNULL(window, "the window settings are written")

@@ -108,6 +108,22 @@
 	return
 
 
+/// The Q key: select the left hand; with the left hand already selected, use what it holds.
+/client/verb/select_left_hand()
+	set name = "select-left-hand"
+	set hidden = 1
+	var/mob/living/L = mob
+	if(istype(L))
+		L.hand_key(TRUE)
+
+/// The E key: select the right hand; with the right hand already selected, use what it holds.
+/client/verb/select_right_hand()
+	set name = "select-right-hand"
+	set hidden = 1
+	var/mob/living/L = mob
+	if(istype(L))
+		L.hand_key(FALSE)
+
 /// The Use held module key (Ctrl+Z) of a cyborg: the module in use, multibelt aware.
 /client/verb/robot_alt_mode()
 	set name = "Use Held Module"

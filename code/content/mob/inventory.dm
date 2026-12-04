@@ -88,6 +88,9 @@ READS_AS(/mob/proc/get_equipped_item, SLOT_OCCUPANCY_KEY)
 	var/id = entry[LEDGER_E_SLOT]
 	return (id == L.default_id || id == SLOT_ID_PART_ROOT) ? null : id
 
+/mob/clicks_own_item(atom/target)
+	return istype(target, /obj/item) && !!inventory_slot_id(target)
+
 /// Items in the worn-clothing slots, in slot order.
 /mob/proc/get_worn_clothing()
 	. = list()

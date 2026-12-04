@@ -122,6 +122,10 @@
 /mob/proc/held_for_ops()
 	return null
 
+/// Is `target` an item in one of this actor's own hands or inventory slots? A plain click on it runs its alt action when it has one (input_resolve_click()).
+/mob/proc/clicks_own_item(atom/target)
+	return FALSE
+
 /// The item that carries the actor's held item for it and is a provider in its own right (a cyborg's selected gripper), or null. It counts as the
 /// held item when the provider of an op is chosen, and what an op takes out goes into it (op_deliver()).
 /mob/proc/held_carrier()
