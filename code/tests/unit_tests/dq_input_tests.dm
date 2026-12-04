@@ -219,6 +219,9 @@
 		"[KEYBIND_PROFILE_ROBOT]|ALT+7|.use-ability-slot 7",
 		"[KEYBIND_PROFILE_ROBOT]|ALT+8|.use-ability-slot 8",
 		"[KEYBIND_PROFILE_ROBOT]|ALT+9|.use-ability-slot 9",
+		// Escape (new, not in the old skin): cancels a mode, else opens the escape menu (code/content/client/escape_menu.dm).
+		"[KEYBIND_PROFILE_DEFAULT]|ESCAPE|.escape-menu",
+		"[KEYBIND_PROFILE_ROBOT]|ESCAPE|.escape-menu",
 	)
 
 /datum/unit_test/dq_keybinding_defaults_match_old_skin/Run()

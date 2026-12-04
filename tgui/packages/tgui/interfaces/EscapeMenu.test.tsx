@@ -1,0 +1,62 @@
+// The escape menu lays out the sections the server sends: Resume first, each section's buttons, Disconnect last. Each button reports its
+// own id (the DM op "open" looks it up in GLOB.escape_menu_targets).
+import { afterEach, describe, expect, it } from 'bun:test';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import fixture from './__fixtures__/windows/EscapeMenu.json';
+import { EscapeMenuContent, keyLabel } from './EscapeMenu';
+
+afterEach(cleanup);
+
+function renderMenu() {
+  const opened: string[] = [];
+  const calls: string[] = [];
+  render(
+    <EscapeMenuContent
+      sections={fixture.sections}
+      keys={fixture.keys}
+      onOpen={(id) => opened.push(id)}
+      onResume={() => calls.push('resume')}
+      onDisconnect={() => calls.push('disconnect')}
+    />,
+  );
+  return { opened, calls };
+}
+
+describe('EscapeMenu', () => {
+  it('renders every section the server sends, with its buttons', () => {
+    renderMenu();
+    for (const section of fixture.sections) {
+      expect(screen.getByText(section.name)).toBeTruthy();
+      for (const button of section.buttons) {
+        expect(screen.getByText(button.label)).toBeTruthy();
+      }
+    }
+    expect(screen.getByText('Resume')).toBeTruthy();
+    expect(screen.getByText('Disconnect')).toBeTruthy();
+  });
+
+  it('each button sends its own id', () => {
+    const { opened } = renderMenu();
+    const ids: string[] = [];
+    for (const section of fixture.sections) {
+      for (const button of section.buttons) {
+        fireEvent.click(screen.getByText(button.label));
+        ids.push(button.id);
+      }
+    }
+    expect(opened).toEqual(ids);
+  });
+
+  it('Resume and Disconnect have their own actions', () => {
+    const { calls, opened } = renderMenu();
+    fireEvent.click(screen.getByText('Resume'));
+    fireEvent.click(screen.getByText('Disconnect'));
+    expect(calls).toEqual(['resume', 'disconnect']);
+    expect(opened).toEqual([]);
+  });
+
+  it('names the Escape key the way a player reads it', () => {
+    expect(keyLabel(['ESCAPE'])).toBe('Esc');
+    expect(keyLabel(['ESCAPE', 'F10'])).toBe('Esc or F10');
+  });
+});

@@ -568,6 +568,7 @@
 #include "dq_combat_mode_tests.dm"
 #include "dq_interact_cleanup_tests.dm"
 #include "dq_input_tests.dm"
+#include "dq_escape_menu_tests.dm"
 #include "dq_interaction_tests.dm"
 #include "dq_ops_menu_sanity_tests.dm"
 #include "dq_inspect_panel_tests.dm"

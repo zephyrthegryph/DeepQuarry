@@ -477,6 +477,10 @@ export class StatStore {
         });
         if (payload.UPD) this.setTab('Examine');
         break;
+      // The escape menu's display button (code/content/client/escape_menu.dm): shows a view this client has, such as Game.
+      case 'show_view':
+        if (viewsOf(state).includes(payload?.view)) this.setView(payload.view);
+        break;
       case 'update_inspect':
         this.changed({
           inspect: payload.data ?? null,
