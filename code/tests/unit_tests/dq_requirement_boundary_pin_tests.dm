@@ -560,7 +560,7 @@
 	var/obj/machinery/material_furnace/F = allocate(/obj/machinery/material_furnace, H.loc)
 	var/obj/item/stack/material/steel/S = allocate(/obj/item/stack/material/steel, H.loc)
 	check(F, H, "eject_contents", "can_eject_contents_holds", "the furnace is empty")
-	check(F, H, "use", "can_use_furnace_holds", "the furnace is empty; load material sheets before firing it")
+	check(F, H, "use", "can_use_furnace_holds", "the furnace is empty; load material sheets, or the units of a polymer, before firing it")
 	check(F, H, "load_stock", "can_load_stock_holds", null, S)
 	F.set_firing(TRUE)
 	check(F, H, "load_stock", "can_load_stock_holds", "the furnace must be idle and its output removed first", S)
