@@ -35,7 +35,7 @@
 	TEST_ASSERT(length(known?.items), "the e1 fixture's instance-free table has entries")
 	var/list/by_proc = list()
 	var/list/block_procs = list()
-	for(var/at = /obj/e1_fixture; at; at = type2parent(at))
+	for(var/at = /obj/e1_fixture; at; at = type_parent_of(at))
 		if(declared_entries_procs()[at])
 			block_procs.Insert(1, declared_entries_procs()[at])
 	for(var/block_proc in block_procs)
@@ -70,3 +70,57 @@
 	TEST_ASSERT_EQUAL(length(GLOB.declare_report_capture), 1, "a tag no op carries is one error, got [json_encode(GLOB.declare_report_capture)]")
 	TEST_ASSERT(declared_op_tags()["[TAG_POD_ENTER]"], "the registry lists a tag a library op carries")
 	GLOB.declare_report_capture = old_capture
+
+/// A fixture parent that declares a relation, and a child under it by parent_type (its path's text parent is /datum): the shape of /datum/prompt
+/// under /datum/request. Nothing else builds their tables, so the sweep in the test below is their first build.
+/datum/dq_table_reparent_base
+	var/datum/target
+
+CAPABILITIES(/datum/dq_table_reparent_base)
+	ref_one(nameof(target))
+
+/datum/dq_table_reparented
+	parent_type = /datum/dq_table_reparent_base
+	var/datum/other
+
+CAPABILITIES(/datum/dq_table_reparented)
+	ref_one(nameof(other))
+
+/// A sweep of every block type's table (table_of_type(), no instance) changes nothing a later lookup sees: a type whose parent is set with
+/// parent_type keeps its parent's relations. The instance-free walk once followed the path text (type2parent), compiled /datum/prompt's block on
+/// nothing instead of /datum/request's and cached it, and every later prompt lost `subject`.
+/datum/unit_test/dq_declare_sweep_keeps_parent_type_relations
+
+/datum/unit_test/dq_declare_sweep_keeps_parent_type_relations/Run()
+	var/list/old_capture = GLOB.declare_report_capture
+	GLOB.declare_report_capture = list()
+	for(var/type in declared_block_types())
+		table_of_type(type)
+	var/list/reports = GLOB.declare_report_capture
+	GLOB.declare_report_capture = old_capture
+	for(var/message in reports)
+		if(findtext(message, "table_build_chain("))
+			TEST_FAIL("the sweep built a block on the wrong parent: [message]")
+	TEST_ASSERT_EQUAL(type_parent_of(/datum/prompt), /datum/request, "the real parent of /datum/prompt is /datum/request")
+	TEST_ASSERT_EQUAL(type_parent_of(/datum/dq_table_reparented), /datum/dq_table_reparent_base, "the real parent honours parent_type")
+	var/datum/type_table/prompt_block = type_blocks_cache()[/datum/prompt]
+	TEST_ASSERT_EQUAL(prompt_block?.parent_owner_type, /datum/request, "the /datum/prompt block is compiled on /datum/request's")
+	var/datum/type_table/fixture_block = type_blocks_cache()[/datum/dq_table_reparented]
+	TEST_ASSERT_EQUAL(fixture_block?.parent_owner_type, /datum/dq_table_reparent_base, "the fixture child's block is compiled on its parent_type's")
+	// After the sweep, a fresh instance of each still resolves its inherited relation and can be written through it.
+	var/datum/prompt/text/P = new
+	TEST_ASSERT(own_entry(P, "subject"), "a prompt made after the sweep still declares the request's subject relation")
+	var/obj/item/thing = allocate(/obj/item, run_loc_floor_bottom_left)
+	var/datum/request/as_request = P // subject is declared on /datum/request, P's parent through parent_type
+	rel_set(as_request, nameof(as_request.subject), thing)
+	TEST_ASSERT_EQUAL(as_request.subject, thing, "the prompt's subject is written through its relation")
+	rel_set(as_request, nameof(as_request.subject), null)
+	qdel(P)
+	var/datum/dq_table_reparented/F = new
+	TEST_ASSERT(own_entry(F, "target"), "the fixture child made after the sweep keeps its parent's relation")
+	TEST_ASSERT(own_entry(F, "other"), "the fixture child keeps its own relation")
+	var/datum/dq_table_reparent_base/as_base = F
+	rel_set(as_base, nameof(as_base.target), thing)
+	TEST_ASSERT_EQUAL(as_base.target, thing, "the inherited relation is written through")
+	rel_set(as_base, nameof(as_base.target), null)
+	qdel(F)

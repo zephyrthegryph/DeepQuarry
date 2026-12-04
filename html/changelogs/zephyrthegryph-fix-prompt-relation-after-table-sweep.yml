@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Questions (prompts) no longer lose their subject after the declaration tables of every type are built without an instance."

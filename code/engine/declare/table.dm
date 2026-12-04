@@ -29,6 +29,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_table)
 /// One type's compiled table. Read-only after build: never write one.
 /datum/type_table
 	var/owner_type
+	/// owner_type of the table this one was compiled on (null: compiled on nothing). table_build_chain() reuses a cached block table only on
+	/// that same parent, so a chain walked wrongly can never hand a later lookup a block compiled on the wrong ancestors.
+	var/parent_owner_type
 	/// /datum/centry in effective order.
 	var/list/items
 	/// capability key -> the definition (type-level capabilities only).
@@ -123,7 +126,7 @@ GLOBAL_VAR(declare_report_capture)
 	var/list/procs = declared_entries_procs()
 	var/list/block_procs = list()
 	var/declarer = null
-	for(var/at = type; at; at = type2parent(at))
+	for(var/at = type; at; at = type_parent_of(at)) // the real parent: a type with parent_type (/datum/prompt under /datum/request) is not its path's parent
 		var/block_proc = procs[at]
 		if(block_proc)
 			block_procs.Insert(1, block_proc)
@@ -156,14 +159,26 @@ GLOBAL_VAR(declare_report_capture)
 /proc/table_build_chain(type, list/chain)
 	var/list/blocks = table_split_blocks(chain)
 	var/datum/type_table/T = null
+	// Set once a cached block table turns out to have been compiled on other ancestors than this chain's: every later block of the chain is
+	// then compiled fresh and kept out of the cache (a block table cached under the wrong parent must never be built upon).
+	var/mismatched = FALSE
 	for(var/list/block in blocks)
 		var/datum/entry/block/B = block[1]
-		var/datum/type_table/built = type_blocks_cache()[B.block_type]
+		var/datum/type_table/built = mismatched ? null : type_blocks_cache()[B.block_type]
+		if(built && built.parent_owner_type != T?.owner_type)
+			log_world("table_build_chain([type]): the cached table of block [B.block_type] was compiled on [built.parent_owner_type || "nothing"], but this chain puts it on [T?.owner_type || "nothing"]; compiling the rest of the chain fresh, uncached")
+			declare_report("table_build_chain([type]): block [B.block_type] was cached on parent [built.parent_owner_type || "nothing"], not [T?.owner_type || "nothing"] -- an ancestor walk ignored parent_type")
+			mismatched = TRUE
+			built = null
 		if(!built)
+			var/list/entries = block[2]
+			if(mismatched)
+				entries = table_block_entries(B.block_type, entries)
 			BOOT_PHASE_BEGIN(bp_compile)
-			built = table_compile(B.block_type, T, block[2], entry_origin_text(B.file, B.line), B.file)
+			built = table_compile(B.block_type, T, entries, entry_origin_text(B.file, B.line), B.file)
 			BOOT_PHASE_END(bp_compile, "table_build: table_compile (block)", null)
-			type_blocks_cache()[B.block_type] = built
+			if(!mismatched)
+				type_blocks_cache()[B.block_type] = built
 		T = built
 	if(!T)
 		T = table_compile(type, null, null, null)
@@ -171,8 +186,26 @@ GLOBAL_VAR(declare_report_capture)
 		// A type that declares nothing shares its ancestor's table, but a FORMULA stat it declares (STAT lines are not table entries) must be
 		// computed at init: it gets its own table, whose hooks say so.
 		T = table_compile(type, T, null, null)
-	type_table_cache()[type] = T
+	if(!mismatched)
+		type_table_cache()[type] = T
 	return T
+
+/// The entries of `block_type`'s own CAPABILITIES block. A chain collected with the skip_built marker carries none for a block that was already
+/// cached (`chain_entries` empty), so they are read again from the generated block proc, called without an instance as table_of_type() does.
+PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it only appends declaration entries, reading no instance var
+/proc/table_block_entries(block_type, list/chain_entries)
+	if(length(chain_entries))
+		return chain_entries
+	var/block_proc = declared_entries_procs()[block_type]
+	if(!block_proc)
+		return chain_entries
+	var/list/full = list()
+	call(block_proc)(full)
+	for(var/list/block in table_split_blocks(full))
+		var/datum/entry/block/B = block[1]
+		if(B.block_type == block_type)
+			return block[2]
+	return chain_entries
 
 /// The first item of the chain table_build() asks declared_entries() for: a block whose table is already compiled adds its marker and nothing
 /// else (the generated `declare_block_skipped(into, T)`), because table_build() only reads the entries of blocks it has not compiled. A chain
@@ -200,6 +233,7 @@ GLOBAL_VAR(declare_report_capture)
 	RETURN_TYPE(/datum/type_table)
 	var/datum/type_table/T = new
 	T.owner_type = type
+	T.parent_owner_type = parent?.owner_type
 	T.items = parent ? parent.items.Copy() : list()
 	T.caps = parent ? parent.caps.Copy() : list()
 	T.errors = parent?.errors ? parent.errors.Copy() : null
@@ -580,7 +614,7 @@ GLOBAL_VAR(declare_report_capture)
 	while(t)
 		if(text2path("[t]/proc/[name]") || text2path("[t]/verb/[name]"))
 			return TRUE
-		t = type2parent(t)
+		t = type_parent_of(t)
 	return FALSE
 
 /// A text handler of an input entry (click_on(), drag_onto(), ...) names a proc of the type or, failing that, an op key: input_dispatch() runs an op

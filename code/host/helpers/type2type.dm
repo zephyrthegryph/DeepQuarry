@@ -475,6 +475,15 @@ GLOBAL_LIST_INIT(modulo_angle_to_dir, list(NORTH,NORTHEAST,EAST,SOUTHEAST,SOUTH,
 		else
 			return /datum
 
+/// The type `child` inherits from, honouring `parent_type` (/datum/prompt sets parent_type = /datum/request, so its parent is /datum/request,
+/// not /datum). type2parent() splits the path text and is right only for a type that does not set parent_type; anything that walks the
+/// inheritance chain (declaration tables, proc lookups) uses this one.
+/proc/type_parent_of(child)
+	if(!ispath(child, /datum) || child == /datum)
+		return null
+	var/datum/typed = child
+	return initial(typed.parent_type)
+
 
 //checks if a file exists and contains text
 //returns text as a string if these conditions are met
