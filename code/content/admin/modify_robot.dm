@@ -717,11 +717,11 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 
 /datum/eventkit/modify_robot/proc/ui_act_notify_laws(datum/act/op/A)
 	var/mob/user = A.actor
-	to_chat(target(), span_danger("Law Notice\n") + target().laws.get_formatted_laws())
+	to_chat(target(), span_danger("Law Notice\n") + target().laws.get_formatted_laws(), type = MESSAGE_TYPE_WARNING)
 	var/mob/living/silicon/ai/our_ai = target()
 	if(istype(our_ai))
 		for(var/mob/living/silicon/robot/R in our_ai.connected_robots)
-			to_chat(R, span_danger("Law Notice\n") + R.laws.get_formatted_laws())
+			to_chat(R, span_danger("Law Notice\n") + R.laws.get_formatted_laws(), type = MESSAGE_TYPE_WARNING)
 	if(user != target())
 		to_chat(user, span_notice("Laws displayed."))
 	return TRUE
@@ -755,7 +755,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		target().clear_supplied_laws(actor = A.actor)
 		target().clear_inherent_laws(actor = A.actor)
 		rel_set(target(), nameof(/mob/living/silicon::laws), new using_map.default_law_type)
-		to_chat(target(), span_danger("Laws updated!\n") + target().laws.get_formatted_laws())
+		to_chat(target(), span_danger("Laws updated!\n") + target().laws.get_formatted_laws(), type = MESSAGE_TYPE_WARNING)
 		target().hud_used?.update_robot_modules_display()
 	else
 		target().set_emagged(TRUE)
@@ -767,7 +767,7 @@ CAPABILITIES(/datum/eventkit/modify_robot)
 		if(target().bolt)
 			if(!target().bolt.malfunction)
 				target().bolt.set_malfunction(MALFUNCTION_PERMANENT)
-		to_chat(target(), span_danger("Laws updated!\n") + target().laws.get_formatted_laws())
+		to_chat(target(), span_danger("Laws updated!\n") + target().laws.get_formatted_laws(), type = MESSAGE_TYPE_WARNING)
 		target().hud_used?.update_robot_modules_display()
 	return OP_OK
 

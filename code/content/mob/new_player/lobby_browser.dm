@@ -138,7 +138,7 @@
 
 	SSticker.request_immediate_start(TRUE)
 	if(ticker_current_state() == GAME_STATE_STARTUP)
-		to_chat(user, span_admin("The server is still setting up, but the round will be started as soon as possible."))
+		to_chat(user, span_notice("The server is still setting up, but the round will be started as soon as possible."))
 
 /datum/prompt/choice/lobby_observe
 	choices = list("Yes", "No")

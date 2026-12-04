@@ -461,14 +461,14 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 					object.vars[holder.buildmode.varholder] = holder.buildmode.valueholder // ALLOW(api): admin buildmode var edits
 					object.datum_flags |= DF_VAR_EDITED
 				else
-					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"))
+					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"), type = MESSAGE_TYPE_WARNING)
 			if(pa.Find("right"))
 				if(object.vars.Find(holder.buildmode.varholder))
 					log_admin("[key_name(user)] modified [object.name]'s [holder.buildmode.varholder] to initial state.")
 					object.vars[holder.buildmode.varholder] = initial(object.vars[holder.buildmode.varholder]) // ALLOW(api): admin buildmode var edits
 					object.datum_flags |= DF_VAR_EDITED
 				else
-					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"))
+					to_chat(user, span_danger("[initial(object.name)] does not have a var called '[holder.buildmode.varholder]'"), type = MESSAGE_TYPE_WARNING)
 
 		if(BUILDMODE_THROW)
 			if(pa.Find("left"))

@@ -66,7 +66,8 @@ export const MESSAGE_TYPES: MessageType[] = [
     type: MESSAGE_TYPE_SYSTEM,
     name: 'System Messages',
     description: 'Messages from your client, always enabled',
-    selector: '.boldannounce, .world, .span_filter_system, .sinister',
+    selector:
+      '.boldannounce, .world, .span_filter_system, .filter_system, .sinister, .interface, .ooc_alert, .major_announcement_title, .major_announcement_text, .ooc_announcement_text, .subheader_announcement_text',
     important: true,
   },
   // Basic types
@@ -104,14 +105,14 @@ export const MESSAGE_TYPES: MessageType[] = [
     type: MESSAGE_TYPE_HIVEMIND,
     name: 'Global Say',
     description: 'All global languages (Hivemind / Binary)',
-    selector: '.hivemind, .binarysay',
+    selector: '.hivemind, .binarysay, .changeling',
   },
   {
     type: MESSAGE_TYPE_RADIO,
     name: 'Radio',
     description: 'All departments of radio messages',
     selector:
-      '.alert, .minorannounce, .syndradio, .centradio, .airadio, .comradio, .secradio, .gangradio, .engradio, .medradio, .sciradio, .supradio, .srvradio, .expradio, .radio, .deptradio, .newscaster, .resonate, .abductor, .alien, .changeling',
+      '.minorannounce, .syndradio, .centradio, .airadio, .comradio, .secradio, .bdcmradio, .gangradio, .engradio, .medradio, .sciradio, .supradio, .srvradio, .expradio, .radio, .deptradio, .newscaster, .resonate, .abductor',
   },
   {
     type: MESSAGE_TYPE_ENT_RADIO,
@@ -123,7 +124,7 @@ export const MESSAGE_TYPES: MessageType[] = [
     type: MESSAGE_TYPE_NIF,
     name: 'NIF',
     description: 'Messages from the NIF itself and people inside',
-    selector: '.nif',
+    selector: '.nif, .filter_nif',
   },
   {
     type: MESSAGE_TYPE_INFO,
@@ -137,7 +138,7 @@ export const MESSAGE_TYPES: MessageType[] = [
     name: 'Warnings',
     description: 'Urgent messages from the game and items',
     selector:
-      '.warning:not(.pm):not(.mentor), .boldwarning:not(.pm):not(.mentor), .critical, .userdanger, .alertsyndie, .warningplain, .sinister, .filter_warning',
+      '.warning:not(.pm):not(.mentor), .boldwarning:not(.pm):not(.mentor), .alert, .critical, .userdanger, .alertsyndie, .warningplain, .sinister, .filter_warning',
   },
   {
     type: MESSAGE_TYPE_DEADCHAT,
@@ -216,24 +217,29 @@ export const MESSAGE_TYPES: MessageType[] = [
     type: MESSAGE_TYPE_PRAYER,
     name: 'Prayers',
     description: 'Prayers from players',
+    selector: '.filter_pray',
     admin: true,
   },
   {
     type: MESSAGE_TYPE_ADMINLOG,
     name: 'Admin Log',
     description: 'ADMIN LOG: Urist McAdmin has jumped to coordinates X, Y, Z',
+    selector: '.filter_adminlog, .admin',
     admin: true,
   },
   {
     type: MESSAGE_TYPE_ATTACKLOG,
     name: 'Attack Log',
     description: 'Urist McTraitor has shot John Doe',
+    selector: '.filter_attacklog',
     admin: true,
   },
   {
     type: MESSAGE_TYPE_DEBUG,
     name: 'Debug Log',
     description: 'DEBUG: SSPlanets subsystem Recover().',
+    selector:
+      '.filter_debuglogs, .debug_error, .debug_warning, .debug_info, .debug_debug, .debug_trace',
     admin: true,
   },
 ];

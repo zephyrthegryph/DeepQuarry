@@ -68,7 +68,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 
 	if(check_rights_for(user.client, R_DBRANKS) && !skip)
 		if(!SSdbcore.Connect())
-			to_chat(user, span_danger("Unable to connect to database, changes are temporary only."), confidential = TRUE)
+			to_chat(user, span_danger("Unable to connect to database, changes are temporary only."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 			use_db = FALSE
 		else
 			use_db = replay_state["use_db"]
@@ -99,7 +99,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 				if(!ckey(admin_key))
 					return
 				if(ckey(admin_key) in (GLOB.admin_datums + GLOB.deadmins))
-					to_chat(user, span_danger("[admin_key] is already an admin."), confidential = TRUE)
+					to_chat(user, span_danger("[admin_key] is already an admin."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 					return
 			var/list/picked = pick_admin_ranks(use_db, null, legacy_only, user = user, native_state = replay_state)
 			if(replay_state["pending"])
@@ -155,7 +155,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	if(!.)
 		return FALSE
 	if(!admin_ckey && (. in (GLOB.admin_datums+GLOB.deadmins)))
-		to_chat(user, span_danger("[admin_key] is already an admin."), confidential = TRUE)
+		to_chat(user, span_danger("[admin_key] is already an admin."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 		return FALSE
 	if(!use_db)
 		return
@@ -174,12 +174,12 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 		var/sql_error = native_state["io_error:[io_slot]"]
 		var/list/sql_arguments = list("ckey" = .)
 		log_sql("[sql_error] | Query used: [permission_query] | Arguments: [json_encode(sql_arguments)]")
-		to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."))
+		to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."), type = MESSAGE_TYPE_WARNING)
 		permission_admin_in_db_rows = null
 	if(isnull(permission_admin_in_db_rows))
 		return FALSE
 	if(length(permission_admin_in_db_rows))
-		to_chat(user, span_danger("[admin_key] already listed in admin database. Check the Housekeeping tab if they don't appear in the list of admins."), confidential = TRUE)
+		to_chat(user, span_danger("[admin_key] already listed in admin database. Check the Housekeeping tab if they don't appear in the list of admins."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 		return FALSE
 	// The row is written by change_admin_rank(), which the add always runs next, with the picked
 	// rank: a separate insert here would race that proc's read of the admin table.
@@ -379,7 +379,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 			var/sql_error = native_state["io_error:[io_slot]"]
 			var/list/sql_arguments = list("admin_ckey" = admin_ckey)
 			log_sql("[sql_error] | Query used: [permission_query] | Arguments: [json_encode(sql_arguments)]")
-			to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."))
+			to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."), type = MESSAGE_TYPE_WARNING)
 			permission_admin_in_db_rows = null
 		if(isnull(permission_admin_in_db_rows))
 			return
@@ -402,7 +402,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 				var/rank_sql_error = native_state["io_error:[rank_io_slot]"]
 				var/list/rank_sql_arguments = list("new_rank" = new_rank_name)
 				log_sql("[rank_sql_error] | Query used: [rank_query] | Arguments: [json_encode(rank_sql_arguments)]")
-				to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."))
+				to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."), type = MESSAGE_TYPE_WARNING)
 				permission_rank_in_db_rows = null
 			if(isnull(permission_rank_in_db_rows))
 				return
@@ -578,7 +578,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	var/use_db = FALSE
 	if(check_rights_for(user.client, R_DBRANKS))
 		if(!SSdbcore.Connect())
-			to_chat(user, span_danger("Unable to connect to database, changes are temporary only."), confidential = TRUE)
+			to_chat(user, span_danger("Unable to connect to database, changes are temporary only."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 			use_db = FALSE
 		else
 			var/use_db_response = replay_state["use_db"]
@@ -609,7 +609,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 			var/sql_query = "SELECT 1 FROM [format_table_name("admin_ranks")] WHERE `rank` = :new_rank"
 			var/list/sql_arguments = list("new_rank" = new_rank_name)
 			log_sql("[sql_error] | Query used: [sql_query] | Arguments: [json_encode(sql_arguments)]")
-			to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."))
+			to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."), type = MESSAGE_TYPE_WARNING)
 			rank_in_db_rows = null
 		if(isnull(rank_in_db_rows))
 			return
@@ -622,7 +622,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	else
 		custom_rank = new(new_rank_name, RANK_SOURCE_TEMPORARY, rights, excluded_rights, edit_rights)
 	if(QDELETED(custom_rank))
-		to_chat(user, span_danger("Rank creation failed, check runtimes."), confidential = TRUE)
+		to_chat(user, span_danger("Rank creation failed, check runtimes."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 		return
 
 	rel_add(GLOB, nameof(GLOB.admin_ranks), custom_rank)
@@ -706,18 +706,18 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 			var/sql_query = "SELECT 1 FROM [format_table_name("admin")] WHERE `rank` = :admin_rank"
 			var/list/sql_arguments = list("admin_rank" = admin_rank)
 			log_sql("[sql_error] | Query used: [sql_query] | Arguments: [json_encode(sql_arguments)]")
-			to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."))
+			to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."), type = MESSAGE_TYPE_WARNING)
 			admins_with_rank_rows = null
 		if(isnull(admins_with_rank_rows))
 			return
 		if(length(admins_with_rank_rows))
-			to_chat(user, span_danger("Error: Rank deletion attempted while db rank still used; Tell a coder, this shouldn't happen."), confidential = TRUE)
+			to_chat(user, span_danger("Error: Rank deletion attempted while db rank still used; Tell a coder, this shouldn't happen."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 			return
 
 	for(var/admin_name in GLOB.admin_datums)
 		var/datum/admins/existing_min = GLOB.admin_datums[admin_name]
 		if(target_rank in existing_min.ranks)
-			to_chat(user, span_danger("Error: Rank deletion attempted while rank still used; Tell a coder, this shouldn't happen."), confidential = TRUE)
+			to_chat(user, span_danger("Error: Rank deletion attempted while rank still used; Tell a coder, this shouldn't happen."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 			return
 
 	// Asked last, after every check above ran again on this answer's re-run.
@@ -812,7 +812,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	var/use_db = FALSE
 	if(attempt_db)
 		if(!SSdbcore.Connect())
-			to_chat(user, span_danger("Unable to connect to database, canceling."), confidential = TRUE)
+			to_chat(user, span_danger("Unable to connect to database, canceling."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 			return
 		use_db = TRUE
 
@@ -841,7 +841,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 		"}
 			var/list/sql_arguments = list("rank_name" = admin_rank)
 			log_sql("[sql_error] | Query used: [sql_query] | Arguments: [json_encode(sql_arguments)]")
-			to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."))
+			to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."), type = MESSAGE_TYPE_WARNING)
 			db_rank_info_rows = null
 		if(length(db_rank_info_rows))
 			var/list/db_rank_info = db_rank_info_rows[1]
@@ -960,7 +960,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	if(error)
 		log_sql("[error] | sync_lastadminrank of [admin_key]")
 		if(C)
-			to_chat(C, span_danger("A SQL error occurred during this operation, check the server logs."), confidential = TRUE)
+			to_chat(C, span_danger("A SQL error occurred during this operation, check the server logs."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 		return
 	if(C)
 		to_chat(C, span_admin("Sync of [admin_key] successful."), confidential = TRUE)

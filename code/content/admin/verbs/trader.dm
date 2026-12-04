@@ -49,10 +49,10 @@ CAPABILITIES(/datum/admin_trader_dispatch_review)
 		return
 	rel_set(src, nameof(actor), user.mob)
 	if(ticker_current_state() <= GAME_STATE_PREGAME)
-		to_chat(user, span_danger("The round hasn't started yet!"))
+		to_chat(user, span_danger("The round hasn't started yet!"), type = MESSAGE_TYPE_WARNING)
 		return
 	if(GLOB.send_beruang)
-		to_chat(user, span_danger("The Beruang has already been sent this round!"))
+		to_chat(user, span_danger("The Beruang has already been sent this round!"), type = MESSAGE_TYPE_WARNING)
 		return
 	if(stage == 0)
 		open_request(src, /datum/prompt/choice/admin_trader_dispatch, PROC_REF(answered), answerer = actor)
@@ -72,7 +72,7 @@ CAPABILITIES(/datum/admin_trader_dispatch_review)
 		if(_answer_a2 != "Yes")
 			return
 	if(GLOB.send_beruang)
-		to_chat(user, span_danger("Looks like somebody beat you to it!"))
+		to_chat(user, span_danger("Looks like somebody beat you to it!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	message_admins("[key_name_admin(user)] is dispatching the Beruang.")

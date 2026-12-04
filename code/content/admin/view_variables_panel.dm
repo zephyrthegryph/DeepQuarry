@@ -246,7 +246,7 @@ CAPABILITIES(/datum/view_variables_panel)
 /client/proc/debug_variables(datum/thing in world, mob/requester)
 	requester = requester || mob
 	if(!requester?.client || !check_rights_for(requester.client, R_HOLDER))
-		to_chat(requester, span_danger("You need to be an administrator to access this."), confidential = TRUE)
+		to_chat(requester, span_danger("You need to be an administrator to access this."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 		return
 	if(!thing)
 		return
