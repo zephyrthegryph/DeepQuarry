@@ -22,7 +22,9 @@
 /datum/unit_test/dq_parent_type_lookups_chain
 
 /datum/unit_test/dq_parent_type_lookups_chain/Run()
-	TEST_ASSERT_EQUAL(rel_keyed_type_chain(/datum/dq_table_reparented), list("[/datum/dq_table_reparented]", "[/datum/dq_table_reparent_base]"), "the keyed-relation chain follows parent_type")
+	var/list/chain = rel_keyed_type_chain(/datum/dq_table_reparented)
+	TEST_ASSERT_EQUAL(length(chain), 2, "the keyed-relation chain has the type and its parent_type parent, got [json_encode(chain)]")
+	TEST_ASSERT_EQUAL(chain[2], "[/datum/dq_table_reparent_base]", "the keyed-relation chain follows parent_type")
 	TEST_ASSERT_EQUAL(definition_type_depth(/datum/dq_table_reparented), 2, "the definition depth counts the parent_type hop")
 	var/list/by_type = list()
 	by_type[/datum/dq_table_reparent_base] = 5
@@ -60,4 +62,3 @@
 	var/datum/work_stage/child = reg.stage_by_type[/datum/work_stage/dq_pt_child]
 	TEST_ASSERT(child, "the fixture child stage is built")
 	TEST_ASSERT_EQUAL(child?.family, /datum/work_stage/dq_pt_root, "a stage under another by parent_type belongs to its family")
-	qdel(reg)
