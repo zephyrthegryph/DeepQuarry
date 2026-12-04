@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  centeredIn,
   dragFrame,
   floatAtText,
   floatSize,
+  mapRect,
   parseFloatAt,
   placeUnder,
   underPointer,
@@ -67,5 +69,40 @@ describe('dragFrame', () => {
       size: '500x400',
       drift: true,
     });
+  });
+});
+
+describe('the play area', () => {
+  const client = { x: 100, y: 50, w: 1600, h: 900 };
+
+  it('is the client area left of the column', () => {
+    expect(mapRect(client, { x: 1300, y: 50, w: 400, h: 900 })).toEqual({
+      x: 100,
+      y: 50,
+      w: 1200,
+      h: 900,
+    });
+  });
+
+  it('is the whole client area when the column cannot be told', () => {
+    expect(mapRect(client, null)).toEqual(client);
+    expect(mapRect(client, { x: 1800, y: 50, w: 100, h: 900 })).toEqual(client);
+    expect(mapRect(client, { x: 100, y: 50, w: 100, h: 900 })).toEqual(client);
+  });
+
+  it('centres a window over it, not over the screen or the whole window', () => {
+    const map = mapRect(client, { x: 1300, y: 50, w: 400, h: 900 });
+    expect(centeredIn(map, [360, 700])).toEqual([520, 150]);
+  });
+
+  it('keeps the window on the screen', () => {
+    const screen = { x: 0, y: 0, w: 1920, h: 1080 };
+    expect(
+      centeredIn({ x: 1700, y: 900, w: 200, h: 200 }, [400, 400], screen),
+    ).toEqual([1520, 680]);
+    expect(
+      centeredIn({ x: -300, y: -300, w: 100, h: 100 }, [400, 400], screen),
+    ).toEqual([0, 0]);
+    expect(centeredIn(client, [3000, 2000], screen)).toEqual([0, 0]);
   });
 });

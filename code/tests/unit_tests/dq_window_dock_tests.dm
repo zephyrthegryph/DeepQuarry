@@ -220,6 +220,24 @@
 		TEST_ASSERT(!ui.dockable_interface(), "[interface] never docks")
 		TEST_ASSERT(!ui.dockable(), "[interface] is never offered the dock button or a drop")
 	TEST_ASSERT(GLOB.window_dock_never_docked["PreferencesMenu"], "character setup never docks")
+	TEST_ASSERT(GLOB.window_dock_never_docked["EscapeMenu"], "the escape menu never docks: it opens centred over the map")
+
+/// A window's saved place and size are the interface's, not the object's: the page keys its stored geometry by `window_key`, and a key per
+/// object (its ref) never matched the next object's window, so no size was recalled.
+/datum/unit_test/dq_tgui_window_key_is_per_interface
+/datum/unit_test/dq_tgui_window_key_is_per_interface/Run()
+	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
+	var/obj/item/first = allocate(/obj/item, run_loc_floor_bottom_left)
+	var/obj/item/second = allocate(/obj/item, run_loc_floor_bottom_left)
+	var/datum/tgui/dq_dock_probe/one = new(user, first, "Probe")
+	var/datum/tgui/dq_dock_probe/two = new(user, second, "Probe")
+	var/datum/tgui/dq_dock_probe/other = new(user, first, "Pda")
+	TEST_ASSERT(istext(one.window_key) && length(one.window_key), "a window has a key")
+	TEST_ASSERT_EQUAL(one.window_key, two.window_key, "two objects' windows of one interface share one saved size")
+	TEST_ASSERT(one.window_key != other.window_key, "another interface keeps its own")
+	qdel(one)
+	qdel(two)
+	qdel(other)
 
 /// Every message a window's page sends the dock reaches it: a float drag whose "wm/floated" never arrived left the new window standing
 /// where it opened instead of following the pointer, and a drop hint never showed.

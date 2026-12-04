@@ -4,6 +4,9 @@ import {
   hintWanted,
   overlapsColumn,
   pointInColumn,
+  resizeStartHandler,
+  setWindowKey,
+  windowUserSized,
 } from './drag';
 
 const column = { x: 1600, y: 0, w: 320, h: 900 };
@@ -71,5 +74,35 @@ describe('drop hint', () => {
   it('sends the same point the drop does', () => {
     expect(pointInColumn(column, [1500.4, 950])).toEqual({ x: 1600, y: 900 });
     expect(pointInColumn(column, [1700, 400])).toEqual({ x: 1700, y: 400 });
+  });
+});
+
+describe('what the player sized', () => {
+  it('belongs to one window: the next interface in a pooled page starts unsized', () => {
+    const saved = { winset: Byond.winset, winget: Byond.winget };
+    Byond.winset = (() => undefined) as any;
+    Byond.winget = (async () => ({})) as any;
+    try {
+      setWindowKey('Apc-main');
+      resizeStartHandler(
+        1,
+        1,
+      )({
+        screenX: 10,
+        screenY: 10,
+        target: document.body,
+        preventDefault: () => undefined,
+      } as any);
+      expect(windowUserSized()).toBe(true);
+      // The same window opened again keeps it; another one does not inherit it.
+      setWindowKey('Apc-main');
+      expect(windowUserSized()).toBe(true);
+      setWindowKey('Cargo-main');
+      expect(windowUserSized()).toBe(false);
+    } finally {
+      document.dispatchEvent(new MouseEvent('mouseup'));
+      Byond.winset = saved.winset;
+      Byond.winget = saved.winget;
+    }
   });
 });
