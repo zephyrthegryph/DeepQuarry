@@ -123,7 +123,7 @@ GLOBAL_LIST_EMPTY(stack_recipes_of_stack)
 	if(islist(cached))
 		return cached
 	var/list/levels = list()
-	for(var/level_type = material.type, ispath(level_type, /datum/material), level_type = type_parent_of(level_type))
+	for(var/level_type = material.type, level_type, level_type = type_parent_of(level_type))
 		levels.Insert(1, level_type)
 	var/list/recipes = list()
 	for(var/level_type in levels)
