@@ -183,7 +183,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/fox)
 	var/mob/living/friend = null // Our best pal, who we'll follow. awoo.
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/fox/renault)
-	op("become_friends", menu(), label("Become Friends"), when(req_actor_kind(/mob/living)), needs(req_adjacent(), req(PROC_REF(become_friends_ready))), then(PROC_REF(become_friends_op)))
+	op("become_friends", menu(desc = "Make friends with the animal. It follows its one friend around."), label("Become Friends"), when(req_actor_kind(/mob/living)), needs(req_adjacent(), req(PROC_REF(become_friends_ready))), then(PROC_REF(become_friends_op)))
 	ref_one(nameof(friend), /mob/living)
 	configure(mob_movement(makes_dirt = FALSE))
 

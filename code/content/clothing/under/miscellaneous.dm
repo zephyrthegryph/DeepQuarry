@@ -1278,7 +1278,7 @@ CAPABILITIES(/obj/item/clothing/under/permit)
 	hides_bulges = TRUE
 
 CAPABILITIES(/obj/item/clothing/under/hyperfiber)
-	op("hyperfiber_toggle_fibers_verb", menu(), label("Adjust Bluespace Fibers"), needs(carried()), then(PROC_REF(hyperfiber_toggle_fibers_verb)))
+	op("hyperfiber_toggle_fibers_verb", menu(button = "Adjust Bluespace Fibers"), label("Adjust Bluespace Fibers"), needs(carried()), then(PROC_REF(hyperfiber_toggle_fibers_verb)))
 
 /// Old verb "Adjust Bluespace Fibers".
 /obj/item/clothing/under/hyperfiber/proc/hyperfiber_toggle_fibers_verb(datum/act/op/A)
@@ -1303,7 +1303,7 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber)
 	var/original_size
 
 CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
-	op("bluespace_resize_verb", menu(), label("Adjust Bluespace Fibers"), needs(carried()), then(PROC_REF(bluespace_resize_verb)))
+	op("bluespace_resize_verb", menu(button = "Adjust Bluespace Fibers"), label("Adjust Bluespace Fibers"), needs(carried()), then(PROC_REF(bluespace_resize_verb)))
 
 /// Old verb "Adjust Bluespace Fibers".
 /obj/item/clothing/under/hyperfiber/bluespace/proc/bluespace_resize_verb(datum/act/op/A)
@@ -1454,7 +1454,7 @@ CAPABILITIES(/obj/item/clothing/gloves/bluespace/emagged)
 		. += "The dial seems to be set to [target_size*100]%"
 
 CAPABILITIES(/obj/item/clothing/gloves/bluespace/deluxe)
-	op("deluxe_turn_dial_verb", menu(), label("Adjust Bluespace Dial"), needs(carried()), then(PROC_REF(deluxe_turn_dial_verb)))
+	op("deluxe_turn_dial_verb", inputs(hand(), menu(button = "Adjust Bluespace Dial")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust Bluespace Dial"), when(carried()), then(PROC_REF(deluxe_turn_dial_verb)))
 
 /// Old verb "Adjust Bluespace Dial".
 /obj/item/clothing/gloves/bluespace/deluxe/proc/deluxe_turn_dial_verb(datum/act/op/A)

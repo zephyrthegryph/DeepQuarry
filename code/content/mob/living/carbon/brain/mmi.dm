@@ -30,7 +30,7 @@ CAPABILITIES(/obj/item/mmi)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(emp_interference)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("mmi_self", in_hand(), label("Upend"), then(PROC_REF(mmi_self)))
-	op("mmi_verb_toggle_radio", menu(), label("Toggle Brain Radio"), needs(carried()), then(PROC_REF(mmi_verb_toggle_radio)))
+	op("mmi_verb_toggle_radio", inputs(hand(), menu(button = "Toggle Brain Radio")), answers(INTENT_TOGGLE), label("Toggle Brain Radio"), when(carried()), then(PROC_REF(mmi_verb_toggle_radio)))
 	owns_one(nameof(brainobj), on_destroy = ON_DESTROY_CONTAINED)
 
 /// An inert MMI hosts no mind (no mind host is made for it).

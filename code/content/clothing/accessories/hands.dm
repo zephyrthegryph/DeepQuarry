@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/clothing/accessory/bracelet)
 	icon_state = "friendbracelet"
 
 CAPABILITIES(/obj/item/clothing/accessory/bracelet/friendship)
-	op("friendship_dedicate_bracelet_verb", menu(), label("Dedicate Bracelet"), needs(carried()), asks(/datum/prompt/text, fields = list("question" = "Who do you want to dedicate the bracelet to?", "title" = "Friendship Bracelet", "max_len" = MAX_NAME_LEN, "encode" = FALSE, "name_text" = TRUE, "timeout" = 0), step = "a1"), then(PROC_REF(friendship_dedicate_bracelet_verb)))
+	op("friendship_dedicate_bracelet_verb", item(/obj/item/pen), label("Dedicate Bracelet"), needs(carried()), asks(/datum/prompt/text, fields = list("question" = "Who do you want to dedicate the bracelet to?", "title" = "Friendship Bracelet", "max_len" = MAX_NAME_LEN, "encode" = FALSE, "name_text" = TRUE, "timeout" = 0), step = "a1"), then(PROC_REF(friendship_dedicate_bracelet_verb)))
 
 /// Old verb "Dedicate Bracelet": the answer is who the bracelet is dedicated to.
 /obj/item/clothing/accessory/bracelet/friendship/proc/friendship_dedicate_bracelet_verb(datum/act/op/A)

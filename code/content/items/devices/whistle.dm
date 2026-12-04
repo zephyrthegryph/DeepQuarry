@@ -18,7 +18,7 @@ CAPABILITIES(/obj/item/hailer)
 	configure(item_worn(slots = SLOT_EARS))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	op("hail", in_hand(), label("Hail"), cooldown(2 SECONDS), then(PROC_REF(hailed)))
-	op("set_message", menu(), label("Set Hailer Message"), needs(carried(), req_capable(), req(PROC_REF(unfried), because = MSG(hailer/fried))),
+	op("set_message", menu(button = "Set Hailer Message"), label("Set Hailer Message"), needs(carried(), req_capable(), req(PROC_REF(unfried), because = MSG(hailer/fried))),
 		asks(/datum/prompt/text, keeps = 0, fields = list("timeout" = 0, "question" = "Please enter new message (leave blank to reset).")), then(PROC_REF(message_picked)))
 	emag(list(needs(req(PROC_REF(unfried), because = MSG(hailer/fried_slot))), then(PROC_REF(overloaded))), repeatable = TRUE)
 

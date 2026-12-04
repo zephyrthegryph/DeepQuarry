@@ -52,7 +52,7 @@ CAPABILITIES(/obj/item/card/id)
 	// the old attack_self: flash the card (an unconfigured card has nothing to show)
 	op("show", in_hand(), label("Show"), then(PROC_REF(interaction_show)))
 	// the old object verb
-	op("read", menu(), label("Read ID Card"), needs(carried()), then(PROC_REF(verb_read)))
+	op("read", menu(button = "Read ID Card"), label("Read ID Card"), needs(carried()), then(PROC_REF(verb_read)))
 	derives(nameof(access), PROC_REF(starting_access))
 	ref_one(nameof(photo_subject), /mob, weak = TRUE)
 

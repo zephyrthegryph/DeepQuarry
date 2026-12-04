@@ -197,7 +197,7 @@
 CAPABILITIES(/obj/item/survivalcapsule/superpose)
 	configure(atom_rules(description_fluff = "The capsule contains pockets of compressed space in a super position stabilized by a miniscule supermatter crystal. \
 	NanoTrasen stresses the safety of this model over previous prototypes but assumes no liability for sub-kiloton explosions."))
-	op("superpose_capsule_verb_reset", menu(), label("Reset Active Pod"), needs(carried()), then(PROC_REF(superpose_capsule_verb_reset)))
+	op("superpose_capsule_verb_reset", menu(button = "Reset Active Pod"), label("Reset Active Pod"), needs(carried()), then(PROC_REF(superpose_capsule_verb_reset)))
 
 /// Old Reset Active Pod verb: Resets the pod back to factory settings.
 /obj/item/survivalcapsule/superpose/proc/superpose_capsule_verb_reset(datum/act/op/A)

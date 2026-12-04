@@ -717,8 +717,8 @@ MSG_DEF_SELF(bot/removing_pai, span_notice("You are attempting to remove the pAI
 // === merged from bot_vr.dm during hard-fork de-suffix (verified no override-order change) ===
 
 CAPABILITIES(/mob/living/bot)
-	op("bot_nom", menu(desc = "Allows you to eat someone. Yum."), label("Bot Nom"), needs(req_self(), req(PROC_REF(bot_nom_ready))), asks(/datum/prompt/choice, fields = list("title" = "Bot Nom", "question" = "Eat whom?", "choices" = computed(PROC_REF(bot_nom_choices)), "timeout" = 0), step = "target"), then(PROC_REF(bot_nom_op)))
-	op("ejectself", menu(desc = "Eject your card, return to smole."), label("Eject pAI"), needs(req_self()), then(PROC_REF(ejectself_op)))
+	op("bot_nom", menu(button = "Bot Nom", bind = "ability_bot_nom", desc = "Allows you to eat someone. Yum."), label("Bot Nom"), needs(req_self(), req(PROC_REF(bot_nom_ready))), asks(/datum/prompt/choice, fields = list("title" = "Bot Nom", "question" = "Eat whom?", "choices" = computed(PROC_REF(bot_nom_choices)), "timeout" = 0), step = "target"), then(PROC_REF(bot_nom_op)))
+	op("ejectself", menu(button = "Eject pAI", bind = "ability_ejectself", desc = "Eject your card, return to smole.", category = ABILITY_CATEGORY_GENERAL), label("Eject pAI"), needs(req_self()), then(PROC_REF(ejectself_op)))
 	configure(mob_nature(can_pain_emote = FALSE, no_vore = TRUE))
 	ref_one(nameof(target), /atom)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("allow_mind_transfer" = TRUE, "devourable" = FALSE, "feeding" = FALSE, "can_be_drop_pred" = FALSE))

@@ -141,7 +141,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump/rifle)
 	stopping power. Thier bolt-action rifles and brushguns are a staple amongst \
 	the rural communities that dot this infinite frontier."))
 	configure(movable_motion(icon_height = 32))
-	op("pump_rifle_verb_scope", menu(), label("Use Scope"), needs(carried()), then(PROC_REF(pump_rifle_verb_scope_op)))
+	op("pump_rifle_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(pump_rifle_verb_scope_op)))
 
 /// The pump_rifle_verb_scope op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/projectile/shotgun/pump/rifle/proc/pump_rifle_verb_scope_op(datum/act/op/A)

@@ -988,9 +988,9 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle/light_jacket)
 CAPABILITIES(/obj/item/clothing/suit/storage/flannel)
 	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(hides = HIDEHOLSTER))
-	op("flannel_roll_sleeves_verb", menu(), label("Roll Sleeves"), needs(carried()), then(PROC_REF(flannel_roll_sleeves_verb)))
-	op("flannel_tuck_verb", menu(), label("Toggle Shirt Tucking"), needs(carried()), then(PROC_REF(flannel_tuck_verb)))
-	op("flannel_button_verb", menu(), label("Toggle Shirt Buttons"), needs(carried()), then(PROC_REF(flannel_button_verb)))
+	op("flannel_roll_sleeves_verb", menu(button = "Roll Sleeves"), label("Roll Sleeves"), needs(carried()), then(PROC_REF(flannel_roll_sleeves_verb)))
+	op("flannel_tuck_verb", menu(button = "Toggle Shirt Tucking"), label("Toggle Shirt Tucking"), needs(carried()), then(PROC_REF(flannel_tuck_verb)))
+	op("flannel_button_verb", inputs(hand(), menu(button = "Toggle Shirt Buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle Shirt Buttons"), when(carried()), then(PROC_REF(flannel_button_verb)))
 
 /// Old verb "Roll Sleeves".
 

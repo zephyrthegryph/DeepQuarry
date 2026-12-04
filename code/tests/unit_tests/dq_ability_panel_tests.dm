@@ -141,7 +141,7 @@
 /datum/unit_test/dq_ability_panel/order_follows_saved_list/run_gate()
 	var/datum/action/item_action/toggle_flashlight/light = allocate(/datum/action/item_action/toggle_flashlight)
 	var/datum/action/item_action/toggle_jetpack/pack = allocate(/datum/action/item_action/toggle_jetpack)
-	var/datum/action/innate/mecha/mech_toggle_lights/species_power = allocate(/datum/action/innate/mecha/mech_toggle_lights)
+	var/datum/action/innate/mecha/mech_cycle_equip/species_power = allocate(/datum/action/innate/mecha/mech_cycle_equip)
 	species_power.ability_category = ABILITY_CATEGORY_SPECIES
 	var/list/gained = list(species_power, light, pack)
 	var/list/by_default = ability_order_sorted(gained, null)

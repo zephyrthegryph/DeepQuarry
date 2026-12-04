@@ -144,19 +144,7 @@ CAPABILITIES(/obj/item/rig)
 	op("put_on", ai(), wait(PROC_REF(seal_wait), keeps = STAY | ALIVE), on_interrupt(PROC_REF(put_on_cancelled)), then(PROC_REF(put_on_finished)))
 	op("install_module", ai(), wait(4 SECONDS, keeps = HELD | STAY | TARGET_PRESENT), then(PROC_REF(install_module_done)))
 	op("rig_shock_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Rig shock hand"), then(PROC_REF(rig_shock_hand)))
-	op("rig_hardsuit_interface_verb", menu(), label("Open Hardsuit Interface"), needs(carried()), then(PROC_REF(rig_hardsuit_interface_verb)))
-	op("rig_toggle_vision_verb", menu(), label("Toggle Visor"), needs(carried(), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn)), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_is(nameof(visor), TRUE, because = MSG(rig/visor))), then(PROC_REF(rig_toggle_vision_verb)))
-	op("rig_toggle_helmet_verb", menu(), label("Toggle Helmet"), needs(carried(), req(PROC_REF(pred_has_helmet_holds)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_toggle_helmet_verb)))
-	op("rig_toggle_chest_verb", menu(), label("Toggle Chestpiece"), needs(carried(), req(PROC_REF(pred_has_chest_holds))), then(PROC_REF(rig_toggle_chest_verb)))
-	op("rig_toggle_gauntlets_verb", menu(), label("Toggle Gauntlets"), needs(carried(), req(PROC_REF(pred_has_gauntlets_holds)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_toggle_gauntlets_verb)))
-	op("rig_toggle_boots_verb", menu(), label("Toggle Boots"), needs(carried(), req(PROC_REF(pred_has_boots_holds)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_toggle_boots_verb)))
-	op("rig_deploy_suit_verb", menu(), label("Deploy Hardsuit"), needs(carried(), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_deploy_suit_verb)))
-	op("rig_toggle_seals_verb", menu(), label("Toggle Hardsuit"), needs(carried(), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_toggle_seals_verb)))
-	op("rig_switch_vision_mode_verb", menu(), label("Switch Vision Mode"), needs(carried(), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_is(nameof(visor), TRUE, because = MSG(rig/visor))), then(PROC_REF(rig_switch_vision_mode_verb)))
-	op("rig_alter_voice_verb", menu(), label("Configure Voice Synthesiser"), needs(carried(), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn)), req_is(nameof(speech), TRUE, because = MSG(rig/speech))), then(PROC_REF(rig_alter_voice_verb)))
-	op("rig_select_module_verb", menu(), label("Select Module"), needs(carried(), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_select_module_verb)))
-	op("rig_toggle_module_verb", menu(), label("Toggle Module"), needs(carried(), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_toggle_module_verb)))
-	op("rig_engage_module_verb", menu(), label("Engage Module"), needs(carried(), req_is(nameof(canremove), FALSE, because = MSG(rig/not_active)), req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(rig_engage_module_verb)))
+	op("deploy_suit", ui_act("deploy_suit"), needs(req_worn_by_actor(list(SLOT_ID_BACK, SLOT_ID_BELT), because = MSG(rig/not_worn))), then(PROC_REF(ui_act_deploy_suit)))
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
@@ -170,26 +158,6 @@ CAPABILITIES(/obj/item/rig)
 
 MSG_DEF_SELF(rig/panel_shut, "The access panel is shut.")
 MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
-MSG_DEF_SELF(rig/not_active, "The suit is not active.")
-MSG_DEF_SELF(rig/visor, "The hardsuit does not have a configurable visor.")
-
-MSG_DEF_SELF(rig/speech, "The hardsuit does not have a speech synthesiser.")
-
-/// Native requirement: return null or the component refusal.
-/obj/item/rig/proc/pred_has_helmet_holds(datum/act/op/A)
-	return helmet ? null : "it has no helmet"
-
-/// Native requirement: return null or the component refusal.
-/obj/item/rig/proc/pred_has_chest_holds(datum/act/op/A)
-	return chest ? null : "it has no chestpiece"
-
-/// Native requirement: return null or the component refusal.
-/obj/item/rig/proc/pred_has_gauntlets_holds(datum/act/op/A)
-	return gloves ? null : "it has no gauntlets"
-
-/// Native requirement: return null or the component refusal.
-/obj/item/rig/proc/pred_has_boots_holds(datum/act/op/A)
-	return boots ? null : "it has no boots"
 
 /obj/item/rig/proc/configure_rig_systems()
 

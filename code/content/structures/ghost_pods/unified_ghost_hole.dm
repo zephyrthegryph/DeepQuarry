@@ -89,7 +89,7 @@ CAPABILITIES(/obj/structure/ghost_pod/ghost_activated/unified_hole)
 /obj/structure/ghost_pod/ghost_activated/unified_hole/proc/create_morph(mob/M)
 	registry_leave(REGISTRY_GHOST_PODS, src)
 	var/mob/living/simple_mob/vore/morph/newMorph = new /mob/living/simple_mob/vore/morph(get_turf(src))
-	newMorph.voremob_loaded = TRUE // On-demand belly loading.
+	newMorph.set_voremob_loaded(TRUE) // On-demand belly loading.
 	if(M.mind)
 		M.mind.transfer_to(newMorph)
 	to_chat(M, span_notice("You are a " + span_bold("Morph") + ", somehow having stowed away in your wandering. You are in a strange and unfamiliar place, but one that's sure to be full of tasty treats and learning opportunities. If you want to survive here for long you should probably seek a convincing disguise, or at the very least take advantage of your amorphous form to slither through the ventilation system and avoid danger that way."))

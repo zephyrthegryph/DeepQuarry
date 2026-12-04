@@ -184,7 +184,7 @@ CAPABILITIES(/obj/item/toy/plushie)
 	// A squeeze of an opened plushie takes a second to find what is stitched inside; the plushie is claimed meanwhile.
 	op("find_inside", ai(), claims(CLAIM_TARGET), wait(1 SECOND), then(PROC_REF(found_inside)))
 	// the old Name Plushie verb, carried, by someone with a mind (a unique plushie refuses)
-	op("rename", menu(), label("Name Plushie"), needs(carried(), req(PROC_REF(can_rename))),
+	op("rename", item(/obj/item/pen), label("Name Plushie"), needs(carried(), req(PROC_REF(can_rename))),
 		asks(/datum/prompt/text, fields = list("question" = "What do you want to name the plushie?", "default" = "", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0)),
 		then(PROC_REF(plushie_named)))
 

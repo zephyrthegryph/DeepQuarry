@@ -53,7 +53,7 @@
 
 CAPABILITIES(/mob/living/simple_mob/animal/sif/savik)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/savik)))
-	op("berserk", menu(desc = "Enrage and become vastly stronger for a period of time, however you will be weaker afterwards."), label("Berserk"), needs(req_self()), then(PROC_REF(berserk_op)))
+	op("berserk", menu(button = "Berserk", bind = "ability_berserk", desc = "Enrage and become vastly stronger for a period of time, however you will be weaker afterwards."), label("Berserk"), needs(req_self()), then(PROC_REF(berserk_op)))
 	configure(mob_rules(faction = FACTION_SAVIK))
 	configure(living_rules(say_list_type = /datum/say_list/savik))
 

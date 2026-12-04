@@ -361,7 +361,7 @@ CAPABILITIES(/obj/item/cataloguer/compact/pathfinder)
 CAPABILITIES(/obj/item/cataloguer/compact)
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_cataloguer)))
 	configure(item_tooling(speed = 1.2))
-	op("compact_toggle_effect", menu(), label("Toggle Cataloguer"), needs(carried(), req(PROC_REF(can_toggle_compact_holds))), then(PROC_REF(compact_toggle_effect_op)))
+	op("compact_toggle_effect", menu(button = "Toggle Cataloguer"), label("Toggle Cataloguer"), needs(carried(), req(PROC_REF(can_toggle_compact_holds))), then(PROC_REF(compact_toggle_effect_op)))
 
 /// Requirement: answers null to allow or a reason.
 /obj/item/cataloguer/compact/proc/can_toggle_compact_holds(datum/act/op/A)

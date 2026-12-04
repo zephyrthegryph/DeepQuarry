@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/gun/launcher/pneumatic)
 	configure(item_worn(slots = SLOT_BELT))
 	owns_one(nameof(item_storage), starts = /obj/item/storage)
 	op("pneumatic_hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
-	op("pneumatic_verb_set_pressure", menu(), label("Set Valve Pressure"), needs(carried()),
+	op("pneumatic_verb_set_pressure", menu(button = "Set Valve Pressure"), label("Set Valve Pressure"), needs(carried()),
 		asks(/datum/prompt/choice, fields = list("question" = "Percentage of tank used per shot:", "title" = computed(PROC_REF(pressure_title)), "choices" = nameof(possible_pressure_amounts), "timeout" = 0), step = "pressure"),
 		then(PROC_REF(pneumatic_verb_set_pressure)))
 	ref_one(nameof(tank))

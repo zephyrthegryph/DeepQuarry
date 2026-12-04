@@ -11,8 +11,8 @@
 /obj/item/borg/cloak/var/active = FALSE
 CAPABILITIES(/obj/item/borg/cloak)
 	op("set_level", in_hand(), then(PROC_REF(cloak_ask_level)))
-	op("strength", menu(), label("Toggle Cloak Strength"), needs(carried()), then(PROC_REF(cloak_ask_level)))
-	op("toggle", menu(), label("Toggle Cloak"), needs(carried()), then(PROC_REF(cloak_toggled)))
+	op("strength", menu(button = "Toggle Cloak Strength"), label("Toggle Cloak Strength"), needs(carried()), then(PROC_REF(cloak_ask_level)))
+	op("toggle", inputs(hand(), menu(button = "Toggle Cloak")), answers(INTENT_TOGGLE), label("Toggle Cloak"), when(carried()), then(PROC_REF(cloak_toggled)))
 	/// Draws power while cloaked at a non-zero strength.
 	every(2 SECONDS, then(PROC_REF(cloak_step)), when = all_of(nameof(active), nameof(cloak_strength)))
 

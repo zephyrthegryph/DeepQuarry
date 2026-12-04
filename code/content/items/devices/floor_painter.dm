@@ -113,9 +113,9 @@ CAPABILITIES(/obj/item/floor_painter)
 		asks(/datum/prompt/choice/floor_painter_decal, fields = list("timeout" = 0), keeps = 0, step = "decal", when = PROC_REF(changing_decal)),
 		asks(/datum/prompt/choice/floor_painter_direction, fields = list("timeout" = 0), keeps = 0, step = "direction", when = PROC_REF(changing_direction)),
 		asks(/datum/prompt/color/floor_painter, fields = list("timeout" = 0), keeps = 0, step = "colour", when = PROC_REF(changing_colour)), then(PROC_REF(setting_chosen)))
-	op("decal", menu(), label("Choose Decal"), needs(carried(), req_capable()), asks(/datum/prompt/choice/floor_painter_decal, fields = list("timeout" = 0), keeps = 0, step = "decal"), then(PROC_REF(decal_chosen)))
-	op("direction", menu(), label("Choose Direction"), needs(carried(), req_capable()), asks(/datum/prompt/choice/floor_painter_direction, fields = list("timeout" = 0), keeps = 0, step = "direction"), then(PROC_REF(direction_chosen)))
-	op("colour", menu(), label("Choose Colour"), needs(carried(), req_capable()), asks(/datum/prompt/color/floor_painter, fields = list("timeout" = 0), keeps = 0, step = "colour"), then(PROC_REF(colour_chosen)))
+	op("decal", menu(button = "Choose Decal"), label("Choose Decal"), needs(carried(), req_capable()), asks(/datum/prompt/choice/floor_painter_decal, fields = list("timeout" = 0), keeps = 0, step = "decal"), then(PROC_REF(decal_chosen)))
+	op("direction", menu(button = "Choose Direction"), label("Choose Direction"), needs(carried(), req_capable()), asks(/datum/prompt/choice/floor_painter_direction, fields = list("timeout" = 0), keeps = 0, step = "direction"), then(PROC_REF(direction_chosen)))
+	op("colour", menu(button = "Choose Colour"), label("Choose Colour"), needs(carried(), req_capable()), asks(/datum/prompt/color/floor_painter, fields = list("timeout" = 0), keeps = 0, step = "colour"), then(PROC_REF(colour_chosen)))
 
 /obj/item/floor_painter/proc/changing_decal(datum/act/op/A)
 	var/datum/prompt/choice/R = A.step_answer("setting")

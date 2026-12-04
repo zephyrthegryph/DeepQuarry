@@ -26,7 +26,7 @@ CAPABILITIES(/obj/item/camerabug)
 	// the old attackby: a strong hit breaks the lens (and the hit goes on)
 	op("hit", item(/obj/item), then(PROC_REF(interaction_item)))
 	// the old object verb
-	op("reset", menu(), label("Reset camera bug"), needs(carried()), then(PROC_REF(camerabug_reset)))
+	op("reset", menu(button = "Reset camera bug"), label("Reset camera bug"), needs(carried()), then(PROC_REF(camerabug_reset)))
 	ref_one(nameof(linkedmonitor), /obj/item/bug_monitor)
 
 MSG_DEF_SELF(camerabug/not_on_floor, "It must be on the floor.")

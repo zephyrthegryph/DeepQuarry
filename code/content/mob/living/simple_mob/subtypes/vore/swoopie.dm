@@ -255,7 +255,8 @@
 CAPABILITIES(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/technology/drone/corrupt_hound/swoopie)))
 	op("borrow_vac", menu(desc = "Allows adjacent user to borrow Swoopie's Vac-Pack"), label("Borrow Vac-Pack"), needs(req_adjacent(), req(PROC_REF(borrow_vac_ready))), then(PROC_REF(borrow_vac_op)))
-	op("borrow_vac_self", menu(desc = "Allows adjacent user to borrow Swoopie's Vac-Pack"), label("Borrow Vac-Pack"), needs(req_self(), req(PROC_REF(borrow_vac_self_ready))), asks(/datum/prompt/choice, fields = list("title" = "Swoopie", "question" = "Borrow Vac-Pack for", "choices" = computed(PROC_REF(borrow_vac_choices)), "timeout" = 0), step = "borrower"), then(PROC_REF(borrow_vac_self_op)))
+	op("change_settings", menu(desc = "Change the swoopie's settings."), label("Change Settings"), when(PROC_REF(settings_offered)), needs(req_adjacent(), req_capable(), req(PROC_REF(settings_ready))), asks(/datum/prompt/choice/swoopie_settings, fields = list("question" = "Toggle Swoopie Swooping Options", "title" = "Swoopie Options", "choices" = list("Swoop Pests", "Swoop Trash")), step = "setting"), then(PROC_REF(change_settings_op)))
+	op("borrow_vac_self", menu(button = "Lend Vac-Pack", bind = "ability_borrow_vac_self", desc = "Allows adjacent user to borrow Swoopie's Vac-Pack"), label("Borrow Vac-Pack"), needs(req_self(), req(PROC_REF(borrow_vac_self_ready))), asks(/datum/prompt/choice, fields = list("title" = "Swoopie", "question" = "Borrow Vac-Pack for", "choices" = computed(PROC_REF(borrow_vac_choices)), "timeout" = 0), step = "borrower"), then(PROC_REF(borrow_vac_self_op)))
 	configure(mob_rules(faction = "neutral"))
 	configure(living_rules(vore_icon_bellies = list("stomach", "neck1", "neck2", "neck3", "neck4"), vore_capacity_ex = list("stomach" = 1, "neck1" = 1, "neck2" = 1, "neck3" = 1, "neck4" = 1), say_list_type = /datum/say_list/swoopie, adminbus_trash = TRUE))
 	configure(mob_movement(bump = 0))
@@ -307,14 +308,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie)
 		return
 	L.put_in_active_hand(Vac)
 
-// change_settings verb body moved to
-// modular_dq/.../ports/swoopie.dm where it toggles mob-side swoop_pests /
-// swoop_trash vars (the legacy AI subtype is gone).
-
-
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/Login()
-	. = ..()
-	grant(src, granted_verb(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/verb/change_settings, hidden = TRUE), src) //Controlled swoopies dont need their settings changed externally
+// The change_settings op (its settings, for its allies) is in code/domains/ai/ports/swoopie.dm with the swoop_pests / swoop_trash vars.
 
 //Special Swoopie vaccum so it can be handled better than a vareditted vacpack.
 /obj/item/vac_attachment/swoopie

@@ -7,12 +7,12 @@ import {
   Box,
   Button,
   Icon,
-  LabeledList,
   Section,
   Stack,
 } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 import type { PdaActions, PdaData } from '../generated/Pda';
+import { PDASettings } from './PdaSettings';
 
 const requirePdaInterface = require.context('./pda_screens', false, /\.tsx$/);
 
@@ -132,47 +132,6 @@ const PDAHeader = (props: {
         </Stack.Item>
       </Stack>
     </Box>
-  );
-};
-
-const PDASettings = (props) => {
-  const { act, data } = useBackend<PdaData, PdaActions>();
-
-  const { idInserted, idLink, cartridge_name, touch_silent } = data;
-
-  return (
-    <Section title="Settings">
-      <LabeledList>
-        <LabeledList.Item label="R.E.T.R.O Mode">
-          <Button icon="cog" onClick={() => act('Retro')}>
-            Retro Theme
-          </Button>
-        </LabeledList.Item>
-        <LabeledList.Item label="Touch Sounds">
-          <Button
-            icon="cog"
-            selected={!touch_silent}
-            onClick={() => act('TouchSounds')}
-          >
-            {touch_silent ? 'Disabled' : 'Enabled'}
-          </Button>
-        </LabeledList.Item>
-        {!!cartridge_name && (
-          <LabeledList.Item label="Cartridge">
-            <Button icon="eject" onClick={() => act('Eject')}>
-              {cartridge_name}
-            </Button>
-          </LabeledList.Item>
-        )}
-        {!!idInserted && (
-          <LabeledList.Item label="ID Card">
-            <Button icon="eject" onClick={() => act('Authenticate')}>
-              {idLink}
-            </Button>
-          </LabeledList.Item>
-        )}
-      </LabeledList>
-    </Section>
   );
 };
 

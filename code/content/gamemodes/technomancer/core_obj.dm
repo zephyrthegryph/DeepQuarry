@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/technomancer_core)
 	ref_one(nameof(wearer))
 	owns_many(nameof(spells))
 	owns_many(nameof(summoned_mobs))
-	op("technomancer_core_toggle_lock_effect", menu(), label("Toggle Core Lock"), needs(carried()), then(PROC_REF(technomancer_core_toggle_lock_effect)))
+	op("technomancer_core_toggle_lock_effect", inputs(hand(), menu(button = "Toggle Core Lock")), answers(INTENT_TOGGLE), label("Toggle Core Lock"), when(carried()), then(PROC_REF(technomancer_core_toggle_lock_effect)))
 	every(2 SECONDS, then(PROC_REF(technomancer_core_step)), when = nameof(wearer))
 
 /// Reference to the mob wearing the core. A field: it regenerates and keeps its wearer's upkeep while worn.

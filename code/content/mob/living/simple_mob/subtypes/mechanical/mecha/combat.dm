@@ -3,7 +3,7 @@
 
 CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/durand)
 	configure(atom_rules(armor_spec = "melee=50;bullet=35;laser=15;energy=10;bomb=20;bio=100;rad=100", catalogue_data = list(/datum/category_item/catalogue/technology/durand)))
-	op("toggle_defense_mode", menu(desc = "Toggles a special mode which makes you immobile and much more resilient."), label("Toggle Defense Mode"), needs(req_self()), then(PROC_REF(toggle_defense_mode_op)))
+	op("toggle_defense_mode", menu(button = "Toggle Defense Mode", bind = "ability_toggle_defense_mode", desc = "Toggles a special mode which makes you immobile and much more resilient."), label("Toggle Defense Mode"), needs(req_self()), then(PROC_REF(toggle_defense_mode_op)))
 	configure(mob_kind(attack_cooldown = 2 SECONDS))
 
 /mob/living/simple_mob/mechanical/mecha/combat/marauder

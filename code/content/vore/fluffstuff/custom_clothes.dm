@@ -369,7 +369,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/fluff/fedcoat)
 	configure(atom_rules(armor_spec = "melee=10;bullet=20;laser=10"))
 	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_SECURITY, POCKET_DETECTIVE))
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi', covers = CHEST|ARMS))
-	op("fedcoat_toggle_verb", menu(), label("Toggle coat buttons"), needs(carried()), then(PROC_REF(fedcoat_toggle_verb)))
+	op("fedcoat_toggle_verb", inputs(hand(), menu(button = "Toggle coat buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle coat buttons"), when(carried()), then(PROC_REF(fedcoat_toggle_verb)))
 
 /// Old verb "Toggle coat buttons".
 /obj/item/clothing/suit/storage/fluff/fedcoat/proc/fedcoat_toggle_verb(datum/act/op/A)
@@ -1481,7 +1481,7 @@ CAPABILITIES(/obj/item/clothing/shoes/fluff/morthighs)
 
 CAPABILITIES(/obj/item/clothing/suit/storage/fluff/jacket)
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
-	op("jacket_toggle_verb", menu(), label("Toggle coat buttons"), needs(carried()), then(PROC_REF(jacket_toggle_verb)))
+	op("jacket_toggle_verb", inputs(hand(), menu(button = "Toggle coat buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle coat buttons"), when(carried()), then(PROC_REF(jacket_toggle_verb)))
 
 /// Old verb "Toggle coat buttons".
 /obj/item/clothing/suit/storage/fluff/jacket/proc/jacket_toggle_verb(datum/act/op/A)
@@ -2147,7 +2147,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 	op("nikki_hat_unload_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Nikki hat unload hand"), then(PROC_REF(nikki_hat_unload_hand)))
 	op("nikki_hat_unequip_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Remove translocator"), then(PROC_REF(nikki_hat_unequip_alt)))
 	op("nikki_hat_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Nikki hat self"), then(PROC_REF(nikki_hat_self)))
-	op("nikki_hat_unequip_translocator_verb", menu(), label("Nikki's Hat - Unequip Translocator"), needs(carried()), then(PROC_REF(nikki_hat_unequip_translocator_verb)))
+	op("nikki_hat_unequip_translocator_verb", menu(button = "Nikki's Hat - Unequip Translocator"), label("Nikki's Hat - Unequip Translocator"), needs(carried()), then(PROC_REF(nikki_hat_unequip_translocator_verb)))
 
 /// Old verb "Nikki's Hat - Unequip Translocator".
 /obj/item/clothing/head/fluff/nikki/proc/nikki_hat_unequip_translocator_verb(datum/act/op/A)
@@ -2398,7 +2398,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/memory_crown)
 CAPABILITIES(/obj/item/clothing/suit/storage/hooded/purple_robes)
 	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY))
 	configure(item_worn(worn_icon = 'icons/vore/fluff_clothing/eyerobes/custom_clothes_robe_mob.dmi', covers = CHEST|ARMS|LEGS))
-	op("purple_robes_toggle_verb", menu(), label("Toggle Eyes"), needs(carried()), then(PROC_REF(purple_robes_toggle_verb)))
+	op("purple_robes_toggle_verb", inputs(hand(), menu(button = "Toggle Eyes")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle Eyes"), when(carried()), then(PROC_REF(purple_robes_toggle_verb)))
 
 /// Old verb "Toggle Eyes".
 /obj/item/clothing/suit/storage/hooded/purple_robes/proc/purple_robes_toggle_verb(datum/act/op/A)

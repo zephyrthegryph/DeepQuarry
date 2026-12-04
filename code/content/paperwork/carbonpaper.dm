@@ -18,7 +18,7 @@
 
 
 CAPABILITIES(/obj/item/paper/carbon)
-	op("carbon_paper_verb_remove_copy", menu(), label("Remove carbon-copy"), needs(carried()), then(PROC_REF(carbon_paper_verb_remove_copy)))
+	op("carbon_paper_verb_remove_copy", menu(button = "Remove carbon-copy"), label("Remove carbon-copy"), needs(carried()), then(PROC_REF(carbon_paper_verb_remove_copy)))
 
 /// Old Remove carbon-copy verb.
 /obj/item/paper/carbon/proc/carbon_paper_verb_remove_copy(datum/act/op/A)

@@ -69,7 +69,7 @@ CAPABILITIES(/obj/item/gun/projectile/heavysniper)
 	configure(item_rules(actions_types = list(/datum/action/item_action/use_scope)))
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_combat(force = 10))
-	op("heavysniper_verb_scope", menu(), label("Use Scope"), needs(carried()), then(PROC_REF(heavysniper_verb_scope_op)))
+	op("heavysniper_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(heavysniper_verb_scope_op)))
 
 /// The heavysniper_verb_scope op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/projectile/heavysniper/proc/heavysniper_verb_scope_op(datum/act/op/A)
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/gun/projectile/SVD)
 	configure(item_rules(actions_types = list(/datum/action/item_action/use_scope)))
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_combat(force = 10))
-	op("svd_verb_scope", menu(), label("Use Scope"), needs(carried()), then(PROC_REF(svd_verb_scope_op)))
+	op("svd_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(svd_verb_scope_op)))
 
 /// The svd_verb_scope op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/projectile/SVD/proc/svd_verb_scope_op(datum/act/op/A)

@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/storage/backpack)
 	return tilted ? "[icon_state]_tilted" : icon_state
 
 CAPABILITIES(/obj/item/storage/backpack/holding/duffle)
-	op("tilt", menu(), label("Adjust Duffelbag Angle"), needs(carried()), then(PROC_REF(duffle_tilt_effect)))
+	op("tilt", menu(button = "Adjust Duffelbag Angle"), label("Adjust Duffelbag Angle"), needs(carried()), then(PROC_REF(duffle_tilt_effect)))
 	rolls(nameof(tilted), chance(50))
 	rolls(nameof(icon_state), PROC_REF(roll_tilted_look), from = list(nameof(tilted)))
 
@@ -172,7 +172,7 @@ MSG_DEF_SELF(backpack/cant_tilt, "It can't be adjusted like that.")
 
 CAPABILITIES(/obj/item/storage/backpack/dufflebag)
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 0.5)))
-	op("tilt", menu(), label("Adjust Duffelbag Angle"), needs(carried(), req(PROC_REF(can_adjust_tilt))), then(PROC_REF(dufflebag_tilt_effect)))
+	op("tilt", menu(button = "Adjust Duffelbag Angle"), label("Adjust Duffelbag Angle"), needs(carried(), req(PROC_REF(can_adjust_tilt))), then(PROC_REF(dufflebag_tilt_effect)))
 	rolls(nameof(tilted), chance(50))
 	rolls(nameof(icon_state), PROC_REF(roll_tilted_look), from = list(nameof(tilted)))
 
@@ -504,10 +504,10 @@ MSG_DEF(parachute/packed, "You finish packing %T%!", "%U% finishes packing %T%!"
 MSG_DEF(parachute/unpacked, "You finish unpacking %T%!", "%U% finishes unpacking %T%!")
 
 CAPABILITIES(/obj/item/storage/backpack/parachute)
-	op("pack", menu(), when(PROC_REF(is_unpacked)), label("Pack Parachute"),
+	op("pack", menu(button = "Pack Parachute"), when(PROC_REF(is_unpacked)), label("Pack Parachute"),
 		needs(carried(), req_not_worn(SLOT_ID_BACK, because = MSG(parachute/worn))), wait(5 SECONDS),
 		then(PROC_REF(pack_it)), says(MSG(parachute/packed), blind = span_infoplain("You hear the shuffling of cloth.")))
-	op("unpack", menu(), when(PROC_REF(is_packed)), label("Unpack Parachute"),
+	op("unpack", menu(button = "Unpack Parachute"), when(PROC_REF(is_packed)), label("Unpack Parachute"),
 		needs(carried(), req_not_worn(SLOT_ID_BACK, because = MSG(parachute/worn))), wait(2.5 SECONDS),
 		then(PROC_REF(unpack_it)), says(MSG(parachute/unpacked), blind = span_infoplain("You hear the shuffling of cloth.")))
 

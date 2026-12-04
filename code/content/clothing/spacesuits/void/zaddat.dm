@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/zaddat)
 	suit_storage(list(POCKET_GENERIC, POCKET_EMERGENCY, POCKET_ALL_TANKS))
 	fits_as(FIT_ZADDAT_PROMETHEAN)
 	configure(item_protection(siemens = 1))
-	op("zaddat_custom_suit_verb", menu(), label("Customize Shroud"), needs(carried(), req_is(nameof(has_been_customized), FALSE, because = MSG(zaddat/has_been_customized))), then(PROC_REF(zaddat_custom_suit_verb)))
+	op("zaddat_custom_suit_verb", menu(button = "Customize Shroud"), label("Customize Shroud"), needs(carried(), req_is(nameof(has_been_customized), FALSE, because = MSG(zaddat/has_been_customized))), then(PROC_REF(zaddat_custom_suit_verb)))
 
 /// Old verb "Customize Shroud": ask which style, then zaddat_customize() applies it.
 /obj/item/clothing/suit/space/void/zaddat/proc/zaddat_custom_suit_verb(datum/act/op/A)

@@ -13,7 +13,7 @@
 
 CAPABILITIES(/obj/item/mining_scanner)
 	op("scan", in_hand(), label("Scan deposits"), then(PROC_REF(scan_started), early = TRUE), wait(PROC_REF(scan_delay)), then(PROC_REF(scanned)))
-	op("toggle_sediment", menu(), label("Toggle Sediment Scan"), needs(carried()), then(PROC_REF(sediment_toggled)))
+	op("toggle_sediment", menu(button = "Toggle Sediment Scan"), label("Toggle Sediment Scan"), needs(carried()), then(PROC_REF(sediment_toggled)))
 
 /obj/item/mining_scanner/proc/scan_started(datum/act/op/A)
 	to_chat(A.actor, span_notice("You begin sweeping \the [src] about, scanning for metal deposits."))

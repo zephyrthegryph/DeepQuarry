@@ -34,7 +34,7 @@ CAPABILITIES(/obj/item/clothing/head/welding)
 	configure(item_protection(siemens = 0.9))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_HELM, pickup = SFX_ITEMS_PICKUP_HELM))
 	op("welding_mask_flip_self", in_hand(), label("Flip"), then(PROC_REF(welding_mask_flip_self)))
-	op("head_welding_toggle_verb", menu(), label("Adjust welding mask"), needs(carried()), then(PROC_REF(head_welding_toggle_verb_op)))
+	op("head_welding_toggle_verb", inputs(hand(), menu(button = "Adjust welding mask")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust welding mask"), when(carried()), then(PROC_REF(head_welding_toggle_verb_op)))
 
 /// The head_welding_toggle_verb op: the verb's effect, as the old resolver ran it.
 /obj/item/clothing/head/welding/proc/head_welding_toggle_verb_op(datum/act/op/A)

@@ -22,7 +22,7 @@
 
 CAPABILITIES(/obj/item/clothing/glasses/chameleon)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(chameleon_emp_reveal)))
-	op("glasses_chameleon_change_verb", menu(), label("Change Glasses Appearance"), needs(carried()), asks(/datum/prompt/choice, fields = list("question" = "Choose an appearance.", "title" = "Chameleon", "choices" = nameof(clothing_choices), "timeout" = 0), step = "a1"), then(PROC_REF(glasses_chameleon_change_verb)))
+	op("glasses_chameleon_change_verb", menu(button = "Change Glasses Appearance"), label("Change Glasses Appearance"), needs(carried()), asks(/datum/prompt/choice, fields = list("question" = "Choose an appearance.", "title" = "Chameleon", "choices" = nameof(clothing_choices), "timeout" = 0), step = "a1"), then(PROC_REF(glasses_chameleon_change_verb)))
 
 /// Old verb "Change Glasses Appearance".
 /obj/item/clothing/glasses/chameleon/proc/glasses_chameleon_change_verb(datum/act/op/A)

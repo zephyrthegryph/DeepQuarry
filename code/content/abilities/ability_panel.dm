@@ -225,6 +225,11 @@ CAPABILITIES(/datum/ability_panel)
 	if(!player?.stat_panel?.is_ready())
 		log_input("Input: Abilities tab data for [player ? key_name(player) : "nobody"] not sent (stat panel not ready).")
 		return
+	// The own ops a requirement hid or showed since the last push (sync_op_abilities()): the list is what the player can use now. A change
+	// queues one more push, which finds nothing to change.
+	var/mob/viewer = player.mob
+	if(viewer)
+		viewer.sync_op_abilities(null, viewer.op_own_shown_keys())
 	// The sheet goes with the first push that has a picture from it (not on join).
 	if(ability_sheet_wanted(player.mob))
 		ability_sheet_send(player)

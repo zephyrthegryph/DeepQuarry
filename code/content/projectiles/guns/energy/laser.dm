@@ -245,7 +245,7 @@ CAPABILITIES(/obj/item/gun/energy/sniperrifle)
 	configure(item_rules(actions_types = list(/datum/action/item_action/use_scope)))
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_combat(force = 10))
-	op("sniperrifle_verb_scope", menu(), label("Use Scope"), needs(carried()), then(PROC_REF(sniperrifle_verb_scope_op)))
+	op("sniperrifle_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(sniperrifle_verb_scope_op)))
 
 /// The sniperrifle_verb_scope op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/energy/sniperrifle/proc/sniperrifle_verb_scope_op(datum/act/op/A)
@@ -360,7 +360,7 @@ CAPABILITIES(/obj/item/gun/energy/monorifle)
 	configure(item_rules(actions_types = list(/datum/action/item_action/aim_down_sights)))
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_combat(force = 8))
-	op("monorifle_verb_sights", menu(), label("Aim Down Sights"), needs(carried()), then(PROC_REF(monorifle_verb_sights_op)))
+	op("monorifle_verb_sights", inputs(hand(), menu(button = "Aim Down Sights")), answers(INTENT_TOGGLE), label("Aim Down Sights"), when(carried()), then(PROC_REF(monorifle_verb_sights_op)))
 
 /// The monorifle_verb_sights op: the verb's effect, as the old resolver ran it.
 /obj/item/gun/energy/monorifle/proc/monorifle_verb_sights_op(datum/act/op/A)

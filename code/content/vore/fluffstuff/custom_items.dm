@@ -529,7 +529,7 @@ CAPABILITIES(/obj/item/clothing/head/serdyhelmet)
 
 CAPABILITIES(/obj/item/clothing/suit/fluff/purp_robes)
 	configure(item_worn(hides = HIDEJUMPSUIT|HIDETIE|HIDEHOLSTER))
-	op("purp_robes_toggle_verb", menu(), label("Toggle coat buttons"), needs(carried()), then(PROC_REF(purp_robes_toggle_verb)))
+	op("purp_robes_toggle_verb", inputs(hand(), menu(button = "Toggle coat buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle coat buttons"), when(carried()), then(PROC_REF(purp_robes_toggle_verb)))
 
 /// Old verb "Toggle coat buttons".
 /obj/item/clothing/suit/fluff/purp_robes/proc/purp_robes_toggle_verb(datum/act/op/A)

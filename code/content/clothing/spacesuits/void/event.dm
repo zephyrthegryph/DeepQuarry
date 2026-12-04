@@ -380,7 +380,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/refurb/mercenary)
 
 CAPABILITIES(/obj/item/clothing/head/helmet/space/void/aether)
 	configure(atom_rules(armor_spec = "melee=30;bullet=30;laser=30;energy=20;bomb=20;bio=100;rad=20;cold=60"))
-	op("aether_select_color_verb", menu(), label("Helmet Color"), needs(carried()), asks(/datum/prompt/choice, fields = list("question" = "Select a new color:", "title" = computed(PROC_REF(aether_select_color_verb_a1_title)), "choices" = list("White", "Blue", "Purple", "Yellow", "Red", "Green"), "timeout" = 0), step = "a1"), then(PROC_REF(aether_select_color_verb)))
+	op("aether_select_color_verb", menu(button = "Helmet Color"), label("Helmet Color"), needs(carried()), asks(/datum/prompt/choice, fields = list("question" = "Select a new color:", "title" = computed(PROC_REF(aether_select_color_verb_a1_title)), "choices" = list("White", "Blue", "Purple", "Yellow", "Red", "Green"), "timeout" = 0), step = "a1"), then(PROC_REF(aether_select_color_verb)))
 
 /// Old verb "Helmet Color".
 /obj/item/clothing/head/helmet/space/void/aether/proc/aether_select_color_verb_a1_title(datum/act/op/A)

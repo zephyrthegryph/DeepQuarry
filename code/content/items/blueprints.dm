@@ -63,9 +63,9 @@ CAPABILITIES(/obj/item/areaeditor)
 		asks(/datum/prompt/number, fields = list("title" = computed(PROC_REF(donor_title)), "question" = computed(PROC_REF(charges_question)), "default" = computed(PROC_REF(missing_charges)), "min_value" = 0, "max_value" = computed(PROC_REF(donor_charges)), "timeout" = 0), when = PROC_REF(asks_charges)),
 		then(PROC_REF(interaction_item)))
 	// the old object verbs
-	op("room_colors", menu(), label("Show Room Colors"), needs(carried()), then(PROC_REF(verb_room_colors)))
-	op("area_colors", menu(), label("Show Area Colors"), needs(carried()), then(PROC_REF(verb_area_colors)))
-	op("remove_colors", menu(), label("Remove Area Colors"), needs(carried()), then(PROC_REF(verb_remove_colors)))
+	op("room_colors", menu(button = "Show Room Colors"), label("Show Room Colors"), needs(carried()), then(PROC_REF(verb_room_colors)))
+	op("area_colors", menu(button = "Show Area Colors"), label("Show Area Colors"), needs(carried()), then(PROC_REF(verb_area_colors)))
+	op("remove_colors", menu(button = "Remove Area Colors"), label("Remove Area Colors"), needs(carried()), then(PROC_REF(verb_remove_colors)))
 	op("create_area", topic("create_area"), then(PROC_REF(topic_create_area)))
 	op("create_area_whole", topic("create_area_whole"), then(PROC_REF(topic_create_area_whole)))
 

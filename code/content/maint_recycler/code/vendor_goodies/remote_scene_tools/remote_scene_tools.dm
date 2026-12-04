@@ -196,7 +196,7 @@ CAPABILITIES(/obj/item/remote_scene_tool)
 	ref_one(nameof(worn_mob), /mob)
 	ref_one(nameof(last_loc), /atom)
 	ref_one(nameof(partner_wearer), /mob)
-	op("remote_scene_tool_verb_summon", menu(), label("Summon Counterpart"), needs(carried()), then(PROC_REF(remote_scene_tool_verb_summon)))
+	op("remote_scene_tool_verb_summon", menu(button = "Summon Counterpart"), label("Summon Counterpart"), needs(carried()), then(PROC_REF(remote_scene_tool_verb_summon)))
 
 /// Old Summon Counterpart verb: Forcibly moves the linked object over to you - or, if it doesn't exist, spawn a new one.
 /obj/item/remote_scene_tool/proc/remote_scene_tool_verb_summon(datum/act/op/A)

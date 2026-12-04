@@ -19,11 +19,11 @@ CAPABILITIES(/obj/item/detective_scanner)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	owns_many(nameof(stored))
 	// The stored records are shown one per second (a lap each), so moving stops the spam.
-	op("examine_data_effect", menu(), label("Examine Forensic Data"), needs(req(PROC_REF(has_stored_data), silent = TRUE)), wait(1 SECOND, repeats = PROC_REF(display_more), after_step = PROC_REF(display_record)))
+	op("examine_data_effect", menu(button = "Examine Forensic Data"), label("Examine Forensic Data"), needs(req(PROC_REF(has_stored_data), silent = TRUE)), wait(1 SECOND, repeats = PROC_REF(display_more), after_step = PROC_REF(display_record)))
 	// The scan of a thing (afterattack() starts it): a second standing still, then fibres and blood are each a five-second stage when the scanner analyses them.
 	op("forensic_scan", ai(), takes("scanned"), wait(1 SECOND), on_interrupt(PROC_REF(scan_interrupted)), then(PROC_REF(scan_done)))
 	op("forensic_stage", ai(), takes("scanned", "stage"), wait(5 SECONDS), on_interrupt(PROC_REF(scan_stage_skipped)), then(PROC_REF(scan_stage_done)))
-	op("detective_scanner_wipe_effect", menu(), label("Wipe Forensic Data"), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(detective_scanner_wipe_effect_k217_question)), "title" = "Wipe Data", "choices" = list("Yes","No"), "buttons" = TRUE, "timeout" = 0), step = "k217"), then(PROC_REF(detective_scanner_wipe_effect)))
+	op("detective_scanner_wipe_effect", menu(button = "Wipe Forensic Data"), label("Wipe Forensic Data"), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(detective_scanner_wipe_effect_k217_question)), "title" = "Wipe Data", "choices" = list("Yes","No"), "buttons" = TRUE, "timeout" = 0), step = "k217"), then(PROC_REF(detective_scanner_wipe_effect)))
 
 /obj/item/detective_scanner/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 	if (!ishuman(M))

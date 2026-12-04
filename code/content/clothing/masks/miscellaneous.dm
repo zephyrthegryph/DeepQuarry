@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/clothing/mask/surgical)
 	configure(atom_rules(armor_spec = "bio=60"))
 	configure(item_worn(covers = FACE, flags = FLEXIBLEMATERIAL))
 	configure(item_protection(gas_transfer = 0.90, permeability = 0.01))
-	op("surgical_toggle_verb", menu(), label("Adjust mask"), needs(carried()), then(PROC_REF(surgical_toggle_verb)))
+	op("surgical_toggle_verb", inputs(hand(), menu(button = "Adjust mask")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust mask"), when(carried()), then(PROC_REF(surgical_toggle_verb)))
 
 /// Old verb "Adjust mask".
 /obj/item/clothing/mask/surgical/proc/surgical_toggle_verb(datum/act/op/A)

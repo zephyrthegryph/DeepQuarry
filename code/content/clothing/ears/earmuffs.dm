@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/clothing/ears/earmuffs)
 
 CAPABILITIES(/obj/item/clothing/ears/earmuffs/headphones)
 	configure(item_worn(slots = SLOT_EARS | SLOT_TWOEARS))
-	op("headphones_togglemusic_verb", menu(), label("Toggle Headphone Music"), needs(carried()), then(PROC_REF(headphones_togglemusic_verb)))
+	op("headphones_togglemusic_verb", inputs(hand(), menu(button = "Toggle Headphone Music")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle Headphone Music"), when(carried()), then(PROC_REF(headphones_togglemusic_verb)))
 
 /// Old verb "Toggle Headphone Music".
 /obj/item/clothing/ears/earmuffs/headphones/proc/headphones_togglemusic_verb(datum/act/op/A)

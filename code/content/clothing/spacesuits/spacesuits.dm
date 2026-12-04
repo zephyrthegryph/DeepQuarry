@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space)
 	configure(item_worn(flags = THICKMATERIAL | AIRTIGHT | ALLOW_SURVIVALFOOD, hides = HIDEMASK|HIDEEARS|HIDEEYES|HIDEFACE|BLOCKHAIR, covers = HEAD|FACE|EYES))
 	configure(item_protection(permeability = 0, min_cold = SPACE_HELMET_MIN_COLD_PROTECTION_TEMPERATURE, min_pressure = 0 * ONE_ATMOSPHERE, max_pressure = 2 * ONE_ATMOSPHERE, siemens = 0.9))
 	owns_one(nameof(camera), /obj/machinery/camera)
-	op("toggle_helmet_camera", menu(desc = "Turn your helmet's camera on or off."), label("Toggle Helmet Camera"), when(nameof(camera_networks)), needs(carried(), req_capable()), then(PROC_REF(toggle_camera_chosen)))
+	op("toggle_helmet_camera", menu(button = "Toggle Helmet Camera", desc = "Turn your helmet's camera on or off."), label("Toggle Helmet Camera"), when(nameof(camera_networks)), needs(carried(), req_capable()), then(PROC_REF(toggle_camera_chosen)))
 	setup(PROC_REF(refit_teshari_sprites))
 
 

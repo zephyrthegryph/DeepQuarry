@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/reagent_containers/spray)
 	variants(nameof(variant), PROC_REF(variant_table))
 	setup(PROC_REF(remember_base_text))
 	setup(PROC_REF(place_sprite))
-	op("empty", menu(), label("Empty Spray Bottle"), confirms("Are you sure you want to empty that?"), then(PROC_REF(emptied)))
+	op("empty", menu(button = "Empty Spray Bottle"), label("Empty Spray Bottle"), confirms("Are you sure you want to empty that?"), then(PROC_REF(emptied)))
 	op("label", inputs(item(/obj/item/pen), item(/obj/item/flashlight/pen)), label("Label it"), \
 		asks(/datum/prompt/text, fields = list("question" = "Enter a label for it:"), step = "label"), \
 		needs(req_answer(PROC_REF(label_refusal), step = "label")), then(PROC_REF(label_applied)))

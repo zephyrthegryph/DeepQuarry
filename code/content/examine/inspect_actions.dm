@@ -35,9 +35,7 @@
 				"reason" = inspect_plain(row["reason"]),
 			))
 	var/list/verb_names = list()
-	// Legacy verbs are the target's own context verbs, so only those a player would pick are listed: in reach (choosing one is refused out of
-	// reach), and not on the user's own body, whose verbs are the verb panel's and the keys' (a self list of every mob verb is noise next to its ops).
-	if(inspect_can_reach(user, target) && !inspect_is_self(user, target))
+	if(inspect_lists_verbs(user, target))
 		verb_names = inspect_verb_names(target)
 	var/list/admin_view = null
 	if(isnull(staff) ? inspect_viewer_is_staff(user) : staff)
@@ -189,6 +187,15 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, inspect_body_ops, list( \
 	var/datum/op_result/result = perform_op(user, target, key, user.get_active_hand(), ORIGIN_MENU)
 	log_input("Input: [key_name(user)] chose [key] on [target] ([target.type]): [result ? (isnull(result.outcome) ? "started" : result.outcome) : "no result"].")
 	return result && result.outcome != ACT_REFUSED
+
+/// Whether the target's legacy verbs are listed for `user` (and one of them may be run from the list). Only a thing's own context verbs are: in
+/// reach (choosing one is refused out of reach), and never a mob's. A mob's verbs are its own commands (say, resist, the verb panel's), not
+/// something to do to it, and running one as the target ran it as that mob; what one does to another mob is an op of the mob, listed among
+/// the actions (an animal's digestion toggle, a swoopie's settings).
+/proc/inspect_lists_verbs(mob/user, atom/target)
+	if(!user || !target || ismob(target))
+		return FALSE
+	return inspect_can_reach(user, target) && !inspect_is_self(user, target)
 
 /// Whether a legacy verb on `target` can be run from the list: the popup offered verbs on things in reach.
 /proc/inspect_can_reach(mob/user, atom/target)

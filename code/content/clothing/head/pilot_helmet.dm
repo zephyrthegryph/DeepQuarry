@@ -26,7 +26,7 @@ CAPABILITIES(/obj/item/clothing/head/pilot)
 	owns_one(nameof(pilot_hud), starts = /atom/movable/screen/pilot_hud)
 	derives(nameof(images), PROC_REF(build_hud_images))
 	derives(nameof(raw_images), PROC_REF(build_raw_images))
-	op("pilot_hud_colors_verb", menu(), label("Alter HUD color"), needs(carried()),
+	op("pilot_hud_colors_verb", menu(button = "Alter HUD color"), label("Alter HUD color"), needs(carried()),
 		asks(/datum/prompt/color, fields = list("title" = "HUD Color", "question" = "Pick a color!", "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "color"),
 		then(PROC_REF(pilot_hud_colors_verb)))
 

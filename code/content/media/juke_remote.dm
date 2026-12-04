@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/juke_remote)
 	configure(atom_rules(description_fluff = "The BoomTown cordless speaker is capable of maintaining a high-quality 49kbps audio stream from a stationary jukebox and relaying the sound locally. It's like magic!"))
 	links(/obj/item/juke_remote::paired_juke, /obj/machinery/media/jukebox::remotes, b_many = TRUE)
 	op("interaction_hand", hand(), then(PROC_REF(interaction_hand)))
-	op("juke_remote_verb_reset", menu(), label("Reset Pairing"), needs(carried()), then(PROC_REF(juke_remote_verb_reset)))
+	op("juke_remote_verb_reset", menu(button = "Reset Pairing"), label("Reset Pairing"), needs(carried()), then(PROC_REF(juke_remote_verb_reset)))
 
 /// Old attack_hand.
 /obj/item/juke_remote/proc/interaction_hand(datum/act/op/A)

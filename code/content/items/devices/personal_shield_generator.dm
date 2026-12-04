@@ -62,8 +62,8 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), then(PROC_REF(interaction_alt)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
-	op("toggle_shield_effect", menu(), label("Toggle Shield"), needs(carried()), then(PROC_REF(toggle_shield_effect_op)))
-	op("weapon_toggle_effect", menu(), label("Toggle Gun"), needs(carried(), req(PROC_REF(pred_has_weapon_holds))), then(PROC_REF(weapon_toggle_effect_op)))
+	op("toggle_shield_effect", menu(button = "Toggle Shield"), label("Toggle Shield"), needs(carried()), then(PROC_REF(toggle_shield_effect_op)))
+	op("weapon_toggle_effect", menu(button = "Toggle Gun"), label("Toggle Gun"), needs(carried(), req(PROC_REF(pred_has_weapon_holds))), then(PROC_REF(weapon_toggle_effect_op)))
 
 /obj/item/personal_shield_generator/get_cell()
 	return bcell

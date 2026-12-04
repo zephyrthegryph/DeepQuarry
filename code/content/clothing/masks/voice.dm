@@ -34,7 +34,7 @@
 
 CAPABILITIES(/obj/item/clothing/mask/gas/voice)
 	owns_one(nameof(changer), starts = /obj/item/voice_changer)
-	op("voice_toggle_voice_changer_verb", menu(), label("Toggle Voice Changer"), needs(carried()), then(PROC_REF(voice_toggle_voice_changer_verb)))
-	op("voice_set_voice_verb", menu(), label("Set Voice"), needs(carried()), asks(/datum/prompt/text, fields = list("question" = "Whose voice should it mimic?", "title" = "Set Voice", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0), step = "a1"), then(PROC_REF(voice_set_voice_verb)))
-	op("voice_reset_voice_verb", menu(), label("Reset Voice"), needs(carried()), then(PROC_REF(voice_reset_voice_verb)))
+	op("voice_toggle_voice_changer_verb", inputs(hand(), menu(button = "Toggle Voice Changer")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle Voice Changer"), when(carried()), then(PROC_REF(voice_toggle_voice_changer_verb)))
+	op("voice_set_voice_verb", menu(button = "Set Voice"), label("Set Voice"), needs(carried()), asks(/datum/prompt/text, fields = list("question" = "Whose voice should it mimic?", "title" = "Set Voice", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0), step = "a1"), then(PROC_REF(voice_set_voice_verb)))
+	op("voice_reset_voice_verb", menu(button = "Reset Voice"), label("Reset Voice"), needs(carried()), then(PROC_REF(voice_reset_voice_verb)))
 

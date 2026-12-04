@@ -23,7 +23,7 @@ CAPABILITIES(/obj/item/borg/combat/shield)
 	op("level", in_hand(),
 		asks(/datum/prompt/choice, fields = list("ask_flags" = ASK_CARRIED | ASK_CAPABLE, "title" = "Shield Level", "question" = "How much damage should the shield absorb?", "choices" = list("5", "10", "25", "50", "75", "100"), "timeout" = 0), step = "level"),
 		then(PROC_REF(shield_ask_level)))
-	op("set_level", menu(), label("Set shield level"), needs(carried()),
+	op("set_level", menu(button = "Set shield level"), label("Set shield level"), needs(carried()),
 		asks(/datum/prompt/choice, fields = list("ask_flags" = ASK_CARRIED | ASK_CAPABLE, "title" = "Shield Level", "question" = "How much damage should the shield absorb?", "choices" = list("5", "10", "25", "50", "75", "100"), "timeout" = 0), step = "level"),
 		then(PROC_REF(shield_ask_level)))
 	/// Cools its flash count or recovers from an overload while either is pending (an overload or a flash count is pending recovery).
