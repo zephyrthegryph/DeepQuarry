@@ -373,10 +373,10 @@ CAPABILITIES(/obj/item/uav)
 		var/rendered = span_game(span_say(span_italics("UAV received, " + span_message("[text]"))))
 		master.show_message(rendered, 2)
 
-/obj/item/uav/show_message(msg, type, alt, alt_type)
+/obj/item/uav/show_message(msg, type, alt, alt_type, chat_type)
 	for(var/mob/master as anything in masters)
 		var/rendered = span_game(span_say(span_italics("UAV received, " + span_message("[msg]"))))
-		master.show_message(rendered, type)
+		master.show_message(rendered, type, chat_type = chat_type)
 
 /obj/item/uav/atom_destruction(damage_flag)
 	. = ..()

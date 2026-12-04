@@ -1779,10 +1779,10 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		return
 
 	if(self)
-		to_chat(src, span_danger("You pop your [current_limb.joint] back in!"))
+		to_chat(src, span_danger("You pop your [current_limb.joint] back in!"), type = MESSAGE_TYPE_INFO)
 	else
-		to_chat(U, span_danger("You pop [S]'s [current_limb.joint] back in!"))
-		to_chat(S, span_danger("[U] pops your [current_limb.joint] back in!"))
+		to_chat(U, span_danger("You pop [S]'s [current_limb.joint] back in!"), type = MESSAGE_TYPE_INFO)
+		to_chat(S, span_danger("[U] pops your [current_limb.joint] back in!"), type = MESSAGE_TYPE_INFO)
 	current_limb.relocate()
 
 /mob/living/carbon/human/drop_from_inventory(obj/item/W, atom/target = null)

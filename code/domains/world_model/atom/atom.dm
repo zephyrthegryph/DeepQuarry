@@ -459,7 +459,7 @@ SETTER(/atom, invisibility)
 		seeing_mobs -= exclude_mobs
 
 	for(var/obj/O as anything in seeing_objs)
-		O.show_message(message, VISIBLE_MESSAGE, blind_message, AUDIBLE_MESSAGE)
+		O.show_message(message, VISIBLE_MESSAGE, blind_message, AUDIBLE_MESSAGE, chat_type)
 	for(var/mob/M as anything in seeing_mobs)
 		if(M.see_invisible >= invisibility && MOB_CAN_SEE_PLANE(M, plane))
 			M.show_message(message, VISIBLE_MESSAGE, blind_message, AUDIBLE_MESSAGE, chat_type)

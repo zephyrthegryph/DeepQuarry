@@ -266,7 +266,7 @@
 // Proc: show_message()
 // Parameters: 4 (msg - the message, type - number to determine if message is visible or audible, alt - unknown, alt_type - unknown)
 // Description: Relays the message to all linked communicators.
-/obj/item/communicator/show_message(msg, type, alt, alt_type)
+/obj/item/communicator/show_message(msg, type, alt, alt_type, chat_type)
 
 	for(var/obj/item/communicator/comm in communicating)
 		var/turf/T = get_turf(comm)
@@ -275,7 +275,7 @@
 		var/list/mobs_to_relay = in_range["mobs"]
 		var/rendered = "[icon2html(src, mobs_to_relay)] " + span_message("[msg]")
 		for(var/mob/mob in mobs_to_relay)
-			mob.show_message(rendered)
+			mob.show_message(rendered, chat_type = chat_type)
 	..()
 
 // Verb: join_as_voice()

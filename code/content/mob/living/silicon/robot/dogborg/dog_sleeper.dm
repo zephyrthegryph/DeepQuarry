@@ -406,7 +406,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	set_working(TRUE)
 	update_patient()
 	if(patient)
-		to_chat(patient, span_danger("[hound.name]'s [src.name] fills with caustic enzymes around you!"))
+		to_chat(patient, span_danger("[hound.name]'s [src.name] fills with caustic enzymes around you!"), type = MESSAGE_TYPE_VORE)
 	return TRUE
 
 /obj/item/dogborg/sleeper/proc/ui_act_analyze(datum/act/op/A)

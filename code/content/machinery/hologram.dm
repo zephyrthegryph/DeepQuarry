@@ -125,10 +125,10 @@ For the other part of the code, check silicon say.dm. Particularly robot talk.*/
 			master.show_message(rendered, 2)
 	return
 
-/obj/machinery/hologram/holopad/show_message(msg, type, alt, alt_type)
+/obj/machinery/hologram/holopad/show_message(msg, type, alt, alt_type, chat_type)
 	for(var/mob/living/silicon/ai/master in masters)
 		var/rendered = span_game(span_say(span_italics("Holopad received, " + span_message("[msg]"))))
-		master.show_message(rendered, type)
+		master.show_message(rendered, type, chat_type = chat_type)
 	return
 
 

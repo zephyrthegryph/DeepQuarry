@@ -55,7 +55,7 @@
 	if(nutrition_of(src) <= 0)
 		injure(INJURY_TOXIN, rand(1,3), flags = INJURE_SILENT) // Starving.
 		if(client && prob(5))
-			to_chat(src, span_danger("You are starving!"))
+			to_chat(src, span_danger("You are starving!"), type = MESSAGE_TYPE_WARNING)
 
 
 /mob/living/simple_mob/slime/xenobio/proc/handle_consumption()

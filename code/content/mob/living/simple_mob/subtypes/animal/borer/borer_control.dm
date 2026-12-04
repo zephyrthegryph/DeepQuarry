@@ -30,7 +30,7 @@
 		return
 
 	to_chat(src, span_alien("You plunge your probosci deep into the cortex of the host brain, interfacing directly with their nervous system."))
-	to_chat(host, span_danger("You feel a strange shifting sensation behind your eyes as an alien consciousness displaces yours."))
+	to_chat(host, span_danger("You feel a strange shifting sensation behind your eyes as an alien consciousness displaces yours."), type = MESSAGE_TYPE_WARNING)
 	host.add_language("Cortical Link")
 
 	// host -> brain
@@ -86,7 +86,7 @@
 
 	to_chat(src, span_alien("You begin disconnecting from [host]'s synapses and prodding at their internal ear canal."))
 	if(!host.stat)
-		to_chat(host, span_danger("An odd, uncomfortable pressure begins to build inside your skull, behind your ear..."))
+		to_chat(host, span_danger("An odd, uncomfortable pressure begins to build inside your skull, behind your ear..."), type = MESSAGE_TYPE_WARNING)
 
 	after(src, 10 SECONDS, PROC_REF(finish_release_host))
 
@@ -107,8 +107,8 @@
 	to_chat(src, span_alien("You wiggle out of [host]'s ear and plop to the ground."))
 	if(host.mind)
 		if(!host.stat)
-			to_chat(host, span_danger("Something slimy wiggles out of your ear and plops to the ground!"))
-		to_chat(host, span_danger("As though waking from a dream, you shake off the insidious mind control of the brain worm. Your thoughts are your own again."))
+			to_chat(host, span_danger("Something slimy wiggles out of your ear and plops to the ground!"), type = MESSAGE_TYPE_WARNING)
+		to_chat(host, span_danger("As though waking from a dream, you shake off the insidious mind control of the brain worm. Your thoughts are your own again."), type = MESSAGE_TYPE_WARNING)
 
 	detatch()
 	leave_host()

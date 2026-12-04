@@ -25,7 +25,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 			allrunesloc.len = index
 			allrunesloc[index] = R.loc
 	if(index >= 5)
-		to_chat(user, span_danger("You feel pain, as rune disappears in reality shift caused by too much wear of space-time fabric."))
+		to_chat(user, span_danger("You feel pain, as rune disappears in reality shift caused by too much wear of space-time fabric."), type = MESSAGE_TYPE_WARNING)
 		if (isliving(user))
 			user.injure(INJURY_BLUNT, 5)
 		consume(src, user)
@@ -36,7 +36,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 			user.whisper("Sas[pick("'","`")]so c'arta forbici!")
 		act_message(user, null, MSG_SELF(span_danger("You feel as your body gets dragged through the dimension of Nar-Sie!")), \
 			MSG_OTHERS(span_danger("%U% disappears in a flash of red light!")), \
-			MSG_BLIND(span_danger("You hear a sickening crunch and sloshing of viscera.")))
+			MSG_BLIND(span_danger("You hear a sickening crunch and sloshing of viscera.")), chat_type = MESSAGE_TYPE_WARNING)
 		user.forceMove(allrunesloc[rand(1,index)])
 		return
 	if(istype(src,/obj/effect/rune))
@@ -57,7 +57,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 			IP = R
 			runecount++
 	if(runecount >= 2)
-		to_chat(user, span_danger("You feel pain, as rune disappears in reality shift caused by too much wear of space-time fabric."))
+		to_chat(user, span_danger("You feel pain, as rune disappears in reality shift caused by too much wear of space-time fabric."), type = MESSAGE_TYPE_WARNING)
 		if (isliving(user))
 			user.injure(INJURY_BLUNT, 5)
 		consume(src, user)
@@ -112,7 +112,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 		if(!length(converting))
 			fizzle(user)
 		else
-			to_chat(user, span_danger("You sense that the power of the dark one is already working away at them."))
+			to_chat(user, span_danger("You sense that the power of the dark one is already working away at them."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	user.say("Mah[pick("'","`")]weyh pleggh at e'ntrath!")
@@ -166,7 +166,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	else
 		act_message(target, null, MSG_SELF(span_danger("AAAAAAHHHH!")), \
 			MSG_OTHERS(span_warning("%U% writhes in pain as the markings below %THEM% glow a bloody red.")), \
-			MSG_BLIND(span_warning("You hear an anguished scream.")))
+			MSG_BLIND(span_warning("You hear an anguished scream.")), chat_type = MESSAGE_TYPE_WARNING)
 
 	if(!waiting_for_input[target]) //so we don't spam them with dialogs if they hesitate
 		waiting_for_input[target] = 1
@@ -174,7 +174,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 		if(!antag_cult().can_become_antag(target.mind) || jobban_isbanned(target, JOB_CULTIST))//putting jobban check here because is_convertable uses mind as argument
 			//waiting_for_input ensures this is only shown once, so they basically auto-resist from here on out. They still need to find a way to get off the freaking rune if they don't want to burn to death, though.
 			to_chat(target, span_cult("Your blood pulses. Your head throbs. The world goes red. All at once you are aware of a horrible, horrible truth. The veil of reality has been ripped away and in the festering wound left behind something sinister takes root."))
-			to_chat(target, span_danger("And you were able to force it out of your mind. You now know the truth, there's something horrible out there, stop it and its minions at all costs."))
+			to_chat(target, span_danger("And you were able to force it out of your mind. You now know the truth, there's something horrible out there, stop it and its minions at all costs."), type = MESSAGE_TYPE_INFO)
 
 		else
 			open_request(src, /datum/prompt/choice/cult_convert, PROC_REF(convert_answered), answerer = target, waiting_list = waiting_for_input)
@@ -271,13 +271,13 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	user.say ("Yu[pick("'","`")]gular faras desdae. Havas mithum javara. Umathar uf'kal thenar!")
 	act_message(user, null, MSG_SELF(span_danger("The blood starts flowing from the rune and into your frail mortal body. You feel... empowered.")), \
 		MSG_OTHERS(span_danger("Blood flows from the rune into %U%!")), \
-		MSG_BLIND(span_warning("You hear a liquid flowing.")))
+		MSG_BLIND(span_warning("You hear a liquid flowing.")), chat_type = MESSAGE_TYPE_WARNING)
 	if(STATE_GET(user, mob_misc, bhunger))
 		STATE_SET(user, mob_misc, bhunger, max(STATE_GET(user, mob_misc, bhunger)-2*drain,0))
 	if(drain>=50)
 		act_message(user, null, MSG_SELF(span_danger("...but it wasn't nearly enough. You crave, crave for more. The hunger consumes you from within.")), \
 			MSG_OTHERS(span_danger("%U%'s eyes give off eerie red glow!")), \
-			MSG_BLIND(span_warning("You hear a heartbeat.")))
+			MSG_BLIND(span_warning("You hear a heartbeat.")), chat_type = MESSAGE_TYPE_WARNING)
 		STATE_SET(user, mob_misc, bhunger, STATE_GET(user, mob_misc, bhunger) + (drain))
 		after(user, 5 SECONDS, GLOBAL_PROC_REF(cult_blood_hunger), with = list(user))
 		return
@@ -325,7 +325,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	if(user.loc==src.loc)
 		if(STATE_GET(user, mob_misc, seer)==1)
 			user.say("Rash'tla sektath mal[pick("'","`")]zua. Zasan therium viortia.")
-			to_chat(user, span_danger("The world beyond fades from your vision."))
+			to_chat(user, span_danger("The world beyond fades from your vision."), type = MESSAGE_TYPE_WARNING)
 			user.see_invisible = SEE_INVISIBLE_LIVING
 			STATE_SET(user, mob_misc, seer, 0)
 			PUBLISH_CHANGE(user, MOB_KEY_VIEW)
@@ -410,7 +410,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 			MSG_BLIND(span_warning("You hear a faint, slightly familiar whisper.")))
 		act_message(body_to_sacrifice, null, MSG_SELF(span_danger("You feel as your blood boils, tearing you apart.")), \
 			MSG_OTHERS(span_danger("%U% is torn apart, a black smoke swiftly dissipating from %THEIR% remains!")), \
-			MSG_BLIND(span_danger("You hear a thousand voices, all crying in pain.")))
+			MSG_BLIND(span_danger("You hear a thousand voices, all crying in pain.")), chat_type = MESSAGE_TYPE_WARNING)
 		body_to_sacrifice.gib()
 
 		to_chat(corpse_to_raise, span_cult("Your blood pulses. Your head throbs. The world goes red. All at once you are aware of a horrible, horrible truth. The veil of reality has been ripped away and in the festering wound left behind something sinister takes root."))
@@ -551,7 +551,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	if(D)
 		act_message(D, null, MSG_SELF(span_danger("You feel pain, as bonds formed between your soul and this homunculus break.")), \
 			MSG_OTHERS(span_danger("%U% slowly dissipates into dust and bones.")), \
-			MSG_BLIND(span_warning("You hear faint rustle.")))
+			MSG_BLIND(span_warning("You hear faint rustle.")), chat_type = MESSAGE_TYPE_WARNING)
 		D.dust()
 
 
@@ -650,7 +650,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	GLOB.runedec+=10
 	act_message(user, null, MSG_SELF(span_danger("In the last moment of your humble life, you feel an immense pain as fabric of reality mends... with your blood.")), \
 		MSG_OTHERS(span_danger("%U% keels over dead, %THEIR% blood glowing blue as it escapes %THEIR% body and dissipates into thin air.")), \
-		MSG_BLIND(span_warning("You hear faint rustle.")))
+		MSG_BLIND(span_warning("You hear faint rustle.")), chat_type = MESSAGE_TYPE_WARNING)
 	after(null, 1 MINUTE, GLOBAL_PROC_REF(cult_mend_rune_wait), with = list(user), keeps_dead = TRUE)
 	return
 
@@ -875,9 +875,9 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	set_density(!src.density)
 	user.injure(INJURY_BLUNT, 2)
 	if(src.density)
-		to_chat(user,span_danger("Your blood flows into the rune, and you feel that the very space over the rune thickens."))
+		to_chat(user,span_danger("Your blood flows into the rune, and you feel that the very space over the rune thickens."), type = MESSAGE_TYPE_WARNING)
 	else
-		to_chat(user,span_danger("Your blood flows into the rune, and you feel as the rune releases its grasp on space."))
+		to_chat(user,span_danger("Your blood flows into the rune, and you feel as the rune releases its grasp on space."), type = MESSAGE_TYPE_WARNING)
 	return
 
 /////////////////////////////////////////EIGHTTEENTH RUNE
@@ -1126,7 +1126,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 				continue
 			M.injure(INJURY_BLUNT, 51)
 			M.injure(INJURY_BURN, 51)
-			to_chat(M, span_danger("Your blood boils!"))
+			to_chat(M, span_danger("Your blood boils!"), type = MESSAGE_TYPE_WARNING)
 			victims += M
 			if(prob(5))
 				after(M, 0.5 SECONDS, TYPE_PROC_REF(/mob, gib))
@@ -1156,16 +1156,16 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 				for(var/mob/living/M in orange(2,R))
 					M.injure(INJURY_BURN, 15)
 					if (R.invisibility>M.see_invisible)
-						to_chat(M, span_danger("Aargh it burns!"))
+						to_chat(M, span_danger("Aargh it burns!"), type = MESSAGE_TYPE_WARNING)
 					else
-						to_chat(M, span_danger("Rune suddenly ignites, burning you!"))
+						to_chat(M, span_danger("Rune suddenly ignites, burning you!"), type = MESSAGE_TYPE_WARNING)
 					var/turf/T = get_turf(R)
 					T.hotspot_expose(700,125)
 		for(var/obj/effect/decal/cleanable/blood/B in world)
 			if(B.forensic_data?.get_blooddna() == src.forensic_data?.get_blooddna())
 				for(var/mob/living/M in orange(1,B))
 					M.injure(INJURY_BURN, 5)
-					to_chat(M, span_danger("Blood suddenly ignites, burning you!"))
+					to_chat(M, span_danger("Blood suddenly ignites, burning you!"), type = MESSAGE_TYPE_WARNING)
 					var/turf/T = get_turf(B)
 					T.hotspot_expose(700,125)
 					destroyed(B, null, BURN)
@@ -1184,13 +1184,13 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 					C.status_set(STAT_STUTTERING, 1)
 				C.status_at_least(STAT_WEAKENED, 1)
 				C.status_at_least(STAT_STUNNED, 1)
-				C.show_message(span_danger("The rune explodes in a bright flash."), 3)
+				C.show_message(span_danger("The rune explodes in a bright flash."), 3, chat_type = MESSAGE_TYPE_WARNING)
 				add_attack_logs(user,C,"Stun rune")
 
 			else if(issilicon(L))
 				var/mob/living/silicon/S = L
 				S.status_at_least(STAT_WEAKENED, 5)
-				S.show_message(span_danger("BZZZT... The rune has exploded in a bright flash."), 3)
+				S.show_message(span_danger("BZZZT... The rune has exploded in a bright flash."), 3, chat_type = MESSAGE_TYPE_WARNING)
 				add_attack_logs(user,S,"Stun rune")
 		consume(src, user)
 	else                        ///When invoked as talisman, stun and mute the target mob.

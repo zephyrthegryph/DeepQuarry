@@ -666,10 +666,10 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 	return 1
 
-/obj/item/rig/proc/notify_ai(message)
+/obj/item/rig/proc/notify_ai(message, chat_type)
 	for(var/obj/item/rig_module/ai_container/module in installed_modules)
 		if(module.integrated_ai() && module.integrated_ai().client && !module.integrated_ai().stat)
-			to_chat(module.integrated_ai(), "[message]")
+			to_chat(module.integrated_ai(), "[message]", type = chat_type)
 			. = 1
 
 /obj/item/rig/equipped(mob/living/carbon/human/M)

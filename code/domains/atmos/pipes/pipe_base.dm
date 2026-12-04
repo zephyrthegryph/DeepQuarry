@@ -125,7 +125,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 	burst_from_pressure()
 
 /obj/machinery/atmospherics/pipe/proc/burst_from_pressure()
-	visible_message(span_danger("\The [src] bursts!"))
+	visible_message(span_danger("\The [src] bursts!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_EFFECTS_BANG, 0.5)
 	destroyed(src)
 

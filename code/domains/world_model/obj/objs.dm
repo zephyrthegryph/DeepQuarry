@@ -107,7 +107,7 @@
 	user.access_denied_feedback(O)
 
 /mob/proc/access_denied_feedback(obj/O)
-	to_chat(src, span_danger("[icon2html(O, client)]Access Denied!"))
+	to_chat(src, span_danger("[icon2html(O, client)]Access Denied!"), type = MESSAGE_TYPE_WARNING)
 
 /mob/living/silicon/CanUseObjTopic(obj/O)
 	var/id = src.GetIdCard()

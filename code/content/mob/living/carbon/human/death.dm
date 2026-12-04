@@ -133,7 +133,7 @@
 
 	var/obj/item/rig/worn_rig = wearing_rig()
 	if(worn_rig)
-		worn_rig.notify_ai(span_danger("Warning: user death event. Mobility control passed to integrated intelligence system."))
+		worn_rig.notify_ai(span_danger("Warning: user death event. Mobility control passed to integrated intelligence system."), chat_type = MESSAGE_TYPE_WARNING)
 
 	// If the body is in VR, move the mind back to the real world
 	if(vr_holder())
@@ -149,7 +149,7 @@
 	if(vr_avatar)
 		vr_avatar.exit_vr()
 		link_break(src, LK_VR_LINK)
-		to_chat(src, span_danger("Everything abruptly stops."))
+		to_chat(src, span_danger("Everything abruptly stops."), type = MESSAGE_TYPE_WARNING)
 
 /mob/living/carbon/human/proc/ChangeToHusk()
 	if(has_mutation(HUSK))	return

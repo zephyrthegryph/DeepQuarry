@@ -326,7 +326,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 		var/datum/gas_mixture/env_air = loc.return_air()
 		pressures = int_air.return_pressure() - env_air.return_pressure()
 
-	act_message(user, null, MSG_SELF(span_userdanger("The pressure sends you flying!")), MSG_OTHERS(span_danger("%U% is sent flying by pressure!")))
+	act_message(user, null, MSG_SELF(span_userdanger("The pressure sends you flying!")), MSG_OTHERS(span_danger("%U% is sent flying by pressure!")), chat_type = MESSAGE_TYPE_WARNING)
 
 	// if get_dir(src, user) is not 0, target is the edge_target_turf on that dir
 	// otherwise, edge_target_turf uses a random cardinal direction

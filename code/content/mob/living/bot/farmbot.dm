@@ -231,14 +231,14 @@ CAPABILITIES(/mob/living/bot/farmbot)
 				flick("farmbot_hoe", src)
 				do_attack_animation(A)
 				if(prob(50))
-					act_message(src, A, others = span_danger("%U% swings wildly at %T% with a minihoe, missing completely!"))
+					act_message(src, A, others = span_danger("%U% swings wildly at %T% with a minihoe, missing completely!"), chat_type = MESSAGE_TYPE_INFO)
 					return
 				var/t = pick("slashed", "sliced", "cut", "clawed")
 				generic_hit(A, src, 5, t)
 			if("water")
 				flick("farmbot_water", src)
 
-				act_message(src, A, others = span_danger("%U% splashes %T% with water!"))
+				act_message(src, A, others = span_danger("%U% splashes %T% with water!"), chat_type = MESSAGE_TYPE_INFO)
 				tank.reagents.splash(A, 100)
 
 /// A job on a tray that ended (done or broken off): the bot stops showing the work.

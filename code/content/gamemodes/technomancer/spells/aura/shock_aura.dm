@@ -31,7 +31,7 @@
 			continue
 
 		if(HAS_SYNTHETIC_BIOLOGY(L))
-			to_chat(L, span_danger("ERROR: Electrical fault detected!"))
+			to_chat(L, span_danger("ERROR: Electrical fault detected!"), type = MESSAGE_TYPE_WARNING)
 			L.status_adjust(STAT_STUTTERING, 3)
 
 		if(ishuman(L))

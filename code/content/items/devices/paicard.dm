@@ -449,10 +449,10 @@ CAPABILITIES(/obj/item/paicard)
 		pai.show_message(rendered, 2)
 	..()
 
-/obj/item/paicard/show_message(msg, type, alt, alt_type)
+/obj/item/paicard/show_message(msg, type, alt, alt_type, chat_type)
 	if(pai && pai.client)
 		var/rendered = span_message("[msg]")
-		pai.show_message(rendered, type)
+		pai.show_message(rendered, type, chat_type = chat_type)
 	..()
 
 /obj/item/paicard/proc/clear_invite_overlay()

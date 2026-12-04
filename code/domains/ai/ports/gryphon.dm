@@ -115,9 +115,9 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 	rel_set(G, nameof(G.dq_maybe_eating), victim)
 	// Teasing messages at the legacy thresholds.
 	if(G.dq_eat_attempts == 5)
-		to_chat(victim, span_danger("\The [G] licks its beak"))
+		to_chat(victim, span_danger("\The [G] licks its beak"), type = MESSAGE_TYPE_VORE)
 	else if(G.dq_eat_attempts == 10)
-		to_chat(victim, span_danger("\The [G]'s stomach grumbles loudly"))
+		to_chat(victim, span_danger("\The [G]'s stomach grumbles loudly"), type = MESSAGE_TYPE_VORE)
 	else if(alone && G.dq_eat_attempts > 15)
 		// Ramp matured while alone — commit. give_target() promotes the victim
 		// to a hostile primary_threat so the leap / melee kit takes the kill.

@@ -34,7 +34,7 @@
 
 			fx_sparks(user, 2)
 			fx_sparks(I, 2)
-			I.visible_message(span_danger("\The [I] vanishes into thin air!"))
+			I.visible_message(span_danger("\The [I] vanishes into thin air!"), chat_type = MESSAGE_TYPE_INFO)
 			I.forceMove(get_turf(user))
 			user.drop_item(src)
 			src.moveToNullspace()
@@ -45,7 +45,7 @@
 		//Now let's try to teleport a living mob.
 		else if(isliving(hit_atom))
 			var/mob/living/L = hit_atom
-			to_chat(L, span_danger("You are teleported towards \the [user]."))
+			to_chat(L, span_danger("You are teleported towards \the [user]."), type = MESSAGE_TYPE_INFO)
 			fx_sparks(user, 2)
 			fx_sparks(L, 2)
 			L.throw_at(get_step(get_turf(src),get_turf(L)), 4, 1, src)

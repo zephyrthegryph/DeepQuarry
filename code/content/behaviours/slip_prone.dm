@@ -38,5 +38,5 @@ CAPABILITY_TYPE(slip_prone, CAP_SLIP_PRONE, /datum/capability/slip_prone, key = 
 				continue
 			living_mob.stumble_into(living_guy) //logic reversed here because the game is DUMB. This means that living_guy is stumbling into the target!
 			act_message(living_guy, living_mob, MSG_SELF(span_boldwarning("You lose your balance, slipping into %T%!")), \
-				MSG_OTHERS(span_danger("%U% loses their balance and slips into %T%!")))
+				MSG_OTHERS(span_danger("%U% loses their balance and slips into %T%!")), chat_type = MESSAGE_TYPE_WARNING)
 			return

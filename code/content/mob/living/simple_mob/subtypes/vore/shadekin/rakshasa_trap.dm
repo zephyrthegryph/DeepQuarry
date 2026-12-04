@@ -50,7 +50,7 @@ CAPABILITIES(/obj/structure/gootrap)
 			)
 	var/sound = pick(goo_sounds)
 	playsound(src, sound, 100, 1)
-	L << span_danger("You hear a gooey schlorp as \the [src] ensnares your leg, trapping you in place!")
+	to_chat(L, span_danger("You hear a gooey schlorp as \the [src] ensnares your leg, trapping you in place!"), type = MESSAGE_TYPE_WARNING)
 	deployed = 0
 	set_can_buckle(initial(can_buckle))
 
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/structure/gootrap)
 	if(deployed && isliving(AM))
 		var/mob/living/L = AM
 		if(L.m_intent == I_RUN)
-			act_message(L, src, MSG_SELF(span_danger("You step on %T%!")), MSG_OTHERS(span_danger("%U% steps on %T%.")), MSG_BLIND(span_hear(span_bold("You hear a gooey schlorp as the goo ensnares your leg!"))))
+			act_message(L, src, MSG_SELF(span_danger("You step on %T%!")), MSG_OTHERS(span_danger("%U% steps on %T%.")), MSG_BLIND(span_hear(span_bold("You hear a gooey schlorp as the goo ensnares your leg!"))), chat_type = MESSAGE_TYPE_WARNING)
 			attack_mob(L)
 			if(!has_buckled_mobs())
 				set_anchored(0)

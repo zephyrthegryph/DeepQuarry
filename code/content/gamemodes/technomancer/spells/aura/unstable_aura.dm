@@ -37,10 +37,10 @@
 		L.injure(INJURY_CORROSIVE, damage_to_inflict, source = owner_ref())
 		if(HAS_SYNTHETIC_BIOLOGY(L))
 			if(damage_to_inflict && prob(10))
-				to_chat(L, span_danger("Your chassis seems to slowly be decaying and breaking down."))
+				to_chat(L, span_danger("Your chassis seems to slowly be decaying and breaking down."), type = MESSAGE_TYPE_WARNING)
 		else
 			if(damage_to_inflict && prob(10))
-				to_chat(L, span_danger("You feel almost like you're melting from the inside!"))
+				to_chat(L, span_danger("You feel almost like you're melting from the inside!"), type = MESSAGE_TYPE_WARNING)
 
 
 	adjust_instability(2)

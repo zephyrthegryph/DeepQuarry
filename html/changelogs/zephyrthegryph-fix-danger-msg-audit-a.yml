@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Mob, body, gamemode, vore, antagonist and behaviour messages written in the danger style that are not combat (pain, illness, hazards, refusals, malfunction alerts, cult and technomancer feedback, role announcements) now show under Warnings, Info or Vore instead of the Combat Log"
+  - code_imp: "act_message(), visible_message() and show_message() take a chat_type so a message carries its chat category explicitly"

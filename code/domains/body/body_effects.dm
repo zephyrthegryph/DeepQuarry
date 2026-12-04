@@ -42,6 +42,8 @@
 	var/alist/factors
 	var/on_created_text
 	var/on_expired_text
+	/// MESSAGE_TYPE_* the chat panel files on_created_text and on_expired_text under; null lets the panel sort them by span class.
+	var/message_type
 	/// Hidden from OOC listings.
 	var/hidden = FALSE
 	/// MODIFIER_STACK_EXTEND (reapplying refreshes to the longer duration), MODIFIER_STACK_FORBID
@@ -316,7 +318,7 @@
 		body_effect_stack_add(path, body_effect_new_stack(def, path, duration))
 	if(!current)
 		if(def.on_created_text)
-			to_chat(src, def.on_created_text)
+			to_chat(src, def.on_created_text, type = def.message_type)
 		if(def.genetic)
 			record_genetic_effect(path, TRUE)
 		if(def.changes_icon_scale())
@@ -404,7 +406,7 @@
 		return
 	PUBLISH_CHANGE(src, MOB_KEY_CONDITIONS)
 	if(def.on_expired_text && !silent)
-		to_chat(src, def.on_expired_text)
+		to_chat(src, def.on_expired_text, type = def.message_type)
 	// A persistent trait leaves the character only when deliberately removed from a living
 	// body, not when the body dies or is deleted.
 	if(def.genetic && !QDELETED(src) && stat != DEAD)

@@ -113,7 +113,7 @@ CAPABILITIES(/mob/observer)
 		forceMove(T, just_spawned = TRUE)
 	else
 		moveToNullspace()
-		to_chat(src, span_danger("Could not locate an observer spawn point. Use the Teleport verb to jump to the station map."))
+		to_chat(src, span_danger("Could not locate an observer spawn point. Use the Teleport verb to jump to the station map."), type = MESSAGE_TYPE_WARNING)
 	if(!name) //To prevent nameless ghosts
 		name = capitalize(pick(GLOB.first_names_male)) + " " + capitalize(pick(GLOB.last_names))
 	set_real_name(name)

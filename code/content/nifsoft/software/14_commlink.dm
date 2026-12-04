@@ -86,7 +86,7 @@ CAPABILITIES(/obj/item/communicator/commlink)
 			mob.show_message(rendered, 2)
 
 //Not supported by the internal one
-/obj/item/communicator/commlink/show_message(msg, type, alt, alt_type)
+/obj/item/communicator/commlink/show_message(msg, type, alt, alt_type, chat_type)
 	return
 
 //The silent treatment

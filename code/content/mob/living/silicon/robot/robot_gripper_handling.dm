@@ -137,7 +137,7 @@
 	var/obj/item/O = A.held
 	var/busy = in_use_refusal()
 	if(busy)
-		to_chat(user, span_danger(busy))
+		to_chat(user, span_danger(busy), type = MESSAGE_TYPE_WARNING)
 		return OP_PASS
 
 	var/obj/item/wrapped = get_wrapped_item()
@@ -177,7 +177,7 @@
 
 	var/busy = in_use_refusal()
 	if(busy)
-		to_chat(user, span_danger(busy))
+		to_chat(user, span_danger(busy), type = MESSAGE_TYPE_WARNING)
 		return
 
 	var/obj/item/wrapped = get_wrapped_item()
@@ -247,7 +247,7 @@
 		return FALSE
 
 	if(dq_constraint_refusal(src, CONSTRAINT_HOLD, I, user))
-		to_chat(user, span_danger("Your gripper cannot hold \the [I]."))
+		to_chat(user, span_danger("Your gripper cannot hold \the [I]."), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 
 	if(istype(target.loc, /obj/item/storage)) //Updates the HUD and all that.
@@ -322,7 +322,7 @@
 
 	var/busy = in_use_refusal()
 	if(busy)
-		to_chat(user, span_danger(busy))
+		to_chat(user, span_danger(busy), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if((item_left_gripper(wrapped)))
@@ -353,7 +353,7 @@
 /obj/item/gripper/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 	var/busy = in_use_refusal()
 	if(busy)
-		to_chat(user, span_danger(busy))
+		to_chat(user, span_danger(busy), type = MESSAGE_TYPE_WARNING)
 		return ITEM_INTERACT_FAILURE
 
 	var/obj/item/wrapped = get_wrapped_item()

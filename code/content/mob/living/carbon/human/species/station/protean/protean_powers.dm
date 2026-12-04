@@ -460,7 +460,7 @@ CAPABILITIES(/datum/protean_power/reform_body)
 	var/flavour = ask.flavour
 	var/oocnotes = ask.value
 	to_chat(H, span_notify("You begin to reassemble. You will need to remain still."))
-	act_message(H, null, MSG_SELF(span_danger("You begin to reassemble.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")))
+	act_message(H, null, MSG_SELF(span_danger("You begin to reassemble.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")), chat_type = MESSAGE_TYPE_INFO)
 	perform_op(H, src, "reassemble", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("flavour" = flavour, "oocnotes" = oocnotes))
 
 /datum/protean_power/reform_body/proc/activate_reform_body_done3(datum/act/op/A)
@@ -470,7 +470,7 @@ CAPABILITIES(/datum/protean_power/reform_body)
 	if(!(H.client?.prefs))
 		return
 	H.client.prefs.vanity_copy_to(H, FALSE, flavour == "Yes", oocnotes == "Yes", TRUE, FALSE)
-	act_message(H, null, MSG_SELF(span_danger("You have reassembled.")), MSG_OTHERS(span_notify("%U% adopts a new form!")))
+	act_message(H, null, MSG_SELF(span_danger("You have reassembled.")), MSG_OTHERS(span_notify("%U% adopts a new form!")), chat_type = MESSAGE_TYPE_INFO)
 
 /mob/living/carbon/human/proc/nano_regenerate()
 	set name = "Total Reassembly"
@@ -597,7 +597,7 @@ CAPABILITIES(/datum/protean_copy_review)
 		to_chat(H, span_warning("You lost your grip on [victim]!"))
 		return
 	to_chat(H, span_notify("You begin to reassemble into [victim]. You will need to remain still."))
-	act_message(H, victim, MSG_SELF(span_danger("You begin to reassemble into %T%.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")))
+	act_message(H, victim, MSG_SELF(span_danger("You begin to reassemble into %T%.")), MSG_OTHERS(span_notify("%U% rapidly contorts and shifts!")), chat_type = MESSAGE_TYPE_INFO)
 	perform_op(H, src, "copy_form", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = victim, "input" = input))
 	return TRUE
 
@@ -613,7 +613,7 @@ CAPABILITIES(/datum/protean_power/copy_form)
 		return
 	if(H.client)
 		H.transform_into_other_human(victim, new /datum/human_transform_options(copy_flavour = (input == "Yes"), convert_to_prosthetics = TRUE, apply_bloodtype = FALSE))
-		act_message(H, victim, MSG_SELF(span_danger("You have reassembled into %T%.")), MSG_OTHERS(span_notify("%U% adopts the form of %T%!")))
+		act_message(H, victim, MSG_SELF(span_danger("You have reassembled into %T%.")), MSG_OTHERS(span_notify("%U% adopts the form of %T%!")), chat_type = MESSAGE_TYPE_INFO)
 
 /mob/living/carbon/human/proc/nano_copy_body()
 	set name = "Copy Form"
@@ -769,20 +769,20 @@ CAPABILITIES(/datum/prompt/number/protean_store)
 	STATE_SET(H, cooldowns, last_special, world.time + (5 SECONDS))
 	var/obj/item/organ/internal/augment/A = H.get_active_hand()
 	if(!istype(A))
-		to_chat(H, span_danger("You cannot integrate this into your body."))
+		to_chat(H, span_danger("You cannot integrate this into your body."), type = MESSAGE_TYPE_WARNING)
 		return
 	if(!(ORGAN_NANOFORM in A.target_parent_classes))
-		to_chat(H, span_danger("This implant is incompatible with our nanoform."))
+		to_chat(H, span_danger("This implant is incompatible with our nanoform."), type = MESSAGE_TYPE_WARNING)
 		return
 	var/obj/item/organ/external/target_organ = H.get_organ(hud_of(H)?.zone_sel?.selecting)
 	if(!istype(target_organ) || target_organ.is_stump())
-		to_chat(H, span_danger("Your [target_organ] is currently unsuitable for implants."))
+		to_chat(H, span_danger("Your [target_organ] is currently unsuitable for implants."), type = MESSAGE_TYPE_WARNING)
 		return
 	if(target_organ.organ_tag != A.parent_organ)
-		to_chat(H, span_danger("[A] does not go in [target_organ]."))
+		to_chat(H, span_danger("[A] does not go in [target_organ]."), type = MESSAGE_TYPE_WARNING)
 		return
 	if(!H.unEquip(A))
-		to_chat(H, span_danger("[A] is stuck to your hand."))
+		to_chat(H, span_danger("[A] is stuck to your hand."), type = MESSAGE_TYPE_WARNING)
 		return
 	A.replaced(H, target_organ)
 	to_chat(H, span_notice("You absorb [A] into your [target_organ]."))

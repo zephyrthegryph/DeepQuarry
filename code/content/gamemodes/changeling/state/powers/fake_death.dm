@@ -21,7 +21,7 @@
 	var/mob/living/carbon/C = src
 
 	if(changeling.max_geneticpoints < 0) //Absorbed by another ling
-		to_chat(src, span_danger("We have no genomes, not even our own, and cannot regenerate."))
+		to_chat(src, span_danger("We have no genomes, not even our own, and cannot regenerate."), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	if(!selected_ready)

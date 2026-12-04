@@ -130,7 +130,7 @@
 		effective_force *= 2
 		set_purge(3)
 	if(combat_of(O).force <= resistance)
-		to_chat(user,span_danger("This weapon is ineffective, it does no damage."))
+		to_chat(user,span_danger("This weapon is ineffective, it does no damage."), type = MESSAGE_TYPE_WARNING)
 		return 2 //???
 
 	. = ..()

@@ -35,7 +35,7 @@
 			owner.vomit()
 	if(inflamed > 3)
 		if(prob(1))
-			to_chat(owner, span_danger("Your abdomen is a world of pain!"))
+			to_chat(owner, span_danger("Your abdomen is a world of pain!"), type = MESSAGE_TYPE_WARNING)
 			owner.status_at_least(STAT_WEAKENED, 10)
 
 			var/obj/item/organ/external/groin = owner.get_organ(BP_GROIN)

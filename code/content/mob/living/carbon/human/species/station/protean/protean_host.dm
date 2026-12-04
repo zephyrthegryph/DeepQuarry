@@ -69,7 +69,7 @@ CAPABILITIES(/datum/protean_power/hardsuit)
 		to_chat(H, span_warning("You can only latch onto humanoid mobs!"))
 		return
 	if(target.get_protean_forms())
-		to_chat(H, span_danger("You can't latch onto a fellow Protean!"))
+		to_chat(H, span_danger("You can't latch onto a fellow Protean!"), type = MESSAGE_TYPE_WARNING)
 		return
 	if(G.state < GRAB_AGGRESSIVE)
 		to_chat(H, span_warning("You need a more aggressive grab to do this!"))

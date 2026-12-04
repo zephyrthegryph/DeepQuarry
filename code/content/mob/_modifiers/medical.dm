@@ -68,6 +68,7 @@
 	desc = "Your body begins to freeze."
 	mob_overlay_state = "chilled"
 
+	message_type = MESSAGE_TYPE_WARNING
 	on_created_text = span_danger("You feel like you're going to freeze! It's hard to move.")
 	on_expired_text = span_warning("You feel somewhat warmer and more mobile now.")
 	stacks = MODIFIER_STACK_ALLOWED

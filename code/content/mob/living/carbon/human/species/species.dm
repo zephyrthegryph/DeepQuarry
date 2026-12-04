@@ -800,8 +800,8 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	if(has_trait(src, TRAIT_HEAVY_LANDING))
 
 		if(!silent)
-			to_chat(H, span_danger("You land with a heavy crash!"))
-			landing.visible_message(span_danger(span_bold("\The [H]") + " crashes down from above!"))
+			to_chat(H, span_danger("You land with a heavy crash!"), type = MESSAGE_TYPE_WARNING)
+			landing.visible_message(span_danger(span_bold("\The [H]") + " crashes down from above!"), chat_type = MESSAGE_TYPE_WARNING)
 			play_sfx(H, SFX_EFFECTS_METEORIMPACT, volume = 75, extrarange = 3)
 			for(var/i = 1 to 10)
 				H.injure(INJURY_BLUNT, rand((0), (10)), null, landing)

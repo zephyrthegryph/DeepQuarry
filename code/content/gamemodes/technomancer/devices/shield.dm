@@ -24,7 +24,7 @@
 	var/damage_to_energy_cost = (damage_to_energy_multiplier * damage_blocked)
 
 	if(!user.technomancer_pay_energy(damage_to_energy_cost))
-		to_chat(user, span_danger("Your shield fades due to lack of energy!"))
+		to_chat(user, span_danger("Your shield fades due to lack of energy!"), type = MESSAGE_TYPE_WARNING)
 		set_active(FALSE)
 		return 0
 

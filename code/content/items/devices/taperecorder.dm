@@ -238,7 +238,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	if(mytape && recording)
 		mytape.record_speech("[strip_html_properly(text)]")
 
-/obj/item/taperecorder/show_message(msg, type, alt, alt_type)
+/obj/item/taperecorder/show_message(msg, type, alt, alt_type, chat_type)
 	var/recordedtext
 	if (msg && type == 2) //must be hearable
 		recordedtext = msg

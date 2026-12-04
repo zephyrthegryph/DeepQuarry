@@ -28,13 +28,13 @@
 		return
 
 	if(is_muzzled())
-		to_chat(src, span_danger("Mmmf mrrfff!"))
+		to_chat(src, span_danger("Mmmf mrrfff!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 
 	if(ishuman(src))
 		var/mob/living/carbon/human/H = src
 		if(H.has_status(STAT_MUTED))
-			to_chat(src, span_danger("You can't speak!"))
+			to_chat(src, span_danger("You can't speak!"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 
 
@@ -94,13 +94,13 @@
 		return FALSE
 
 	if(is_muzzled())
-		to_chat(src, span_danger("Mmmf mrrfff!"))
+		to_chat(src, span_danger("Mmmf mrrfff!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 
 	if(ishuman(src))
 		var/mob/living/carbon/human/H = src
 		if(H.has_status(STAT_MUTED))
-			to_chat(src, span_danger("You can't speak!"))
+			to_chat(src, span_danger("You can't speak!"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 
 	if(changeling.is_on_cooldown(CHANGELING_SCREECH))

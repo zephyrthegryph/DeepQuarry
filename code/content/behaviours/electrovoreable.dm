@@ -55,7 +55,7 @@
 			return COMPONENT_CANCEL_ATTACK_CHAIN
 
 		living_user.show_message(span_warning("Sparks fly from [source_cell] as you drain energy from it!"))
-		act_message(living_user, null, others = span_danger("%U% causes sparks to emit from [source_cell] as it loses its charge!"))
+		act_message(living_user, null, others = span_danger("%U% causes sparks to emit from [source_cell] as it loses its charge!"), chat_type = MESSAGE_TYPE_WARNING)
 
 		var/coefficient = 0.9
 		var/totransfer = min(source_cell.charge, 1500)

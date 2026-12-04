@@ -394,7 +394,7 @@
 			T.set_nutrition((nutrition_of(T) + nutrition_of(C)))
 			C.set_nutrition(0) //Completely drained of everything.
 			STATE_SET(C, vore_fx, absorbing_prey, FALSE)
-			to_chat(C, span_danger("You have completely fed [T] every part of your body!"))
+			to_chat(C, span_danger("You have completely fed [T] every part of your body!"), type = MESSAGE_TYPE_INFO)
 			to_chat(T, span_notice("You feel quite strong and well fed, as [C] finishes feeding \himself to you!"))
 			add_attack_logs(C,T,"Slime fed")
 			C.feed_grabbed_to_self_falling_nom(T,C) //Reused this proc instead of making a new one to cut down on code usage.
@@ -892,7 +892,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 	if(synth_cosmetic_pain)
 		to_chat(src, span_notice(" You turn off your pain simulators."))
 	else
-		to_chat(src, span_danger(" You turn on your pain simulators "))
+		to_chat(src, span_danger(" You turn on your pain simulators "), type = MESSAGE_TYPE_WARNING)
 
 	set_synth_cosmetic_pain(!synth_cosmetic_pain)
 

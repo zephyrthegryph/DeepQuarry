@@ -18,7 +18,7 @@
 		return 0
 	if((!message || stat || !can_feel_pain() || src.analgesia > power) && !synth_cosmetic_pain)
 		return 0
-	message = span_danger("[message]")
+	message = span_danger("[message]") // an illness or injury hurting, not a fight: it is filed under Warnings below
 	if(power >= 50)
 		message = span_large("[message]")
 
@@ -26,7 +26,7 @@
 	// If multiple limbs are injured, cooldown is ignored to print all injuries until all limbs are iterated over
 	if(force || (message != body.last_pain_message) || (COOLDOWN_FINISHED(body, next_pain_time)))
 		body.last_pain_message = message
-		to_chat(src,message)
+		to_chat(src, message, type = MESSAGE_TYPE_WARNING)
 		COOLDOWN_START(body, next_pain_time, (10 SECONDS - power))
 		COOLDOWN_START(body, multilimb_pain_time, (10 SECONDS - power))
 		// Emote in pain for custom pain, too

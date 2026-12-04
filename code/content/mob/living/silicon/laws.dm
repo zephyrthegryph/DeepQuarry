@@ -127,7 +127,7 @@ ACTION(silicon_laws_changed, FIXED, notice = /datum/notice/silicon_laws_changed)
 /// Says one law line, then the next a second later.
 /mob/living/silicon/proc/state_law_line(method, prefix, list/lines, index)
 	if(!statelaw(lines[index]))
-		to_chat(src, span_danger("[method]: Unable to state laws. Communication method unavailable."))
+		to_chat(src, span_danger("[method]: Unable to state laws. Communication method unavailable."), type = MESSAGE_TYPE_WARNING)
 		stating_laws[prefix] = 0
 		return
 	if(index >= length(lines))

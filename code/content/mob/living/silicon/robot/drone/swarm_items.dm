@@ -23,7 +23,7 @@
 
 	for(var/mob/M in turf_contents_of_type(T, /mob))
 		if(has_trait(M, TRAIT_AMBIENT_PEST_MOB))
-			src.loc.visible_message(span_danger("[src.loc] sucks [M] into its decompiler. There's a horrible crunching noise."),span_danger("It's a bit of a struggle, but you manage to suck [M] into your decompiler. It makes a series of visceral crunching noises."))
+			src.loc.visible_message(span_danger("[src.loc] sucks [M] into its decompiler. There's a horrible crunching noise."),span_danger("It's a bit of a struggle, but you manage to suck [M] into your decompiler. It makes a series of visceral crunching noises."), chat_type = MESSAGE_TYPE_WARNING)
 			new/obj/effect/decal/cleanable/blood/splatter(get_turf(src))
 			consumed(M, src)
 			if(wood)
@@ -81,7 +81,7 @@
 	if(grabbed_something)
 		to_chat(user, span_notice("You deploy your decompiler and clear out the contents of \the [T]."))
 	else
-		to_chat(user, span_danger("Nothing on \the [T] is useful to you."))
+		to_chat(user, span_danger("Nothing on \the [T] is useful to you."), type = MESSAGE_TYPE_WARNING)
 	return
 
 /obj/effect/temporary_effect/pulse/disintegrate

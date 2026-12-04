@@ -351,12 +351,12 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 	for(var/mob/M as anything in listeners)
 		M.hear_say(message_pieces, verb, FALSE, talker)
 
-/obj/effect/overmap/visitable/ship/show_message(msg, type, alt, alt_type)
+/obj/effect/overmap/visitable/ship/show_message(msg, type, alt, alt_type, chat_type)
 	. = ..()
 
 	var/list/listeners = get_people_in_ship()
 	for(var/mob/M as anything in listeners)
-		M.show_message(msg, type, alt, alt_type)
+		M.show_message(msg, type, alt, alt_type, chat_type)
 
 /obj/effect/overmap/visitable/ship/see_emote(source, message, m_type)
 	. = ..()

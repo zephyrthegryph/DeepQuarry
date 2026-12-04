@@ -64,7 +64,7 @@
 		burn_user = FALSE
 
 	if(burn_user)
-		act_message(stack, H, others = span_danger("%U% flashes as it scorches %T%'s hands!"))
+		act_message(stack, H, others = span_danger("%U% flashes as it scorches %T%'s hands!"), chat_type = MESSAGE_TYPE_WARNING)
 		H.injure(INJURY_BURN, stack.amount / 2 + 5, BP_R_HAND, stack)
 		H.injure(INJURY_BURN, stack.amount / 2 + 5, BP_L_HAND, stack)
 		H.drop_from_inventory(stack, get_turf(H))

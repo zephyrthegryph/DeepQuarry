@@ -135,11 +135,11 @@ CAPABILITIES(/obj/structure/bed/double/weaversilk_nest)
 		if(L.m_intent == I_RUN)
 			act_message(L, src, MSG_SELF(span_danger("You step on %T%!")), \
 				MSG_OTHERS(span_danger("%U% steps on %T%.")), \
-				MSG_BLIND(span_infoplain(span_bold("You hear a squishy noise!"))))
+				MSG_BLIND(span_infoplain(span_bold("You hear a squishy noise!"))), chat_type = MESSAGE_TYPE_WARNING)
 			set_dir(L.dir)
 			buckle_mob(L)
 			L.status_at_least(STAT_STUNNED, 1)
-			to_chat(L, span_danger("The sticky fibers of \the [src] ensnare, trapping you in place!"))
+			to_chat(L, span_danger("The sticky fibers of \the [src] ensnare, trapping you in place!"), type = MESSAGE_TYPE_WARNING)
 			trap_active = FALSE
 			desc += " Actually, it looks like it's been all spent."
 	..()

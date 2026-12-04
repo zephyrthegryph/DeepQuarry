@@ -364,8 +364,8 @@
 	forceMove(tmob.loc)
 	if(stance != I_HELP)
 		if(tmob.size_multiplier > 0.75 && nofetish) //So we can stun micros with step mechanics off, but prevent macros from stunning regular heights
-			to_chat(pred, span_danger("You pass over [tmob.name]."))
-			to_chat(prey, span_danger("[src.name] passes over you."))
+			to_chat(pred, span_danger("You pass over [tmob.name]."), type = MESSAGE_TYPE_INFO)
+			to_chat(prey, span_danger("[src.name] passes over you."), type = MESSAGE_TYPE_INFO)
 			return FALSE
 		tmob.set_resting(1)
 		tmob.status_at_least(STAT_WEAKENED, 3) // do both regardless of stance, dummy

@@ -54,7 +54,7 @@ CAPABILITIES(/datum/xenochimera)
 				chimera_regenerate()
 			else if(revive_ready == REVIVING_DONE)// already reviving, check if they're ready to hatch
 				chimera_hatch()
-				act_message(H, null, others = span_danger(span_huge("%U% violently convulses and then bursts open, revealing a new, intact copy in the pool of viscera."))) // Hope you were wearing waterproofs, doc...
+				act_message(H, null, others = span_danger(span_huge("%U% violently convulses and then bursts open, revealing a new, intact copy in the pool of viscera.")), chat_type = MESSAGE_TYPE_INFO) // Hope you were wearing waterproofs, doc...
 				H.injure(INJURY_NEURAL, 10, source = H) // they're reviving from dead, so take 10 brain damage
 			else //they're already reviving but haven't hatched. Give a little message to tell them to wait.
 				act_message(H, null, others = span_info("%U% stirs faintly, but doesn't appear to be ready to wake up yet."))
@@ -80,7 +80,7 @@ CAPABILITIES(/datum/xenochimera)
 		owner.set_does_not_breathe(TRUE)
 		if(prob(2)) // 2% chance of playing squelchy noise while reviving, which is run roughly every 2 seconds/tick while regenerating.
 			playsound(owner, regen_sounds, 30)
-			owner.visible_message(span_danger("<p>" + span_huge("[owner.name]'s motionless form shudders grotesquely, rippling unnaturally.") + "</p>"))
+			owner.visible_message(span_danger("<p>" + span_huge("[owner.name]'s motionless form shudders grotesquely, rippling unnaturally.") + "</p>"), chat_type = MESSAGE_TYPE_INFO)
 		if(!owner.lying)
 			owner.lay_down()
 
@@ -231,18 +231,18 @@ CAPABILITIES(/datum/xenochimera)
 			if(nearby.len)
 				var/M = pick(nearby)
 				if(cause == "shock")
-					to_chat(owner,span_danger("You're hurt, in danger, exposed, and [M] looks to be a little too close for comfort..."))
+					to_chat(owner,span_danger("You're hurt, in danger, exposed, and [M] looks to be a little too close for comfort..."), type = MESSAGE_TYPE_WARNING)
 				else
-					to_chat(owner,span_danger("Every movement, every flick, every sight and sound has your full attention, your hunting instincts on high alert... In fact, [M] looks extremely appetizing..."))
+					to_chat(owner,span_danger("Every movement, every flick, every sight and sound has your full attention, your hunting instincts on high alert... In fact, [M] looks extremely appetizing..."), type = MESSAGE_TYPE_WARNING)
 
 			// Nobody around
 			else
 				if(cause == "hunger")
-					to_chat(owner,span_danger("Confusing sights and sounds and smells surround you - scary and disorienting it may be, but the drive to hunt, to feed, to survive, compels you."))
+					to_chat(owner,span_danger("Confusing sights and sounds and smells surround you - scary and disorienting it may be, but the drive to hunt, to feed, to survive, compels you."), type = MESSAGE_TYPE_WARNING)
 				else if(cause == "jittery")
-					to_chat(owner,span_danger("yesyesyesyesyesyesgetthethingGETTHETHINGfindfoodsfindpreypounceyesyesyes"))
+					to_chat(owner,span_danger("yesyesyesyesyesyesgetthethingGETTHETHINGfindfoodsfindpreypounceyesyesyes"), type = MESSAGE_TYPE_WARNING)
 				else
-					to_chat(owner,span_danger("Confusing sights and sounds and smells surround you, this place is wrong, confusing, frightening. You need to hide, go to ground..."))
+					to_chat(owner,span_danger("Confusing sights and sounds and smells surround you, this place is wrong, confusing, frightening. You need to hide, go to ground..."), type = MESSAGE_TYPE_WARNING)
 
 	// HUD update time
 	update_xenochimera_hud(danger, feral_state)
@@ -264,19 +264,19 @@ CAPABILITIES(/datum/xenochimera)
 /datum/xenochimera/proc/go_feral(stress, cause)
 	// Going feral due to hunger
 	if(cause == "hunger")
-		to_chat(owner,span_danger(span_large("Something in your mind flips, your instincts taking over, no longer able to fully comprehend your surroundings as survival becomes your primary concern - you must feed, survive, there is nothing else. Hunt. Eat. Hide. Repeat.")))
+		to_chat(owner,span_danger(span_large("Something in your mind flips, your instincts taking over, no longer able to fully comprehend your surroundings as survival becomes your primary concern - you must feed, survive, there is nothing else. Hunt. Eat. Hide. Repeat.")), type = MESSAGE_TYPE_WARNING)
 		log_and_message_admins("has gone feral due to hunger.", owner)
 
 	// If they're hurt, chance of snapping.
 	else if(cause == "shock")
 		//If the majority of their shock is due to raw pain, give them a different message (3x multiplier on check as pain is 2x - meaning t_s must be at least 3x for other damage sources to be the greater part)
 		if(3*owner.current_pain() >= owner.current_pain())
-			to_chat(owner,span_danger(span_large("The pain! It stings! Got to get away! Your instincts take over, urging you to flee, to hide, to go to ground, get away from here...")))
+			to_chat(owner,span_danger(span_large("The pain! It stings! Got to get away! Your instincts take over, urging you to flee, to hide, to go to ground, get away from here...")), type = MESSAGE_TYPE_WARNING)
 			log_and_message_admins("has gone feral due to pain.", owner)
 
 		//Majority due to other damage sources
 		else
-			to_chat(owner,span_danger(span_large("Your fight-or-flight response kicks in, your injuries too much to simply ignore - you need to flee, to hide, survive at all costs - or destroy whatever is threatening you.")))
+			to_chat(owner,span_danger(span_large("Your fight-or-flight response kicks in, your injuries too much to simply ignore - you need to flee, to hide, survive at all costs - or destroy whatever is threatening you.")), type = MESSAGE_TYPE_WARNING)
 			log_and_message_admins("has gone feral due to injury.", owner)
 
 	//No hungry or shock, but jittery
@@ -521,7 +521,7 @@ CAPABILITIES(/datum/xenochimera)
 		var/blood_color = owner.species.blood_color
 		var/flesh_color = owner.species.flesh_color
 		gibs(T, null, /obj/effect/gibspawner/human/xenochimera, flesh_color, blood_color)
-		owner.visible_message(span_danger(span_huge("The lifeless husk of [owner] bursts open, revealing a new, intact copy in the pool of viscera."))) //Bloody hell...
+		owner.visible_message(span_danger(span_huge("The lifeless husk of [owner] bursts open, revealing a new, intact copy in the pool of viscera.")), chat_type = MESSAGE_TYPE_INFO) //Bloody hell...
 		play_sfx(T, SFX_EFFECTS_MOB_EFFECTS_XENOCHIMERA_HATCH)
 	else //lower cost for doing a quick cosmetic revive
 		owner.set_nutrition(old_nutrition * 0.9)

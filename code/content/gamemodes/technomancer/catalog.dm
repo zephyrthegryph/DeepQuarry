@@ -114,7 +114,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	if(!user)
 		return TRUE
 	if(owner && user != owner)
-		to_chat(user, span_danger("\The [src] knows that you're not the original owner, and has locked you out of it!"))
+		to_chat(user, span_danger("\The [src] knows that you're not the original owner, and has locked you out of it!"), type = MESSAGE_TYPE_WARNING)
 		return TRUE
 	else if(!owner)
 		bind_to_owner(user)
@@ -214,9 +214,9 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 				to_chat(H, span_notice("You have just bought [new_spell.name]."))
 				core.add_spell(new_spell.obj_path, new_spell.name, new_spell.ability_icon_state)
 			else
-				to_chat(H, span_danger("You already have [new_spell.name]!"))
+				to_chat(H, span_danger("You already have [new_spell.name]!"), type = MESSAGE_TYPE_WARNING)
 		else
-			to_chat(H, span_danger("You can't afford that!"))
+			to_chat(H, span_danger("You can't afford that!"), type = MESSAGE_TYPE_WARNING)
 	return TRUE
 
 /obj/item/technomancer_catalog/proc/ui_act_item_choice(datum/act/op/A, name)
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 			var/obj/O = new desired.obj_path(get_turf(H))
 			registry_join(REGISTRY_TECHNOMANCER_BELONGINGS, O)
 		else
-			to_chat(H, span_danger("You can't afford that!"))
+			to_chat(H, span_danger("You can't afford that!"), type = MESSAGE_TYPE_WARNING)
 	return TRUE
 
 /obj/item/technomancer_catalog/proc/ui_act_refund_functions(datum/act/op/A)
@@ -248,7 +248,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	H.set_machine(src)
 	var/turf/T = get_turf(H)
 	if(T && isPlayerLevel(T.z))
-		to_chat(H, span_danger("You can only refund at your base, it's too late now!"))
+		to_chat(H, span_danger("You can only refund at your base, it's too late now!"), type = MESSAGE_TYPE_WARNING)
 		return TRUE
 	var/obj/item/technomancer_core/core = null
 	if(istype(H.get_equipped_item(SLOT_ID_BACK), /obj/item/technomancer_core))

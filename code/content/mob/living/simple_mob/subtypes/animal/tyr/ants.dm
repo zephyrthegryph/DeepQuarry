@@ -432,7 +432,7 @@ CAPABILITIES(/obj/effect/ant_structure)
 		if(mob_rules_of(L).faction == FACTION_TYR_ANT)
 			return
 		else if(L.m_intent == I_RUN)
-			act_message(L, src, MSG_SELF(span_danger("You step in %T%!")), MSG_OTHERS(span_danger("%U% steps in %T%.")), MSG_BLIND(span_hear(span_bold("You hear a strange rustling!"))))
+			act_message(L, src, MSG_SELF(span_danger("You step in %T%!")), MSG_OTHERS(span_danger("%U% steps in %T%.")), MSG_BLIND(span_hear(span_bold("You hear a strange rustling!"))), chat_type = MESSAGE_TYPE_WARNING)
 			attack_mob(L)
 	..()
 

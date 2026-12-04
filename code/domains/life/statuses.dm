@@ -25,7 +25,7 @@
 	..()
 	var/obj/item/rig/worn_rig = wearing_rig()
 	if(worn_rig && !stat)
-		worn_rig.notify_ai(span_danger("Warning: user consciousness failure. Mobility control passed to integrated intelligence system."))
+		worn_rig.notify_ai(span_danger("Warning: user consciousness failure. Mobility control passed to integrated intelligence system."), chat_type = MESSAGE_TYPE_WARNING)
 
 /mob/proc/status_sight_returned()
 	return

@@ -471,7 +471,7 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 	return
 
 // Prevents lobby players from seeing emotes, even with ghosteyes
-/mob/new_player/show_message(msg, type, alt, alt_type)
+/mob/new_player/show_message(msg, type, alt, alt_type, chat_type)
 	return
 
 /mob/new_player/hear_radio()

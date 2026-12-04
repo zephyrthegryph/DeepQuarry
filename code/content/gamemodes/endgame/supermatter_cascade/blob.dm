@@ -57,7 +57,7 @@ CAPABILITIES(/turf/open/fixed/wall/supermatter)
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_danger("You reach out and touch %T%. Everything immediately goes quiet. Your last thought is \"That was not a wise decision.\"")), \
 		MSG_OTHERS(span_warning("%U% reaches out and touches %T%... And then blinks out of existance.")), \
-		MSG_BLIND(span_warning("You hear an unearthly noise.")))
+		MSG_BLIND(span_warning("You hear an unearthly noise.")), chat_type = MESSAGE_TYPE_WARNING)
 
 	play_sfx(src, SFX_EFFECTS_SUPERMATTER)
 
@@ -71,7 +71,7 @@ CAPABILITIES(/turf/open/fixed/wall/supermatter)
 	act_message(user, src, MSG_SELF(span_danger("You touch %I% to %T% when everything suddenly goes silent.\"") + "\n" + span_notice("%I% flashes into dust as you flinch away from %T%.")), \
 		MSG_OTHERS(span_warning("%U% touches \a [W] to %T% as a silence fills the room...")), \
 		MSG_BLIND(span_warning("Everything suddenly goes silent.")), \
-		item = W)
+		item = W, chat_type = MESSAGE_TYPE_WARNING)
 
 	play_sfx(src, SFX_EFFECTS_SUPERMATTER)
 
@@ -88,7 +88,7 @@ CAPABILITIES(/turf/open/fixed/wall/supermatter)
 		var/mob/living/M = AM
 		AM.visible_message(span_warning("\The [AM] slams into \the [src] inducing a resonance... [M.p_Their()] body starts to glow and catch flame before flashing into ash."),\
 		span_danger("You slam into \the [src] as your ears are filled with unearthly ringing. Your last thought is \"Oh, fuck.\""),\
-		span_warning("You hear an unearthly noise as a wave of heat washes over you."))
+		span_warning("You hear an unearthly noise as a wave of heat washes over you."), chat_type = MESSAGE_TYPE_WARNING)
 	else
 		AM.visible_message(span_warning("\The [AM] smacks into \the [src] and rapidly flashes to ash."),\
 		span_warning("You hear a loud crack as you are washed with a wave of heat."))

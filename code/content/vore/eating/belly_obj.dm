@@ -764,7 +764,7 @@ CAPABILITIES(/obj/belly)
 				view.remove_language(LANGUAGE_ROBOT_TALK)
 				rel_take(R, nameof(R.mmi))
 		else if(!R.shell) // Shells don't have brainmobs in their MMIs.
-			to_chat(R, span_danger("Oops! Something went very wrong, your MMI was unable to receive your mind. You have been ghosted. Please make a bug report so we can fix this bug."))
+			to_chat(R, span_danger("Oops! Something went very wrong, your MMI was unable to receive your mind. You have been ghosted. Please make a bug report so we can fix this bug."), type = MESSAGE_TYPE_WARNING)
 		if(R.shell) // Let the standard procedure for shells handle this.
 			dissolved(R, M)
 			return

@@ -149,7 +149,7 @@
 			COOLDOWN_START(src, effect_cooldown, 30 SECONDS)
 		if(prob(5))
 			var/chosen_threat = pick(emote_threats)
-			to_chat(chosen_target,span_danger("The words creep into your mind: [chosen_threat]"))
+			to_chat(chosen_target,span_danger("The words creep into your mind: [chosen_threat]"), type = MESSAGE_TYPE_WARNING)
 			COOLDOWN_START(src, effect_cooldown, 30 SECONDS)
 		if(prob(5))
 			var/chosen_sound = pick(AMBIENCE_GHOSTLY)

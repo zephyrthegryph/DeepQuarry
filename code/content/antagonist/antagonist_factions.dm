@@ -25,10 +25,10 @@
 		return
 
 	if(!COOLDOWN_FINISHED(player, rev_cooldown))
-		to_chat(src, span_danger("You must wait five seconds between attempts."))
+		to_chat(src, span_danger("You must wait five seconds between attempts."), type = MESSAGE_TYPE_WARNING)
 		return
 
-	to_chat(src, span_danger("You are attempting to convert \the [player.current]..."))
+	to_chat(src, span_danger("You are attempting to convert \the [player.current]..."), type = MESSAGE_TYPE_INFO)
 	log_admin("[src]([src.ckey]) attempted to convert [player.current].")
 	message_admins(span_danger("[src]([src.ckey]) attempted to convert [player.current]."))
 
@@ -73,8 +73,8 @@ CAPABILITIES(/datum/prompt/choice/faction_join)
 		to_chat(src, span_notice("\The [player.current] joins the [faction.faction_descriptor]!"))
 		return
 	if(!accepted)
-		to_chat(player, span_danger("You reject this traitorous cause!"))
-	to_chat(src, span_danger("\The [player.current] does not support the [faction.faction_descriptor]!"))
+		to_chat(player, span_danger("You reject this traitorous cause!"), type = MESSAGE_TYPE_WARNING)
+	to_chat(src, span_danger("\The [player.current] does not support the [faction.faction_descriptor]!"), type = MESSAGE_TYPE_WARNING)
 
 /mob/living/proc/convert_to_loyalist(mob/M)
 	set name = "Convert Recidivist"

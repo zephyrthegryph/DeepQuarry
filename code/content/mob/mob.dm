@@ -707,7 +707,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		play_sfx(loc, SFX_WEAPONS_THUDSWOOSH, 0.5, vary = FALSE, extrarange = 0) //Quieter than hugging/grabbing but we still want some audio feedback
 
 		if(H.pull_can_damage())
-			to_chat(src, span_danger(span_large("Pulling \the [H] in their current condition could easily worsen their injuries.")))
+			to_chat(src, span_danger(span_large("Pulling \the [H] in their current condition could easily worsen their injuries.")), type = MESSAGE_TYPE_WARNING)
 
 // We have pulled something before, so we should be able to safely continue pulling it. This proc is only for portals!
 /// src pulls AM (a mob, or a wheelchair pulling its pusher): the pull link (LK_PULLING / LK_PULLED_BY) and what pulling does to the puller's HUD and the pulled's
