@@ -50,12 +50,8 @@ export const iconSizeCommand = (value: string) => mapSet('icon-size', value);
 export const zoomModeCommand = (value: string) => mapSet('zoom-mode', value);
 export const textModeCommand = (on: boolean) => mapSet('text-mode', `${on}`);
 
+/** Admin help, the wiki, the keybindings, Character setup and Game options are in the escape menu (code/content/client/escape_menu.dm). */
 export const HELP_ITEMS: MenuItem[] = [
-  { label: 'Admin help (F1)', command: 'request-help' },
-  { label: 'Station Wiki', command: 'station-wiki' },
-  { label: 'Hotkeys', command: 'hotkeys-help' },
-  { label: 'Character Setup', command: 'character-setup' },
-  { label: 'Game Options', command: 'game-options' },
   { label: 'Character Directory', command: 'character-directory' },
   { label: 'Request Automated Advice', command: 'request-automated-advice' },
 ];
@@ -68,8 +64,11 @@ export const MENU_SECTIONS: { name: string; items: MenuItem[] }[] = [
   { name: 'Help', items: HELP_ITEMS },
 ];
 
-/** The Status view's quick row: what a player reaches for most. */
-export const QUICK_ITEMS: MenuItem[] = HELP_ITEMS.slice(0, 4);
+/** The Status view's quick row: leaving the round, by ghosting or by OOC escape (both are hidden verbs, run by name). */
+export const QUICK_ITEMS: MenuItem[] = [
+  { label: 'Ghost', command: 'ghost' },
+  { label: 'OOC Escape', command: 'ooc-escape' },
+];
 
 /** Runs a client command after our own focus handling. */
 export function run(command: string) {

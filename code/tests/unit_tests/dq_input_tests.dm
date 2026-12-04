@@ -492,7 +492,7 @@ CAPABILITIES(/obj/item/dq_input_probe_item)
 	TEST_ASSERT(!verb_panel_listed(/datum/proc/dq_test_hidden_verb), "a hidden verb is not listed")
 	// Verbs earlier cleanups hid; the Menu page and hotkeys run them by name.
 	var/list/hidden_by_cleanup = list(
-		/client/verb/character_setup, /client/verb/game_options, /client/verb/hotkeys_help,
+		/client/verb/character_setup, /client/verb/game_options, /client/verb/open_keybindings, /client/verb/open_station_wiki,
 		/client/verb/show_active_playtime, /client/verb/requesthelp,
 		/mob/verb/me_verb_subtle_custom, /mob/verb/psay, /mob/verb/pme, /mob/living/verb/player_narrate,
 		/client/verb/toggle_fullscreen, /client/verb/adminhelp,

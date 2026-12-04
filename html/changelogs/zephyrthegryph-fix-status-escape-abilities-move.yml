@@ -1,0 +1,7 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Praying and changing robotic eye colour are abilities in the Abilities tab instead of verb-tab entries."
+  - qol: "Ghost and OOC Escape are buttons on the Status tab. Character setup, Wiki, Hotkeys and Admin help left the side panel; the escape menu now has Hotkeys, Wiki and Admin help."
+  - qol: "Removed the light strip between the chat and the status panel."
+  - rscdel: "Removed the hotkeys-help command that printed your keys to chat."
