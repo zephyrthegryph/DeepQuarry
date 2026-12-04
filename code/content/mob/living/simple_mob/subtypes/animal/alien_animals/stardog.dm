@@ -53,9 +53,9 @@
 
 CAPABILITIES(/mob/living/simple_mob/vore/overmap/stardog)
 	configure(atom_rules(armor_spec = "melee=1000;bullet=1000;laser=1000;energy=1000;bomb=1000;bio=1000;rad=1000", catalogue_data = list(/datum/category_item/catalogue/fauna/stardog)))
-	op("transition", menu(button = "Transition", bind = "ability_transition", desc = "Attempt to go to the location you have arrived at, or return to space!"), label("Transition"), needs(req_self(), req(PROC_REF(transition_ready))), asks(/datum/prompt/choice/stardog_transition, fields = list("choices" = computed(PROC_REF(transition_destinations))), step = "destination", when = PROC_REF(transition_on_map)), then(PROC_REF(transition_op)))
-	op("eat_space_weather", menu(button = "Eat Space Weather", bind = "ability_eat_space_weather", desc = "Eat carp or rocks!"), label("Eat Space Weather"), needs(req_self()), then(PROC_REF(eat_space_weather_op)))
-	op("eject", menu(button = "Stop Controlling the Dog", bind = "ability_eject", desc = "Stop controlling the dog and return to your own body."), label("Eject"), needs(req_self()), then(PROC_REF(eject_op)))
+	op("transition", menu(button = "Transition", desc = "Attempt to go to the location you have arrived at, or return to space!"), label("Transition"), needs(req_self(), req(PROC_REF(transition_ready))), asks(/datum/prompt/choice/stardog_transition, fields = list("choices" = computed(PROC_REF(transition_destinations))), step = "destination", when = PROC_REF(transition_on_map)), then(PROC_REF(transition_op)))
+	op("eat_space_weather", menu(button = "Eat Space Weather", desc = "Eat carp or rocks!"), label("Eat Space Weather"), needs(req_self()), then(PROC_REF(eat_space_weather_op)))
+	op("eject", menu(button = "Stop Controlling the Dog", desc = "Stop controlling the dog and return to your own body."), label("Eject"), needs(req_self()), then(PROC_REF(eject_op)))
 	configure(living_rules(say_list_type = /datum/say_list/softdog))
 	after_init(0, then(PROC_REF(stardog_light_ready)))
 	links(/mob/living/simple_mob/vore/overmap/stardog::control_node, /obj/structure/control_pod::host)

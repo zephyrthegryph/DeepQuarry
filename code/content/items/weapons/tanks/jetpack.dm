@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/tank/jetpack)
 	setup(PROC_REF(prepare_ion_trail))
 	owns_one(nameof(ion_trail), /datum/effect/effect/system/ion_trail_follow, starts = /datum/effect/effect/system/ion_trail_follow)
 	op("toggle_rockets_effect", menu(button = "Toggle Jetpack Stabilization"), label("Toggle Jetpack Stabilization"), needs(carried()), then(PROC_REF(toggle_rockets_effect_op)))
-	op("jetpack_toggle_effect", inputs(hand(), menu(button = "Toggle Jetpack")), answers(INTENT_TOGGLE), label("Toggle Jetpack"), when(carried()), then(PROC_REF(jetpack_toggle_effect_op)))
+	op("jetpack_toggle_effect", inputs(hand(), menu(button = "Toggle Jetpack", hotkey = TRUE)), answers(INTENT_TOGGLE), label("Toggle Jetpack"), when(carried()), then(PROC_REF(jetpack_toggle_effect_op)))
 
 /obj/item/tank/jetpack/examine(mob/user)
 	. = ..()

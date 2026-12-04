@@ -111,9 +111,9 @@ GLOBAL_LIST_INIT(inspect_shortcut_gestures, list(GESTURE_CLICK, GESTURE_ALT, GES
 				var/datum/keybinding/binding = GLOB.keybindings[B.args["bind"]]
 				for(var/key in (binding ? keybinding_keys(binding, profile, overrides) : list()))
 					LAZYADDASSOCLIST(., plan.key, key)
-	// The ability slot an entry for the op on this target stands in (the Abilities tab's first ABILITY_HOTKEY_SLOTS).
+	// The ability slot an entry for the op on this target stands in (the first ABILITY_HOTKEY_SLOTS of the abilities that opt in to a hotkey).
 	var/slot = 0
-	for(var/datum/action/entry as anything in ordered_abilities(user))
+	for(var/datum/action/entry as anything in bindable_abilities(user))
 		slot++
 		if(slot > ABILITY_HOTKEY_SLOTS)
 			break

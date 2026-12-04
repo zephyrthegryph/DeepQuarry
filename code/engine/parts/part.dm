@@ -197,13 +197,16 @@
 /// the label (what a verb's `set desc` was); op_menu() carries it as the row's "desc". `category` (ABILITY_CATEGORY_*) is the Abilities tab section the button
 /// goes in when it is the mob's own op (ABILITY_CATEGORY_GENERAL for its settings; the species' section when not given); a carried item's, a ridden vehicle's
 /// or a piloted exosuit's button goes in that source's section (op_ability.dm).
+/// hotkey = TRUE opts the ability in to a number-key hotkey slot (ability_bindable()) without a key of its own: for a carried item's or a vehicle's op, whose
+/// dedicated key (bind =) would act on the mob. An ability is bindable only when it says so, by `hotkey = TRUE` or by a `bind` that names a registered
+/// keybinding (keybindings/abilities.dm): a passive, one-off or silly ability gets no key.
 /// hint_tool = TRUE beside a tool() binding is no input of its own: the op's tool line stays hidden when the held item does not match, except that
 /// this op is listed greyed, "needs a <tool>", so a player can discover the step (construction() ladders).
 /// A menu() with no button and no other input of its op (a click, a drag, a double click, an Alt intent, the Alt + right click, a window button, in_hand())
 /// is reached only from the shift-click Inspect tab's Actions list. The orphan guard (dq_menu_orphan_guard.dm) fails on such an op unless it says why:
 /// inspect_only = TRUE: the Inspect actions are its home on purpose (a rare setting, a second action of a type whose Alt-click is taken, a medical action
 /// on a body row); by_key = TRUE: the game's own input names it by key (perform_op(), inbox_menu(): a container window's button, a HUD button, a right click).
-/proc/menu(button = null, bind = null, desc = null, hint_tool = FALSE, category = null, inspect_only = FALSE, by_key = FALSE)
+/proc/menu(button = null, bind = null, desc = null, hint_tool = FALSE, category = null, inspect_only = FALSE, by_key = FALSE, hotkey = FALSE)
 	var/list/menu_args = list("button" = button, "bind" = bind, "desc" = desc)
 	if(istext(category))
 		menu_args["category"] = category
@@ -213,6 +216,8 @@
 		menu_args["inspect_only"] = TRUE
 	if(by_key)
 		menu_args["by_key"] = TRUE
+	if(hotkey)
+		menu_args["hotkey"] = TRUE
 	return part_make(/datum/entry/part/bind/menu, menu_args)
 
 /// ai(): an AI controller or a script calls the op by key.

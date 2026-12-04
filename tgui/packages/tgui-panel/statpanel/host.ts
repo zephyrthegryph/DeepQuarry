@@ -22,7 +22,7 @@ export function createStatHost(
     sendMessage: (type, payload) =>
       send(type, payload as Record<string, unknown> | undefined),
   });
-  // Sprite sheets the server sends the panel (the abilities sheet: code/content/abilities/ability_icons.dm).
+  // Sprite sheets the server sends the panel (asset/stylesheet and asset/mappings messages).
   const assetMap: Record<string, string> = {};
   return {
     store,

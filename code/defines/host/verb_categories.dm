@@ -83,7 +83,6 @@
 #define VERB_CAT_IC "IC"
 #define VERB_CAT_IC_ANTAG "IC.Antag"
 #define VERB_CAT_IC_CHAT "IC.Chat"
-#define VERB_CAT_IC_EVENT "IC.Event"
 #define VERB_CAT_IC_GAME "IC.Game"
 #define VERB_CAT_IC_MOB "IC.Mob"
 #define VERB_CAT_IC_NIF "IC.NIF"

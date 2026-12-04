@@ -95,10 +95,10 @@
 
 CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 	configure(atom_rules(armor_spec = "melee=10;bullet=15;laser=-10;bomb=10;bio=100;rad=100", catalogue_data = list(/datum/category_item/catalogue/fauna/iceleech)))
-	op("feed_on_organ", menu(button = "Feed on Organ", bind = "ability_feed_on_organ", desc = "Extend probosci to feed on a piece of your host's organs."), label("Feed on Organ"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(feed_on_organ_op)))
+	op("feed_on_organ", menu(button = "Feed on Organ", desc = "Extend probosci to feed on a piece of your host's organs."), label("Feed on Organ"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(feed_on_organ_op)))
 	op("medicate_host", menu(button = "Produce Chemicals (50)", bind = "ability_medicate_host", desc = "Inject your host with possibly beneficial chemicals, to keep the blood flowing."), label("Produce Chemicals (50)"), needs(req_self(), req(PROC_REF(medicate_host_ready))), then(PROC_REF(medicate_host_op)))
 	op("inject_victim", menu(button = "Incapacitate Potential Host", bind = "ability_inject_victim", desc = "Inject an organic host with an incredibly painful mixture of chemicals."), label("Incapacitate Potential Host"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(inject_victim_op)))
-	op("uninfest", menu(button = "Uninfest", bind = "ability_uninfest", desc = "Leave your current host."), label("Uninfest"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(uninfest_op)))
+	op("uninfest", menu(button = "Uninfest", desc = "Leave your current host."), label("Uninfest"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(uninfest_op)))
 	op("infest_host", menu(button = "Infest", bind = "ability_infest_host", desc = "Infest a suitable humanoid host."), label("Infest"), needs(req_self(), req(PROC_REF(awake_ready))), then(PROC_REF(infest_op)))
 	configure(mob_rules(faction = FACTION_LEECH))
 	configure(living_rules(say_list_type = /datum/say_list/leech, use_modern_ai = TRUE))

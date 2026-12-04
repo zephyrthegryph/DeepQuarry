@@ -895,7 +895,7 @@
 .abilities__button {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 5px;
   min-width: 0;
   overflow: hidden;
@@ -932,29 +932,12 @@
   text-align: center;
 }
 
-.abilities__icon {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
-}
-
-/* A sprite of the abilities sheet: 32px cells, shown at the icon's 24px. */
-.abilities__icon--sheet {
-  overflow: hidden;
-
-  > span {
-    transform: scale(0.75);
-    transform-origin: top left;
-  }
-}
-
+/* The name wraps onto more lines instead of being cut off. */
 .abilities__name {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .abilities__state,

@@ -9,8 +9,10 @@
  * Pushes of one moment coalesce into one. A cooldown is sent as the time left; the tab counts it down on its own.
  *
  * The list's order is the player's: the saved order (/datum/preference/ability_order, by ability id) first, then the abilities not
- * yet placed by category and the order they were gained in. The first ABILITY_HOTKEY_SLOTS of the list are the hotkeys of the
- * slot keybindings (keybindings/abilities.dm). Reordering from the tab saves the order and logs it.
+ * yet placed by category and the order they were gained in. The tab lists only what the player can do now: an item action that
+ * fails its availability check (ability_listed()) is left out until it passes again. The first ABILITY_HOTKEY_SLOTS of the abilities
+ * that opt in to a hotkey (ability_bindable()) are the hotkeys of the slot keybindings (keybindings/abilities.dm); an ability that does
+ * not opt in has no number key and no dedicated key. Reordering from the tab saves the order and logs it.
  */
 
 /// How soon after a change the tab is sent; changes within it share one message.
@@ -63,11 +65,23 @@
 			return 7
 	return 6
 
-/// The abilities of `user` in the player's order: the saved order, then what it does not place by category and gain order.
+/// The abilities of `user` that the tab lists now, in the player's order: the saved order, then what it does not place by category and gain order.
+/// An entry that is not listed (an item action the player cannot do now: ability_listed()) is left out.
 /proc/ordered_abilities(mob/user)
 	if(!user)
 		return list()
-	return ability_order_sorted(user.actions, user.client?.prefs?.read_preference(/datum/preference/ability_order))
+	var/list/listed = list()
+	for(var/datum/action/entry as anything in user.actions)
+		if(!QDELETED(entry) && entry.ability_listed())
+			listed += entry
+	return ability_order_sorted(listed, user.client?.prefs?.read_preference(/datum/preference/ability_order))
+
+/// The abilities that can have a hotkey (ability_bindable()), in the tab's order: the first ABILITY_HOTKEY_SLOTS of them stand in the number-key slots.
+/proc/bindable_abilities(mob/user)
+	. = list()
+	for(var/datum/action/entry as anything in ordered_abilities(user))
+		if(entry.ability_bindable())
+			. += entry
 
 /// `abilities` in the order of `saved` (a list of ability ids): the ones it names first, in its order, then the rest by category and by the
 /// order they came in. An id that is not among the abilities is ignored; two abilities with one id keep the order they came in.
@@ -117,11 +131,11 @@
 		picked += entry
 	return picked
 
-/// The ability in slot `slot` (1 to ABILITY_HOTKEY_SLOTS) of `user`'s list, or null.
+/// The ability in hotkey slot `slot` (1 to ABILITY_HOTKEY_SLOTS) of `user`, or null: the slots are the first abilities of the list that opt in to a hotkey.
 /proc/ability_in_slot(mob/user, slot)
 	if(!isnum(slot) || slot < 1 || slot > ABILITY_HOTKEY_SLOTS)
 		return null
-	var/list/abilities = ordered_abilities(user)
+	var/list/abilities = bindable_abilities(user)
 	if(slot > length(abilities))
 		return null
 	return abilities[slot]
@@ -137,6 +151,15 @@
 /// The state an ability depends on changed (an item was equipped, the mob fell, was cuffed): the tab is refreshed. Called by the items and states
 /// whose abilities become usable or not.
 /mob/proc/update_mob_action_buttons()
+	abilities_changed()
+
+/// The mob's stat or a status (stunned, ...) changed: an item action's availability depends on them (ability_listed()), so the tab is sent again.
+/// Only a mob with a player has a tab to refresh.
+/mob/proc/abilities_state_wanted(datum/act/A)
+	return !!client
+
+/mob/proc/abilities_state_changed(datum/act/A)
+	log_input("Ability: [key_name(src)] state changed (stat or status): the Abilities tab is refreshed for what the player can do now.")
 	abilities_changed()
 
 /// The capabilities the mob carries changed (`def`, a grant, came or went): the abilities they bring are looked at again (op_ability.dm). A
@@ -230,15 +253,12 @@ CAPABILITIES(/datum/ability_panel)
 	var/mob/viewer = player.mob
 	if(viewer)
 		viewer.sync_op_abilities(null, viewer.op_own_shown_keys())
-	// The sheet goes with the first push that has a picture from it (not on join).
-	if(ability_sheet_wanted(player.mob))
-		ability_sheet_send(player)
 	// A push whose data is what the tab shows (a resource moved less than its shown rounding) is dropped by the window.
-	player.stat_panel.send_message("update_abilities", payload(player.mob, player), same_key = "update_abilities")
+	player.stat_panel.send_message("update_abilities", payload(player.mob), same_key = "update_abilities")
 
-/// The panel's data: the entries in order, with the resources, for `user`. `viewer` (a client) gets the icons.
-/datum/ability_panel/proc/payload(mob/user, client/viewer)
-	return ability_panel_data(user, viewer)
+/// The panel's data: the entries in order, with the resources, for `user`.
+/datum/ability_panel/proc/payload(mob/user)
+	return ability_panel_data(user)
 
 /// The stat panel's message for this panel (a button in the Abilities tab): `action` and its arguments.
 /datum/ability_panel/proc/act(action, list/params)
@@ -275,9 +295,8 @@ CAPABILITIES(/datum/ability_panel)
 	for(var/datum/action/entry as anything in abilities)
 		. += entry.ability_id()
 
-/// What the tab shows for `user`: "abilities" (entries in the player's order), "resources" and "slots". `viewer` is the client the icons are made for
-/// (null: no icons, as in a test).
-/proc/ability_panel_data(mob/user, client/viewer = null)
+/// What the tab shows for `user`: "abilities" (the listed entries in the player's order), "resources" and "slots".
+/proc/ability_panel_data(mob/user)
 	var/list/entries = list()
 	var/list/abilities = ordered_abilities(user)
 	// The op entries' refusals come from the mob's op menu: read once for the push, not once per entry.
@@ -285,42 +304,30 @@ CAPABILITIES(/datum/ability_panel)
 	for(var/datum/action/op_ability/op_entry in abilities)
 		menu_rows = op_menu(user, user, null)
 		break
+	// The hotkey slots go to the first abilities that opt in to a hotkey, not to whatever stands first.
 	var/slot = 0
 	for(var/datum/action/entry as anything in abilities)
-		slot++
-		entries += list(ability_entry_data(entry, slot, viewer, menu_rows))
+		var/entry_slot = null
+		if(entry.ability_bindable())
+			slot++
+			if(slot <= ABILITY_HOTKEY_SLOTS)
+				entry_slot = slot
+		entries += list(ability_entry_data(entry, entry_slot, menu_rows))
 	return list("abilities" = entries, "resources" = user ? user.ability_resources() : list(), "slots" = ABILITY_HOTKEY_SLOTS)
 
-/// One entry's data: the fields the tab shows.
-/proc/ability_entry_data(datum/action/entry, slot, client/viewer = null, list/menu_rows = null)
+/// One entry's data: the fields the tab shows (no picture: the tab is text). `slot` is its hotkey slot, null when it has none.
+/proc/ability_entry_data(datum/action/entry, slot, list/menu_rows = null)
 	var/toggled = entry.ability_toggled()
-	// A button picture in the sheet the viewer's stat panel holds is named by its sprite; any other is an image of its own.
-	var/icon_class = viewer ? ability_icon_class(entry, viewer) : null
 	return list(
 		"ref" = handle_text(handle_of(entry)), // as text: a handle past a million does not survive a number in json
 		"id" = entry.ability_id(),
 		"name" = entry.name,
 		"desc" = entry.ability_desc(),
 		"category" = entry.ability_category,
-		"icon" = (viewer && !icon_class) ? ability_icon_src(entry, viewer) : null,
-		"icon_class" = icon_class,
 		"cost" = entry.ability_cost(),
 		"cooldown" = entry.ability_cooldown_left(),
 		"toggled" = isnull(toggled) ? null : (toggled ? TRUE : FALSE),
 		"channel" = entry.ability_channel(),
 		"refusal" = entry.ability_refusal(menu_rows),
-		"slot" = slot <= ABILITY_HOTKEY_SLOTS ? slot : null,
+		"slot" = slot,
 	)
-
-/// The source of the ability's icon for `viewer`: the target's own picture, or a state of the action's icon file. Both are a state of a
-/// compiled-in icon file, cut and hashed once per (file, state, dir) (icon_file_asset_url()), not on every push of the tab.
-/proc/ability_icon_src(datum/action/entry, client/viewer)
-	var/atom/source = entry.ability_icon_source()
-	if(source)
-		if(ishuman(source) || !source.icon)
-			return icon2html(source, viewer, sourceonly = TRUE)
-		var/state = isnull(source.icon_state) ? initial(source.icon_state) : source.icon_state
-		return icon_file_asset_url(source.icon, state, viewer, source.dir)
-	if(!entry.button_icon)
-		return null
-	return icon_file_asset_url(entry.button_icon, entry.button_icon_state, viewer)

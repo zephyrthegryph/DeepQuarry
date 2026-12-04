@@ -83,15 +83,6 @@ const AbilityButton = (props: ButtonProps) => {
       }}
     >
       {!!entry.slot && <span className="abilities__slot">{entry.slot}</span>}
-      {entry.icon_class ? (
-        <span className="abilities__icon abilities__icon--sheet">
-          <span className={entry.icon_class} />
-        </span>
-      ) : entry.icon ? (
-        <img className="abilities__icon" alt="" src={entry.icon} />
-      ) : (
-        <span className="abilities__icon" />
-      )}
       <span className="abilities__name">{entry.name}</span>
       {entry.toggled !== null && (
         <span className="abilities__state">{entry.toggled ? 'ON' : 'OFF'}</span>

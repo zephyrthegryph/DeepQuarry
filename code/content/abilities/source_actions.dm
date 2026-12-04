@@ -60,6 +60,7 @@ CAPABILITIES(/datum/action/verb_ability)
 /// A technomancer's spell button (the spell in the core): using it puts the spell in the hand.
 /datum/action/technomancer_spell
 	ability_category = ABILITY_CATEGORY_SPELLS
+	ability_hotkey = TRUE
 	check_flags = NONE
 	button_icon = ABILITY_SPELL_ICON
 
@@ -104,6 +105,7 @@ CAPABILITIES(/datum/action/verb_ability)
 /// A /datum/spell the mob has (its spell_list): using it casts it. It shows the recharge as a cooldown and the charges left as its cost.
 /datum/action/spell_ability
 	ability_category = ABILITY_CATEGORY_SPELLS
+	ability_hotkey = TRUE
 	check_flags = NONE
 	button_icon = ABILITY_SPELL_ICON
 

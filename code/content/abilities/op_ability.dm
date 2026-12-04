@@ -51,6 +51,44 @@
 		return null
 	return owner.get_active_hand()
 
+/// The op's menu() binding (its button), or null.
+/datum/action/op_ability/proc/menu_binding() as /datum/entry/part/bind
+	var/datum/op_plan/plan = plan()
+	for(var/datum/entry/part/bind/binding as anything in plan?.bindings)
+		if(binding.bind_kind == BIND_MENU && istext(binding.args?["button"]))
+			return binding
+	return null
+
+/// An op ability opts in to a hotkey with its menu(): `bind = "ability_<id>"` names its own keybinding (a row of ability_keybind_rows, which holds
+/// only the abilities that make sense on a key), `hotkey = TRUE` gives it a number-key slot only (a carried item's or a vehicle's op has no
+/// key of its own: the dedicated keys act on the mob). A menu with neither is on the tab but has no hotkey.
+/datum/action/op_ability/ability_bindable()
+	if(ability_hotkey)
+		return TRUE
+	var/datum/entry/part/bind/binding = menu_binding()
+	if(!binding)
+		return FALSE
+	if(binding.args["hotkey"])
+		return TRUE
+	var/bind = binding.args["bind"]
+	return istext(bind) && !!GLOB.keybindings[bind]
+
+/// A carried item's op that the item's own requirements refuse now (needs(): not in the right hand, the wrong state) is not listed, as an own op
+/// its requirements hide is not: the tab lists what the player can do. Read from the item's op menu (cached per pair), the same answer the Inspect tab gives.
+/datum/action/op_ability/ability_listed()
+	if(ability_category != ABILITY_CATEGORY_ITEMS)
+		return TRUE
+	var/mob/owner = action_owner()
+	var/datum/source = action_target()
+	if(!owner || !source)
+		return TRUE
+	if(!isatom(source))
+		return FALSE
+	for(var/list/row as anything in op_menu(owner, source, held_for_use()))
+		if(row["key"] == op_key)
+			return !!row["enabled"]
+	return FALSE
+
 /datum/action/op_ability/ability_desc()
 	var/datum/op_plan/plan = plan()
 	return (plan ? op_menu_desc(plan) : null) || name

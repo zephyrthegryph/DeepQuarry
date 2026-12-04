@@ -126,11 +126,11 @@
 	// The interaction categories (code/content/interactions/clicks.dm). Unbound by default.
 	for(var/category in INTERACTION_CATEGORIES)
 		. += list(list(INTERACTION_CATEGORY_BINDING(category), "[capitalize(category)] (hovered or in front)", KEYBIND_CAT_INTERACTION, ".input-category [category]", null, null))
-	// Abilities: one row per ability op, unbound by default. Whether it's usable right now (grant, state, cost) is checked when the key is
+	// Abilities: one row per ability op that opts in to a hotkey (a menu(bind =) naming a row of abilities.dm), unbound by default. Whether it's usable right now (grant, state, cost) is checked when the key is
 	// pressed, by the op itself (abilities.dm). The row id stays ability_<old ability id>; the command carries the op key.
 	for(var/list/row as anything in GLOB.ability_keybind_rows)
 		. += list(list(ABILITY_KEYBIND(row[1]), row[2], KEYBIND_CAT_ABILITIES, ".use-ability [row[3]]", null, null))
-	// The first ABILITY_HOTKEY_SLOTS abilities of the mob's list, as it is ordered in the Abilities tab (code/content/abilities/). The plain
+	// The first ABILITY_HOTKEY_SLOTS abilities of the mob's list that opt in to a hotkey, as it is ordered in the Abilities tab (code/content/abilities/). The plain
 	// digits are taken (1 to 4 are combat mode, 5 and 6 emotes, 1 to 3 a cyborg's modules), so the slots are ALT+digit; a player rebinds them.
 	for(var/slot in 1 to ABILITY_HOTKEY_SLOTS)
 		. += list(list(ABILITY_SLOT_KEYBIND(slot), "Ability in slot [slot]", KEYBIND_CAT_ABILITIES, ".use-ability-slot [slot]", null, KB_BOTH("ALT+[slot]")))

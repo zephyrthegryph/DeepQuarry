@@ -57,7 +57,7 @@
 	TEST_NOTICE(src, "WINDOW_OPEN_COST vendor pictures: before, the whole sheet [sheet_bytes] bytes on a client's first vendor; after, [products] pictures [picture_bytes] bytes (built in [round(first_ms, 0.1)] ms, the first time for the world)")
 
 /// What a fresh client is sent on join, asset by asset (the right-hand column's page, which holds the chat and the stat panel, its fonts and emoji sheet, the tgui shell the pooled
-/// windows load), and what it is no longer sent: the abilities sheet waits for an ability that draws from it. JOIN_ASSET_COST lines.
+/// windows load). JOIN_ASSET_COST lines.
 /datum/unit_test/dq_join_asset_cost
 /datum/unit_test/dq_join_asset_cost/Run()
 	var/total = 0
@@ -69,10 +69,6 @@
 		files += sizes[2]
 		TEST_NOTICE(src, "JOIN_ASSET_COST [asset_type]: [sizes[2]] files, [sizes[1]] bytes")
 	TEST_NOTICE(src, "JOIN_ASSET_COST total on join: [files] files, [total] bytes")
-	var/list/ability = dq_asset_bytes(get_asset_datum(/datum/asset/spritesheet_batched/ability_icons))
-	TEST_NOTICE(src, "JOIN_ASSET_COST abilities sheet (was on join, now with the first ability that draws from it): [ability[2]] files, [ability[1]] bytes")
-	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
-	TEST_ASSERT(!ability_sheet_wanted(H), "a plain human has no ability that draws from the sheet, so it is not sent the sheet")
 
 /// list(bytes, files) of an asset datum: a simple asset's files, or a sheet's pictures and stylesheet.
 /datum/unit_test/dq_join_asset_cost/proc/dq_asset_bytes(datum/asset/A, list/counted)

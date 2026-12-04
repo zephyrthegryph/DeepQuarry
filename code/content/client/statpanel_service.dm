@@ -62,6 +62,11 @@ CAPABILITIES(/datum/system/statpanels)
 			"Time Dilation: [round(time_track_time_dilation_current(),1)]% AVG:([round(time_track_time_dilation_avg_fast(),1)]%, [round(time_track_time_dilation_avg(),1)]%, [round(time_track_time_dilation_avg_slow(),1)]%)"
 		)
 
+		// The custom event's OOC info is a Status line only while an admin has one set (no placeholder line otherwise).
+		var/event_line = custom_event_status_line()
+		if(event_line)
+			global_data += event_line
+
 		if(emergency_shuttle_evac())
 			var/ETA = SSemergency_shuttle.get_status_panel_eta()
 			if(ETA)
@@ -172,6 +177,13 @@ CAPABILITIES(/datum/system/statpanels)
 			target.misc_tabs -= tab
 			target.stat_panel.send_message("remove_misc",tab)
 			target.stat_panel.forget_sent("update_misc:[tab]")
+
+/// The Status line for the custom event an admin set (GLOB.custom_event_msg), or null when there is none.
+/datum/system/statpanels/proc/custom_event_status_line()
+	var/message = GLOB.custom_event_msg
+	if(!istext(message) || !length(trim(message)))
+		return null
+	return "Custom Event: [message]"
 
 /datum/system/statpanels/proc/set_status_tab(client/target)
 	if(!global_data)//statbrowser hasnt fired yet and we were called from immediate_send_stat_data()

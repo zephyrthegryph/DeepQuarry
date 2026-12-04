@@ -189,6 +189,8 @@ CAPABILITIES(/mob)
 	links(LINK_END(/mob, LK_MAPOBJS), LINK_END(/atom/movable/screen, LK_MAPOBJ_OF), sparse = TRUE, a_many = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the camera-overview map screens this mob is shown, gone with it (mapobjs())
 	ref_many(nameof(embedded), /obj/item) // Items embedded in a mob with no organs to hold them: a deleted item leaves the list.
 	on_notice(/datum/notice/belly_changed, then(PROC_REF(belly_changed)))
+	// The Abilities tab lists the item actions the player can do now: a stat or status change (unconscious, stunned: AB_CHECK_*) lists or hides them (content/abilities/ability_panel.dm).
+	on_change(cond_published(MOB_KEY_STATUS, nameof(stat)), ANY, when(PROC_REF(abilities_state_wanted)), then(PROC_REF(abilities_state_changed)))
 	// Pulling an embedded object out (mob.dm): the one pulling stays next to the body for three seconds.
 	op("yank_out", ai(), needs(req_capable()), takes("selection", "self"), wait(3 SECONDS), then(PROC_REF(yank_out_done)))
 	// A timed move between levels: diving, swimming, climbing a lattice or flying up (multiz/movement.dm).

@@ -73,6 +73,7 @@ CAPABILITIES(/datum/action/innate/xeno_ch)
 
 
 /datum/action/innate/xeno_ch/xeno_neuro
+	ability_hotkey = TRUE
 	name = "Spit neurotoxin"
 	button_icon_state = "Neuro Spit"
 
@@ -81,6 +82,7 @@ CAPABILITIES(/datum/action/innate/xeno_ch)
 
 
 /datum/action/innate/xeno_ch/xeno_acidspit
+	ability_hotkey = TRUE
 	name = "Spit acid"
 	button_icon_state = "Acid Spit"
 
@@ -89,6 +91,7 @@ CAPABILITIES(/datum/action/innate/xeno_ch)
 
 
 /datum/action/innate/xeno_ch/xeno_corrode
+	ability_hotkey = TRUE
 	name = "Corrode Object"
 	button_icon_state = "Acid"
 
@@ -97,6 +100,7 @@ CAPABILITIES(/datum/action/innate/xeno_ch)
 
 
 /datum/action/innate/xeno_ch/xeno_pounce
+	ability_hotkey = TRUE
 	name = "Pounce"
 	button_icon_state = "Pounce"
 

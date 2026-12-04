@@ -32,8 +32,7 @@
 	W.close(FALSE)
 	TEST_ASSERT_NULL(W.last_sent, "closing forgets what the page showed")
 
-/// The Abilities tab of a shadekin: build cost and size of a push, and the icon cost per push before (cut, rsc copy and hash per ability per
-/// push, what icon2html did) and after (the icon_file_asset cache).
+/// The Abilities tab of a shadekin: build cost and size of a push (the tab is text: no picture work per push).
 /datum/unit_test/dq_ui_push_cost_abilities
 /datum/unit_test/dq_ui_push_cost_abilities/Run()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
@@ -49,28 +48,12 @@
 		data = ability_panel_data(H)
 	var/build_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) / n
 	var/bytes = length(json_encode(data))
-	// Before: per ability per push, the old ability_icon_src() path (icon() of the state, a dmi-path probe that copies it into the rsc, then
-	// icon2html's cut, rsc copy and hash).
-	started = TICK_USAGE_REAL
-	for(var/i in 1 to n)
-		for(var/datum/action/entry as anything in abilities)
-			dq_old_ability_icon_cost(entry)
-	var/icons_before_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) / n
-	// After: the cached asset name (built once, on the first push).
-	for(var/datum/action/entry as anything in abilities)
-		dq_new_ability_icon_key(entry)
-	started = TICK_USAGE_REAL
-	for(var/i in 1 to n)
-		for(var/datum/action/entry as anything in abilities)
-			dq_new_ability_icon_key(entry)
-	var/icons_after_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) / n
 	started = TICK_USAGE_REAL
 	for(var/i in 1 to n)
 		op_menu(H, H, null)
 	var/menu_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) / n
 	TEST_NOTICE(src, "UI_PUSH_COST abilities: one op_menu read [round(menu_ms, 0.001)] ms")
-	TEST_NOTICE(src, "UI_PUSH_COST abilities: [length(abilities)] entries, [bytes] bytes/push, data [round(build_ms, 0.001)] ms/push, icons before [round(icons_before_ms, 0.001)] ms/push, icons after [round(icons_after_ms, 0.001)] ms/push")
-	TEST_ASSERT(icons_after_ms < icons_before_ms, "the cached icons cost less than cutting them on every push")
+	TEST_NOTICE(src, "UI_PUSH_COST abilities: [length(abilities)] entries, [bytes] bytes/push, data [round(build_ms, 0.001)] ms/push")
 	// Two pushes of an unchanged tab: the second is dropped.
 	var/datum/tgui_window/dq_push_stub/W = allocate(/datum/tgui_window/dq_push_stub, null, "dq_push_stub_ab", FALSE)
 	W.status = TGUI_WINDOW_READY
@@ -82,28 +65,6 @@
 	var/same_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 	TEST_ASSERT_EQUAL(length(W.sent), 1, "an unchanged Abilities tab is not sent again")
 	TEST_NOTICE(src, "UI_PUSH_COST abilities send: [round(send_ms, 0.001)] ms delivered, [round(same_ms, 0.001)] ms when unchanged (dropped, data build included)")
-
-/// The old per-ability icon work of one push (ability_icon_src() before the cache), without the send.
-/datum/unit_test/dq_ui_push_cost_abilities/proc/dq_old_ability_icon_cost(datum/action/entry)
-	var/atom/source = entry.ability_icon_source()
-	if(source)
-		var/icon/cut = icon(source.icon, source.icon_state, source.dir, 1, FALSE)
-		generate_and_hash_rsc_file(cut, get_icon_dmi_path(source))
-		return
-	if(!entry.button_icon)
-		return
-	var/icon/passed = icon(entry.button_icon, entry.button_icon_state)
-	var/path = get_icon_dmi_path(passed)
-	generate_and_hash_rsc_file(icon(passed, "", SOUTH, 1, FALSE), path)
-
-/// The new per-ability icon work of one push, without the send.
-/datum/unit_test/dq_ui_push_cost_abilities/proc/dq_new_ability_icon_key(datum/action/entry)
-	var/atom/source = entry.ability_icon_source()
-	if(source)
-		return CACHED3(icon_file_asset, source.icon, isnull(source.icon_state) ? "" : source.icon_state, source.dir || SOUTH)
-	if(!entry.button_icon)
-		return null
-	return CACHED3(icon_file_asset, entry.button_icon, isnull(entry.button_icon_state) ? "" : entry.button_icon_state, SOUTH)
 
 /// The Status tab: build cost and size of a push (sent every status_wait fires to a client on the tab).
 /datum/unit_test/dq_ui_push_cost_status
@@ -193,56 +154,6 @@
 			return "dependency [D ? D.type : "deleted"] moved from generation [record[2]] to [D ? rx_of(D).act_gen : "-"]"
 	return "stored and valid: the key moved (actor [actor_state?.act_gen], target [target_state?.act_gen])"
 
-
-/// The Abilities tab's sprite sheet (code/content/abilities/ability_icons.dm): what building it costs, how big the download is, that every
-/// ability type's button picture is in it, and the per-push icon cost with it (a sprite name) against the single cached images.
-/datum/unit_test/dq_ui_push_cost_ability_sheet
-/datum/unit_test/dq_ui_push_cost_ability_sheet/Run()
-	var/built_at_boot = !!ability_sheet()
-	var/started = TICK_USAGE_REAL
-	var/datum/asset/spritesheet_batched/ability_icons/sheet = get_asset_datum(/datum/asset/spritesheet_batched/ability_icons)
-	var/ready_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
-	TEST_ASSERT(sheet?.fully_generated, "the abilities sheet is built")
-	if(!sheet?.fully_generated)
-		return
-	var/png_bytes = 0
-	for(var/size_id in sheet.sizes)
-		png_bytes += length(file("[SPRITESHEET_DIR][sheet.name]_[size_id].png"))
-	var/css_bytes = length(file("[SPRITESHEET_DIR]spritesheet_[sheet.name].css"))
-	var/missing = list()
-	var/checked = 0
-	for(var/datum/action/type as anything in typesof(/datum/action))
-		var/icon_file = initial(type.button_icon)
-		var/state = initial(type.button_icon_state)
-		if(!isfile(icon_file) || isnull(state))
-			continue
-		checked++
-		if(!sheet.icon_class_name(ability_sprite_id(ability_sheet_file_key(icon_file), state)))
-			missing += "[type] ([icon_file]:[state])"
-	TEST_NOTICE(src, "UI_PUSH_COST ability sheet: [built_at_boot ? "built at boot" : "built on first use in [round(ready_ms, 0.1)] ms"], [length(sheet.sprites)] sprites from [length(ability_sheet_files())] files, download [png_bytes] bytes png + [css_bytes] bytes css, [checked - length(missing)]/[checked] ability types' pictures in it")
-	if(length(missing))
-		TEST_NOTICE(src, "UI_PUSH_COST ability sheet: pictures not in their file: [jointext(missing, ", ")]")
-	// Per-push icon cost for the button pictures of a shadekin's abilities: the cached single image (key lookup and per-client send) before, the
-	// sprite name after.
-	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
-	H.add_shadekin(/datum/shadekin/full)
-	var/list/buttons = list()
-	for(var/datum/action/entry as anything in ordered_abilities(H))
-		if(entry.button_icon && !entry.ability_icon_source())
-			buttons += entry
-	TEST_ASSERT(length(buttons), "the shadekin has button pictures")
-	var/n = 50
-	started = TICK_USAGE_REAL
-	for(var/i in 1 to n)
-		for(var/datum/action/entry as anything in buttons)
-			CACHED3(icon_file_asset, entry.button_icon, isnull(entry.button_icon_state) ? "" : entry.button_icon_state, SOUTH)
-	var/before_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) / n
-	started = TICK_USAGE_REAL
-	for(var/i in 1 to n)
-		for(var/datum/action/entry as anything in buttons)
-			sheet.icon_class_name(ability_sprite_id(ability_sheet_file_key(entry.button_icon), entry.button_icon_state))
-	var/after_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) / n
-	TEST_NOTICE(src, "UI_PUSH_COST ability sheet: [length(buttons)] button pictures per push, single cached images [round(before_ms, 0.001)] ms (+ one asset send per picture per client), sheet sprites [round(after_ms, 0.001)] ms (the sheet sent once per client)")
 
 /// The inventory (strip) window of a dressed human: per push, every slot's picture as a base64 copy (before) against the cached icon state asset
 /// (after: its address, the picture sent to a client once). Measured without a client, so the after side is the cache lookup.

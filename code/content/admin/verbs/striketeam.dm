@@ -132,29 +132,6 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 	log_admin("[key_name(user)] used Dispatch Response Team.")
 	trigger_armed_response_team(TRUE)
 
-/client/verb/JoinResponseTeam()
-
-	set name = "Join Response Team"
-	set category = VERB_CAT_IC_EVENT
-
-	if(!MayRespawn(1))
-		to_chat(usr, span_warning("You cannot join the response team at this time."))
-		return
-
-	if(isobserver(usr) || isnewplayer(usr))
-		if(!GLOB.send_emergency_team)
-			to_chat(usr, "No emergency response team is currently being sent.")
-			return
-		if(jobban_isbanned(usr, JOB_SYNDICATE) || jobban_isbanned(usr, JOB_EMERGENCY_RESPONSE_TEAM) || jobban_isbanned(usr, JOB_SECURITY_OFFICER))
-			to_chat(usr, span_danger("You are jobbanned from the emergency reponse team!"))
-			return
-		if(length(antag_ert().current_antagonists) >= antag_ert().hard_cap)
-			to_chat(usr, "The emergency response team is already full!")
-			return
-		antag_ert().create_default(usr)
-	else
-		to_chat(usr, "You need to be an observer or new player to use this.")
-
 // returns a number of dead players in %
 /proc/percentage_dead()
 	var/total = 0
@@ -225,6 +202,8 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 	GLOB.can_call_ert = 0 // Only one call per round, gentleman.
 	GLOB.send_emergency_team = 1
 	consider_ert_load()
+	// Ghosts who opted in to Be Operative are drafted, as a strike team's are (there is no Join Response Team verb).
+	antag_ert().attempt_random_spawn()
 
 	after(null, 5 MINUTES, GLOBAL_PROC_REF(close_armed_response_team))
 

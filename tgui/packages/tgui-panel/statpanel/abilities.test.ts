@@ -22,7 +22,6 @@ const entry = (
   name: ref,
   desc: `${ref} desc`,
   category,
-  icon: null,
   cost: null,
   cooldown: 0,
   toggled: null,

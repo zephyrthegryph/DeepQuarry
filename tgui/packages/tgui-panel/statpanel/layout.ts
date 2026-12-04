@@ -35,7 +35,6 @@ type Place = { view: PanelView; group: string };
 const CATEGORY_PLACES: Record<string, Place> = {
   IC: { view: 'Actions', group: 'In character' },
   'IC.Game': { view: 'Actions', group: 'Round' },
-  'IC.Event': { view: 'Actions', group: 'Round' },
   'IC.Antag': { view: 'Actions', group: 'Round' },
   'IC.Chat': { view: 'Actions', group: 'In character' },
   'IC.Mob': { view: 'Actions', group: 'In character' },

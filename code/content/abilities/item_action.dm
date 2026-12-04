@@ -14,6 +14,10 @@
 		item_target.ui_action_click(action_owner(), src.type)
 	return 1
 
+/// An item action the player cannot do now (stunned, restrained, lying down, unconscious: IsAvailable()) is not listed.
+/datum/action/item_action/ability_listed()
+	return IsAvailable()
+
 /// The hover text names the item the ability belongs to.
 /datum/action/item_action/ability_desc()
 	var/obj/item/item_target = action_target()

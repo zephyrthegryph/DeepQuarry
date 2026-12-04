@@ -37,7 +37,7 @@ CAPABILITY_DEF(shadekin_dark, CAP_SHADEKIN_DARK, key = NONE)
 				req(TYPE_PROC_REF(/mob/living, ability_can_afford_20), because = MSG(shadekin_ability/low_energy))),
 			wait(1 SECOND),
 			then(TYPE_PROC_REF(/mob/living, ability_dark_maw))),
-		op("clear_dark_maws", label("Dispel dark maws"), menu(button = "Dispel dark maws", bind = "ability_shadekin_clear_dark_maws"),
+		op("clear_dark_maws", label("Dispel dark maws"), menu(button = "Dispel dark maws"),
 			when(req_self()), needs(req(TYPE_PROC_REF(/mob/living, ability_is_shadekin), because = MSG(shadekin_ability/not_shadekin))),
 			then(TYPE_PROC_REF(/mob/living, ability_clear_dark_maws))))
 

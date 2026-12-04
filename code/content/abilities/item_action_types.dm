@@ -17,18 +17,22 @@
 
 /datum/action/item_action/toggle_shield_projector
 	name = "Toggle Shield Projector"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_tesla_armor
 	name = "Toggle Tesla Armor"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/swap_tethered_item
 	name = "Use Tethered Item"
 
 /datum/action/item_action/toggle_flashlight
 	name = "Toggle Flashlight"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_shield
 	name = "Toggle Shield"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_heatsink
 	name = "Toggle Heatsink"
@@ -38,6 +42,7 @@
 
 /datum/action/item_action/toggle_jetpack
 	name = "Toggle Jetpack"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_cataloguer
 	name = "Toggle Cataloguer"
@@ -77,6 +82,7 @@
 
 /datum/action/item_action/toggle_head_light
 	name = "Toggle Head-light"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_visor
 	name = "Toggle Visor"
@@ -98,15 +104,19 @@
 
 /datum/action/item_action/toggle_magboots
 	name = "Toggle Magboots"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_magclaws
 	name = "Toggle Magclaws"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/activate_jump_boots
 	name = "Activate Jump Boots"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_helmet_light
 	name = "Toggle Helmet Light"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/hardsuit_interface
 	name = "Hardsuit Interface"
@@ -131,21 +141,27 @@
 
 /datum/action/item_action/toggle_uv_light
 	name = "Toggle UV Light"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_light
 	name = "Toggle Light"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/use_scope
 	name = "Use Scope"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/aim_down_sights
 	name = "Aim Down Sights"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_gunlight
 	name = "Toggle Gun-light"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_internal_generator
 	name = "Toggle Internal Generator"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_stock
 	name = "Toggle Stock"

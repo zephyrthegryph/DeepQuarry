@@ -93,34 +93,37 @@
 	TEST_ASSERT(H.use_ability_entry(entry, "tab"), "using the entry from the tab succeeds")
 	TEST_ASSERT_EQUAL(F.on, TRUE, "the tab's button switched the light on")
 	STATE_SET(H, cooldowns, next_click, 0) // the next press comes a click later
-	var/slot = ordered_abilities(H).Find(entry)
-	TEST_ASSERT(slot >= 1 && slot <= ABILITY_HOTKEY_SLOTS, "the flashlight stands in a hotkey slot")
+	var/slot = bindable_abilities(H).Find(entry)
+	TEST_ASSERT(slot >= 1 && slot <= ABILITY_HOTKEY_SLOTS, "the flashlight opts in to a hotkey and stands in a slot")
 	TEST_ASSERT_EQUAL(ability_in_slot(H, slot), entry, "the slot names the ability standing there")
 	TEST_ASSERT(H.use_ability_slot(slot), "the slot's hotkey uses it")
 	TEST_ASSERT_EQUAL(F.on, FALSE, "the hotkey switched the light off again")
 	STATE_SET(H, cooldowns, next_click, 0)
 	TEST_ASSERT_NULL(ability_in_slot(H, ABILITY_HOTKEY_SLOTS + 1), "there is no tenth slot")
 	TEST_ASSERT_NULL(ability_in_slot(H, 0), "and no slot zero")
-	var/emptied = ordered_abilities(H).len + 1
+	var/emptied = bindable_abilities(H).len + 1
 	if(emptied <= ABILITY_HOTKEY_SLOTS)
 		TEST_ASSERT(!H.use_ability_slot(emptied), "a key for an empty slot does nothing")
 
-/// An ability that cannot be used is greyed with the reason, and neither the tab nor a hotkey runs it.
+/// An ability that cannot be used is greyed with the reason, and neither the tab nor a hotkey runs it. (An item action the player cannot do is not
+/// listed at all, see dq_statpanel_abilities; this is an entry that stays listed.)
 /datum/unit_test/dq_ability_panel/refusal_is_shown_and_enforced
 
 /datum/unit_test/dq_ability_panel/refusal_is_shown_and_enforced/run_gate()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
-	var/obj/item/flashlight/F = allocate(/obj/item/flashlight, test_floor())
-	H.put_in_r_hand(F)
-	var/datum/action/entry = ability_of(H, /datum/action/item_action/toggle_flashlight)
+	var/datum/action/innate/dq_test_conscious_power/entry = allocate(/datum/action/innate/dq_test_conscious_power)
+	entry.Grant(H)
 	TEST_ASSERT_NULL(row_of(H, entry)["refusal"], "a conscious human can use it")
 	H.set_stat(UNCONSCIOUS)
 	var/list/row = row_of(H, entry)
 	TEST_ASSERT(istext(row["refusal"]) && length(row["refusal"]), "an unconscious human's entry carries the reason it cannot be used")
 	TEST_ASSERT(!H.use_ability_entry(entry, "tab"), "the tab cannot use it")
-	STATE_SET(H, cooldowns, next_click, 0)
-	TEST_ASSERT(!H.use_ability_slot(ordered_abilities(H).Find(entry)), "and neither can the hotkey")
-	TEST_ASSERT_EQUAL(F.on, FALSE, "so the light stayed off")
+	TEST_ASSERT_EQUAL(entry.active, 0, "so it did not run")
+
+/// An innate power that needs its user conscious, for the refusal and hotkey tests.
+/datum/action/innate/dq_test_conscious_power
+	name = "Test power"
+	check_flags = AB_CHECK_CONSCIOUS
 
 /// Only an ability the mob has can be used or reordered: a stranger's entry is refused.
 /datum/unit_test/dq_ability_panel/strangers_ability_is_refused

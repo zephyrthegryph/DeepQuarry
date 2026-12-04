@@ -10,10 +10,6 @@ export type AbilityEntry = {
   name: string;
   desc: string;
   category: string;
-  /** The picture's address, or null (null too when the picture is a sprite of the abilities sheet). */
-  icon: string | null;
-  /** The picture as the abilities sprite sheet's CSS classes (the sheet the stat panel loaded), or null. */
-  icon_class?: string | null;
   cost: string | null;
   /** Deciseconds left of the cooldown when the message was sent. */
   cooldown: number;
@@ -23,7 +19,7 @@ export type AbilityEntry = {
   channel: number | null;
   /** Null when it can be used, else why not. */
   refusal: string | null;
-  /** The hotkey slot (1 to 9), or null past the ninth ability. */
+  /** The hotkey slot (1 to 9), or null: an ability that does not opt in to a hotkey has none, and neither has one past the ninth. */
   slot: number | null;
 };
 

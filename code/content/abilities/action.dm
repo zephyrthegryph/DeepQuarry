@@ -27,6 +27,10 @@
 	/// Which source the ability is: ABILITY_CATEGORY_*. It groups the entry in the Abilities tab.
 	var/ability_category = ABILITY_CATEGORY_ITEMS
 
+	/// Whether the player may bind a hotkey to this ability: only an ability that opts in has one of the number-key slots
+	/// (ability_bindable(), ability_in_slot()). Off by default: a passive, one-off or silly ability gets no key.
+	var/ability_hotkey = FALSE
+
 	/// This is the file for the icon that appears on the button (null: the target's own appearance)
 	var/button_icon = 'icons/mob/actions.dmi'
 	/// This is the icon state for the icon that appears on the button
@@ -182,10 +186,11 @@ ACTION(mob_removed_action, datum/action/action, FIXED, notice = /datum/notice/mo
 		return "you cannot do that lying down"
 	return "not available now"
 
-/// The thing whose appearance is the ability's icon: its target when it has one and the action names no icon state of its own, else null
-/// (the icon file and state are used).
-/datum/action/proc/ability_icon_source() as /atom
-	var/datum/target = action_target()
-	if(isnull(button_icon_state) && isatom(target))
-		return target
-	return null
+/// Whether the Abilities tab lists this entry now. An entry that is not listed is not shown, not numbered, and does not count in the player's
+/// order or hotkey slots, until it is listed again (ability_changed() and update_mob_action_buttons() refresh the tab when that may have changed).
+/datum/action/proc/ability_listed()
+	return TRUE
+
+/// Whether this ability can have a hotkey: it opts in with `ability_hotkey` (an op: a menu(bind =) with a keybinding row, or menu(hotkey = TRUE)).
+/datum/action/proc/ability_bindable()
+	return ability_hotkey

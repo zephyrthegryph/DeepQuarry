@@ -180,7 +180,6 @@ describe('stat panel store', () => {
       name: 'Toggle Flashlight',
       desc: '',
       category: 'Items',
-      icon: null,
       cost: null,
       cooldown: 0,
       toggled: null,
