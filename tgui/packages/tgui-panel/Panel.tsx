@@ -27,7 +27,8 @@ export function Panel(props) {
   const audioVisible = useAtomValue(visibleAtom);
   const audioPlaying = useAtomValue(playingAtom);
   const game = useAtomValue(gameAtom);
-  const { settings } = useSettings();
+  // Loads the stored settings (and migrates them) once.
+  useSettings();
   const [settingsVisible, setSettingsVisible] = useAtom(settingsVisibleAtom);
   useChatPersistence();
   useAutoReconnect(!!game.connectionLostAt || !!game.roundRestartedAt);
@@ -71,7 +72,7 @@ export function Panel(props) {
           <Section fill fitted position="relative">
             {/* fitted: no Window__contentPadding (a 0.5rem margin all round, 0.5rem under the last line); .Chat pads itself. */}
             <Pane.Content fitted scrollable id="chat-pane">
-              <ChatPanel lineHeight={settings.lineHeight} />
+              <ChatPanel />
             </Pane.Content>
             <ScrollToBottom />
           </Section>

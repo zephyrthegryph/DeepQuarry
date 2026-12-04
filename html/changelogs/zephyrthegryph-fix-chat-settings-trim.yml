@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "The chat settings no longer carry the font, size, line height, timestamp, interleave, highlight, visual limits, stat panel and admin message hider options; chat keeps its default behaviour."
+  - bugfix: "The chat settings Export tab labels and tooltips say what they do (the clear-chat and purge-archive buttons no longer share one tooltip)."
+  - qol: "The chat settings panel has a border."

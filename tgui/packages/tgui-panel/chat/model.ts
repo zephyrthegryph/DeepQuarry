@@ -13,35 +13,6 @@ export function canPageAcceptType(page: Page, type: string): boolean {
   return type.startsWith(MESSAGE_TYPE_INTERNAL) || page.acceptedTypes[type];
 }
 
-export function typeIsImportant(type: string): boolean {
-  let isImportant = false;
-  for (const typeDef of MESSAGE_TYPES) {
-    if (typeDef.type === type && typeDef.important) {
-      isImportant = true;
-      break;
-    }
-  }
-  return isImportant;
-}
-
-export function adminPageOnly(page: Page): boolean {
-  let adminTab = true;
-  let checked = 0;
-  for (const typeDef of MESSAGE_TYPES) {
-    if (
-      page.acceptedTypes[typeDef.type] &&
-      !(!!typeDef.important || !!typeDef.admin)
-    ) {
-      adminTab = false;
-      break;
-    }
-    if (page.acceptedTypes[typeDef.type] && !typeDef.important) {
-      checked++;
-    }
-  }
-  return checked > 0 && adminTab;
-}
-
 export function canStoreType(
   storedTypes: Record<string, boolean>,
   type: string,
@@ -134,18 +105,6 @@ export function reorderedPages(
   return order;
 }
 
-/** Whether `page` shows a message of `type`: the renderer's own test (an admin-only page may hide important messages). */
-export function pageShowsType(
-  page: Page,
-  type: string,
-  hideImportantInAdminTab: boolean,
-): boolean {
-  return (
-    canPageAcceptType(page, type) &&
-    !(adminPageOnly(page) && typeIsImportant(type) && hideImportantInAdminTab)
-  );
-}
-
 /**
  * New unread counts per page id for a processed batch. A message counts as
  * unread on a page that shows it only when the player has not already seen it:
@@ -158,7 +117,6 @@ export function unreadAfterBatch(
   currentPageId: string,
   scrollTracking: boolean,
   countByType: Record<string, number>,
-  hideImportantInAdminTab: boolean,
 ): Record<string, number> {
   const current = pagesById[currentPageId];
   const added: Record<string, number> = {};
@@ -167,9 +125,9 @@ export function unreadAfterBatch(
     if (!page) continue;
     let count = 0;
     for (const type in countByType) {
-      if (!pageShowsType(page, type, hideImportantInAdminTab)) continue;
+      if (!canPageAcceptType(page, type)) continue;
       const shownOnCurrent =
-        !!current && pageShowsType(current, type, hideImportantInAdminTab);
+        !!current && canPageAcceptType(current, type);
       if (pageId === currentPageId) {
         if (scrollTracking) continue;
       } else if (shownOnCurrent) {

@@ -17,7 +17,6 @@ describe('unread counts', () => {
       main.id,
       true,
       { radio: 2 },
-      false,
     );
     expect(added).toEqual({});
   });
@@ -30,7 +29,6 @@ describe('unread counts', () => {
       radio.id,
       true,
       { localchat: 3, radio: 1 },
-      false,
     );
     expect(added).toEqual({ [main.id]: 3 });
   });
@@ -44,7 +42,6 @@ describe('unread counts', () => {
         main.id,
         false,
         { localchat: 2 },
-        false,
       ),
     ).toEqual({ [main.id]: 2 });
   });

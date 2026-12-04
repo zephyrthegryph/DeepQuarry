@@ -15,23 +15,7 @@ describe('chat message delivery', () => {
         content: { type: 'info', html: '<span>queued hello</span>' },
       }),
     );
-    // The limits the chat starts with (use-chat-persistence.ts hands them over once the settings load).
-    chatRenderer.setVisualChatLimits(
-      2500,
-      5,
-      5,
-      true,
-      10000,
-      {},
-      null,
-      false,
-      false,
-      false,
-      '#909090',
-      false,
-      '',
-      {},
-    );
+    // No options handed over: with the chat settings gone (fonts, limits, highlights, timestamps), the renderer's own defaults carry it.
     const root = document.createElement('div');
     document.body.appendChild(root);
     chatRenderer.changePage(mainPage);
@@ -47,5 +31,23 @@ describe('chat message delivery', () => {
     );
     expect(root.textContent).toContain('live hello');
     expect(mainPage.isMain).toBe(true);
+  });
+
+  it('keeps rendering after the stored options arrive, with no setting for limits, highlights or timestamps', () => {
+    chatRenderer.setChatOptions(true, 10000, {}, null, false, '', {});
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    chatRenderer.changePage(mainPage);
+    chatRenderer.mount(root);
+    chatMessage(
+      JSON.stringify({
+        sequence: 3,
+        content: { type: 'info', html: '<span>after options</span>' },
+      }),
+    );
+    expect(root.textContent).toContain('after options');
+    // No timestamp is prepended and no highlight is applied.
+    expect(root.textContent).not.toMatch(/\[\d\d:\d\d\]/);
+    expect(root.querySelector('.Chat__highlight')).toBeNull();
   });
 });
