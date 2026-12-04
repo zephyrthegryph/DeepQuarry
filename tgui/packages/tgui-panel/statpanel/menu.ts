@@ -64,12 +64,6 @@ export const MENU_SECTIONS: { name: string; items: MenuItem[] }[] = [
   { name: 'Help', items: HELP_ITEMS },
 ];
 
-/** The Status view's quick row: leaving the round, by ghosting or by OOC escape (both are hidden verbs, run by name). */
-export const QUICK_ITEMS: MenuItem[] = [
-  { label: 'Ghost', command: 'ghost' },
-  { label: 'OOC Escape', command: 'ooc-escape' },
-];
-
 /** Runs a client command after our own focus handling. */
 export function run(command: string) {
   setTimeout(() => Byond.command(command), 0);

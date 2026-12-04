@@ -191,6 +191,12 @@ ACTION(mob_removed_action, datum/action/action, FIXED, notice = /datum/notice/mo
 /datum/action/proc/ability_listed()
 	return TRUE
 
+/// Whether the Abilities tab shows this entry (and so numbers it, orders it and gives it a hotkey slot): an ability that belongs to an item (an item action,
+/// a carried item's button op) is in the item's Inspect tab (inspect_actions.dm) and in the tab only when it opts in to a hotkey (ability_bindable(): the
+/// ones a player uses often), so the slot number it holds is seen. Every other ability, a mob's own, is in the tab.
+/datum/action/proc/ability_in_tab()
+	return TRUE
+
 /// Whether this ability can have a hotkey: it opts in with `ability_hotkey` (an op: a menu(bind =) with a keybinding row, or menu(hotkey = TRUE)).
 /datum/action/proc/ability_bindable()
 	return ability_hotkey

@@ -16,7 +16,7 @@ import {
 } from './layout';
 import { McHealthPanel } from './McHealth';
 import { MenuPage } from './MenuPage';
-import { MENU_SECTIONS, QUICK_ITEMS, run } from './menu';
+import { MENU_SECTIONS } from './menu';
 import {
   type State,
   type StatStore,
@@ -319,13 +319,6 @@ function StatusView({ state }: { state: State }) {
             <br key={index} />
           ),
         )}
-      </div>
-      <div className="stat-quick">
-        {QUICK_ITEMS.map((item) => (
-          <Button key={item.command} onClick={() => run(item.command)}>
-            {item.label}
-          </Button>
-        ))}
       </div>
     </>
   );

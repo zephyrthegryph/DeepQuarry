@@ -92,6 +92,12 @@ CAPABILITIES(/datum/inspect_panel)
 	var/atom/shown = target()
 	if(!istext(id) || !shown)
 		return FALSE
+	var/datum/action/item_entry = inspect_item_action_named(user, shown, id)
+	if(item_entry)
+		log_input("Input: [key_name(user)] picked item action [item_entry.name] on [shown] ([shown.type]) from the Inspect tab.")
+		. = user.use_ability_entry(item_entry, "inspect")
+		push()
+		return
 	var/offered = FALSE
 	for(var/list/row as anything in op_menu(user, shown, user.get_active_hand()))
 		if(row["key"] == id)

@@ -14,6 +14,10 @@
 		item_target.ui_action_click(action_owner(), src.type)
 	return 1
 
+/// An item's action is in the item's Inspect tab; in the Abilities tab only when it opts in to a hotkey.
+/datum/action/item_action/ability_in_tab()
+	return ability_bindable()
+
 /// An item action the player cannot do now (stunned, restrained, lying down, unconscious: IsAvailable()) is not listed.
 /datum/action/item_action/ability_listed()
 	return IsAvailable()

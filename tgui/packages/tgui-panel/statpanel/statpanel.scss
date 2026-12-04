@@ -1128,17 +1128,6 @@
   background-color: console.$console-danger;
 }
 
-// .stat-root: the column page also loads tgui-core scoped under .EmbeddedInterface, after this sheet, at equal specificity.
-.stat-root .stat-quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-s);
-
-  .Button {
-    margin: 0;
-  }
-}
-
 .stat-subnav {
   display: flex;
   gap: 2px;

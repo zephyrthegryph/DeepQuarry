@@ -55,7 +55,7 @@ describe('EscapeMenu', () => {
     expect(opened).toEqual([]);
   });
 
-  it('holds navigation only: no setting or tool the Game options window or the side panel already has, in the order Hotkeys, Wiki, Admin help', () => {
+  it('holds navigation and the way out only: no setting or tool the Game options window or the side panel already has; Ghost and OOC Escape sit last, just above Disconnect', () => {
     const labels = fixture.sections.flatMap((s) => s.buttons.map((b) => b.label));
     expect(labels).toEqual([
       'Game options',
@@ -63,6 +63,8 @@ describe('EscapeMenu', () => {
       'Hotkeys',
       'Wiki',
       'Admin help',
+      'Ghost',
+      'OOC Escape',
     ]);
   });
 });

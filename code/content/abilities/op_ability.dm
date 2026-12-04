@@ -89,6 +89,13 @@
 			return !!row["enabled"]
 	return FALSE
 
+/// A carried item's button op is in the item's Inspect tab; in the Abilities tab only when it opts in to a hotkey. A mob's own op, a seat's or an exosuit's
+/// controls are in the tab.
+/datum/action/op_ability/ability_in_tab()
+	if(ability_category == ABILITY_CATEGORY_ITEMS)
+		return ability_bindable()
+	return TRUE
+
 /datum/action/op_ability/ability_desc()
 	var/datum/op_plan/plan = plan()
 	return (plan ? op_menu_desc(plan) : null) || name

@@ -14,6 +14,13 @@
 				{ "id": "wiki", "label": "Wiki", "icon": "book" },
 				{ "id": "admin_help", "label": "Admin help", "icon": "circle-question" }
 			]
+		},
+		{
+			"name": "Session",
+			"buttons": [
+				{ "id": "ghost", "label": "Ghost", "icon": "ghost" },
+				{ "id": "ooc_escape", "label": "OOC Escape", "icon": "door-open" }
+			]
 		}
 	]
 }

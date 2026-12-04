@@ -98,6 +98,7 @@
 
 /datum/action/item_action/halt
 	name = "HALT!"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/hands_free/redraw_design
 	name = "Redraw Design"
@@ -120,9 +121,11 @@
 
 /datum/action/item_action/hardsuit_interface
 	name = "Hardsuit Interface"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_helmet
 	name = "Toggle Helmet"
+	ability_hotkey = TRUE
 
 /datum/action/item_action/toggle_knight_headgear
 	name = "Toggle Knight Headgear"

@@ -18,9 +18,7 @@ import {
   portraitScale,
   type Worn,
 } from './inspect';
-
-const act = (name: string, params: Record<string, string> = {}) =>
-  Byond.sendMessage('Inspect-Act', { act: name, ...params });
+import { useStatAct } from './useStatAct';
 
 /**
  * The portrait, drawn at a whole-number multiple of its own size so pixels stay square. The box is always the full
@@ -51,21 +49,25 @@ const Portrait = ({ src }: { src: string | null | undefined }) => {
   );
 };
 
-const WornRow = ({ row }: { row: Worn }) => (
-  <>
-    <span className="inspect__slot">{row.slot}</span>
-    <button
-      type="button"
-      className="inspect__item"
-      onClick={() => act('inspect', { ref: row.ref })}
-    >
-      {row.name}
-    </button>
-  </>
-);
+const WornRow = ({ row }: { row: Worn }) => {
+  const act = useStatAct('Inspect-Act');
+  return (
+    <>
+      <span className="inspect__slot">{row.slot}</span>
+      <button
+        type="button"
+        className="inspect__item"
+        onClick={() => act('inspect', { ref: row.ref })}
+      >
+        {row.name}
+      </button>
+    </>
+  );
+};
 
 /** One action: a button when it can be picked, greyed with the reason when not, its shortcuts beside the name. */
 const OpButton = ({ row }: { row: OpRow }) => {
+  const act = useStatAct('Inspect-Act');
   const keys = opKeysText(row.keys);
   return (
     <button
@@ -86,6 +88,7 @@ const OpButton = ({ row }: { row: OpRow }) => {
 
 /** A body chip; one that a body op treats (a dislocated joint) is a button for that op. */
 const BodyChip = ({ chip }: { chip: Chip }) => {
+  const act = useStatAct('Inspect-Act');
   const className = `inspect__chip inspect__chip--${chipTone(chip.tone)}`;
   const op = chip.op;
   if (!op) return <span className={className}>{chipText(chip)}</span>;
@@ -114,6 +117,7 @@ const HiddenList = ({ rows }: { rows: HiddenRow[] }) => (
 
 /** Memoized: a status or misc message does not re-render it. */
 export const InspectTab = memo(({ data }: { data: InspectData | null }) => {
+  const act = useStatAct('Inspect-Act');
   if (!data) {
     return <div className="stat-empty">Examine something to inspect it.</div>;
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { allCommands, HELP_ITEMS, QUICK_ITEMS } from './menu';
+import { allCommands, HELP_ITEMS } from './menu';
 
 const skin = readFileSync(
   join(import.meta.dir, '../../../../interface/skin.dmf'),
@@ -41,11 +41,10 @@ describe('stat panel menu', () => {
     );
   });
 
-  it('the Status quick row is Ghost and OOC Escape only', () => {
-    expect(QUICK_ITEMS.map((item) => item.command)).toEqual([
-      'ghost',
-      'ooc-escape',
-    ]);
+  it('Ghost and OOC Escape are in the escape menu, not the Status tab', () => {
+    const commands = allCommands();
+    expect(commands).not.toContain('ghost');
+    expect(commands).not.toContain('ooc-escape');
   });
 
   it('admin help, the wiki, the key list and character setup are in the escape menu, not the side panel', () => {

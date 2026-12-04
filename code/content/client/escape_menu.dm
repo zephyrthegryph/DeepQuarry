@@ -1,6 +1,7 @@
 // The escape menu: what the Escape key opens when the player is not in a mode Escape cancels. One shared window object. It holds
-// navigation and session actions only (Resume, Game options, Character setup, Hotkeys, Wiki, Admin help, Disconnect): every game setting is in
-// the Game options window, and the side panel's Status tab holds Ghost and OOC Escape, so nothing lives here twice. Disconnect asks first.
+// navigation and session actions only (Resume, Game options, Character setup, Hotkeys, Wiki, Admin help, then the ways out of the round, Ghost and
+// OOC Escape, and Disconnect): every game setting is in the Game options window, so nothing lives here twice. Disconnect asks first. Ghost and OOC
+// Escape are verbs of a living mob, so only a living mob's menu has them; they leave the round or a belly, and the verbs keep their own rules.
 //
 // What Escape cancels first, in order (mob/proc/escape_cancel_mode()): aiming at someone, gun aim mode, throw mode,
 // an admin's spawn-panel placement mode. A focused tgui window or the chat input row never sends Escape to the macro at all: tgui keeps the
@@ -30,18 +31,26 @@ GLOBAL_LIST_INIT(escape_menu_targets, list(
 	"hotkeys" = list("section" = "Game", "label" = "Hotkeys", "icon" = "keyboard", "command" = "keybindings"),
 	"wiki" = list("section" = "Help", "label" = "Wiki", "icon" = "book", "command" = "station-wiki"),
 	"admin_help" = list("section" = "Help", "label" = "Admin help", "icon" = "circle-question", "command" = "request-help"),
+	"ghost" = list("section" = "Session", "label" = "Ghost", "icon" = "ghost", "command" = "ghost", "living" = TRUE),
+	"ooc_escape" = list("section" = "Session", "label" = "OOC Escape", "icon" = "door-open", "command" = "ooc-escape", "living" = TRUE),
 ))
 
 /datum/escape_menu/ui_static_data(datum/act/eval/A)
-	return list("sections" = escape_menu_sections())
+	return list("sections" = escape_menu_sections(A.actor))
 
-/// The window's sections, in order: list(name, buttons), each button list(id, label, icon).
-/proc/escape_menu_sections()
+/// Does the button `row` of GLOB.escape_menu_targets belong in `user`'s menu? A "living" button (Ghost, OOC Escape) is for a living mob only.
+/proc/escape_menu_row_offered(list/row, mob/user)
+	return !row["living"] || isliving(user)
+
+/// The window's sections for `user`, in order: list(name, buttons), each button list(id, label, icon). `user` null: every button (a test reads them).
+/proc/escape_menu_sections(mob/user = null)
 	var/list/sections = list()
 	var/list/section_index = list()
 	var/list/rows = GLOB.escape_menu_targets
 	for(var/id in rows)
 		var/list/row = rows[id]
+		if(user && !escape_menu_row_offered(row, user))
+			continue
 		var/section = row["section"]
 		if(!section_index[section])
 			sections += list(list("name" = section, "buttons" = list()))
@@ -56,8 +65,8 @@ GLOBAL_LIST_INIT(escape_menu_targets, list(
 	var/client/player = user?.client
 	var/list/rows = GLOB.escape_menu_targets
 	var/list/row = rows[id]
-	if(!row || !player)
-		log_input("Escape menu: [key_name(user)] pressed [id], refused ([row ? "no client" : "no such button"]).")
+	if(!row || !player || !escape_menu_row_offered(row, user))
+		log_input("Escape menu: [key_name(user)] pressed [id], refused ([!row ? "no such button" : (!player ? "no client" : "not offered to this mob")]).")
 		return OP_REFUSED
 	log_input("Escape menu: [key_name(user)] opened [id] ([row["command"]]).")
 	SStgui.close_user_uis(user, src)

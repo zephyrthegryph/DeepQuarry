@@ -10,7 +10,8 @@
  *
  * The list's order is the player's: the saved order (/datum/preference/ability_order, by ability id) first, then the abilities not
  * yet placed by category and the order they were gained in. The tab lists only what the player can do now: an item action that
- * fails its availability check (ability_listed()) is left out until it passes again. The first ABILITY_HOTKEY_SLOTS of the abilities
+ * fails its availability check (ability_listed()) is left out until it passes again, and so is an item's ability that opts in to no hotkey: it is
+ * in the item's Inspect tab (ability_in_tab()). The first ABILITY_HOTKEY_SLOTS of the abilities
  * that opt in to a hotkey (ability_bindable()) are the hotkeys of the slot keybindings (keybindings/abilities.dm); an ability that does
  * not opt in has no number key and no dedicated key. Reordering from the tab saves the order and logs it.
  */
@@ -66,13 +67,14 @@
 	return 6
 
 /// The abilities of `user` that the tab lists now, in the player's order: the saved order, then what it does not place by category and gain order.
-/// An entry that is not listed (an item action the player cannot do now: ability_listed()) is left out.
+/// An entry that is not listed (an item action the player cannot do now: ability_listed()) is left out, and so is an item's ability that has no hotkey
+/// (ability_in_tab(): it is in the item's Inspect tab).
 /proc/ordered_abilities(mob/user)
 	if(!user)
 		return list()
 	var/list/listed = list()
 	for(var/datum/action/entry as anything in user.actions)
-		if(!QDELETED(entry) && entry.ability_listed())
+		if(!QDELETED(entry) && entry.ability_in_tab() && entry.ability_listed())
 			listed += entry
 	return ability_order_sorted(listed, user.client?.prefs?.read_preference(/datum/preference/ability_order))
 
@@ -264,13 +266,25 @@ CAPABILITIES(/datum/ability_panel)
 /datum/ability_panel/proc/act(action, list/params)
 	var/mob/user = owner()?.mob
 	if(!user)
+		log_input("Input: Abilities tab action '[action]' from [owner() ? key_name(owner()) : "nobody"] who has no mob.")
+		return FALSE
+	return user.ability_tab_message(action, params)
+
+/// A message of this mob's Abilities tab: `action` ("use": the ability whose handle is `params["ref"]`; "reorder": the refs of the new order) and its
+/// parameters, as the page sent them (decoded JSON: a handle is text).
+/mob/proc/ability_tab_message(action, list/params)
+	if(!islist(params))
+		log_input("Input: [key_name(src)] sent an Abilities tab action '[action]' with no parameters.")
 		return FALSE
 	switch(action)
 		if("use")
-			return user.use_ability_entry(handle_get(params["ref"]), "tab")
+			var/datum/action/entry = handle_get(params["ref"])
+			if(!entry)
+				log_input("Input: [key_name(src)] pressed an ability of the tab that is gone (ref [params["ref"]]).")
+			return use_ability_entry(entry, "tab")
 		if("reorder")
-			return act_reorder(user, params["order"])
-	log_input("Input: [key_name(user)] sent unknown Abilities tab action '[action]'.")
+			return client ? ability_panel_of(client).act_reorder(src, params["order"]) : FALSE
+	log_input("Input: [key_name(src)] sent unknown Abilities tab action '[action]'.")
 	return FALSE
 
 /// The tab dropped an ability into a new place: `order` is the refs of every ability in the new order. It must be exactly the mob's abilities.

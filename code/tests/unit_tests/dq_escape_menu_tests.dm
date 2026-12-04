@@ -34,26 +34,54 @@
 		rel_clear(GLOB, nameof(GLOB.escape_menu))
 		qdel(made, TRUE)
 
-/// The escape menu holds navigation only: every button names a verb command that exists, no setting or duplicate of the side panel is in it
-/// (those are in the Game options window and the Status page), and the window's sections carry every button, and only those.
+/// The escape menu holds navigation and the way out of the round: every button names a verb command that exists, no setting or duplicate of the side
+/// panel is in it (those are in the Game options window), and the window's sections carry every button, and only those.
 /datum/unit_test/dq_escape_menu_targets_exist
 
 /datum/unit_test/dq_escape_menu_targets_exist/Run()
 	var/list/names = dq_command_verb_names()
 	var/list/rows = GLOB.escape_menu_targets
-	TEST_ASSERT_EQUAL(jointext(escape_row_ids(rows), ","), "game_options,character_setup,hotkeys,wiki,admin_help", "the menu holds Game options, Character setup, Hotkeys, Wiki and Admin help in that order (Resume and Disconnect are the window's own)")
+	TEST_ASSERT_EQUAL(jointext(escape_row_ids(rows), ","), "game_options,character_setup,hotkeys,wiki,admin_help,ghost,ooc_escape", "the menu holds Game options, Character setup, Hotkeys, Wiki, Admin help, Ghost and OOC Escape in that order (Resume and Disconnect are the window's own)")
 	for(var/id in rows)
 		var/list/row = rows[id]
 		var/command = row["command"]
 		var/problem = dq_command_problem(command, names)
 		TEST_ASSERT(!problem, "[id]: the command [command] [problem]")
-		TEST_ASSERT(command in list("game-options", "character-setup", "keybindings", "station-wiki", "request-help"), "[id]: [command] is navigation, not a setting or a duplicate of the side panel")
+		TEST_ASSERT(command in list("game-options", "character-setup", "keybindings", "station-wiki", "request-help", "ghost", "ooc-escape"), "[id]: [command] is navigation or a way out of the round, not a setting or a duplicate of the side panel")
 	var/list/shown = list()
 	for(var/list/section as anything in escape_menu_sections())
 		for(var/list/button as anything in section["buttons"])
 			TEST_ASSERT(rows[button["id"]], "the window's button [button["id"]] is a menu target")
 			shown += button["id"]
 	TEST_ASSERT_EQUAL(length(shown), length(rows), "the window shows every button once")
+
+/// Ghost and OOC Escape are in the escape menu for a living mob (they are verbs of a living mob) and not in the menu of one that is not, and the Status
+/// tab's quick row that held them is gone.
+/datum/unit_test/dq_escape_menu_ghost_and_ooc_escape
+
+/datum/unit_test/dq_escape_menu_ghost_and_ooc_escape/Run()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
+	var/mob/bystander = allocate(/mob, run_loc_floor_bottom_left)
+	var/list/living_ids = escape_menu_button_ids(escape_menu_sections(H))
+	TEST_ASSERT("ghost" in living_ids, "a living mob's menu has Ghost")
+	TEST_ASSERT("ooc_escape" in living_ids, "a living mob's menu has OOC Escape")
+	TEST_ASSERT_EQUAL(living_ids[length(living_ids)], "ooc_escape", "they come last, just above Disconnect")
+	var/list/other_ids = escape_menu_button_ids(escape_menu_sections(bystander))
+	TEST_ASSERT(!("ghost" in other_ids), "a mob that is not living has no Ghost button")
+	TEST_ASSERT(!("ooc_escape" in other_ids), "and no OOC Escape button")
+	TEST_ASSERT("wiki" in other_ids, "the navigation buttons are for everyone")
+	var/list/names = dq_command_verb_names()
+	TEST_ASSERT(names["ghost"], "the ghost command exists")
+	TEST_ASSERT(names["ooc-escape"], "the ooc-escape command exists")
+	TEST_ASSERT(!verb_panel_listed(/mob/living/verb/ghost), "Ghost is not in a verb tab: the escape menu runs it by name")
+	TEST_ASSERT(!verb_panel_listed(/mob/living/proc/escapeOOC), "nor is OOC Escape")
+
+/datum/unit_test/proc/escape_menu_button_ids(list/sections)
+	var/list/ids = list()
+	for(var/list/section as anything in sections)
+		for(var/list/button as anything in section["buttons"])
+			ids += button["id"]
+	return ids
 
 /datum/unit_test/proc/escape_row_ids(list/rows)
 	var/list/keys = list()

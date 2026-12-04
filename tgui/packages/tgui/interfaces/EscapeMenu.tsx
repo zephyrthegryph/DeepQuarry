@@ -1,5 +1,5 @@
 // The escape menu (code/content/client/escape_menu.dm): what the Escape key opens when the player is not aiming, throwing or in a menu.
-// Navigation and the session only: Resume, Game options, Character setup, Hotkeys, Wiki, Admin help, Disconnect. Every game setting is in the Game options
+// Navigation and the session only: Resume, Game options, Character setup, Hotkeys, Wiki, Admin help, Ghost, OOC Escape, Disconnect. Every game setting is in the Game options
 // window (clientOptions.tsx); the server sends the sections and their buttons, so this page only lays them out. Escape here closes it again
 // like any window: a focused tgui window keeps the key (hotkeys.ts), so the game's Escape macro never sees it.
 import { useBackend } from 'tgui/backend';

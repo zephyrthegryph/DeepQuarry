@@ -34,6 +34,20 @@
 				"category" = null,
 				"reason" = inspect_plain(row["reason"]),
 			))
+	// What the item does for whoever carries or wears it (an item action: a toggle, a visor, a hood) is a row too, after the ops.
+	for(var/datum/action/item_action/entry as anything in inspect_item_actions(user, target))
+		var/list/item_row = list(
+			"id" = inspect_item_action_id(entry),
+			"name" = inspect_plain(entry.name),
+			"desc" = inspect_plain(entry.ability_desc()),
+			"category" = null,
+		)
+		var/refusal = entry.ability_refusal()
+		if(refusal)
+			item_row["reason"] = inspect_plain(refusal)
+			blocked += list(item_row)
+		else
+			available += list(item_row)
 	var/list/verb_names = list()
 	if(inspect_lists_verbs(user, target))
 		verb_names = inspect_verb_names(target)
@@ -53,6 +67,32 @@
 		"verbs" = verb_names,
 		"hidden" = admin_view,
 	)
+
+/// The prefix of the id of an Inspect row that is an item action rather than an op: the action's handle follows.
+#define INSPECT_ITEM_ACTION_PREFIX "item_action:"
+
+/// The id of the Inspect row for the item action `entry`.
+/proc/inspect_item_action_id(datum/action/entry)
+	return "[INSPECT_ITEM_ACTION_PREFIX][handle_text(handle_of(entry))]"
+
+/// The item actions `user` has from `target`, an item they hold or wear (an action is granted while the item is in a slot that gives it): what the item
+/// lets its carrier toggle, in the order they were gained. They are listed in the item's Inspect tab, not the Abilities tab (ability_in_tab()).
+/proc/inspect_item_actions(mob/user, atom/target)
+	. = list()
+	if(!user || !isitem(target))
+		return
+	for(var/datum/action/item_action/entry in user.actions)
+		if(!QDELETED(entry) && entry.action_target() == target)
+			. += entry
+
+/// The item action of `user` that the Inspect row id `id` names (inspect_item_action_id()) on `target`, or null when `target` has no such action for them.
+/proc/inspect_item_action_named(mob/user, atom/target, id)
+	if(!istext(id) || findtext(id, INSPECT_ITEM_ACTION_PREFIX) != 1)
+		return null
+	var/datum/action/named = handle_get(copytext(id, length(INSPECT_ITEM_ACTION_PREFIX) + 1))
+	if(named in inspect_item_actions(user, target))
+		return named
+	return null
 
 /// Does `user` see the rows a requirement hid (the staff view): a client with debug or admin rights.
 /proc/inspect_viewer_is_staff(mob/user)
@@ -117,12 +157,19 @@ GLOBAL_LIST_INIT(inspect_shortcut_gestures, list(GESTURE_CLICK, GESTURE_ALT, GES
 		slot++
 		if(slot > ABILITY_HOTKEY_SLOTS)
 			break
+		// The row the entry stands for: an op of the target, or one of the target's item actions.
+		var/row_key = null
 		var/datum/action/op_ability/op_entry = entry
-		if(!istype(op_entry) || op_entry.op_holder() != target)
+		if(istype(op_entry))
+			if(op_entry.op_holder() == target)
+				row_key = op_entry.op_key
+		else if(istype(entry, /datum/action/item_action) && entry.action_target() == target)
+			row_key = inspect_item_action_id(entry)
+		if(!row_key)
 			continue
 		var/datum/keybinding/binding = GLOB.keybindings[ABILITY_SLOT_KEYBIND(slot)]
 		for(var/key in (binding ? keybinding_keys(binding, profile, overrides) : list()))
-			LAZYADDASSOCLIST(., op_entry.op_key, key)
+			LAZYADDASSOCLIST(., row_key, key)
 
 /// The ops a type lists in the body section of its Inspect tab rather than among the actions (a human's pulse and joint and wound care), and which
 /// body chip state each one is a button on (null: a button of the section, on no chip). A type with a body overrides it.

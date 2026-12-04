@@ -16,9 +16,7 @@ import {
   resourceFill,
   sectionsOf,
 } from './abilities';
-
-const act = (name: string, params: Record<string, unknown> = {}) =>
-  Byond.sendMessage('Abilities-Act', { act: name, ...params });
+import { useStatAct } from './useStatAct';
 
 /** The time, refreshed while a countdown is running: the only timer the tab has, and it stops when nothing is recharging. */
 function useNow(running: boolean): number {
@@ -62,10 +60,12 @@ type ButtonProps = {
   /** The shared live-grid gesture's props for this button (tgui/dq useLiveGrid). */
   drag: ReturnType<ReturnType<typeof useLiveGrid>['itemProps']>;
   consumeClick: () => boolean;
+  /** Sends an "Abilities-Act" message through the panel window's channel. */
+  act: ReturnType<typeof useStatAct>;
 };
 
 const AbilityButton = (props: ButtonProps) => {
-  const { entry, receivedAt, now, dragging, drag, consumeClick } = props;
+  const { entry, receivedAt, now, dragging, drag, consumeClick, act } = props;
   const refusal = refusalAt(entry, receivedAt, now);
   const left = cooldownMs(entry, receivedAt, now);
   const classes = ['abilities__button'];
@@ -110,6 +110,7 @@ export const AbilitiesTab = memo(
     data: AbilitiesData | null;
     receivedAt: number;
   }) => {
+    const act = useStatAct('Abilities-Act');
     const all = data?.abilities ?? [];
     const order = all.map((entry) => entry.ref);
     // The tab strips' gesture on a grid: the others reflow live, the order commits on release.
@@ -158,6 +159,7 @@ export const AbilitiesTab = memo(
                   dragging={dragging}
                   drag={grid.itemProps(entry.ref)}
                   consumeClick={grid.consumeClick}
+                  act={act}
                 />
               ))}
             </div>

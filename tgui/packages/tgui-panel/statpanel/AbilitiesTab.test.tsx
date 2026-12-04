@@ -1,8 +1,9 @@
 // The Abilities tab's buttons: text only (no picture next to an ability) and the name wraps instead of being cut off.
-import { afterEach, describe, expect, it } from 'bun:test';
-import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, mock } from 'bun:test';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { EmbeddedContext, type EmbeddedBackend } from 'tgui/embedded';
 import { AbilitiesTab } from './AbilitiesTab';
 import type { AbilitiesData, AbilityEntry } from './abilities';
 
@@ -74,6 +75,58 @@ describe('AbilitiesTab', () => {
       />,
     );
     expect(container.querySelector('.abilities__slot')).toBeNull();
+  });
+});
+
+describe('a click on an ability', () => {
+  it('goes through the stat panel window own channel, not the page', () => {
+    // The panel is a window of the right-hand column's page: a bare Byond.sendMessage would reach the page, and the server would never see the click.
+    const send = mock(() => {});
+    const page = mock(() => {});
+    const original = Byond.sendMessage;
+    Byond.sendMessage = page;
+    try {
+      const backend = { id: 'statpanel', send } as unknown as EmbeddedBackend;
+      const { container } = render(
+        <EmbeddedContext.Provider value={backend}>
+          <AbilitiesTab
+            data={data([entry('ref-1', 'Toggle Flashlight')])}
+            receivedAt={Date.now()}
+          />
+        </EmbeddedContext.Provider>,
+      );
+      const button = container.querySelector('.abilities__button');
+      expect(button).not.toBeNull();
+      fireEvent.click(button as Element);
+      expect(send).toHaveBeenCalledWith('Abilities-Act', {
+        act: 'use',
+        ref: 'ref-1',
+      });
+      expect(page).not.toHaveBeenCalled();
+    } finally {
+      Byond.sendMessage = original;
+    }
+  });
+
+  it('in a native window goes out as the window own message', () => {
+    const page = mock(() => {});
+    const original = Byond.sendMessage;
+    Byond.sendMessage = page;
+    try {
+      const { container } = render(
+        <AbilitiesTab
+          data={data([entry('ref-2', 'Plain power')])}
+          receivedAt={Date.now()}
+        />,
+      );
+      fireEvent.click(container.querySelector('.abilities__button') as Element);
+      expect(page).toHaveBeenCalledWith('Abilities-Act', {
+        act: 'use',
+        ref: 'ref-2',
+      });
+    } finally {
+      Byond.sendMessage = original;
+    }
   });
 });
 
