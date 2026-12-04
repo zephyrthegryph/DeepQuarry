@@ -72,7 +72,7 @@
 #define KEYBIND_CAT_ABILITIES "Abilities"
 
 // What one press of the Escape key (the escape_menu binding) did (code/content/client/escape_menu.dm).
-/// It cancelled a mode the player was in (aiming, throw mode, the interaction menu, an admin placement mode).
+/// It cancelled a mode the player was in (aiming, throw mode, an admin placement mode).
 #define ESCAPE_CANCELLED "cancelled"
 /// It opened the escape menu.
 #define ESCAPE_MENU_OPENED "opened"

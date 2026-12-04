@@ -104,7 +104,7 @@
 		list("ahelp", "Admin help", KEYBIND_CAT_COMMS, "request-help", null, KB_BOTH("F1")),
 
 		// Client
-		// Escape cancels the mode the player is in (aiming, throw mode, the interaction menu), else opens or closes the escape menu.
+		// Escape cancels the mode the player is in (aiming, throw mode), else opens or closes the escape menu.
 		list(ESCAPE_MENU_BINDING, "Escape menu (or cancel aiming, throw mode, menus)", KEYBIND_CAT_CLIENT, ".escape-menu", null, KB_BOTH("ESCAPE")),
 		list("tab_noop", "Swallow Tab (keeps hotkey mode on)", KEYBIND_CAT_CLIENT, ".dq-tab-noop", null, KB_BOTH("TAB")),
 		list("options", "Client options", KEYBIND_CAT_CLIENT, ".options", null, KB_BOTH("CTRL+SHIFT+F1+REP")),

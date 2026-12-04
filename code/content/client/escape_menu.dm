@@ -2,7 +2,7 @@
 // wiki); every button opens a window or runs a command that already exists (the Game Preferences window, the keybinding editor, the volume
 // mixer, the stat panel's display controls, the station wiki), so no setting lives here twice. Resume closes it, Disconnect asks first.
 //
-// What Escape cancels first, in order (mob/proc/escape_cancel_mode()): the interaction menu, aiming at someone, gun aim mode, throw mode,
+// What Escape cancels first, in order (mob/proc/escape_cancel_mode()): aiming at someone, gun aim mode, throw mode,
 // an admin's spawn-panel placement mode. A focused tgui window or the chat input row never sends Escape to the macro at all: tgui keeps the
 // key (hotkeys.ts) and closes its own popups, and the chat row hands focus back to the map (ChatInput.tsx).
 
@@ -128,10 +128,6 @@ GLOBAL_LIST_INIT(escape_menu_targets, list(
 
 /// Leaves the first mode Escape cancels and names it, or returns null when the player is in none.
 /mob/proc/escape_cancel_mode()
-	var/datum/interaction_menu/menu = client?.interaction_menu
-	if(menu?.visible)
-		menu.hide()
-		return "the interaction menu"
 	if(STATE_GET(src, mob_misc, in_throw_mode))
 		throw_mode_off()
 		return "throw mode"
@@ -141,9 +137,6 @@ GLOBAL_LIST_INIT(escape_menu_targets, list(
 	return null
 
 /mob/living/escape_cancel_mode()
-	var/datum/interaction_menu/menu = client?.interaction_menu
-	if(menu?.visible)
-		return ..()
 	if(aiming?.aiming_at)
 		stop_aiming()
 		return "aiming"
