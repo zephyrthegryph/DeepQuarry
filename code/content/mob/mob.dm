@@ -65,7 +65,7 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 	log_mob_tag(src, "TAG: [tag] CREATED: [key_name(src)] \[[type]\]")
 	//return QDEL_HINT_HARDDEL_NOW Just keep track of mob references. They delete SO much faster now.
 
-/mob/show_message(msg, type, alt, alt_type)
+/mob/show_message(msg, type, alt, alt_type, chat_type)
 
 	if(!client && !teleop())	return
 
@@ -89,9 +89,9 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 		to_chat(src, span_filter_notice(span_italics("... You can almost hear someone talking ...")))
 	else
 		if(teleop())
-			to_chat(teleop(), create_text_tag("body", "BODY:", teleop().client) + "[msg]")
+			to_chat(teleop(), create_text_tag("body", "BODY:", teleop().client) + "[msg]", type = chat_type)
 		else
-			to_chat(src,msg)
+			to_chat(src, msg, type = chat_type)
 	return
 
 // Show a message to all mobs and objects in sight of this one
@@ -99,16 +99,16 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 // message is the message output to anyone who can see e.g. "[src] does something!"
 // self_message (optional) is what the src mob sees  e.g. "You do something!"
 // blind_message (optional) is what blind people will hear e.g. "You hear something!"
-/mob/visible_message(message, self_message, blind_message, list/exclude_mobs = null, range = world.view, runemessage)
+/mob/visible_message(message, self_message, blind_message, list/exclude_mobs = null, range = world.view, runemessage, chat_type)
 	if(self_message)
 		if(LAZYLEN(exclude_mobs))
 			exclude_mobs |= src
 		else
 			exclude_mobs = list(src)
-		show_message(self_message, 1, blind_message, 2)
+		show_message(self_message, 1, blind_message, 2, chat_type)
 	if(isnull(runemessage))
 		runemessage = -1
-	. = ..(message, blind_message, exclude_mobs, range, runemessage) // Really not ideal that atom/visible_message has different arg numbering :(
+	. = ..(message, blind_message, exclude_mobs, range, runemessage, chat_type) // Really not ideal that atom/visible_message has different arg numbering :(
 
 // Returns an amount of power drawn from the object (-1 if it's not viable).
 // If drain_check is set it will not actually drain power, just return a value.
@@ -707,7 +707,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		play_sfx(loc, SFX_WEAPONS_THUDSWOOSH, 0.5, vary = FALSE, extrarange = 0) //Quieter than hugging/grabbing but we still want some audio feedback
 
 		if(H.pull_can_damage())
-			to_chat(src, span_danger(span_large("Pulling \the [H] in their current condition could easily worsen their injuries.")))
+			to_chat(src, span_danger(span_large("Pulling \the [H] in their current condition could easily worsen their injuries.")), type = MESSAGE_TYPE_WARNING)
 
 // We have pulled something before, so we should be able to safely continue pulling it. This proc is only for portals!
 /// src pulls AM (a mob, or a wheelchair pulling its pusher): the pull link (LK_PULLING / LK_PULLED_BY) and what pulling does to the puller's HUD and the pulled's

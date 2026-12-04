@@ -100,7 +100,7 @@
 
 /// The "infest" op was interrupted: the target moved away, or the borer did.
 /mob/living/simple_mob/animal/borer/proc/infest_dislodged(datum/act/op/A)
-	to_chat(src, span_danger("As [A.target] moves away, you are dislodged and fall to the ground."))
+	to_chat(src, span_danger("As [A.target] moves away, you are dislodged and fall to the ground."), type = MESSAGE_TYPE_WARNING)
 
 /// The start of the "infest" op: what the borer and its target are told, by whether a helmet is in the way.
 /mob/living/simple_mob/animal/borer/proc/infest_started(datum/act/op/A)
@@ -211,10 +211,10 @@
 			tell_power_refusal(revive_refusal)
 			return
 		if(host.stat != DEAD)
-			to_chat(src, span_danger("Your host must be dead!"))
+			to_chat(src, span_danger("Your host must be dead!"), type = MESSAGE_TYPE_WARNING)
 			return
 		if(host.has_mutation(HUSK))
-			to_chat(src, span_danger("Your host is too destroyed to revive."))
+			to_chat(src, span_danger("Your host is too destroyed to revive."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(!STATE_GET(host, human_misc, can_defib))
 			to_chat(src, span_vdanger("Your host's brain is not connected to its body!"))
@@ -261,7 +261,7 @@
 	set desc = "Send a jolt of electricity through your host, reviving them."
 
 	// This is meant to be a bit silly, cause borers don't have much options otherwise
-	act_message(src, null, null, MSG_OTHERS(span_danger("With a hideous, rattling moan, %U% shudders back to life!")))
+	act_message(src, null, null, MSG_OTHERS(span_danger("With a hideous, rattling moan, %U% shudders back to life!")), chat_type = MESSAGE_TYPE_WARNING)
 
 	// Dump damage or we won't be able to revive properly
 	mend(TREAT_ANALGESIC, 1000)

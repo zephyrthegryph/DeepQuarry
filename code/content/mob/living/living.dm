@@ -401,7 +401,7 @@
 		resisting++
 		G.handle_resist()
 	if(resisting)
-		act_message(src, null, others = span_danger("%U% resists!"))
+		act_message(src, null, others = span_danger("%U% resists!"), chat_type = MESSAGE_TYPE_INFO)
 
 /mob/living/proc/resist_fire()
 	return
@@ -543,11 +543,11 @@
 
 	if(iscarbon(src) && is_mouth_covered())
 		if(message)
-			act_message(src, null, MSG_SELF(span_userdanger("You throw up all over yourself!")), MSG_OTHERS(span_danger("%U% throws up all over themself!")))
+			act_message(src, null, MSG_SELF(span_userdanger("You throw up all over yourself!")), MSG_OTHERS(span_danger("%U% throws up all over themself!")), chat_type = MESSAGE_TYPE_WARNING)
 		distance = 0
 	else if(vomit_goal)
 		if(message)
-			act_message(src, vomit_goal, MSG_SELF(span_userdanger("You throw up into %T%!")), MSG_OTHERS(span_danger("%U% throws up into %T%!")))
+			act_message(src, vomit_goal, MSG_SELF(span_userdanger("You throw up into %T%!")), MSG_OTHERS(span_danger("%U% throws up into %T%!")), chat_type = MESSAGE_TYPE_WARNING)
 		if(istype(vomit_goal, /obj/item/reagent_containers/glass/bucket))
 			var/obj/item/organ/internal/stomach/S = LAZYACCESS(organs_by_name, O_STOMACH)
 			var/obj/item/reagent_containers/glass/bucket/puke_bucket = vomit_goal
@@ -565,7 +565,7 @@
 		distance = 0
 	else
 		if(message)
-			act_message(src, null, MSG_SELF(span_userdanger("You throw up!")), MSG_OTHERS(span_danger("%U% throws up!")))
+			act_message(src, null, MSG_SELF(span_userdanger("You throw up!")), MSG_OTHERS(span_danger("%U% throws up!")), chat_type = MESSAGE_TYPE_WARNING)
 
 	// Hurt liver means throwing up blood
 	if(!blood && ishuman(src))
@@ -1374,7 +1374,7 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 	if(user != src)
 		return
 	if(client.prefs.read_preference(/datum/preference/name/real_name) != real_name)
-		to_chat(src, span_danger("Your selected character slot name is not the same as your character's name. Aborting save. Please select [real_name]'s character slot in character setup before saving."))
+		to_chat(src, span_danger("Your selected character slot name is not the same as your character's name. Aborting save. Please select [real_name]'s character slot in character setup before saving."), type = MESSAGE_TYPE_WARNING)
 		return
 	if(client.prefs.save_character())
 		to_chat(src, span_filter_notice("Character preferences saved."))

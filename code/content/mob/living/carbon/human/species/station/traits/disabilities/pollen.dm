@@ -64,5 +64,5 @@ CAPABILITY_TYPE(pollen_disability, CAP_DISABILITY_POLLEN, /datum/capability/disa
 				return
 
 /datum/capability/disability/pollen/proc/trigger_allergy(mob/living/carbon/human/owner)
-	to_chat(owner, span_danger("[pick("The air feels itchy!","Your face feels uncomfortable!","Your body tingles!")]"))
+	to_chat(owner, span_danger("[pick("The air feels itchy!","Your face feels uncomfortable!","Your body tingles!")]"), type = MESSAGE_TYPE_WARNING)
 	owner.apply_body_effect(/datum/body_effect/allergic_flare, 3 SECONDS)

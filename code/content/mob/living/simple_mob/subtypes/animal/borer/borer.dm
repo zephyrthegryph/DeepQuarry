@@ -129,7 +129,7 @@
 		if(!docile)
 			var/message = "You feel the soporific flow of sugar in your host's blood, lulling you into docility."
 			var/target = controlling ? host : src
-			to_chat(target, span_danger( message))
+			to_chat(target, span_danger( message), type = MESSAGE_TYPE_WARNING)
 			set_docile(TRUE)
 
 	// Drop control if docile
@@ -382,7 +382,7 @@
 		return
 
 	if(client && client.prefs.muted & MUTE_IC)
-		to_chat(src, span_danger("You cannot speak in IC (muted)."))
+		to_chat(src, span_danger("You cannot speak in IC (muted)."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(copytext(message, 1, 2) == "*")

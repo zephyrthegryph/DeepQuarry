@@ -1508,7 +1508,7 @@ CAPABILITIES(/datum/vore_look)
 
 	vore_selected_of(host()).release_specific_contents(target)
 	target.throw_at(get_edge_target_turf(host(), host().dir), 3, 1, host())
-	host().visible_message(span_danger("[host()] launches [target]!"))
+	host().visible_message(span_danger("[host()] launches [target]!"), chat_type = MESSAGE_TYPE_VORE)
 	return TRUE
 
 /// "Move": Move the prey to another of our bellies.

@@ -125,7 +125,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 		status_at_least(STAT_CONFUSED, confusion_by_severity[band])
 	flash_eyes(affect_silicon = 1)
 	to_chat(src, span_bolddanger("*BZZZT*"))
-	to_chat(src, span_danger("Warning: Electromagnetic pulse detected."))
+	to_chat(src, span_danger("Warning: Electromagnetic pulse detected."), type = MESSAGE_TYPE_WARNING)
 
 /// Where an EMP surge lands. Robots route it past their armour plating.
 /mob/living/silicon/proc/emp_injury_zone()
@@ -142,7 +142,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 		receive_shock(shock_damage, source)
 		act_message(src, source, MSG_SELF(span_danger("Energy pulse detected, system damaged!")), \
 			MSG_OTHERS(span_warning("%U% was shocked by %T%!")), \
-			MSG_BLIND(span_warning("You hear an electrical crack.")))
+			MSG_BLIND(span_warning("You hear an electrical crack.")), chat_type = MESSAGE_TYPE_WARNING)
 		if(prob(20))
 			status_at_least(STAT_STUNNED, 2)
 		return

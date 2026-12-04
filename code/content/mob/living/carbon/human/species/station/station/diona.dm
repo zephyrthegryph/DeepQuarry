@@ -124,7 +124,7 @@
 		H.mind.transfer_to(S)
 
 	if(HAS_SYNTHETIC_BIOLOGY(H))
-		act_message(H, null, others = span_danger("%U% collapses into parts, revealing a solitary diona nymph at the core."))
+		act_message(H, null, others = span_danger("%U% collapses into parts, revealing a solitary diona nymph at the core."), chat_type = MESSAGE_TYPE_INFO)
 
 		remove_inherent_verbs(H) // split and regenerate came from this species
 		// This is hard-set to default the body to a normal FBP, without changing anything.
@@ -145,6 +145,6 @@
 		else
 			ended_with(D, H)
 
-	act_message(H, null, others = span_danger("%U% splits apart with a wet slithering noise!"))
+	act_message(H, null, others = span_danger("%U% splits apart with a wet slithering noise!"), chat_type = MESSAGE_TYPE_INFO)
 
 /datum/species/diona

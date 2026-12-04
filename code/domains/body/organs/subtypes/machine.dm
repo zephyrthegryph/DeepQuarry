@@ -11,7 +11,7 @@
 	..()
 	// This is very ghetto way of rebooting an IPC. TODO better way.
 	if(owner && owner.is_dead() && owner.return_from_death("power cell replaced", src) == TRUE)
-		owner.visible_message(span_danger("\The [owner] twitches visibly!"))
+		owner.visible_message(span_danger("\The [owner] twitches visibly!"), chat_type = MESSAGE_TYPE_WARNING)
 
 /// A pulse drains the owner's charge.
 /obj/item/organ/internal/cell/organ_emp(datum/act/A)
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/item/organ/internal/mmi_holder)
 	set_icon_state(stored_mmi.icon_state)
 
 	if(owner && owner.is_dead() && owner.return_from_death("MMI installed", stored_mmi) == TRUE)
-		owner.visible_message(span_danger("\The [owner] twitches visibly!"))
+		owner.visible_message(span_danger("\The [owner] twitches visibly!"), chat_type = MESSAGE_TYPE_WARNING)
 
 /obj/item/organ/internal/mmi_holder/removed(mob/living/user)
 

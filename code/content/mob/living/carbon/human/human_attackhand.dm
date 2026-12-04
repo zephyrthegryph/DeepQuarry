@@ -110,7 +110,7 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 
 /mob/living/carbon/human/proc/cpr_done(datum/act/op/A)
 	var/mob/living/carbon/human/H = A.actor
-	act_message(H, src, others = span_danger("%U% performs CPR on %T%!"))
+	act_message(H, src, others = span_danger("%U% performs CPR on %T%!"), chat_type = MESSAGE_TYPE_INFO)
 	to_chat(H, span_warning("Repeat at least every 7 seconds."))
 	perform_cpr(H)
 
@@ -134,10 +134,10 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 	//todo: make this whole CPR check into it's own individual proc instead of hogging up attack_hand_help_intent
 	if((istype(H) && has_trait(src, TRAIT_CRITICAL_CONDITION) || stat == DEAD) && !stat_value(src, STAT_ON_FIRE) && H != src) //Only humans can do CPR.
 		if(!H.check_has_mouth())
-			to_chat(H, span_danger("You don't have a mouth, you cannot perform CPR!"))
+			to_chat(H, span_danger("You don't have a mouth, you cannot perform CPR!"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 		if(!check_has_mouth())
-			to_chat(H, span_danger("They don't have a mouth, you cannot perform CPR!"))
+			to_chat(H, span_danger("They don't have a mouth, you cannot perform CPR!"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 		if((H.get_equipped_item(SLOT_ID_HEAD) && (worn_of(H.get_equipped_item(SLOT_ID_HEAD)).covers & FACE)) || (H.get_equipped_item(SLOT_ID_MASK) && (worn_of(H.get_equipped_item(SLOT_ID_MASK)).covers & FACE)))
 			to_chat(H, span_notice("Remove your mask!"))
@@ -298,7 +298,7 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 	var/obj/item/organ/external/affecting = get_organ(hit_zone)
 
 	if(!affecting || affecting.is_stump())
-		to_chat(M, span_danger("They are missing that limb!"))
+		to_chat(M, span_danger("They are missing that limb!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 
 	// Our own posture (state): out of combat mode we didn't see this coming.
@@ -575,7 +575,7 @@ MSG_DEF_SELF(human/pressure_taken, span_warning("Someone is already applying pre
 	if(!istype(reviver,/mob/living/carbon/human))
 		return
 	if(HAS_SYNTHETIC_BIOLOGY(src))
-		to_chat(reviver, span_danger("You push on [src]'s chest and realize you're shoving down on metal! This isn't going to work!"))
+		to_chat(reviver, span_danger("You push on [src]'s chest and realize you're shoving down on metal! This isn't going to work!"), type = MESSAGE_TYPE_WARNING)
 		return //Lets you know IMMEDIATELY that this is a robot. Do not pass go. Don't do damage or pump blood.
 
 	//The below is what actually allows metabolism.
@@ -601,24 +601,24 @@ MSG_DEF_SELF(human/pressure_taken, span_warning("Someone is already applying pre
 	// A fibrillating or flatlined heart doesn't restart from compressions alone.
 	if(stat == DEAD && !body?.is_lethal() && has_cardiac_output() && vitality() > 0.5 && prob(10))
 		if(species.flags & NO_DEFIB) //TODO: Changee the NO_DEFIB species flag into a has_trait() sometime.
-			to_chat(reviver, span_danger("You get the feeling [src] can't be revived by CPR alone."))
+			to_chat(reviver, span_danger("You get the feeling [src] can't be revived by CPR alone."), type = MESSAGE_TYPE_WARNING)
 			return // Handle no-defib species flag.
 		if(get_xenochimera_state())
-			act_message(src, null, others = span_danger("%U%'s body twitches and gurgles a bit."))
-			to_chat(reviver, span_danger("You get the feeling [src] can't be revived by CPR alone."))
+			act_message(src, null, others = span_danger("%U%'s body twitches and gurgles a bit."), chat_type = MESSAGE_TYPE_WARNING)
+			to_chat(reviver, span_danger("You get the feeling [src] can't be revived by CPR alone."), type = MESSAGE_TYPE_WARNING)
 			return // Handle xenochim, can't cpr them back to life
 		if(has_mutation(HUSK))
-			act_message(src, null, others = span_danger("%U%'s body crunches and snaps."))
-			to_chat(reviver, span_danger("You get the feeling [src] is going to need surgical intervention to be revived."))
+			act_message(src, null, others = span_danger("%U%'s body crunches and snaps."), chat_type = MESSAGE_TYPE_WARNING)
+			to_chat(reviver, span_danger("You get the feeling [src] is going to need surgical intervention to be revived."), type = MESSAGE_TYPE_WARNING)
 			return // Handle husked, cure it before you can revive
 		if(!STATE_GET(src, human_misc, can_defib))
-			act_message(src, null, others = span_danger("%U%'s neck shifts and cracks!"))
-			to_chat(reviver, span_danger("You get the feeling [src] is going to need surgical intervention to be revived."))
+			act_message(src, null, others = span_danger("%U%'s neck shifts and cracks!"), chat_type = MESSAGE_TYPE_WARNING)
+			to_chat(reviver, span_danger("You get the feeling [src] is going to need surgical intervention to be revived."), type = MESSAGE_TYPE_WARNING)
 			return // Handle broken neck/no attached brain
 		var/bad_vital_organ = check_vital_organs()
 		if(bad_vital_organ)
-			act_message(src, null, others = span_danger("%U%'s body lays completely limp and lifeless!"))
-			to_chat(reviver, span_danger("You get the feeling [src] is missing something vital."))
+			act_message(src, null, others = span_danger("%U%'s body lays completely limp and lifeless!"), chat_type = MESSAGE_TYPE_WARNING)
+			to_chat(reviver, span_danger("You get the feeling [src] is missing something vital."), type = MESSAGE_TYPE_WARNING)
 			return // Handle vital organs being missing.
 
 		// allow revive chance

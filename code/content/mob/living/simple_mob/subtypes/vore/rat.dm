@@ -166,7 +166,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/rat/tame)
 				hunger += 5
 		else
 			food.status_at_least(STAT_WEAKENED, 5)
-			food.visible_message(span_danger("\The [src] pounces on \the [food]!"))
+			food.visible_message(span_danger("\The [src] pounces on \the [food]!"), chat_type = MESSAGE_TYPE_INFO)
 			target_mob = food
 			EatTarget()
 			hunger = 0

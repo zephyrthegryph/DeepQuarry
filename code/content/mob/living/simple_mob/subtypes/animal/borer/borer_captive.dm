@@ -34,11 +34,11 @@ CAPABILITIES(/mob/living/captive_brain)
 				to_chat(M, "The captive mind of [src] whispers, \"[message]\"")
 
 /mob/living/captive_brain/me_verb(message as text)
-	to_chat(src, span_danger("You cannot emote as a captive mind."))
+	to_chat(src, span_danger("You cannot emote as a captive mind."), type = MESSAGE_TYPE_WARNING)
 	return
 
 /mob/living/captive_brain/emote(message, typed = FALSE)
-	to_chat(src, span_danger("You cannot emote as a captive mind."))
+	to_chat(src, span_danger("You cannot emote as a captive mind."), type = MESSAGE_TYPE_WARNING)
 	return
 
 /mob/living/captive_brain/process_resist()
@@ -46,8 +46,8 @@ CAPABILITIES(/mob/living/captive_brain)
 	if(istype(loc, /mob/living/simple_mob/animal/borer))
 		var/mob/living/simple_mob/animal/borer/B = loc
 		var/mob/living/carbon/human/host = B?.borer_host()
-		to_chat(src, span_danger("You begin doggedly resisting the parasite's control (this will take approximately sixty seconds)."))
-		to_chat(host, span_danger("You feel the captive mind of [src] begin to resist your control."))
+		to_chat(src, span_danger("You begin doggedly resisting the parasite's control (this will take approximately sixty seconds)."), type = MESSAGE_TYPE_WARNING)
+		to_chat(host, span_danger("You feel the captive mind of [src] begin to resist your control."), type = MESSAGE_TYPE_WARNING)
 		after(src, (rand(20,25) + (host ? host.injury_load(INJURY_CATEGORY_NEURAL)/10 : 0)) SECONDS, PROC_REF(break_control_of_borer))
 		return
 	. = ..()
@@ -57,7 +57,7 @@ CAPABILITIES(/mob/living/captive_brain)
 	if(!B || !B.controlling)
 		return
 	var/mob/living/carbon/human/host = B?.borer_host()
-	to_chat(src, span_danger("With an immense exertion of will, you regain control of your body!"))
-	to_chat(host, span_danger("You feel control of the host brain ripped from your grasp, and retract your probosci before the wild neural impulses can damage you."))
+	to_chat(src, span_danger("With an immense exertion of will, you regain control of your body!"), type = MESSAGE_TYPE_WARNING)
+	to_chat(host, span_danger("You feel control of the host brain ripped from your grasp, and retract your probosci before the wild neural impulses can damage you."), type = MESSAGE_TYPE_WARNING)
 	host?.injure(INJURY_NEURAL, rand(0.1,0.5), source = B)
 	B.detatch()

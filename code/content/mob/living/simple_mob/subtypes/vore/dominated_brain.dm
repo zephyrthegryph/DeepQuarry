@@ -113,8 +113,8 @@ CAPABILITIES(/mob/living/dominated_brain)
 	dominate_predator()
 
 /mob/living/dominated_brain/proc/resist_control_started(datum/act/op/A)
-	to_chat(src, span_danger("You begin to resist \the [prey_name]'s control!!!"))
-	to_chat(pred_body, span_danger("You feel the captive mind of [src] begin to resist your control."))
+	to_chat(src, span_danger("You begin to resist \the [prey_name]'s control!!!"), type = MESSAGE_TYPE_WARNING)
+	to_chat(pred_body, span_danger("You feel the captive mind of [src] begin to resist your control."), type = MESSAGE_TYPE_WARNING)
 
 /mob/living/dominated_brain/proc/resist_control_done(datum/act/op/A)
 	restore_control()
@@ -379,8 +379,8 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 		dominate_predator_mob_failed(A)
 		return
 
-	to_chat(prey, span_danger("You plunge your conciousness into \the [pred], assuming control over their very body, leaving your own behind within \the [pred]'s [loc]."))
-	to_chat(pred, span_danger("You feel your body move on its own, as you are pushed to the background, and an alien consciousness displaces yours."))
+	to_chat(prey, span_danger("You plunge your conciousness into \the [pred], assuming control over their very body, leaving your own behind within \the [pred]'s [loc]."), type = MESSAGE_TYPE_WARNING)
+	to_chat(pred, span_danger("You feel your body move on its own, as you are pushed to the background, and an alien consciousness displaces yours."), type = MESSAGE_TYPE_WARNING)
 	take_over_predator(prey, pred, "prey domination")
 
 /mob/proc/dominate_predator_mob_failed(datum/act/op/A)
@@ -404,7 +404,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 				return
 			else
 				continue
-	to_chat(src, span_danger("You haven't been taken over, and shouldn't have this verb. I'll clean that up for you. Report this on the github, it is a bug."))
+	to_chat(src, span_danger("You haven't been taken over, and shouldn't have this verb. I'll clean that up for you. Report this on the github, it is a bug."), type = MESSAGE_TYPE_WARNING)
 	revoke(src, granted_verb(/mob/proc/release_predator), src)
 
 /mob/living/proc/dominate_prey()
@@ -669,8 +669,8 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 		lend_prey_control_living_failed(A)
 		return
 
-	to_chat(prey, span_danger("You plunge your conciousness into \the [pred], assuming control over their very body, leaving your own behind within \the [pred]'s [loc]."))
-	to_chat(pred, span_danger("You feel your body move on its own, as you move to the background, and an alien consciousness displaces yours."))
+	to_chat(prey, span_danger("You plunge your conciousness into \the [pred], assuming control over their very body, leaving your own behind within \the [pred]'s [loc]."), type = MESSAGE_TYPE_WARNING)
+	to_chat(pred, span_danger("You feel your body move on its own, as you move to the background, and an alien consciousness displaces yours."), type = MESSAGE_TYPE_WARNING)
 	take_over_predator(prey, pred, "pred submission")
 
 /mob/living/proc/lend_prey_control_living_failed(datum/act/op/A)

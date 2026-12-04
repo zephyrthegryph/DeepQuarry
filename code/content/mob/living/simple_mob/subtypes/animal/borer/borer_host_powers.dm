@@ -37,7 +37,7 @@
 	to_chat(src, span_alien("You send a punishing spike of psychic agony lancing into your host's brain."))
 	if(!B.host_brain.client || !can_feel_pain())
 		to_chat(B.host_brain, span_warning("You feel a strange sensation as a foreign influence prods your mind."))
-		to_chat(src, span_danger("It doesn't seem to be as effective as you hoped."))
+		to_chat(src, span_danger("It doesn't seem to be as effective as you hoped."), type = MESSAGE_TYPE_WARNING)
 		return
 	to_chat(B.host_brain, span_danger(span_large("Horrific, burning agony lances through you, ripping a soundless scream from your trapped mind!")))
 
@@ -62,7 +62,7 @@
 		return
 
 	to_chat(src, span_alien("Your host twitches and quivers as you rapidly excrete a larva from your sluglike body."))
-	act_message(src, null, null, MSG_OTHERS(span_danger("%U% heaves violently, expelling a rush of vomit and a wriggling, sluglike creature!")))
+	act_message(src, null, null, MSG_OTHERS(span_danger("%U% heaves violently, expelling a rush of vomit and a wriggling, sluglike creature!")), chat_type = MESSAGE_TYPE_WARNING)
 
 	do_vomit(lost_nutrition = 1) // Needs to be instant
 	new /mob/living/simple_mob/animal/borer/non_antag(get_turf(src))

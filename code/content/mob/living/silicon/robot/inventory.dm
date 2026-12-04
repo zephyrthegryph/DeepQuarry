@@ -241,7 +241,7 @@
 	if(!(locate_in_list(src.module.modules, O)) && !(locate_in_list(src.module.emag, O)))
 		return
 	if(after_pending(src, "weapon_lock"))
-		to_chat(src, span_danger("Error: Modules locked."))
+		to_chat(src, span_danger("Error: Modules locked."), type = MESSAGE_TYPE_WARNING)
 		return
 	if(activated(O))
 		to_chat(src, span_notice("Already activated"))

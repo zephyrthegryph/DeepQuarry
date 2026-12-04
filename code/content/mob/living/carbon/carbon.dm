@@ -107,18 +107,18 @@
 		to_chat(src, span_bolddanger("*BZZZT*"))
 		switch(severity)
 			if(EMP_HEAVY)
-				to_chat(src, span_danger("DANGER: Extreme EM flux detected!"))
+				to_chat(src, span_danger("DANGER: Extreme EM flux detected!"), type = MESSAGE_TYPE_WARNING)
 			if(EMP_MEDIUM)
-				to_chat(src, span_danger("Danger: High EM flux detected!"))
+				to_chat(src, span_danger("Danger: High EM flux detected!"), type = MESSAGE_TYPE_WARNING)
 			if(EMP_LIGHT)
-				to_chat(src, span_danger("Warning: Moderate EM flux detected!"))
+				to_chat(src, span_danger("Warning: Moderate EM flux detected!"), type = MESSAGE_TYPE_WARNING)
 			if(EMP_HARMLESS)
-				to_chat(src, span_danger("Warning: Minor EM flux detected!"))
+				to_chat(src, span_danger("Warning: Minor EM flux detected!"), type = MESSAGE_TYPE_WARNING)
 		if(prob(90-(10*severity))) //50-80% chance to fire an emote. most are harmless, but vomit might reduce your nutrition level which could suck (so the whole thing is padded out with extras)
 			src.emote(pick("twitch", "twitch_v", "choke", "pale", "blink", "blink_r", "shiver", "sneeze", "vomit", "gasp", "cough", "drool"))
 		//stun effects block, effects vary wildly
 		if(species.emp_sensitivity & EMP_PAIN)
-			to_chat(src, span_danger("A wave of intense pain washes over you."))
+			to_chat(src, span_danger("A wave of intense pain washes over you."), type = MESSAGE_TYPE_WARNING)
 			injure(INJURY_PAIN, agony_str)
 		if(species.emp_sensitivity & EMP_BLIND)
 			if(blind_dur >= 1) //don't flash them unless they actually roll a positive blind duration
@@ -130,11 +130,11 @@
 			src.deaf_loop.start() // Ear Ringing/Deafness
 		if(species.emp_sensitivity & EMP_CONFUSE)
 			if(confuse_dur >= 1)
-				to_chat(src, span_danger("Oh god, everything's spinning!"))
+				to_chat(src, span_danger("Oh god, everything's spinning!"), type = MESSAGE_TYPE_WARNING)
 			status_at_least(STAT_CONFUSED, max(0,confuse_dur))
 		if(species.emp_sensitivity & EMP_WEAKEN)
 			if(weaken_dur >= 1)
-				to_chat(src, span_danger("Your limbs go slack!"))
+				to_chat(src, span_danger("Your limbs go slack!"), type = MESSAGE_TYPE_WARNING)
 			status_at_least(STAT_WEAKENED, max(0,weaken_dur))
 		//physical damage block, deals (minor-4) 5-15, 10-20, 15-25, 20-30 (extreme-1) of *each* type
 		if(species.emp_sensitivity & EMP_BRUTE_DMG)
@@ -165,7 +165,7 @@
 	if (shock_damage > 15)
 		act_message(src, null, MSG_SELF(span_danger("You feel a powerful shock course through your body!")), \
 			MSG_OTHERS(span_warning("%U% was electrocuted[source ? " by the [source]" : ""]!")), \
-			MSG_BLIND(span_warning("You hear a heavy electrical crack.")))
+			MSG_BLIND(span_warning("You hear a heavy electrical crack.")), chat_type = MESSAGE_TYPE_WARNING)
 	else
 		act_message(src, null, MSG_SELF(span_warning("You feel a shock course through your body.")), \
 			MSG_OTHERS(span_warning("%U% was shocked[source ? " by the [source]" : ""].")), \
@@ -305,7 +305,7 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 	M.ignite_mob()
 	if (stat_value(M, STAT_ON_FIRE))
 		act_message(M, src, MSG_SELF(span_danger("The fire spreads to you as well!")), \
-			MSG_OTHERS(span_danger("The fire spreads from %T% to %U%!")))
+			MSG_OTHERS(span_danger("The fire spreads from %T% to %U%!")), chat_type = MESSAGE_TYPE_WARNING)
 	else
 		src.adjust_fire_stacks(-0.5) //Less effective than stop, drop, and roll - also accounting for the fact that it takes half as long.
 		if (fire_stacks_of(src) <= 0)

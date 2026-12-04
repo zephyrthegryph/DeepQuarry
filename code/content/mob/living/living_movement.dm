@@ -157,7 +157,7 @@ default behaviour is:
 			if(handle_micro_bump_other(tmob, 1, stance)) return
 		if(ishuman(tmob) && (tmob.has_mutation(FAT)))
 			if(prob(40) && !(src.has_mutation(FAT)))
-				to_chat(src, span_danger("You fail to push [tmob]'s fat ass out of the way."))
+				to_chat(src, span_danger("You fail to push [tmob]'s fat ass out of the way."), type = MESSAGE_TYPE_WARNING)
 				now_pushing = FALSE
 				return
 		if(tmob.get_equipped_item(SLOT_ID_HAND_R) && istype(tmob.get_equipped_item(SLOT_ID_HAND_R), /obj/item/shield/riot))
@@ -275,7 +275,7 @@ default behaviour is:
 	var/area/A = get_area(src)
 	if(forced || (lying && !src?.buckled_to() && pull_damage() && A.get_gravity() && (prob(injury_load(INJURY_CATEGORY_PHYSICAL) * 200 / max(1, get_endurance())))))
 		injure(INJURY_BLUNT, 2, null, dragger)
-		act_message(src, null, others = span_danger("%U%'s [HAS_SYNTHETIC_BIOLOGY(src) ? "state" : "wounds"] worsen terribly from being dragged!"), runemessage = "is dragged, wounds worsening!")
+		act_message(src, null, others = span_danger("%U%'s [HAS_SYNTHETIC_BIOLOGY(src) ? "state" : "wounds"] worsen terribly from being dragged!"), runemessage = "is dragged, wounds worsening!", chat_type = MESSAGE_TYPE_WARNING)
 		return TRUE
 
 /mob/living/Moved(atom/oldloc, direct, forced, movetime)

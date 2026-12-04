@@ -247,7 +247,7 @@ CAPABILITIES(/obj/structure/smoletrack)
 
 /// Stomped flat: the building leaves ruins.
 /obj/structure/smolebuilding/handle_deconstruct(disassembled = TRUE)
-	visible_message(span_danger("\The [src] falls apart!"))
+	visible_message(span_danger("\The [src] falls apart!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_ITEMS_SMOLEBUILDINGDESTORYED, volume_channel = VOLUME_CHANNEL_MASTER)
 	new /obj/structure/smoleruins(loc)
 //results of attacks will remove building and spawn in ruins.
@@ -282,7 +282,7 @@ CAPABILITIES(/obj/structure/smolebuilding)
 	return OP_OK
 //is the same as dismaintal but instead of ruins it just makes it all explode
 /obj/structure/smolebuilding/proc/displode()
-	visible_message(span_danger("\The [src] explodes into pieces!"))
+	visible_message(span_danger("\The [src] explodes into pieces!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_ITEMS_SMOLEBUILDINGDESTORYEDSHORT, volume_channel = VOLUME_CHANNEL_MASTER)
 	new /obj/item/stack/material/smolebricks(loc)
 	replace_with(src, /obj/item/stack/material/smolebricks)
@@ -320,7 +320,7 @@ CAPABILITIES(/obj/structure/smoleruins)
 	return OP_OK
 
 /obj/structure/smoleruins/proc/displode()
-	visible_message(span_danger("\The [src] explodes into pieces!"))
+	visible_message(span_danger("\The [src] explodes into pieces!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_ITEMS_SMOLEBUILDINGDESTORYEDSHORT, volume_channel = VOLUME_CHANNEL_MASTER)
 	new /obj/item/stack/material/smolebricks(loc)
 	replace_with(src, /obj/item/stack/material/smolebricks)

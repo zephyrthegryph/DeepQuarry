@@ -32,6 +32,7 @@
 
 	// Handle messages.  safepick() is used so that if no messages are defined, it just does nothing, verses runtiming.
 	var/message = null
+	var/chat_type = MESSAGE_TYPE_WARNING // fear is a state of the body, not a fight: the Warnings tab, except the all-clear below
 	if(amount > 0) // Increase in spooks.
 		if(current_fear == max_fear && last_fear < max_fear)
 			message = safepick(full_fear_up)
@@ -46,9 +47,10 @@
 			message = safepick(half_fear_down)
 		else if(last_fear > 0 && current_fear == 0)
 			message = safepick(zero_fear_down)
+			chat_type = null // the relief lines are notices: the panel files them by their span class
 
 	if(message)
-		to_chat(holder, message)
+		to_chat(holder, message, type = chat_type)
 
 // Override for specific fears, e.g. seeing blood or spiders.
 /datum/body_effect/trait/phobia/proc/should_fear(mob/living/holder)

@@ -120,7 +120,7 @@ CAPABILITIES(/obj/machinery/computer/drone_control)
 		rel_set(src, nameof(/obj/machinery/computer/drone_control::dronefab), fab)
 		return
 
-	to_chat(user, span_danger("Unable to locate drone fabricator."))
+	to_chat(user, span_danger("Unable to locate drone fabricator."), type = MESSAGE_TYPE_WARNING)
 
 /obj/machinery/computer/drone_control/proc/ui_act_toggle_fab(datum/act/op/A)
 	var/mob/user = A.actor
@@ -129,7 +129,7 @@ CAPABILITIES(/obj/machinery/computer/drone_control)
 
 	if(get_dist(src,dronefab) > 3)
 		rel_clear(src, nameof(/obj/machinery/computer/drone_control::dronefab))
-		to_chat(user, span_danger("Unable to locate drone fabricator."))
+		to_chat(user, span_danger("Unable to locate drone fabricator."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	dronefab.produce_drones = !dronefab.produce_drones

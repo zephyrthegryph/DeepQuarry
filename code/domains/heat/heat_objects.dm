@@ -176,7 +176,7 @@ CAPABILITY_TYPE(overheating, CAP_OVERHEATING, /datum/capability/overheating, key
 		return
 	var/obj/item/projectile/P = expend()
 	P.forceMove(T)
-	visible_message(span_danger("\The [src] cooks off!"))
+	visible_message(span_danger("\The [src] cooks off!"), chat_type = MESSAGE_TYPE_WARNING)
 	P.launch_projectile_from_turf(get_step(T, pick(GLOB.alldirs)))
 
 

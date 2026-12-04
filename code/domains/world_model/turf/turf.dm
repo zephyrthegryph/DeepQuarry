@@ -501,7 +501,7 @@ CAPABILITIES(/turf)
 	var/mob/vandal = A.actor
 	var/message = A.arg("message")
 	var/click_parameters = A.arg("click_parameters")
-	act_message(vandal, src, others = span_danger("%U% carves some graffiti into %T%."))
+	act_message(vandal, src, others = span_danger("%U% carves some graffiti into %T%."), chat_type = MESSAGE_TYPE_INFO)
 	var/obj/effect/decal/writing/graffiti = new(src)
 	graffiti.set_message(message)
 	graffiti.set_author(vandal.ckey)

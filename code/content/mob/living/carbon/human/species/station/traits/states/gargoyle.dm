@@ -73,7 +73,7 @@ CAPABILITIES(/datum/trait_state/gargoyle)
 	if(gargoyle().stat == DEAD)
 		return
 	if(energy <= 0 && isturf(gargoyle().loc))
-		to_chat(gargoyle(), span_danger("You suddenly turn into a [identifier] as you run out of energy!"))
+		to_chat(gargoyle(), span_danger("You suddenly turn into a [identifier] as you run out of energy!"), type = MESSAGE_TYPE_WARNING)
 	else if(!COOLDOWN_FINISHED(src, cooldown))
 		var/time_to_wait = (cooldown - world.time) / (1 SECONDS)
 		to_chat(gargoyle(), span_warning("You can't transform just yet again! Wait for another [round(time_to_wait,0.1)] seconds!"))

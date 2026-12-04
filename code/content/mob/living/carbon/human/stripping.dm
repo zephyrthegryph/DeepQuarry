@@ -9,7 +9,7 @@
 		return
 	set_hide_underwear_at(UWC.name, !hide_underwear[UWC.name])
 	underwear_edited()
-	act_message(user, src, others = span_danger("%U% [hide_underwear[UWC.name] ? "takes off" : "puts on"] %T%'s [UWC.display_name]."))
+	act_message(user, src, others = span_danger("%U% [hide_underwear[UWC.name] ? "takes off" : "puts on"] %T%'s [UWC.display_name]."), chat_type = MESSAGE_TYPE_INFO)
 
 MSG_DEF(strip/pockets, null, span_danger("%U% is trying to empty %T%'s pockets!"))
 MSG_DEF(strip/splints, null, span_danger("%U% is trying to remove %T%'s splints!"))

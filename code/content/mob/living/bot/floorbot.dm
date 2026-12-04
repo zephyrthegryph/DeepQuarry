@@ -202,7 +202,7 @@ CAPABILITIES(/mob/living/bot/floorbot)
 			act_message(src, null, others = span_warning("%U% begins to tear the floor tile from the floor!"))
 			bot_work(5 SECONDS, A, PROC_REF(tore_up_tile))
 		else
-			act_message(src, null, others = span_danger("%U% begins to tear through the floor!"))
+			act_message(src, null, others = span_danger("%U% begins to tear through the floor!"), chat_type = MESSAGE_TYPE_INFO)
 			bot_work(15 SECONDS, A, PROC_REF(tore_through_floor))
 		rel_clear(src, nameof(target))
 	else if(isopenturf(A) || istype(A, /turf/simulated/mineral/floor))

@@ -77,7 +77,7 @@
 		return
 	if(body?.afflict(/datum/affliction/synthetic/thermal_runaway))
 		log_runtime("ROBOT_HEAT: [key_name(src)] entered thermal runaway (heat debt [round(heat_debt)], circulation [round(circulation, 0.01)]).")
-		to_chat(src, span_danger("Warning: core temperature exceeding safe limits."))
+		to_chat(src, span_danger("Warning: core temperature exceeding safe limits."), type = MESSAGE_TYPE_WARNING)
 
 // --- Senses and HUD ------------------------------------------------------------------------------
 

@@ -238,7 +238,7 @@ CAPABILITIES(/obj/item/organ/external)
 	I.forceMove(get_turf(user)) //just in case something was embedded that is not an item
 	if(istype(I))
 		user.put_in_hands(I)
-	act_message(user, src, others = span_danger("%U% rips %I% out of %T%!"), item = I)
+	act_message(user, src, others = span_danger("%U% rips %I% out of %T%!"), item = I, chat_type = MESSAGE_TYPE_WARNING)
 
 /// The scalpel cuts a closed limb open, or the necrotic tissue off a fully open one.
 /obj/item/organ/external/proc/at_scalpel_stage(datum/act/op/A)
@@ -257,15 +257,15 @@ CAPABILITIES(/obj/item/organ/external)
 		bench_incise(A)
 
 /obj/item/organ/external/proc/bench_incise(datum/act/op/A)
-	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " cuts %T% open with [A.held]!"))
+	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " cuts %T% open with [A.held]!"), chat_type = MESSAGE_TYPE_WARNING)
 	set_stage(stage + 1)
 
 /obj/item/organ/external/proc/bench_retract(datum/act/op/A)
-	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " cracks %T% open like an egg with [A.held]!"))
+	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " cracks %T% open like an egg with [A.held]!"), chat_type = MESSAGE_TYPE_WARNING)
 	set_stage(stage + 1)
 
 /obj/item/organ/external/proc/bench_cauterize(datum/act/op/A)
-	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " closes %T% with [A.held]!"))
+	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " closes %T% with [A.held]!"), chat_type = MESSAGE_TYPE_WARNING)
 	set_stage(stage - 1)
 
 /obj/item/organ/external/proc/has_contents(datum/act/op/A)
@@ -288,18 +288,18 @@ CAPABILITIES(/obj/item/organ/external)
 /obj/item/organ/external/proc/bench_extract(datum/act/op/A)
 	var/mob/living/user = A.actor
 	if(!LAZYLEN(contents))
-		act_message(user, src, others = span_danger(span_bold("%U%") + " fishes around fruitlessly in %T% with [A.held]."))
+		act_message(user, src, others = span_danger(span_bold("%U%") + " fishes around fruitlessly in %T% with [A.held]."), chat_type = MESSAGE_TYPE_WARNING)
 		return
 	var/obj/item/removing = extraction_choices()[A.step_value("extract")]
 	if(!removing || removing.loc != src || !Adjacent(user)) //Didn't select anything or selected something that was already removed OR we walked away.
-		act_message(user, src, others = span_danger(span_bold("%U%") + " decides against removing anything from %T%"))
+		act_message(user, src, others = span_danger(span_bold("%U%") + " decides against removing anything from %T%"), chat_type = MESSAGE_TYPE_WARNING)
 		return
 	removing.forceMove(get_turf(user.loc))
 	user.put_in_hands(removing)
-	act_message(user, src, others = span_danger(span_bold("%U%") + " extracts [removing] from %T% with [A.held]!"))
+	act_message(user, src, others = span_danger(span_bold("%U%") + " extracts [removing] from %T% with [A.held]!"), chat_type = MESSAGE_TYPE_WARNING)
 
 /obj/item/organ/external/proc/bench_fixovein(datum/act/op/A)
-	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " partially closes %T% with [A.held]!"))
+	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " partially closes %T% with [A.held]!"), chat_type = MESSAGE_TYPE_WARNING)
 	set_stage(stage - 1)
 
 //Begin necrosis surgery
@@ -307,11 +307,11 @@ CAPABILITIES(/obj/item/organ/external)
 	if(!(status & ORGAN_DEAD))
 		to_chat(A.actor, span_notice("The limb isn't necrotic, there's no need to fix it!"))
 		return
-	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " cuts necrotic tissue off %T% with [A.held]!"))
+	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " cuts necrotic tissue off %T% with [A.held]!"), chat_type = MESSAGE_TYPE_WARNING)
 	set_stage(stage + 1)
 
 /obj/item/organ/external/proc/bench_rejuvenate(datum/act/op/A)
-	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " rejuvinates formerly necrotic tissue on %T% with [A.held]!"))
+	act_message(A.actor, src, others = span_danger(span_bold("%U%") + " rejuvinates formerly necrotic tissue on %T% with [A.held]!"), chat_type = MESSAGE_TYPE_WARNING)
 	germ_level = 0
 	set_status(status & ~ORGAN_DEAD)
 	clear_necrosis() // the dead-tissue afflictions go too (audit D12)
@@ -694,7 +694,7 @@ CAPABILITIES(/obj/item/organ/external)
 		return 0
 
 	if(get_trauma() + get_burn() >= min_broken_damage) // Makes robotic limb damage scalable
-		to_chat(user, span_danger("The damage is far too severe to patch over externally."))
+		to_chat(user, span_danger("The damage is far too severe to patch over externally."), type = MESSAGE_TYPE_WARNING)
 		return 0
 	/*	// Leaving this here as a reference to how it used to work, but as of now, this just makes self repair for synths extra tedious.
 		// Normal meds like brute kits and such dont have this restriction, so this shouldn't have it either.

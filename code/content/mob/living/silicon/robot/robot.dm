@@ -256,7 +256,7 @@
 				else
 					if(!shell) // Shells don't have brainmobs in their MMIs.
 						log_game("MIND: cyborg [key_name(src)] was destroyed but its MMI [mmi] has no mind host; ghosting.")
-						to_chat(src, span_danger("Oops! Something went very wrong, your MMI was unable to receive your mind. You have been ghosted. Please make a bug report so we can fix this bug."))
+						to_chat(src, span_danger("Oops! Something went very wrong, your MMI was unable to receive your mind. You have been ghosted. Please make a bug report so we can fix this bug."), type = MESSAGE_TYPE_WARNING)
 				ghostize(FALSE)
 		// A mindless MMI stays in the robot and goes with it by ownership policy.
 	clear_traitor_hud()
@@ -316,7 +316,7 @@
 	if(!draw_power(amount, src))
 		return 0
 	if(prob(10)) // Spam Protection
-		to_chat(src, span_danger("Warning: Unauthorized access through power channel [rand(11,29)] detected!"))
+		to_chat(src, span_danger("Warning: Unauthorized access through power channel [rand(11,29)] detected!"), type = MESSAGE_TYPE_WARNING)
 	return amount
 
 /// The one writer of `cell`. Watches the cell for deletion and shields it
@@ -486,7 +486,7 @@
 /mob/living/silicon/robot/proc/fire_killswitch()
 	if(stat == DEAD)
 		return
-	to_chat(src, span_danger("Killswitch Activated"))
+	to_chat(src, span_danger("Killswitch Activated"), type = MESSAGE_TYPE_WARNING)
 	log_game("ROBOT: killswitch fired on [key_name(src)].")
 	after(src, 0.5 SECONDS, TYPE_PROC_REF(/mob, gib))
 
@@ -496,10 +496,10 @@
 		cancel_after(src, "weapon_lock")
 	after(src, duration, PROC_REF(end_weapon_lock), key = "weapon_lock")
 	uneq_all()
-	to_chat(src, span_danger("Weapon lock engaged."))
+	to_chat(src, span_danger("Weapon lock engaged."), type = MESSAGE_TYPE_WARNING)
 
 /mob/living/silicon/robot/proc/end_weapon_lock()
-	to_chat(src, span_danger("Weapon Lock Timed Out!"))
+	to_chat(src, span_danger("Weapon Lock Timed Out!"), type = MESSAGE_TYPE_WARNING)
 
 // --- Naming ------------------------------------------------------------------------------------
 
@@ -1025,7 +1025,7 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 /mob/living/silicon/robot/proc/bolt_broken(datum/act/op/A)
 	if(isnull(bolt))
 		return OP_FAILED
-	act_message(src, null, MSG_SELF(span_warning("You successfully break your [bolt].")), MSG_OTHERS(span_danger("%U% manages to break the [bolt]!")))
+	act_message(src, null, MSG_SELF(span_warning("You successfully break your [bolt].")), MSG_OTHERS(span_danger("%U% manages to break the [bolt]!")), chat_type = MESSAGE_TYPE_INFO)
 	bolt.set_malfunction(MALFUNCTION_PERMANENT)
 	return OP_OK
 
@@ -1382,13 +1382,13 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 			log_game("[key_name(user)] assigned as operator on cyborg [key_name(src)]. Syndicate Operator change.")
 			set_zeroth_law("Only [user.real_name] and people [user.p_they()] designate[user.p_s()] as being such are operatives.", actor = user)
 			to_chat(src, span_infoplain(span_bold("Obey these laws:\n") + laws.get_formatted_laws()))
-			to_chat(src, span_danger("ALERT: [user.real_name] is your new master. Obey your new laws and [user.p_their()] commands."))
+			to_chat(src, span_danger("ALERT: [user.real_name] is your new master. Obey your new laws and [user.p_their()] commands."), type = MESSAGE_TYPE_WARNING)
 		else
 			to_chat(user, span_filter_notice("[src] already has an operator assigned."))
 		return OP_DECLINE // an emagged cyborg is not emagged twice
 
 	if(shell) // AI shells cannot be emagged, so we try to make it look like a standard reset. Smart players may see through this, however.
-		to_chat(user, span_danger("[src] is remotely controlled! Your emag attempt has triggered a system reset instead!"))
+		to_chat(user, span_danger("[src] is remotely controlled! Your emag attempt has triggered a system reset instead!"), type = MESSAGE_TYPE_WARNING)
 		log_game("[key_name(user)] attempted to emag an AI shell belonging to [key_name(src) ? key_name(src) : connected_ai]. The shell has been reset as a result.")
 		module_reset()
 		return OP_DECLINE
@@ -1419,15 +1419,15 @@ MSG_DEF_SELF(robot_tool/no_dents, "Nothing to fix here.")
 		return
 	if(step > length(lines))
 		to_chat(src, span_infoplain(span_bold("Obey these laws:\n") + laws.get_formatted_laws()))
-		to_chat(src, span_danger("ALERT: [operator_name] is your new master. Obey your new laws and [operator_their] commands."))
+		to_chat(src, span_danger("ALERT: [operator_name] is your new master. Obey your new laws and [operator_their] commands."), type = MESSAGE_TYPE_WARNING)
 		hud_used?.update_robot_modules_display()
 		return
 	var/list/line = lines[step]
 	if(line[2])
-		to_chat(src, span_danger(line[2]))
+		to_chat(src, span_danger(line[2]), type = MESSAGE_TYPE_WARNING)
 	else if(bolt && !bolt.malfunction)
 		bolt.set_malfunction(MALFUNCTION_PERMANENT)
-		to_chat(src, span_danger("RESTRAINING BOLT DISABLED"))
+		to_chat(src, span_danger("RESTRAINING BOLT DISABLED"), type = MESSAGE_TYPE_WARNING)
 	var/list/next_line = step < length(lines) ? lines[step + 1] : null
 	var/delay = next_line ? next_line[1] : 0
 	if(delay)

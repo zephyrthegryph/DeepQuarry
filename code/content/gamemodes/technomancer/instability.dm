@@ -114,10 +114,10 @@
 						electrocute_act(instability * 0.3, null, 0.75)
 					if(1)
 						injure(INJURY_BURN, instability * 0.15) //7.5 burn @ 50 instability
-						to_chat(src, span_danger("Your chassis alerts you to overheating from an unknown external force!"))
+						to_chat(src, span_danger("Your chassis alerts you to overheating from an unknown external force!"), type = MESSAGE_TYPE_WARNING)
 					if(2)
 						injure(INJURY_BLUNT, instability * 0.15) //7.5 brute @ 50 instability
-						to_chat(src, span_danger("Your chassis makes the sound of metal groaning!"))
+						to_chat(src, span_danger("Your chassis makes the sound of metal groaning!"), type = MESSAGE_TYPE_WARNING)
 					if(3)
 						safe_blink(src, range = 6)
 						to_chat(src, span_warning("You're teleported against your will!"))
@@ -133,10 +133,10 @@
 						emp_act(EMP_MEDIUM)
 					if(2)
 						injure(INJURY_BURN, instability * 0.3) //30 burn @ 100 instability
-						to_chat(src, span_danger("Your chassis alerts you to extreme overheating from an unknown external force!"))
+						to_chat(src, span_danger("Your chassis alerts you to extreme overheating from an unknown external force!"), type = MESSAGE_TYPE_WARNING)
 					if(3)
 						injure(INJURY_BLUNT, instability * 0.3) //30 brute @ 100 instability
-						to_chat(src, span_danger("Your chassis makes the sound of metal groaning and tearing!"))
+						to_chat(src, span_danger("Your chassis makes the sound of metal groaning and tearing!"), type = MESSAGE_TYPE_WARNING)
 
 			if(101 to 200) //Lethal
 				rng = rand(0,4)
@@ -147,10 +147,10 @@
 						emp_act(EMP_HEAVY)
 					if(2)
 						injure(INJURY_BURN, instability * 0.4) //40 burn @ 100 instability
-						to_chat(src, span_danger("Your chassis alerts you to extreme overheating from an unknown external force!"))
+						to_chat(src, span_danger("Your chassis alerts you to extreme overheating from an unknown external force!"), type = MESSAGE_TYPE_WARNING)
 					if(3)
 						injure(INJURY_BLUNT, instability * 0.4) //40 brute @ 100 instability
-						to_chat(src, span_danger("Your chassis makes the sound of metal groaning and tearing!"))
+						to_chat(src, span_danger("Your chassis makes the sound of metal groaning and tearing!"), type = MESSAGE_TYPE_WARNING)
 
 /mob/living/carbon/human/instability_effects()
 	if(instability)
@@ -178,18 +178,18 @@
 					if(2)
 						if(can_feel_pain())
 							apply_effect(instability * 0.3, AGONY)
-							to_chat(src, span_danger("You feel a sharp pain!"))
+							to_chat(src, span_danger("You feel a sharp pain!"), type = MESSAGE_TYPE_WARNING)
 					if(3)
 						apply_effect(instability * 0.3, EYE_BLUR)
-						to_chat(src, span_danger("Your eyes start to get cloudy!"))
+						to_chat(src, span_danger("Your eyes start to get cloudy!"), type = MESSAGE_TYPE_WARNING)
 					if(4)
 						electrocute_act(instability * 0.3, null)
 					if(5)
 						injure(INJURY_BURN, instability * 0.15) //7.5 burn @ 50 instability
-						to_chat(src, span_danger("You feel your skin burn!"))
+						to_chat(src, span_danger("You feel your skin burn!"), type = MESSAGE_TYPE_WARNING)
 					if(6)
 						injure(INJURY_BLUNT, instability * 0.15) //7.5 brute @ 50 instability
-						to_chat(src, span_danger("You feel a sharp pain as an unseen force harms your body!"))
+						to_chat(src, span_danger("You feel a sharp pain as an unseen force harms your body!"), type = MESSAGE_TYPE_WARNING)
 					if(7)
 						injure(INJURY_TOXIN, instability * 0.15, affliction = /datum/affliction/flux_sickness) //7.5 tox @ 50 instability
 					if(8)
@@ -206,18 +206,18 @@
 					if(2)
 						if(can_feel_pain())
 							apply_effect(instability * 0.7, AGONY)
-							to_chat(src, span_danger("You feel an extremly angonizing pain from all over your body!"))
+							to_chat(src, span_danger("You feel an extremly angonizing pain from all over your body!"), type = MESSAGE_TYPE_WARNING)
 					if(3)
 						apply_effect(instability * 0.5, EYE_BLUR)
-						to_chat(src, span_danger("Your eyes start to get cloudy!"))
+						to_chat(src, span_danger("Your eyes start to get cloudy!"), type = MESSAGE_TYPE_WARNING)
 					if(4)
 						electrocute_act(instability * 0.5, null)
 					if(5)
 						fire_act()
-						to_chat(src, span_danger("You spontaneously combust!"))
+						to_chat(src, span_danger("You spontaneously combust!"), type = MESSAGE_TYPE_WARNING)
 					if(6)
 						injure(INJURY_CELLULAR, instability * 0.05, affliction = /datum/affliction/flux_sickness) //5 genetic damage @ 100 instability
-						to_chat(src, span_danger("You feel your body slowly degenerate."))
+						to_chat(src, span_danger("You feel your body slowly degenerate."), type = MESSAGE_TYPE_WARNING)
 					if(7)
 						injure(INJURY_TOXIN, instability * 0.25, affliction = /datum/affliction/flux_sickness) //25 tox @ 100 instability
 
@@ -228,24 +228,24 @@
 						apply_effect(instability, IRRADIATE)
 					if(1)
 						act_message(src, null, MSG_SELF(span_danger("You suddenly feel very light-headed, and faint!")), \
-							MSG_OTHERS(span_warning("%U% suddenly collapses!")))
+							MSG_OTHERS(span_warning("%U% suddenly collapses!")), chat_type = MESSAGE_TYPE_WARNING)
 						status_at_least(STAT_PARALYZED, instability * 0.1)
 						status_at_least(STAT_SLEEPING, instability * 0.1)
 					if(2)
 						if(can_feel_pain())
 							apply_effect(instability, AGONY)
-							to_chat(src, span_danger("You feel an extremly angonizing pain from all over your body!"))
+							to_chat(src, span_danger("You feel an extremly angonizing pain from all over your body!"), type = MESSAGE_TYPE_WARNING)
 					if(3)
 						apply_effect(instability, EYE_BLUR)
-						to_chat(src, span_danger("Your eyes start to get cloudy!"))
+						to_chat(src, span_danger("Your eyes start to get cloudy!"), type = MESSAGE_TYPE_WARNING)
 					if(4)
 						electrocute_act(instability, null)
 					if(5)
 						fire_act()
-						to_chat(src, span_danger("You spontaneously combust!"))
+						to_chat(src, span_danger("You spontaneously combust!"), type = MESSAGE_TYPE_WARNING)
 					if(6)
 						injure(INJURY_CELLULAR, instability * 0.10, affliction = /datum/affliction/flux_sickness) //5 genetic damage @ 100 instability
-						to_chat(src, span_danger("You feel your body slowly degenerate."))
+						to_chat(src, span_danger("You feel your body slowly degenerate."), type = MESSAGE_TYPE_WARNING)
 					if(7)
 						injure(INJURY_TOXIN, instability * 0.40, affliction = /datum/affliction/flux_sickness) //40 tox @ 100 instability
 

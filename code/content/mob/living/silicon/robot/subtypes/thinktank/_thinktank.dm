@@ -140,7 +140,7 @@ TYPE_TABLE(/mob/living/silicon/robot/platform, robot_component_types, list( \
 			if(last_recharge_state)
 				to_chat(src, span_boldnotice("Your integrated solar panels begin recharging your battery."))
 			else
-				to_chat(src, span_danger("Your integrated solar panels cease recharging your battery."))
+				to_chat(src, span_danger("Your integrated solar panels cease recharging your battery."), type = MESSAGE_TYPE_WARNING)
 
 		if(last_recharge_state)
 			var/stored = add_power(recharger_charge_amount, src)

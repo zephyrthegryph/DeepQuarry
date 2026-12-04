@@ -42,6 +42,8 @@ GLOBAL_DATUM_INIT(test_driver, /datum/test_driver, new)
 	var/recording_dropped = 0
 	/// Chat sent through to_chat() since test_chat_reset(): mob ref text -> the plain texts, in order.
 	var/list/chat
+	/// The MESSAGE_TYPE_* each line in `chat` was sent with (null: untyped, the panel sorts it by its span class), in the same order.
+	var/list/chat_types
 
 /// One log line, as test_logs() returns it: the op key chain, how it ended, where it came from, who and what, and the text.
 /datum/test_log
@@ -94,10 +96,11 @@ GLOBAL_DATUM_INIT(test_driver, /datum/test_driver, new)
 	D.recording_dropped = 0
 	D.recorded_entities = null
 	D.chat = null
+	D.chat_types = null
 	SSinput.reset_for_test()
 
 /// to_chat() calls this in a test build: the message, markup stripped, is kept for `target` (a mob, or a client's mob).
-/proc/test_chat_note(target, html)
+/proc/test_chat_note(target, html, type)
 	var/mob/M = target
 	if(istype(target, /client))
 		var/client/C = target
@@ -111,6 +114,16 @@ GLOBAL_DATUM_INIT(test_driver, /datum/test_driver, new)
 		mine = list()
 		LAZYSET(GLOB.test_driver.chat, key, mine)
 	mine += markup.Replace("[html]", "")
+	var/list/kinds = LAZYACCESS(GLOB.test_driver.chat_types, key)
+	if(!kinds)
+		kinds = list()
+		LAZYSET(GLOB.test_driver.chat_types, key, kinds)
+	kinds += list(type)
+
+/// The type each text in test_chat_of(M) was sent with, in the same order (null for an untyped line).
+/proc/test_chat_types_of(mob/M)
+	RETURN_TYPE(/list)
+	return LAZYACCESS(GLOB.test_driver.chat_types, REF(M)) || list()
 
 /// The plain texts to_chat() sent to `M` since the last reset or test_chat_clear(), in order.
 /proc/test_chat_of(mob/M)
@@ -120,6 +133,7 @@ GLOBAL_DATUM_INIT(test_driver, /datum/test_driver, new)
 /// Forgets the chat kept so far.
 /proc/test_chat_clear()
 	GLOB.test_driver.chat = null
+	GLOB.test_driver.chat_types = null
 
 /// Zeroes the notice and spill counters (and nothing else): "since the last reset".
 /proc/test_counters_reset()

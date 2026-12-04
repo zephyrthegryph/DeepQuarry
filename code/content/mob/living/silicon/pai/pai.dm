@@ -387,7 +387,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 /// Old attack_hand, disarm: boop it shut.
 /mob/living/silicon/pai/proc/pai_interaction_boop(datum/act/op/A)
 	var/mob/user = A.actor
-	act_message(user, src, others = span_danger("%U% boops %T% on the head."))
+	act_message(user, src, others = span_danger("%U% boops %T% on the head."), chat_type = MESSAGE_TYPE_INFO)
 	close_up()
 	return OP_OK
 

@@ -171,7 +171,7 @@
 			to_chat(src, span_notice("Now teleporting."))
 			observer.forceMove(O.loc)
 		else
-			to_chat(src, span_danger("Could not locate an observer spawn point. Use the Teleport verb to jump to the station map."))
+			to_chat(src, span_danger("Could not locate an observer spawn point. Use the Teleport verb to jump to the station map."), type = MESSAGE_TYPE_WARNING)
 
 		announce_ghost_joinleave(src)
 

@@ -154,7 +154,7 @@ CAPABILITIES(/datum/antagonist)
 	if(!istype(player))
 		message_admins("[uppertext(ticker_mode().name)]: Failed to find a candidate for [role_text].")
 		return 0
-	to_chat(player.current, span_danger(span_italics("You have been selected this round as an antagonist!")))
+	to_chat(player.current, span_danger(span_italics("You have been selected this round as an antagonist!")), type = MESSAGE_TYPE_INFO)
 	message_admins("[uppertext(ticker_mode().name)]: Selected [player] as a [role_text].")
 	if(isobserver(player.current))
 		create_default(player.current)

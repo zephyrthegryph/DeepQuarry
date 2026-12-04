@@ -36,5 +36,5 @@
 		adjust_instability(5)
 	// In case NarNar comes back someday.
 	if(istype(hit_atom, /obj/singularity/narsie))
-		to_chat(user, span_danger("One does not simply abjurate Nar'sie away."))
+		to_chat(user, span_danger("One does not simply abjurate Nar'sie away."), type = MESSAGE_TYPE_WARNING)
 		adjust_instability(200)

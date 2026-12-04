@@ -127,7 +127,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 		return
 
 	if(STATE_GET(src, omen, omen_evil) && prob(0.0001) && (living_guy.stat != DEAD)) // 1 in a million
-		act_message(living_guy, null, MSG_SELF(span_danger("You suddenly burst into flames!")), MSG_OTHERS(span_danger("%U% suddenly bursts into flames!")))
+		act_message(living_guy, null, MSG_SELF(span_danger("You suddenly burst into flames!")), MSG_OTHERS(span_danger("%U% suddenly bursts into flames!")), chat_type = MESSAGE_TYPE_WARNING)
 		living_guy.emote("scream")
 		living_guy.adjust_fire_stacks(20)
 		living_guy.ignite_mob()
@@ -184,16 +184,16 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 					continue
 				living_mob.stumble_into(living_guy) //logic reversed here because the game is DUMB. This means that living_guy is stumbling into the target!
 				act_message(living_guy, living_mob, MSG_SELF(span_boldwarning("You lose your balance, slipping into %T%!")), \
-					MSG_OTHERS(span_danger("%U% loses their balance and slips into %T%!")))
+					MSG_OTHERS(span_danger("%U% loses their balance and slips into %T%!")), chat_type = MESSAGE_TYPE_WARNING)
 				omen_consume()
 				return
 
 		for(var/obj/machinery/washing_machine/evil_washer in the_turf)
 			if(evil_washer.state == 1) //Empty and open door
-				our_guy.visible_message(span_danger("[our_guy] slips near the [evil_washer] and falls in, the door shutting!"), span_boldwarning("You slip on a wet spot near the [evil_washer] and fall in, the door shutting! You're stuck!"))
+				our_guy.visible_message(span_danger("[our_guy] slips near the [evil_washer] and falls in, the door shutting!"), span_boldwarning("You slip on a wet spot near the [evil_washer] and fall in, the door shutting! You're stuck!"), chat_type = MESSAGE_TYPE_WARNING)
 				move_into(evil_washer, nameof(evil_washer.washing), our_guy)
 				evil_washer.set_state(4)
-				evil_washer.visible_message(span_danger("[evil_washer] begins its spin cycle!"))
+				evil_washer.visible_message(span_danger("[evil_washer] begins its spin cycle!"), chat_type = MESSAGE_TYPE_WARNING)
 				evil_washer.start(TRUE, STATE_GET(src, omen, omen_damage))
 				omen_consume()
 				return
@@ -204,7 +204,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 					continue
 				if(evil_disposal.loc == living_guy.loc) //Let's not do a continual loop of them falling into it as soon as they climb out, as funny as that is.
 					continue
-				our_guy.visible_message(span_danger("[our_guy] slips on a spill near the [evil_disposal] and falls in!"), span_boldwarning("You slip on a spill near the [evil_disposal] and fall in!"))
+				our_guy.visible_message(span_danger("[our_guy] slips on a spill near the [evil_disposal] and falls in!"), span_boldwarning("You slip on a spill near the [evil_disposal] and fall in!"), chat_type = MESSAGE_TYPE_WARNING)
 				living_guy.forceMove(evil_disposal)
 				evil_disposal.set_flush(TRUE)
 				living_guy.status_at_least(STAT_STUNNED, 5)
@@ -280,7 +280,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 				if(!evil_beaker.is_open_container() && (evil_beaker.reagents.total_volume > 0)) //A closed beaker is a safe beaker!
 					continue
 				act_message(living_guy, null, MSG_SELF(span_bolddanger("[evil_beaker] spills all over you!")), \
-					MSG_OTHERS(span_danger("[evil_beaker] tilts, spilling its contents on %U%!")))
+					MSG_OTHERS(span_danger("[evil_beaker] tilts, spilling its contents on %U%!")), chat_type = MESSAGE_TYPE_WARNING)
 				evil_beaker.balloon_alert_visible("[evil_beaker]'s contents splashes onto [living_guy]!")
 				evil_beaker.reagents.splash(living_guy, evil_beaker.reagents.total_volume)
 				omen_consume()
@@ -292,7 +292,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 			if(!prob(10)) //Reduce the chance further, due to the number of tables that are passed in normal play.
 				continue
 			act_message(living_guy, evil_table, MSG_SELF(span_bolddanger("You stub your toe on %T%!")), \
-				MSG_OTHERS(span_danger("%U% stubs %THEIR% toe on %T%!")))
+				MSG_OTHERS(span_danger("%U% stubs %THEIR% toe on %T%!")), chat_type = MESSAGE_TYPE_WARNING)
 			living_guy.injure(INJURY_BLUNT, 2 * STATE_GET(src, omen, omen_damage), pick(BP_L_FOOT, BP_R_FOOT), evil_table)
 			living_guy.injure(INJURY_PAIN, 25) //It REALLY hurts.
 			living_guy.status_at_least(STAT_WEAKENED, 3)
@@ -325,7 +325,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 	if(prob(30 * STATE_GET(src, omen, omen_luck)) && our_guy.get_bodypart_name(BP_HEAD)) /// Bonk!
 		play_sfx(our_guy, SFX_EFFECTS_TABLEHEADSMASH)
 		act_message(our_guy, null, MSG_SELF(span_bolddanger("You hit your head really badly falling down!")), \
-			MSG_OTHERS(span_danger("%U% hits %THEIR% head really badly falling down!")))
+			MSG_OTHERS(span_danger("%U% hits %THEIR% head really badly falling down!")), chat_type = MESSAGE_TYPE_WARNING)
 		var/max_health_coefficient = (our_guy.get_endurance() * 0.5)
 		our_guy.injure(INJURY_BLUNT, max_health_coefficient * STATE_GET(src, omen, omen_damage), BP_HEAD)
 		if(ishuman(our_guy))
@@ -444,14 +444,14 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 		if(!damage_to_inflict)
 			return
 
-		act_message(unlucky_human, null, others = span_danger("%U% accidentally [injury_verb] %THEIR% hand on [item]!"))
+		act_message(unlucky_human, null, others = span_danger("%U% accidentally [injury_verb] %THEIR% hand on [item]!"), chat_type = MESSAGE_TYPE_WARNING)
 		unlucky_human.injure(injury_kind, damage_to_inflict * STATE_GET(src, omen, omen_damage), current_hand, item)
 
 /mob/living/proc/omen_check_stairs(mob/living/unlucky_soul)
 	if(prob(3 * STATE_GET(src, omen, omen_luck))) /// Bonk!
 		play_sfx(unlucky_soul, SFX_EFFECTS_TABLEHEADSMASH)
 		act_message(unlucky_soul, null, MSG_SELF(span_bolddanger("A stair gives way and you trip to the bottom!")), \
-			MSG_OTHERS(span_danger("One of the stairs give way as %U% steps onto it, tumbling them down to the bottom!")))
+			MSG_OTHERS(span_danger("One of the stairs give way as %U% steps onto it, tumbling them down to the bottom!")), chat_type = MESSAGE_TYPE_WARNING)
 		var/max_health_coefficient = (unlucky_soul.get_endurance() * 0.09)
 		for(var/obj/item/organ/external/limb in unlucky_soul.organs) //In total, you should have 11 limbs (generally, unless you have an amputation). The full omen variant we want to leave you at 1 hp, the trait version less. As of writing, the trait version is 25% of the damage, so you take 24.75 across all limbs.
 			unlucky_soul.injure(INJURY_BLUNT, max_health_coefficient * STATE_GET(src, omen, omen_damage), limb.organ_tag)

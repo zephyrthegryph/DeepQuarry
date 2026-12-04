@@ -237,16 +237,16 @@
 			src.status_set(STAT_BLURRY, 10)
 	if(brain_damage >= 35)
 		if(7 <= rn && rn <= 9) if(src.get_active_hand())
-			to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"))
+			to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"), type = MESSAGE_TYPE_WARNING)
 			src.drop_item()
 	if(brain_damage >= 45)
 		if(10 <= rn && rn <= 12)
 			if(prob(50))
-				to_chat(src, span_danger("You suddenly black out!"))
+				to_chat(src, span_danger("You suddenly black out!"), type = MESSAGE_TYPE_WARNING)
 				src.status_at_least(STAT_PARALYZED, 10)
 				src.status_at_least(STAT_SLEEPING, 10)
 			else if(!src.lying)
-				to_chat(src, span_danger("Your legs won't respond properly, you fall down!"))
+				to_chat(src, span_danger("Your legs won't respond properly, you fall down!"), type = MESSAGE_TYPE_WARNING)
 				src.status_at_least(STAT_WEAKENED, 10)
 
 /mob/living/carbon/human/life_mutations_due()
@@ -494,7 +494,7 @@
 	if(!src.has_status(STAT_PARALYZED) && prob(30) && prob(100 * RADIATION_SPEED_COEFFICIENT)) //CNS is shutting down.
 		life_radiation_seizure()
 	if(src.get_active_hand() && prob(15)) //CNS is shutting down.
-		to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"))
+		to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"), type = MESSAGE_TYPE_WARNING)
 		src.drop_item()
 	life_radiation_irradiate_organ(organ_damage, "Radiation Induced Cancerous Growth")
 
@@ -524,7 +524,7 @@
 			to_chat(src, span_warning("Your feel exhausted."))
 			src.status_adjust(STAT_WEAKENED, 3)
 	if(rads > 300 && src.get_active_hand() && prob(15) && prob(100 * RADIATION_SPEED_COEFFICIENT)) // (6Gy) CNS is shutting down.
-		to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"))
+		to_chat(src, span_danger("Your hand won't respond properly, you drop what you're holding!"), type = MESSAGE_TYPE_WARNING)
 		src.drop_item()
 	if(rads > 700 && !src.has_status(STAT_PARALYZED) && prob(1) && prob(100 * RADIATION_SPEED_COEFFICIENT)) // (12Gy) 1 in 1000 chance per tick.
 		life_radiation_seizure()
@@ -664,7 +664,7 @@
 		src.set_breath_hazard(TRUE)
 		if (prob(15))
 			var/word = pick("extremely dizzy","short of breath","faint","confused")
-			to_chat(src, span_danger("You feel [word]."))
+			to_chat(src, span_danger("You feel [word]."), type = MESSAGE_TYPE_WARNING)
 		// Hypercapnia: the exhaled gas crowds out the breath.
 		return 0.4
 	if(exhaled_pp > safe_exhaled_max * 0.7)
@@ -735,10 +735,10 @@
 
 	if(breath_temperature <= S.breath_cold_level_1)
 		if(prob(20))
-			to_chat(src, span_danger("You feel your face freezing and icicles forming in your lungs!"))
+			to_chat(src, span_danger("You feel your face freezing and icicles forming in your lungs!"), type = MESSAGE_TYPE_WARNING)
 	else if(breath_temperature >= S.breath_heat_level_1)
 		if(prob(20))
-			to_chat(src, span_danger("You feel your face burning and a searing heat in your lungs!"))
+			to_chat(src, span_danger("You feel your face burning and a searing heat in your lungs!"), type = MESSAGE_TYPE_WARNING)
 
 	if(breath_temperature >= S.heat_discomfort_level)
 		if(breath_temperature >= S.breath_heat_level_3)
@@ -1782,7 +1782,7 @@
 		if (toxic_load >= 30 && HAS_SYNTHETIC_BIOLOGY(src))
 			if(!src.has_status(STAT_CONFUSED))
 				if(prob(5))
-					to_chat(src, span_danger("You lose directional control!"))
+					to_chat(src, span_danger("You lose directional control!"), type = MESSAGE_TYPE_WARNING)
 					src.status_at_least(STAT_CONFUSED, 10)
 		if (toxic_load >= 45 && !HAS_SYNTHETIC_BIOLOGY(src))
 			after(src, 0, TYPE_PROC_REF(/mob/living, vomit))
@@ -1888,20 +1888,20 @@
 
 	if(src.shock_stage == 40)
 		if(src.current_pain() >= 80)
-			to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"))
+			to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"), type = MESSAGE_TYPE_WARNING)
 
 	if (src.shock_stage >= 60)
 		if(src.shock_stage == 60 && !isbelly(src.loc))
 			src.automatic_custom_emote(VISIBLE_MESSAGE, "'s body becomes limp.", check_stat = TRUE)
 		if (prob(2))
 			if(src.current_pain() >= 80)
-				to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"))
+				to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"), type = MESSAGE_TYPE_WARNING)
 			src.status_at_least(STAT_WEAKENED, 20)
 
 	if(src.shock_stage >= 80)
 		if (prob(5))
 			if(src.current_pain() >= 80)
-				to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"))
+				to_chat(src, span_danger("[pick("The pain is excruciating", "Please&#44; just end the pain", "Your whole body is going numb")]!"), type = MESSAGE_TYPE_WARNING)
 				if(prob(20) && !isbelly(src.loc))
 					src.emote("pain")
 			src.status_at_least(STAT_WEAKENED, 20)
@@ -1909,7 +1909,7 @@
 	if(src.shock_stage >= 120)
 		if (prob(2))
 			if(src.current_pain() >= 80)
-				to_chat(src, span_danger("[pick("You black out", "You feel like you could die any moment now", "You are about to lose consciousness")]!"))
+				to_chat(src, span_danger("[pick("You black out", "You feel like you could die any moment now", "You are about to lose consciousness")]!"), type = MESSAGE_TYPE_WARNING)
 				if(prob(40) && !isbelly(src.loc))
 					src.emote("pain")
 			src.status_at_least(STAT_PARALYZED, 5)

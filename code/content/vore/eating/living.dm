@@ -156,7 +156,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 		var/obj/item/organ/external/affecting = get_organ(hit_zone)
 		if(!affecting || affecting.is_stump())
-			to_chat(attacker, span_danger("They are missing that limb!"))
+			to_chat(attacker, span_danger("They are missing that limb!"), type = MESSAGE_TYPE_WARNING)
 			return TRUE
 
 		open_request(src, /datum/prompt/text/body_writing, PROC_REF(body_writing_entered), answerer = attacker, subject = affecting, question = "What would you like to write on [src]'s [affecting]? (This will replace existing writing.)")

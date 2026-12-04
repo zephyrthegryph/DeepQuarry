@@ -57,7 +57,7 @@
 
 	if(!check_rights_for(client, R_HOLDER))
 		if(!CONFIG_GET(flag/dsay_allowed))
-			to_chat(src, span_danger("Deadchat is globally muted."))
+			to_chat(src, span_danger("Deadchat is globally muted."), type = MESSAGE_TYPE_WARNING)
 			return
 
 	message = encode_html_emphasis(message)
@@ -569,13 +569,13 @@
 
 /proc/fail_chat_message(user,message)
 	if(!message)
-		to_chat(user, span_danger("Your message was NOT SENT, either because it was FAR too long, or sanitized to nothing at all."))
+		to_chat(user, span_danger("Your message was NOT SENT, either because it was FAR too long, or sanitized to nothing at all."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	var/length = length(message)
 	var/posts = CEILING((length/MAX_MESSAGE_LEN), 1)
 	to_chat(user,message)
-	to_chat(user, span_danger("^ This message was NOT SENT ^ -- It was [length] characters, and the limit is [MAX_MESSAGE_LEN]. It would fit in [posts] separate messages."))
+	to_chat(user, span_danger("^ This message was NOT SENT ^ -- It was [length] characters, and the limit is [MAX_MESSAGE_LEN]. It would fit in [posts] separate messages."), type = MESSAGE_TYPE_WARNING)
 
 ///// PSAY /////
 
@@ -658,7 +658,7 @@
 	if(istype(M, /mob/living/dominated_brain))
 		var/mob/living/dominated_brain/db = M
 		if(db.loc != db.pred_body)
-			to_chat(db, span_danger("You aren't inside of a brain anymore!!!"))
+			to_chat(db, span_danger("You aren't inside of a brain anymore!!!"), type = MESSAGE_TYPE_WARNING)
 			spent(db)	//Oh no, dominated brains shouldn't exist outside of the body, so if we got here something went very wrong.
 			return
 		else
@@ -764,7 +764,7 @@
 	if(istype(M, /mob/living/dominated_brain))
 		var/mob/living/dominated_brain/db = M
 		if(db.loc != db.pred_body)
-			to_chat(db, span_danger("You aren't inside of a brain anymore!!!"))
+			to_chat(db, span_danger("You aren't inside of a brain anymore!!!"), type = MESSAGE_TYPE_WARNING)
 			spent(db)	//Oh no, dominated brains shouldn't exist outside of the body, so if we got here something went very wrong.
 			return
 		else

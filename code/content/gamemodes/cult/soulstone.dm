@@ -123,16 +123,16 @@ CAPABILITIES(/obj/structure/constructshell)
 	if(!istype(T))
 		return;
 	if(src.imprinted != "empty")
-		to_chat(U, span_danger("Capture failed!") + ": The soul stone has already been imprinted with [src.imprinted]'s mind!")
+		to_chat(U, span_danger("Capture failed!") + ": The soul stone has already been imprinted with [src.imprinted]'s mind!", type = MESSAGE_TYPE_WARNING)
 		return
 	if (!T.is_critical() && T.stat != DEAD)
-		to_chat(U, span_danger("Capture failed!") + ": Kill or maim the victim first!")
+		to_chat(U, span_danger("Capture failed!") + ": Kill or maim the victim first!", type = MESSAGE_TYPE_WARNING)
 		return
 	if(T.client == null)
-		to_chat(U, span_danger("Capture failed!") + ": The soul has already fled it's mortal frame.")
+		to_chat(U, span_danger("Capture failed!") + ": The soul has already fled it's mortal frame.", type = MESSAGE_TYPE_WARNING)
 		return
 	if(contents_count(src))
-		to_chat(U, span_danger("Capture failed!") + ": The soul stone is full! Use or free an existing soul to make room.")
+		to_chat(U, span_danger("Capture failed!") + ": The soul stone is full! Use or free an existing soul to make room.", type = MESSAGE_TYPE_WARNING)
 		return
 
 	for(var/obj/item/W in contents_of(T))
@@ -176,13 +176,13 @@ CAPABILITIES(/obj/structure/constructshell)
 	if(!istype(T))
 		return;
 	if (T.stat == DEAD)
-		to_chat(U, span_danger("Capture failed!") + ": The shade has already been banished!")
+		to_chat(U, span_danger("Capture failed!") + ": The shade has already been banished!", type = MESSAGE_TYPE_WARNING)
 		return
 	if(contents_count(src))
-		to_chat(U, span_danger("Capture failed!") + ": The soul stone is full! Use or free an existing soul to make room.")
+		to_chat(U, span_danger("Capture failed!") + ": The soul stone is full! Use or free an existing soul to make room.", type = MESSAGE_TYPE_WARNING)
 		return
 	if(T.name != src.imprinted)
-		to_chat(U, span_danger("Capture failed!") + ": The soul stone has already been imprinted with [src.imprinted]'s mind!")
+		to_chat(U, span_danger("Capture failed!") + ": The soul stone has already been imprinted with [src.imprinted]'s mind!", type = MESSAGE_TYPE_WARNING)
 		return
 
 	T.forceMove(src) //put shade in stone
@@ -197,7 +197,7 @@ CAPABILITIES(/obj/structure/constructshell)
 /obj/item/soulstone/proc/transfer_construct(obj/structure/constructshell/T,mob/U)
 	var/mob/living/simple_mob/construct/shade/A = locate_within(src, /mob/living/simple_mob/construct/shade)
 	if(!A)
-		to_chat(U, span_danger("Capture failed!") + ": The soul stone is empty! Go kill someone!")
+		to_chat(U, span_danger("Capture failed!") + ": The soul stone is empty! Go kill someone!", type = MESSAGE_TYPE_WARNING)
 		return;
 	open_request(src, /datum/prompt/choice, PROC_REF(construct_type_chosen), answerer = U, choices = possible_constructs, subject = T, title = "Construct Type", question = "Please choose which type of construct you wish to create.", ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, timeout = 0)
 

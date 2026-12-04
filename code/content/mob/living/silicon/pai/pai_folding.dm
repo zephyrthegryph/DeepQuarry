@@ -21,7 +21,7 @@
 		return
 
 	if(is_folding_unsafe(loc.loc))
-		to_chat(src, span_danger("It's not safe to unfold while inside a [loc.loc]!"))
+		to_chat(src, span_danger("It's not safe to unfold while inside a [loc.loc]!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(card.projector != PP_FUNCTIONAL && card.emitter != PP_FUNCTIONAL)
@@ -103,7 +103,7 @@
 
 	// some snowflake locations where we really shouldn't fold up...
 	if(is_folding_unsafe(loc))
-		to_chat(src, span_danger("It's not safe to fold up while inside a [loc]!"))
+		to_chat(src, span_danger("It's not safe to fold up while inside a [loc]!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	release_vore_contents(FALSE)

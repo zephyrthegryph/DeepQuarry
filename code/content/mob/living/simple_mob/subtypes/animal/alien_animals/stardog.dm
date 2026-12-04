@@ -612,7 +612,7 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 			return
 		var/ourmob = pickweight(mob_list)
 		var/mob/living/simple_mob/s = new ourmob(get_turf(src))
-		visible_message(span_danger("\The [s] tumbles out of \the [src]!"))
+		visible_message(span_danger("\The [s] tumbles out of \the [src]!"), chat_type = MESSAGE_TYPE_INFO)
 		//legacy ai_holder.hostile/retaliate replaced with brain API.
 		s.ai_brain?.set_attack_on_sight(FALSE)
 		s.set_ghostjoin(TRUE)
@@ -1139,7 +1139,7 @@ CAPABILITIES(/obj/effect/dog_teleporter)
 	if(!go)
 		return
 
-	visible_message(span_danger("\The [AM] passes through \the [src]!"))
+	visible_message(span_danger("\The [AM] passes through \the [src]!"), chat_type = MESSAGE_TYPE_INFO)
 	if(throw_through)	//We will throw the target to the south!
 		var/turf/throwtarg = locate(target.x, (target.y - 5), target.z)
 		AM.throw_at(throwtarg, 10, 1)	//reverbfart.ogg

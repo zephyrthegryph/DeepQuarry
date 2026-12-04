@@ -93,8 +93,8 @@
 		return
 	return ..()
 
-/mob/show_message(msg, type, alt, alt_type)
-	test_chat_note(src, msg) // a test mob has no client: the driver keeps what it would have been shown
+/mob/show_message(msg, type, alt, alt_type, chat_type)
+	test_chat_note(src, msg, chat_type) // a test mob has no client: the driver keeps what it would have been shown
 	return ..()
 
 /world/Error(exception/E, datum/e_src)

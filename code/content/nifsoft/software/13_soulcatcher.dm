@@ -384,7 +384,7 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul)
 		return FALSE
 	.=..()
 
-/mob/living/carbon/brain/caught_soul/show_message(msg, type, alt, alt_type)
+/mob/living/carbon/brain/caught_soul/show_message(msg, type, alt, alt_type, chat_type)
 	if(ext_blind || !client)
 		return FALSE
 	..()

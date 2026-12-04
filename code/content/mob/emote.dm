@@ -15,12 +15,12 @@
 /mob/proc/emote_dead(message)
 
 	if(client.prefs.muted & MUTE_DEADCHAT)
-		to_chat(src, span_danger("You cannot send deadchat emotes (muted)."))
+		to_chat(src, span_danger("You cannot send deadchat emotes (muted)."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(!admin_require(client, R_HOLDER, "emote_dead", FALSE))
 		if(!CONFIG_GET(flag/dsay_allowed))
-			to_chat(src, span_danger("Deadchat is globally muted."))
+			to_chat(src, span_danger("Deadchat is globally muted."), type = MESSAGE_TYPE_WARNING)
 			return
 
 

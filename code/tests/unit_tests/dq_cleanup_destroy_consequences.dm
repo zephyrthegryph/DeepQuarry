@@ -26,20 +26,20 @@ CAPABILITIES(/obj/dq_cleanup_micro_holder)
 
 /obj/structure/micro_tunnel/dq_cleanup_capture
 	var/list/captured_messages
-/obj/structure/micro_tunnel/dq_cleanup_capture/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>")
+/obj/structure/micro_tunnel/dq_cleanup_capture/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>", chat_type)
 	LAZYADD(captured_messages, message)
 	return ..()
 
 /obj/structure/gargoyle/dq_cleanup_capture
 	color = "#123456"
 	var/list/captured_messages
-/obj/structure/gargoyle/dq_cleanup_capture/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>")
+/obj/structure/gargoyle/dq_cleanup_capture/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>", chat_type)
 	LAZYADD(captured_messages, message)
 	return ..()
 
 /obj/item/telecube/dq_cleanup_capture
 	var/list/captured_messages
-/obj/item/telecube/dq_cleanup_capture/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>")
+/obj/item/telecube/dq_cleanup_capture/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>", chat_type)
 	LAZYADD(captured_messages, message)
 	return ..()
 

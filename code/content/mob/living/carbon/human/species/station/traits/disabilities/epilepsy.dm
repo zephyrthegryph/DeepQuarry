@@ -17,7 +17,7 @@ CAPABILITY_TYPE(epilepsy_disability, CAP_DISABILITY_EPILEPSY, /datum/capability/
 		for(var/mob/O in viewers(owner, null))
 			if(O == owner)
 				continue
-			O.show_message(span_danger("[owner] starts having a seizure!"), 1)
+			O.show_message(span_danger("[owner] starts having a seizure!"), 1, chat_type = MESSAGE_TYPE_WARNING)
 		owner.status_at_least(STAT_PARALYZED, 10)
 		owner.status_at_least(STAT_SLEEPING, 10)
 		owner.status_adjust(STAT_JITTERY, 1000)

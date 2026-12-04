@@ -22,12 +22,12 @@ CAPABILITIES(/obj/item/melee/cultblade)
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
 		var/obj/item/organ/external/affecting = H.get_organ(zone)
-		to_chat(user, span_danger("An inexplicable force rips through your [affecting.name], tearing the sword from your grasp!"))
+		to_chat(user, span_danger("An inexplicable force rips through your [affecting.name], tearing the sword from your grasp!"), type = MESSAGE_TYPE_WARNING)
 		//random amount of damage between half of the blade's force and the full force of the blade.
 		user.injure(INJURY_CUT, rand(combat_of(src).force/2, combat_of(src).force), zone, src)
 		user.status_at_least(STAT_WEAKENED, 5)
 	else if(!istype(user, /mob/living/simple_mob/construct))
-		to_chat(user, span_danger("An inexplicable force rips through you, tearing the sword from your grasp!"))
+		to_chat(user, span_danger("An inexplicable force rips through you, tearing the sword from your grasp!"), type = MESSAGE_TYPE_WARNING)
 	else
 		to_chat(user, span_critical("The blade hisses, forcing itself from your manipulators. \The [src] will only allow mortals to wield it against foes, not kin."))
 

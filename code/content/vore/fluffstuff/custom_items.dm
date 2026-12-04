@@ -848,7 +848,7 @@ CAPABILITIES(/obj/item/clothing/accessory/flops)
 
 /obj/item/clothing/accessory/badge/holo/detective/ruda/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
 	act_message(user, M, MSG_SELF(span_danger("You invade %T%'s personal space, thrusting [src] into their face with an insistent huff.")), \
-		MSG_OTHERS(span_danger("%U% invades %T%'s personal space, thrusting [src] into their face with an insistent huff.")))
+		MSG_OTHERS(span_danger("%U% invades %T%'s personal space, thrusting [src] into their face with an insistent huff.")), chat_type = MESSAGE_TYPE_INFO)
 	user.do_attack_animation(M)
 	user.setClickCooldown(DEFAULT_QUICK_COOLDOWN) //to prevent spam
 	return ITEM_INTERACT_SUCCESS
@@ -1076,7 +1076,7 @@ CAPABILITIES(/obj/item/melee/fluffstuff)
 	if (active)
 		if (CLUMSY_HARM_CHANCE(user))
 			act_message(user, src, MSG_SELF(span_danger("You accidentally cut yourself with %T%.")), \
-				MSG_OTHERS(span_danger("%U% accidentally cuts %THEMSELVES% with %T%.")))
+				MSG_OTHERS(span_danger("%U% accidentally cuts %THEMSELVES% with %T%.")), chat_type = MESSAGE_TYPE_WARNING)
 			user.injure(INJURY_CUT, 5, source = src)
 			user.injure(INJURY_BURN, 5, source = src)
 		deactivate(user)

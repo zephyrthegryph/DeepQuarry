@@ -214,12 +214,12 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 	// If you're muzzled, you can only speak sign language
 	// However, sign language is handled above.
 	if(is_muzzled())
-		to_chat(src, span_danger("You're muzzled and cannot speak!"))
+		to_chat(src, span_danger("You're muzzled and cannot speak!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	// A closed airway or failing lungs leave no breath to speak with.
 	if(action_blocked(ACTION_BLOCK_SPEECH))
-		to_chat(src, span_danger("You can't get enough breath to speak!"))
+		to_chat(src, span_danger("You can't get enough breath to speak!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	//Whisper vars

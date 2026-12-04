@@ -56,6 +56,6 @@
 			display_name = tool
 		else
 			display_name = "object"
-		to_chat(src, span_danger("Your [hand_form] are not fit for use of \the [display_name]."))
+		to_chat(src, span_danger("Your [hand_form] are not fit for use of \the [display_name]."), type = MESSAGE_TYPE_WARNING)
 	return humanoid_hands
 

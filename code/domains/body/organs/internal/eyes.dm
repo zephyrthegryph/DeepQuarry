@@ -117,7 +117,7 @@ CAPABILITY_DEF(robotic_eyes, CAP_ROBOTIC_EYES, key = NONE)
 	var/oldbroken = is_broken()
 	. = ..()
 	if(is_broken() && !oldbroken && owner && !owner.stat)
-		to_chat(owner, span_danger("You go blind!"))
+		to_chat(owner, span_danger("You go blind!"), type = MESSAGE_TYPE_WARNING)
 
 /obj/item/organ/internal/eyes/organ_tick(cycles) //Eye damage replaces the old eye_stat var.
 	..()

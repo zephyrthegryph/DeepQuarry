@@ -260,7 +260,7 @@ CAPABILITIES(/mob/living/silicon/robot/drone)
 	return TRUE
 
 /mob/living/silicon/robot/drone/apply_upgrade(obj/item/borg/upgrade/U, mob/user)
-	to_chat(user, span_danger("\The [src] is not compatible with \the [U]."))
+	to_chat(user, span_danger("\The [src] is not compatible with \the [U]."), type = MESSAGE_TYPE_WARNING)
 	return FALSE
 
 /// A drone's interface doesn't lock; an ID swipe on a dead drone reboots it.
@@ -268,13 +268,13 @@ CAPABILITIES(/mob/living/silicon/robot/drone)
 	if(stat != DEAD)
 		return FALSE
 	if(!CONFIG_GET(flag/allow_drone_spawn) || emagged || vitality() <= 0) //It's dead, Dave.
-		to_chat(user, span_danger("The interface is fried, and a distressing burned smell wafts from the robot's interior. You're not rebooting this one."))
+		to_chat(user, span_danger("The interface is fried, and a distressing burned smell wafts from the robot's interior. You're not rebooting this one."), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 	if(!allowed(user))
-		to_chat(user, span_danger("Access denied."))
+		to_chat(user, span_danger("Access denied."), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 	act_message(user, src, MSG_SELF(span_danger(">You swipe your ID card through %T%, attempting to reboot it.")), \
-		MSG_OTHERS(span_danger("%U% swipes %THEIR% ID card through %T%, attempting to reboot it.")))
+		MSG_OTHERS(span_danger("%U% swipes %THEIR% ID card through %T%, attempting to reboot it.")), chat_type = MESSAGE_TYPE_INFO)
 	var/drones = 0
 	for(var/mob/living/silicon/robot/drone/D in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		drones++
@@ -288,21 +288,21 @@ CAPABILITIES(/mob/living/silicon/robot/drone)
 
 /mob/living/silicon/robot/drone/on_emag(remaining_charges, mob/user, obj/item/emag_source)
 	if(!client || stat == DEAD)
-		to_chat(user, span_danger("There's not much point subverting this heap of junk."))
+		to_chat(user, span_danger("There's not much point subverting this heap of junk."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(emagged)
-		to_chat(src, span_danger("\The [user] attempts to load subversive software into you, but your hacked subroutines ignore the attempt."))
-		to_chat(user, span_danger("You attempt to subvert [src], but the sequencer has no effect."))
+		to_chat(src, span_danger("\The [user] attempts to load subversive software into you, but your hacked subroutines ignore the attempt."), type = MESSAGE_TYPE_WARNING)
+		to_chat(user, span_danger("You attempt to subvert [src], but the sequencer has no effect."), type = MESSAGE_TYPE_WARNING)
 		return
 
-	to_chat(user, span_danger("You swipe the sequencer across [src]'s interface and watch its eyes flicker."))
-	to_chat(src, span_danger("You feel a sudden burst of malware loaded into your execute-as-root buffer. Your tiny brain methodically parses, loads and executes the script."))
+	to_chat(user, span_danger("You swipe the sequencer across [src]'s interface and watch its eyes flicker."), type = MESSAGE_TYPE_WARNING)
+	to_chat(src, span_danger("You feel a sudden burst of malware loaded into your execute-as-root buffer. Your tiny brain methodically parses, loads and executes the script."), type = MESSAGE_TYPE_WARNING)
 
 	subvert_laws(user)
 
 	to_chat(src, span_infoplain(span_bold("Obey these laws:\n") + laws.get_formatted_laws()))
-	to_chat(src, span_danger("ALERT: [user.real_name] is your new master. Obey your new laws and [user.p_their()] commands."))
+	to_chat(src, span_danger("ALERT: [user.real_name] is your new master. Obey your new laws and [user.p_their()] commands."), type = MESSAGE_TYPE_WARNING)
 	return 1
 
 //DRONE LIFE/DEATH
@@ -319,18 +319,18 @@ CAPABILITIES(/mob/living/silicon/robot/drone)
 /mob/living/silicon/robot/drone/proc/law_resync()
 	if(stat != DEAD)
 		if(emagged)
-			to_chat(src, span_danger("You feel something attempting to modify your programming, but your hacked subroutines are unaffected."))
+			to_chat(src, span_danger("You feel something attempting to modify your programming, but your hacked subroutines are unaffected."), type = MESSAGE_TYPE_WARNING)
 		else
-			to_chat(src, span_danger("A reset-to-factory directive packet filters through your data connection, and you obediently modify your programming to suit it."))
+			to_chat(src, span_danger("A reset-to-factory directive packet filters through your data connection, and you obediently modify your programming to suit it."), type = MESSAGE_TYPE_WARNING)
 			full_law_reset()
 			show_laws()
 
 /mob/living/silicon/robot/drone/proc/shut_down()
 	if(stat != DEAD)
 		if(emagged)
-			to_chat(src, span_danger("You feel a system kill order percolate through your tiny brain, but it doesn't seem like a good idea to you."))
+			to_chat(src, span_danger("You feel a system kill order percolate through your tiny brain, but it doesn't seem like a good idea to you."), type = MESSAGE_TYPE_WARNING)
 		else
-			to_chat(src, span_danger("You feel a system kill order percolate through your tiny brain, and you obediently destroy yourself."))
+			to_chat(src, span_danger("You feel a system kill order percolate through your tiny brain, and you obediently destroy yourself."), type = MESSAGE_TYPE_WARNING)
 			death()
 
 /mob/living/silicon/robot/drone/proc/full_law_reset()

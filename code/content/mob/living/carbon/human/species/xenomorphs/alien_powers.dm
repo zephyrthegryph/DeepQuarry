@@ -22,20 +22,20 @@
 
 	var/obj/item/organ/internal/xenos/plasmavessel/P = organ_in(O_PLASMA)
 	if(!istype(P))
-		to_chat(src, span_danger("Your plasma vessel has been removed!"))
+		to_chat(src, span_danger("Your plasma vessel has been removed!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(needs_organ)
 		var/obj/item/organ/internal/I = organ_in(needs_organ)
 		if(!I)
-			to_chat(src, span_danger("Your [needs_organ] has been removed!"))
+			to_chat(src, span_danger("Your [needs_organ] has been removed!"), type = MESSAGE_TYPE_WARNING)
 			return
 		else if((I.status & ORGAN_CUT_AWAY) || I.is_broken())
-			to_chat(src, span_danger("Your [needs_organ] is too damaged to function!"))
+			to_chat(src, span_danger("Your [needs_organ] is too damaged to function!"), type = MESSAGE_TYPE_WARNING)
 			return
 
 	if(P.stored_plasma < cost)
-		to_chat(src, span_danger("We lack the plasma reserves to perform that task.")) // It's PLASMA, not PHORON. Fuck I hate mass edits.
+		to_chat(src, span_danger("We lack the plasma reserves to perform that task."), type = MESSAGE_TYPE_WARNING) // It's PLASMA, not PHORON. Fuck I hate mass edits.
 		return 0
 
 	if(needs_foundation)
@@ -46,7 +46,7 @@
 			if(!(istype(T,/turf/space)))
 				has_foundation = 1
 		if(!has_foundation)
-			to_chat(src, span_danger("You need a solid foundation to do that on."))
+			to_chat(src, span_danger("You need a solid foundation to do that on."), type = MESSAGE_TYPE_WARNING)
 			return 0
 
 	P.stored_plasma -= cost
@@ -358,7 +358,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 	var/use_hand = "left"
 	if(get_equipped_item(SLOT_ID_HAND_L))
 		if(get_equipped_item(SLOT_ID_HAND_R))
-			to_chat(src, span_danger("You need to have one hand free to grab someone."))
+			to_chat(src, span_danger("You need to have one hand free to grab someone."), type = MESSAGE_TYPE_WARNING)
 			return
 		else
 			use_hand = "right"
@@ -382,16 +382,16 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 		return
 
 	if(stat || has_status(STAT_PARALYZED) || has_status(STAT_STUNNED) || has_status(STAT_WEAKENED) || lying)
-		to_chat(src, span_danger("You cannot do that in your current state."))
+		to_chat(src, span_danger("You cannot do that in your current state."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	var/obj/item/grab/G = locate_within(src, /obj/item/grab)
 	if(!G || !istype(G))
-		to_chat(src, span_danger("You are not grabbing anyone."))
+		to_chat(src, span_danger("You are not grabbing anyone."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(G.state < GRAB_AGGRESSIVE)
-		to_chat(src, span_danger("You must have an aggressive grab to slaughter your prey!"))
+		to_chat(src, span_danger("You must have an aggressive grab to slaughter your prey!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))

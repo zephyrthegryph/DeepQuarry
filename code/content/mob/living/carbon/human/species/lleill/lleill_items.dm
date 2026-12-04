@@ -367,7 +367,7 @@ CAPABILITIES(/obj/item/glamour_unstable)
 	var/mob/living/M = user
 	if(!istype(M))
 		return OP_OK
-	act_message(user, src, MSG_SELF(span_danger("You trigger %T%!")), MSG_OTHERS(span_warning("%U% triggers %T%!")))
+	act_message(user, src, MSG_SELF(span_danger("You trigger %T%!")), MSG_OTHERS(span_warning("%U% triggers %T%!")), chat_type = MESSAGE_TYPE_INFO)
 	fx_sparks(get_turf(src), 5)
 	var/effect_choice = rand(1,4)
 	switch(effect_choice)

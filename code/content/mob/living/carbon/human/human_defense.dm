@@ -210,7 +210,7 @@ emp_act
 
 	var/obj/item/organ/external/affecting = get_organ(hit_zone)
 	if (!affecting || affecting.is_stump())
-		to_chat(user, span_danger("They are missing that limb!"))
+		to_chat(user, span_danger("They are missing that limb!"), type = MESSAGE_TYPE_WARNING)
 		return null
 
 	return hit_zone
