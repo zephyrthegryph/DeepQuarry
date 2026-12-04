@@ -19,14 +19,13 @@ import {
   IMAGE_RETRY_MESSAGE_AGE,
   MESSAGE_PRUNE_INTERVAL,
   MESSAGE_TYPE_INTERNAL,
-  MESSAGE_TYPE_UNKNOWN,
-  MESSAGE_TYPES,
 } from './constants';
 import { createMessageNode } from './messageNode';
 import {
   adminPageOnly,
   canPageAcceptType,
   canStoreType,
+  resolveMessageType,
   createMessage,
   isSameMessage,
   serializeMessage,
@@ -808,12 +807,12 @@ class ChatRenderer {
       // Store the node in the message
       message.node = node;
       // Query all possible selectors to find out the message type
-      if (!message.type) {
-        const typeDef = MESSAGE_TYPES.find(
-          (typeDef) => typeDef.selector && node.querySelector(typeDef.selector),
-        );
-        message.type = typeDef?.type || MESSAGE_TYPE_UNKNOWN;
-      }
+      // A type DM set is kept; else the selectors sort it; else it is filed as Info
+      message.type = resolveMessageType(
+        message.type,
+        node,
+        (message.text || message.html || '').toString().slice(0, 120),
+      );
       updateMessageBadge(message);
       if (!countByType[message.type]) {
         countByType[message.type] = 0;

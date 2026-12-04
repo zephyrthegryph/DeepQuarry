@@ -6,8 +6,48 @@
 
 import { createUuid } from 'tgui-core/uuid';
 
-import { MESSAGE_TYPE_INTERNAL, MESSAGE_TYPES } from './constants';
+import { createLogger } from 'tgui/logging';
+import {
+  MESSAGE_TYPE_FALLBACK,
+  MESSAGE_TYPE_INTERNAL,
+  MESSAGE_TYPES,
+} from './constants';
 import type { Page, SerializedMessage } from './types';
+
+const logger = createLogger('chatType');
+
+/**
+ * The category a message is shown under: the type it carries if the panel knows it,
+ * else the first type whose selector matches its markup, else the fallback (Info).
+ * Nothing is ever left without a category, so nothing is dropped; where an
+ * untyped message came from is logged so its sender can be given a type.
+ */
+export function resolveMessageType(
+  type: string | undefined,
+  node: ParentNode | null,
+  source?: string,
+): string {
+  if (
+    type &&
+    (type.startsWith(MESSAGE_TYPE_INTERNAL) ||
+      MESSAGE_TYPES.some((def) => def.type === type))
+  ) {
+    return type;
+  }
+  const typeDef = node
+    ? MESSAGE_TYPES.find((def) => def.selector && node.querySelector(def.selector))
+    : undefined;
+  if (typeDef) {
+    return typeDef.type;
+  }
+  logger.debug(
+    'untyped chat message filed under',
+    MESSAGE_TYPE_FALLBACK,
+    type ? `(unknown type "${type}")` : '',
+    source ?? '',
+  );
+  return MESSAGE_TYPE_FALLBACK;
+}
 
 export function canPageAcceptType(page: Page, type: string): boolean {
   return type.startsWith(MESSAGE_TYPE_INTERNAL) || page.acceptedTypes[type];

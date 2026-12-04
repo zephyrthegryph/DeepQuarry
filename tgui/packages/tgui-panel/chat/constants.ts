@@ -14,8 +14,8 @@ export const IMAGE_RETRY_DELAY = 250;
 export const IMAGE_RETRY_LIMIT = 10;
 export const IMAGE_RETRY_MESSAGE_AGE = 60000;
 
-// Default message type
-export const MESSAGE_TYPE_UNKNOWN = 'unknown';
+// A message that names no known type and matches no selector is filed here
+export const MESSAGE_TYPE_FALLBACK = 'info';
 
 // Internal message type
 export const MESSAGE_TYPE_INTERNAL = 'internal';
@@ -182,11 +182,6 @@ export const MESSAGE_TYPES: MessageType[] = [
     name: 'Chat prints',
     description: 'Chat outputs of ooc notes or vorebelly exports',
     selector: '.chatexport',
-  },
-  {
-    type: MESSAGE_TYPE_UNKNOWN,
-    name: 'Unsorted',
-    description: 'Everything we could not sort, always enabled',
   },
   // Admin stuff
   {

@@ -22,3 +22,12 @@
 	TEST_ASSERT_EQUAL(length(all), CHAT_HISTORY_SIZE, "the ring keeps exactly its size")
 	TEST_ASSERT_EQUAL(all[1], "message 25", "starting at the oldest still kept")
 	TEST_ASSERT_EQUAL(all[length(all)], "message [CHAT_HISTORY_SIZE + 24]", "and ending at the newest")
+
+// to_chat() gives a bare sentence the Info category (chat_resolve_type); a named type stays, and markup is left for the panel to sort.
+/datum/unit_test/dq_chat_type_resolved
+/datum/unit_test/dq_chat_type_resolved/Run()
+	TEST_ASSERT_EQUAL(chat_resolve_type(null, "A plain sentence.", null), MESSAGE_TYPE_INFO, "a bare sentence is Info")
+	TEST_ASSERT_EQUAL(chat_resolve_type(null, null, "Plain text."), MESSAGE_TYPE_INFO, "so is plain text")
+	TEST_ASSERT_EQUAL(chat_resolve_type(MESSAGE_TYPE_RADIO, "A plain sentence.", null), MESSAGE_TYPE_RADIO, "a named type is kept")
+	TEST_ASSERT_NULL(chat_resolve_type(null, "<span class='say'>hi</span>", null), "markup is sorted by the panel")
+	TEST_ASSERT_EQUAL(MESSAGE_TYPE_CHATPRINT, "chatprint", "the chat print type matches the panel's")

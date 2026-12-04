@@ -30,7 +30,7 @@ GLOBAL_VAR_INIT(floorIsLava, 0)
 			continue
 
 		if(check_rights_for(C, rights))
-			to_chat(C, message)
+			to_chat(C, message, type = MESSAGE_TYPE_ADMINLOG)
 
 ///////////////////////////////////////////////////////////////////////////////////////////////Panels
 

@@ -4,6 +4,20 @@
  */
 
 /**
+ * The category a chat message goes to. A message that names one keeps it. One that does not and carries no markup at all
+ * (a bare sentence, so nothing for the panel to sort it by) is plain game information; a message with markup is sorted
+ * by the panel from its span classes, and the panel files what it cannot sort under Info and logs where it came from.
+ */
+/proc/chat_resolve_type(type, html, text)
+	if(type)
+		return type
+	if(findtext(html, "<") || findtext(html, "class="))
+		return null
+	if(!html && !text)
+		return null
+	return MESSAGE_TYPE_INFO
+
+/**
  * Circumvents the message queue and sends the message
  * to the recipient (target) as soon as possible.
  */
@@ -34,6 +48,7 @@
 
 	// Build a message
 	var/message = list()
+	type = chat_resolve_type(type, html, text)
 	if(type) message["type"] = type
 	if(text) message["text"] = text
 	if(html) message["html"] = html
@@ -99,6 +114,7 @@
 
 	// Build a message
 	var/message = list()
+	type = chat_resolve_type(type, html, text)
 	if(type) message["type"] = type
 	if(text) message["text"] = text
 	if(html) message["html"] = html

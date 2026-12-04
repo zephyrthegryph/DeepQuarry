@@ -2,9 +2,8 @@ import { store } from '../events/store';
 import { gameAtom } from '../game/atoms';
 import type { GameAtom } from '../game/types';
 import { storedSettingsAtom } from '../settings/atoms';
-import { MESSAGE_TYPE_UNKNOWN, MESSAGE_TYPES } from './constants';
 import { createMessageNode } from './messageNode';
-import { canPageAcceptType } from './model';
+import { canPageAcceptType, resolveMessageType } from './model';
 import type { Page, SerializedMessage } from './types';
 
 export function exportToDisk(
@@ -95,13 +94,7 @@ async function getRound(
                 const node = createMessageNode();
                 node.innerHTML = msg.html ? msg.html : '';
 
-                if (!msg.type) {
-                  const typeDef = MESSAGE_TYPES.find(
-                    (typeDef) =>
-                      typeDef.selector && node.querySelector(typeDef.selector),
-                  );
-                  msg.type = typeDef?.type || MESSAGE_TYPE_UNKNOWN;
-                }
+                msg.type = resolveMessageType(msg.type, node);
 
                 msg.html = node.outerHTML;
 
