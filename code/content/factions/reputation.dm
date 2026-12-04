@@ -23,6 +23,33 @@ GLOBAL_LIST_INIT(reputation_affiliation_choices, list(AFFILIATION_HOSTILE, AFFIL
 		total += reputation_for_affiliation(affiliations[faction_id] || AFFILIATION_NEUTRAL)
 	return total
 
+/// Faction ids that older saves hold, mapped to the faction that replaced them.
+GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list(
+	REPUTATION_FACTION_LEGACY_CHIMERA = REPUTATION_FACTION_XION,
+))
+
+/// Returns `source` (an assoc list of faction id to value) with every legacy faction id moved to
+/// its replacement, logging each move. A value already saved under the replacement id wins.
+/// `origin` names the loader for the log line. Returns the list unchanged when it holds no legacy id.
+/proc/reputation_migrate_legacy_ids(list/source, origin)
+	if(!islist(source))
+		return source
+	var/list/result = source
+	for(var/legacy_id in GLOB.reputation_legacy_faction_ids)
+		if(!(legacy_id in result))
+			continue
+		var/current_id = GLOB.reputation_legacy_faction_ids[legacy_id]
+		if(result == source)
+			result = source.Copy()
+		var/legacy_value = result[legacy_id]
+		result -= legacy_id
+		if(current_id in result)
+			log_world("REPUTATION_MIGRATE [origin]: dropped legacy faction '[legacy_id]' ([legacy_value]); '[current_id]' already has a value")
+			continue
+		result[current_id] = legacy_value
+		log_world("REPUTATION_MIGRATE [origin]: moved legacy faction '[legacy_id]' to '[current_id]' (value [legacy_value])")
+	return result
+
 /proc/reputation_rank(value)
 	if(value <= REPUTATION_HATED)
 		return "Hated"
@@ -81,15 +108,15 @@ GLOBAL_LIST_INIT(reputation_affiliation_choices, list(AFFILIATION_HOSTILE, AFFIL
 	grid_y = 1
 	description = "The principal human interstellar government, represented by its civil administration, diplomatic service, Fleet, and Army. It regulates much of the space in which NanoTrasen operates."
 
-/datum/reputation_faction/chimera
-	id = REPUTATION_FACTION_CHIMERA
-	name = "Chimera Genetics Corporation"
-	short_name = "Chimera Genetics"
-	acronym = "CGC"
-	color = "#7b3f95"
+/datum/reputation_faction/xion
+	id = REPUTATION_FACTION_XION
+	name = "Xion Manufacturing Group"
+	short_name = "Xion"
+	acronym = "XMG"
+	color = "#d4811f"
 	grid_x = 1
 	grid_y = 2
-	description = "A Titan-based biotechnology corporation specializing in designer flora, fauna, bodies, and extensive genetic modification. Its best-known products include the contract-loyal Drake bioform line."
+	description = "The dominant supplier of industrial and frontier equipment: mining exosuits, factory machinery, and rugged positronic chassis. Xion leases rather than sells its hardware and litigates patent disputes ruthlessly, which makes it a favourite of Commonwealth engineers and a resented landlord to frontier crews whose field repairs void the lease."
 
 /datum/reputation_faction/eclipse
 	id = REPUTATION_FACTION_ECLIPSE

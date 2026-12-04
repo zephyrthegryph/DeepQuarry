@@ -1,11 +1,11 @@
 /datum/contract_definition/social/program/advanced_alloy_trial
 	id = "advanced_alloy_trial"
 	title = "Advanced Alloy Trial"
-	description = "Chimera Applied Materials requests a traceable multi-component alloy with balanced performance, prepared and qualified aboard the station."
+	description = "Xion Manufacturing requests a traceable multi-component alloy with balanced performance, prepared and qualified aboard the station."
 	scope = CONTRACT_SCOPE_DEPARTMENT
 	department = DEPARTMENT_RESEARCH
-	issuer_name = "Chimera Applied Materials"
-	issuer_faction = REPUTATION_FACTION_CHIMERA
+	issuer_name = "Xion Manufacturing Group"
+	issuer_faction = REPUTATION_FACTION_XION
 	reward = 3400
 	expected_duration = 90 MINUTES
 
@@ -19,7 +19,7 @@
 	)
 	var/list/profile = pick(profiles)
 	contract.title = profile["name"]
-	contract.description = "Produce [profile["purpose"]] and submit a qualified batch for Chimera's materials trial. Composition and treatment are at Research's discretion."
+	contract.description = "Produce [profile["purpose"]] and submit a qualified batch for Xion's materials trial. Composition and treatment are at Research's discretion."
 	add_social_role(contract, "metallurgist", "Process metallurgist", "Selects feedstock and develops a reproducible treatment route.", list(DEPARTMENT_RESEARCH), 1, 4)
 	add_social_role(contract, "evaluator", "Operational evaluator", "Examines the physical workpiece and proposes a station use for the alloy.", list(DEPARTMENT_ENGINEERING, DEPARTMENT_CARGO, DEPARTMENT_SECURITY), 1, 4)
 	var/list/checks = profile["checks"]

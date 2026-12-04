@@ -7696,10 +7696,10 @@
 				"covert": 0
 			},
 			{
-				"id": "chimera_biologics",
-				"name": "Chimera Biologics Exchange",
+				"id": "xion_industrial",
+				"name": "Xion Industrial Leasing Exchange",
 				"description": "A biotechnology exchange specializing in living products and clinical inputs.",
-				"faction": "Chimera Genetics",
+				"faction": "Xion",
 				"color": "#7b3f95",
 				"standing": {
 					"layers": [
@@ -8011,8 +8011,8 @@
 			},
 			{
 				"id": "MKT-L-11",
-				"counterparty_id": "chimera_biologics",
-				"counterparty": "Chimera Biologics Exchange",
+				"counterparty_id": "xion_industrial",
+				"counterparty": "Xion Industrial Leasing Exchange",
 				"name": "Medical surplus equipment",
 				"description": "Assorted surplus medical equipment. Requires Medical access.",
 				"group": "Medical",
@@ -8029,8 +8029,8 @@
 			},
 			{
 				"id": "MKT-L-12",
-				"counterparty_id": "chimera_biologics",
-				"counterparty": "Chimera Biologics Exchange",
+				"counterparty_id": "xion_industrial",
+				"counterparty": "Xion Industrial Leasing Exchange",
 				"name": "Defibrillator crate",
 				"description": "A pair of defibrillators.",
 				"group": "Medical",
@@ -8047,8 +8047,8 @@
 			},
 			{
 				"id": "MKT-L-13",
-				"counterparty_id": "chimera_biologics",
-				"counterparty": "Chimera Biologics Exchange",
+				"counterparty_id": "xion_industrial",
+				"counterparty": "Xion Industrial Leasing Exchange",
 				"name": "Death Alarm crate",
 				"description": "Death alarms, a now somewhat-antiquated means of tracking the status of vital personnel. Requires Medical access.",
 				"group": "Medical",
@@ -8397,8 +8397,8 @@
 			},
 			{
 				"id": "MKT-B-14",
-				"counterparty_id": "chimera_biologics",
-				"counterparty": "Chimera Biologics Exchange",
+				"counterparty_id": "xion_industrial",
+				"counterparty": "Xion Industrial Leasing Exchange",
 				"name": "Prepared provisions",
 				"description": "Prepared meals and packaged food for off-station distribution.",
 				"fulfilled": 0,
@@ -8412,8 +8412,8 @@
 			},
 			{
 				"id": "MKT-B-15",
-				"counterparty_id": "chimera_biologics",
-				"counterparty": "Chimera Biologics Exchange",
+				"counterparty_id": "xion_industrial",
+				"counterparty": "Xion Industrial Leasing Exchange",
 				"name": "Medical and biological products",
 				"description": "Preserved organs, vaccines, and other clinical products.",
 				"fulfilled": 0,
