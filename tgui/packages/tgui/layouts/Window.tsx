@@ -219,8 +219,10 @@ export function escapeClosesWindow(key: KeyEvent, canClose: boolean): boolean {
 
 /**
  * Escape closes the focused window. The key never reaches the game while a window has focus (hotkeys.ts keeps it), so the game's
- * escape menu stays for when none does. A text field takes its own Escape first (it blurs; the page's key events never see a key typed
- * in one), so the next Escape closes the window; a control that handles Escape itself prevents the default and keeps it.
+ * escape menu stays for when none does. A fitted window has no title bar or close button of its own (the lobby, the chat, the side panel
+ * sit in a pane of the main window), so Escape never closes it: closing the lobby's pane left the new-player screen blank. A text field
+ * takes its own Escape first (it blurs; the page's key events never see a key typed in one), so the next Escape closes the window; a
+ * control that handles Escape itself prevents the default and keeps it.
  */
 function EscapeCloses(props: { canClose: boolean }) {
   const { canClose } = props;
@@ -565,7 +567,7 @@ function NativeWindow(props: Props) {
       className={classes(['Window', readOnly && 'Window--readonly'])}
       theme={theme}
     >
-      <EscapeCloses canClose={!!canClose} />
+      <EscapeCloses canClose={!!canClose && !fitted} />
       {!fitted && (
         <TitleBar
           className="Window__titleBar"

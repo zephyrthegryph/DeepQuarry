@@ -8,9 +8,12 @@ export const TAB_ORDER = ['Interface', 'Sound', 'Adult content', 'Admin'];
 /** The panels, top to bottom, on whichever tab they sit. A group not listed follows them alphabetically. */
 export const GROUP_ORDER = [
   'Display',
+  'Viewport',
   'Windows',
+  'Controls',
   'Advanced',
   'Music and media',
+  'Volume',
   'Alerts',
   'Chat',
   'Visibility and interaction',

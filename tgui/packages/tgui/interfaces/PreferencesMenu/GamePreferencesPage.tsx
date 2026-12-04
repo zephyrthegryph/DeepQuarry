@@ -3,6 +3,7 @@ import { useBackend } from 'tgui/backend';
 import { Box, Button, Input, Section, Stack, Tabs } from 'tgui-core/components';
 import type { PreferencesMenuActions } from '../generated/PreferencesMenu';
 import type { PreferencesMenuData } from './data';
+import { clientOptionEntries } from './clientOptions';
 import { arrangeOptions, type OptionEntry } from './gameOptionsLayout';
 import features from './preferences/features';
 import { FeatureValueInput } from './preferences/features/base';
@@ -45,6 +46,10 @@ export const GamePreferencesPage = (props) => {
       ),
     };
   });
+
+  entries.push(
+    ...clientOptionEntries((tool) => act('open_tool', { tool })),
+  );
 
   const [search, setSearch] = useState<string>('');
   const [searchVisible, setSearchVisible] = useState(false);

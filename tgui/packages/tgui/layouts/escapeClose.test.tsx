@@ -78,7 +78,7 @@ const config = () =>
     client: { ckey: 'n', address: '', computer_id: '', profiling: false },
   }) as any;
 
-function open(canClose = true) {
+function open(canClose = true, fitted = false) {
   const sent: string[] = [];
   const sets: Record<string, unknown>[] = [];
   Byond.winset = ((_id: string, props: Record<string, unknown>) =>
@@ -90,7 +90,7 @@ function open(canClose = true) {
   startKeyPassthrough();
   listening = true;
   const view = render(
-    <Window title="Probe" width={400} height={300} canClose={canClose}>
+    <Window title="Probe" width={400} height={300} canClose={canClose} fitted={fitted}>
       <Window.Content>
         <input data-testid="field" />
         <span>body</span>
@@ -126,6 +126,13 @@ describe('Escape in a window', () => {
     const { sent } = open(false);
     press(document.body);
     expect(sent).not.toContain('suspend');
+  });
+
+  it('never closes a fitted window (the lobby, the chat, the side panel have no frame of their own)', () => {
+    const { sent, view } = open(true, true);
+    press(document.body);
+    expect(sent).not.toContain('suspend');
+    expect(view.getByText('body')).toBeTruthy();
   });
 
   it('does not close it from a text field: the field takes the key first', () => {

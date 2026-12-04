@@ -34,34 +34,31 @@
 		rel_clear(GLOB, nameof(GLOB.escape_menu))
 		qdel(made, TRUE)
 
-/// Every escape menu button names a target that exists: a verb command a client can run, or a /client proc. The window's sections carry
-/// every button, and only those.
+/// The escape menu holds navigation only: every button names a verb command that exists, no setting or duplicate of the side panel is in it
+/// (those are in the Game options window and the Status page), and the window's sections carry every button, and only those.
 /datum/unit_test/dq_escape_menu_targets_exist
 
 /datum/unit_test/dq_escape_menu_targets_exist/Run()
 	var/list/names = dq_command_verb_names()
-	var/list/client_procs = list()
-	for(var/path in typesof(/client/proc))
-		client_procs["[path]"] = TRUE
 	var/list/rows = GLOB.escape_menu_targets
-	TEST_ASSERT(length(rows) >= 8, "the menu has its buttons ([length(rows)])")
-	var/list/sections_seen = list()
+	TEST_ASSERT_EQUAL(length(rows), 2, "the menu holds Game options and Character setup (Resume and Disconnect are the window's own)")
 	for(var/id in rows)
 		var/list/row = rows[id]
-		sections_seen |= row["section"]
 		var/command = row["command"]
-		var/proc_name = row["proc"]
-		TEST_ASSERT(!!command != !!proc_name, "[id] names exactly one target")
-		if(command)
-			var/problem = dq_command_problem(command, names)
-			TEST_ASSERT(!problem, "[id]: the command [command] [problem]")
-		else
-			TEST_ASSERT(client_procs["/client/proc/[proc_name]"], "[id]: /client/proc/[proc_name] exists")
-	for(var/section in list("Game", "Controls", "Visual options", "Sound", "Help"))
-		TEST_ASSERT(section in sections_seen, "the menu has a [section] section")
+		var/problem = dq_command_problem(command, names)
+		TEST_ASSERT(!problem, "[id]: the command [command] [problem]")
+		TEST_ASSERT(command in list("game-options", "character-setup"), "[id]: [command] is navigation, not a setting or a duplicate of the side panel")
 	var/list/shown = list()
 	for(var/list/section as anything in escape_menu_sections())
 		for(var/list/button as anything in section["buttons"])
 			TEST_ASSERT(rows[button["id"]], "the window's button [button["id"]] is a menu target")
 			shown += button["id"]
 	TEST_ASSERT_EQUAL(length(shown), length(rows), "the window shows every button once")
+
+/// Game options opens the volume mixer and the keybinding editor through its open_tool op (the escape menu no longer does).
+/datum/unit_test/dq_game_options_open_tool_names
+
+/datum/unit_test/dq_game_options_open_tool_names/Run()
+	TEST_ASSERT(/client/proc/open_volume_panel in typesof(/client/proc), "the volume mixer opens from a client proc")
+	TEST_ASSERT(/client/proc/open_keybind_editor in typesof(/client/proc), "the keybinding editor opens from a client proc")
+	TEST_ASSERT(/datum/preferences/proc/ui_act_open_tool in typesof(/datum/preferences/proc), "the Game options window has its open_tool handler")
