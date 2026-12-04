@@ -229,6 +229,40 @@ export function fitWidthTarget(
 }
 
 /**
+ * How far (CSS px, either sign) a window's inner width should change to fit content that wants `want`: the width
+ * `fitWidthTarget` gives, and 0 when the change is under FIT_STEP (layout noise never makes the window twitch).
+ */
+export function fitWidthDelta(
+  want: { max: number; min: number },
+  declared: number,
+  screenMax: number,
+  inner: number,
+): number {
+  const delta = fitWidthTarget(want, declared, screenMax) - inner;
+  return Math.abs(delta) < FIT_STEP ? 0 : delta;
+}
+
+/**
+ * How much each side (CSS px, never negative) a window the player sized must grow to hold its content's minimum (`min`, from
+ * measureMinSize), up to `screen`: a window dragged small keeps its size, but never ends up under what its content needs.
+ */
+export function raiseDelta(
+  min: { width: number; height: number } | null,
+  inner: [number, number],
+  screen: [number, number],
+): [number, number] {
+  if (!min) return [0, 0];
+  const grow = (want: number, have: number, limit: number) => {
+    const delta = Math.min(limit, Math.ceil(want)) - have;
+    return delta < FIT_STEP ? 0 : delta;
+  };
+  return [
+    grow(min.width, inner[0], screen[0]),
+    grow(min.height, inner[1], screen[1]),
+  ];
+}
+
+/**
  * The smallest a window may be dragged to (CSS px), measured from its rendered content: `width` is the content with every line
  * wrapped as far as it goes (measureFitWidth's min), `height` the content at `widthCss` with every scroll box shrunk to nothing
  * (what is left is what cannot scroll: headers, buttons, fixed rows). Null when the window cannot be measured (a map view).

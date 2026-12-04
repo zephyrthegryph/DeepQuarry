@@ -198,16 +198,16 @@ NICHE items are listed in the tables with a proposed action; none were changed.
 | `CHAT_DOCK_SIDE` | `/datum/preference/choiced/chat_dock_side` | `code/content/client/floating_chat.dm (deleted):55` | DELETED | the chat is a window of the one-page column (window_system.md section 12) |
 | `CHAT_SHARE` | `/datum/preference/numeric/chat_share` | `code/content/client/floating_chat.dm (deleted):218` | DELETED | the chat is a window of the one-page column (window_system.md section 12) |
 | `CHAT_INLINE_INPUT` | `/datum/preference/toggle/chat_inline_input` | `code/content/client/chat_column.dm` | KEEP | keep |
-| `CHAT_ATTACKLOGS` | `/datum/preference/toggle/show_attack_logs` | `code/content/admin/admin.dm:20` | KEEP | keep |
+| `CHAT_ATTACKLOGS` | `/datum/preference/toggle/show_attack_logs` | `code/content/admin/admin.dm:20` | DELETED | the chat settings are gone; the default stands |
 | `CHAT_DEBUGLOGS` | `/datum/preference/toggle/show_debug_logs` | `apply proc in admin.dm` | DEAD | deleted (no reader) |
-| `CHAT_PRAYER` | `/datum/preference/toggle/show_chat_prayers` | `code/content/admin/verbs/pray.dm:26` | KEEP | keep |
+| `CHAT_PRAYER` | `/datum/preference/toggle/show_chat_prayers` | `code/content/admin/verbs/pray.dm:26` | DELETED | the chat settings are gone; the default stands |
 | `SOUND_ADMINHELP` | `/datum/preference/toggle/holder/play_adminhelp_ping` | `code/content/admin/verbs/adminpm.dm:186` | KEEP | keep |
-| `CHAT_RADIO` | `/datum/preference/toggle/holder/hear_radio` | `code/content/machinery/telecomms/broadcaster.dm:388` | KEEP | keep |
-| `CHAT_RLOOC` | `/datum/preference/toggle/holder/show_rlooc` | `code/content/client/verbs/ooc.dm:166` | KEEP | keep |
-| `CHAT_ADSAY` | `/datum/preference/toggle/holder/show_staff_dsay` | `code/content/mob/mob_helpers.dm:420` | KEEP | keep |
+| `CHAT_RADIO` | `/datum/preference/toggle/holder/hear_radio` | `code/content/machinery/telecomms/broadcaster.dm:388` | DELETED | the chat settings are gone; the default stands |
+| `CHAT_RLOOC` | `/datum/preference/toggle/holder/show_rlooc` | `code/content/client/verbs/ooc.dm:166` | DELETED | the chat settings are gone; the default stands |
+| `CHAT_ADSAY` | `/datum/preference/toggle/holder/show_staff_dsay` | `code/content/mob/mob_helpers.dm:420` | DELETED | the chat settings are gone; the default stands |
 | `vvdark` | `/datum/preference/toggle/holder/vv_dark` | `apply proc in admin.dm` | DEAD | deleted (no reader) |
 | `vvgfi` | `/datum/preference/toggle/holder/vv_gfi` | `apply proc in admin.dm` | DEAD | deleted (no reader) |
-| `ooccolor` | `/datum/preference/color/ooc_color` | `code/content/client/verbs/ooc.dm:76` | KEEP | keep |
+| `ooccolor` | `/datum/preference/color/ooc_color` | `code/content/client/verbs/ooc.dm:76` | DELETED | the chat settings are gone; the default stands |
 | `VISIBLE_TUMMIES` | `/datum/preference/toggle/tummy_sprites` | `code/content/mob/living/carbon/human/human_helpers.dm:213` | KEEP | keep |
 | `BELCH_NOISES` | `/datum/preference/toggle/tummy_sprites` | `code/content/mob/living/carbon/human/human_helpers.dm:213` | KEEP | keep |
 | `EATING_NOISES` | `/datum/preference/toggle/eating_noises` | `code/content/mob/living/silicon/robot/dogborg/dog_sleeper.dm:180` | KEEP | keep |

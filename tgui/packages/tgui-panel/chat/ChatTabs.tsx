@@ -4,11 +4,9 @@
  * @license MIT
  */
 
-import { useAtom } from 'jotai';
 import type { ReactNode } from 'react';
 import { Tabs } from 'tgui/dq';
-import { Box, Button } from 'tgui-core/components';
-import { settingsVisibleAtom } from '../settings/atoms';
+import { Box } from 'tgui-core/components';
 import { useChatPages } from './use-chat-pages';
 
 type UnreadCountWidgetProps = {
@@ -21,22 +19,12 @@ function UnreadCountWidget(props: UnreadCountWidgetProps) {
 }
 
 /**
- * The chat's tab row: the DQ tab row (tgui/dq, the stat panel's), with the
- * add-tab button and `children` (ping, music, settings) at its end. Tabs can
- * be dragged onto each other to reorder them, Main included; the order is
- * saved with the pages.
+ * The chat's tab row: the DQ tab row (tgui/dq, the stat panel's), with
+ * `children` (ping, music) at its end. The tabs are fixed (Main); there is no
+ * adding, renaming or reordering.
  */
 export function ChatTabs(props: { children?: ReactNode }) {
-  const {
-    addChatPage,
-    changeChatPage,
-    reorderChatPages,
-    pages,
-    pagesRecord,
-    currentPageId,
-  } = useChatPages();
-
-  const [, setSettingsVisible] = useAtom(settingsVisibleAtom);
+  const { changeChatPage, pages, pagesRecord, currentPageId } = useChatPages();
 
   return (
     <Tabs
@@ -58,18 +46,6 @@ export function ChatTabs(props: { children?: ReactNode }) {
         };
       })}
       onSelect={(id) => changeChatPage(pagesRecord[id])}
-      onReorder={reorderChatPages}
-      afterTabs={
-        <Button
-          icon="plus"
-          tooltip="Add a chat tab"
-          tooltipPosition="bottom"
-          onClick={() => {
-            addChatPage();
-            setSettingsVisible(true);
-          }}
-        />
-      }
     >
       {props.children}
     </Tabs>

@@ -417,7 +417,7 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 		return // Can't talk in deadchat if you can't see it.
 
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
-		if(M.client && ((!isnewplayer(M) && M.stat == DEAD) || (check_rights_for(M.client, R_HOLDER) && M.client?.prefs?.read_preference(/datum/preference/toggle/holder/show_staff_dsay))))
+		if(M.client && ((!isnewplayer(M) && M.stat == DEAD) || check_rights_for(M.client, R_HOLDER)))
 			var/follow
 			var/lname
 			if(STATE_GET(M, mob_misc, forbid_seeing_deadchat) && !check_rights_for(M.client, R_HOLDER))
@@ -445,7 +445,7 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 
 /proc/say_dead_object(message, obj/subject = null)
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
-		if(M.client && ((!isnewplayer(M) && M.stat == DEAD) || (check_rights_for(M.client, R_HOLDER) && M.client?.prefs?.read_preference(/datum/preference/toggle/holder/show_staff_dsay))))
+		if(M.client && ((!isnewplayer(M) && M.stat == DEAD) || check_rights_for(M.client, R_HOLDER)))
 			var/follow
 			var/lname = "Game Master"
 			if(STATE_GET(M, mob_misc, forbid_seeing_deadchat) && !check_rights_for(M.client, R_HOLDER))

@@ -284,6 +284,13 @@
 
 /// Account settings that were deleted (doc/rewrite/proposals/settings_audit.md). A save that still holds one drops it on load.
 GLOBAL_LIST_INIT(retired_player_pref_keys, list(
+	// The chat settings: the default serves (admin attack logs off; prayers, radio, remote LOOC and deadchat on; OOC colour unset).
+	"CHAT_ATTACKLOGS",
+	"CHAT_PRAYER",
+	"CHAT_RADIO",
+	"CHAT_RLOOC",
+	"CHAT_ADSAY",
+	"ooccolor",
 	"CHAT_DEBUGLOGS", // no reader
 	"vvdark", // no reader
 	"vvgfi", // no reader

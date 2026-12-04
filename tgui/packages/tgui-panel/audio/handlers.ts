@@ -1,5 +1,13 @@
+import { storage } from 'common/storage';
 import { store } from '../events/store';
-import { type Meta, metaAtom, playingAtom, visibleAtom } from './atoms';
+import {
+  DEFAULT_MUSIC_VOLUME,
+  type Meta,
+  metaAtom,
+  playingAtom,
+  visibleAtom,
+  volumeAtom,
+} from './atoms';
 import { AudioPlayer } from './player';
 
 export const player = new AudioPlayer();
@@ -33,7 +41,22 @@ export function stopMusic(): void {
   player.stop();
 }
 
-// settings/update and settings/load
+const VOLUME_KEY = 'music-volume';
+
+/** The player turned the music knob: the volume applies and is kept. */
 export function setMusicVolume(volume: number): void {
   player.setVolume(volume);
+  store.set(volumeAtom, volume);
+  storage.set(VOLUME_KEY, volume);
+}
+
+/** The volume the player last chose (the default when none), applied to the player. */
+export async function loadMusicVolume(): Promise<void> {
+  const stored = await storage.get(VOLUME_KEY);
+  const volume =
+    typeof stored === 'number' && stored >= 0 && stored <= 1
+      ? stored
+      : DEFAULT_MUSIC_VOLUME;
+  player.setVolume(volume);
+  store.set(volumeAtom, volume);
 }

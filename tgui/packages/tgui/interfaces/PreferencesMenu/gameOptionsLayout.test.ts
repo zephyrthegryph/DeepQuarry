@@ -12,7 +12,7 @@ const entry = (name: string, category: string, group: string) => ({
 
 describe('arrangeOptions', () => {
   const entries = [
-    entry('Chat Prayers', 'Admin', 'Chat'),
+    entry('Adminhelp Sound', 'Admin', 'Alerts'),
     entry('Jukebox Volume', 'Sound', 'Music and media'),
     entry('UI Style', 'Interface', 'Display'),
     entry('Screentips', 'Interface', 'Windows'),

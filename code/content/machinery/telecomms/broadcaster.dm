@@ -377,11 +377,6 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 	for (var/mob/R in receive)
 
 	  /* --- Loop through the receivers and categorize them --- */
-		// Allows admins to disable radio
-		if(check_rights_for(R?.client, R_HOLDER))
-			if(!R.client?.prefs?.read_preference(/datum/preference/toggle/holder/hear_radio))
-				continue
-
 		if(isnewplayer(R)) // we don't want new players to hear messages. rare but generates runtimes.
 			continue
 
@@ -577,11 +572,6 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 	for (var/mob/R in receive)
 
 	  /* --- Loop through the receivers and categorize them --- */
-		// Allow admins to disable radios completely
-		if(check_rights_for(R?.client, R_HOLDER))
-			if(!R.client?.prefs?.read_preference(/datum/preference/toggle/holder/hear_radio))
-				continue
-
 		// --- Check for compression ---
 		if(compression > 0)
 

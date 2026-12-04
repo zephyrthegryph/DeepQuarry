@@ -1,8 +1,8 @@
 /**
  * The Menu page: what skin.dmf's native menu bar did that nothing else does.
  * Reconnect and ping are in the chat box, quitting is the window's close
- * button, the chat is a window of the right-hand column, the chat log export is in
- * the chat settings (Export), and the web links are gone.
+ * button, the chat is a window of the right-hand column, and the web links are gone.
+ * The chat has no settings panel (and so no log export).
  */
 export type MenuItem = { label: string; command: string };
 

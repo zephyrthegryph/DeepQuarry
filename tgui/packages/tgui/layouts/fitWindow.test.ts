@@ -5,9 +5,11 @@ import {
   FIT_TOLERANCE,
   fitOverflow,
   fitTarget,
+  fitWidthDelta,
   fitWidthTarget,
   measureMinSize,
   measureNaturalBottom,
+  raiseDelta,
   raiseToContent,
   resizeLimit,
 } from './fitWindow';
@@ -112,6 +114,44 @@ describe('fitWidthTarget (auto-fit width)', () => {
   it('grows past the declared width only when the wrapped content does not fit, up to the screen', () => {
     expect(fitWidthTarget({ max: 1400, min: 700 }, 450, 1728)).toBe(700);
     expect(fitWidthTarget({ max: 4000, min: 3000 }, 450, 1728)).toBe(1728);
+  });
+});
+
+describe('per-tab fit (Window fitKey)', () => {
+  // Game Options: declared 560 wide; each tab wants its own width and height.
+  const tabs = {
+    Interface: { max: 540, min: 300 },
+    Sound: { max: 380, min: 260 },
+    Admin: { max: 200, min: 120 },
+  };
+  it('moves the width to each tab, so the window follows the tab it shows', () => {
+    let inner = 560;
+    for (const [name, want] of Object.entries(tabs)) {
+      inner += fitWidthDelta(want, 560, 1728, inner);
+      expect(inner).toBe(fitWidthTarget(want, 560, 1728));
+      expect(name).toBeTruthy();
+    }
+  });
+  it('settles: fitting a window already at its tab width asks for nothing', () => {
+    for (const want of Object.values(tabs)) {
+      const target = fitWidthTarget(want, 560, 1728);
+      expect(fitWidthDelta(want, 560, 1728, target)).toBe(0);
+      expect(fitWidthDelta(want, 560, 1728, target + FIT_STEP - 1)).toBe(0);
+    }
+  });
+  it('never goes under the content minimum or past the declared width', () => {
+    expect(fitWidthDelta({ max: 200, min: 120 }, 560, 1728, 560)).toBe(
+      240 - 560,
+    );
+    expect(fitWidthDelta({ max: 2000, min: 300 }, 560, 1728, 400)).toBe(160);
+  });
+  it('a size the player dragged is only raised to the content minimum', () => {
+    const min = { width: 300, height: 200 };
+    expect(raiseDelta(min, [800, 700], [1728, 972])).toEqual([0, 0]);
+    expect(raiseDelta(min, [250, 150], [1728, 972])).toEqual([50, 50]);
+    expect(raiseDelta(min, [299, 195], [1728, 972])).toEqual([0, 0]);
+    expect(raiseDelta(min, [250, 150], [280, 972])).toEqual([30, 50]);
+    expect(raiseDelta(null, [250, 150], [1728, 972])).toEqual([0, 0]);
   });
 });
 

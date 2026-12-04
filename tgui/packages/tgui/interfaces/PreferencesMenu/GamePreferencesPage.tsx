@@ -8,7 +8,13 @@ import { arrangeOptions, type OptionEntry } from './gameOptionsLayout';
 import features from './preferences/features';
 import { FeatureValueInput } from './preferences/features/base';
 
-export const GamePreferencesPage = (props) => {
+export const GamePreferencesPage = (props: {
+  /** The tab on show (the window sizes itself to it) and how it changes; held by the window. */
+  category: string;
+  setCategory: (category: string) => void;
+}) => {
+  const { category: selectedCategory, setCategory: setSelectedCategory } =
+    props;
   const { act, data } = useBackend<
     PreferencesMenuData,
     PreferencesMenuActions
@@ -53,7 +59,6 @@ export const GamePreferencesPage = (props) => {
 
   const [search, setSearch] = useState<string>('');
   const [searchVisible, setSearchVisible] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState<string>('');
 
   const tabs = arrangeOptions(entries, search);
   // The tab on show: the chosen one, or the first while the chosen one has no result for the search.

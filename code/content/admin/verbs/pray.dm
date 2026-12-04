@@ -23,9 +23,8 @@
 	for(var/client/C in GLOB.admins)
 		if(!check_rights_for(C, R_ADMIN|R_EVENT))
 			continue
-		if(C.prefs?.read_preference(/datum/preference/toggle/show_chat_prayers))
-			to_chat(C, msg, type = MESSAGE_TYPE_PRAYER, confidential = TRUE)
-			C << 'sound/effects/ding.ogg'
+		to_chat(C, msg, type = MESSAGE_TYPE_PRAYER, confidential = TRUE)
+		C << 'sound/effects/ding.ogg'
 	to_chat(src, "Your prayers have been received by the gods.", confidential = TRUE)
 
 	feedback_add_details("admin_verb","PR") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!

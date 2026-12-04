@@ -13,16 +13,9 @@ GLOBAL_VAR_INIT(floorIsLava, 0)
 					html = msg, // its links carry HREF_TOKEN_PLACEHOLDER, which the chat system fills with each admin's own token
 					confidential = TRUE)
 
-/proc/msg_admin_attack(text) //Toggleable Attack Messages
-	var/rendered = span_filter_attacklog(span_log_message(span_prefix("ATTACK:") + span_message("[text]")))
-	for(var/client/C in GLOB.admins)
-		if(check_rights_for(C, (R_ADMIN|R_MOD)))
-			if(C.prefs?.read_preference(/datum/preference/toggle/show_attack_logs))
-				var/msg = rendered
-				to_chat(C,
-						type = MESSAGE_TYPE_ATTACKLOG,
-						html = msg,
-						confidential = TRUE)
+/// Attack messages are not sent to the admins' chat (the per-admin switch that turned them on is gone; it defaulted to off). The attack itself is logged by its caller.
+/proc/msg_admin_attack(text)
+	return
 
 /proc/admin_notice(message, rights)
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))

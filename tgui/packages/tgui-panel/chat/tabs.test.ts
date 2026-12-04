@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { moveBefore } from 'tgui/dq';
-import { reorderedPages } from './model';
 
 const read = (path: string) =>
   readFileSync(join(import.meta.dir, '..', path), 'utf8');
@@ -13,25 +11,14 @@ describe('chat tabs', () => {
     expect(read('column/Column.tsx')).toMatch(/const NO_DRAG = '[^']*\.Tab\b/);
   });
 
-  it('reorder by drag, the main tab included', () => {
-    const pages = ['main', 'radio', 'ooc'];
-    expect(reorderedPages(pages, moveBefore(pages, 'ooc', 'radio'))).toEqual([
-      'main',
-      'ooc',
-      'radio',
-    ]);
-    expect(reorderedPages(pages, moveBefore(pages, 'radio', 'main'))).toEqual([
-      'radio',
-      'main',
-      'ooc',
-    ]);
-    expect(reorderedPages(pages, moveBefore(pages, 'main', 'ooc'))).toEqual([
-      'radio',
-      'ooc',
-      'main',
-    ]);
-    expect(reorderedPages(pages, ['main', 'radio'])).toBeNull();
-    expect(read('chat/ChatTabs.tsx')).not.toContain('fixed:');
+  it('are fixed: no adding, reordering or settings panel', () => {
+    const tabs = read('chat/ChatTabs.tsx');
+    expect(tabs).not.toContain('onReorder');
+    expect(tabs).not.toContain('afterTabs');
+    expect(tabs).not.toContain('settings');
+    const panel = read('Panel.tsx');
+    expect(panel).not.toContain('SettingsPanel');
+    expect(panel).not.toContain("icon={settingsVisible ? 'times' : 'cog'}");
   });
 
   it('share the stat panel tab row', () => {

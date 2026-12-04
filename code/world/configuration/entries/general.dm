@@ -93,9 +93,6 @@
 // FIXME: Unused
 ///datum/config_entry/string/nudge_script_path // where the nudge.py script is located
 
-/// allows admins with relevant permissions to have their own ooc colour
-/datum/config_entry/flag/allow_admin_ooccolor
-
 /// allow votes to restart
 /datum/config_entry/flag/allow_vote_restart
 
