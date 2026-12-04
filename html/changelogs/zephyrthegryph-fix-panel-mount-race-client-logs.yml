@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The chat and stat panel no longer stay grey when the panel page's script loads before its root element is parsed; the page waits for the document, makes the root if it is truly missing, and shows a notice and retries if the mount fails"
+  - code_imp: "tgui pages report uncaught errors, unhandled rejections, mount failures and page lifecycle breadcrumbs (script start, document ready, root mounted, first render, ready sent, column window open and close) to a per-round tgui.log, with the window id, document, generation and interface; rate limited per client"

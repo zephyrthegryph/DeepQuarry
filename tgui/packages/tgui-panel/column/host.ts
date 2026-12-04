@@ -14,6 +14,7 @@ import {
   createEmbeddedBackend,
   type EmbeddedBackend,
 } from 'tgui/embedded';
+import { reportBreadcrumb } from 'tgui/errors';
 import { configAtom } from 'tgui/events/store';
 import { prepareRequestedInterface } from 'tgui/interfacePreparation';
 import { getStaticWindowGeometry } from 'tgui/windowGeometry';
@@ -192,6 +193,10 @@ export class ColumnHost {
       window: { id: wid, iface: '', title: '', kind: 'tgui', at, height },
     });
     sendFor(wid, 'ready');
+    reportBreadcrumb(
+      'column-open',
+      `${wid} ${payload?.kind ?? ''} ${payload?.document ?? ''}`.trim(),
+    );
   }
 
   private message(payload: any) {
@@ -315,6 +320,10 @@ export class ColumnHost {
   }
 
   private closed(wid: string) {
+    reportBreadcrumb(
+      'column-close',
+      `${wid} ${this.state.windows[wid]?.iface ?? ''}`.trim(),
+    );
     this.backends.delete(wid);
     this.openedAt.delete(wid);
     this.openedHeight.delete(wid);

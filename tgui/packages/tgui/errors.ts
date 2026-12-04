@@ -8,7 +8,11 @@ export type UiErrorKind =
   | 'script'
   | 'handler'
   | 'prepare'
-  | 'chat-message';
+  | 'chat-message'
+  /** The page could not mount its React root (tgui/mount.ts). */
+  | 'mount'
+  /** A promise rejection nobody caught. */
+  | 'rejection';
 
 /** What the page did about it. */
 export type UiErrorOutcome = 'retried' | 'error-screen' | 'continued';
@@ -28,6 +32,10 @@ const MAX_COMPONENT = 1200;
 export const REPORT_DEDUPE_MS = 10000;
 const RATE_WINDOW_MS = 60000;
 const RATE_LIMIT = 30;
+/** The last breadcrumbs a failure report carries as its trail. */
+const TRAIL_LENGTH = 14;
+/** Breadcrumb messages one page may send: they are lifecycle, a handful per page. */
+const CRUMB_MESSAGE_LIMIT = 40;
 
 type Channel = (report: Record<string, unknown>) => void;
 
@@ -38,6 +46,8 @@ let channel: Channel = (report) => Byond.sendMessage('wm/error', report);
 export function setErrorChannel(next: Channel) {
   channel = next;
 }
+
+let crumbMessages = 0;
 
 const recent = new Map<string, { at: number; repeats: number }>();
 let rateStart = 0;
@@ -74,6 +84,8 @@ export function reportUiError(report: UiError) {
   try {
     channel({
       window: Byond.windowId,
+      document: Byond.documentId,
+      trail: crumbTrail(),
       kind: report.kind,
       name: report.name,
       outcome: report.outcome,
@@ -93,8 +105,48 @@ export function reportUiError(report: UiError) {
   }
 }
 
+/** The page's latest breadcrumbs as one line: a failure says how far the page got. */
+function crumbTrail(): string | undefined {
+  const crumbs = Byond.crumbs;
+  if (!crumbs?.length) return undefined;
+  return crumbs
+    .slice(-TRAIL_LENGTH)
+    .map((c) => `${c.stage}@${c.at}${c.detail ? `(${c.detail})` : ''}`)
+    .join(' ');
+}
+
+/**
+ * Records a page lifecycle step (script start, DOMContentLoaded, root mounted, first render, ready sent, a column window opened
+ * or closed) and reports every step not yet reported, as one message. They go to the server's tgui log with the window id and
+ * document, so a page that went wrong can be followed without seeing it.
+ */
+export function reportBreadcrumb(stage: string, detail?: string) {
+  Byond.crumb?.(stage, detail);
+  flushBreadcrumbs();
+}
+
+/** Sends the breadcrumbs the page has not reported yet. */
+export function flushBreadcrumbs() {
+  const unsent = Byond.crumbs?.filter((crumb) => !crumb.sent);
+  if (!unsent?.length) return;
+  for (const crumb of unsent) crumb.sent = true;
+  if (crumbMessages >= CRUMB_MESSAGE_LIMIT) return;
+  crumbMessages++;
+  try {
+    channel({
+      window: Byond.windowId,
+      document: Byond.documentId,
+      kind: 'breadcrumb',
+      crumbs: unsent.map((c) => [c.stage, c.at, c.detail]),
+    });
+  } catch (failure) {
+    console.error('could not report tgui breadcrumbs', failure);
+  }
+}
+
 /** Forgets what was sent: a test's fresh start. */
 export function resetErrorReports() {
+  crumbMessages = 0;
   recent.clear();
   rateStart = 0;
   rateCount = 0;
@@ -111,16 +163,34 @@ export function guardedDispatch(type: string, dispatch: () => void) {
   }
 }
 
-/** Reports every uncaught script error and rejection; the page's existing handler still runs after it. */
+/**
+ * Reports every uncaught script error and unhandled promise rejection; the page's existing handlers still run after it.
+ * A rejection is reported once, as one: helpers.js also turns it into an error, which is not reported again.
+ */
 export function installErrorReporting(name: string) {
   const previous = window.onerror;
   window.onerror = (message, url, line, column, error) => {
-    reportUiError({
-      kind: 'script',
-      name,
-      error: error ?? `${message} at ${url}:${line}:${column}`,
-      outcome: Byond.strictMode ? 'error-screen' : 'continued',
-    });
+    if (!(typeof message === 'string' && message.startsWith(REJECTION_PREFIX))) {
+      reportUiError({
+        kind: 'script',
+        name,
+        error: error ?? `${message} at ${url}:${line}:${column}`,
+        outcome: Byond.strictMode ? 'error-screen' : 'continued',
+      });
+    }
     return previous ? previous(message, url, line, column, error) : false;
   };
+  const previousRejection = window.onunhandledrejection;
+  window.onunhandledrejection = function (this: unknown, event) {
+    reportUiError({
+      kind: 'rejection',
+      name,
+      error: event.reason ?? 'unhandled rejection',
+      outcome: 'continued',
+    });
+    return previousRejection?.call(window, event);
+  };
 }
+
+/** helpers.js starts the message of the error it makes from a rejection with this. */
+const REJECTION_PREFIX = 'UnhandledRejection';

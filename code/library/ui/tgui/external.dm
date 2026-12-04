@@ -265,6 +265,7 @@ GLOBAL_LIST_INIT(stat_panel_message_types, list("ready", "ping", "log", "Update-
 			context += " ([href_list["ns"]])"
 		log_tgui(user, href_list["message"],
 			context = context)
+		log_tgui_client_report(user, list("kind" = "log", "window" = href_list["window_id"], "name" = href_list["ns"], "outcome" = href_list["fatal"] ? "fatal" : "logged", "message" = href_list["message"]), user?.client?.tgui_window_of(href_list["window_id"]), href_list["document_id"])
 	// Reload all tgui windows
 	if(type == "cacheReloaded")
 		#ifdef DEBUG

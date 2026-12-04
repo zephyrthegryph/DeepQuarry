@@ -46,7 +46,7 @@
 	host().send_message("col/open", list("wid" = id, "kind" = kind, "document" = document_id, "at" = at, "height" = height))
 	at = null
 	height = null
-	log_tgui(client(), "Column window opened ([kind], [document_id]).", window = src)
+	log_tgui_lifecycle(client(), "Column window opened ([kind], [document_id]).", window = src)
 
 /// Everything this window sends leaves through the column page, tagged with its id.
 /// A column window's message is the panel page's `col/msg {wid, type, payload}`: the payload JSON nested in one envelope, url-encoded
@@ -60,7 +60,7 @@
 
 /datum/tgui_window/column_part/close(can_be_suspended = TRUE)
 	var/datum/tgui/closing_ui = locked_by()
-	log_tgui(client(), "Column window closing: interface [closing_ui?.interface || "none"], status [status], host [host()?.id || "none"] status [host()?.status].", window = src)
+	log_tgui_lifecycle(client(), "Column window closing: interface [closing_ui?.interface || "none"], status [status], host [host()?.id || "none"] status [host()?.status].", window = src)
 	last_sent = null
 	release_lock()
 	visible = FALSE
@@ -68,7 +68,7 @@
 	message_queue = null
 	if(reachable())
 		host().send_message("col/close", list("wid" = id))
-	log_tgui(client(), "Column window closed.", window = src)
+	log_tgui_lifecycle(client(), "Column window closed.", window = src)
 
 /// Hook: a message from one of the column page's windows (`col/msg {wid, type, payload}`): to that window (content: window_dock.dm).
 /datum/tgui_panel/proc/column_message(list/payload)

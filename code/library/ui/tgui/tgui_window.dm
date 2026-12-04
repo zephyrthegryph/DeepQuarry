@@ -135,7 +135,7 @@
 	for(var/datum/asset/asset in resolved_assets)
 		asset.send(client())
 	opening = TRUE
-	log_tgui(client(), "open started ([document_id]).", window = src)
+	log_tgui_lifecycle(client(), "open started ([document_id]).", window = src)
 	after(src, TGUI_OPEN_PROBE_TIMEOUT, PROC_REF(open_probe_timeout), key = "open_probe_timeout", with = list(document_id))
 	// browse() popup options cannot make a newly-created native window hidden.
 	// Clone an already-hidden skin window first, so browse() targets its existing
@@ -217,7 +217,7 @@
 	// page sends with the page's document_id (helpers.js is already loaded at this
 	// point, and both the shell's own `ready` and all React-side messages route
 	// through Byond.topic), so the server can reject messages from a stale page.
-	var/document_shim = "<script>\n(function(){var documentId=\"[document_id]\";var topic=Byond.topic;Byond.topic=function(params){if(params&&params.tgui){params.document_id=documentId;}return topic.call(Byond,params);};})();\n</script>\n"
+	var/document_shim = "<script>\n(function(){var documentId=\"[document_id]\";Byond.documentId=documentId;if(Byond.crumb){Byond.crumb(\"document\",documentId);}var topic=Byond.topic;Byond.topic=function(params){if(params&&params.tgui){params.document_id=documentId;}return topic.call(Byond,params);};})();\n</script>\n"
 	var/inline_js = initial_inline_js
 	if (inline_js)
 		inline_js = "<script>\n'use strict';\n[isfile(inline_js) ? file2text(inline_js) : inline_js]\n</script>"
@@ -248,7 +248,7 @@
 		winset(client(), id, "on-close=\"uiclose [id]\"")
 	opening = FALSE
 	cancel_after(src, "open_probe_timeout")
-	log_tgui(client(), "open finished ([document_id]): is_browser=[is_browser] native_shell=[native_shell] queued=[length(message_queue)] status=[status].", window = src)
+	log_tgui_lifecycle(client(), "open finished ([document_id]): is_browser=[is_browser] native_shell=[native_shell] queued=[length(message_queue)] status=[status].", window = src)
 	// The page may have reported ready before the last probe answered: what it was sent while it waited goes out now.
 	if(status == TGUI_WINDOW_READY)
 		flush_message_queue()
@@ -261,7 +261,7 @@
 /datum/tgui_window/proc/open_probe_timeout(for_document)
 	if(for_document != document_id || !opening)
 		return
-	log_tgui(client(), "open timed out ([document_id]) after [DisplayTimeText(TGUI_OPEN_PROBE_TIMEOUT)].", window = src)
+	log_tgui_lifecycle(client(), "open timed out ([document_id]) after [DisplayTimeText(TGUI_OPEN_PROBE_TIMEOUT)].", window = src)
 	abort_open("timed out")
 
 /// Ends an open in progress without a page: nothing queued is delivered, the shell goes back to CLOSED.
@@ -270,7 +270,7 @@
 		return
 	opening = FALSE
 	cancel_after(src, "open_probe_timeout")
-	log_tgui(client(), "open abandoned ([document_id]): [why].", window = src)
+	log_tgui_lifecycle(client(), "open abandoned ([document_id]): [why].", window = src)
 	status = TGUI_WINDOW_CLOSED
 	message_queue = null
 
@@ -431,7 +431,7 @@
 		return
 	if(can_be_suspended && can_be_suspended())
 		#ifdef TGUI_DEBUGGING
-		log_tgui(client(), "[id]/close: suspending")
+		log_tgui_lifecycle(client(), "[id]/close: suspending")
 		#endif
 		// Do not rely on the asynchronous browser suspend handler to hide the shell.
 		// The pool can hand this READY window to another UI immediately after return.
@@ -451,7 +451,7 @@
 		send_message("suspend")
 		return
 	#ifdef TGUI_DEBUGGING
-	log_tgui(client(), "[id]/close")
+	log_tgui_lifecycle(client(), "[id]/close")
 	#endif
 	abort_open("closed")
 	release_lock()
@@ -619,7 +619,10 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 	// still collected so a stale page's errors remain visible.
 	var/reported_document = href_list?["document_id"]
 	if(document_id && reported_document && reported_document != document_id && type != "log")
-		log_tgui(client(), "Ignored [type] from stale document [reported_document]; current document is [document_id].", window = src)
+		log_tgui_lifecycle(client(), "Ignored [type] from stale document [reported_document]; current document is [document_id].", window = src)
+		// A superseded page's failure is still a finding (it may be the one that never mounted): it is kept, and it changes nothing else.
+		if(type == "wm/error" && islist(payload))
+			log_tgui_client_error(client(), payload, src, reported_document)
 		return
 	// A reusable shell's browser keeps retrying `suspend` until the server confirms
 	// it. If the shell was reacquired by a new UI in the meantime, that retry must
@@ -627,7 +630,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 	if(type == "suspend")
 		var/suspend_generation = text2num("[payload?["generation"]]")
 		if(suspend_generation && suspend_generation != generation)
-			log_tgui(client(), "Ignored stale suspend for generation [suspend_generation]; current generation is [generation].", window = src)
+			log_tgui_lifecycle(client(), "Ignored stale suspend for generation [suspend_generation]; current generation is [generation].", window = src)
 			return
 	// Status can be READY if user has refreshed the window.
 	if(type == "ready" && status == TGUI_WINDOW_READY)
@@ -668,10 +671,14 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 	switch(type)
 		if("ping")
 			send_message("ping/reply", payload)
+		if("wm/error")
+			// A shell nobody holds has no tgui datum to take the page's report (a held one logs it itself).
+			if(!locked_by())
+				log_tgui_client_error(client(), payload, src, href_list?["document_id"])
 		if("visible")
 			var/reported_generation = text2num("[payload?["generation"]]")
 			if(reported_generation && reported_generation != generation)
-				log_tgui(client(), "Ignored stale reveal for generation [reported_generation]; current generation is [generation].", window = src)
+				log_tgui_lifecycle(client(), "Ignored stale reveal for generation [reported_generation]; current generation is [generation].", window = src)
 				return
 			visible = TRUE
 			var/reported_size = payload?["geometry"]?["size"]

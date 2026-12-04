@@ -132,6 +132,8 @@ GLOBAL_ALIST_INIT(logtype_to_string, alist(
 // HREF categories
 #define LOG_CATEGORY_HREF "href"
 #define LOG_CATEGORY_HREF_TGUI "href-tgui"
+/// What the tgui pages themselves report (errors, breadcrumbs), and the server-side page lifecycle beside them: tgui.log.
+#define LOG_CATEGORY_TGUI_CLIENT "tgui"
 
 // PDA categories
 #define LOG_CATEGORY_PDA "pda"

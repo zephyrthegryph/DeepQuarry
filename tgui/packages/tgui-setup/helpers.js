@@ -34,6 +34,26 @@
   // Backwards compatibility
   window.__windowId__ = Byond.windowId;
 
+  // Page lifecycle breadcrumbs. The bundle reports them (tgui/errors.ts) once it can; a failure
+  // report carries the latest, so a page that never got that far still says where it stopped.
+  const MAX_CRUMBS = 60;
+  Byond.crumbs = [];
+  Byond.crumb = function (stage, detail) {
+    Byond.crumbs.push({
+      stage: stage,
+      at: Math.round(window.performance ? performance.now() : 0),
+      detail: detail,
+      sent: false,
+    });
+    if (Byond.crumbs.length > MAX_CRUMBS) {
+      Byond.crumbs.shift();
+    }
+  };
+  Byond.crumb('script-start', 'readyState=' + document.readyState);
+  document.addEventListener('DOMContentLoaded', function () {
+    Byond.crumb('dom-content-loaded');
+  });
+
   // Trident engine version
   Byond.TRIDENT = (function () {
     const groups = navigator.userAgent.match(/Trident\/(\d+).+?;/i);
@@ -317,17 +337,26 @@
       node.type = 'text/javascript';
       node.crossOrigin = 'anonymous';
       node.src = url;
-      if (sync) {
-        node.defer = true;
-      } else {
-        node.async = true;
-      }
+      // Dynamic scripts keep their insertion order only with async switched off.
+      node.async = !sync;
       node.onerror = function () {
         node.onerror = null;
         node.parentNode.removeChild(node);
         node = null;
         retry();
       };
+      // A script added from script is async whatever `defer` says: it runs the moment it
+      // arrives, and from the cache that can be before the parser has reached the page's
+      // root element, so the bundle found no #react-root and mounted nothing. A sync asset
+      // waits for the parsed document, and the sync ones still run in the order they were
+      // asked for.
+      if (sync && document.readyState === 'loading') {
+        Byond.crumb('asset-held', url.slice(-40));
+        document.addEventListener('DOMContentLoaded', function () {
+          injectNode(node);
+        });
+        return;
+      }
       injectNode(node);
       return;
     }

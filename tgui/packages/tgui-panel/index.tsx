@@ -6,12 +6,13 @@
 
 import './styles/main.scss';
 
-import { createRoot } from 'react-dom/client';
 import {
   guardedDispatch,
   installErrorReporting,
+  reportBreadcrumb,
   setErrorChannel,
 } from 'tgui/errors';
+import { createGuardedRoot } from 'tgui/mount';
 import { setupGlobalEvents } from 'tgui-core/events';
 import { captureExternalLinks } from 'tgui-core/links';
 import { setupHotReloading } from 'tgui-dev-server/link/client';
@@ -21,7 +22,13 @@ import { bus } from './events/listeners';
 import { fitChatBrowser } from './layout/geometry';
 import { setupPanelFocusHacks } from './panelFocus';
 
-const root = createRoot(document.getElementById('react-root')!);
+// This page has no tgui datum: its reports go through the column's own channel, from the first line on.
+setErrorChannel((report) => sendPage('WM-Error', report));
+installErrorReporting('column page');
+reportBreadcrumb('bundle-start', `readyState=${document.readyState}`);
+
+// The root is made when the page first renders, once its element exists (tgui/mount.ts).
+const root = createGuardedRoot('column page');
 
 function render(component: React.ReactElement) {
   root.render(component);
@@ -34,6 +41,8 @@ function setupApp() {
     return;
   }
 
+  reportBreadcrumb('document-ready');
+
   // Force speechSynthesis to check the server for voices as soon as the chat loads, so it's ready for us
   window.speechSynthesis.getVoices();
 
@@ -43,10 +52,6 @@ function setupApp() {
 
   setupPanelFocusHacks();
   captureExternalLinks();
-
-  // This page has no tgui datum: its reports go through the column's own channel.
-  setErrorChannel((report) => sendPage('WM-Error', report));
-  installErrorReporting('column page');
 
   render(<App />);
 
