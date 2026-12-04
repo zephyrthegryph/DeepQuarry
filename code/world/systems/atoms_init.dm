@@ -168,17 +168,7 @@
 				BOOT_PHASE_BEGIN(bp_mat)
 				A.materialize()
 				BOOT_PHASE_END(bp_mat, "InitAtom: materialize" + BOOT_KIND(A), A)
-		var/atom/location = A.loc
-		if(location)
-			/// Emits that the new atom `src`, has been created at `loc`
-			// Nothing of the location's type hears it and the location has no listener of its own (notice_wanted()'s fast path, read here): not published.
-			var/datum/rx_state/location_rx = location.rx
-			var/list/location_unheard = GLOB.notice_unheard[location.type]
-			if(!(location_unheard?[/datum/notice/atom_after_successful_initialized_on] && (!location_rx || (!location_rx.notice_types && (!location_rx.hooks || !notice_hooks_live_hear(location_rx, /datum/notice/atom_after_successful_initialized_on))))))
-				PUBLISH(location, atom_after_successful_initialized_on, created = A, mapload = arguments[1])
-			RANGE_WATCH(location, RANGE_INITIALIZED, A, arguments[1])
-			// Created straight into a holder with a ledger: nothing is noted here. The ledger is made on first use and its sync() adopts whatever
-			// arrived without a move (code/engine/refs/containment/ledger.dm), so a holder whose ledger is never asked for costs nothing at init.
+		announce_initialized(A, arguments[1])
 		if(created_atoms && from_template && ispath(the_type, /atom/movable))//we only want to populate the list with movables
 			created_atoms += A.get_all_contents()
 
@@ -187,6 +177,21 @@
 	#endif
 
 	return qdeleted || QDELING(A)
+
+/// InitAtom()'s last step for a live `A` (and the space fast path's, atoms_space_fast.dm): its location hears that it initialized there.
+/datum/system/atoms/proc/announce_initialized(atom/A, mapload)
+	var/atom/location = A.loc
+	if(!location)
+		return
+	/// Emits that the new atom `src`, has been created at `loc`
+	// Nothing of the location's type hears it and the location has no listener of its own (notice_wanted()'s fast path, read here): not published.
+	var/datum/rx_state/location_rx = location.rx
+	var/list/location_unheard = GLOB.notice_unheard[location.type]
+	if(!(location_unheard?[/datum/notice/atom_after_successful_initialized_on] && (!location_rx || (!location_rx.notice_types && (!location_rx.hooks || !notice_hooks_live_hear(location_rx, /datum/notice/atom_after_successful_initialized_on))))))
+		PUBLISH(location, atom_after_successful_initialized_on, created = A, mapload = mapload)
+	RANGE_WATCH(location, RANGE_INITIALIZED, A, mapload)
+	// Created straight into a holder with a ledger: nothing is noted here. The ledger is made on first use and its sync() adopts whatever
+	// arrived without a move (code/engine/refs/containment/ledger.dm), so a holder whose ledger is never asked for costs nothing at init.
 
 /// Binds everything a batch queued, one bind_list() per binder.
 /datum/system/atoms/proc/flush_decl_binds()

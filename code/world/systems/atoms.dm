@@ -241,6 +241,9 @@ SYSTEM_DEF(atoms)
 		var/split_kind
 		var/split_run = 0
 		var/split_at = split ? rustg_time_microseconds(ATOMS_SPLIT_CLOCK) : 0
+		// Plain space turfs take the fast path (atoms_space_fast.dm) once the first one through InitAtom() has built the type's plan:
+		// null until then, 0 when space_fast_plan() turned it down for this scan.
+		var/space_plan
 		for(var/atom/A as anything in world)
 			if(!(A.flags & ATOM_INITIALIZED))
 				if(split)
@@ -255,7 +258,15 @@ SYSTEM_DEF(atoms)
 				PROFILE_INIT_ATOM_BEGIN()
 				// One atom's throw is reported with its type and the scan goes on: an abort here left every later atom uninitialized.
 				try
-					InitAtom(A, FALSE, mapload_arg)
+					if(A.type != /turf/space)
+						InitAtom(A, FALSE, mapload_arg)
+					else if(space_plan)
+						if(!space_turf_fast_init(A, space_plan, mapload_arg))
+							InitAtom(A, FALSE, mapload_arg)
+					else
+						InitAtom(A, FALSE, mapload_arg)
+						if(isnull(space_plan) && (A.flags & ATOM_INITIALIZED) && !QDELETED(A))
+							space_plan = space_fast_plan(A)
 				catch(var/exception/scan_e)
 					A.flags |= ATOM_INITIALIZED
 					LAZYADD(GLOB.boot_system_failures, "world scan: [A.type] at [A.x],[A.y],[A.z]: [scan_e.name]")
@@ -273,6 +284,8 @@ SYSTEM_DEF(atoms)
 		if(split_kind)
 			atoms_boot_split_add(split_kind, split_at)
 			GLOB.atoms_boot_split_counts[split_kind] += split_run
+		if(GLOB.space_fast_inits || GLOB.space_fast_declined)
+			log_world("Space turf fast path: [GLOB.space_fast_inits] space turfs initialized on it, [GLOB.space_fast_declined] sent to InitAtom() (colour edit, nested init or under construction)")
 
 	#ifdef TESTING
 	testing("Initialized [count] atoms in [batch.chunks] chunks, [batch.yields] yields")

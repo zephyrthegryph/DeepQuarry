@@ -3045,6 +3045,7 @@
 #include "code\content\atom\atom_shielding.dm"
 #include "code\domains\world_model\atom\atom_type_table.dm"
 #include "code\world\systems\atoms_init.dm"
+#include "code\world\systems\atoms_space_fast.dm"
 #include "code\content\atom\atom_materialize.dm"
 #include "code\content\atom\atom_notices.dm"
 #include "code\domains\world_model\atom\atom_visual.dm"
