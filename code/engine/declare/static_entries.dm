@@ -39,6 +39,8 @@ SYSTEM_DEF(static_entries)
 	var/list/first_by_kind
 	/// TRUE once the engines of the static kinds were told.
 	var/ready = FALSE
+	/// Seconds static_entries_build() took (boot timing; world/New() reports it).
+	var/build_seconds
 
 /datum/system/static_entries/initialize()
 	static_entries_build()
@@ -63,7 +65,9 @@ SYSTEM_DEF(static_entries)
 /proc/static_entries_build()
 	if(SSstatic_entries.ready)
 		return
+	var/started = REALTIMEOFDAY
 	var/list/blocks = declared_static_blocks()
+	var/blocks_done = REALTIMEOFDAY
 	var/list/sizes = list() // subtree size => the declaring types of that size
 	for(var/type in blocks)
 		var/size = length(typesof(type))
@@ -83,16 +87,25 @@ SYSTEM_DEF(static_entries)
 			var/datum/type_table/table = static_compile(type, by_type[type], row[1], row[2], row[3])
 			for(var/sub in typesof(type))
 				by_type[sub] = table
+	var/compiled = REALTIMEOFDAY
 	SSstatic_entries.tables_by_type = by_type
 	var/list/groups = static_table_groups(by_type)
 	SSstatic_entries.types_by_table = groups[1]
 	SSstatic_entries.first_by_kind = groups[2]
 	SSstatic_entries.ready = TRUE
+	var/grouped = REALTIMEOFDAY
+	var/list/kind_times = list()
 	for(var/datum/entry_engine/engine_type as anything in subtypesof(/datum/entry_engine))
 		var/kind = engine_type::kind
 		var/datum/entry_engine/engine = kind ? entry_engine_for(kind) : null
 		if(engine?.static_kind)
+			var/kind_started = REALTIMEOFDAY
 			engine.static_built(by_type)
+			kind_times += "[kind] [(REALTIMEOFDAY - kind_started) / 10]s"
+	var/done = REALTIMEOFDAY
+	SSstatic_entries.build_seconds = (done - started) / 10
+	// Boot timing: the build runs before world/New() when the compiled map holds an INITIALIZE_IMMEDIATE atom, where no other line says how long it took.
+	log_world("STATIC_ENTRIES: built in [(done - started) / 10]s ([boot_world_new_tod ? "after" : "before"] world/New): [length(blocks)] declaring blocks read in [(blocks_done - started) / 10]s, compiled over [length(by_type)] types in [(compiled - blocks_done) / 10]s, grouped in [(grouped - compiled) / 10]s; engines: [jointext(kind_times, ", ")]")
 
 /// list(table => its types, table => (kind => its first centry)) for a type => table map: one pass over the types and one over each table's items,
 /// whatever the number of kinds. static_find() answers the same as first_by_kind[table][kind] (the first entry of the kind in items order).
