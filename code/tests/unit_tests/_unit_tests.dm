@@ -795,6 +795,7 @@
 #include "dq_e0_proofs_tests.dm"
 #include "dq_e1_declare_tests.dm"
 #include "dq_declare_every_block.dm"
+#include "dq_parent_type_lookups.dm"
 #include "dq_boot_phase_tests.dm"
 #include "dq_table_cache_tests.dm"
 #include "dq_capability_part_tests.dm"

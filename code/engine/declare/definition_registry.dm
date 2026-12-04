@@ -389,7 +389,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			continue
 		var/root = path
 		while(TRUE)
-			var/parent = type2parent(root)
+			var/parent = type_parent_of(root)
 			if(compatibility_type(parent) == /datum/work_stage || definition_stage_is_category(parent, src))
 				break
 			root = parent
@@ -417,7 +417,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 /proc/definition_type_depth(path)
 	. = 0
 	while(path && path != /datum)
-		path = type2parent(path)
+		path = type_parent_of(path)
 		.++
 
 /// Orders a pipeline's stages, compiles run_if, facts and wake masks, and lists its variants.
@@ -478,7 +478,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			continue
 		// A path segment that only inherits its parent's `of` is not a variant of its own.
 		if(path != T.family)
-			var/datum/work_stage/parent = stage_by_type[type2parent(path)]
+			var/datum/work_stage/parent = stage_by_type[type_parent_of(path)]
 			if(parent && parent.of == T.of)
 				continue
 		nodes += T

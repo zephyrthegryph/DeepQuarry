@@ -1026,7 +1026,7 @@ GLOBAL_LIST_EMPTY(rel_key_waiters)
 	var/current = path
 	while(current && current != /datum)
 		chain += "[current]"
-		current = type2parent(current)
+		current = type_parent_of(current)
 	chains[path] = chain
 	return chain
 

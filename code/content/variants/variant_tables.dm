@@ -74,7 +74,7 @@ GLOBAL_LIST_INIT(dq_variant_tables, list(
 			return GLOB.vars[glob_name]
 		if(path == /datum)
 			return null
-		path = type2parent(path)
+		path = type_parent_of(path)
 	return null
 
 /// The var overrides of variant `key` on `path`, or null.

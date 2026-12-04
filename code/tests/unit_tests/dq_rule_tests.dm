@@ -297,7 +297,7 @@
 		var/parent = path
 		var/topmost = TRUE
 		while(parent != root)
-			parent = type2parent(parent)
+			parent = type_parent_of(parent)
 			if(parent != root && dq_rule_applies(rule, parent))
 				topmost = FALSE
 				break

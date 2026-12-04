@@ -406,7 +406,7 @@ GLOBAL_LIST_EMPTY(rel_type_mismatches)
 	var/want = resolved[cache_key]
 	if(isnull(want))
 		want = FALSE
-		for(var/path = holder.type; path; path = type2parent(path))
+		for(var/path = holder.type; path; path = type_parent_of(path))
 			var/found = declared["[path]|[var_name]"]
 			if(found)
 				want = found

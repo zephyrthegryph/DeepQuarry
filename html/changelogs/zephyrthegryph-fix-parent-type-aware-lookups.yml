@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Types that set parent_type now inherit grinding rows, variant tables, stack recipes, typed defaults and keyed relations from their real parent"

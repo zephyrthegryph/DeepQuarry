@@ -34,7 +34,7 @@ CAPABILITIES(/transformation/grinding)
 		var/datum/xform/rule = grinding_rule_for(path)
 		if(rule && rule.takes[1][1] == XCUR_ITEM && !ispath(path, /obj/item/ore))
 			return rule
-		path = type2parent(path)
+		path = type_parent_of(path)
 	return null
 
 /// The reagent ids a grinding rule makes, in order, a reagent named twice twice.

@@ -105,7 +105,7 @@
 		if(probe in by_type)
 			resolved_cache[t] = by_type[probe]
 			return by_type[probe]
-		probe = type2parent(probe)
+		probe = type_parent_of(probe)
 	resolved_cache[t] = default_value
 	return default_value
 
