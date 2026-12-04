@@ -435,9 +435,10 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 		vars_of[var_name] = TRUE
 		GLOB.rel_writes_batched++
 		return
-	// The atom whose Initialize() chain is running has not had its stats initialized yet: stat_holder_init() computes every contribution and hop of
-	// its type from the final relation values, so the stat layer's per-write work for it would be thrown away (E3, silent construction).
-	if(holder == GLOB.atom_initializing && (bits & (OFW_STAT_REL | OFW_STAT_IN)) && !holder.rx?.stats?.inited)
+	// An atom whose stats are not initialized yet, while its Initialize() chain runs or before it (its phase 0: setup(early = TRUE), a machine joining
+	// its area's power): stat_holder_init() computes every contribution and hop of its type from the final relation values, so the stat layer's
+	// per-write work for it would be thrown away (E3, silent construction). That init is the write's one reconcile.
+	if((bits & (OFW_STAT_REL | OFW_STAT_IN)) && !holder.rx?.stats?.inited && (holder == GLOB.atom_initializing || rel_write_before_init(holder)))
 		bits &= ~(OFW_STAT_REL | OFW_STAT_IN)
 		stat_global = FALSE
 		GLOB.rel_writes_construction_spared++
@@ -463,7 +464,15 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 			BOOT_PHASE_END(bp_inputs, "ofc stat_inputs_changed: [var_name]", holder)
 	// A relation write publishes each end it touches (both ends of a paired view call this). READERS() finds a static reader of the type (OFW_READ),
 	// a dynamic one on holder.rx or a hop key; with none of them it answers FALSE, so it is not asked.
-	if((bits & OFW_READ) || dynamic || hop_key)
+	// An atom past its Initialize() and not yet born (its setup() rows: a floor laying its flooring) publishes its relation write as silent
+	// construction publishes its other writes (state_changed(), E3): the var is noted and construction_birth() publishes it once, a few lines later
+	// in InitAtom(), to the readers it has then, and its first refresh is queued (which is what state_changed(all) below would do). A holder with a
+	// dynamic reader (an observer, a worn watch, a hook on its rx) or a hop reader (a hop key) is published at once: the birth publishes only what the
+	// type's plan reads (construction_note() notes a var only when plan_reader_bits() has it).
+	if((bits & OFW_READ) && !hop_key && !dynamic && rel_write_in_construction(holder))
+		construction_note(holder, var_name)
+		GLOB.rel_writes_construction_noted++
+	else if((bits & OFW_READ) || dynamic || hop_key)
 		BOOT_PHASE_BEGIN(bp_readers)
 		var/has_readers = READERS(holder, var_name)
 		BOOT_PHASE_END(bp_readers, "ofc READERS: [var_name]", holder)
@@ -681,6 +690,24 @@ GLOBAL_VAR_INIT(rel_write_batch_depth, 0)
 /// Writes a batch coalesced, and writes to an atom under construction whose stat work was spared (the boot bench reads both).
 GLOBAL_VAR_INIT(rel_writes_batched, 0)
 GLOBAL_VAR_INIT(rel_writes_construction_spared, 0)
+/// Relation writes of an atom in its setup() rows whose publish was noted for its birth instead of run at once (own_field_changed(); the boot bench reads it).
+GLOBAL_VAR_INIT(rel_writes_construction_noted, 0)
+
+/// TRUE when `holder` is an atom under construction whose Initialize() chain has not run yet (InitAtom()'s phase 0: its early children, params and
+/// setup(early = TRUE) rows). Its stat_holder_init() is still to come and reads every relation as it then is.
+/proc/rel_write_before_init(datum/holder)
+	if(!isatom(holder))
+		return FALSE
+	var/atom/A = holder
+	return (A.datum_flags & DF_CONSTRUCTING) && !(A.flags & ATOM_INITIALIZED)
+
+/// TRUE when `holder` is an atom between the end of its Initialize() chain and its birth (its setup() rows, InitAtom()): what it writes is its own
+/// construction, published once at construction_birth() (silent construction, E3). FALSE while silent construction is off (the parity test).
+/proc/rel_write_in_construction(datum/holder)
+	if(!GLOB.silent_construction || !isatom(holder))
+		return FALSE
+	var/atom/A = holder
+	return (A.datum_flags & DF_CONSTRUCTING) && (A.flags & ATOM_INITIALIZED)
 
 /// Opens a batch of relation writes: until the matching rel_write_batch_commit(), what each write would publish (own_field_changed()) is noted once per
 /// (holder, var) instead, and published once at the commit. For a map-load step that links many things to the same holders (pipe nodes to a pipeline,

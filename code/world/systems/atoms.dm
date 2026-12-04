@@ -63,6 +63,7 @@ SYSTEM_DEF(atoms)
 	log_world("Atoms boot: InitializeAtoms (map atoms) took [(REALTIMEOFDAY - atoms_phase_start) / 10]s.")
 	log_world("Atoms boot split (map atoms): [atoms_boot_split_text(lazy_before)]")
 	boot_phase_report("map atoms")
+	log_world("Atoms boot: relation writes of atoms under construction: [GLOB.rel_writes_construction_spared] spared the stat layer (reconciled by their stat_holder_init()), [GLOB.rel_writes_construction_noted] publishes noted for their birth (vars published at births: [GLOB.construction_writes_published]); [GLOB.own_field_full_paths] took the full path; [GLOB.stat_evals] stat evaluations so far.")
 	log_world("Atoms boot: hook capabilities: [length(GLOB.hook_caps_interned)] built, [GLOB.hook_caps_reused] reused from the pool (each reuse skipped a datum_signature() walk).")
 	booting = FALSE
 	atom_initialized = INITIALIZATION_INNEW_REGULAR

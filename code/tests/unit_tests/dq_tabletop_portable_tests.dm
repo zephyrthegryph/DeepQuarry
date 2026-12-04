@@ -72,6 +72,7 @@
 /datum/unit_test/dq_p2_reagents/dq_tabletop_packed_machine_draws_no_power
 
 /datum/unit_test/dq_p2_reagents/dq_tabletop_packed_machine_draws_no_power/run_gate()
+	set_global(nameof(GLOB.hop_cache_hits), GLOB.hop_cache_hits) // the pack's carries count hits on a counter the leak guard watches
 	var/mob/living/carbon/human/H = rc_actor()
 	var/turf/T = run_loc_floor_bottom_left
 	var/area/here = get_area(T)

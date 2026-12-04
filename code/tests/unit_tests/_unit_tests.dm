@@ -231,6 +231,7 @@
 #include "dq_init_plan_golden.dm"
 #include "dq_init_plan_tests.dm"
 #include "dq_join_construction_tests.dm"
+#include "dq_mapload_relation_spare_tests.dm"
 #include "dq_stat_hop_tests.dm"
 #include "dq_stat_template_tests.dm"
 #include "dq_stat_sum_running_tests.dm"

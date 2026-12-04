@@ -145,16 +145,29 @@ READS_AS(/proc/power_of, USES_POWER_KEY)
 /obj/machinery/proc/power_started()
 	return !!(flags & ATOM_INITIALIZED)
 
-/// The machine reports its draw and joins its area's power once it is made (a machine that never draws joins nothing).
+/// Phase 0 (setup(early = TRUE), before the Initialize() chain): the machine joins the power of the area it stands in. Its stats are not initialized
+/// yet, so the write is construction (own_field_changed() spares the stat layer's work for it) and stat_holder_init() computes its draws on the
+/// area's demand, its has_power and its hop to the area's channels once, from the joined area. Joined after the chain instead, every machine's
+/// stats were computed twice: once with no area at init, again for the join (map load: about 13 k machines). A machine that never draws joins
+/// nothing; one made in nullspace joins in machine_power_start() once it has a place.
+/obj/machinery/proc/machine_power_join()
+	if(draws_no_power())
+		return
+	var/area/here = get_area(src)
+	if(here)
+		rel_set(src, nameof(power_area), here) // the machine's draw reaches the area's demand with the relation
+
+/// The machine's power setup once it is made: a machine made inside something follows its holder's moves, and one that had no area in phase 0
+/// (machine_power_join()) joins the area it stands in now.
 /obj/machinery/proc/machine_power_start()
 	// only add this if we init on a non-turf (and non-null)
 	if(!STATE_PEEK(src, machinery_misc, recursive_set) && loc && !isturf(loc))
 		STATE_SET(src, machinery_misc, recursive_set, TRUE)
 		dq_add_recursive_move(src)
 		observe(src, /datum/notice/movable_attempted_move, src, then(PROC_REF(update_power_on_move))) //we only need this for recursive moving
-	if(draws_no_power())
+	if(draws_no_power() || power_area)
 		return
-	rel_set(src, nameof(power_area), get_area(src)) // the machine's draw reaches the area's demand with the relation
+	rel_set(src, nameof(power_area), get_area(src)) // made without a place: it joins its area now
 
 // Or in Destroy at all, but especially after the ..().
 // the base machine: its power draw leaves the area budget.
@@ -197,10 +210,13 @@ READS_AS(/proc/power_of, USES_POWER_KEY)
 /obj/machinery/proc/area_changed(area/old_area, area/new_area)
 	if(old_area == new_area)
 		return
-	if(!power_started() || draws_no_power())
+	// A machine joins in phase 0 (machine_power_join()): one moved by its own init after that follows the move, as an initialized one does.
+	var/started = power_started()
+	if((!started && !power_area) || draws_no_power())
 		return
 	rel_set(src, nameof(power_area), new_area) // the draw follows the relation: it leaves the old area's demand and joins the new one's
-	power_change() // Force check in case the old area was powered and the new one isn't or vice versa.
+	if(started)
+		power_change() // Force check in case the old area was powered and the new one isn't or vice versa.
 
 //
 // Usage Update Procs - the only way to change use_power and the uses_power() trait at run time

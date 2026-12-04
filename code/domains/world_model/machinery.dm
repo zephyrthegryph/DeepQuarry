@@ -153,6 +153,7 @@ CAPABILITIES(/obj/machinery)
 	owns_many(nameof(component_parts))
 	param(nameof(dir_at_make), pos = 1, keep = FALSE)
 	setup(PROC_REF(machine_start), mapload = TRUE)
+	setup(PROC_REF(machine_power_join), early = TRUE) // joins its area's power before the chain: stat_holder_init() reads power_area (machinery_power.dm)
 	setup(PROC_REF(machine_power_start))
 	section(maintenance, "The panel, deconstruct, secure and weld repair that the type's maintenance_flags offer (machinery_maintenance.dm)")
 	op("machine_panel", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT - 1), wait(0), label("Open maintenance panel"),

@@ -541,6 +541,8 @@
 		"relation_writes_spared" = GLOB.own_field_memo_spared,
 		"relation_writes_full_path" = GLOB.own_field_full_paths,
 		"construction_writes_noted" = GLOB.construction_writes_noted,
+		"relation_writes_construction_spared" = GLOB.rel_writes_construction_spared,
+		"relation_writes_construction_noted" = GLOB.rel_writes_construction_noted,
 		"construction_writes_published" = GLOB.construction_writes_published,
 		"ctor_plans_built" = ctor_plans_built,
 		"stat_evals" = GLOB.stat_evals,

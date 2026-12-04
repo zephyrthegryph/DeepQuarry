@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - code_imp: "World startup: machines join their area's power before their stats are computed, so each machine's power stats are computed once instead of twice, and floors laying their flooring publish it once at birth."
