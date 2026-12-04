@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - rscadd: "Xion Manufacturing Group replaces Chimera Genetics as a reputation faction, with industrial-equipment agent contracts, a leasing exchange and lease tender."
+  - code_imp: "Saved character faction affiliations under the old Chimera id move to Xion when loaded, and each move is logged."

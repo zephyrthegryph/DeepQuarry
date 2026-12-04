@@ -175,17 +175,17 @@ TYPE_TABLE(/datum/cargo_market_counterparty/solgov, seller_groups, list("Securit
 
 TYPE_TABLE(/datum/cargo_market_counterparty/solgov, buyer_profiles, list(/datum/cargo_market_profile/medical_goods, /datum/cargo_market_profile/food))
 
-/datum/cargo_market_counterparty/chimera
-	id = "chimera_biologics"
-	name = "Chimera Biologics Exchange"
-	faction_id = REPUTATION_FACTION_CHIMERA
-	description = "A biotechnology exchange specializing in living products and clinical inputs."
+/datum/cargo_market_counterparty/xion
+	id = "xion_industrial"
+	name = "Xion Industrial Leasing Exchange"
+	faction_id = REPUTATION_FACTION_XION
+	description = "A leasing exchange for industrial and frontier equipment, with a standing appetite for fabricated hardware."
 	seller_price_multiplier = 1.05
 	buyer_price_multiplier = 1.1
 
-TYPE_TABLE(/datum/cargo_market_counterparty/chimera, seller_groups, list("Hydroponics", "Medical"))
+TYPE_TABLE(/datum/cargo_market_counterparty/xion, seller_groups, list("Engineering", "Robotics"))
 
-TYPE_TABLE(/datum/cargo_market_counterparty/chimera, buyer_profiles, list(/datum/cargo_market_profile/medical_goods, /datum/cargo_market_profile/food))
+TYPE_TABLE(/datum/cargo_market_counterparty/xion, buyer_profiles, list(/datum/cargo_market_profile/engineering_goods, /datum/cargo_market_profile/materials))
 
 /datum/cargo_market_counterparty/eclipse
 	id = "eclipse_acquisitions"

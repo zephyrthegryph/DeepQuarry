@@ -92,18 +92,18 @@ TYPE_TABLE(/datum/trade_ship_profile/union_hauler, ship_cargo_groups, list("Supp
 TYPE_TABLE(/datum/trade_ship_profile/union_hauler, ship_wanted_profiles, list(/datum/cargo_market_profile/food, /datum/cargo_market_profile/engineering_goods, /datum/cargo_market_profile/materials))
 TYPE_TABLE(/datum/trade_ship_profile/union_hauler, ship_special_groups, list("Supplies", "Materials", "Hospitality", "Hydroponics", "Vendor Refills"))
 
-/datum/trade_ship_profile/chimera_tender
-	id = "chimera_tender"
-	name = "Chimera Biologics Tender Sporeline"
-	description = "A Chimera survey tender with seed stock and a standing interest in station research."
-	counterparty_id = "chimera_biologics"
+/datum/trade_ship_profile/xion_tender
+	id = "xion_tender"
+	name = "Xion Lease Tender Ironclause"
+	description = "A Xion equipment-lease tender hauling industrial stock and buying fabricated hardware."
+	counterparty_id = "xion_industrial"
 	sell_rate = 0.8
 	buy_rate = 1.7
 	weight = 6
 
-TYPE_TABLE(/datum/trade_ship_profile/chimera_tender, ship_cargo_groups, list("Hydroponics", "Medical", "Science"))
-TYPE_TABLE(/datum/trade_ship_profile/chimera_tender, ship_wanted_profiles, list(/datum/cargo_market_profile/food, /datum/cargo_market_profile/research_goods))
-TYPE_TABLE(/datum/trade_ship_profile/chimera_tender, ship_special_groups, list("Hydroponics", "Medical", "Science"))
+TYPE_TABLE(/datum/trade_ship_profile/xion_tender, ship_cargo_groups, list("Engineering", "Materials", "Robotics"))
+TYPE_TABLE(/datum/trade_ship_profile/xion_tender, ship_wanted_profiles, list(/datum/cargo_market_profile/engineering_goods, /datum/cargo_market_profile/materials))
+TYPE_TABLE(/datum/trade_ship_profile/xion_tender, ship_special_groups, list("Engineering", "Materials", "Robotics"))
 
 /datum/trade_ship_profile/black_market
 	id = "black_market"

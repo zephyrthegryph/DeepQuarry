@@ -16,7 +16,7 @@
 	var/list/result = create_default_value()
 	if(!islist(input))
 		return result
-	var/list/source = input
+	var/list/source = reputation_migrate_legacy_ids(input, "faction_affiliations preference [preferences?.client_ckey]")
 	var/list/choices = GLOB.reputation_affiliation_choices
 	for(var/faction_id in GLOB.reputation_factions)
 		if(source[faction_id] in choices)

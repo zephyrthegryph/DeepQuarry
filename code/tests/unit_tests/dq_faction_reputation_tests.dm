@@ -5,7 +5,7 @@
 	for(var/faction_id in list(
 		REPUTATION_FACTION_NANOTRASEN,
 		REPUTATION_FACTION_SOLGOV,
-		REPUTATION_FACTION_CHIMERA,
+		REPUTATION_FACTION_XION,
 		REPUTATION_FACTION_ECLIPSE,
 		REPUTATION_FACTION_SYNDICATE,
 		REPUTATION_FACTION_TRADERS_GUILD,
@@ -165,7 +165,7 @@
 	var/list/factions = list(
 		REPUTATION_FACTION_NANOTRASEN,
 		REPUTATION_FACTION_SOLGOV,
-		REPUTATION_FACTION_CHIMERA,
+		REPUTATION_FACTION_XION,
 		REPUTATION_FACTION_ECLIPSE,
 		REPUTATION_FACTION_SYNDICATE,
 		REPUTATION_FACTION_TRADERS_GUILD,
@@ -275,3 +275,22 @@
 	qdel(agent)
 	qdel(test_mind)
 	qdel(account)
+
+/datum/unit_test/dq_faction_legacy_chimera_migration
+
+/datum/unit_test/dq_faction_legacy_chimera_migration/Run()
+	TEST_ASSERT_NULL(GLOB.reputation_factions[REPUTATION_FACTION_LEGACY_CHIMERA], "the retired Chimera faction id is still a registered faction")
+	var/datum/preference/faction_affiliations/preference = GLOB.preference_entries[/datum/preference/faction_affiliations]
+	TEST_ASSERT_NOTNULL(preference, "faction affiliation preference was not registered")
+	var/list/saved = list(REPUTATION_FACTION_LEGACY_CHIMERA = AFFILIATION_HOSTILE, REPUTATION_FACTION_TALON = AFFILIATION_NEUTRAL)
+	var/list/loaded = preference.pref_deserialize(saved, null)
+	TEST_ASSERT_EQUAL(loaded[REPUTATION_FACTION_XION], AFFILIATION_HOSTILE, "a saved Chimera affiliation was not carried over to Xion")
+	TEST_ASSERT(!(REPUTATION_FACTION_LEGACY_CHIMERA in loaded), "the loaded affiliations still carry the retired Chimera id")
+	TEST_ASSERT(preference.is_valid(loaded), "migrated affiliations are invalid")
+	TEST_ASSERT(REPUTATION_FACTION_LEGACY_CHIMERA in saved, "migration modified the caller's saved list")
+	var/list/both = list(REPUTATION_FACTION_LEGACY_CHIMERA = AFFILIATION_HOSTILE, REPUTATION_FACTION_XION = AFFILIATION_OPPOSED)
+	var/list/merged = reputation_migrate_legacy_ids(both, "unit test")
+	TEST_ASSERT_EQUAL(merged[REPUTATION_FACTION_XION], AFFILIATION_OPPOSED, "a value already saved under the Xion id was overwritten by the legacy one")
+	TEST_ASSERT(!(REPUTATION_FACTION_LEGACY_CHIMERA in merged), "the legacy id survived a migration with both ids present")
+	var/list/clean = list(REPUTATION_FACTION_TALON = AFFILIATION_NEUTRAL)
+	TEST_ASSERT(reputation_migrate_legacy_ids(clean, "unit test") == clean, "a list without a legacy id was copied")

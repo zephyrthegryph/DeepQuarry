@@ -161,7 +161,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 
 /datum/contract_definition/medical_trial_espionage/configure_contract(datum/contract/contract, list/context)
 	medical_trial_configure_personal(contract, context, MEDICAL_SIDE_ESPIONAGE)
-	contract.issuer_faction = context?["sponsor_faction"] || pick(REPUTATION_FACTION_CHIMERA, REPUTATION_FACTION_ECLIPSE)
+	contract.issuer_faction = context?["sponsor_faction"] || pick(REPUTATION_FACTION_VEYMED, REPUTATION_FACTION_ECLIPSE)
 	var/datum/reputation_faction/faction = GLOB.reputation_factions[contract.issuer_faction]
 	contract.issuer_name = "[faction?.name || "Commercial competitor"] Special Acquisitions"
 	contract.personal_reputation_reward = 14
@@ -245,7 +245,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 /proc/medical_trial_offer_industrial_espionage(datum/contract/medical_trial/trial, excluded_account = 0)
 	var/list/candidates = list()
 	var/list/fallback_candidates = list()
-	var/sponsor_faction = pick(REPUTATION_FACTION_CHIMERA, REPUTATION_FACTION_ECLIPSE)
+	var/sponsor_faction = pick(REPUTATION_FACTION_VEYMED, REPUTATION_FACTION_ECLIPSE)
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!player.client || player.stat == DEAD)
 			continue

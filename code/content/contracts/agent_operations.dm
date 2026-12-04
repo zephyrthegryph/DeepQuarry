@@ -27,7 +27,7 @@
 GLOBAL_LIST_INIT(agent_faction_departments, list(
 	REPUTATION_FACTION_NANOTRASEN = list(DEPARTMENT_COMMAND, DEPARTMENT_RESEARCH, DEPARTMENT_CARGO),
 	REPUTATION_FACTION_SOLGOV = list(DEPARTMENT_SECURITY, DEPARTMENT_MEDICAL, DEPARTMENT_COMMAND),
-	REPUTATION_FACTION_CHIMERA = list(DEPARTMENT_MEDICAL, DEPARTMENT_RESEARCH, DEPARTMENT_CARGO),
+	REPUTATION_FACTION_XION = list(DEPARTMENT_ENGINEERING, DEPARTMENT_CARGO, DEPARTMENT_RESEARCH),
 	REPUTATION_FACTION_ECLIPSE = list(DEPARTMENT_RESEARCH, DEPARTMENT_ENGINEERING, DEPARTMENT_CARGO),
 	REPUTATION_FACTION_SYNDICATE = list(DEPARTMENT_CARGO, DEPARTMENT_RESEARCH, DEPARTMENT_ENGINEERING),
 	REPUTATION_FACTION_TRADERS_GUILD = list(DEPARTMENT_CARGO, DEPARTMENT_CIVILIAN, DEPARTMENT_COMMAND),
@@ -59,8 +59,8 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 			return "NanoTrasen requests [objective] that improves corporate productivity, accountable funding, or proprietary development. Departmental participation is part of the result, not merely paperwork."
 		if(REPUTATION_FACTION_SOLGOV)
 			return "SolGov requests [objective] emphasizing documented custody, public safety, and regulated institutional conduct."
-		if(REPUTATION_FACTION_CHIMERA)
-			return "Chimera Genetics requests [objective] grounded in clinical, chemical, or biological work with independently documented results."
+		if(REPUTATION_FACTION_XION)
+			return "Xion Manufacturing requests [objective] demonstrated on leased industrial equipment, with documented production runs and fabrication done to its specifications."
 		if(REPUTATION_FACTION_ECLIPSE)
 			return "Eclipse requests [objective] demonstrating competitive research, reproducible prototypes, and technically credible evaluation."
 		if(REPUTATION_FACTION_SYNDICATE)
@@ -133,10 +133,10 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 
 /datum/contract/faction_agent/proc/configure_demonstration_operation(profile_id)
 	switch(agent_faction)
-		if(REPUTATION_FACTION_CHIMERA, REPUTATION_FACTION_VEYMED)
+		if(REPUTATION_FACTION_VEYMED)
 			add_agent_count(CONTRACT_EVENT_MEDICAL_TREATMENT_OUTCOME, 120, "Measured clinical outcome", "Deliver substantial measurable improvement across participating patients.", "improvement")
 			add_agent_count(CONTRACT_EVENT_MEDICAL_SCAN_CREATED, 3, "Documented participants", "File body-scanner records for three distinct participants.", null, "subject_id")
-		if(REPUTATION_FACTION_TALON, REPUTATION_FACTION_WORKERS_UNION)
+		if(REPUTATION_FACTION_TALON, REPUTATION_FACTION_WORKERS_UNION, REPUTATION_FACTION_XION)
 			add_agent_portfolio(CONTRACT_EVENT_ITEM_PRODUCED, 1400, "item_type", "value", 3, "Field equipment suite", "Produce a varied suite of rugged station equipment for field evaluation.", list())
 			add_agent_portfolio(CONTRACT_EVENT_CARGO_MARKET_EXPORT, 1200, "item_type", "value", 2, "Independent field consignments", "Fulfil the authenticated offer with at least two station-made equipment types.", list("faction_id" = agent_faction, "profile_id" = profile_id, "market_contract_key" = offer_key))
 		else
@@ -163,7 +163,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 		if(REPUTATION_FACTION_SOLGOV)
 			add_agent_count(CONTRACT_EVENT_SECURITY_DISPOSITION_CHANGED, 4, "Controlled disposition docket", "Resolve four custodial Security cases concerning identifiable people.", null, "record_id", list("physical_custody_verified" = TRUE))
 			add_agent_count(CONTRACT_EVENT_CUSTODY_CHANGED, 3, "Custody chain", "Establish documented custody of three distinct people.", null, "subject_id")
-		if(REPUTATION_FACTION_CHIMERA, REPUTATION_FACTION_VEYMED)
+		if(REPUTATION_FACTION_VEYMED)
 			add_agent_count(CONTRACT_EVENT_MEDICAL_SCAN_CREATED, 4, "Clinical custody records", "File body-scanner records for four distinct clinical subjects.", null, "subject_id")
 			add_agent_portfolio(CONTRACT_EVENT_CARGO_MARKET_EXPORT, 1400, "item_type", "value", 2, "Controlled clinical transfer", "Transfer a varied medical portfolio through the signed agreement.", list("faction_id" = agent_faction, "profile_id" = profile_id, "market_contract_key" = offer_key))
 		else
@@ -192,9 +192,9 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 		if(REPUTATION_FACTION_SOLGOV)
 			add_agent_count(CONTRACT_EVENT_SECURITY_DISPOSITION_CHANGED, 3, "Embargo enforcement docket", "Create three resolved custodial dispositions involving identifiable people.", null, "record_id", list("physical_custody_verified" = TRUE))
 			add_agent_portfolio(CONTRACT_EVENT_CARGO_MARKET_EXPORT, 2400, "item_type", "value", 2, "Embargoed arms seizure", "Transfer two controlled armament types outside authorized station custody.", list("faction_id" = agent_faction, "profile_id" = profile_id, "market_contract_key" = offer_key))
-		if(REPUTATION_FACTION_CHIMERA)
-			add_agent_count(CONTRACT_EVENT_CHEMISTRY_RESULT, 5, "Restricted synthesis", "Complete five distinct chemical reactions for the acquisition program.", null, "reaction_id")
-			add_agent_count(CONTRACT_EVENT_MEDICAL_TREATMENT_OUTCOME, 100, "Biological response data", "Document a substantial aggregate change in treated patient conditions.", "improvement")
+		if(REPUTATION_FACTION_XION)
+			add_agent_portfolio(CONTRACT_EVENT_CARGO_MARKET_EXPORT, 2400, "item_type", "value", 3, "Leased equipment recovery", "Transfer three classes of leased industrial equipment into Xion custody.", list("faction_id" = agent_faction, "profile_id" = profile_id, "market_contract_key" = offer_key))
+			add_agent_count(CONTRACT_EVENT_ITEM_PRODUCED, 4, "Replacement fabrication", "Produce four distinct classes of industrial equipment to stand in for the recovered units.", null, "item_type")
 		if(REPUTATION_FACTION_ECLIPSE)
 			add_agent_count(CONTRACT_EVENT_RESEARCH_MILESTONE, 4, "Competitive research capture", "Advance four distinct research milestones.", null, "node_id")
 			add_agent_portfolio(CONTRACT_EVENT_ITEM_PRODUCED, 2200, "item_type", "value", 4, "Replicated prototype suite", "Produce four distinct valuable prototype classes for covert evaluation.", list())
