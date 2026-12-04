@@ -62,7 +62,7 @@ MSG_DEF_SELF(radiocarbon_spectrometer/no_item, "insert an item to scan")
 	var/choice = A.step_value("k74")
 	if(choice == "Add water")
 		if(!G.reagents.has_reagent(REAGENT_ID_WATER))
-			to_chat(user, span_danger("No water found in beaker."))
+			to_chat(user, span_danger("No water found in beaker."), type = MESSAGE_TYPE_WARNING)
 			return OP_OK
 		var/trans = G.reagents.trans_id_to(src, REAGENT_ID_WATER, reagent_transfer_amount(G))
 		to_chat(user, span_info("You transfer [trans ? trans : 0]u of water into [src]."))
@@ -200,7 +200,7 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	// Mechanics time
 	/************** HEAT *************/
 	if(heat > HEAT_FAILURE_THRESHOLD)
-		visible_message(span_danger("[icon2html(src, viewers(src))] buzzes unhappily. It has failed mid-scan!"), range = 2)
+		visible_message(span_danger("[icon2html(src, viewers(src))] buzzes unhappily. It has failed mid-scan!"), range = 2, chat_type = MESSAGE_TYPE_WARNING)
 		stop_scanning()
 		return
 	var/heat_gain = reagents.remove_reagent(REAGENT_ID_WATER, COOLANT_USAGE) ? -1 : HEAT_GAIN

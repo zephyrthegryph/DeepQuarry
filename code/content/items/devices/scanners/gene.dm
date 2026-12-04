@@ -32,19 +32,19 @@ CAPABILITIES(/obj/item/gene_scanner)
 	if(isliving(L)) // Mobs
 		if(!L.dna)
 			output += span_danger("Inconclusive.")
-			to_chat(user,output)
+			to_chat(user,output, type = MESSAGE_TYPE_INFO)
 			return
 
 		if(L.has_mutation(SKELETON))
 			output += span_vdanger("SUBJECT IS SPOOKY SCARY SKELETON")
-			to_chat(user,output)
+			to_chat(user,output, type = MESSAGE_TYPE_INFO)
 			return
 
 		var/mob/living/carbon/human/H = L
 		if(ishuman(L))
 			if(H.species.flags & NO_DNA)
 				output += span_warning("Subject incompatible.")
-				to_chat(user,output)
+				to_chat(user,output, type = MESSAGE_TYPE_INFO)
 				return
 			if(H.species.flags & NO_SLEEVE)
 				output += span_danger("!!Subject incompatible with cloning!!") + "<br>"
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/item/gene_scanner)
 	else if(istype(O)) // Organs
 		if(!O.data)
 			output += span_danger("Inconclusive.")
-			to_chat(user,output)
+			to_chat(user,output, type = MESSAGE_TYPE_INFO)
 			return
 
 		output += span_infoplain("Unique enzymes: [O.data.unique_enzymes]") + "<br>"
@@ -114,4 +114,4 @@ CAPABILITIES(/obj/item/gene_scanner)
 		else
 			output += span_danger("ERR - Invalid sequencing data.")
 
-	to_chat(user,output)
+	to_chat(user,output, type = MESSAGE_TYPE_INFO)

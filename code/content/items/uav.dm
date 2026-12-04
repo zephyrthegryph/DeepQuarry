@@ -383,7 +383,7 @@ CAPABILITIES(/obj/item/uav)
 	die()
 
 /obj/item/uav/proc/die()
-	visible_message(span_danger("[src] shorts out and explodes!"))
+	visible_message(span_danger("[src] shorts out and explodes!"), chat_type = MESSAGE_TYPE_WARNING)
 	power_down()
 	var/turf/T = get_turf(src)
 	destroyed(src)

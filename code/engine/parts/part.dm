@@ -847,9 +847,9 @@
 	stages = PART_STAGE_DO
 
 /// msg_text(self, others, blind): a message built at run time, for a begins()/says() handler to return (begins(PROC_REF(x)), x(datum/act/op/A)): the lines
-/// may name the held item, the victims or a material. Tokens (%U%, %T%, %I%) are filled as in a /datum/msg.
-/proc/msg_text(self = null, others = null, blind = null)
-	return list("msg_text", self, others, blind)
+/// may name the held item, the victims or a material. Tokens (%U%, %T%, %I%) are filled as in a /datum/msg. `chat_type` is the chat category (MESSAGE_TYPE_*) of the lines.
+/proc/msg_text(self = null, others = null, blind = null, chat_type = null)
+	return list("msg_text", self, others, blind, chat_type)
 
 /// begins(msg_type | PROC_REF(x), others =, blind =): the message the actor and onlookers get when the op starts its first wait (the one who begins to
 /// inject someone is seen to), where says() is what they get when it commits. Like says(), the msg may be a proc that answers the message type.

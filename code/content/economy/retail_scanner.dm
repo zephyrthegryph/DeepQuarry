@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/retail_scanner)
 
 /obj/item/retail_scanner/proc/on_emag(datum/act/op/A)
 	var/mob/user = A.actor
-	to_chat(user, span_danger("You stealthily swipe the cryptographic sequencer through \the [src]."))
+	to_chat(user, span_danger("You stealthily swipe the cryptographic sequencer through \the [src]."), type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_SPARKS)
 	set_req_access(list())
 	emagged = 1

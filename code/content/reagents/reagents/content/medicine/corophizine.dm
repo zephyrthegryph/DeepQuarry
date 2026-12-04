@@ -42,7 +42,7 @@
 			M.status_set(STAT_BLURRY, min(20, max(0, M.status_units(STAT_BLURRY) + 10)))
 			if(prob(25))
 				if(prob(25))
-					to_chat(M, span_danger("Your pneumatic fluids seize for a moment."))
+					to_chat(M, span_danger("Your pneumatic fluids seize for a moment."), type = MESSAGE_TYPE_WARNING)
 				M.status_at_least(STAT_STUNNED, 2)
 				after(M, 3 SECONDS, TYPE_PROC_REF(/mob, status_at_least), with = list(STAT_WEAKENED, 2))
 		if(dose >= 10 || toxic_load >= 25) //Internal skeletal tubes are rupturing, allowing the chemical to breach them.

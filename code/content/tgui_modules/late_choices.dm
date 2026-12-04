@@ -131,7 +131,7 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 		to_chat(new_user, span_notice("There is an administrative lock on entering the game!"))
 		return
 	else if(SSticker && ticker_mode() && ticker_mode().explosion_in_progress)
-		to_chat(new_user, span_danger("The station is currently exploding. Joining would go poorly."))
+		to_chat(new_user, span_danger("The station is currently exploding. Joining would go poorly."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	var/pref_species = new_user.client.prefs.read_preference(/datum/preference/choiced/species)

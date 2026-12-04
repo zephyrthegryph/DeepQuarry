@@ -254,7 +254,7 @@ MSG_DEF_SELF(toilet/lid_closed, "You need to open the lid before flushing it.")
 			GM.body?.add_restriction(src, STAT_AIRWAY, 0, 5 SECONDS) // a faceful of water
 		if(GM.size_multiplier <= 0.75)
 			act_message(GM, src, MSG_SELF(span_userdanger("You get sucked into %T%!")), \
-				MSG_OTHERS(span_danger("%U% gets sucked into %T% due to their small size!")))
+				MSG_OTHERS(span_danger("%U% gets sucked into %T% due to their small size!")), chat_type = MESSAGE_TYPE_WARNING)
 			GM.forceMove(get_turf(src))
 			GM.status_at_least(STAT_WEAKENED, 5)
 		flush()
@@ -408,7 +408,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 			if(teleplumb_crystal && teleplumb_dest)
 				if(isliving(flushed))
 					var/mob/living/m = flushed
-					to_chat(m, span_danger("You're glunked down by \the [src] through a series of extradimensional bluespace pipeworks!"))
+					to_chat(m, span_danger("You're glunked down by \the [src] through a series of extradimensional bluespace pipeworks!"), type = MESSAGE_TYPE_WARNING)
 				flushed.forceMove(teleplumb_dest)
 
 	var/datum/gas_mixture/air_contents = new(1) //1 liter of nothing, ig.
@@ -443,7 +443,7 @@ MSG_DEF_SELF(toilet/inserting_crystal, span_notice("You begin to insert %I% into
 	if(!length(received_items))
 		visible_message(span_warning("The water in \the [src] gurgles and bubbles ominously..."), span_notice("You hear a wet gurgling and spluttering..."), runemessage = "glurgles")
 		return
-	visible_message(span_danger("\The [src] gurgles for a moment, before spewing forth a bunch of stuff in a wave of toilet water!"), "GLORGLONCH!")
+	visible_message(span_danger("\The [src] gurgles for a moment, before spewing forth a bunch of stuff in a wave of toilet water!"), "GLORGLONCH!", chat_type = MESSAGE_TYPE_WARNING)
 	for(var/atom/movable/AM in received_items)
 		var/turf/target_turf = get_offset_target_turf(loc, rand(-2, 2), rand(-2, 2))
 
@@ -716,10 +716,10 @@ MSG_DEF_SELF(toilet/refilling, span_notice("Wait for %T% to finish refilling..."
 			if(ishuman(L))
 				var/mob/living/carbon/human/H = L
 				if(temperature >= H.species.heat_level_1)
-					to_chat(L, span_danger("The water is searing hot!"))
+					to_chat(L, span_danger("The water is searing hot!"), type = MESSAGE_TYPE_WARNING)
 					L.injure(INJURY_BURN, 5, null, src)
 			else //Sorry, simplemobs just get Burnt
-				to_chat(L, span_danger("The water is searing hot!"))
+				to_chat(L, span_danger("The water is searing hot!"), type = MESSAGE_TYPE_WARNING)
 				L.injure(INJURY_BURN, 5, null, src)
 		else
 			if(L.body_temperature() < 288) // 15C
@@ -1159,7 +1159,7 @@ MSG_DEF_SELF(sink/washing_hands, span_notice("You start washing your hands."))
 				else
 					B.deductcharge(B.hitcost)
 				act_message(user, null, MSG_SELF(span_userdanger("%U% was stunned by %THEIR% wet [O]!")), \
-					MSG_OTHERS(span_danger("%U% was stunned by %THEIR% wet [O]!")))
+					MSG_OTHERS(span_danger("%U% was stunned by %THEIR% wet [O]!")), chat_type = MESSAGE_TYPE_WARNING)
 				return OP_OK
 	else if(istype(O, /obj/item/mop))
 		O.reagents.add_reagent(REAGENT_ID_WATER, 5)

@@ -626,7 +626,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 		if(prob(50))
 			pain = 1
 		for(var/mob/living/M in range(src, 5)) //Let's only hit people nearby us.
-			to_chat(M, span_danger("[pick("A high-pitched [pick("keening","wailing","whistle")]","A rumbling noise like [pick("thunder","heavy machinery")]")] somehow penetrates your mind before fading away!"))
+			to_chat(M, span_danger("[pick("A high-pitched [pick("keening","wailing","whistle")]","A rumbling noise like [pick("thunder","heavy machinery")]")] somehow penetrates your mind before fading away!"), type = MESSAGE_TYPE_WARNING)
 			if(pain)
 				flick("hud_used?.pain",hud_of(M)?.pain)
 			M.flash_eyes()
@@ -670,7 +670,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 		var/obj/effect/suspension_field/S = locate_on(src, /obj/effect/suspension_field)
 		if(!S)
 			if(X)
-				visible_message(span_danger("\The [pick("[display_name] crumbles away into dust","[display_name] breaks apart")]."))
+				visible_message(span_danger("\The [pick("[display_name] crumbles away into dust","[display_name] breaks apart")]."), chat_type = MESSAGE_TYPE_WARNING)
 				consume(X)
 
 	rel_remove(src, nameof(finds), F)

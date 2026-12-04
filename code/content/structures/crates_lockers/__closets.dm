@@ -496,7 +496,7 @@ CAPABILITIES(/obj/structure/closet)
 /obj/structure/closet/proc/broke_out(datum/act/op/A)
 	var/mob/living/escapee = A.actor
 	to_chat(escapee, span_warning("You successfully break out!"))
-	visible_message(span_danger("\The [escapee] successfully broke out of \the [src]!"))
+	visible_message(span_danger("\The [escapee] successfully broke out of \the [src]!"), chat_type = MESSAGE_TYPE_WARNING)
 	add_fingerprint(escapee)
 	playsound(src, breakout_sound, 100, 1)
 	break_open()

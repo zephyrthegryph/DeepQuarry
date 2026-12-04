@@ -25,7 +25,7 @@
 			M.status_at_least(STAT_DRUGGED, 10)
 	else
 		if(prob(10))
-			to_chat(M, span_danger("Your insides are burning!"))
+			to_chat(M, span_danger("Your insides are burning!"), type = MESSAGE_TYPE_WARNING)
 			M.injure(INJURY_TOXIN, rand(100, 300) * removed, source = src)
 		else if(prob(40))
 			// Random burst: mends directly.

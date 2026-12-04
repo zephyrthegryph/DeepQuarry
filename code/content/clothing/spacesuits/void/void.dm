@@ -189,7 +189,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 		play_sfx(src.loc, SFX_MACHINES_CLICK2)
 	else
 		if(H.get_equipped_item(SLOT_ID_HEAD))
-			to_chat(H, span_danger("You cannot deploy your helmet while wearing \the [H.get_equipped_item(SLOT_ID_HEAD)]."))
+			to_chat(H, span_danger("You cannot deploy your helmet while wearing \the [H.get_equipped_item(SLOT_ID_HEAD)]."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(H.equip_to_slot_if_possible(hood, SLOT_ID_HEAD))
 			hood.set_canremove(FALSE)
@@ -233,7 +233,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	else
 		removing = cooler
 		rel_take(src, nameof(cooler))
-	to_chat(H, span_danger("You press the emergency release, ejecting \the [removing] from your suit."))
+	to_chat(H, span_danger("You press the emergency release, ejecting \the [removing] from your suit."), type = MESSAGE_TYPE_WARNING)
 	play_sfx(src.loc, SFX_MACHINES_CLICK, 1.5)
 	removing.set_canremove(TRUE)
 	H.drop_from_inventory(removing)

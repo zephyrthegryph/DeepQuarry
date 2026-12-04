@@ -283,10 +283,10 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment)
 	update_equip_info()
 	return
 
-/obj/item/mecha_parts/mecha_equipment/proc/occupant_message(message)
+/obj/item/mecha_parts/mecha_equipment/proc/occupant_message(message, chat_type)
 	if(chassis)
 		var/mob/living/_tmp_occ_3 = chassis?.slot_item(MECHA_SLOT_PILOT)
-		chassis.occupant_message("[icon2html(src, _tmp_occ_3?.client)] [message]")
+		chassis.occupant_message("[icon2html(src, _tmp_occ_3?.client)] [message]", chat_type)
 	return
 
 /obj/item/mecha_parts/mecha_equipment/proc/mecha_log_message(message)

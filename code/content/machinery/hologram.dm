@@ -101,12 +101,12 @@ CAPABILITIES(/obj/machinery/hologram/holopad)
 	var/mob/observer/eye/eyeobj = user?.active_eye()
 	if(!power_lost() && eyeobj?.loc == src.loc)//If the projector has power and client eye is on it
 		if(user.holo)
-			to_chat(user, span_danger("ERROR:") + " Image feed in progress.")
+			to_chat(user, span_danger("ERROR:") + " Image feed in progress.", type = MESSAGE_TYPE_WARNING)
 			return
 		create_holo(user)//Create one.
 		visible_message("A holographic image of [user] flicks to life right before your eyes!")
 	else
-		to_chat(user, span_danger("ERROR:") + " Unable to project hologram.")
+		to_chat(user, span_danger("ERROR:") + " Unable to project hologram.", type = MESSAGE_TYPE_WARNING)
 	return
 
 /*This is the proc for special two-way communication between AI and holopad/people talking near holopad.

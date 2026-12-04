@@ -26,7 +26,7 @@
 /obj/structure/lift/proc/pressed(mob/user, stance = I_HELP)
 	if(!istype(user, /mob/living/silicon))
 		if(stance == I_HURT)
-			act_message(user, null, others = span_danger("%U% hammers on the lift button!"))
+			act_message(user, null, others = span_danger("%U% hammers on the lift button!"), chat_type = MESSAGE_TYPE_WARNING)
 		else
 			act_message(user, null, others = span_infoplain(span_bold("%U%") + " presses the lift button."))
 
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/structure/lift/button)
 			return OP_PASS
 		lift().update_fire_mode(!lift().fire_mode)
 		if(lift().fire_mode)
-			audible_message(span_danger("Firefighter Mode Activated.  Door safeties disabled.  Manual control engaged."), runemessage = "SCREECH")
+			audible_message(span_danger("Firefighter Mode Activated.  Door safeties disabled.  Manual control engaged."), runemessage = "SCREECH", chat_type = MESSAGE_TYPE_WARNING)
 			play_sfx(src, SFX_MACHINES_AIRALARM, volume_channel = VOLUME_CHANNEL_ALARMS)
 		else
 			audible_message(span_warning("Firefighter Mode Deactivated. Door safeties enabled.  Automatic control engaged."), runemessage = "ding")

@@ -33,13 +33,13 @@
 			return ITEM_INTERACT_FAILURE
 
 		if(!M.vore_prefs.allow_mind_transfer)
-			to_chat(user,span_danger("The target's mind is too complex to be affected!"))
+			to_chat(user,span_danger("The target's mind is too complex to be affected!"), type = MESSAGE_TYPE_WARNING)
 			return ITEM_INTERACT_FAILURE
 
 		if(ishuman(M))
 			var/mob/living/carbon/human/H = M
 			if(STATE_GET(H, human_misc, resleeve_lock) && user.ckey != STATE_GET(H, human_misc, resleeve_lock))
-				to_chat(src, span_danger("[H] cannot be impersonated!"))
+				to_chat(src, span_danger("[H] cannot be impersonated!"), type = MESSAGE_TYPE_WARNING)
 				return ITEM_INTERACT_FAILURE
 
 		if(M.stat == DEAD) //Are they dead?

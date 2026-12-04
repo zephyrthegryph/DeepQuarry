@@ -219,7 +219,7 @@ CAPABILITIES(/obj/structure/cliff/automatic)
 		if(safe_fall)
 			visible_message(span_notice("\The [L] glides down from \the [src]."))
 		else
-			visible_message(span_danger("\The [L] falls off \the [src]!"))
+			visible_message(span_danger("\The [L] falls off \the [src]!"), chat_type = MESSAGE_TYPE_WARNING)
 		L.forceMove(T)
 
 		var/harm = !is_double_cliff ? 1 : 0.5
@@ -252,7 +252,7 @@ CAPABILITIES(/obj/structure/cliff/automatic)
 	play_sfx(L, SFX_PUNCH, 1.4)
 	shake_camera(L, 1, 1)
 
-	visible_message(span_danger("\The [L] hits \the [T]!"))
+	visible_message(span_danger("\The [L] hits \the [T]!"), chat_type = MESSAGE_TYPE_WARNING)
 
 	// The bigger they are, the harder they fall.
 	// They will take at least 20 damage at the minimum, and tries to scale up to 40% of their endurance.
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/structure/cliff/automatic)
 	// Now fall off more cliffs below this one if they exist.
 	var/obj/structure/cliff/bottom_cliff = locate_on(T, /obj/structure/cliff)
 	if(bottom_cliff)
-		visible_message(span_danger("\The [L] rolls down towards \the [bottom_cliff]!"))
+		visible_message(span_danger("\The [L] rolls down towards \the [bottom_cliff]!"), chat_type = MESSAGE_TYPE_WARNING)
 		after(bottom_cliff, 0.5 SECONDS, TYPE_PROC_REF(/obj/structure/cliff, fall_off_cliff), with = list(L))
 
 // This tells AI mobs to not be dumb and step off cliffs willingly.

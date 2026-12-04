@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/toy/russian_revolver)
 /obj/item/toy/russian_revolver/proc/shoot_gun(mob/living/carbon/human/user)
 	if(bullets_left > 1)
 		bullets_left--
-		user.visible_message(span_danger("*click*"))
+		user.visible_message(span_danger("*click*"), chat_type = MESSAGE_TYPE_WARNING)
 		play_sfx(src, SFX_WEAPONS_EMPTY)
 		return FALSE
 	if(bullets_left == 1)
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/item/toy/russian_revolver)
 		if(!(user.has_organ(zone))) // If they somehow don't have a head.
 			zone = "chest"
 		play_sfx(src, SFX_EFFECTS_SNAP)
-		user.visible_message(span_danger("[src] goes off!"))
+		user.visible_message(span_danger("[src] goes off!"), chat_type = MESSAGE_TYPE_WARNING)
 		shake_camera(user, 2, 1)
 		user.status_at_least(STAT_STUNNED, 1)
 		post_shot(user)

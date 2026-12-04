@@ -629,7 +629,7 @@ CAPABILITIES(/datum/circuit_memory_review)
 		if(!why_not() && A.request.outcome == REQ_CANCELLED && !isnull(A.request.value))
 			if(A.request.last_error == CIRCUIT_MEMORY_ACCESS_DENIED)
 				var/mob/user = actor
-				to_chat(user, span_danger("[icon2html(source_item, user.client)]Access Denied!"))
+				to_chat(user, span_danger("[icon2html(source_item, user.client)]Access Denied!"), type = MESSAGE_TYPE_WARNING)
 			else if(A.request.last_error == CIRCUIT_MEMORY_UNSUPPORTED_ACTOR)
 				stack_trace("Circuit memory configuration requires a mob for CanUseObjTopic; original client argument [original_client_ckey] cannot use the topic.")
 		retire()

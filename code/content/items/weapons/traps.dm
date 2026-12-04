@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/beartrap)
 		var/mob/living/carbon/human/H = L
 		var/obj/item/organ/external/affected = H.get_organ(check_zone(target_zone))
 		if(!affected) // took it clean off!
-			to_chat(H, span_danger("The steel jaws of \the [src] take your limb clean off!"))
+			to_chat(H, span_danger("The steel jaws of \the [src] take your limb clean off!"), type = MESSAGE_TYPE_WARNING)
 			L.status_at_least(STAT_STUNNED, stun_length*2)
 			set_deployed(FALSE)
 			set_anchored(FALSE)
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/beartrap)
 	set_can_buckle(TRUE)
 	buckle_mob(L)
 	L.status_at_least(STAT_STUNNED, stun_length)
-	to_chat(L, span_danger("The steel jaws of \the [src] bite into you, trapping you in place!"))
+	to_chat(L, span_danger("The steel jaws of \the [src] bite into you, trapping you in place!"), type = MESSAGE_TYPE_WARNING)
 	set_deployed(FALSE)
 	set_anchored(FALSE)
 	set_can_buckle(initial(can_buckle))
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/item/beartrap)
 		if(L.m_intent == I_RUN)
 			act_message(L, src, MSG_SELF(span_danger("You step on %T%!")), \
 				MSG_OTHERS(span_danger("%U% steps on %T%.")), \
-				MSG_BLIND(span_infoplain(span_bold("You hear a loud metallic snap!"))))
+				MSG_BLIND(span_infoplain(span_bold("You hear a loud metallic snap!"))), chat_type = MESSAGE_TYPE_WARNING)
 			SSmotiontracker.ping(src,100) // Clunk!
 			attack_mob(L)
 			if(!has_buckled_mobs())
@@ -280,7 +280,7 @@ CAPABILITIES(/obj/item/material/barbedwire)
 		if(L.m_intent == I_RUN)
 			act_message(L, src, MSG_SELF(span_danger("You step in %T%!")), \
 				MSG_OTHERS(span_danger("%U% steps in %T%.")), \
-				MSG_BLIND(span_infoplain(span_bold("You hear a sharp rustling!"))))
+				MSG_BLIND(span_infoplain(span_bold("You hear a sharp rustling!"))), chat_type = MESSAGE_TYPE_WARNING)
 			attack_mob(L)
 	..()
 
@@ -361,7 +361,7 @@ CAPABILITIES(/obj/item/material/barbedwire)
 		if(H.species.flags & NO_MINOR_CUT)
 			return
 
-		to_chat(H, span_danger("You step directly on \the [src]!"))
+		to_chat(H, span_danger("You step directly on \the [src]!"), type = MESSAGE_TYPE_WARNING)
 
 		var/list/check = list(BP_L_FOOT, BP_R_FOOT)
 		while(check.len)

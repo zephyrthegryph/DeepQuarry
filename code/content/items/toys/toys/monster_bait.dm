@@ -20,5 +20,5 @@
 	if(M.stat)
 		to_chat(user, span_notice("\The [M] doesn't look like it's any condition to do that."))
 		return
-	act_message(user, src, others = span_danger("%U% waves %T% in front of the [M]!"))
+	act_message(user, src, others = span_danger("%U% waves %T% in front of the [M]!"), chat_type = MESSAGE_TYPE_WARNING)
 	M.PounceTarget(user,100)

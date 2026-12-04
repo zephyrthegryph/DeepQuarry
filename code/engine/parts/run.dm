@@ -1601,9 +1601,9 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 		else
 			A.actor.op_feedback_message_lines(target, msg, A.held_provider(), others, blind)
 		return
-	if(islist(msg) && length(msg) == 4 && msg[1] == "msg_text")
+	if(islist(msg) && length(msg) == 5 && msg[1] == "msg_text")
 		var/list/text_lines = msg
-		A.actor.op_feedback_lines(target, text_lines[2], text_lines[3] || others, text_lines[4] || blind, A.held_provider())
+		A.actor.op_feedback_lines(target, text_lines[2], text_lines[3] || others, text_lines[4] || blind, A.held_provider(), text_lines[5])
 
 /datum/entry/part/plays/proc/feedback(datum/act/op/A)
 	var/atom/where = istype(A.target, /atom) ? A.target : A.actor
@@ -1816,7 +1816,7 @@ GLOBAL_LIST_EMPTY(op_pending_all)
 /mob/proc/op_feedback_message_lines(atom/target, msg, obj/held, others, blind)
 	return
 /// A message built at run time (msg_text()).
-/mob/proc/op_feedback_lines(atom/target, self, others, blind, obj/held)
+/mob/proc/op_feedback_lines(atom/target, self, others, blind, obj/held, chat_type)
 	return
 /atom/proc/op_feedback_sound(sfx, volume = null)
 	return

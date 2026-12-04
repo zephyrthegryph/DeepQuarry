@@ -183,7 +183,7 @@ DESTROY_EFFECTS(/obj/structure/railing, new /datum/destroy_effects_data(neighbor
 			var/mob/living/M = G?.grab_target()
 			var/obj/occupied = can_climb_turf(src)
 			if(occupied)
-				to_chat(user, span_danger("There's \a [occupied] in the way."))
+				to_chat(user, span_danger("There's \a [occupied] in the way."), type = MESSAGE_TYPE_WARNING)
 				return OP_OK
 			if (G.state < 2)
 				if(harm)
@@ -193,7 +193,7 @@ DESTROY_EFFECTS(/obj/structure/railing, new /datum/destroy_effects_data(neighbor
 					visible_message(span_danger("[G?.grab_assailant()] slams [M]'s face against \the [src]!"))
 					play_sfx(src, SFX_EFFECTS_GRILLEHIT)
 				else
-					to_chat(user, span_danger("You need a better grip to do that!"))
+					to_chat(user, span_danger("You need a better grip to do that!"), type = MESSAGE_TYPE_WARNING)
 					return OP_OK
 			else
 				if (get_turf(M) == get_turf(src))

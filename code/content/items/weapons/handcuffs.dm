@@ -42,7 +42,7 @@
 			attempt_to_cuff(C, user)
 			return ITEM_INTERACT_SUCCESS
 		else
-			to_chat(user, span_danger("You need to have a firm grip on [C] before you can put \the [src] on!"))
+			to_chat(user, span_danger("You need to have a firm grip on [C] before you can put \the [src] on!"), type = MESSAGE_TYPE_WARNING)
 			return ITEM_INTERACT_FAILURE
 
 /obj/item/handcuffs/proc/can_place(mob/target, mob/user)
@@ -67,11 +67,11 @@ CAPABILITIES(/obj/item/handcuffs)
 		return 0
 
 	if (!human_victim.body_slot_usable(SLOT_ID_HANDCUFFED))
-		to_chat(user, span_danger("\The [victim] needs at least two wrists before you can cuff them together!"))
+		to_chat(user, span_danger("\The [victim] needs at least two wrists before you can cuff them together!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	if(istype(human_victim.get_equipped_item(SLOT_ID_GLOVES),/obj/item/clothing/gloves/gauntlets/rig) && !elastic) // Can't cuff someone who's in a deployed hardsuit.
-		to_chat(user, span_danger("\The [src] won't fit around \the [human_victim.get_equipped_item(SLOT_ID_GLOVES)]!"))
+		to_chat(user, span_danger("\The [src] won't fit around \the [human_victim.get_equipped_item(SLOT_ID_GLOVES)]!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	act_message(user, victim, others = span_danger("%U% is attempting to put [cuff_type] on %T%!"))
@@ -233,7 +233,7 @@ CAPABILITIES(/obj/item/handcuffs)
 			place_legcuffs(C, user)
 			return ITEM_INTERACT_SUCCESS
 		else
-			to_chat(user, span_danger("You need to have a firm grip on [C] before you can put \the [src] on!"))
+			to_chat(user, span_danger("You need to have a firm grip on [C] before you can put \the [src] on!"), type = MESSAGE_TYPE_WARNING)
 			return ITEM_INTERACT_FAILURE
 
 /obj/item/handcuffs/legcuffs/proc/place_legcuffs(mob/living/carbon/target, mob/user)
@@ -244,11 +244,11 @@ CAPABILITIES(/obj/item/handcuffs)
 		return 0
 
 	if (!H.body_slot_usable(SLOT_ID_LEGCUFFED))
-		to_chat(user, span_danger("\The [H] needs at least two ankles before you can cuff them together!"))
+		to_chat(user, span_danger("\The [H] needs at least two ankles before you can cuff them together!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	if(istype(H.get_equipped_item(SLOT_ID_SHOES),/obj/item/clothing/shoes/magboots/rig) && !elastic) // Can't cuff someone who's in a deployed hardsuit.
-		to_chat(user, span_danger("\The [src] won't fit around \the [H.get_equipped_item(SLOT_ID_SHOES)]!"))
+		to_chat(user, span_danger("\The [src] won't fit around \the [H.get_equipped_item(SLOT_ID_SHOES)]!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	act_message(user, null, others = span_danger("%U% is attempting to put [cuff_type] on \the [H]!"))

@@ -101,14 +101,14 @@ CAPABILITIES(/obj/item/aiModule)
 			return
 		if(R.emagged)
 			to_chat(user, span_warning("Law Upload Error: Cannot obtain write access to laws."))
-			to_chat(R, span_danger("Law modification attempt detected.  Blocking."))
+			to_chat(R, span_danger("Law modification attempt detected.  Blocking."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(R.connected_ai)
 			to_chat(user, span_warning("Law Upload Error: Unit is slaved to an AI."))
 			return
 
-		act_message(user, R, others = span_danger("%U% slides a law module into %T%."))
-		to_chat(R, span_danger("Local law upload in progress."))
+		act_message(user, R, others = span_danger("%U% slides a law module into %T%."), chat_type = MESSAGE_TYPE_WARNING)
+		to_chat(R, span_danger("Local law upload in progress."), type = MESSAGE_TYPE_WARNING)
 		to_chat(user, span_notice("Uploading laws from board.  This will take a moment..."))
 		perform_op(user, src, "install_in_robot", src, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("robot" = R))
 
@@ -463,7 +463,7 @@ CAPABILITIES(/obj/item/aiModule/syndicate)
 	log_law_changes(target, sender)
 
 	GLOB.lawchanges.Add("The law is '[newFreeFormLaw]'")
-	to_chat(target, span_danger("BZZZZT"))
+	to_chat(target, span_danger("BZZZZT"), type = MESSAGE_TYPE_WARNING)
 	var/law = "[newFreeFormLaw]"
 	target.add_ion_law(law, actor = sender)
 	target.show_laws()

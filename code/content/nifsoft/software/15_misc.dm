@@ -109,11 +109,11 @@
 
 /datum/nifsoft/compliance/activate()
 	if((. = ..()))
-		to_chat(nif().human,span_danger("You are compelled to follow these rules:") + "\n" + span_notify("[laws]"))
+		to_chat(nif().human,span_danger("You are compelled to follow these rules:") + "\n" + span_notify("[laws]"), type = MESSAGE_TYPE_WARNING)
 
 /datum/nifsoft/compliance/install()
 	if((. = ..()))
-		to_chat(nif().human,span_danger("You feel suddenly compelled to follow these rules:") + "\n" + span_notify("[laws]"))
+		to_chat(nif().human,span_danger("You feel suddenly compelled to follow these rules:") + "\n" + span_notify("[laws]"), type = MESSAGE_TYPE_WARNING)
 
 /datum/nifsoft/compliance/uninstall()
 	nif().notify("ERROR! Unable to comply!",TRUE)
@@ -211,7 +211,7 @@ CAPABILITIES(/datum/nifsoft/sizechange)
 
 /datum/nifsoft/malware/activate()
 	if((. = ..()))
-		to_chat(nif().human,span_danger("Runtime error in 15_misc.dm, line 191."))
+		to_chat(nif().human,span_danger("Runtime error in 15_misc.dm, line 191."), type = MESSAGE_TYPE_DEBUG)
 
 /datum/nifsoft/malware/install()
 	if((. = ..()))

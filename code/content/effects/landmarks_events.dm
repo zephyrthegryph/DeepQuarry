@@ -280,7 +280,7 @@ CAPABILITIES(/obj/effect/landmark/event_trigger/auto_narrate)
 	switch(isPersonal_orVis_orAud)
 		if(0)
 			if(isWarning)
-				to_chat(L, span_danger(message))
+				to_chat(L, span_danger(message), type = MESSAGE_TYPE_WARNING)
 			else
 				to_chat(L, message)
 		if(1)

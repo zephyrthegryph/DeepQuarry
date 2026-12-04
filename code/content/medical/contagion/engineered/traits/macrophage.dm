@@ -64,7 +64,7 @@ BONUS
 		if(4)
 			if(prob(base_message_chance))
 				act_message(M, null, MSG_SELF(span_userdanger("You cringe in pain as lumps form and move around on your skin!")), \
-					MSG_OTHERS(span_danger("Lumps form on %U%'s skin!")))
+					MSG_OTHERS(span_danger("Lumps form on %U%'s skin!")), chat_type = MESSAGE_TYPE_WARNING)
 		if(5)
 			phagecounter -= max(2, A.stage_rate)
 			if(gigagerms && phagecounter <= 0)
@@ -104,5 +104,5 @@ BONUS
 				continue
 			rel_add(phage, nameof(phage.infections), D.Copy())
 	act_message(M, null, MSG_SELF(span_userdanger("A slimy creature bursts forth from your flesh!")), \
-		MSG_OTHERS(span_danger("A strange creature burst out of %U%!")))
+		MSG_OTHERS(span_danger("A strange creature burst out of %U%!")), chat_type = MESSAGE_TYPE_WARNING)
 	phage.set_deathwatch(TRUE)

@@ -166,7 +166,7 @@ CAPABILITIES(/datum/weather_holder)
 			var/turf/T = get_turf(M)
 			if(!T.is_outdoors())
 				continue
-			to_chat(M, message)
+			to_chat(M, message, type = MESSAGE_TYPE_WARNING)
 			M.update_client_color() // Passively done here instead of its own loop, the only issue is that if you enter an outdoor area to an indoor turf you won't get a blend update till your first message.
 
 /datum/weather_holder/proc/get_weather_datum(desired_type)

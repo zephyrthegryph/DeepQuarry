@@ -249,7 +249,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 
 /obj/machinery/suit_cycler/proc/on_emag(datum/act/op/A)
 	//Clear the access reqs, disable the safeties, and open up all paintjobs.
-	to_chat(A.actor, span_danger("You run the sequencer across the interface, corrupting the operating protocols."))
+	to_chat(A.actor, span_danger("You run the sequencer across the interface, corrupting the operating protocols."), type = MESSAGE_TYPE_WARNING)
 
 	set_emagged(1)
 	hold(src, STAT_SAFETIES, null, src) // the corrupted protocols keep the safeties off for good
@@ -412,7 +412,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	if(allowed(user))
 		set_locked(!locked)
 	else
-		to_chat(user, span_danger("Access denied."))
+		to_chat(user, span_danger("Access denied."), type = MESSAGE_TYPE_WARNING)
 	. = TRUE
 
 /obj/machinery/suit_cycler/proc/ui_act_eject_guy(datum/act/op/A)
@@ -424,7 +424,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_SUIT_CYCLER)
 	if(safeties && occupant)
-		to_chat(user, span_danger("The cycler has detected an occupant. Please remove the occupant before commencing the decontamination cycle."))
+		to_chat(user, span_danger("The cycler has detected an occupant. Please remove the occupant before commencing the decontamination cycle."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	set_active(1)

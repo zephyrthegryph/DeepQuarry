@@ -47,7 +47,7 @@
 
 /obj/structure/closet/tesla_act(power, explosive = FALSE, current_jumps = current_jumps)
 	..() //extend the zap
-	visible_message(span_danger("[src] is blown apart by the bolt of electricity!"), span_danger("You hear a metallic screeching sound."))
+	visible_message(span_danger("[src] is blown apart by the bolt of electricity!"), span_danger("You hear a metallic screeching sound."), chat_type = MESSAGE_TYPE_WARNING)
 	dump_contents()
 	spent(src)
 

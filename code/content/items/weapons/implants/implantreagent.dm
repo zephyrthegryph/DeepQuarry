@@ -68,7 +68,7 @@ CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 			to_chat(user, span_notice("It seems that [src] is out of eggs!"))
 		to_chat(src, span_notice("[pick(rimplant.empty_message)]"))
 		return
-	act_message(user, src, others = span_danger("%U% starts squeezing %T%'s lower body firmly..."))
+	act_message(user, src, others = span_danger("%U% starts squeezing %T%'s lower body firmly..."), chat_type = MESSAGE_TYPE_INFO)
 	perform_op(user, rimplant, "squeeze", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("host" = src))
 
 /// The squeeze is over: the egg is laid, and with cascading on the rest follow.

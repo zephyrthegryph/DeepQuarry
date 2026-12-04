@@ -77,7 +77,7 @@ Bonus
 		if(3, 4)
 			if(prob(base_message_chance))
 				if(!fake_healthy)
-					to_chat(M, span_danger(pick("Something is following you.", "You are being watched.", "You hear a whisper in your ear.", "Thumping footsteps slam toward you from nowhere.")))
+					to_chat(M, span_danger(pick("Something is following you.", "You are being watched.", "You hear a whisper in your ear.", "Thumping footsteps slam toward you from nowhere.")), type = MESSAGE_TYPE_WARNING)
 				else
 					to_chat(M, span_notice(pick(healthy_messages)))
 		else

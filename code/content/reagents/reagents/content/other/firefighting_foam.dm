@@ -33,7 +33,7 @@
 	if(istype(M, /mob/living/simple_mob/slime)) //I'm sure foam is water-based!
 		var/mob/living/simple_mob/slime/S = M
 		S.injure(INJURY_CORROSIVE, 15 * reac_volume, source = src)
-		act_message(S, null, MSG_SELF(span_danger("Your flesh burns in the foam!")), MSG_OTHERS(span_warning("%U%'s flesh sizzles where the foam touches it!")))
+		act_message(S, null, MSG_SELF(span_danger("Your flesh burns in the foam!")), MSG_OTHERS(span_warning("%U%'s flesh sizzles where the foam touches it!")), chat_type = MESSAGE_TYPE_WARNING)
 	if(istype(M))
 		M.adjust_fire_stacks(-reac_volume)
 		M.extinguish_mob()

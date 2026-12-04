@@ -85,7 +85,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/furnace)
 				if(REFINERY_SINTERING_EXPLODE)
 					// Detonate
 					if(!played_sound)
-						visible_message(span_danger("\The [src] catches fire and violently explodes!"))
+						visible_message(span_danger("\The [src] catches fire and violently explodes!"), chat_type = MESSAGE_TYPE_WARNING)
 						played_sound = TRUE
 					explosion(loc, 0, 1, 2, 4)
 					visible_message("\The [src.name] detonates!")

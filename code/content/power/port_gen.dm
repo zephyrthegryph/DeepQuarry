@@ -669,7 +669,7 @@ CAPABILITIES(/obj/machinery/power/rtg/fake_gen)
 		return
 	going_kaboom = TRUE
 	visible_message(span_danger("\The [src] lets out an shower of sparks as it starts to lose stability!"),\
-		span_warningplain("You hear a loud electrical crack!"))
+		span_warningplain("You hear a loud electrical crack!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGSHOCK)
 	tesla_zap(src, 5, power_gen * 0.05, current_jumps = 1)
 	after(null, 10 SECONDS, GLOBAL_PROC_REF(explosion), with = list(get_turf(src), 2, 3, 4, 8)) // Not a normal explosion.
@@ -766,7 +766,7 @@ CAPABILITIES(/obj/machinery/power/rtg/abductor)
 
 /obj/machinery/power/rtg/kugelblitz/proc/asplod()
 	visible_message(span_danger("\The [src] lets out an shower of sparks as it starts to lose stability!"),\
-		span_warningplain("You hear a loud electrical crack!"))
+		span_warningplain("You hear a loud electrical crack!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGSHOCK)
 	var/turf/T = get_turf(src)
 	spent(src)
@@ -1001,7 +1001,7 @@ CAPABILITIES(/obj/machinery/power/port_gen/large_altevian)
 /obj/machinery/power/rtg/antimatter_core
 
 /obj/machinery/power/rtg/antimatter_core/proc/asplod()
-	visible_message(span_danger("\The [src] ruptures!"), span_danger("You hear a loud reverberating bang!"))
+	visible_message(span_danger("\The [src] ruptures!"), span_danger("You hear a loud reverberating bang!"), chat_type = MESSAGE_TYPE_WARNING)
 	var/turf/T = get_turf(src)
 	spent(src)
 	if(T)

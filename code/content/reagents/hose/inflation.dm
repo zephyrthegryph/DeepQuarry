@@ -31,7 +31,7 @@
 /// origin.setup_hoses_finish(target, distancetonode, user, tubing).
 /datum/hose_connector/inflation/proc/inflation_setup(mob/user,datum/hose_connector/other, datum/hose_connector/origin, datum/hose_connector/target, distancetonode, obj/item/stack/tubing)
 	if(!other || QDELETED(other))
-		to_chat(user,span_danger("You couldn't connect the hose, as the connection stopped existing! Ohno!"))
+		to_chat(user,span_danger("You couldn't connect the hose, as the connection stopped existing! Ohno!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 
 	// Choose destination

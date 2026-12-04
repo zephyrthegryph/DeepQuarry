@@ -171,7 +171,7 @@ CAPABILITIES(/obj/effect/resonance)
 	for(var/mob/living/L in src.loc)
 		if(creator)
 			add_attack_logs(creator, L, "used a resonator field on")
-		to_chat(L, span_danger("\The [src] ruptured with you in it!"))
+		to_chat(L, span_danger("\The [src] ruptured with you in it!"), type = MESSAGE_TYPE_WARNING)
 		L.injure(INJURY_BLUNT, resonance_damage, null, src)
 	consume(src)
 

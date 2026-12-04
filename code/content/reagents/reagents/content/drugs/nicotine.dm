@@ -22,7 +22,7 @@
 				to_chat(M, span_warning("[pick("You feel miserable.","You feel nauseous.","You get a raging headache.")]"))
 				M.injure(INJURY_PAIN, 5, source = src)
 			else if(current_addiction <= 20)
-				to_chat(M, span_danger("You feel absolutely awful. You need some [name]. Now."))
+				to_chat(M, span_danger("You feel absolutely awful. You need some [name]. Now."), type = MESSAGE_TYPE_WARNING)
 				if(prob(10)) //1 in 10 on top of a 1 in 50, so thats a 1 in 500 chance. Seems low enough to not be disruptive.
 					M.emote("vomit")
 			else if(current_addiction <= 50)

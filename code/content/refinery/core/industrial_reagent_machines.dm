@@ -78,7 +78,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery)
 /// Splashes reagents all over the floor, called from destroy and dismantle.
 /obj/machinery/reagent_refinery/proc/reagent_flush()
 	if(reagents && reagents.total_volume > 30)
-		visible_message(span_danger("\The [src] splashes everywhere as it is disassembled!"))
+		visible_message(span_danger("\The [src] splashes everywhere as it is disassembled!"), chat_type = MESSAGE_TYPE_WARNING)
 		reagents.splash_area(get_turf(src),2)
 
 MSG_DEF_SELF(reagent_refinery/nothing_to_drain, "it's empty; there is nothing to drain")

@@ -161,7 +161,7 @@ CAPABILITIES(/datum/eventkit/player_effects)
 		return
 	Tar.adjust_fire_stacks(10)
 	Tar.ignite_mob()
-	Tar.visible_message(span_danger("[target()] bursts into flames!"))
+	Tar.visible_message(span_danger("[target()] bursts into flames!"), chat_type = MESSAGE_TYPE_WARNING)
 
 /datum/eventkit/player_effects/proc/ui_act_lightning_strike(datum/act/op/A)
 	var/mob/living/carbon/human/Tar = target()
@@ -170,7 +170,7 @@ CAPABILITIES(/datum/eventkit/player_effects)
 	var/turf/T = get_step(get_step(target(), NORTH), NORTH)
 	T.Beam(target(), icon_state="lightning[rand(1,12)]", time = 5)
 	Tar.electrocute_act(75,def_zone = BP_HEAD)
-	target().visible_message(span_danger("[target()] is struck by lightning!"))
+	target().visible_message(span_danger("[target()] is struck by lightning!"), chat_type = MESSAGE_TYPE_WARNING)
 
 /datum/eventkit/player_effects/proc/ui_act_shadekin_attack(datum/act/op/A)
 	var/turf/Tt = get_turf(target()) //Turf for target
@@ -339,7 +339,7 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	new/obj/effect/decal/cleanable/pie_smudge(get_turf(target()))
 	play_sfx(target(), SFX_EFFECTS_SLIME_SQUISH, 2, extrarange = get_rand_frequency(), falloff = 5)
 	target().status_at_least(STAT_WEAKENED, 1)
-	target().visible_message(span_danger("[target()] is struck by pie!"))
+	target().visible_message(span_danger("[target()] is struck by pie!"), chat_type = MESSAGE_TYPE_WARNING)
 
 /datum/eventkit/player_effects/proc/ui_act_spicy_air(datum/act/op/A)
 	to_chat(target(), span_warning("Spice spice baby!"))

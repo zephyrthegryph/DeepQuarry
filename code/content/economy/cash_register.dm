@@ -156,7 +156,7 @@ CAPABILITIES(/obj/machinery/cash_register)
 
 /obj/machinery/cash_register/proc/on_emag(datum/act/op/A)
 	var/mob/user = A.actor
-	act_message(user, src, others = span_danger("%T%'s cash box springs open as %U% swipes the card through the scanner!"))
+	act_message(user, src, others = span_danger("%T%'s cash box springs open as %U% swipes the card through the scanner!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_SPARKS)
 	set_req_access(list())
 	set_emagged(1)

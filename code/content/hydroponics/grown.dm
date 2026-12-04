@@ -307,7 +307,7 @@ DECLARE_SHARED_CACHE(fruit_icons, GLOBAL_PROC_REF(build_fruit_composite), SC_NEV
 			return
 		if(prob(35))
 			if(user)
-				to_chat(user, span_danger("\The [src] has fallen to bits."))
+				to_chat(user, span_danger("\The [src] has fallen to bits."), type = MESSAGE_TYPE_WARNING)
 				user.drop_from_inventory(src)
 			consume(src, user)
 

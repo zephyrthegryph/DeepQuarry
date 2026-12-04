@@ -570,7 +570,7 @@ CAPABILITIES(/datum/system/expedition)
 		var/is_player = M.client || M.ckey || M.mind
 		if(is_player && destination)
 			M.forceMove(destination)
-			to_chat(M, span_danger("The expedition site is being abandoned; you have been pulled back to safety."))
+			to_chat(M, span_danger("The expedition site is being abandoned; you have been pulled back to safety."), type = MESSAGE_TYPE_INFO)
 			relocated++
 		else if(is_player)
 			// No safe destination exists at all; leave the body untouched rather

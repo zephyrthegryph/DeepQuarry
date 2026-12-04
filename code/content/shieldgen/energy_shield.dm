@@ -134,7 +134,7 @@
 	if(hitby)
 		visible_message(span_danger("\The [src] flashes a bit as \the [hitby] collides with it, eventually fading out in a rain of sparks!"))
 	else
-		visible_message(span_danger("\The [src] flashes a bit as it eventually fades out in a rain of sparks!"))
+		visible_message(span_danger("\The [src] flashes a bit as it eventually fades out in a rain of sparks!"), chat_type = MESSAGE_TYPE_WARNING)
 	fail(range * 2)
 
 	for(var/obj/effect/shield/S in range(range, src))
@@ -318,7 +318,7 @@ CAPABILITIES(/obj/effect/shield)
 /obj/effect/shield/proc/overcharge_shock(mob/living/M)
 	M.injure(INJURY_ELECTRIC, rand(20, 40), null, src)
 	M.status_at_least(STAT_WEAKENED, 5)
-	to_chat(M, span_danger("As you come into contact with \the [src] a surge of energy paralyses you!"))
+	to_chat(M, span_danger("As you come into contact with \the [src] a surge of energy paralyses you!"), type = MESSAGE_TYPE_WARNING)
 	take_damage(10, SHIELD_DAMTYPE_EM)
 
 // Called when a flag is toggled. Can be used to add on-toggle behavior, such as visual changes.
@@ -393,7 +393,7 @@ CAPABILITIES(/obj/effect/shield)
 	if(!S.gen().check_flag(MODEFLAG_HYPERKINETIC))
 		return
 	S.take_damage(get_shield_damage(), SHIELD_DAMTYPE_PHYSICAL, src)
-	visible_message(span_danger("\The [src] breaks into dust!"))
+	visible_message(span_danger("\The [src] breaks into dust!"), chat_type = MESSAGE_TYPE_WARNING)
 	make_debris()
 	destroyed(src, null, BRUTE)
 

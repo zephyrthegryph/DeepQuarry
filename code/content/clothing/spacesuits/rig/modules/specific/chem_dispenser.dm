@@ -62,10 +62,10 @@
 				charge = candidate
 				break
 		if(!charge)
-			to_chat(user, span_danger("\The [input_item] holds something the reservoir cannot store."))
+			to_chat(user, span_danger("\The [input_item] holds something the reservoir cannot store."), type = MESSAGE_TYPE_WARNING)
 			return 0
 		if(charge.charges + R.volume > max_reagent_volume)
-			to_chat(user, span_danger("The reservoir has no room for all of \the [input_item]."))
+			to_chat(user, span_danger("The reservoir has no room for all of \the [input_item]."), type = MESSAGE_TYPE_WARNING)
 			return 0
 		to_store[charge] = R.volume
 
@@ -85,7 +85,7 @@
 	var/mob/living/carbon/human/H = holder.wearer()
 
 	if(!charge_selected)
-		to_chat(H, span_danger("You have not selected a chemical type."))
+		to_chat(H, span_danger("You have not selected a chemical type."), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	var/datum/rig_charge/charge = charges[charge_selected]
@@ -95,7 +95,7 @@
 
 	var/chems_to_use = 10
 	if(charge.charges <= 0)
-		to_chat(H, span_danger("Insufficient chems!"))
+		to_chat(H, span_danger("Insufficient chems!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 	else if(charge.charges < chems_to_use)
 		chems_to_use = charge.charges
@@ -110,8 +110,8 @@
 		target_mob = H
 
 	if(target_mob != H)
-		to_chat(H, span_danger("You inject [target_mob] with [chems_to_use] unit\s of [charge.display_name]."))
-	to_chat(target_mob, span_danger("You feel a rushing in your veins as [chems_to_use] unit\s of [charge.display_name] [chems_to_use == 1 ? "is" : "are"] injected."))
+		to_chat(H, span_danger("You inject [target_mob] with [chems_to_use] unit\s of [charge.display_name]."), type = MESSAGE_TYPE_WARNING)
+	to_chat(target_mob, span_danger("You feel a rushing in your veins as [chems_to_use] unit\s of [charge.display_name] [chems_to_use == 1 ? "is" : "are"] injected."), type = MESSAGE_TYPE_WARNING)
 	target_mob.reagents.add_reagent(charge.display_name, chems_to_use)
 
 	charge.set_charges(charge.charges - chems_to_use)

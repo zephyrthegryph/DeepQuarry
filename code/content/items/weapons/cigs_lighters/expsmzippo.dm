@@ -120,7 +120,7 @@ CAPABILITIES(/obj/item/flame/lighter/supermatter/expsmzippo)
 					user.add_oxygen_debt(15, src)
 					user.status_set(STAT_BLURRY, 10)
 			if(100)				// This is the part that makes it admin only for the moment, it spawns 500 rads from the carbon's position, and dusts the carbon instantly. It does also drop everything unlike the supermatter crystal though, so hopefully you won't lose any items if you fumble this badly!
-				act_message(user, src, MSG_SELF(span_danger("You almost dropped your [src], thank goodness you caught it! By the glowing crystal within. You find your ears filled with unearthly ringing and your last thought is \"Oh, fuck.\"")), MSG_OTHERS(span_warning("OH NO! %U% almost dropped their live %T%! Thank goodness they caught it... by the glowing yellow crystal... oh.")))
+				act_message(user, src, MSG_SELF(span_danger("You almost dropped your [src], thank goodness you caught it! By the glowing crystal within. You find your ears filled with unearthly ringing and your last thought is \"Oh, fuck.\"")), MSG_OTHERS(span_warning("OH NO! %U% almost dropped their live %T%! Thank goodness they caught it... by the glowing yellow crystal... oh.")), chat_type = MESSAGE_TYPE_WARNING)
 				user.drop_r_hand() // To ensure the lighter is dropped <3
 				user.drop_l_hand() // To ensure the lighter is dropped <3
 				for(var/obj/item/e in user)

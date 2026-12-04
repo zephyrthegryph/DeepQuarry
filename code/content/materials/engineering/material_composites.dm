@@ -195,7 +195,7 @@ ACTION(material_facts_changed, FIXED, notice = /datum/notice/material_facts_chan
 	material_service_of(src)?.contents_changed()
 
 /obj/item/reagent_containers/material_environment_rupture()
-	visible_message(span_danger("[src]'s liner perforates and the vessel spills apart!"))
+	visible_message(span_danger("[src]'s liner perforates and the vessel spills apart!"), chat_type = MESSAGE_TYPE_WARNING)
 	var/turf/spill_target = get_turf(src)
 	if(spill_target)
 		reagents?.splash(spill_target, reagents.total_volume)

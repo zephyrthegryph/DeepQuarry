@@ -254,7 +254,7 @@ MSG_DEF_SELF(drone_circuit/fried, "It's covered in black marks, you feel there's
 			to_chat(user, span_notice("You only receive garbled data. Perhaps you should reconnect the wires?"))
 		else if(!unlocked)
 			to_chat(user, span_danger("Security protocols seemingly engage, purging and bricking the circuit!\n \
-			Perhaps, it would've been a good idea to disconnect some wires while pulsing the security circuit..."))
+			Perhaps, it would've been a good idea to disconnect some wires while pulsing the security circuit..."), type = MESSAGE_TYPE_WARNING)
 		else
 			if(!has_paper)
 				message_turf.visible_message(message = span_bold("[src]") + " displays, 'PAPER NOT BIN'",

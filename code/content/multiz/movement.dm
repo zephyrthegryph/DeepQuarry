@@ -328,14 +328,14 @@
 				L.stop_flying()
 				//Just here to see if the person is KO'd, stunned, etc. If so, it'll move onto can_fall.
 			else if(nutrition_of(L) < 300 && nutrition_of(L) > 299.4) //290 would be risky, as metabolism could mess it up. Let's do 289.
-				to_chat(L, span_danger("You are starting to get fatigued... You probably have a good minute left in the air, if that. Even less if you continue to fly around! You should get to the ground soon!")) //Ticks are, on average, 3 seconds. So this would most likely be 90 seconds, but lets just say 60.
+				to_chat(L, span_danger("You are starting to get fatigued... You probably have a good minute left in the air, if that. Even less if you continue to fly around! You should get to the ground soon!"), type = MESSAGE_TYPE_WARNING) //Ticks are, on average, 3 seconds. So this would most likely be 90 seconds, but lets just say 60.
 				L.adjust_nutrition(-0.5)
 				return
 			else if(nutrition_of(L) < 100 && nutrition_of(L) > 99.4)
-				to_chat(L, span_danger("You're seriously fatigued! You need to get to the ground immediately and eat before you fall!"))
+				to_chat(L, span_danger("You're seriously fatigued! You need to get to the ground immediately and eat before you fall!"), type = MESSAGE_TYPE_WARNING)
 				return
 			else if(nutrition_of(L) < 10) //Should have listened to the warnings!
-				to_chat(L, span_danger("You lack the strength to keep yourself up in the air..."))
+				to_chat(L, span_danger("You lack the strength to keep yourself up in the air..."), type = MESSAGE_TYPE_WARNING)
 				L.stop_flying()
 			else
 				return
@@ -561,26 +561,26 @@
 		if(!silent)
 			act_message(src, landing, MSG_SELF(span_danger("You land on %T%!")), \
 				MSG_OTHERS(span_warning("%U% glides in from above and lands on %T%!")), \
-				MSG_BLIND("You hear something land %T%."))
+				MSG_BLIND("You hear something land %T%."), chat_type = MESSAGE_TYPE_WARNING)
 		return
 	else if(!planetary && safe_fall) // Falling one floor and falling one atmosphere are very different things
 		if(!silent)
 			act_message(src, landing, MSG_SELF(span_danger("You land on %T%!")), \
 				MSG_OTHERS(span_warning("%U% falls from above and lands on %T%!")), \
-				MSG_BLIND("You hear something land %T%."))
+				MSG_BLIND("You hear something land %T%."), chat_type = MESSAGE_TYPE_WARNING)
 		return
 	else
 		if(!silent)
 			if(planetary)
 				act_message(src, landing, MSG_SELF(span_danger(span_large(" You fall out of the sky and crash into %T%!"))), \
 					MSG_OTHERS(span_danger(span_large("%U% falls out of the sky and crashes into %T%!"))), \
-					MSG_BLIND("You hear something slam into %T%."))
+					MSG_BLIND("You hear something slam into %T%."), chat_type = MESSAGE_TYPE_WARNING)
 				var/turf/T = get_turf(landing)
 				explosion(T, 0, 1, 2)
 			else
 				act_message(src, landing, MSG_SELF(span_danger("You fall off and hit %T%!")), \
 					MSG_OTHERS(span_warning("%U% falls from above and slams into %T%!")), \
-					MSG_BLIND("You hear something slam into %T%."))
+					MSG_BLIND("You hear something slam into %T%."), chat_type = MESSAGE_TYPE_WARNING)
 			if(has_trait(src, TRAIT_HEAVY_LANDING))
 				play_sfx(src, SFX_EFFECTS_METEORIMPACT, volume = 75, extrarange = 3)
 			else
@@ -653,7 +653,7 @@
 	var/obj/structure/lattice/lattice = locate(/obj/structure/lattice, loc)
 	if(lattice)
 		// Lattices seem a bit too flimsy to hold up a massive exosuit.
-		lattice.visible_message(span_danger("\The [lattice] collapses under the weight of \the [src]!"))
+		lattice.visible_message(span_danger("\The [lattice] collapses under the weight of \the [src]!"), chat_type = MESSAGE_TYPE_WARNING)
 		destroyed(lattice, src, BRUTE)
 
 	// Then call parent to have us actually fall
@@ -662,7 +662,7 @@
 /obj/mecha/fall_impact(atom/hit_atom, damage_min = 15, damage_max = 30, silent = FALSE, planetary = FALSE)
 	// Anything on the same tile as the landing tile is gonna have a bad day.
 	for(var/mob/living/L in contents_of(hit_atom))
-		act_message(src, L, others = span_danger("%U% crushes %T% as it lands on them!"))
+		act_message(src, L, others = span_danger("%U% crushes %T% as it lands on them!"), chat_type = MESSAGE_TYPE_WARNING)
 		L.injure(INJURY_BLUNT, rand(70, 100), null, src)
 		L.status_at_least(STAT_WEAKENED, 8)
 
@@ -672,26 +672,26 @@
 		if(!silent)
 			visible_message(span_warning("\The [src] glides in from above and lands on \the [landing]!"), \
 				span_danger("You land on \the [landing]!"), \
-				"You hear something land \the [landing].")
+				"You hear something land \the [landing].", chat_type = MESSAGE_TYPE_WARNING)
 		return
 	else if(!planetary && dq_get_softfall(src)) // Falling one floor and falling one atmosphere are very different things
 		if(!silent)
 			visible_message(span_warning("\The [src] falls from above and lands on \the [landing]!"), \
 				span_danger("You land on \the [landing]!"), \
-				"You hear something land \the [landing].")
+				"You hear something land \the [landing].", chat_type = MESSAGE_TYPE_WARNING)
 		return
 	else
 		if(!silent)
 			if(planetary)
 				visible_message(span_danger(span_large("\A [src] falls out of the sky and crashes into \the [landing]!")), \
 					span_danger(span_large(" You fall out of the skiy and crash into \the [landing]!")), \
-					"You hear something slam into \the [landing].")
+					"You hear something slam into \the [landing].", chat_type = MESSAGE_TYPE_WARNING)
 				var/turf/T = get_turf(landing)
 				explosion(T, 0, 1, 2)
 			else
 				visible_message(span_warning("\The [src] falls from above and slams into \the [landing]!"), \
 					span_danger("You fall off and hit \the [landing]!"), \
-					"You hear something slam into \the [landing].")
+					"You hear something slam into \the [landing].", chat_type = MESSAGE_TYPE_WARNING)
 			play_sfx(src, SFX_PUNCH, 0.5, extrarange = -1)
 
 	// And now to hurt the mech.
@@ -758,9 +758,9 @@
 				drop_mob.injure(INJURY_BLUNT, tdamage, ran_zone(), src)
 				injure(INJURY_BLUNT, tdamage, ran_zone(), drop_mob)
 			if(has_trait(drop_mob, TRAIT_HEAVY_LANDING))
-				act_message(drop_mob, src, others = span_danger("%U% crashes down onto %T%!"))
+				act_message(drop_mob, src, others = span_danger("%U% crashes down onto %T%!"), chat_type = MESSAGE_TYPE_WARNING)
 			else
-				act_message(drop_mob, src, others = span_danger("%U% falls onto %T%!"))
+				act_message(drop_mob, src, others = span_danger("%U% falls onto %T%!"), chat_type = MESSAGE_TYPE_WARNING)
 		else
 			act_message(drop_mob, src, others = span_notice("%U% safely brushes past %T% as they land."))
 
@@ -893,7 +893,7 @@
 		to_chat(L, span_notice("Climbing while [HAS_SYNTHETIC_BIOLOGY(L) ? "low on power" : "hungry"] slows you down"))
 		climb_time += 1 SECONDS
 	else if(nutrition_of(L) >= nutrition_cost && nutrition_of(L) < 100)
-		to_chat(L, span_danger("You [HAS_SYNTHETIC_BIOLOGY(L) ? "lack enough power" : "are too hungry"] to climb safely!"))
+		to_chat(L, span_danger("You [HAS_SYNTHETIC_BIOLOGY(L) ? "lack enough power" : "are too hungry"] to climb safely!"), type = MESSAGE_TYPE_WARNING)
 		climb_time +=3 SECONDS
 		if(fall_chance < 30)
 			fall_chance = 30
@@ -939,7 +939,7 @@
 	if(prob(fall_chance))
 		forceMove(above_mob)
 		act_message(src, wall, others = span_infoplain(span_bold("%U%") + " falls off " + span_bold("%T%")), self = span_danger("You slipped off " + span_bold("%T%")), \
-			blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!")
+			blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!", chat_type = MESSAGE_TYPE_WARNING)
 	else
 		if(drop_our_held)
 			drop_item(get_turf(src))
@@ -958,7 +958,7 @@
 		return
 	forceMove(above_mob)
 	act_message(src, wall, others = span_infoplain(span_bold("%U%") + " falls off " + span_bold("%T%")), self = span_danger("You slipped off " + span_bold("%T%")), \
-		blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!")
+		blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!", chat_type = MESSAGE_TYPE_WARNING)
 
 /mob/living/verb/climb_down()
 	set name = "Climb down wall"
@@ -1053,13 +1053,13 @@
 		to_chat(src, span_notice("Climbing while [HAS_SYNTHETIC_BIOLOGY(src) ? "low on power" : "hungry"] slows you down"))
 		climb_time += 1 SECONDS
 	else if(nutrition_of(src) >= nutrition_cost && nutrition_of(src) < 100)
-		to_chat(src, span_danger("You [HAS_SYNTHETIC_BIOLOGY(src) ? "lack enough power" : "are too hungry"] to climb safely!"))
+		to_chat(src, span_danger("You [HAS_SYNTHETIC_BIOLOGY(src) ? "lack enough power" : "are too hungry"] to climb safely!"), type = MESSAGE_TYPE_WARNING)
 		climb_time +=3 SECONDS
 		if(fall_chance < 30)
 			fall_chance = 30
 
 	if(!climbing_surface.climbable)
-		to_chat(src, span_danger("\The [climbing_surface] is not suitable for climbing! Even for a master climber, this is risky!"))
+		to_chat(src, span_danger("\The [climbing_surface] is not suitable for climbing! Even for a master climber, this is risky!"), type = MESSAGE_TYPE_WARNING)
 		if(fall_chance < 75 )
 			fall_chance = 75
 	act_message(src, below_wall, others = span_infoplain(span_bold("%U%") + " climb down " + span_bold("%T%")), \
@@ -1088,7 +1088,7 @@
 		src.forceMove(front_of_us)
 		act_message(src, below_wall, others = span_infoplain(span_bold("%U%") + " falls off " + span_bold("%T%")), \
 			self = span_danger("You slipped off " + span_bold("%T%")), \
-			blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!")
+			blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!", chat_type = MESSAGE_TYPE_WARNING)
 	else
 		src.forceMove(destination)
 		act_message(src, below_wall, others = span_infoplain(span_bold("%U%") + " climbed down on " + span_bold("%T%")), \
@@ -1106,4 +1106,4 @@
 	src.forceMove(front_of_us)
 	act_message(src, below_wall, others = span_infoplain(span_bold("%U%") + " falls off " + span_bold("%T%")), \
 		self = span_danger("You slipped off " + span_bold("%T%")), \
-		blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!")
+		blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!", chat_type = MESSAGE_TYPE_WARNING)

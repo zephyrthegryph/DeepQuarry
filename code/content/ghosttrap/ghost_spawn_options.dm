@@ -58,21 +58,21 @@
 
 /datum/tgui_module/ghost_spawn_menu/proc/become_drone(mob/observer/dead/user, fabricator)
 	if(round_game_state() < GAME_STATE_PLAYING)
-		to_chat(user, span_danger("The game hasn't started yet!"))
+		to_chat(user, span_danger("The game hasn't started yet!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(!CONFIG_GET(flag/allow_drone_spawn))
-		to_chat(user, span_danger("That verb is not currently permitted."))
+		to_chat(user, span_danger("That verb is not currently permitted."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(jobban_isbanned(user, JOB_CYBORG))
-		to_chat(user, span_danger("You are banned from playing synthetics and cannot spawn as a drone."))
+		to_chat(user, span_danger("You are banned from playing synthetics and cannot spawn as a drone."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(CONFIG_GET(flag/use_age_restriction_for_jobs) && isnum(user.client.player_age))
 		var/time_till_play = max(0, 3 - user.client.player_age)
 		if(time_till_play)
-			to_chat(user, span_danger("You have not been playing on the server long enough to join as drone."))
+			to_chat(user, span_danger("You have not been playing on the server long enough to join as drone."), type = MESSAGE_TYPE_WARNING)
 			return
 
 	if(!user.MayRespawn(TRUE))
@@ -180,7 +180,7 @@
 
 /datum/tgui_module/ghost_spawn_menu/proc/join_corgi(mob/observer/dead/user)
 	if(jobban_isbanned(user, JOB_GHOSTROLES))
-		to_chat(user, span_danger("You are banned from playing ghost roles and cannot spawn as a corgi."))
+		to_chat(user, span_danger("You are banned from playing ghost roles and cannot spawn as a corgi."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(GLOB.allowed_ghost_spawns <= 0)
@@ -199,7 +199,7 @@
 
 /datum/tgui_module/ghost_spawn_menu/proc/join_lost(mob/observer/dead/user)
 	if(jobban_isbanned(user, JOB_CYBORG))
-		to_chat(user, span_danger("You are banned from playing synthetics and cannot spawn as a drone."))
+		to_chat(user, span_danger("You are banned from playing synthetics and cannot spawn as a drone."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(GLOB.allowed_ghost_spawns <= 0)
@@ -218,7 +218,7 @@
 
 /datum/tgui_module/ghost_spawn_menu/proc/join_maintrcritter(mob/observer/dead/user)
 	if(jobban_isbanned(user, JOB_GHOSTROLES))
-		to_chat(user, span_danger("You are banned from playing ghost roles and cannot spawn as a maint critter."))
+		to_chat(user, span_danger("You are banned from playing ghost roles and cannot spawn as a maint critter."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(GLOB.allowed_ghost_spawns <= 0)
@@ -237,7 +237,7 @@
 
 /datum/tgui_module/ghost_spawn_menu/proc/join_grave(mob/observer/dead/user)
 	if(jobban_isbanned(user, JOB_CYBORG))
-		to_chat(user, span_danger("You are banned from playing synthetics and cannot spawn as a gravekeeper."))
+		to_chat(user, span_danger("You are banned from playing synthetics and cannot spawn as a gravekeeper."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(GLOB.allowed_ghost_spawns <= 0)

@@ -203,7 +203,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	if(M.pulling_target() == holder) // pulling stuff up stairs can get weird
 		return FALSE
 	M.status_at_least(STAT_WEAKENED, 3)
-	to_chat(M, span_danger("You topple as you are shaken off \the [holder]!"))
+	to_chat(M, span_danger("You topple as you are shaken off \the [holder]!"), type = MESSAGE_TYPE_WARNING)
 	if(prob(25))
 		climb_tumble(M)
 	return TRUE
@@ -213,15 +213,15 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	var/damage = rand(10, 20)
 	var/mob/living/carbon/human/H = M
 	if(!istype(H))
-		to_chat(M, span_danger("You land heavily!"))
+		to_chat(M, span_danger("You land heavily!"), type = MESSAGE_TYPE_WARNING)
 		M.injure(INJURY_BLUNT, damage)
 		return
 	var/obj/item/organ/external/affecting = H.get_organ(pick(BP_ALL))
 	if(affecting)
-		to_chat(H, span_danger("You land heavily on your [affecting.name]!"))
+		to_chat(H, span_danger("You land heavily on your [affecting.name]!"), type = MESSAGE_TYPE_WARNING)
 		H.injure(INJURY_BLUNT, damage, affecting.organ_tag)
 		return
-	to_chat(H, span_danger("You land heavily!"))
+	to_chat(H, span_danger("You land heavily!"), type = MESSAGE_TYPE_WARNING)
 	H.injure(INJURY_BLUNT, damage)
 
 // ---- what stands on the tile ----

@@ -177,7 +177,7 @@
 	set_current_program(powerdown_program)
 	set_linkedholodeck(locate(projection_area)) // an area: a plain var
 	if(!linkedholodeck())
-		to_chat(world, span_danger("Holodeck computer at [x],[y],[z] failed to locate projection area."))
+		to_chat(world, span_danger("Holodeck computer at [x],[y],[z] failed to locate projection area."), type = MESSAGE_TYPE_WARNING)
 
 //This could all be done better, but it works for now.
 // the holodeck shuts down.

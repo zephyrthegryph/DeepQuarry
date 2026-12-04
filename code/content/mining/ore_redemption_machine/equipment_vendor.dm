@@ -262,12 +262,12 @@ CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 		return
 	var/datum/data/mining_equipment/prize = prizes[name]
 	if(prize.cost > get_points(inserted_id)) // shouldn't be able to access this since the button is greyed out, but..
-		to_chat(user, span_danger("You have insufficient Thalers."))
+		to_chat(user, span_danger("You have insufficient Thalers."), type = MESSAGE_TYPE_WARNING)
 		flick(icon_deny, src)
 		return
 
 	if(!remove_points(inserted_id, prize.cost))
-		to_chat(user, span_danger("The account transaction was declined."))
+		to_chat(user, span_danger("The account transaction was declined."), type = MESSAGE_TYPE_WARNING)
 		flick(icon_deny, src)
 		return
 	var/obj/item/I = new prize.equipment_path(loc)

@@ -155,7 +155,7 @@ MSG_DEF_SELF(rig_module/mending, "You start mending the damaged portions of %T%.
 		return 0
 
 	if(holder.security_check_enabled && !holder.check_suit_access(user))
-		to_chat(user, span_danger("Access denied."))
+		to_chat(user, span_danger("Access denied."), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	if(!user.use_rig_module_power(holder, src, use_power_cost) )

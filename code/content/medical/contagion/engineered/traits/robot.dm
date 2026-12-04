@@ -124,7 +124,7 @@
 		if(O)
 			O.robotize()
 			act_message(H, null, MSG_SELF(span_userdanger("Your [O] feels numb, and cold.")), \
-				MSG_OTHERS(span_danger("%U%'s [O] shifts, and becomes metal before your very eyes.")))
+				MSG_OTHERS(span_danger("%U%'s [O] shifts, and becomes metal before your very eyes.")), chat_type = MESSAGE_TYPE_WARNING)
 			return TRUE
 	return FALSE
 

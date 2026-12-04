@@ -192,7 +192,7 @@ STAT(/mob/living, buckled, ANY, virtual = TRUE)
 				reveal_message["buckled_to"] = span_notice("You are revealed as [M.name] is buckled to you.")
 				act_message(M, src, MSG_SELF(span_danger("You are buckled to %T% by [user.name]!")), \
 					MSG_OTHERS(span_danger("[M.name] is buckled to %T% by [user.name]!")), \
-					MSG_BLIND(span_notice("You hear metal clanking.")))
+					MSG_BLIND(span_notice("You hear metal clanking.")), chat_type = MESSAGE_TYPE_WARNING)
 
 		M.reveal(silent, reveal_message["buckled_mob"]) //Reveal people so they aren't buckled to chairs from behind.
 		var/mob/living/L = src

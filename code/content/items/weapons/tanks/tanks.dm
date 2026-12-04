@@ -217,7 +217,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 /obj/item/tank/proc/wire_clip_slipped(datum/act/op/A)
 	if(!(wired && proxyassembly?.assembly))
 		return
-	to_chat(A.actor, span_danger("You slip and bump the igniter!"))
+	to_chat(A.actor, span_danger("You slip and bump the igniter!"), type = MESSAGE_TYPE_WARNING)
 	if(prob(85))
 		proxyassembly?.receive_signal()
 
@@ -272,7 +272,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 	GLOB.bombers += "[key_name(user)] attempted to weld a [src]. [src.air_contents.return_temperature()-T0C]"
 	message_admins("[key_name_admin(user)] attempted to weld a [src]. [src.air_contents.return_temperature()-T0C]")
 	if(WT?.welding)
-		to_chat(user, span_danger("You accidentally rake \the [tool] across \the [src]!"))
+		to_chat(user, span_danger("You accidentally rake \the [tool] across \the [src]!"), type = MESSAGE_TYPE_WARNING)
 		set_max_integrity(max_integrity - (rand(20,60)))
 		if(get_integrity() > max_integrity)
 			update_integrity(max_integrity)
@@ -517,7 +517,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 				return
 			T.assume_air(air_contents)
 			play_sfx(src, SFX_WEAPONS_GUNSHOT_SHOTGUN)
-			visible_message("[icon2html(src,viewers(src))] " + span_danger("\The [src] flies apart!"), span_warning("You hear a bang!"))
+			visible_message("[icon2html(src,viewers(src))] " + span_danger("\The [src] flies apart!"), span_warning("You hear a bang!"), chat_type = MESSAGE_TYPE_WARNING)
 			T.hotspot_expose(air_contents.return_temperature(), 70, 1)
 
 			var/strength = 1+((pressure-material_leak_pressure)/material_fragment_scale)

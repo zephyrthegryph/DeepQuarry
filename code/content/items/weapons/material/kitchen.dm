@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/material/kitchen/utensil)
 
 /obj/item/material/kitchen/utensil/proc/load_food(mob/user, obj/item/reagent_containers/food/snacks/loading)
 	if (reagents.total_volume > 0)
-		to_chat(user, span_danger("There is already something on \the [src]."))
+		to_chat(user, span_danger("There is already something on \the [src]."), type = MESSAGE_TYPE_WARNING)
 		return
 	if (!loading?.reagents?.total_volume)
 		to_chat(user, span_notice("Nothing to scoop up in \the [loading]!"))

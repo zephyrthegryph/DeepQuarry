@@ -129,14 +129,14 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 		else
 			Activate(user)
 	else
-		to_chat(user, span_danger("You need to screw the beacon to the floor first!"))
+		to_chat(user, span_danger("You need to screw the beacon to the floor first!"), type = MESSAGE_TYPE_WARNING)
 	return TRUE
 
 /obj/machinery/power/singularity_beacon/proc/screwdriver_used(datum/act/op/A)
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(active)
-		to_chat(user, span_danger("You need to deactivate the beacon first!"))
+		to_chat(user, span_danger("You need to deactivate the beacon first!"), type = MESSAGE_TYPE_WARNING)
 		return OP_OK
 	if(anchored)
 		set_anchored(FALSE)

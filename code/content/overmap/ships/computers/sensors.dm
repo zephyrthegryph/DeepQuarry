@@ -253,7 +253,7 @@ CAPABILITIES(/obj/machinery/shipsensors)
 		if(!in_vacuum())
 			toggle()
 		if(heat > critical_heat)
-			src.visible_message(span_danger("\The [src] violently spews out sparks!"))
+			src.visible_message(span_danger("\The [src] violently spews out sparks!"), chat_type = MESSAGE_TYPE_WARNING)
 			fx_sparks(src, 3)
 
 			take_damage(rand(10,50), BURN, FIRE)

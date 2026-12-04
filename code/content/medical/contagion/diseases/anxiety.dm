@@ -30,22 +30,24 @@
 			if(prob(5))
 				to_chat(host, span_notice("You feel panicky."))
 			if(prob(2))
-				to_chat(host, span_danger("You're overtaken with panic!"))
+				to_chat(host, span_danger("You're overtaken with panic!"), type = MESSAGE_TYPE_WARNING)
 				host.status_adjust(STAT_CONFUSED, rand(4, 6))
 		if(4)
 			if(prob(10))
-				to_chat(host, span_danger("You feel butterflies in your stomach."))
+				to_chat(host, span_danger("You feel butterflies in your stomach."), type = MESSAGE_TYPE_WARNING)
 			if(prob(5))
 				host.visible_message(
 					span_danger("[host] stumbles around in a panic"),
-					span_userdanger("You have a panic attack!")
+					span_userdanger("You have a panic attack!"),
+					chat_type = MESSAGE_TYPE_WARNING
 				)
 				host.status_adjust(STAT_CONFUSED, rand(12, 16))
 				host.status_adjust(STAT_JITTERY, 100 + rand(12, 16))
 			if(prob(2))
 				host.visible_message(
 					span_danger("[host] coughs up butterflies!"),
-					span_userdanger("You cough up butterflies!")
+					span_userdanger("You cough up butterflies!"),
+					chat_type = MESSAGE_TYPE_WARNING
 				)
 				host.emote("cough")
 				for(var/i in 1 to 2)

@@ -169,13 +169,13 @@
 				M.injure(INJURY_PAIN, 7, source = src)
 				M.status_adjust(STAT_JITTERY, 25) //Restlessness.
 			else if(current_addiction <= 20)
-				to_chat(M, span_danger("You feel absolutely awful. You need some some liquor. Now."))
+				to_chat(M, span_danger("You feel absolutely awful. You need some some liquor. Now."), type = MESSAGE_TYPE_WARNING)
 				if(realistic_addiction && prob(20)) //1 in 5 on a 1 in 50, so 1 in 250 chance. DTs
 					to_chat(M, span_red("You have a seizure!"))
 					for(var/mob/O in viewers(M, null))
 						if(O == M)
 							continue
-						O.show_message(span_danger("[M] starts having a seizure!"), 1)
+						O.show_message(span_danger("[M] starts having a seizure!"), 1, chat_type = MESSAGE_TYPE_WARNING)
 					M.status_at_least(STAT_PARALYZED, 10)
 					M.status_at_least(STAT_SLEEPING, 10)
 					M.status_adjust(STAT_JITTERY, 1000)

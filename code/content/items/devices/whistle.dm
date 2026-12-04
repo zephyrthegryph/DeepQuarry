@@ -43,10 +43,10 @@ CAPABILITIES(/obj/item/hailer)
 			user.audible_message(span_warning("[user]'s [name] gurgles something indecipherable and deeply offensive."), span_warning("\The [user] holds up \the [name]."), runemessage = "\[TTS Voice\] #&@&^%(*")
 			set_insults(insults - 1)
 		else
-			to_chat(user, span_danger("*BZZZZZZZZT*"))
+			to_chat(user, span_danger("*BZZZZZZZZT*"), type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
 /obj/item/hailer/proc/overloaded(datum/act/op/A)
-	to_chat(A.actor, span_danger("You overload \the [src]'s voice synthesizer."))
+	to_chat(A.actor, span_danger("You overload \the [src]'s voice synthesizer."), type = MESSAGE_TYPE_WARNING)
 	set_insults(rand(1, 3))
 	return OP_OK

@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/toy/minigibber)
 /obj/item/toy/minigibber/proc/interaction_self(datum/act/op/A)
 	var/mob/user = A.actor
 	if(stored_minature)
-		to_chat(user, span_danger("\The [src] makes a violent grinding noise as it tears apart the miniature figure inside!"))
+		to_chat(user, span_danger("\The [src] makes a violent grinding noise as it tears apart the miniature figure inside!"), type = MESSAGE_TYPE_INFO)
 		play_sfx(src, SFX_EFFECTS_SPLAT)
 		rel_clear(src, nameof(stored_minature))
 		COOLDOWN_START(src, cooldown, 0.8 SECONDS)

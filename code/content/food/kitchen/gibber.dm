@@ -123,7 +123,7 @@ CAPABILITIES(/obj/machinery/gibber)
 /obj/machinery/gibber/proc/on_emag(datum/act/op/A)
 	var/mob/user = A.actor
 	set_emagged(!emagged())
-	to_chat(user, span_danger("You [emagged() ? "disable" : "enable"] the gibber safety guard."))
+	to_chat(user, span_danger("You [emagged() ? "disable" : "enable"] the gibber safety guard."), type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
 /// Old attackby.
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/machinery/gibber)
 /obj/machinery/gibber/proc/move_into_gibber(mob/user,mob/living/victim)
 	var/refusal = stuffing_refusal(victim)
 	if(refusal)
-		to_chat(user, span_danger(refusal))
+		to_chat(user, span_danger(refusal), type = MESSAGE_TYPE_WARNING)
 		return
 	if(!victim.Adjacent(src) || !user.Adjacent(src) || !victim.Adjacent(user))
 		return
@@ -230,11 +230,11 @@ CAPABILITIES(/obj/machinery/gibber)
 	if(src.operating)
 		return
 	if(!occupant)
-		visible_message(span_danger("You hear a loud metallic grinding sound."))
+		visible_message(span_danger("You hear a loud metallic grinding sound."), chat_type = MESSAGE_TYPE_WARNING)
 		return
 
 	use_power(1000)
-	visible_message(span_danger("You hear a loud [HAS_SYNTHETIC_BIOLOGY(occupant) ? "metallic" : "squelchy"] grinding sound."))
+	visible_message(span_danger("You hear a loud [HAS_SYNTHETIC_BIOLOGY(occupant) ? "metallic" : "squelchy"] grinding sound."), chat_type = MESSAGE_TYPE_WARNING)
 	set_operating(1)
 
 	var/slab_name = occupant.name

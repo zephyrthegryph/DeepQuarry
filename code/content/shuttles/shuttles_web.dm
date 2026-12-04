@@ -348,9 +348,9 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 		return
 	dq_set_cloaked(WS, !dq_get_cloaked(WS))
 	if(dq_get_cloaked(WS))
-		to_chat(user, span_danger("Ship stealth systems have been activated. The station will not be warned of our arrival."))
+		to_chat(user, span_danger("Ship stealth systems have been activated. The station will not be warned of our arrival."), type = MESSAGE_TYPE_INFO)
 	else
-		to_chat(user, span_danger("Ship stealth systems have been deactivated. The station will be warned of our arrival."))
+		to_chat(user, span_danger("Ship stealth systems have been deactivated. The station will be warned of our arrival."), type = MESSAGE_TYPE_INFO)
 
 /obj/machinery/computer/shuttle_control/web/proc/ui_act_toggle_autopilot(datum/act/op/A)
 	var/datum/shuttle/autodock/web_shuttle/WS = shuttles_shuttles()[shuttle_tag]

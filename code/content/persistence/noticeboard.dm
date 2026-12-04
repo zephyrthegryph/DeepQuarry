@@ -127,7 +127,7 @@ CAPABILITIES(/obj/structure/noticeboard)
 
 /obj/structure/noticeboard/proc/wrench_act_tool_done(datum/act/op/A)
 	var/mob/user = A.actor
-	act_message(user, src, others = span_danger("%U% has dismantled %T%!"))
+	act_message(user, src, others = span_danger("%U% has dismantled %T%!"), chat_type = MESSAGE_TYPE_INFO)
 	dismantle()
 	return OP_OK
 

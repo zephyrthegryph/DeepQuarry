@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock)
 			M = loc.loc // This is about as terse as I can make my solution to the whole 'collar won't work when attached as accessory' thing.
 		if(!M)
 			return
-		to_chat(M,span_danger("You feel a sharp shock!"))
+		to_chat(M,span_danger("You feel a sharp shock!"), type = MESSAGE_TYPE_WARNING)
 		fx_sparks(M, 3)
 		M.status_at_least(STAT_WEAKENED, 10)
 

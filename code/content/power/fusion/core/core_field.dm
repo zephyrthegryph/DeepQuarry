@@ -169,23 +169,23 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	else
 		if(percent_unstable > 0.1 && prob(percent_unstable*100))
 			if(plasma_temperature < 2000)
-				visible_message(span_danger("\The [src] ripples uneasily, like a disturbed pond."))
+				visible_message(span_danger("\The [src] ripples uneasily, like a disturbed pond."), chat_type = MESSAGE_TYPE_WARNING)
 			else
 				var/flare
 				var/fuel_loss
 				var/rupture
 				if(percent_unstable > 0.8)
-					visible_message(span_danger("\The [src] is wracked by a series of horrendous distortions, buckling and twisting like a living thing!"))
+					visible_message(span_danger("\The [src] is wracked by a series of horrendous distortions, buckling and twisting like a living thing!"), chat_type = MESSAGE_TYPE_WARNING)
 					flare = 1
 					fuel_loss = prob(50)
 					rupture = prob(25)
 				else if(percent_unstable > 0.5)
-					visible_message(span_danger("\The [src] undulates violently, shedding plumes of plasma!"))
+					visible_message(span_danger("\The [src] undulates violently, shedding plumes of plasma!"), chat_type = MESSAGE_TYPE_WARNING)
 					flare = prob(50)
 					fuel_loss = prob(20)
 					rupture = prob(5)
 				else if(percent_unstable > 0.2)
-					visible_message(span_danger("\The [src] ripples uneasily, like a disturbed pond."))
+					visible_message(span_danger("\The [src] ripples uneasily, like a disturbed pond."), chat_type = MESSAGE_TYPE_WARNING)
 					flare = prob(25)
 
 				if(rupture)
@@ -310,7 +310,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 			if(skip_obstacle)
 				continue
 
-			AM.visible_message(span_danger("The field buckles visibly around \the [AM]!"))
+			AM.visible_message(span_danger("The field buckles visibly around \the [AM]!"), chat_type = MESSAGE_TYPE_WARNING)
 			tick_instability += rand(15,30)
 			AM.emp_act(empsev)
 
@@ -538,13 +538,13 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 		light_min_power = 30
 		light_min_range = 30
 		light_max_range = 30
-		visible_message(span_danger("\The [src] flares to eye-searing brightness!"))
+		visible_message(span_danger("\The [src] flares to eye-searing brightness!"), chat_type = MESSAGE_TYPE_WARNING)
 		after(src, 6 SECONDS, PROC_REF(temp_color))
 		return
 //Rupture() is no longer the end all be all. Fear the magnetic resonance cascade and quantum flux cascade
 
 /obj/effect/fusion_em_field/proc/Rupture()
-	visible_message(span_danger("\The [src] shudders like a dying animal before flaring to eye-searing brightness and rupturing!"))
+	visible_message(span_danger("\The [src] shudders like a dying animal before flaring to eye-searing brightness and rupturing!"), chat_type = MESSAGE_TYPE_WARNING)
 	set_glow(src, GLOW(15, 15, "#CCCCFF"))
 	empulse(get_turf(src), CEILING(plasma_temperature/1000, 1), CEILING(plasma_temperature/300, 1))
 	GLOB.global_announcer.autosay("WARNING: FIELD RUPTURE IMMINENT!", "Containment Monitor")
@@ -562,7 +562,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	return
 
 /obj/effect/fusion_em_field/proc/MRC() //spews electromagnetic pulses in an area around the core.
-	visible_message(span_danger("\The [src] glows an extremely bright pink and flares out of existance!"))
+	visible_message(span_danger("\The [src] glows an extremely bright pink and flares out of existance!"), chat_type = MESSAGE_TYPE_WARNING)
 	GLOB.global_announcer.autosay("Warning! Magnetic Resonance Cascade detected! Brace for electronic system distruption.", "Field Stability Monitor")
 	set_glow(src, GLOW(15, 15, "#ff00d8"))
 	var/list/things_in_range = range(15, owned_core)
@@ -612,7 +612,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	return
 
 /obj/effect/fusion_em_field/proc/BluespaceQuenchEvent() //!!FUN!! causes a number of explosions in an area around the core. Will likely destory or heavily damage the reactor.
-	visible_message(span_danger("\The [src] shudders like a dying animal before flaring to eye-searing brightness and rupturing!"))
+	visible_message(span_danger("\The [src] shudders like a dying animal before flaring to eye-searing brightness and rupturing!"), chat_type = MESSAGE_TYPE_WARNING)
 	set_glow(src, GLOW(15, 15, "#CCCCFF"))
 	empulse(get_turf(src), CEILING(plasma_temperature/1000, 1), CEILING(plasma_temperature/300, 1))
 	GLOB.global_announcer.autosay("WARNING: FIELD RUPTURE IMMINENT!", "Containment Monitor")

@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/lego)
 		if(L.m_intent == I_RUN)
 			act_message(L, src, MSG_SELF(span_danger("You step on %T%, you poor bastard!")), \
 				MSG_OTHERS(span_danger("%U% steps on %T%.")), \
-				MSG_BLIND(span_hear(span_bold("You hear the sound of immeasurable suffering!"))))
+				MSG_BLIND(span_hear(span_bold("You hear the sound of immeasurable suffering!"))), chat_type = MESSAGE_TYPE_WARNING)
 			L.injure(INJURY_PAIN, 100, source = src)
 			play_sfx(src, SFX_MISC_LEGODEATH)
 			consume(src, L)
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/lego/gib)
 		if(L.m_intent == I_RUN)
 			act_message(L, src, MSG_SELF(span_danger("You step on %T%, you poor bastard!")), \
 				MSG_OTHERS(span_danger("%U% steps on %T%.")), \
-				MSG_BLIND(span_hear(span_bold("You hear the sound of immeasurable suffering!"))))
+				MSG_BLIND(span_hear(span_bold("You hear the sound of immeasurable suffering!"))), chat_type = MESSAGE_TYPE_WARNING)
 			L.gib()
 			play_sfx(src, SFX_MISC_LEGODEATH)
 			spent(src)

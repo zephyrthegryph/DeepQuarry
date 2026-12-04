@@ -327,7 +327,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 	if(!seal_target && !suit_is_deployed())
 		act_message(M, null, MSG_SELF(span_danger("Your suit flashes an error light. It can't function properly without being fully deployed.")), \
-			MSG_OTHERS(span_danger("%U%'s suit flashes an error light.")))
+			MSG_OTHERS(span_danger("%U%'s suit flashes an error light.")), chat_type = MESSAGE_TYPE_WARNING)
 		play_sfx(src, SFX_MACHINES_RIG_RIGERROR)
 		seal_finish(M, seal_target, booting_L, booting_R, TRUE)
 		return 0
@@ -656,12 +656,12 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 			return 0
 		else if(!src.allowed(user))
 			if(do_message)
-				to_chat(user, span_danger("Unauthorized user. Access denied."))
+				to_chat(user, span_danger("Unauthorized user. Access denied."), type = MESSAGE_TYPE_WARNING)
 			return 0
 
 	else if(!ai_override_enabled)
 		if(do_message)
-			to_chat(user, span_danger("Synthetic access disabled. Please consult hardware provider."))
+			to_chat(user, span_danger("Synthetic access disabled. Please consult hardware provider."), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	return 1
@@ -775,7 +775,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 			if(!H.equip_to_slot_if_possible(use_obj, equip_to, 0, 1))
 				use_obj.forceMove(src)
 				if(check_slot)
-					to_chat(H, span_danger("You are unable to deploy \the [piece] as \the [check_slot] [check_slot.gender == PLURAL ? "are" : "is"] in the way."))
+					to_chat(H, span_danger("You are unable to deploy \the [piece] as \the [check_slot] [check_slot.gender == PLURAL ? "are" : "is"] in the way."), type = MESSAGE_TYPE_WARNING)
 					return
 			else
 				rel_set(use_obj, nameof(use_obj.master_rig), src)   // the piece now knows its controller, so it can free itself
@@ -893,7 +893,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 	if(wearer())
 		if(dam_module.damage >= 2)
-			to_chat(wearer(), span_danger("The [source] has disabled your [dam_module.interface_name]!"))
+			to_chat(wearer(), span_danger("The [source] has disabled your [dam_module.interface_name]!"), type = MESSAGE_TYPE_WARNING)
 		else
 			to_chat(wearer(), span_warning("The [source] has damaged your [dam_module.interface_name]!"))
 	dam_module.deactivate()
@@ -901,9 +901,9 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 /obj/item/rig/proc/malfunction_check(mob/living/carbon/human/user)
 	if(malfunction_delay)
 		if(offline)
-			to_chat(user, span_danger("The suit is completely unresponsive."))
+			to_chat(user, span_danger("The suit is completely unresponsive."), type = MESSAGE_TYPE_WARNING)
 		else
-			to_chat(user, span_danger("ERROR: Hardware fault. Rebooting interface..."))
+			to_chat(user, span_danger("ERROR: Hardware fault. Rebooting interface..."), type = MESSAGE_TYPE_WARNING)
 		return 1
 	return 0
 

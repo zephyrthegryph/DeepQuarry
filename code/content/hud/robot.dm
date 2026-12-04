@@ -273,11 +273,11 @@
 		//r.client.screen += robot_inventory	//"store" icon
 
 		if(!r.module)
-			to_chat(r, span_danger("No module selected"))
+			to_chat(r, span_danger("No module selected"), type = MESSAGE_TYPE_WARNING)
 			return
 
 		if(!r.module.modules)
-			to_chat(r, span_danger("Selected module has no modules to select"))
+			to_chat(r, span_danger("Selected module has no modules to select"), type = MESSAGE_TYPE_WARNING)
 			return
 
 		if(!r.robot_modules_background)

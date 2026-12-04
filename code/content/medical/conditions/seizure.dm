@@ -37,7 +37,7 @@
 /datum/affliction/seizure/on_added()
 	. = ..()
 	if(owner)
-		act_message(owner, null, MSG_SELF(span_danger("You have a seizure!")), MSG_OTHERS(span_danger("%U% starts having a seizure!")))
+		act_message(owner, null, MSG_SELF(span_danger("You have a seizure!")), MSG_OTHERS(span_danger("%U% starts having a seizure!")), chat_type = MESSAGE_TYPE_WARNING)
 		log_game("SEIZURE: [key_name(owner)] started a seizure.")
 
 

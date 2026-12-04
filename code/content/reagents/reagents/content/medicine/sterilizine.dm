@@ -47,5 +47,5 @@
 			var/mob/living/simple_mob/slime/S = L
 			S.injure(INJURY_CORROSIVE, rand(15, 25) * amount, source = src)	// Does more damage than water.
 			act_message(S, null, MSG_SELF(span_danger("Your flesh burns in the fluid!")), \
-				MSG_OTHERS(span_warning("%U%'s flesh sizzles where the fluid touches it!")))
+				MSG_OTHERS(span_warning("%U%'s flesh sizzles where the fluid touches it!")), chat_type = MESSAGE_TYPE_WARNING)
 		remove_self(amount)

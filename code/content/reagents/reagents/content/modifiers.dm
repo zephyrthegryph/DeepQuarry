@@ -60,7 +60,7 @@
 /datum/reagent/modapplying/cryofluid/touch_turf(turf/T, amount)
 	..()
 	if(istype(T, /turf/simulated/floor/water) && prob(amount))
-		T.visible_message(span_danger("\The [T] crackles loudly as the cryogenic fluid causes it to boil away, leaving behind a hard layer of ice."))
+		T.visible_message(span_danger("\The [T] crackles loudly as the cryogenic fluid causes it to boil away, leaving behind a hard layer of ice."), chat_type = MESSAGE_TYPE_WARNING)
 		T.ChangeTurf(/turf/simulated/floor/outdoors/ice, 1, 1, TRUE)
 	else
 		if(istype(T, /turf/simulated))

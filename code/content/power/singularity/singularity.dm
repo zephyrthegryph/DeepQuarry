@@ -212,7 +212,7 @@ CAPABILITIES(/obj/singularity)
 			consume_range = 4
 			dissipate = 0 //It cant go smaller due to e loss.
 			if(growing)
-				visible_message(span_danger(span_normal("The singularity has grown out of control!")))
+				visible_message(span_danger(span_normal("The singularity has grown out of control!")), chat_type = MESSAGE_TYPE_WARNING)
 			else
 				visible_message(span_warning("The singularity miraculously reduces in size and loses its supermatter properties."))
 		if(STAGE_SUPER)//SUPERSINGULO
@@ -417,10 +417,10 @@ CAPABILITIES(/obj/singularity)
 					return
 				else
 					to_chat(H, span_warning("You look directly into The [src.name], but your eyewear does absolutely nothing to protect you from it!"))
-		to_chat(M, span_danger("You look directly into The [src.name] and feel [current_size == STAGE_SUPER ? "helpless" : "weak"]."))
+		to_chat(M, span_danger("You look directly into The [src.name] and feel [current_size == STAGE_SUPER ? "helpless" : "weak"]."), type = MESSAGE_TYPE_WARNING)
 		M.apply_effect(3, STUN)
 		for(var/mob/O in viewers(M, null))
-			O.show_message(span_danger("[M] stares blankly at The [src]!"), 1)
+			O.show_message(span_danger("[M] stares blankly at The [src]!"), 1, chat_type = MESSAGE_TYPE_WARNING)
 
 /obj/singularity/proc/emp_area()
 	if(current_size != STAGE_SUPER)
@@ -434,8 +434,8 @@ CAPABILITIES(/obj/singularity)
 			to_chat(M, span_warning("You hear an unearthly ringing, then what sounds like a shrilling kettle as you are washed with a wave of heat."))
 			to_chat(M, span_notice("Miraculously, it fails to kill you."))
 		else
-			to_chat(M, span_danger("You hear an unearthly ringing, then what sounds like a shrilling kettle as you are washed with a wave of heat."))
-			to_chat(M, span_danger("You don't even have a moment to react as you are reduced to ashes by the intense radiation."))
+			to_chat(M, span_danger("You hear an unearthly ringing, then what sounds like a shrilling kettle as you are washed with a wave of heat."), type = MESSAGE_TYPE_WARNING)
+			to_chat(M, span_danger("You don't even have a moment to react as you are reduced to ashes by the intense radiation."), type = MESSAGE_TYPE_WARNING)
 			M.dust()
 
 	radiation_pulse(

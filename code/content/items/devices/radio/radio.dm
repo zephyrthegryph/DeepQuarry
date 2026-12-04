@@ -610,7 +610,7 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 				distance = 99
 			else
 				distance = jamming["distance"]
-			to_chat(M, span_danger("[icon2html(src, M.client)] You hear the [distance <= 2 ? "loud hiss" : "soft hiss"] of static."))
+			to_chat(M, span_danger("[icon2html(src, M.client)] You hear the [distance <= 2 ? "loud hiss" : "soft hiss"] of static."), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 
 		// First, we want to generate a new radio signal

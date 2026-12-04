@@ -81,7 +81,7 @@ CAPABILITIES(/obj/item/clothing/gloves/stamina)
 	set_worn_on_hands(H && H.get_equipped_item(SLOT_ID_GLOVES) == src)
 	if(worn_on_hands)
 		if(H.can_feel_pain())
-			to_chat(H, span_danger("You feel strange as hunger vanishes!"))
+			to_chat(H, span_danger("You feel strange as hunger vanishes!"), type = MESSAGE_TYPE_WARNING)
 			H.custom_pain("Your hands feel strange!",1)
 
 /obj/item/clothing/gloves/stamina/dropped(mob/user, equipping, slot)
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/clothing/gloves/stamina)
 	var/mob/living/carbon/human/H = wearer
 	if(H)
 		if(H.can_feel_pain())
-			to_chat(H, span_danger("You feel hungry!"))
+			to_chat(H, span_danger("You feel hungry!"), type = MESSAGE_TYPE_WARNING)
 			H.custom_pain("Your hands feel strange",1)
 	..()
 
@@ -122,8 +122,8 @@ CAPABILITIES(/obj/item/clothing/suit/armor/buffvest)
 
 /obj/item/clothing/suit/armor/buffvest/proc/activate_ability(mob/living/wearer)
 	COOLDOWN_START(src, cooldown, cooldown_duration)
-	to_chat(wearer, flavor_activate)
-	to_chat(wearer, span_danger("The inside of your head hurts..."))
+	to_chat(wearer, flavor_activate, type = MESSAGE_TYPE_WARNING)
+	to_chat(wearer, span_danger("The inside of your head hurts..."), type = MESSAGE_TYPE_WARNING)
 	wearer.injure(INJURY_NEURAL, brainloss_cost, null, src)
 	wearer.apply_body_effect(/datum/body_effect/aura/candy_blue, 30 SECONDS)
 

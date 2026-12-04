@@ -21,6 +21,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/msg)
 	var/range
 	/// MSG_DISPLAY_*: how a refusal is shown to the actor (MSG_BALLOON declares a balloon alert).
 	var/display = MSG_DISPLAY_CHAT
+	/// The chat category (MESSAGE_TYPE_*) the lines are filed under; null lets the panel file them by span class.
+	var/chat_type
 
 /// A refusal whose text carries detail ("too big: 3 > 2", "the gloves are in the way"): a message instance, not a DEF singleton (admission.md D1,
 /// the instance form). A pure requirement makes one with msg_reason(); it is read and shown like a type (reason_text(), op_tell()), and kept by

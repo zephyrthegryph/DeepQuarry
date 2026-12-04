@@ -29,7 +29,7 @@
 	return TRUE
 
 /obj/item/clothing/suit/armor/reactive/weather/emp_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack", damage = 0)
-	owner.visible_message(span_danger("The reactive armor malfunctions, calling down a storm upon [owner.p_them()]!"))
+	owner.visible_message(span_danger("The reactive armor malfunctions, calling down a storm upon [owner.p_them()]!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGBOLT, 0.33)
 
 	new /obj/effect/effect/smoke/bad(loc)

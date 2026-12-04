@@ -8,5 +8,5 @@
 /datum/reagent/drink/coffee/nukie/mega/fast/affect_ingest(mob/living/carbon/M, alien, removed)
 	..()
 	if(prob(1))
-		act_message(M, null, others = span_danger("%U% sizzles!"))
+		act_message(M, null, others = span_danger("%U% sizzles!"), chat_type = MESSAGE_TYPE_WARNING)
 		M.injure(INJURY_BURN, 5, source = src)

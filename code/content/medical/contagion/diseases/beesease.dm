@@ -32,10 +32,10 @@
 					host.injure(INJURY_TOXIN, 2, affliction = /datum/affliction/apid_infestation)
 		if(4)
 			if(prob(10))
-				host.visible_message(span_danger("[host] buzzles loudly"), span_userdanger("Your stomach buzzles violently!"))
+				host.visible_message(span_danger("[host] buzzles loudly"), span_userdanger("Your stomach buzzles violently!"), chat_type = MESSAGE_TYPE_WARNING)
 			if(prob(5))
-				to_chat(host, span_danger("You feel something moving in your throat."))
+				to_chat(host, span_danger("You feel something moving in your throat."), type = MESSAGE_TYPE_WARNING)
 			if(prob(1))
-				host.visible_message(span_danger("[host] coughs up a swarm of bees!"), span_userdanger("You cough up a swarm of bees!"))
+				host.visible_message(span_danger("[host] coughs up a swarm of bees!"), span_userdanger("You cough up a swarm of bees!"), chat_type = MESSAGE_TYPE_WARNING)
 				new /mob/living/simple_mob/vore/bee(host.loc)
 	return

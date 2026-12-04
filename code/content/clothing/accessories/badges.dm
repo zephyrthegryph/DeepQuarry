@@ -117,7 +117,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/holo/cord)
 
 /obj/item/clothing/accessory/badge/holo/proc/on_emag(datum/act/op/A)
 	set_emagged(TRUE)
-	to_chat(A.actor, span_danger("You crack the holobadge security checks."))
+	to_chat(A.actor, span_danger("You crack the holobadge security checks."), type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
 CAPABILITIES(/obj/item/clothing/accessory/badge/holo)

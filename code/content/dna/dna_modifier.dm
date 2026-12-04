@@ -795,40 +795,40 @@ CAPABILITIES(/obj/machinery/computer/scan_consolenew)
 /obj/machinery/computer/scan_consolenew/proc/print_sleeve(mob/user, datum/transhuman/body_record/active_br)
 	//deleted record
 	if(!istype(active_br))
-		to_chat(user, span_danger( "Error: Data corruption."))
+		to_chat(user, span_danger( "Error: Data corruption."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Trying to make an fbp
 	if(active_br.synthetic )
-		to_chat(user, span_danger( "Error: Cannot grow synthetic."))
+		to_chat(user, span_danger( "Error: Cannot grow synthetic."), type = MESSAGE_TYPE_WARNING)
 		return
 	//No pods
 	var/obj/machinery/clonepod/pod = locate_within(get_area(src), /obj/machinery/clonepod)
 	if(!pod)
-		to_chat(user, span_danger( "Error: No growpods detected."))
+		to_chat(user, span_danger( "Error: No growpods detected."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Already doing someone.
 	if(pod.get_occupant())
-		to_chat(user, span_danger( "Error: Growpod is currently occupied."))
+		to_chat(user, span_danger( "Error: Growpod is currently occupied."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Not enough materials.
 	if(pod.get_biomass() < CLONE_BIOMASS)
-		to_chat(user, span_danger( "Error: Not enough biomass."))
+		to_chat(user, span_danger( "Error: Not enough biomass."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Gross pod (broke mid-cloning or something).
 	if(pod.mess)
-		to_chat(user, span_danger( "Error: Growpod malfunction."))
+		to_chat(user, span_danger( "Error: Growpod malfunction."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Disabled in config.
 	if(!CONFIG_GET(flag/revival_cloning))
-		to_chat(user, span_danger( "Error: Unable to initiate growing cycle."))
+		to_chat(user, span_danger( "Error: Unable to initiate growing cycle."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Invalid genes!
 	if(active_br.mydna.name == "Empty" || active_br.mydna.id == null)
-		to_chat(user, span_danger( "Error: Data corruption."))
+		to_chat(user, span_danger( "Error: Data corruption."), type = MESSAGE_TYPE_WARNING)
 		return
 	//Do the cloning!
 	if(!pod.growclone(active_br))
-		to_chat(user, span_danger( "Initiating growing cycle... Error: Post-initialisation failed. Growing cycle aborted."))
+		to_chat(user, span_danger( "Initiating growing cycle... Error: Post-initialisation failed. Growing cycle aborted."), type = MESSAGE_TYPE_WARNING)
 		return
 	to_chat(user, span_notice( "Initiating growing cycle..."))
 

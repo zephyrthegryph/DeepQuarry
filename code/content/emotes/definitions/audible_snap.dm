@@ -34,7 +34,7 @@
 		var/mob/living/carbon/human/unlucky_human = user
 		if(unlucky_human.has_omen() && STATE_GET(unlucky_human, omen, omen_evil)) //Also going to make sure they got the EVIL version.
 			act_message(unlucky_human, null, MSG_SELF(span_danger(span_huge("OH GOD YOUR HAND"))), \
-				MSG_OTHERS(span_danger("%U% snaps, their hand fading to ash!")))
+				MSG_OTHERS(span_danger("%U% snaps, their hand fading to ash!")), chat_type = MESSAGE_TYPE_WARNING)
 			for(var/limb in list(BP_L_HAND, BP_R_HAND))
 				var/obj/item/organ/external/L = unlucky_human.get_organ(limb)
 				if(istype(L) && L.is_usable() && !L.splinted)

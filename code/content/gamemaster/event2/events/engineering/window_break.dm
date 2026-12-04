@@ -78,7 +78,7 @@
 
 	chosen_window().take_damage(chosen_window().max_integrity * 0.8, BRUTE, MELEE)
 	play_sfx(chosen_window(), SFX_EFFECTS_GLASSHIT, volume = 100)
-	chosen_window().visible_message(span_danger("\The [chosen_window()] suddenly begins to crack!"))
+	chosen_window().visible_message(span_danger("\The [chosen_window()] suddenly begins to crack!"), chat_type = MESSAGE_TYPE_WARNING)
 
 /datum/event2/event/window_break/should_end()
 	. = ..()

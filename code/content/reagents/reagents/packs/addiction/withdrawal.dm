@@ -32,7 +32,7 @@
 			// send a message to notify players
 			if(prob(2))
 				if(current_addiction <= 40)
-					to_chat(M, span_danger("You're dying for some [name]!"))
+					to_chat(M, span_danger("You're dying for some [name]!"), type = MESSAGE_TYPE_WARNING)
 				else if(current_addiction <= 60)
 					to_chat(M, span_warning("You're really craving some [name]."))
 				else if(current_addiction <= 100)

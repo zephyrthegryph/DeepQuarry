@@ -262,7 +262,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/newscaster, REGISTRY_CASTERS)
 
 	if(!node() || !node().on || !node().allow_external_newscasters)
 		to_chat(user, span_danger("Error: Cannot connect to external content.  Please try again in a few minutes.  If this error persists, please \
-		contact the system administrator."))
+		contact the system administrator."), type = MESSAGE_TYPE_WARNING)
 		return OP_OK
 
 	if(!user.IsAdvancedToolUser())

@@ -142,7 +142,7 @@ CAPABILITIES(/datum/prompt/text/communicator_reply)
 // Description: Allows a ghost to send a text message to a communicator.
 /mob/observer/dead/proc/text_communicator()
 	if(ticker_current_state() < GAME_STATE_PLAYING)
-		to_chat(src, span_danger("The game hasn't started yet!"))
+		to_chat(src, span_danger("The game hasn't started yet!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if (!src.stat)
@@ -150,13 +150,13 @@ CAPABILITIES(/datum/prompt/text/communicator_reply)
 
 	for(var/mob/living/L in REGISTRY_MEMBERS(REGISTRY_MOBS)) //Simple check so you don't have dead people calling.
 		if(src.client.prefs.read_preference(/datum/preference/name/real_name) == L.real_name)
-			to_chat(src, span_danger("Your identity is already present in the game world.  Please load in a different character first."))
+			to_chat(src, span_danger("Your identity is already present in the game world.  Please load in a different character first."), type = MESSAGE_TYPE_WARNING)
 			return
 
 	var/obj/machinery/exonet_node/E = get_exonet_node()
 	if(!E || !E.on || !E.allow_external_communicators)
 		to_chat(src, span_danger("The Exonet node at telecommunications is down at the moment, or is actively blocking you, \
-		so your call can't go through."))
+		so your call can't go through."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	var/list/choices = list()
@@ -166,7 +166,7 @@ CAPABILITIES(/datum/prompt/text/communicator_reply)
 		choices.Add(comm)
 
 	if(!choices.len)
-		to_chat(src, span_danger("There are no available communicators, sorry."))
+		to_chat(src, span_danger("There are no available communicators, sorry."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	open_request(src, /datum/prompt/choice, PROC_REF(ghost_text_recipient_chosen), answerer = src, title = "Recipient Choice", question = "Send a text message to whom?", choices = choices, timeout = 0)

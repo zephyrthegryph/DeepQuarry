@@ -604,7 +604,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		act_message(user, src, others = span_alium("%U% forces %T% open!"))
 		open(TRUE)
 	else
-		act_message(user, src, others = span_danger("%U% forces %T% closed!"))
+		act_message(user, src, others = span_danger("%U% forces %T% closed!"), chat_type = MESSAGE_TYPE_WARNING)
 		close(TRUE)
 	return OP_OK
 
@@ -948,7 +948,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		return FALSE
 	if(user.status_units(STAT_HALLUCINATING) > 50 && prob(10) && operating == 0)
 		STATE_SET(user, cooldowns, last_bumped, TIME_NOW(CLOCK_WORLD, user))
-		to_chat(user, span_danger("You feel a powerful shock course through your body!"))
+		to_chat(user, span_danger("You feel a powerful shock course through your body!"), type = MESSAGE_TYPE_WARNING)
 		user.playsound_local(get_turf(user), get_sfx(SFX_SPARKS), vol = 75)
 		user.injure(INJURY_PAIN, 10, null, src)
 		user.status_adjust(STAT_STUNNED, 10)
@@ -966,13 +966,13 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		act_message(user, src, others = span_notice("%U% strains fruitlessly to force %T% [density ? "open" : "closed"]."))
 		return OP_OK
 	if(bolted || weld_shut_welded(src))
-		act_message(user, src, others = span_danger("%U% begins breaking into %T% internals!"))
+		act_message(user, src, others = span_danger("%U% begins breaking into %T% internals!"), chat_type = MESSAGE_TYPE_WARNING)
 		perform_op(user, src, "break_in", origin = ORIGIN_SYSTEM)
 	else if(density)
-		act_message(user, src, others = span_danger("%U% forces %T% open!"))
+		act_message(user, src, others = span_danger("%U% forces %T% open!"), chat_type = MESSAGE_TYPE_WARNING)
 		open(TRUE)
 	else
-		act_message(user, src, others = span_danger("%U% forces %T% closed!"))
+		act_message(user, src, others = span_danger("%U% forces %T% closed!"), chat_type = MESSAGE_TYPE_WARNING)
 		close(TRUE)
 	return OP_OK
 

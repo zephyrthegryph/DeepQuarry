@@ -48,7 +48,7 @@
 			cure()
 			return FALSE
 		if(SPT_PROB(1.5 * stage, seconds_per_tick))
-			to_chat(host, span_danger("You suddenly feel [pick("sick and tired", "disoriented", "tired and confused", "nauseated", "faint", "dizzy")]..."))
+			to_chat(host, span_danger("You suddenly feel [pick("sick and tired", "disoriented", "tired and confused", "nauseated", "faint", "dizzy")]..."), type = MESSAGE_TYPE_WARNING)
 			host.status_at_least(STAT_CONFUSED, 10)
 			new /obj/effect/temp_visual/revenant(host.loc)
 		if(stagedamage < stage)
@@ -69,12 +69,12 @@
 		if(5)
 			if(!finalstage)
 				finalstage = TRUE
-				to_chat(host, span_danger("You feel like [pick("nothing's worth it anymore", "nobody ever needed your help", "nothing you did mattered", "everything you did was worthless.")]."))
+				to_chat(host, span_danger("You feel like [pick("nothing's worth it anymore", "nobody ever needed your help", "nothing you did mattered", "everything you did was worthless.")]."), type = MESSAGE_TYPE_WARNING)
 				new /obj/effect/temp_visual/revenant(host.loc)
 				if(ishuman(host))
 					var/mob/living/carbon/human/human = host
 					original_hair_colour = human.looks.hair_color
 					human.change_hair_color(rgb(255, 255, 255))
-				host.visible_message(span_warning("[host] looks terrifyingly gaunt..."), span_danger("You suddenly feel like your skin is <i>wrong</i>..."))
+				host.visible_message(span_warning("[host] looks terrifyingly gaunt..."), span_danger("You suddenly feel like your skin is <i>wrong</i>..."), chat_type = MESSAGE_TYPE_WARNING)
 				host.add_atom_colour("#1d2953", TEMPORARY_COLOUR_PRIORITY)
 				after(src, 10 SECONDS, PROC_REF(cure))

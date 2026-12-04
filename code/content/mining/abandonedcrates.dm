@@ -195,7 +195,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure/loot)
 		visible_message(span_warning("A red light on \the [src]'s control panel flashes briefly."))
 		attempts--
 		if (attempts == 0)
-			to_chat(user, span_danger("The crate's anti-tamper system activates!"))
+			to_chat(user, span_danger("The crate's anti-tamper system activates!"), type = MESSAGE_TYPE_WARNING)
 			var/turf/T = get_turf(src.loc)
 			explosion(T, 0, 0, 1, 2)
 			spent(src)

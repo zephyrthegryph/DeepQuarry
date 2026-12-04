@@ -115,7 +115,7 @@ MSG_DEF_SELF(rag/dry, "The rag is dry!")
 	if(!user.loc || !reagents.total_volume)
 		return OP_REFUSED
 	reagents.splash(user.loc, reagents.total_volume)
-	act_message(user, src, MSG_SELF(span_notice("You finish to wringing out %T%.")), MSG_OTHERS(span_danger("%U% wrings out %T% over \the [user.loc].")))
+	act_message(user, src, MSG_SELF(span_notice("You finish to wringing out %T%.")), MSG_OTHERS(span_danger("%U% wrings out %T% over \the [user.loc].")), chat_type = MESSAGE_TYPE_INFO)
 	update_name()
 	return OP_OK
 
@@ -213,7 +213,7 @@ MSG_DEF_SELF(rag/dry, "The rag is dry!")
 
 	//also copied from matches
 	if(reagents.get_reagent_amount(REAGENT_ID_PHORON)) // the phoron explodes when exposed to fire
-		visible_message(span_danger("\The [src] conflagrates violently!"))
+		visible_message(span_danger("\The [src] conflagrates violently!"), chat_type = MESSAGE_TYPE_WARNING)
 		var/datum/effect/effect/system/reagents_explosion/e = new()
 		e.set_up(round(reagents.get_reagent_amount(REAGENT_ID_PHORON) / 2.5, 1), get_turf(src), 0, 0)
 		e.start()

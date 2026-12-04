@@ -176,7 +176,7 @@ CAPABILITIES(/obj/item/paicard)
 	RETURN_TYPE(/mob/living/silicon/pai)
 	var/pai_name = user.client?.prefs.read_preference(/datum/preference/text/pai_name)
 	if(!pai_name || pai_name == PAI_UNSET) // Lets avoid "None Set" pais joining
-		to_chat(user, span_danger("You have no pai name set."))
+		to_chat(user, span_danger("You have no pai name set."), type = MESSAGE_TYPE_WARNING)
 		return
 	// Setup pai
 	var/mob/living/silicon/pai/new_pai = new(src)

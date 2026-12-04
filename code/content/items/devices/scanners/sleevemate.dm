@@ -465,7 +465,7 @@ CAPABILITIES(/datum/prompt/choice/sleevemate_mindsteal)
 	var/choice = R?.value
 	if(!(choice in list("Body Snatcher","Mind Binder")))
 		return OP_DECLINE
-	to_chat(A.actor, span_danger("You hack [src]!"))
+	to_chat(A.actor, span_danger("You hack [src]!"), type = MESSAGE_TYPE_WARNING)
 	// the device is replaced once the emag op has finished with it (the library marks and pays on the holder after this effect)
 	after(src, 0, PROC_REF(hacked_into), with = list(choice))
 	return OP_OK

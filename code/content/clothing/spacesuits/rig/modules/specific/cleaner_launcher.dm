@@ -31,7 +31,7 @@
 		return 0
 
 	if(accepted_item.charges >= 5)
-		to_chat(user, span_danger("Another grenade of that type will not fit into the module."))
+		to_chat(user, span_danger("Another grenade of that type will not fit into the module."), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	to_chat(user, span_boldnotice("You slot \the [input_device] into the suit module."))
@@ -50,7 +50,7 @@
 	var/mob/living/carbon/human/H = holder.wearer()
 
 	if(!charge_selected)
-		to_chat(H, span_danger("You have not selected a grenade type."))
+		to_chat(H, span_danger("You have not selected a grenade type."), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	var/datum/rig_charge/charge = charges[charge_selected]
@@ -59,11 +59,11 @@
 		return 0
 
 	if(charge.charges <= 0)
-		to_chat(H, span_danger("Insufficient grenades!"))
+		to_chat(H, span_danger("Insufficient grenades!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	charge.set_charges(charge.charges - 1)
 	var/obj/item/grenade/new_grenade = new charge.product_type(get_turf(H))
-	act_message(H, null, others = span_danger("%U% launches \a [new_grenade]!"))
+	act_message(H, null, others = span_danger("%U% launches \a [new_grenade]!"), chat_type = MESSAGE_TYPE_WARNING)
 	new_grenade.activate(H)
 	new_grenade.throw_at(target,fire_force,fire_distance)

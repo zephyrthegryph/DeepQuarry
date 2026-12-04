@@ -674,7 +674,7 @@ CAPABILITIES(/datum/system/job)
 					var/metadata = active_gear_list[gear_thing.display_name]
 					gear_thing.spawn_item(storage_bag, metadata, human_mob.client?.prefs)
 			else
-				to_chat(human_mob, span_danger("Failed to locate a storage object on your mob, either you spawned with no arms and no backpack or this is a bug."))
+				to_chat(human_mob, span_danger("Failed to locate a storage object on your mob, either you spawned with no arms and no backpack or this is a bug."), type = MESSAGE_TYPE_WARNING)
 
 	step_ms["job set, memories, announcement, stored items"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
 	step_started = TICK_USAGE_REAL

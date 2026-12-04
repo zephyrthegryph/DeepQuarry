@@ -585,7 +585,7 @@ CAPABILITIES(/obj/machinery/power/smes)
 		set_outputting(0)
 
 /obj/machinery/power/smes/atom_destruction(damage_flag)
-	visible_message(span_filter_notice(span_danger("\The [src] explodes in large shower of sparks and smoke!")))
+	visible_message(span_filter_notice(span_danger("\The [src] explodes in large shower of sparks and smoke!")), chat_type = MESSAGE_TYPE_WARNING)
 	switch(Percentage())
 		if(75 to INFINITY)
 			explosion(get_turf(src), 1, 2, 4)

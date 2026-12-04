@@ -785,7 +785,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 				to_chat(user, span_warning("The new area too large!"))
 				return
 			else
-				to_chat(user, span_danger("Error! Please notify administration!"))
+				to_chat(user, span_danger("Error! Please notify administration!"), type = MESSAGE_TYPE_WARNING)
 				return
 	// Okay we got a room, lets color it
 	seeAreaColors_remove_effect(user)

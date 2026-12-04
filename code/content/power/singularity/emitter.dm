@@ -242,10 +242,10 @@ CAPABILITIES(/obj/machinery/power/emitter)
 
 /obj/machinery/power/emitter/atom_destruction(damage_flag)
 	if(power_region && avail(power_of(src).active))
-		visible_message(src, span_danger("\The [src] explodes violently!"), span_danger("You hear an explosion!"))
+		visible_message(src, span_danger("\The [src] explodes violently!"), span_danger("You hear an explosion!"), chat_type = MESSAGE_TYPE_WARNING)
 		explosion(get_turf(src), 1, 2, 4)
 	else
-		visible_message(span_danger("\The [src] crumples apart!"), span_warning("You hear metal collapsing."))
+		visible_message(span_danger("\The [src] crumples apart!"), span_warning("You hear metal collapsing."), chat_type = MESSAGE_TYPE_WARNING)
 	return ..()
 
 /obj/machinery/power/emitter/examine(mob/user)

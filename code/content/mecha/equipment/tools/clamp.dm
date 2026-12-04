@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp)
 		FD.force_open_by(chassis?.slot_item(MECHA_SLOT_PILOT))
 		FD.visible_message(span_warning("\The [chassis] tears \the [FD] open!"))
 	else
-		FD.visible_message(span_danger("\The [chassis] forces \the [FD] open!"))
+		FD.visible_message(span_danger("\The [chassis] forces \the [FD] open!"), chat_type = MESSAGE_TYPE_WARNING)
 		FD.force_open_by(chassis?.slot_item(MECHA_SLOT_PILOT))
 
 /obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/pry_airlock(obj/machinery/door/airlock/AD)
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp)
 		return
 	set_welded(AD, FALSE)
 	play_sfx(AD, SFX_MACHINES_DOOR_AIRLOCK_CREAKING)
-	AD.visible_message(span_danger("\The [chassis] tears \the [AD] open!"))
+	AD.visible_message(span_danger("\The [chassis] tears \the [AD] open!"), chat_type = MESSAGE_TYPE_WARNING)
 	toggle_airlock(AD)
 
 /obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/toggle_airlock(obj/machinery/door/airlock/AD)
@@ -86,13 +86,13 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp)
 				if(istype(O, /obj/machinery/door/firedoor))	// I love doors.
 					var/obj/machinery/door/firedoor/FD = O
 					if(FD.blocked)
-						FD.visible_message(span_danger("\The [chassis] begins prying on \the [FD]!"))
+						FD.visible_message(span_danger("\The [chassis] begins prying on \the [FD]!"), chat_type = MESSAGE_TYPE_WARNING)
 						perform_op(chassis?.slot_item(MECHA_SLOT_PILOT), src, "pry_firedoor_blocked", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("door" = FD))
 					else if(FD.density)
 						FD.visible_message(span_warning("\The [chassis] begins forcing \the [FD] open!"))
 						perform_op(chassis?.slot_item(MECHA_SLOT_PILOT), src, "pry_firedoor", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("door" = FD))
 					else
-						FD.visible_message(span_danger("\The [chassis] forces \the [FD] closed!"))
+						FD.visible_message(span_danger("\The [chassis] forces \the [FD] closed!"), chat_type = MESSAGE_TYPE_WARNING)
 						FD.close(1)
 				else if(istype(O, /obj/machinery/door/airlock))	// D o o r s.
 					var/obj/machinery/door/airlock/AD = O

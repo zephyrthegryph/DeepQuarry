@@ -263,7 +263,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	var/turf/T = get_turf(loc)
 	if(ismob(loc))
 		var/mob/M = loc
-		to_chat(M, span_danger("\The [src] explodes!"))
+		to_chat(M, span_danger("\The [src] explodes!"), type = MESSAGE_TYPE_WARNING)
 	if(T)
 		T.hotspot_expose(700,125)
 		explosion(T, -1, -1, 0, 4)

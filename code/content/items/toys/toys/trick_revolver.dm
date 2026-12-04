@@ -18,7 +18,7 @@ CAPABILITIES(/obj/item/toy/russian_revolver/trick_revolver)
 	. += "[fake_bullets] of those are live rounds."
 
 /obj/item/toy/russian_revolver/trick_revolver/post_shot(user)
-	to_chat(user, span_danger("[src] did look pretty dodgy!"))
+	to_chat(user, span_danger("[src] did look pretty dodgy!"), type = MESSAGE_TYPE_INFO)
 	play_sfx(src, SFX_ITEMS_CONFETTI, vary = TRUE)
 	var/datum/effect/effect/system/confetti_spread/s = new /datum/effect/effect/system/confetti_spread
 	s.set_up(5, 1, src)

@@ -909,7 +909,7 @@ CAPABILITIES(/atom/movable/overlay)
 		for(var/listener in arrived_listeners)
 			dq_recursive_listeners_or(location, listener)
 
-/atom/movable/proc/show_message(msg, type, alt, alt_type)//Message, type of message (1 or 2), alternative message, alt message type (1 or 2)
+/atom/movable/proc/show_message(msg, type, alt, alt_type, chat_type)//Message, type of message (1 or 2), alternative message, alt message type (1 or 2)
 	return
 
 /atom/movable/vv_get_dropdown()

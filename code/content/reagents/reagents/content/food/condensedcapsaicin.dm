@@ -141,9 +141,9 @@
 		if(!H.can_feel_pain())
 			return
 	if(dose == metabolism)
-		to_chat(M, span_danger("You feel like your insides are burning!"))
+		to_chat(M, span_danger("You feel like your insides are burning!"), type = MESSAGE_TYPE_WARNING)
 	else
 		M.apply_effect(4, AGONY, 0)
 		if(prob(5))
 			act_message(M, null, MSG_SELF(span_danger("You feel like your insides are burning!")), \
-				MSG_OTHERS(span_warning("%U% [pick("dry heaves!","coughs!","splutters!")]")))
+				MSG_OTHERS(span_warning("%U% [pick("dry heaves!","coughs!","splutters!")]")), chat_type = MESSAGE_TYPE_WARNING)

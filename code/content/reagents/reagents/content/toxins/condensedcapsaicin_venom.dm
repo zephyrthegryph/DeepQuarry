@@ -18,7 +18,7 @@
 	if(prob(50))
 		M.apply_effect(4, AGONY, 0)
 		if(prob(20))
-			to_chat(M, span_danger("You feel like your insides are burning!"))
+			to_chat(M, span_danger("You feel like your insides are burning!"), type = MESSAGE_TYPE_WARNING)
 		else if(prob(20))
 			act_message(M, null, others = span_warning("%U% [pick("dry heaves!","coughs!","splutters!","rubs at their eyes!")]"))
 	else

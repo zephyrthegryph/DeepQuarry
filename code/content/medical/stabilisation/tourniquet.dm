@@ -261,5 +261,5 @@ MSG_BALLOON(tourniquet/limb_taken, "that limb already has a tourniquet!")
 		return
 	if(spawn_child_affliction(/datum/affliction/tissue_necrosis))
 		log_game("TOURNIQUET: [key_name(owner)] [location] went necrotic after prolonged ischemia (severity [round(severity, 0.1)]).")
-		to_chat(owner, span_danger("Your [E ? E.name : "limb"] has gone cold and dead."))
+		to_chat(owner, span_danger("Your [E ? E.name : "limb"] has gone cold and dead."), type = MESSAGE_TYPE_WARNING)
 

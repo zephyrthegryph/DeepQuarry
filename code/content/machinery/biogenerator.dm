@@ -178,11 +178,11 @@ CAPABILITIES(/obj/machinery/biogenerator)
 		if(cost < 1) //No going below 1 cost.
 			cost = 1
 		if(cost * amount > points)
-			to_chat(user, span_danger("Insufficient biomass."))
+			to_chat(user, span_danger("Insufficient biomass."), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 		var/amt_to_actually_dispense = round(min(beaker.reagents.get_free_space(), amount))
 		if(amt_to_actually_dispense <= 0)
-			to_chat(user, span_danger("The loaded beaker is full!"))
+			to_chat(user, span_danger("The loaded beaker is full!"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 		set_points(points - cost * amt_to_actually_dispense)
 		beaker.reagents.add_reagent(br.reagent_id, amt_to_actually_dispense)
@@ -194,7 +194,7 @@ CAPABILITIES(/obj/machinery/biogenerator)
 
 	var/cost = round(bi.cost / build_eff)
 	if(cost > points)
-		to_chat(user, span_danger("Insufficient biomass."))
+		to_chat(user, span_danger("Insufficient biomass."), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 
 	set_points(points - cost * amount)

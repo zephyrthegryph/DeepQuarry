@@ -202,7 +202,7 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 
 		if(human)
 			notify("Danger! General system insta#^!($",TRUE)
-			to_chat(human,span_danger("Your NIF vision overlays disappear and your head suddenly seems very quiet..."))
+			to_chat(human,span_danger("Your NIF vision overlays disappear and your head suddenly seems very quiet..."), type = MESSAGE_TYPE_WARNING)
 
 //Repair update/check proc
 /obj/item/nif/proc/repair(repair = 0)
@@ -312,7 +312,7 @@ MSG_DEF_SELF(nif/wiring_intact, span_notice("There's no damaged wiring that need
 					human.custom_pain(message,35)
 				if(2)
 					human.status_at_least(STAT_WEAKENED, 5)
-					to_chat(human,span_danger("A wave of weakness rolls over you."))
+					to_chat(human,span_danger("A wave of weakness rolls over you."), type = MESSAGE_TYPE_WARNING)
 				/*if(3)
 					human.status_at_least(STAT_SLEEPING, 5) //Disabled for being boring
 					to_chat(human,span_danger("You suddenly black out!"))*/
@@ -374,7 +374,7 @@ MSG_DEF_SELF(nif/wiring_intact, span_notice("There's no damaged wiring that need
 
 	set_last_notification(message) // TGUI Hook
 
-	to_chat(human,span_filter_nif(span_bold("\[[icon2html(src.big_icon, human.client)]NIF\]") + " displays, " + (alert ? span_danger(message) : span_notice(message))))
+	to_chat(human,span_filter_nif(span_bold("\[[icon2html(src.big_icon, human.client)]NIF\]") + " displays, " + (alert ? span_danger(message) : span_notice(message))), type = MESSAGE_TYPE_NIF)
 	if(prob(1)) act_message(human, null, others = span_notice("%U% [pick(GLOB.nif_look_messages)]."))
 	if(alert)
 		human << bad_sound

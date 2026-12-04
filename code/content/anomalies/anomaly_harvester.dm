@@ -81,7 +81,7 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 	var/obj/item/anomaly_scanner/scanner = A.held
 	add_fingerprint(user)
 	if(!anchored)
-		to_chat(user, span_danger("The [src] is not anchored!"))
+		to_chat(user, span_danger("The [src] is not anchored!"), type = MESSAGE_TYPE_WARNING)
 		return OP_OK
 	if(scanner.buffered_anomaly)
 		attach_anomaly(scanner.buffered_anomaly)

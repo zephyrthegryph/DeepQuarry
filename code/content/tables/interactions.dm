@@ -148,7 +148,7 @@
 	if(!A.actor.Adjacent(M))
 		return OP_REFUSED
 	if(G.state < 2)
-		to_chat(A.actor, span_danger("You need a better grip to do that!"))
+		to_chat(A.actor, span_danger("You need a better grip to do that!"), type = MESSAGE_TYPE_WARNING)
 	else if(G.state > GRAB_AGGRESSIVE || COOLDOWN_FINISHED(G, upgrade_cooldown))
 		M.forceMove(get_turf(src))
 		M.status_at_least(STAT_WEAKENED, 5)

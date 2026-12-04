@@ -240,12 +240,12 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 		return
 	var/li = logged_in
 	if (!li)
-		to_chat(user, span_danger("No active account on the console!"))
+		to_chat(user, span_danger("No active account on the console!"), type = MESSAGE_TYPE_WARNING)
 		return
 	SSsupply.budget_balance()
 	var/avail = LAZYACCESS(S.shareholders, logged_in)
 	if (!avail)
-		to_chat(user, span_danger("This account does not own any shares of [S.name]!"))
+		to_chat(user, span_danger("This account does not own any shares of [S.name]!"), type = MESSAGE_TYPE_WARNING)
 		return
 	var/price = S.current_value
 	open_request(S, /datum/prompt/number/stock_sell, TYPE_PROC_REF(/datum/stock, sell_shares_answered), answerer = user, subject = src, question = "How many shares? \n(Have: [avail], unit price: [price])", title = "Sell shares in [S.name]", default = 0)
@@ -254,7 +254,7 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 	var/amt = min(round(amount), LAZYACCESS(S.shareholders, logged_in))
 	var/total = amt * S.current_value
 	if (!S.sellShares(logged_in, amt))
-		to_chat(user, span_danger("Could not complete transaction."))
+		to_chat(user, span_danger("Could not complete transaction."), type = MESSAGE_TYPE_WARNING)
 		return
 	to_chat(user, span_notice("Sold [amt] shares of [S.name] at [S.current_value] a share for [total] credits."))
 	GLOB.stockExchange.add_log(/datum/stock_log/sell, user.name, S.name, amt, S.current_value, total)
@@ -264,11 +264,11 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 		return
 	var/li = logged_in
 	if (!li)
-		to_chat(user, span_danger("No active account on the console!"))
+		to_chat(user, span_danger("No active account on the console!"), type = MESSAGE_TYPE_WARNING)
 		return
 	var/b = balance()
 	if (!isnum(b))
-		to_chat(user, span_danger("No active account on the console!"))
+		to_chat(user, span_danger("No active account on the console!"), type = MESSAGE_TYPE_WARNING)
 		return
 	var/avail = S.available_shares
 	var/price = S.current_value
@@ -278,7 +278,7 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 /obj/machinery/computer/stockexchange/proc/buy_shares_apply(datum/stock/S, mob/user, amount)
 	var/amt = min(round(amount), S.available_shares, round(balance() / S.current_value))
 	if (!S.buyShares(logged_in, amt))
-		to_chat(user, span_danger("Could not complete transaction."))
+		to_chat(user, span_danger("Could not complete transaction."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	var/total = amt * S.current_value
@@ -318,7 +318,7 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 	if(A.answer)
 		console.sell_shares_apply(src, request.answerer, request.value)
 	else if(request.last_error && !(request.last_error in list("gone", "silent")))
-		to_chat(request.answerer, span_danger(request.last_error))
+		to_chat(request.answerer, span_danger(request.last_error), type = MESSAGE_TYPE_WARNING)
 	SStgui.update_uis(console)
 
 /datum/prompt/number/stock_buy
@@ -351,5 +351,5 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 	if(A.answer)
 		console.buy_shares_apply(src, request.answerer, request.value)
 	else if(request.last_error && !(request.last_error in list("gone", "silent")))
-		to_chat(request.answerer, span_danger(request.last_error))
+		to_chat(request.answerer, span_danger(request.last_error), type = MESSAGE_TYPE_WARNING)
 	SStgui.update_uis(console)

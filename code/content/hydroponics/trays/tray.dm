@@ -540,7 +540,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	set_harvest(0)
 	set_weedlevel(0)
 
-	visible_message(span_danger("The " + span_notice("[previous_plant]") + " has suddenly mutated into " + span_notice("[seed.display_name]") + "!"))
+	visible_message(span_danger("The " + span_notice("[previous_plant]") + " has suddenly mutated into " + span_notice("[seed.display_name]") + "!"), chat_type = MESSAGE_TYPE_WARNING)
 
 	return
 
@@ -591,15 +591,15 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 			plant_seeds(S)
 
 		else
-			to_chat(user, span_danger("\The [src] already has seeds in it!"))
+			to_chat(user, span_danger("\The [src] already has seeds in it!"), type = MESSAGE_TYPE_WARNING)
 
 	else if (istype(O, /obj/item/material/minihoe))  // The minihoe
 
 		if(weedlevel > 0)
-			act_message(user, src, MSG_SELF(span_danger("You remove the weeds from %T%.")), MSG_OTHERS(span_danger("%U% starts uprooting the weeds.")))
+			act_message(user, src, MSG_SELF(span_danger("You remove the weeds from %T%.")), MSG_OTHERS(span_danger("%U% starts uprooting the weeds.")), chat_type = MESSAGE_TYPE_INFO)
 			set_weedlevel(0)
 		else
-			to_chat(user, span_danger("This plot is completely devoid of weeds. It doesn't need uprooting."))
+			to_chat(user, span_danger("This plot is completely devoid of weeds. It doesn't need uprooting."), type = MESSAGE_TYPE_WARNING)
 
 	else if (istype(O, /obj/item/storage/bag/plants))
 

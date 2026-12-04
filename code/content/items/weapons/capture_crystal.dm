@@ -192,7 +192,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 	var/mob/living/M = A.request.answerer
 	var/transmit_msg = A.answer.value
 	if(length(transmit_msg) >= MAX_MESSAGE_LEN)
-		to_chat(M, span_danger("Your message was TOO LONG!:[transmit_msg]"))
+		to_chat(M, span_danger("Your message was TOO LONG!:[transmit_msg]"), type = MESSAGE_TYPE_WARNING)
 		return
 	transmit_msg = sanitize(transmit_msg, max_length = MAX_MESSAGE_LEN)
 	if(isnull(transmit_msg))

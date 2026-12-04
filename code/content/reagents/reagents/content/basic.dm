@@ -190,7 +190,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 /datum/reagent/blood/proc/changling_blood_test(datum/reagents/holder)
 	if(data["changeling"])
 		var/location = get_turf(holder.my_atom)
-		holder.my_atom.visible_message(span_danger("The blood in \the [holder.my_atom] screams and leaps out!"))
+		holder.my_atom.visible_message(span_danger("The blood in \the [holder.my_atom] screams and leaps out!"), chat_type = MESSAGE_TYPE_WARNING)
 		if(istype(holder.my_atom,/obj/item/reagent_containers/glass))
 			holder.splash(location, holder.total_volume)
 		holder.clear_reagents() // lets be sure it's all gone if it was in something weird instead
@@ -297,7 +297,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 			var/mob/living/simple_mob/slime/S = L
 			S.injure(INJURY_CORROSIVE, 15 * amount, source = src)
 			act_message(S, null, MSG_SELF(span_danger("Your flesh burns in the water!")), \
-				MSG_OTHERS(span_warning("%U%'s flesh sizzles where the water touches it!")))
+				MSG_OTHERS(span_warning("%U%'s flesh sizzles where the water touches it!")), chat_type = MESSAGE_TYPE_WARNING)
 
 		// Then extinguish people on fire.
 		var/needed = max(0,fire_stacks_of(L)) * 5
@@ -330,7 +330,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 	// Kept: a flavour message only.
 	if(alien == IS_SLIME && prob(10))
 		act_message(M, null, MSG_SELF(span_danger("Your flesh burns in the water!")), \
-			MSG_OTHERS(span_warning("%U%'s flesh sizzles where the water touches it!")))
+			MSG_OTHERS(span_warning("%U%'s flesh sizzles where the water touches it!")), chat_type = MESSAGE_TYPE_WARNING)
 	..()
 // 
 

@@ -290,7 +290,7 @@ This device records all warnings given and teleport events for admin review in c
 			if(L != user)
 				if(L.combat_mode || (L.ai_brain != null))
 					to_chat(user, span_notice("[L] is resisting your attempt to teleport them with \the [src]."))
-					to_chat(L, span_danger(" [user] is trying to teleport you with \the [src]!"))
+					to_chat(L, span_danger(" [user] is trying to teleport you with \the [src]!"), type = MESSAGE_TYPE_WARNING)
 					struggle = 3 SECONDS
 	perform_op(user, src, "translocate", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = target, "struggle" = struggle, "ignore_fail_chance" = ignore_fail_chance))
 

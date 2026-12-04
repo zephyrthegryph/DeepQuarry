@@ -451,7 +451,7 @@ CAPABILITIES(/obj/item/communicator)
 	add_fingerprint(A.actor)
 	. = TRUE
 	if(!get_connection_to_tcomms())
-		to_chat(user, span_danger("Error: Cannot connect to Exonet node."))
+		to_chat(user, span_danger("Error: Cannot connect to Exonet node."), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 	var/their_address = dial
 	exonet.send_message(their_address, "voice")
@@ -467,7 +467,7 @@ CAPABILITIES(/obj/item/communicator)
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	if(!get_connection_to_tcomms())
-		to_chat(user, span_danger("Error: Cannot connect to Exonet node."))
+		to_chat(user, span_danger("Error: Cannot connect to Exonet node."), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 	var/their_address = message
 	var/text = sanitizeSafe(A.step_value("text"))

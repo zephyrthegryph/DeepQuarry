@@ -62,7 +62,7 @@ CAPABILITIES(/obj/item/clothing/accessory/ring/reagent)
 	if(istype(H) && H.get_equipped_item(SLOT_ID_GLOVES)==src)
 
 		if(reagents.total_volume)
-			to_chat(H, span_danger("You feel a prick as you slip on \the [src]."))
+			to_chat(H, span_danger("You feel a prick as you slip on \the [src]."), type = MESSAGE_TYPE_WARNING)
 			if(H.reagents)
 				var/contained = reagents.get_reagents()
 				var/trans = reagents.trans_to_mob(H, 15, CHEM_BLOOD)

@@ -50,12 +50,12 @@ CAPABILITIES(/obj/item/fusion_coil)
 		return
 
 	if(coil_damaged)
-		visible_message(span_danger("\The [src] explodes in a blinding flash!"))
+		visible_message(span_danger("\The [src] explodes in a blinding flash!"), chat_type = MESSAGE_TYPE_WARNING)
 		explosion(src.loc, 0, 1, 3)
 		destroyed(src)
 		return
 
-	visible_message(span_danger("\The [src] sparks and sputters!"))
+	visible_message(span_danger("\The [src] sparks and sputters!"), chat_type = MESSAGE_TYPE_WARNING)
 	fx_sparks(src.loc, 5, FALSE)
 	play_sfx(src, SFX_SPARKS)
 	set_coil_damaged(TRUE)

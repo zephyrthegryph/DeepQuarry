@@ -173,7 +173,7 @@ CAPABILITIES(/obj/item/shield_projector)
 		return ..()
 	destroy_shields()
 	var/turf/T = get_turf(src)
-	T?.visible_message(span_danger("\The [src] overloads and the shield vanishes!"))
+	T?.visible_message(span_danger("\The [src] overloads and the shield vanishes!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_MACHINES_DEFIB_FAILED, 1.5)
 
 // Makes shields become gradually more red as the projector's health decreases.

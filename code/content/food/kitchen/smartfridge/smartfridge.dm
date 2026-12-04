@@ -465,7 +465,7 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
 		rel_set(src, nameof(attached), above)
 		item_records = attached().item_records // ALLOW(ownership): read-only alias of the upper unit's owned list; stock() forwards writes there
 	else
-		to_chat(world,span_danger("[src] at [x],[y],[z] cannot find the unit above it!"))
+		to_chat(world,span_danger("[src] at [x],[y],[z] cannot find the unit above it!"), type = MESSAGE_TYPE_DEBUG)
 
 /// Whether its work starts at initialization (started_work(starts =)).
 /obj/machinery/smartfridge/step_start_condition()

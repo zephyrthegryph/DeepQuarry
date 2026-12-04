@@ -473,7 +473,7 @@ CAPABILITIES(/obj/item/pack)
 /// Old attack_self.
 /obj/item/pack/proc/interaction_self(datum/act/op/A)
 	var/mob/user = A.actor
-	act_message(user, src, others = span_danger("%U% rips open %T%!"))
+	act_message(user, src, others = span_danger("%U% rips open %T%!"), chat_type = MESSAGE_TYPE_INFO)
 	var/obj/item/hand/H = new()
 
 	for(var/datum/playingcard/P as anything in cards?.Copy())

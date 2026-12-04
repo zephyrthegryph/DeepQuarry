@@ -29,7 +29,7 @@
 		return
 
 	if(M.get_equipped_item(SLOT_ID_HAND_L) && M.get_equipped_item(SLOT_ID_HAND_R))
-		to_chat(M, span_danger("Your hands are full."))
+		to_chat(M, span_danger("Your hands are full."), type = MESSAGE_TYPE_WARNING)
 		deactivate(FALSE, user)
 		return
 	if(M.combat_mode)

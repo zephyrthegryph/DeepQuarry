@@ -72,9 +72,9 @@
 
 	if(rotting)
 		if(reinf_material)
-			to_chat(user, span_danger("\The [reinf_material.display_name] feels porous and crumbly."))
+			to_chat(user, span_danger("\The [reinf_material.display_name] feels porous and crumbly."), type = MESSAGE_TYPE_INFO)
 		else
-			to_chat(user, span_danger("\The [material.display_name] crumbles under your touch!"))
+			to_chat(user, span_danger("\The [material.display_name] crumbles under your touch!"), type = MESSAGE_TYPE_INFO)
 			dismantle_wall()
 			return 1
 

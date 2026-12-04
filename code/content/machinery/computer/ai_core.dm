@@ -285,7 +285,7 @@ CAPABILITIES(/obj/structure/AIcore/deactivated)
 		if(transfer)
 			load_ai(transfer,card,user)
 		else
-			to_chat(user, span_danger("ERROR:") + " Unable to locate artificial intelligence.")
+			to_chat(user, span_danger("ERROR:") + " Unable to locate artificial intelligence.", type = MESSAGE_TYPE_WARNING)
 		return OP_PASS
 
 	return OP_DECLINE

@@ -29,7 +29,7 @@
 				return
 			else
 				if((dose < 5) && (dose == metabolism || prob(5)))
-					to_chat(M, span_danger("Your insides feel uncomfortably hot!"))
+					to_chat(M, span_danger("Your insides feel uncomfortably hot!"), type = MESSAGE_TYPE_WARNING)
 				if(dose >= 5 && prob(5))
 					act_message(M, null, MSG_SELF(pick(span_danger("You feel like your insides are burning!"), span_danger("You feel like your insides are on fire!"), span_danger("You feel like your belly is full of lava!"))), \
-						MSG_OTHERS(span_warning("%U% [pick("dry heaves!","coughs!","splutters!")]")))
+						MSG_OTHERS(span_warning("%U% [pick("dry heaves!","coughs!","splutters!")]")), chat_type = MESSAGE_TYPE_WARNING)

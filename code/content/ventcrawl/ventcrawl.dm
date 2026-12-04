@@ -168,25 +168,25 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 
 				switch(vent_found.air_contents.return_temperature())
 					if(0 to BODYTEMP_COLD_DAMAGE_LIMIT)
-						to_chat(src, span_danger("You feel a painful freeze coming from the vent!"))
+						to_chat(src, span_danger("You feel a painful freeze coming from the vent!"), type = MESSAGE_TYPE_WARNING)
 					if(BODYTEMP_COLD_DAMAGE_LIMIT to T0C)
 						to_chat(src, span_warning("You feel an icy chill coming from the vent."))
 					if(T0C + 40 to BODYTEMP_HEAT_DAMAGE_LIMIT)
 						to_chat(src, span_warning("You feel a hot wash coming from the vent."))
 					if(BODYTEMP_HEAT_DAMAGE_LIMIT to INFINITY)
-						to_chat(src, span_danger("You feel a searing heat coming from the vent!"))
+						to_chat(src, span_danger("You feel a searing heat coming from the vent!"), type = MESSAGE_TYPE_WARNING)
 
 				switch(vent_found.air_contents.return_pressure())
 					if(0 to HAZARD_LOW_PRESSURE)
-						to_chat(src, span_danger("You feel a rushing draw pulling you into the vent!"))
+						to_chat(src, span_danger("You feel a rushing draw pulling you into the vent!"), type = MESSAGE_TYPE_WARNING)
 					if(HAZARD_LOW_PRESSURE to WARNING_LOW_PRESSURE)
 						to_chat(src, span_warning("You feel a strong drag pulling you into the vent."))
 					if(WARNING_HIGH_PRESSURE to HAZARD_HIGH_PRESSURE)
 						to_chat(src, span_warning("You feel a strong current pushing you away from the vent."))
 					if(HAZARD_HIGH_PRESSURE to (HAZARD_HIGH_PRESSURE*2))
-						to_chat(src, span_danger("You feel a roaring wind pushing you away from the vent!"))
+						to_chat(src, span_danger("You feel a roaring wind pushing you away from the vent!"), type = MESSAGE_TYPE_WARNING)
 					if((HAZARD_HIGH_PRESSURE*2) to INFINITY) // A little too crazy to enter
-						to_chat(src, span_danger("You're pushed away by the extreme pressure in the vent!"))
+						to_chat(src, span_danger("You're pushed away by the extreme pressure in the vent!"), type = MESSAGE_TYPE_WARNING)
 						return
 
 			// Handle animation delay

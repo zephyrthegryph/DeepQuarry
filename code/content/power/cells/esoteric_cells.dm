@@ -67,7 +67,7 @@ CAPABILITIES(/obj/item/cell/spike)
 	var/obj/item/plastique/C4 = locate_within(get_turf(src), /obj/item/plastique)
 
 	if(C4)
-		C4.visible_message(span_danger("The current fries \the [C4]!"))
+		C4.visible_message(span_danger("The current fries \the [C4]!"), chat_type = MESSAGE_TYPE_WARNING)
 
 		if(prob(10))
 			C4.explode(get_turf(src))

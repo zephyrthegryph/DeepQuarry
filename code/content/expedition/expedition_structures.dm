@@ -93,7 +93,7 @@ CAPABILITIES(/obj/structure/expedition_survey_beacon)
 
 // Reaching 0 integrity ruptures the core.
 /obj/structure/expedition_demo_target/atom_destruction(damage_flag)
-	visible_message(span_danger("[src] ruptures and collapses in a shower of sparks!"))
+	visible_message(span_danger("[src] ruptures and collapses in a shower of sparks!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_SHATTER)
 	new /obj/effect/decal/cleanable/ash(get_turf(src))
 	return ..()

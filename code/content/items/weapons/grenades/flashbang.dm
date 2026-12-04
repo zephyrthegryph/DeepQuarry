@@ -29,7 +29,7 @@
 	if(M.is_incorporeal())
 		return
 
-	to_chat(M, span_danger("BANG"))						// Called during the loop that bangs people in lockers/containers and when banging
+	to_chat(M, span_danger("BANG"), type = MESSAGE_TYPE_WARNING)						// Called during the loop that bangs people in lockers/containers and when banging
 	play_sfx(src, SFX_EFFECTS_BANG, extrarange = 30)		// people in normal view.  Could theroetically be called during other explosions.
 																	// -- Polymorph
 
@@ -84,18 +84,18 @@
 	if(ishuman(M))
 		var/obj/item/organ/internal/eyes/E = H.organ_in(O_EYES)
 		if (E && E.damage >= E.min_bruised_damage)
-			to_chat(M, span_danger("Your eyes start to burn badly!"))
+			to_chat(M, span_danger("Your eyes start to burn badly!"), type = MESSAGE_TYPE_WARNING)
 			if(!banglet && !(istype(src , /obj/item/grenade/flashbang/clusterbang)))
 				if (E.damage >= E.min_broken_damage)
-					to_chat(M, span_danger("You can't see anything!"))
+					to_chat(M, span_danger("You can't see anything!"), type = MESSAGE_TYPE_WARNING)
 	if (M.ear_damage >= 15)
-		to_chat(M, span_danger("Your ears start to ring badly!"))
+		to_chat(M, span_danger("Your ears start to ring badly!"), type = MESSAGE_TYPE_WARNING)
 		if(!banglet && !(istype(src , /obj/item/grenade/flashbang/clusterbang)))
 			if (prob(M.ear_damage - 10 + 5))
-				to_chat(M, span_danger("You can't hear anything!"))
+				to_chat(M, span_danger("You can't hear anything!"), type = MESSAGE_TYPE_WARNING)
 				M.set_sdisabilities(M.sdisabilities | (DEAF))
 	else if(M.ear_damage >= 5)
-		to_chat(M, span_danger("Your ears start to ring!"))
+		to_chat(M, span_danger("Your ears start to ring!"), type = MESSAGE_TYPE_WARNING)
 
 /obj/item/grenade/flashbang/clusterbang//Created by Polymorph, fixed by Sieve
 	desc = "Use of this weapon may constiute a war crime in your area, consult your local " + JOB_SITE_MANAGER + "."

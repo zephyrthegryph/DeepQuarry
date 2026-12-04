@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/nullrod)
 	user.do_attack_animation(M)
 
 	if(!user.IsAdvancedToolUser())
-		to_chat(user, span_danger("You don't have the dexterity to do this!"))
+		to_chat(user, span_danger("You don't have the dexterity to do this!"), type = MESSAGE_TYPE_WARNING)
 		return ITEM_INTERACT_FAILURE
 
 	if(CLUMSY_HARM_CHANCE(user))
@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/nullrod)
 
 	if(M.stat != DEAD)
 		if(user?.mind?.assigned_role != JOB_CHAPLAIN)
-			to_chat(user, span_danger("You feel that only a chaplain can wield the null rod's true power!"))
+			to_chat(user, span_danger("You feel that only a chaplain can wield the null rod's true power!"), type = MESSAGE_TYPE_WARNING)
 			..()
 			return ITEM_INTERACT_FAILURE
 

@@ -41,7 +41,7 @@
 								)
 	if(prob(20) && our_human.status_units(STAT_JITTERY) < 50)
 		our_human.status_adjust(STAT_JITTERY, 120)
-	to_chat(our_human, span_danger(pick(pain_message)))
+	to_chat(our_human, span_danger(pick(pain_message)), type = MESSAGE_TYPE_WARNING)
 
 /datum/hallucinations/proc/event_fake_item()
 	PROTECTED_PROC(TRUE)

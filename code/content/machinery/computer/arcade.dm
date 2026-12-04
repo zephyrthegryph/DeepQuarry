@@ -383,7 +383,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 /// The emagged black hole pulls at the player four times, a second apart.
 /obj/machinery/computer/arcade/orion_trail/proc/blackhole_hurt(mob/living/L, hits)
 	if(!hits)
-		to_chat(L, span_danger("This is really starting to hurt!"))
+		to_chat(L, span_danger("This is really starting to hurt!"), type = MESSAGE_TYPE_WARNING)
 	if(istype(L))
 		L.injure(INJURY_BLUNT, 25, null, src)
 	if(hits < 3)
@@ -421,7 +421,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 						to_chat(user, span_warning("You hear battle shouts. The tramping of boots on cold metal. Screams of agony. The rush of venting air. Are you going insane?"))
 						M.status_adjust(STAT_HALLUCINATING, 30)
 					else
-						to_chat(user, span_danger("Something strikes you from behind! It hurts like hell and feel like a blunt weapon, but nothing is there..."))
+						to_chat(user, span_danger("Something strikes you from behind! It hurts like hell and feel like a blunt weapon, but nothing is there..."), type = MESSAGE_TYPE_WARNING)
 						M.injure(INJURY_BLUNT, 25, null, src)
 				if(ORION_TRAIL_ILLNESS)
 					var/severity = rand(1,3) //pray to RNGesus. PRAY, PIGS
@@ -445,7 +445,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 					if(prob(90) && !hull)
 						var/turf/simulated/floor/F = src.loc
 						F.ChangeTurf(/turf/space)
-						src.visible_message(span_danger("Something slams into the floor around \the [src], exposing it to space!"), "You hear something crack and break.")
+						src.visible_message(span_danger("Something slams into the floor around \the [src], exposing it to space!"), "You hear something crack and break.", chat_type = MESSAGE_TYPE_WARNING)
 					else
 						src.visible_message("Something slams into the floor around \the [src] - luckily, it didn't get through!", "You hear something crack.")
 				if(ORION_TRAIL_MALFUNCTION)
@@ -973,7 +973,7 @@ CAPABILITIES(/obj/item/orion_ship)
 			src.audible_message(span_bold("\The [src]") + " says, 'Oh, God! Code Eight! CODE EIGHT! IT'S GONNA BL-'")
 			after(src, 0.36 SECONDS, PROC_REF(countdown), with = list(3))
 		if(3)
-			src.visible_message(span_danger("[src] explodes!"))
+			src.visible_message(span_danger("[src] explodes!"), chat_type = MESSAGE_TYPE_WARNING)
 			explosion(src.loc, 1,2,4)
 			destroyed(src, null, "explosion")
 

@@ -61,10 +61,10 @@ CAPABILITIES(/obj/structure/bed/chair/e_chair)
 	if(has_buckled_mobs())
 		for(var/mob/living/L as anything in src?.buckled_mob_list())
 			L.burn_skin(85)
-			to_chat(L, span_danger("You feel a deep shock course through your body!"))
+			to_chat(L, span_danger("You feel a deep shock course through your body!"), type = MESSAGE_TYPE_WARNING)
 			L.burn_skin(85)
 			L.status_at_least(STAT_STUNNED, 600)
-	visible_message(span_danger("The electric chair went off!"), span_danger("You hear a deep sharp shock!"))
+	visible_message(span_danger("The electric chair went off!"), span_danger("You hear a deep sharp shock!"), chat_type = MESSAGE_TYPE_WARNING)
 
 	return
 

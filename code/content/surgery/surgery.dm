@@ -311,7 +311,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	var/what = work_target ? "[work_target]" : "body"
 	act_message(user, target, MSG_SELF(span_danger("%T% flinches as you work on [what] with %I%!")), \
 		MSG_OTHERS(span_danger("%T% flinches as %U% works on [what] with %I%!")), \
-		item = tool)
+		item = tool, chat_type = MESSAGE_TYPE_WARNING)
 	user.balloon_alert_visible("[target] flinches", "[target] flinches")
 	if(part?.organ_can_feel_pain())
 		target.emote("scream")
@@ -396,7 +396,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	var/what = work_target ? "[work_target]" : "body"
 	act_message(user, target, MSG_SELF(span_danger("Your hand [fail_text] %T%'s [what] with %I%!")), \
 		MSG_OTHERS(span_danger("%U%'s hand [fail_text] %T%'s [what] with %I%!")), \
-		item = tool)
+		item = tool, chat_type = MESSAGE_TYPE_WARNING)
 	user.balloon_alert_visible("[fail_text] [target]'s [what]", "your hand [fail_text] \the [what]")
 	if(!complication_amount)
 		return

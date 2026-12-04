@@ -90,7 +90,7 @@ CAPABILITIES(/obj/item/tool)
 	to_chat(user, span_notice("You settle \the [placed] into [target]'s [surgical_cavity_name(part)] cavity."))
 	// A big object tears the vessels it's forced past.
 	if(placed.w_class > surgical_cavity_capacity(part) / 2 && prob(50) && (target.body.biology_of(part) & BIOLOGY_ORGANIC))
-		to_chat(user, span_danger("You feel something give way as you force \the [placed] into place."))
+		to_chat(user, span_danger("You feel something give way as you force \the [placed] into place."), type = MESSAGE_TYPE_WARNING)
 		target.injure(INJURY_CUT, 10, part, placed, affliction = /datum/affliction/wound/internal_bleeding, flags = INJURE_IGNORE_RESISTANCE)
 		target.custom_pain("You feel something rip in your [part.name]!", 1)
 	rel_add(part, nameof(part.implants), placed)
@@ -228,6 +228,6 @@ CAPABILITIES(/datum/surgical_step/treat/extract_foreign_body)
 	var/obj/item/implant/imp = part.implants[1]
 	if(!istype(imp) || !prob(10 + 100 - tool_quality(tool)))
 		return
-	user.visible_message(span_danger("Something beeps inside [target]'s [part.name]!"))
+	user.visible_message(span_danger("Something beeps inside [target]'s [part.name]!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(imp, SFX_ITEMS_COUNTDOWN)
 	after(imp, 2.5 SECONDS, TYPE_PROC_REF(/obj/item/implant, activate))

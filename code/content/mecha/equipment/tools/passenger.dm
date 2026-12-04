@@ -20,7 +20,7 @@
 /obj/item/mecha_parts/mecha_equipment/tool/passenger/destroy()
 	for(var/atom/movable/AM in contents_of(src))
 		AM.forceMove(get_turf(src))
-		to_chat(AM, span_danger("You tumble out of the destroyed [src.name]!"))
+		to_chat(AM, span_danger("You tumble out of the destroyed [src.name]!"), type = MESSAGE_TYPE_WARNING)
 	return ..()
 
 /// Somebody got in or out of the compartment: the chassis recounts its passengers (a requirement reads the tracked count).
@@ -206,11 +206,11 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/passenger)
 	//didn't find anything
 	switch (feedback)
 		if (OCCUPIED)
-			to_chat(user, span_danger("The passenger compartment is already occupied!"))
+			to_chat(user, span_danger("The passenger compartment is already occupied!"), type = MESSAGE_TYPE_WARNING)
 		if (LOCKED)
 			to_chat(user, span_warning("The passenger compartment hatch is locked!"))
 		if (OCCUPIED|LOCKED)
-			to_chat(user, span_danger("All of the passenger compartments are already occupied or locked!"))
+			to_chat(user, span_danger("All of the passenger compartments are already occupied or locked!"), type = MESSAGE_TYPE_WARNING)
 		if (0)
 			to_chat(user, span_warning("\The [src] doesn't have a passenger compartment."))
 

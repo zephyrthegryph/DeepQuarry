@@ -107,7 +107,7 @@ GLOBAL_LIST_INIT(dq_custom_internal_surgeries, list( \
 			cure()
 			return
 	if(symptom_text && prob(1))
-		to_chat(owner, span_danger("[symptom_text]"))
+		to_chat(owner, span_danger("[symptom_text]"), type = MESSAGE_TYPE_WARNING)
 	if(symptom_affect)
 		handle_custom_symptoms()
 

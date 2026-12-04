@@ -45,7 +45,7 @@
 			if(prob(2))
 				to_chat(H, span_notice("You crave meat."))
 			if(prob(3))
-				to_chat(H, span_danger("Your stomach growls!"))
+				to_chat(H, span_danger("Your stomach growls!"), type = MESSAGE_TYPE_WARNING)
 				H.injure(INJURY_BLUNT, rand(5, 10), stomach)
 		if(4)
 			var/obj/item/organ/external/stomach = H.organs_by_name[pick(BP_TORSO, BP_GROIN)]
@@ -59,12 +59,12 @@
 				H.injure(INJURY_BLUNT, rand(0, 5), stomach)
 			if(prob(5))
 				if(!barklimit)
-					to_chat(H, span_danger("Your stomach growls!"))
+					to_chat(H, span_danger("Your stomach growls!"), type = MESSAGE_TYPE_WARNING)
 					H.injure(INJURY_BLUNT, rand(5, 10), stomach)
 				else
 					var/atom/hairball = pick(prob(50) ? puppy_types : plush_types)
 					act_message(H, null, MSG_SELF(span_userdanger("You cough up \a [initial(hairball.name)]?!")), \
-						MSG_OTHERS(span_danger("%U% coughs up \a [initial(hairball.name)]!")))
+						MSG_OTHERS(span_danger("%U% coughs up \a [initial(hairball.name)]!")), chat_type = MESSAGE_TYPE_WARNING)
 					H.emote("cough")
 					new hairball(H.loc)
 					barklimit--

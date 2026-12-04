@@ -74,7 +74,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump/rifle/moistnugget)
 		if(length(loaded))
 			afterattack(user, user)
 			playsound(src, fire_sound, 50, 1)
-			act_message(user, src, MSG_SELF(span_danger("The rifle goes off in your face!")), MSG_OTHERS(span_danger("%T% goes off!")))
+			act_message(user, src, MSG_SELF(span_danger("The rifle goes off in your face!")), MSG_OTHERS(span_danger("%T% goes off!")), chat_type = MESSAGE_TYPE_WARNING)
 			return
 		perform_op(user, src, "saw_off", null, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 	else

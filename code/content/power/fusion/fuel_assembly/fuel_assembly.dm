@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/fuel_assembly/blitz/unshielded)
 	if(istype(G) && ((G.flags & THICKMATERIAL && prob(70)) || istype(G, /obj/item/clothing/gloves/gauntlets)))
 		return
 
-	act_message(src, H, others = span_danger("%U% flashes as it scorches %T%'s hand!"))
+	act_message(src, H, others = span_danger("%U% flashes as it scorches %T%'s hand!"), chat_type = MESSAGE_TYPE_WARNING)
 
 	if(H.hand)
 		H.injure(INJURY_BURN, 7, BP_L_HAND, src)

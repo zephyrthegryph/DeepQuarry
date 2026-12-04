@@ -116,11 +116,11 @@ CAPABILITIES(/obj/item/aicard)
 
 /obj/item/aicard/proc/grab_ai(mob/living/silicon/ai/ai, mob/living/user)
 	if(!ai.client && !ai.deployed_shell)
-		to_chat(user, span_danger("ERROR:") + " AI [ai.name] is offline. Unable to transfer.")
+		to_chat(user, span_danger("ERROR:") + " AI [ai.name] is offline. Unable to transfer.", type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	if(carded_ai())
-		to_chat(user, span_danger("Transfer failed:") + " Existing AI found on remote device. Remove existing AI to install a new one.")
+		to_chat(user, span_danger("Transfer failed:") + " Existing AI found on remote device. Remove existing AI to install a new one.", type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	if(!user.IsAdvancedToolUser() && isanimal(user))
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/item/aicard)
 	if(QDELETED(ai))
 		return OP_REFUSED
 	if(carded_ai())
-		to_chat(user, span_danger("Transfer failed:") + " Existing AI found on remote device. Remove existing AI to install a new one.")
+		to_chat(user, span_danger("Transfer failed:") + " Existing AI found on remote device. Remove existing AI to install a new one.", type = MESSAGE_TYPE_WARNING)
 		return OP_FAILED
 	if(istype(ai.loc, /turf/))
 		new /obj/structure/AIcore/deactivated(get_turf(ai))

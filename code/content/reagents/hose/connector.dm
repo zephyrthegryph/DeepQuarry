@@ -137,7 +137,7 @@ CAPABILITIES(/datum/hose_connector)
 /// is a timed action first (inflation_setup()); either way setup_hoses_finish() connects.
 /datum/hose_connector/proc/setup_hoses(datum/hose_connector/target, distancetonode, mob/user, obj/item/stack/tubing)
 	if(!target || QDELETED(target))
-		to_chat(user,span_danger("What you were connecting to has stopped existing! Ohno!"))
+		to_chat(user,span_danger("What you were connecting to has stopped existing! Ohno!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 
 	// Logic for handling two mobs at once would be a mess of option selections and prefs...

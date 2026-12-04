@@ -76,7 +76,7 @@ MATERIAL_MIX(/obj/item/radio/electropack, list(MAT_STEEL = 10000,MAT_GLASS = 250
 				dq_set_moved_recently(M, TRUE)
 				step(M, shock_dir)
 				after(M, 5 SECONDS, GLOBAL_PROC_REF(dq_set_moved_recently), with = list(M, FALSE))
-		to_chat(M, span_danger("You feel a sharp shock!"))
+		to_chat(M, span_danger("You feel a sharp shock!"), type = MESSAGE_TYPE_WARNING)
 		fx_sparks(M, 3)
 
 		M.status_at_least(STAT_WEAKENED, 10)

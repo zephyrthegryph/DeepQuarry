@@ -61,7 +61,7 @@ TYPE_TABLE(/datum/event/prison_break/station, prison_break_area_names, list("Bri
 		for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 			MS.send_rc_message("Engineering", my_department, rc_message, "", "", 2)
 		for(var/mob/living/silicon/ai/A in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
-			to_chat(A, span_danger("Malicious program detected in the [english_list(TYPE_TABLE_GET(src, prison_break_area_names))] lighting and airlock control systems by [my_department]."))
+			to_chat(A, span_danger("Malicious program detected in the [english_list(TYPE_TABLE_GET(src, prison_break_area_names))] lighting and airlock control systems by [my_department]."), type = MESSAGE_TYPE_WARNING)
 
 	else
 		log_world("ERROR: Could not initate grey-tide. Unable to find suitable containment area.")

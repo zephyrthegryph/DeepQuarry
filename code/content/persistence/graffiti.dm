@@ -90,7 +90,7 @@ CAPABILITIES(/obj/effect/decal/writing)
 		return OP_PASS
 
 	var/_message = A.step_value("k49")
-	act_message(user, null, others = span_danger("%U% carves some graffiti into \the [loc]."))
+	act_message(user, null, others = span_danger("%U% carves some graffiti into \the [loc]."), chat_type = MESSAGE_TYPE_INFO)
 	set_message("[message] [_message]")
 	set_author(user.ckey)
 	if(lowertext(message) == "elbereth")

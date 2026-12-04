@@ -642,7 +642,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	new /obj/item/reagent_containers/food/snacks/badrecipe(CI.container())
 
 	// Produce nasty smoke.
-	visible_message(span_danger("\The [src] vomits a gout of rancid smoke!"))
+	visible_message(span_danger("\The [src] vomits a gout of rancid smoke!"), chat_type = MESSAGE_TYPE_WARNING)
 	var/datum/effect/effect/system/smoke_spread/bad/burntfood/smoke = new /datum/effect/effect/system/smoke_spread/bad/burntfood
 	play_sfx(src, SFX_EFFECTS_SMOKE, 0.4, extrarange = 0)
 	smoke.attach(src)

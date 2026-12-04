@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/analyzer/plant_analyzer)
 		grown_reagents = H.reagents
 
 	if(!grown_seed)
-		to_chat(user, span_danger("[src] can tell you nothing about \the [target]."))
+		to_chat(user, span_danger("[src] can tell you nothing about \the [target]."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	// A private snapshot the analyzer owns: never the tray's (or a packet's) own seed datum.

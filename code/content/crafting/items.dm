@@ -261,7 +261,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/alien/dreamercloak)
 	var/mob/living/carbon/human/H = ishuman(wearer) ? wearer : null
 	if(H && H.get_equipped_item(SLOT_ID_GLOVES) == src)
 		if(H.can_feel_pain())
-			to_chat(H, span_danger("You feel a stabbing sensation in your hands as you slide \the [src] on!"))
+			to_chat(H, span_danger("You feel a stabbing sensation in your hands as you slide \the [src] on!"), type = MESSAGE_TYPE_WARNING)
 			H.custom_pain("You feel a sharp pain in your hands!",1)
 	..()
 
@@ -269,7 +269,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/alien/dreamercloak)
 	var/mob/living/carbon/human/H = ishuman(wearer) ? wearer : null
 	if(H)
 		if(H.can_feel_pain())
-			to_chat(H, span_danger("You feel the hypodermic needles as you slide \the [src] off!"))
+			to_chat(H, span_danger("You feel the hypodermic needles as you slide \the [src] off!"), type = MESSAGE_TYPE_WARNING)
 			H.custom_pain("Your hands hurt like hell!",1)
 	..()
 

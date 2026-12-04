@@ -113,7 +113,7 @@ CAPABILITIES(/obj/structure/candybowl)
 		if(choice == "Reach in...")
 			if(prob(35))
 				thegoods = pick(badcandy)
-				to_chat(user, span_danger("That's one too many! The bowl is empty now..."))
+				to_chat(user, span_danger("That's one too many! The bowl is empty now..."), type = MESSAGE_TYPE_WARNING)
 				empty()
 			else
 				thegoods = pick(TYPE_TABLE_GET(src, candy_choices))

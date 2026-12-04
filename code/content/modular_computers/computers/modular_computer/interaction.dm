@@ -84,7 +84,7 @@
 	if(enabled && screen_on)
 		if(isliving(user) && has_trait(user, TRAIT_UNLUCKY) && prob(5))
 			var/mob/living/unlucky_soul = user
-			to_chat(user, span_danger("You interact with \the [src] and are met with a sudden shock!"))
+			to_chat(user, span_danger("You interact with \the [src] and are met with a sudden shock!"), type = MESSAGE_TYPE_WARNING)
 			fx_sparks(src, 5)
 			unlucky_soul.electrocute_act(5, src, 1)
 			return OP_OK

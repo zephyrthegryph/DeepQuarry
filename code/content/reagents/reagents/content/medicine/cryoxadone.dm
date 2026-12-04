@@ -18,7 +18,7 @@
 		var/chem_effective = M.species.chem_strength_heal * species_mult(M)
 		// Kept: temperature-gated status side effects.
 		if(alien == IS_SLIME)
-			to_chat(M, span_danger("It's cold. Something causes your cellular mass to harden occasionally, resulting in vibration."))
+			to_chat(M, span_danger("It's cold. Something causes your cellular mass to harden occasionally, resulting in vibration."), type = MESSAGE_TYPE_WARNING)
 			M.status_at_least(STAT_WEAKENED, 10)
 			M.status_at_least(STAT_MUTED, 10)
 			M.status_adjust(STAT_JITTERY, 4)

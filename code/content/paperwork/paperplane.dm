@@ -84,7 +84,7 @@ CAPABILITIES(/obj/item/paperplane)
 		if(!(in_range(user, src))) //to prevent issues as a result of telepathically lighting a paper
 			return OP_PASS
 		user.unEquip(src)
-		act_message(user, src, MSG_SELF(span_danger("You light %T% on fire!")), MSG_OTHERS(span_danger("%U% lights %T% ablaze with [P]!")))
+		act_message(user, src, MSG_SELF(span_danger("You light %T% on fire!")), MSG_OTHERS(span_danger("%U% lights %T% ablaze with [P]!")), chat_type = MESSAGE_TYPE_WARNING)
 		fire_act()
 
 	add_fingerprint(user)

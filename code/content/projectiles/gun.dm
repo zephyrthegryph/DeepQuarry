@@ -223,17 +223,17 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	if(dna_lock && attached_lock.stored_dna)
 		if(!authorized_user(user))
 			if(attached_lock.safety_level == 0)
-				to_chat(M, span_danger("\The [src] buzzes in dissapointment and displays an invalid DNA symbol."))
+				to_chat(M, span_danger("\The [src] buzzes in dissapointment and displays an invalid DNA symbol."), type = MESSAGE_TYPE_WARNING)
 				return FALSE
 			if(!attached_lock.exploding)
 				if(attached_lock.safety_level == 1)
-					to_chat(M, span_danger("\The [src] hisses in dissapointment."))
+					to_chat(M, span_danger("\The [src] hisses in dissapointment."), type = MESSAGE_TYPE_WARNING)
 					visible_message(span_game(span_say(span_name("\The [src]") + " announces, \"Self-destruct occurring in ten seconds.\"")), span_game(span_say(span_name("\The [src]") + " announces, \"Self-destruct occurring in ten seconds.\"")))
 					attached_lock.exploding = 1
 					after(src, 10 SECONDS, PROC_REF(lock_explosion))
 					return FALSE
 	if(M.has_mutation(HULK))
-		to_chat(M, span_danger("Your fingers are much too large for the trigger guard!"))
+		to_chat(M, span_danger("Your fingers are much too large for the trigger guard!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 	if(CLUMSY_HARM_CHANCE(M)) //Clumsy handling
 		var/obj/P = consume_next_projectile(user)
@@ -455,9 +455,9 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 						micro.status_at_least(STAT_WEAKENED, 1*recoil_mode)
 						if(!istype(src,/obj/item/gun/energy))
 							micro.injure(INJURY_BLUNT, (5-mysize*4)*recoil_mode, null, src)
-							to_chat(micro, span_danger("You're so tiny that you drop the gun and hurt yourself from the recoil!"))
+							to_chat(micro, span_danger("You're so tiny that you drop the gun and hurt yourself from the recoil!"), type = MESSAGE_TYPE_WARNING)
 						else
-							to_chat(micro, span_danger("You're so tiny that the pull of the trigger causes you to drop the gun!"))
+							to_chat(micro, span_danger("You're so tiny that the pull of the trigger causes you to drop the gun!"), type = MESSAGE_TYPE_WARNING)
 
 			if(!(target && target.loc))
 				target = targloc
@@ -557,7 +557,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 //called if there was no projectile to shoot
 /obj/item/gun/proc/handle_click_empty(mob/user)
 	if (user)
-		act_message(user, null, MSG_SELF(span_danger("*click*")), MSG_OTHERS("*click click*"))
+		act_message(user, null, MSG_SELF(span_danger("*click*")), MSG_OTHERS("*click click*"), chat_type = MESSAGE_TYPE_WARNING)
 		user.hud_used?.update_ammo_hud(user, src)
 		// Running dry ends any held-trigger autofire immediately, so a dropped
 		// magazine turns into one click instead of a stream of them.

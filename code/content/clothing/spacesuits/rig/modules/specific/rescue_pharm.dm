@@ -51,7 +51,7 @@
 	var/mob/living/carbon/human/H = holder.wearer()
 
 	if(!charge_selected)
-		to_chat(H,span_danger("You have not selected a chemical type."))
+		to_chat(H,span_danger("You have not selected a chemical type."), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	var/datum/rig_charge/charge = charges[charge_selected]
@@ -60,7 +60,7 @@
 		return 0
 
 	if(charge.charges <= 0)
-		to_chat(H,span_danger("Insufficient chems!"))
+		to_chat(H,span_danger("Insufficient chems!"), type = MESSAGE_TYPE_WARNING)
 		return 0
 
 	var/use_amount = chems_to_use

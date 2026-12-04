@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/hoist_kit)
 	source_hoist().attach_hoistee(AM)
 	act_message(user, AM, MSG_SELF(span_danger("You attach %T% to \the [src].")), \
 		MSG_OTHERS(span_danger("%U% attaches %T% to \the [src].")), \
-		MSG_BLIND(span_danger("You hear something clamp into place.")))
+		MSG_BLIND(span_danger("You hear something clamp into place.")), chat_type = MESSAGE_TYPE_INFO)
 	return OP_OK
 
 /obj/structure/hoist/proc/attach_hoistee(atom/movable/AM)
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/effect/hoist_hook)
 	source_hoist().hoistee().forceMove(desturf)
 	act_message(user, null, MSG_SELF(span_danger("You detach \the [source_hoist().hoistee()] from the hoist clamp.")), \
 		MSG_OTHERS(span_danger("%U% detaches \the [source_hoist().hoistee()] from the hoist clamp.")), \
-		MSG_BLIND(span_danger("You hear something unclamp.")))
+		MSG_BLIND(span_danger("You hear something unclamp.")), chat_type = MESSAGE_TYPE_INFO)
 	source_hoist().release_hoistee()
 
 // This will handle mobs unbuckling themselves.

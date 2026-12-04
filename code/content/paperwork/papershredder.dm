@@ -60,7 +60,7 @@ MSG_DEF_SELF(papershredder/empty, "it is empty")
 		play_sfx(src, SFX_ITEMS_PSHRED)
 		flick(shred_anim, src)
 		if(paperamount > max_paper)
-			to_chat(user,span_danger("\The [src] was too full, and shredded paper goes everywhere!"))
+			to_chat(user,span_danger("\The [src] was too full, and shredded paper goes everywhere!"), type = MESSAGE_TYPE_WARNING)
 			for(var/i=(paperamount-max_paper);i>0;i--)
 				var/obj/item/shreddedp/SP = get_shredded_paper()
 				SP.forceMove(get_turf(src))
@@ -174,7 +174,7 @@ MSG_DEF_SELF(shreddedp/not_lit, span_warning("%I% is not lit."))
 /obj/item/shreddedp/proc/burnpaper_done(datum/act/op/A)
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_danger("You burn right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.")), \
-		MSG_OTHERS(span_danger("%U% burns right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.")))
+		MSG_OTHERS(span_danger("%U% burns right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.")), chat_type = MESSAGE_TYPE_WARNING)
 	FireBurn()
 
 /obj/item/shreddedp/proc/FireBurn()

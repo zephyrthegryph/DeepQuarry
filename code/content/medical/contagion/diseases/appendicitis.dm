@@ -42,7 +42,7 @@
 				host.injure(INJURY_TOXIN, 1, affliction = /datum/affliction/appendiceal_sepsis, flags = INJURE_SILENT)
 		if(3)
 			if(prob(1))
-				to_chat(host, span_danger("Your abdomen is a world of pain!"))
+				to_chat(host, span_danger("Your abdomen is a world of pain!"), type = MESSAGE_TYPE_WARNING)
 				host.automatic_custom_emote(VISIBLE_MESSAGE, "winces painfully.", check_stat = TRUE)
 				host.status_at_least(STAT_WEAKENED, 10)
 			if(prob(1))

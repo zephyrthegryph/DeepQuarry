@@ -1634,7 +1634,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 				occupant_message(span_notice("\The [name] connects to the port."))
 				return
 			else
-				occupant_message(span_danger("\The [name] failed to connect to the port."))
+				occupant_message(span_danger("\The [name] failed to connect to the port."), chat_type = MESSAGE_TYPE_WARNING)
 				return
 		else
 			occupant_message("Nothing happens")
@@ -1651,7 +1651,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	if(disconnect())
 		occupant_message(span_notice("[name] disconnects from the port."))
 	else
-		occupant_message(span_danger("[name] is not connected to the port at the moment."))
+		occupant_message(span_danger("[name] is not connected to the port at the moment."), chat_type = MESSAGE_TYPE_WARNING)
 
 /// Old verb "Toggle Lights".
 /obj/mecha/proc/mecha_verb_toggle_lights(mob/user, obj/item/held)
@@ -1741,10 +1741,10 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	if(iscarbon(user))
 		var/mob/living/carbon/C = user
 		if(C.get_equipped_item(SLOT_ID_HANDCUFFED))
-			to_chat(user, span_danger("Kinda hard to climb in while handcuffed don't you think?"))
+			to_chat(user, span_danger("Kinda hard to climb in while handcuffed don't you think?"), type = MESSAGE_TYPE_WARNING)
 			return
 	if (src?.slot_item(MECHA_SLOT_PILOT))
-		to_chat(user, span_danger("The [src.name] is already occupied!"))
+		to_chat(user, span_danger("The [src.name] is already occupied!"), type = MESSAGE_TYPE_WARNING)
 		src.log_append_to_last("Permission denied.")
 		return
 /*
@@ -2258,12 +2258,12 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /////// Messages and Log ///////
 ////////////////////////////////
 
-/obj/mecha/proc/occupant_message(message as text)
+/obj/mecha/proc/occupant_message(message as text, chat_type)
 	if(message)
 		var/mob/living/_tmp_occ_8 = src?.slot_item(MECHA_SLOT_PILOT)
 		if(src?.slot_item(MECHA_SLOT_PILOT) && _tmp_occ_8.client)
 			var/mob/living/_tmp_occ_9 = src?.slot_item(MECHA_SLOT_PILOT)
-			to_chat(src?.slot_item(MECHA_SLOT_PILOT), "[icon2html(src, _tmp_occ_9.client)] [message]")
+			to_chat(src?.slot_item(MECHA_SLOT_PILOT), "[icon2html(src, _tmp_occ_9.client)] [message]", type = chat_type)
 	return
 
 /obj/mecha/proc/mecha_log_message(message as text,red=null)

@@ -402,7 +402,7 @@ CAPABILITIES(/obj/random)
 		tier = decl.unlucky
 		span = "cult"
 		if(prob(1))
-			to_chat(L, span_danger("You cut your hand on something in the trash!"))
+			to_chat(L, span_danger("You cut your hand on something in the trash!"), type = MESSAGE_TYPE_WARNING)
 			L.injure(INJURY_CUT, 2, pick(BP_L_HAND, BP_R_HAND), source)
 			var/datum/affliction/contagion/engineered/random/random_disease = new /datum/affliction/contagion/engineered/random()
 			random_disease.set_spread_flags(random_disease.spread_flags | DISEASE_SPREAD_NON_CONTAGIOUS)

@@ -24,7 +24,7 @@ CAPABILITIES(/obj/structure/kitchenspike)
 	if(!istype(G, /obj/item/grab) || !ismob(G?.grab_target()))
 		return OP_OK
 	if(occupied)
-		to_chat(user, span_danger("The spike already has something on it, finish collecting its meat first!"))
+		to_chat(user, span_danger("The spike already has something on it, finish collecting its meat first!"), type = MESSAGE_TYPE_WARNING)
 	else
 		if(spike(G?.grab_target()))
 			act_message(user, null, others = span_danger("%U% has forced [G?.grab_target()] onto the spike, killing [G.p_them()] instantly!"))
@@ -33,7 +33,7 @@ CAPABILITIES(/obj/structure/kitchenspike)
 			consume(G, user)
 			consumed(M, src)
 		else
-			to_chat(user, span_danger("They are too big for the spike, try something smaller!"))
+			to_chat(user, span_danger("They are too big for the spike, try something smaller!"), type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
 /obj/structure/kitchenspike/proc/spike(mob/living/victim)

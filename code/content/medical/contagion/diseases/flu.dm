@@ -34,11 +34,11 @@
 			if(prob(1))
 				host.emote("cough")
 			if(prob(1))
-				to_chat(host, span_danger("Your muscles ache."))
+				to_chat(host, span_danger("Your muscles ache."), type = MESSAGE_TYPE_WARNING)
 				if(prob(20))
 					host.injure(INJURY_PAIN, 1) // muscle aches
 			if(prob(1))
-				to_chat(host, span_danger("Your stomach hurts."))
+				to_chat(host, span_danger("Your stomach hurts."), type = MESSAGE_TYPE_WARNING)
 				host.injure(INJURY_TOXIN, 1)
 		if(3)
 			if(host.lying && prob(15))
@@ -50,10 +50,10 @@
 			if(prob(1))
 				host.emote("cough")
 			if(prob(1))
-				to_chat(host, span_danger("Your muscles ache."))
+				to_chat(host, span_danger("Your muscles ache."), type = MESSAGE_TYPE_WARNING)
 				if(prob(20))
 					host.injure(INJURY_PAIN, 1) // muscle aches
 			if(prob(1))
-				to_chat(host, span_danger("Your stomach hurts."))
+				to_chat(host, span_danger("Your stomach hurts."), type = MESSAGE_TYPE_WARNING)
 				host.injure(INJURY_TOXIN, 1)
 	return

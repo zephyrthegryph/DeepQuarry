@@ -1502,6 +1502,8 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump)
 MSG_DEF_SELF(doublebarrel/already_short, span_warning("%T% is already shortened!"))
 MSG_DEF_SELF(doublebarrel/saw_begins, span_notice("You begin to shorten the barrel of %T%."))
 MSG_DEF(doublebarrel/saw_misfire, span_danger("The shotgun goes off in your face!"), span_danger("The shotgun goes off!"))
+/datum/msg/doublebarrel/saw_misfire
+	chat_type = MESSAGE_TYPE_WARNING
 
 CAPABILITIES(/obj/item/gun/projectile/shotgun/doublebarrel)
 	configure(movable_motion(icon_height = 32))

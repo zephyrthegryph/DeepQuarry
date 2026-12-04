@@ -49,7 +49,7 @@ CAPABILITIES(/obj/item/mindbinder)
 	if(istype(A, /mob/living))
 		var/mob/living/M = A
 		if(!M.vore_prefs.allow_mind_transfer)
-			to_chat(user,span_danger("The target's mind is too complex to be affected!"))
+			to_chat(user,span_danger("The target's mind is too complex to be affected!"), type = MESSAGE_TYPE_WARNING)
 			return
 		if(user == M)
 			toggle_self_bind(user)
@@ -211,7 +211,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 		return
 
 	if(is_type_in_list(item, GLOB.item_vore_blacklist))
-		to_chat(user,span_danger("The item resists your transfer attempt!"))
+		to_chat(user,span_danger("The item resists your transfer attempt!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	if(self_bind)

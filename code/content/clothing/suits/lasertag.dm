@@ -67,10 +67,10 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	if(isnull(new_health))
 		return null
 	if(new_health > max_health || new_health < min_health)
-		to_chat(user, span_danger("Invalid health value! Must be between [min_health] and [max_health]."))
+		to_chat(user, span_danger("Invalid health value! Must be between [min_health] and [max_health]."), type = MESSAGE_TYPE_WARNING)
 		return null
 	if(!Adjacent(user))
-		to_chat(user, span_danger("You must be adjacent to the suit to adjust its healing timer!"))
+		to_chat(user, span_danger("You must be adjacent to the suit to adjust its healing timer!"), type = MESSAGE_TYPE_WARNING)
 		return null
 	lasertag_max_health = new_health
 	lasertag_health = lasertag_max_health
@@ -96,10 +96,10 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	if(isnull(new_heal_timer))
 		return null
 	if(new_heal_timer > max_heal_time || new_heal_timer < min_heal_time)
-		to_chat(user, span_danger("Invalid health value! Must be between [min_heal_time] and [max_heal_time]."))
+		to_chat(user, span_danger("Invalid health value! Must be between [min_heal_time] and [max_heal_time]."), type = MESSAGE_TYPE_WARNING)
 		return null
 	if(!Adjacent(user))
-		to_chat(user, span_danger("You must be adjacent to the suit to adjust its healing timer!"))
+		to_chat(user, span_danger("You must be adjacent to the suit to adjust its healing timer!"), type = MESSAGE_TYPE_WARNING)
 		return null
 	time_to_heal = new_heal_timer SECONDS
 	if(time_to_heal)
@@ -114,7 +114,7 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	if(!A.answer)
 		if(request.outcome == REQ_CANCELLED && !isnull(request.value))
 			if(!Adjacent(request.answerer))
-				to_chat(request.answerer, span_danger("You must be adjacent to the suit to adjust its healing timer!"))
+				to_chat(request.answerer, span_danger("You must be adjacent to the suit to adjust its healing timer!"), type = MESSAGE_TYPE_WARNING)
 			SStgui.update_uis(src)
 		return
 	var/datum/result/result = safe_call(request.healing_timer ? PROC_REF(apply_healing_setting) : PROC_REF(apply_health_setting), A)

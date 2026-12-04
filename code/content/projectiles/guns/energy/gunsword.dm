@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/cell/device/weapon/gunsword)
 	if (active)
 		if (CLUMSY_HARM_CHANCE(user))
 			act_message(user, src, MSG_SELF(span_danger("You accidentally cut yourself with %T%.")), \
-				MSG_OTHERS(span_danger("%U% accidentally cuts %THEMSELVES% with %T%.")))
+				MSG_OTHERS(span_danger("%U% accidentally cuts %THEMSELVES% with %T%.")), chat_type = MESSAGE_TYPE_WARNING)
 			user.injure(INJURY_CUT, 5, source = src)
 			user.injure(INJURY_BURN, 5, source = src)
 		deactivate(user)

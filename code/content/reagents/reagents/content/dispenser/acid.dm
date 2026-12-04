@@ -30,11 +30,11 @@
 		var/mob/living/carbon/human/H = M
 		if(H.get_equipped_item(SLOT_ID_HEAD))
 			if(motion_of(H.get_equipped_item(SLOT_ID_HEAD)).unacidable || is_type_in_list(H.get_equipped_item(SLOT_ID_HEAD), GLOB.item_digestion_blacklist))
-				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_HEAD)] protects you from the acid."))
+				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_HEAD)] protects you from the acid."), type = MESSAGE_TYPE_WARNING)
 				remove_self(volume)
 				return
 			else if(removed > meltdose)
-				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_HEAD)] melts away!"))
+				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_HEAD)] melts away!"), type = MESSAGE_TYPE_WARNING)
 				H.slot_clear(SLOT_ID_HEAD)
 				removed -= meltdose
 		if(removed <= 0)
@@ -42,11 +42,11 @@
 
 		if(H.get_equipped_item(SLOT_ID_MASK))
 			if(motion_of(H.get_equipped_item(SLOT_ID_MASK)).unacidable || is_type_in_list(H.get_equipped_item(SLOT_ID_MASK), GLOB.item_digestion_blacklist))
-				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_MASK)] protects you from the acid."))
+				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_MASK)] protects you from the acid."), type = MESSAGE_TYPE_WARNING)
 				remove_self(volume)
 				return
 			else if(removed > meltdose)
-				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_MASK)] melts away!"))
+				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_MASK)] melts away!"), type = MESSAGE_TYPE_WARNING)
 				H.slot_clear(SLOT_ID_MASK)
 				removed -= meltdose
 		if(removed <= 0)
@@ -54,10 +54,10 @@
 
 		if(H.get_equipped_item(SLOT_ID_EYES))
 			if(motion_of(H.get_equipped_item(SLOT_ID_EYES)).unacidable || is_type_in_list(H.get_equipped_item(SLOT_ID_EYES), GLOB.item_digestion_blacklist))
-				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_EYES)] partially protect you from the acid!"))
+				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_EYES)] partially protect you from the acid!"), type = MESSAGE_TYPE_WARNING)
 				removed /= 2
 			else if(removed > meltdose)
-				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_EYES)] melt away!"))
+				to_chat(H, span_danger("Your [H.get_equipped_item(SLOT_ID_EYES)] melt away!"), type = MESSAGE_TYPE_WARNING)
 				H.slot_clear(SLOT_ID_EYES)
 				removed -= meltdose / 2
 		if(removed <= 0)

@@ -74,7 +74,7 @@ MSG_DEF_SELF(floor/structures_on, "It has structures that must be removed before
 		to_chat(user, span_notice("You remove the broken [flooring.descriptor]."))
 		make_plating(FALSE)
 	else if(flooring.flags & TURF_IS_FRAGILE)
-		to_chat(user, span_danger("You forcefully pry off the [flooring.descriptor], destroying them in the process."))
+		to_chat(user, span_danger("You forcefully pry off the [flooring.descriptor], destroying them in the process."), type = MESSAGE_TYPE_WARNING)
 		make_plating(FALSE)
 	else
 		to_chat(user, span_notice("You lever off the [flooring.descriptor]."))

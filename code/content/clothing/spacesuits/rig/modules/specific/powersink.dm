@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/rig_module/power_sink)
 	if(target.drain_power(1) <= 0)
 		return 0
 
-	to_chat(H, span_danger("You begin draining power from [target]!"))
+	to_chat(H, span_danger("You begin draining power from [target]!"), type = MESSAGE_TYPE_WARNING)
 	rel_set(src, nameof(interfaced_with), target)
 	rel_set(src, nameof(drain_loc), interfaced_with().loc)
 
@@ -90,7 +90,7 @@ CAPABILITIES(/obj/item/rig_module/power_sink)
 	H.break_cloak()
 
 	if(!holder.cell)
-		to_chat(H, span_danger("Your power sink flashes an error; there is no cell in your rig."))
+		to_chat(H, span_danger("Your power sink flashes an error; there is no cell in your rig."), type = MESSAGE_TYPE_WARNING)
 		drain_complete(H)
 		return
 
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/rig_module/power_sink)
 	var/to_drain = min(12.5*holder.cell.maxcharge, ((holder.cell.maxcharge - holder.cell.charge) / CELLRATE))
 	var/target_drained = interfaced_with().drain_power(0,0,to_drain)
 	if(target_drained <= 0)
-		to_chat(H, span_danger("Your power sink flashes a red light; there is no power left in [interfaced_with()]."))
+		to_chat(H, span_danger("Your power sink flashes a red light; there is no power left in [interfaced_with()]."), type = MESSAGE_TYPE_WARNING)
 		drain_complete(H)
 		return
 

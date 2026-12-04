@@ -49,7 +49,7 @@
 				mend_all(C, 25 * weakness, FALSE)
 				C.regenerate_icons()
 			else
-				to_chat(C, span_danger("A painful discharge of energy strikes you!"))
+				to_chat(C, span_danger("A painful discharge of energy strikes you!"), type = MESSAGE_TYPE_WARNING)
 				C.add_oxygen_debt(rand(5,25) * weakness, src)
 				C.injure(INJURY_TOXIN, rand(5,25) * weakness)
 				C.injure(INJURY_BLUNT, rand(5,25) * weakness)
@@ -76,7 +76,7 @@
 					mend_all(C, 1 * weakness, TRUE)
 				else
 					if(prob(10))
-						to_chat(C, span_danger("You feel a painful force radiating from something nearby."))
+						to_chat(C, span_danger("You feel a painful force radiating from something nearby."), type = MESSAGE_TYPE_WARNING)
 					C.injure(INJURY_BLUNT, 1 * weakness, null, null, 0, null, INJURE_SILENT)
 					C.injure(INJURY_BURN, 1 * weakness, null, null, 0, null, INJURE_SILENT)
 					C.injure(INJURY_TOXIN, 1 * weakness, null, null, 0, null, INJURE_SILENT)
@@ -96,7 +96,7 @@
 					to_chat(C, span_blue("A wave of energy invigorates you."))
 					mend_all(C, 25 * weakness, TRUE)
 				else
-					to_chat(C, span_danger("A wave of painful energy strikes you!"))
+					to_chat(C, span_danger("A wave of painful energy strikes you!"), type = MESSAGE_TYPE_WARNING)
 					C.injure(INJURY_BLUNT, 3 * weakness, null, null, 0, null, INJURE_SILENT)
 					C.injure(INJURY_BURN, 3 * weakness, null, null, 0, null, INJURE_SILENT)
 					C.injure(INJURY_TOXIN, 3 * weakness, null, null, 0, null, INJURE_SILENT)

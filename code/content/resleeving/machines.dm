@@ -483,7 +483,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	if(MR.one_time)
 		var/how_long = round((world.time - MR.last_update)/10/60)
 		to_chat(occupant, span_danger("Your mind backup was a 'one-time' backup. \
-		You will not be able to remember anything since the backup, [how_long] minutes ago."))
+		You will not be able to remember anything since the backup, [how_long] minutes ago."), type = MESSAGE_TYPE_WARNING)
 
 	//Re-supply a NIF if one was backed up with them.
 	if(MR.nif_path)

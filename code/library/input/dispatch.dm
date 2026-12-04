@@ -39,7 +39,7 @@
 
 				msg += " Administrators have been informed."
 				log_and_message_admins("Has hit the per-minute click limit of [mcl] clicks in a given game minute", src)
-			to_chat(src, span_danger("[msg]"))
+			to_chat(src, span_danger("[msg]"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 
 	var/scl = CONFIG_GET(number/second_click_limit)
@@ -55,7 +55,7 @@
 		clicklimiter[SECOND_COUNT] += 1
 
 		if (clicklimiter[SECOND_COUNT] > scl)
-			to_chat(src, span_danger("Your previous click was ignored because you've done too many in a second"))
+			to_chat(src, span_danger("Your previous click was ignored because you've done too many in a second"), type = MESSAGE_TYPE_WARNING)
 			return FALSE
 	// Clients cannot be hooked: the click event is emitted on the client's mob.
 	if(mob)

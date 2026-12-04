@@ -19,7 +19,7 @@
 		// Kept: temperature-gated status side effects.
 		if(alien == IS_SLIME)
 			if(prob(10))
-				to_chat(M, span_danger("It's so cold. Something causes your cellular mass to harden sporadically, resulting in seizure-like twitching."))
+				to_chat(M, span_danger("It's so cold. Something causes your cellular mass to harden sporadically, resulting in seizure-like twitching."), type = MESSAGE_TYPE_WARNING)
 			M.status_at_least(STAT_WEAKENED, 20)
 			M.status_at_least(STAT_MUTED, 20)
 			M.status_adjust(STAT_JITTERY, 4)

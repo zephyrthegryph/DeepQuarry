@@ -108,7 +108,7 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 
 /obj/machinery/deployable/barrier/proc/explode(delete_after = TRUE)
 
-	visible_message(span_danger("[src] blows apart!"))
+	visible_message(span_danger("[src] blows apart!"), chat_type = MESSAGE_TYPE_WARNING)
 	var/turf/Tsec = get_turf(src)
 
 /*	var/obj/item/stack/rods/ =*/

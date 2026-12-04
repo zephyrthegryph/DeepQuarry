@@ -60,7 +60,7 @@
 		else if(prob(difficulty * 12))
 			user.show_message(span_warning("An error flashes on your [pda()]."), 1)
 		else if(prob(difficulty * 3))
-			user.show_message(span_danger("Energy feeds back into your [pda()]!"), 1)
+			user.show_message(span_danger("Energy feeds back into your [pda()]!"), 1, chat_type = MESSAGE_TYPE_WARNING)
 			pda().close(user)
 			pda().explode()
 			log_admin("[key_name(user)] just attempted to blow up [P] with the Detomatix cartridge but failed, blowing themselves up")

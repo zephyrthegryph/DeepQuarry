@@ -69,7 +69,7 @@
 
 	var/list/items_to_update = list()
 
-	to_chat(H, span_danger("You deactivate your suit's powered radiation shielding."))
+	to_chat(H, span_danger("You deactivate your suit's powered radiation shielding."), type = MESSAGE_TYPE_WARNING)
 
 	if(boots)
 		boots.set_armor_value("rad", stored_rad_armor)

@@ -27,6 +27,6 @@ TYPE_TABLE(/datum/reagent/hepanephrodaxon, daxon_partners, list(REAGENT_ID_CORDR
 	if(prob(5))
 		H.vomit(1)
 	else if(prob(5))
-		to_chat(H, span_danger("Something churns inside you."))
+		to_chat(H, span_danger("Something churns inside you."), type = MESSAGE_TYPE_WARNING)
 		H.injure(INJURY_TOXIN, 10 * removed, source = src)
 		H.vomit(0, 1)

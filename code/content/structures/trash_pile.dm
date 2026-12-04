@@ -135,10 +135,10 @@ MSG_DEF(trash_pile/searching, "You search through %T%.", "%U% searches through %
 	if(!(hider() && prob(50)))
 		return FALSE
 	//If there was a hider, chance to reveal them
-	to_chat(hider(),span_danger("You've been discovered!"))
+	to_chat(hider(),span_danger("You've been discovered!"), type = MESSAGE_TYPE_WARNING)
 	hider().forceMove(get_turf(src))
 	rel_clear(src, nameof(hider))
-	to_chat(user,span_danger("Some sort of creature leaps out of \the [src]!"))
+	to_chat(user,span_danger("Some sort of creature leaps out of \the [src]!"), type = MESSAGE_TYPE_WARNING)
 	return TRUE
 
 /obj/structure/mob_spawner/mouse_nest

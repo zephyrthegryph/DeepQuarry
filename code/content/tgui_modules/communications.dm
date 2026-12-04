@@ -144,7 +144,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 
 /datum/tgui_module/communications/ui_prepare(mob/user, datum/tgui/ui)
 	if(using_map && !(get_z(user) in using_map.contact_levels))
-		to_chat(user, span_danger("Unable to establish a connection: You're too far away from the station!"))
+		to_chat(user, span_danger("Unable to establish a connection: You're too far away from the station!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
 	return ..()
 

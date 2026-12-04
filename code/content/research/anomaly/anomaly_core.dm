@@ -233,7 +233,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 		person.body?.add_restriction(src, STAT_GAS_EXCHANGE, 0.3, 15 SECONDS) // dust coats the lungs
 		if(prob(15))
 			person.status_at_least(STAT_STUNNED, 2)
-			to_chat(person, span_danger(pick("You have a coughing fit!", "You can't stop coughing!")))
+			to_chat(person, span_danger(pick("You have a coughing fit!", "You can't stop coughing!")), type = MESSAGE_TYPE_WARNING)
 			after(src, 3 SECONDS, PROC_REF(extraCough), with = list(person))
 
 /obj/item/assembly/signaler/anomaly/dust/proc/extraCough(mob/living/coughing)

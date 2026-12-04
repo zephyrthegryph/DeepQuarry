@@ -209,7 +209,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/landmark/teleport_mark, REGISTRY_TELE_LANDMARKS)
 
 /obj/effect/step_trigger/death/Trigger(atom/movable/A)
 	if(isliving(A))
-		to_chat(A, span_danger("[deathmessage]"))
+		to_chat(A, span_danger("[deathmessage]"), type = MESSAGE_TYPE_WARNING)
 		log_and_message_admins("[deathalert]", A)
 		spent(A)
 

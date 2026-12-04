@@ -182,7 +182,7 @@ CAPABILITIES(/obj/item/plastique)
 
 	var/turf/T = get_turf(target_ref())
 	if((T.z in using_map.station_levels) || (T.z in using_map.admin_levels))
-		target_ref().visible_message(span_danger("\The [src] lets out a loud beep as safeties trigger, before imploding and falling apart."))
+		target_ref().visible_message(span_danger("\The [src] lets out a loud beep as safeties trigger, before imploding and falling apart."), chat_type = MESSAGE_TYPE_WARNING)
 		revoke(target_ref(), /datum/capability/planted_charge, src)
 		consume(src)
 		return 0

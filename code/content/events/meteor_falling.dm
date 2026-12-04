@@ -48,7 +48,7 @@ CAPABILITIES(/obj/effect/meteor_falling)
 			if(!mob_turf || !(mob_turf.z in impacted.expected_z_levels))
 				continue
 			if(L.client)
-				to_chat(L, span_danger("The ground lurches beneath you!"))
+				to_chat(L, span_danger("The ground lurches beneath you!"), type = MESSAGE_TYPE_WARNING)
 				shake_camera(L, 6, 1)
 				if(!L.has_status(STAT_DEAFENED))
 					L << 'sound/effects/explosionfar.ogg'

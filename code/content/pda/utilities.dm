@@ -77,7 +77,7 @@
 
 	user.show_message(span_notice("Analyzing Results for [C]:"))
 	if(C.radiation)
-		user.show_message(span_notice("Radiation Level: [C.radiation > 0 ? span_danger("[C.radiation]") : "0"]"))
+		user.show_message(span_notice("Radiation Level: [C.radiation > 0 ? span_danger("[C.radiation]") : "0"]"), chat_type = MESSAGE_TYPE_INFO)
 	else
 		user.show_message(span_notice("No radiation detected."))
 

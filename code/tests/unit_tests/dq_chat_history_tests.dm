@@ -31,3 +31,22 @@
 	TEST_ASSERT_EQUAL(chat_resolve_type(MESSAGE_TYPE_RADIO, "A plain sentence.", null), MESSAGE_TYPE_RADIO, "a named type is kept")
 	TEST_ASSERT_NULL(chat_resolve_type(null, "<span class='say'>hi</span>", null), "markup is sorted by the panel")
 	TEST_ASSERT_EQUAL(MESSAGE_TYPE_CHATPRINT, "chatprint", "the chat print type matches the panel's")
+
+// A message's chat type travels with it through to_chat(), act_message() and visible_message(): the danger audit types non-combat lines
+// (chat_type = MESSAGE_TYPE_WARNING) so the span_danger class no longer files them in the Combat Log.
+/datum/unit_test/dq_chat_type_routed
+/datum/unit_test/dq_chat_type_routed/Run()
+	var/turf/T = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
+	test_chat_clear()
+	to_chat(user, span_danger("to_chat line"), type = MESSAGE_TYPE_WARNING)
+	act_message(user, null, self = span_danger("act_message self line"), chat_type = MESSAGE_TYPE_WARNING)
+	user.visible_message(span_danger("others line"), span_danger("visible_message self line"), chat_type = MESSAGE_TYPE_WARNING)
+	user.visible_message(span_danger("others line"), span_danger("untyped self line"))
+	var/list/texts = test_chat_of(user)
+	var/list/types = test_chat_types_of(user)
+	TEST_ASSERT_EQUAL(length(texts), 4, "four lines reached the mob: [jointext(texts, " | ")]")
+	TEST_ASSERT_EQUAL(types[1], MESSAGE_TYPE_WARNING, "to_chat keeps its type")
+	TEST_ASSERT_EQUAL(types[2], MESSAGE_TYPE_WARNING, "act_message's self line keeps its type")
+	TEST_ASSERT_EQUAL(types[3], MESSAGE_TYPE_WARNING, "visible_message's self line keeps its type")
+	TEST_ASSERT_NULL(types[4], "a call with no type leaves the panel to file the line by its class")

@@ -363,7 +363,7 @@ REGISTRY_MEMBERSHIP(/obj/item/communicator, REGISTRY_COMMUNICATORS)
 	// Voice mobs are told the line dropped before they go; a policy can't send that.
 	for(var/mob/living/voice/voice in contents.Copy()) // ALLOW(decl): per-item message and deletion, not a drop
 		own_take_member(src, nameof(voice_mobs), voice)
-		to_chat(voice, span_danger("[icon2html(src, voice.client)] Connection timed out with remote host."))
+		to_chat(voice, span_danger("[icon2html(src, voice.client)] Connection timed out with remote host."), type = MESSAGE_TYPE_WARNING)
 		destroyed(voice)
 	close_connection(reason = "Connection timed out")
 	..()

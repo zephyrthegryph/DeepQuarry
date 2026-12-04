@@ -271,7 +271,7 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 
 /obj/machinery/media/jukebox/proc/explode()
 	walk_to(src,0)
-	src.visible_message(span_danger("\The [src] blows apart!"), 1)
+	src.visible_message(span_danger("\The [src] blows apart!"), 1, chat_type = MESSAGE_TYPE_WARNING)
 
 	explosion(src.loc, 0, 0, 1, rand(1,2), 1)
 
@@ -282,7 +282,7 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 /obj/machinery/media/jukebox/proc/on_emag(datum/act/op/A)
 	set_emagged(1)
 	StopPlaying()
-	visible_message(span_danger("\The [src] makes a fizzling sound."))
+	visible_message(span_danger("\The [src] makes a fizzling sound."), chat_type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
 /obj/machinery/media/jukebox/proc/StopPlaying()

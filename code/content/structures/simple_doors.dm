@@ -190,6 +190,8 @@ CAPABILITIES(/obj/structure/simple_door)
 	return OP_OK
 
 MSG_DEF(simple_door/digging, null, span_danger("%U% starts digging %T%!"))
+/datum/msg/simple_door/digging
+	chat_type = MESSAGE_TYPE_WARNING
 
 /obj/structure/simple_door/proc/is_breakable(datum/act/op/A)
 	return (breakable) ? null : MSG(req_failed)
@@ -200,7 +202,7 @@ MSG_DEF(simple_door/digging, null, span_danger("%U% starts digging %T%!"))
 	return digTool.digspeed * get_integrity() / 10
 
 /obj/structure/simple_door/proc/dug(datum/act/op/A)
-	act_message(A.actor, src, others = span_danger("%U% finished digging %T%!"))
+	act_message(A.actor, src, others = span_danger("%U% finished digging %T%!"), chat_type = MESSAGE_TYPE_WARNING)
 	Dismantle()
 
 /obj/structure/simple_door/proc/welder_used(datum/act/op/A)

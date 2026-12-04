@@ -116,7 +116,7 @@ CAPABILITIES(/obj/structure/fence)
 		return /datum/msg/req_silent
 
 /obj/structure/fence/proc/cut_begins(datum/act/op/A)
-	return msg_text(span_danger("You start cutting through %T% with %I%."), span_danger("%U% starts cutting through %T% with %I%."))
+	return msg_text(span_danger("You start cutting through %T% with %I%."), span_danger("%U% starts cutting through %T% with %I%."), chat_type = MESSAGE_TYPE_WARNING)
 
 /obj/structure/fence/proc/wirecutter_act_tool_done(datum/act/op/A)
 	var/mob/user = A.actor

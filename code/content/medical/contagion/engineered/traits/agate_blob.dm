@@ -23,4 +23,4 @@
 		blob_options += /obj/structure/blob/node
 	new /obj/structure/blob/core/living_agate(M.loc)
 
-	act_message(M, null, others = span_danger("A huge mass of blob and blob spores burst out of %U%!"))
+	act_message(M, null, others = span_danger("A huge mass of blob and blob spores burst out of %U%!"), chat_type = MESSAGE_TYPE_WARNING)

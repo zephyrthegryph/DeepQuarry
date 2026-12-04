@@ -203,7 +203,7 @@ CAPABILITIES(/turf/simulated/wall)
 		return
 	F.burn_tile()
 	F.set_scorch_state("wall_thermite")
-	visible_message(span_danger("\The [src] spontaneously combusts!.")) //!!OH SHIT!!
+	visible_message(span_danger("\The [src] spontaneously combusts!."), chat_type = MESSAGE_TYPE_WARNING) //!!OH SHIT!!
 	return
 
 /// Missing integrity as a fraction of the material cap (0 = intact).

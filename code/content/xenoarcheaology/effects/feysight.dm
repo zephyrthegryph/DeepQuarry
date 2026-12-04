@@ -16,7 +16,7 @@
 	if(L.apply_body_effect(/datum/body_effect/feysight, 30 SECONDS))
 		to_chat(L, span_alien("An otherworldly feeling seems to enter your mind, and you feel at peace."))
 		L.injure(INJURY_PAIN, 10)
-		to_chat(L, span_danger("The inside of your head hurts..."))
+		to_chat(L, span_danger("The inside of your head hurts..."), type = MESSAGE_TYPE_WARNING)
 		return TRUE
 	else
 		if(L.has_body_effect(/datum/body_effect/feysight))

@@ -157,11 +157,11 @@ CAPABILITIES(/datum/tgui_module/law_manager)
 	return TRUE
 
 /datum/tgui_module/law_manager/proc/ui_act_notify_laws(datum/act/op/A)
-	to_chat(owner(), span_danger("Law Notice\n") + owner().laws.get_formatted_laws())
+	to_chat(owner(), span_danger("Law Notice\n") + owner().laws.get_formatted_laws(), type = MESSAGE_TYPE_INFO)
 	var/mob/living/silicon/ai/AI = owner()
 	if(istype(AI))
 		for(var/mob/living/silicon/robot/R in AI.connected_robots)
-			to_chat(R, span_danger("Law Notice\n") + R.laws.get_formatted_laws())
+			to_chat(R, span_danger("Law Notice\n") + R.laws.get_formatted_laws(), type = MESSAGE_TYPE_INFO)
 	if(A.actor != owner())
 		to_chat(A.actor, span_notice("Laws displayed."))
 	return OP_OK

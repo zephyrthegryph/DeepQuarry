@@ -215,7 +215,7 @@ CAPABILITIES(/obj/item/gun/energy/staff)
 
 /obj/item/gun/energy/staff/handle_click_empty(mob/user = null)
 	if (user)
-		act_message(user, null, MSG_SELF(span_danger("*fizzle*")), MSG_OTHERS("*fizzle*"))
+		act_message(user, null, MSG_SELF(span_danger("*fizzle*")), MSG_OTHERS("*fizzle*"), chat_type = MESSAGE_TYPE_WARNING)
 	else
 		src.visible_message("*fizzle*")
 	play_sfx(src, SFX_EFFECTS_SPARKS1)

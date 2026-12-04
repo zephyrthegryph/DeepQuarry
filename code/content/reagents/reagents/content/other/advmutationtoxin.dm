@@ -16,7 +16,7 @@
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
 		if(H.species.name != "Promethean")
-			to_chat(M, span_danger("Your flesh rapidly mutates!"))
+			to_chat(M, span_danger("Your flesh rapidly mutates!"), type = MESSAGE_TYPE_WARNING)
 
 			var/list/backup_implants = list()
 			for(var/obj/item/organ/I in H.organs)

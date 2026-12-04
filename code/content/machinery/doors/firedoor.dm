@@ -293,10 +293,10 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 		force_open_by(user)
 	else if(density)
 		play_sfx(src, SFX_MACHINES_DOOR_AIRLOCK_CREAKING)
-		act_message(user, src, others = span_danger("%U% forces %T% open!"))
+		act_message(user, src, others = span_danger("%U% forces %T% open!"), chat_type = MESSAGE_TYPE_WARNING)
 		force_open_by(user)
 	else
-		act_message(user, src, others = span_danger("%U% forces %T% closed!"))
+		act_message(user, src, others = span_danger("%U% forces %T% closed!"), chat_type = MESSAGE_TYPE_WARNING)
 		close(1)
 	return OP_OK
 
@@ -307,7 +307,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	var/damage = A.damage
 	if(!operable())
 		if(damage >= STRUCTURE_MIN_DAMAGE_THRESHOLD)
-			act_message(user, src, others = span_danger("%U% starts forcing %T% [density ? "open" : "closed"]!"))
+			act_message(user, src, others = span_danger("%U% starts forcing %T% [density ? "open" : "closed"]!"), chat_type = MESSAGE_TYPE_WARNING)
 			perform_op(user, src, "force_generic", origin = ORIGIN_SYSTEM)
 		else
 			act_message(user, src, others = span_notice("%U% strains fruitlessly to force %T% [density ? "open" : "closed"]."))
@@ -321,11 +321,11 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 /obj/machinery/door/firedoor/proc/generic_forced(datum/act/op/A)
 	var/mob/user = A.actor
 	if(density)
-		act_message(user, src, others = span_danger("%U% forces %T% open!"))
+		act_message(user, src, others = span_danger("%U% forces %T% open!"), chat_type = MESSAGE_TYPE_WARNING)
 		set_blocked(0)
 		force_open_by(user)
 	else
-		act_message(user, src, others = span_danger("%U% forces %T% closed!"))
+		act_message(user, src, others = span_danger("%U% forces %T% closed!"), chat_type = MESSAGE_TYPE_WARNING)
 		close(1)
 	return OP_OK
 
@@ -346,7 +346,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	act_message(user, src, MSG_SELF("You force \the [ blocked ? "welded" : "" ] %T% [density ? "open" : "closed"] with %I%!"), \
 		MSG_OTHERS(span_danger("%U% forces \the [ blocked ? "welded" : "" ] %T% [density ? "open" : "closed"] with \a [C]!")), \
 		MSG_BLIND("You hear metal strain and groan, and a door [density ? "opening" : "closing"]."), \
-		item = C)
+		item = C, chat_type = MESSAGE_TYPE_WARNING)
 	if(density)
 		force_open_by(user)
 	else
@@ -363,7 +363,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	act_message(user, src, MSG_SELF("You force %T% [density ? "open" : "closed"] with %I%!"), \
 		MSG_OTHERS(span_danger("%U% forces %T% [density ? "open" : "closed"] with \a [tool]!")), \
 		MSG_BLIND("You hear metal strain, and a door [density ? "open" : "close"]."), \
-		item = tool)
+		item = tool, chat_type = MESSAGE_TYPE_WARNING)
 	if(density)
 		force_open_by(user)
 	else
@@ -380,7 +380,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	act_message(user, src, MSG_SELF("You [blocked ? "weld" : "unweld"] %T% with %I%."), \
 		MSG_OTHERS(span_danger("%U% [blocked ? "welds" : "unwelds"] %T% with \a [welder].")), \
 		MSG_BLIND("You hear something being welded."), \
-		item = welder)
+		item = welder, chat_type = MESSAGE_TYPE_WARNING)
 	playsound(src, sounds_of(welder).use, 100, TRUE)
 	return OP_OK
 
@@ -390,7 +390,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	set_hatch_open(!hatch_open)
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 	act_message(user, src, MSG_SELF("You have [hatch_open ? "opened" : "closed"] %T% maintenance hatch."), \
-		MSG_OTHERS(span_danger("%U% has [hatch_open ? "opened" : "closed"] %T% maintenance hatch.")))
+		MSG_OTHERS(span_danger("%U% has [hatch_open ? "opened" : "closed"] %T% maintenance hatch.")), chat_type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
 /// The hatch is open on a shut door (the electronics can be reached).
@@ -401,7 +401,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 /obj/machinery/door/firedoor/proc/electronics_out(datum/act/op/A)
 	var/mob/user = A.actor
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
-	act_message(user, src, MSG_SELF("You have removed the electronics from %T%."), MSG_OTHERS(span_danger("%U% has removed the electronics from %T%.")))
+	act_message(user, src, MSG_SELF("You have removed the electronics from %T%."), MSG_OTHERS(span_danger("%U% has removed the electronics from %T%.")), chat_type = MESSAGE_TYPE_WARNING)
 	if(broken_now())
 		variant_new(VARIANT(/obj/item/circuitboard/broken), loc)
 	else

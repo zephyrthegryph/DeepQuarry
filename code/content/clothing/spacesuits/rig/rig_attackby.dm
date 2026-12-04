@@ -29,16 +29,16 @@
 	if(W.GetID())
 		if(subverted)
 			set_locked(0)
-			to_chat(user, span_danger("It looks like the locking system has been shorted out."))
+			to_chat(user, span_danger("It looks like the locking system has been shorted out."), type = MESSAGE_TYPE_WARNING)
 			return OP_PASS
 
 		if(!LAZYLEN(req_access) && !LAZYLEN(req_one_access))
 			set_locked(0)
-			to_chat(user, span_danger("\The [src] doesn't seem to have a locking mechanism."))
+			to_chat(user, span_danger("\The [src] doesn't seem to have a locking mechanism."), type = MESSAGE_TYPE_WARNING)
 			return OP_PASS
 
 		if(security_check_enabled && !src.allowed(user))
-			to_chat(user, span_danger("Access denied."))
+			to_chat(user, span_danger("Access denied."), type = MESSAGE_TYPE_WARNING)
 			return OP_PASS
 
 		set_locked(!locked)
@@ -64,7 +64,7 @@
 			if(ishuman(src.loc))
 				var/mob/living/carbon/human/H = src.loc
 				if(H.get_equipped_item(SLOT_ID_BACK) == src || H.get_equipped_item(SLOT_ID_BELT) == src)
-					to_chat(user, span_danger("You can't install a hardsuit module while the suit is being worn."))
+					to_chat(user, span_danger("You can't install a hardsuit module while the suit is being worn."), type = MESSAGE_TYPE_WARNING)
 					return OP_OK
 
 			if(length(installed_modules))
@@ -202,7 +202,7 @@
 		set_req_one_access(null)
 		set_locked(0)
 		set_subverted(1)
-		to_chat(user, span_danger("You short out the access protocol for the suit."))
+		to_chat(user, span_danger("You short out the access protocol for the suit."), type = MESSAGE_TYPE_WARNING)
 		return OP_OK
 	return OP_DECLINE
 

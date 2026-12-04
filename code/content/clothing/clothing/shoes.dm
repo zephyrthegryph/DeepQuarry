@@ -253,7 +253,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 		escape_time = 100
 
 	to_chat(micro, span_notice("[escape_message_micro]"))
-	to_chat(macro, span_danger("[escape_message_macro]"))
+	to_chat(macro, span_danger("[escape_message_macro]"), type = MESSAGE_TYPE_WARNING)
 	perform_op(micro, src, "micro_escape_macro", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("macro" = macro, "time" = escape_time))
 
 /obj/item/clothing/shoes/proc/micro_climbed_out(datum/act/op/A)
@@ -277,7 +277,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	if(QDELETED(macro))
 		return
 	to_chat(micro, span_notice("You manage to escape [src]!"))
-	to_chat(macro, span_danger("Someone has climbed out of your [src]!"))
+	to_chat(macro, span_danger("Someone has climbed out of your [src]!"), type = MESSAGE_TYPE_WARNING)
 	micro.forceMove(macro.loc)
 
 /obj/item/clothing/shoes/equipped(mob/user, slot)

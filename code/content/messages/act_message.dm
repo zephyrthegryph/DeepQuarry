@@ -129,7 +129,7 @@
  * `runemessage` is the chat bubble shown over `user` to those who see it (tokens are filled);
  * null keeps the default (none for a mob, the eye glyph for anything else).
  */
-/proc/act_message(atom/user, atom/target, self, others, blind, range = world.view, obj/item/item, list/exclude, runemessage)
+/proc/act_message(atom/user, atom/target, self, others, blind, range = world.view, obj/item/item, list/exclude, runemessage, chat_type)
 	op_pure_guard("an act message was spoken")
 	if(!user)
 		return
@@ -140,16 +140,16 @@
 	if(ismob(user))
 		var/mob/M = user
 		if(others || blind)
-			M.visible_message(others, self, blind, exclude ? exclude.Copy() : null, range, runemessage)
+			M.visible_message(others, self, blind, exclude ? exclude.Copy() : null, range, runemessage, chat_type)
 		else if(self)
-			to_chat(M, self)
+			to_chat(M, self, type = chat_type)
 		return
 	if(!(others || blind))
 		return
 	if(runemessage)
-		user.visible_message(others, blind, exclude ? exclude.Copy() : null, range, runemessage)
+		user.visible_message(others, blind, exclude ? exclude.Copy() : null, range, runemessage, chat_type)
 	else
-		user.visible_message(others, blind, exclude ? exclude.Copy() : null, range)
+		user.visible_message(others, blind, exclude ? exclude.Copy() : null, range, chat_type = chat_type)
 
 /// act_message() with a declared template (a /datum/msg type). Null msg_type sends nothing.
 /proc/act_message_t(atom/user, atom/target, msg_type, obj/item/item, range)
@@ -159,4 +159,12 @@
 	var/datum/msg/def = msg_def(msg_type)
 	var/list/lines = def.texts(user, target, item)
 	act_message(user, target, msg_span(lines[1], def.span_class), msg_span(lines[2], def.span_class), \
-		msg_span(lines[3], def.span_class), range || def.range || world.view, item)
+		msg_span(lines[3], def.span_class), range || def.range || world.view, item, chat_type = def.chat_type)
+
+/// The op engine's act messages (a /datum/msg with the part's own others / blind lines, and a message built at run time) are shown through act_message().
+/mob/op_feedback_message_lines(atom/target, msg, obj/held, others, blind)
+	var/datum/msg/def = msg_def(msg)
+	var/list/lines = def.texts(src, target, held)
+	return act_message(src, target, msg_span(lines[1], def.span_class), msg_span(others || lines[2], def.span_class), msg_span(blind || lines[3], def.span_class), def.range || world.view, held, chat_type = def.chat_type)
+/mob/op_feedback_lines(atom/target, self, others, blind, obj/held, chat_type)
+	return act_message(src, target, self, others, blind, item = held, chat_type = chat_type)
