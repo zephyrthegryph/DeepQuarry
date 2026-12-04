@@ -18,7 +18,11 @@ import { rebuildRoundTracking, saveChatToStorage } from './helpers';
 import { claimLogLoad, logLoadedNow, registerLogLoader } from './log';
 import { startChatStateMigration } from './migration';
 import { createMessage } from './model';
-import { chatRenderer } from './renderer';
+import {
+  chatRenderer,
+  PERSISTENT_MESSAGE_LIMIT,
+  SAVE_INTERVAL_SECONDS,
+} from './renderer';
 import type { SerializedMessage, StoredChatSettings } from './types';
 
 // Tags that may introduce script execution or navigation vectors.
@@ -55,18 +59,11 @@ export function useChatPersistence() {
 
         const [state] = await Promise.all([storage.get('chat-state')]);
 
-        chatRenderer.setVisualChatLimits(
-          settings.visibleMessageLimit,
-          settings.combineMessageLimit,
-          settings.combineIntervalLimit,
+        chatRenderer.setChatOptions(
           settings.logEnable,
           settings.logLimit,
           settings.storedTypes,
           game.roundId,
-          settings.prependTimestamps,
-          settings.hideImportantInAdminTab,
-          settings.interleave,
-          settings.interleaveColor,
           game.databaseBackendEnabled,
           settings.ttsVoice,
           settings.ttsCategories,
@@ -83,18 +80,11 @@ export function useChatPersistence() {
   useEffect(() => {
     if (!loaded) return;
 
-    chatRenderer.setVisualChatLimits(
-      settings.visibleMessageLimit,
-      settings.combineMessageLimit,
-      settings.combineIntervalLimit,
+    chatRenderer.setChatOptions(
       settings.logEnable,
       settings.logLimit,
       settings.storedTypes,
       game.roundId,
-      settings.prependTimestamps,
-      settings.hideImportantInAdminTab,
-      settings.interleave,
-      settings.interleaveColor,
       game.databaseBackendEnabled,
       settings.ttsVoice,
       settings.ttsCategories,
@@ -105,17 +95,17 @@ export function useChatPersistence() {
   useEffect(() => {
     let saveInterval: NodeJS.Timeout;
 
-    if (loaded && settings.saveInterval) {
+    if (loaded) {
       saveInterval = setInterval(() => {
         // Whichever page shows the chat (the column, or its floating window) keeps the stored log.
         if (!game.databaseBackendEnabled) {
           saveChatToStorage();
         }
-      }, settings.saveInterval * 1000);
+      }, SAVE_INTERVAL_SECONDS * 1000);
     }
 
     return () => clearInterval(saveInterval);
-  }, [loaded, settings.saveInterval]);
+  }, [loaded]);
 
   /** Saves chat settings shortly after any settings change */
   useEffect(() => {
@@ -244,7 +234,7 @@ export function useChatPersistence() {
 
     await new Promise<void>((resolve) => {
       fetch(
-        `${game.chatlogApiEndpoint}/api/logs/${userData.ckey}/${settings.persistentMessageLimit}`,
+        `${game.chatlogApiEndpoint}/api/logs/${userData.ckey}/${PERSISTENT_MESSAGE_LIMIT}`,
         {
           method: 'GET',
           headers: {

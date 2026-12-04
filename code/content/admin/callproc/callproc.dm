@@ -130,7 +130,7 @@ ADMIN_VERB(advanced_proc_call, R_DEBUG, "Advanced ProcCall", "Call a proc on any
 		return ASK_STOP
 	var/datum/target = value["value"]
 	if(!istype(target))
-		to_chat(src, span_danger("Invalid target."), confidential = TRUE)
+		to_chat(src, span_danger("Invalid target."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 		return ASK_STOP
 	asked.targetselected = TRUE
 	asked.put("target_w", rerun_wrap(target))

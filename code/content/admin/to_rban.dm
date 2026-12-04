@@ -128,7 +128,7 @@ ADMIN_VERB(ToRban, R_ADMIN|R_SERVER, "ToRban", "Modifies the TorBan settings.", 
 		if(ToRban_isbanned(input))
 			to_chat(user, span_filter_adminlog("[span_orange(span_bold("Address is a known ToR address"))]"))
 		else
-			to_chat(user, span_filter_adminlog(span_danger("Address is not a known ToR address")))
+			to_chat(user, span_filter_adminlog(span_danger("Address is not a known ToR address")), type = MESSAGE_TYPE_WARNING)
 
 /datum/prompt/choice/admin_tor_remove
 	rights = R_ADMIN|R_SERVER

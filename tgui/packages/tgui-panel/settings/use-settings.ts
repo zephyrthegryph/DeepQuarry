@@ -1,15 +1,13 @@
 import { storage } from 'common/storage';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtom } from 'jotai';
 import { useEffect } from 'react';
-import { highlightsAtom, settingsAtom, settingsLoadedAtom } from './atoms';
-import { generalSettingsHandler } from './helpers';
+import { settingsAtom, settingsLoadedAtom } from './atoms';
 import { startSettingsMigration } from './migration';
 import type { SettingsState } from './types';
 
 /** Custom hook that handles loading and updating settings from storage. */
 export function useSettings() {
   const [settings, setSettings] = useAtom(settingsAtom);
-  const highlights = useAtomValue(highlightsAtom);
 
   const [loaded, setLoaded] = useAtom(settingsLoadedAtom);
 
@@ -37,7 +35,7 @@ export function useSettings() {
   function storeSettings(update: SettingsState): void {
     setSettings(update);
     console.log('Updated panel settings:', update);
-    storage.set('panel-settings', { ...update, ...highlights });
+    storage.set('panel-settings', update);
   }
 
   /** Updates any set of keys. Offers type safety based on the selection */
@@ -49,7 +47,6 @@ export function useSettings() {
       ...update,
     };
 
-    generalSettingsHandler(newSettings);
     storeSettings(newSettings);
   }
 

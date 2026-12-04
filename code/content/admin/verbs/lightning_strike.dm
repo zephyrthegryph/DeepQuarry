@@ -106,7 +106,7 @@ ADMIN_VERB(admin_lightning_strike, R_FUN, "Lightning Strike", "Causes lightning 
 				var/mob/living/carbon/C = L
 				C.status_adjust(STAT_DEAFENED, 10)
 				C.deaf_loop.start() // Ear Ringing/Deafness
-			to_chat(L, span_danger("Lightning struck nearby, and the thunderclap is deafening!"))
+			to_chat(L, span_danger("Lightning struck nearby, and the thunderclap is deafening!"), type = MESSAGE_TYPE_WARNING)
 
 #undef LIGHTNING_REDIRECT_RANGE
 #undef LIGHTNING_ZAP_RANGE

@@ -37,6 +37,11 @@
     font-size: 12px;
   }
 
+  // The settings panel (the cog button's tabs) is boxed in the console border, so it reads as its own block between the tab row and the log.
+  .ChatSettings {
+    border: console.$console-border-width solid console.$console-border;
+  }
+
   // The tab row is the DQ Tabs (tgui/styles/dq/tabs.scss),
   // the stat panel's: it draws the bottom rule and the selected-tab underline.
   .ChatDragRow {

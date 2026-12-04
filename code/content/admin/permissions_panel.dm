@@ -103,7 +103,7 @@ GLOBAL_LIST_EMPTY(dq_permissions_panels)
 	if(!holder()?.owner() || !check_rights_for(holder().owner(), R_PERMISSIONS))
 		return
 	if(error)
-		to_chat(holder().owner(), span_danger("A SQL error occurred during this operation, check the server logs."), confidential = TRUE)
+		to_chat(holder().owner(), span_danger("A SQL error occurred during this operation, check the server logs."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 	set_db_rows_at(key, rows || list())
 	SStgui.update_uis(src)
 

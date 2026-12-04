@@ -262,7 +262,7 @@ GLOBAL_VAR(redspace_abduction_z)
 	var/size_of_square = 26
 	var/halfbox = round(size_of_square*0.5)
 	target.set_transforming(TRUE)
-	to_chat(target,span_danger("You feel a strange tug, deep inside. You're frozen in momentarily..."))
+	to_chat(target,span_danger("You feel a strange tug, deep inside. You're frozen in momentarily..."), type = MESSAGE_TYPE_WARNING)
 	to_chat(user,span_notice("Beginning vis_contents copy to abduction site, player mob is frozen."))
 	after(target, 1 SECOND, GLOBAL_PROC_REF(redspace_abduction_copy), with = list(target, user, size_of_square, halfbox))
 
@@ -317,7 +317,7 @@ GLOBAL_VAR(redspace_abduction_z)
 				vis_clear(T)
 
 	target.forceMove(locate(target.x,target.y,GLOB.redspace_abduction_z))
-	to_chat(target,span_danger("The tug relaxes, but everything around you looks... slightly off."))
+	to_chat(target,span_danger("The tug relaxes, but everything around you looks... slightly off."), type = MESSAGE_TYPE_WARNING)
 	var/client/acting_client
 	if(ismob(user))
 		var/mob/actor = user
@@ -408,7 +408,7 @@ GLOBAL_VAR(redspace_abduction_z)
 				bind_player(shadekin, controller_ckey, as_ckey = TRUE)
 			else //Permakin'd
 				if(target)
-					to_chat(target,span_danger("You're carried off into The Dark by the [shadekin]. Who knows if you'll find your way back?"))
+					to_chat(target,span_danger("You're carried off into The Dark by the [shadekin]. Who knows if you'll find your way back?"), type = MESSAGE_TYPE_WARNING)
 					target.ghostize()
 					spent(target)
 				spent(shadekin)

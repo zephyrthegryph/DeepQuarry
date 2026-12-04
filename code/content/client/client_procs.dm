@@ -55,7 +55,7 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 
 	//byond bug ID:2256651
 	if (asset_cache_job && session && (asset_cache_job in session.completed_asset_jobs))
-		to_chat(src, span_danger("An error has been detected in how your client is receiving resources. Attempting to correct.... (If you keep seeing these messages you might want to close byond and reconnect)"))
+		to_chat(src, span_danger("An error has been detected in how your client is receiving resources. Attempting to correct.... (If you keep seeing these messages you might want to close byond and reconnect)"), type = MESSAGE_TYPE_WARNING)
 		src << browse("...", "window=asset_cache_browser")
 		return
 	// The client's own href actions: ops of its session (code/modules/client/client_session.dm).
@@ -111,7 +111,7 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 				msg += " Administrators have been informed."
 				log_game("[key_name(src)] Has hit the per-minute topic limit of [mtl] topic calls in a given game minute ([rate_class])")
 				message_admins("[ADMIN_LOOKUPFLW(mob)] [ADMIN_KICK(mob)] Has hit the per-minute topic limit of [mtl] topic calls in a given game minute ([rate_class])")
-			to_chat(src, span_danger("[msg]"))
+			to_chat(src, span_danger("[msg]"), type = MESSAGE_TYPE_WARNING)
 			return TRUE
 	var/stl = CONFIG_GET(number/second_topic_limit) * scale
 	if(stl)
@@ -121,7 +121,7 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 			limiter[SECOND_COUNT] = 0
 		limiter[SECOND_COUNT] += 1
 		if(limiter[SECOND_COUNT] > stl)
-			to_chat(src, span_danger("Your previous action was ignored because you've done too many in a second"))
+			to_chat(src, span_danger("Your previous action was ignored because you've done too many in a second"), type = MESSAGE_TYPE_WARNING)
 			return TRUE
 	return FALSE
 
@@ -1005,7 +1005,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 /client/proc/check_panel_loaded()
 	if(stat_panel && stat_panel.is_ready())
 		return
-	to_chat(src, span_danger("Statpanel failed to load, click <a href='byond://?src=[REF(src)];reload_statbrowser=1'>here</a> to reload the panel. If this does not work, reconnecting will reassign a new panel."))
+	to_chat(src, span_danger("Statpanel failed to load, click <a href='byond://?src=[REF(src)];reload_statbrowser=1'>here</a> to reload the panel. If this does not work, reconnecting will reassign a new panel."), type = MESSAGE_TYPE_WARNING)
 
 /**
  * Handles incoming messages from the stat-panel TGUI.

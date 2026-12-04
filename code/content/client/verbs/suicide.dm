@@ -37,7 +37,7 @@
 
 	if(confirm == "Yes")
 		STATE_SET(src, mob_misc, suiciding, 1)
-		to_chat(viewers(loc),span_danger("[src]'s brain is growing dull and lifeless. It looks like it's lost the will to live."))
+		to_chat(viewers(loc),span_danger("[src]'s brain is growing dull and lifeless. It looks like it's lost the will to live."), type = MESSAGE_TYPE_WARNING)
 		after(src, 5 SECONDS, PROC_REF(brain_suicide_ends))
 
 /mob/living/silicon/ai/verb/suicide()
@@ -60,7 +60,7 @@
 
 	if(confirm == "Yes")
 		STATE_SET(src, mob_misc, suiciding, 1)
-		to_chat(viewers(src),span_danger("[src] is powering down. It looks like they're trying to commit suicide."))
+		to_chat(viewers(src),span_danger("[src] is powering down. It looks like they're trying to commit suicide."), type = MESSAGE_TYPE_WARNING)
 		death(0)
 
 /mob/living/silicon/robot/verb/suicide()
@@ -83,7 +83,7 @@
 
 	if(confirm == "Yes")
 		STATE_SET(src, mob_misc, suiciding, 1)
-		to_chat(viewers(src),span_danger("[src] is powering down. It looks like they're trying to commit suicide."))
+		to_chat(viewers(src),span_danger("[src] is powering down. It looks like they're trying to commit suicide."), type = MESSAGE_TYPE_WARNING)
 		death(0)
 
 /mob/living/carbon/brain/proc/brain_suicide_ends()

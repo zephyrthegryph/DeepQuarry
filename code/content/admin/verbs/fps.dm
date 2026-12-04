@@ -16,7 +16,7 @@ ADMIN_VERB(set_server_fps, R_DEBUG, "Set Server FPS", "Sets game speed in frames
 	var/new_fps = round(_answer_a1)
 
 	if(new_fps <= 0)
-		to_chat(user, span_danger("Error: set_server_fps(): Invalid world.fps value. No changes made."), confidential = TRUE)
+		to_chat(user, span_danger("Error: set_server_fps(): Invalid world.fps value. No changes made."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 		return
 	if(new_fps > cfg_fps * 1.5)
 		if(!("a2" in fps_answers))

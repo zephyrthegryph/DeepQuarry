@@ -93,10 +93,10 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 			replay_answers = resumed.captured.Copy()
 			replay_answers[resumed.step_name] = resumed.value
 	if(ticker_current_state() <= GAME_STATE_PREGAME)
-		to_chat(user, span_danger("The round hasn't started yet!"))
+		to_chat(user, span_danger("The round hasn't started yet!"), type = MESSAGE_TYPE_WARNING)
 		return
 	if(GLOB.send_emergency_team)
-		to_chat(user, span_danger("[using_map.boss_name] has already dispatched an emergency response team!"))
+		to_chat(user, span_danger("[using_map.boss_name] has already dispatched an emergency response team!"), type = MESSAGE_TYPE_WARNING)
 		return
 	if(!("a1" in replay_answers))
 		open_request(src, /datum/prompt/choice/admin_response_team_replay, PROC_REF(response_team_replay_answered), answerer = user.mob, captured = replay_answers.Copy(), step_name = "a1", buttons = TRUE, question = "Do you want to dispatch an Emergency Response Team?", title = "ERT", choices = list("Yes","No"))
@@ -124,7 +124,7 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 		if(_answer_a3 != "Yes")
 			return
 	if(GLOB.send_emergency_team)
-		to_chat(user, span_danger("Looks like somebody beat you to it!"))
+		to_chat(user, span_danger("Looks like somebody beat you to it!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	message_admins("[key_name_admin(user)] is dispatching an Emergency Response Team.")

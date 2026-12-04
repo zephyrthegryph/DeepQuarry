@@ -1,17 +1,15 @@
 import { store } from '../events/store';
 import { gameAtom } from '../game/atoms';
 import type { GameAtom } from '../game/types';
-import { storedSettingsAtom } from '../settings/atoms';
-import { MESSAGE_TYPE_UNKNOWN, MESSAGE_TYPES } from './constants';
+import { settingsAtom } from '../settings/atoms';
 import { createMessageNode } from './messageNode';
-import { canPageAcceptType } from './model';
+import { canPageAcceptType, resolveMessageType } from './model';
 import type { Page, SerializedMessage } from './types';
 
 export function exportToDisk(
   cssText: string,
   startRound: number,
   endRound: number,
-  hasTimestamps: boolean,
   page: Page | null,
 ) {
   const game = store.get(gameAtom);
@@ -30,11 +28,11 @@ export function exportToDisk(
   // We have to do it likes this, otherwise we get a security error
   // only 516 can do this btw
   if (startRound < endRound) {
-    getRound(cssText, game, page, opts, hasTimestamps, startRound, endRound);
+    getRound(cssText, game, page, opts, startRound, endRound);
   } else if (startRound > 0) {
-    getRound(cssText, game, page, opts, hasTimestamps, startRound);
+    getRound(cssText, game, page, opts, startRound);
   } else {
-    getRound(cssText, game, page, opts, hasTimestamps);
+    getRound(cssText, game, page, opts);
   }
 }
 
@@ -43,25 +41,18 @@ async function getRound(
   game: GameAtom,
   page: Page | null,
   opts: SaveFilePickerOptions,
-  hasTimestamps: boolean,
   startRound?: number,
   endRound?: number,
 ) {
-  const settings = store.get(storedSettingsAtom);
+  const settings = store.get(settingsAtom);
   const { ckey, token } = game.userData!;
   const messages: SerializedMessage[] = [];
-
-  const d = new Date();
-  const utcOffset = d.getTimezoneOffset() / -60;
 
   let roundToExport = startRound;
   if (!roundToExport) {
     roundToExport = game.roundId ? game.roundId : 0;
   }
   let requestString = `${game.chatlogApiEndpoint}/api/export/${ckey}/${settings.logLineCount}?start_id=${roundToExport}`;
-  if (hasTimestamps) {
-    requestString += `&timezone_offset=${utcOffset}`;
-  }
   if (endRound) {
     requestString += `&end_id=${endRound}`;
   }
@@ -95,13 +86,7 @@ async function getRound(
                 const node = createMessageNode();
                 node.innerHTML = msg.html ? msg.html : '';
 
-                if (!msg.type) {
-                  const typeDef = MESSAGE_TYPES.find(
-                    (typeDef) =>
-                      typeDef.selector && node.querySelector(typeDef.selector),
-                  );
-                  msg.type = typeDef?.type || MESSAGE_TYPE_UNKNOWN;
-                }
+                msg.type = resolveMessageType(msg.type, node);
 
                 msg.html = node.outerHTML;
 

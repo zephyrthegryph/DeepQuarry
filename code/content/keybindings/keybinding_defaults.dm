@@ -37,16 +37,19 @@
 		list("mod_alt", "Alt (held)", KEYBIND_CAT_MOVEMENT, "KeyDown Alt", "KeyUp Alt", KB_BOTH("Alt")),
 
 		// Mob actions
-		list("swap_hands", "Swap hands", KEYBIND_CAT_MOB, ".northeast", null, KB_BOTH("NORTHEAST", "X", "CTRL+X")),
+		list("swap_hands", "Swap hands", KEYBIND_CAT_MOB, ".northeast", null, KB_BOTH("NORTHEAST")),
+		// Q and E pick the left and right hand; pressing the key of the hand already selected uses what it holds (living/inventory.dm hand_key()).
+		list("select_left_hand", "Select left hand (again: use held item)", KEYBIND_CAT_MOB, "select-left-hand", null, KB_HUMAN("Q", "CTRL+Q")),
+		list("select_right_hand", "Select right hand (again: use held item)", KEYBIND_CAT_MOB, "select-right-hand", null, KB_HUMAN("E", "CTRL+E")),
 		list("throw_mode", "Toggle throw mode", KEYBIND_CAT_MOB, ".southwest", null, KB_BOTH("SOUTHWEST", "R", "CTRL+R")),
-		list("drop", "Drop held item", KEYBIND_CAT_MOB, ".northwest", null, list(KEYBIND_PROFILE_DEFAULT = list("NORTHWEST", "Q", "CTRL+Q"), KEYBIND_PROFILE_ROBOT = list("NORTHWEST"))),
+		list("drop", "Drop held item", KEYBIND_CAT_MOB, ".northwest", null, KB_BOTH("NORTHWEST")),
 		list("self_use_diagonal", "Use held item (Page Down)", KEYBIND_CAT_MOB, ".southeast", null, KB_BOTH("SOUTHEAST")),
-		list("self_use", "Use held item", KEYBIND_CAT_MOB, "Use-Held-Item", null, list(KEYBIND_PROFILE_DEFAULT = list("Z", "CTRL+Z"), KEYBIND_PROFILE_ROBOT = list("Z"))),
+		list("self_use", "Use held item", KEYBIND_CAT_MOB, "Use-Held-Item", null, list(KEYBIND_PROFILE_DEFAULT = list(), KEYBIND_PROFILE_ROBOT = list())),
 		list("robot_self_use", "Use held module (multibelt aware)", KEYBIND_CAT_ROBOT, "Use-Held-Module", null, KB_ROBOT("CTRL+Z")),
 		list("stop_pulling", "Stop pulling", KEYBIND_CAT_MOB, "delete-key-pressed", null, KB_BOTH("DELETE")),
 		list("rest", "Rest", KEYBIND_CAT_MOB, "Rest", null, KB_BOTH("U")),
 		list("resist", "Resist", KEYBIND_CAT_MOB, "Resist", null, KB_HUMAN("B")),
-		list("quick_equip", "Quick equip", KEYBIND_CAT_ITEMS, "quick-equip", null, KB_HUMAN("E", "CTRL+E")),
+		list("quick_equip", "Quick equip", KEYBIND_CAT_ITEMS, "quick-equip", null, list(KEYBIND_PROFILE_DEFAULT = list())),
 		list("holster", "Holster", KEYBIND_CAT_ITEMS, "holster", null, KB_HUMAN("H", "CTRL+H")),
 		list("toggle_gun_mode", "Toggle gun aiming mode", KEYBIND_CAT_ITEMS, "toggle-gun-mode", null, KB_BOTH("J", "CTRL+J")),
 		// Unbound until a player binds them: the verb panel no longer lists these commands.

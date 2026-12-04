@@ -13,7 +13,6 @@ export type SerializedMessage = {
   html: string;
   times: number;
   node?: HTMLElement | string;
-  avoidHighlighting: boolean;
 }>;
 
 export type Page = {

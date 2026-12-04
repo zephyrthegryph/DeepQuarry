@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Chat messages now land in the right category by their markup: broadcast radio, admin log, attack log, prayer, debug log and NIF lines, server announcements and interface notices no longer fall into Info, and alien flavour text and alerts are no longer filed as Radio."
+  - bugfix: "Admin and client error messages that were styled as combat damage now go to Warnings instead of the Combat Log."

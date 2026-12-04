@@ -27,7 +27,7 @@ CAPABILITIES_PART(/mob, pray)
 			continue
 		to_chat(C, msg, type = MESSAGE_TYPE_PRAYER, confidential = TRUE)
 		C << 'sound/effects/ding.ogg'
-	to_chat(src, "Your prayers have been received by the gods.", confidential = TRUE)
+	to_chat(src, "Your prayers have been received by the gods.", type = MESSAGE_TYPE_INFO, confidential = TRUE)
 
 	feedback_add_details("admin_verb","PR") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 	log_prayer("[src.key]/([src.name]): [raw_msg]")
@@ -38,7 +38,7 @@ CAPABILITIES_PART(/mob, pray)
 	for(var/client/C in GLOB.admins) // GLOB admins
 		if(!check_rights_for(C, R_ADMIN|R_EVENT))
 			continue
-		to_chat(C,msg)
+		to_chat(C, msg, type = MESSAGE_TYPE_ADMINPM, confidential = TRUE)
 		C << 'sound/machines/signal.ogg'
 
 /proc/Syndicate_announce(msg, mob/Sender)
@@ -46,5 +46,5 @@ CAPABILITIES_PART(/mob, pray)
 	for(var/client/C in GLOB.admins) // GLOB admins
 		if(!check_rights_for(C, R_ADMIN|R_EVENT))
 			continue
-		to_chat(C,msg)
+		to_chat(C, msg, type = MESSAGE_TYPE_ADMINPM, confidential = TRUE)
 		C << 'sound/machines/signal.ogg'

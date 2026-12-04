@@ -14,13 +14,13 @@
 
 	if(!check_rights_for(src, R_HOLDER))
 		if(!CONFIG_GET(flag/ooc_allowed))
-			to_chat(src, span_danger("OOC is globally muted."))
+			to_chat(src, span_danger("OOC is globally muted."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(!CONFIG_GET(flag/dooc_allowed) && (mob.stat == DEAD))
-			to_chat(usr, span_danger("OOC for dead mobs has been turned off."))
+			to_chat(usr, span_danger("OOC for dead mobs has been turned off."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(prefs.muted & MUTE_OOC)
-			to_chat(src, span_danger("You cannot use OOC (muted)."))
+			to_chat(src, span_danger("You cannot use OOC (muted)."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(findtext(msg, "byond://") && !CONFIG_GET(flag/allow_byond_links))
 			to_chat(src, span_bold("Advertising other servers is not allowed."))
@@ -86,13 +86,13 @@
 
 	if(!holder)
 		if(!CONFIG_GET(flag/looc_allowed))
-			to_chat(src, span_danger("LOOC is globally muted."))
+			to_chat(src, span_danger("LOOC is globally muted."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(!CONFIG_GET(flag/dooc_allowed) && (mob.stat == DEAD))
-			to_chat(usr, span_danger("OOC for dead mobs has been turned off."))
+			to_chat(usr, span_danger("OOC for dead mobs has been turned off."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(prefs.muted & MUTE_LOOC)
-			to_chat(src, span_danger("You cannot use OOC (muted)."))
+			to_chat(src, span_danger("You cannot use OOC (muted)."), type = MESSAGE_TYPE_WARNING)
 			return
 		if(findtext(msg, "byond://") && !CONFIG_GET(flag/allow_byond_links))
 			to_chat(src, span_bold("Advertising other servers is not allowed."))

@@ -846,7 +846,7 @@ CAPABILITIES(/datum/SDQL2_query)
 				if("or", "||")
 					result = (result || val)
 				else
-					to_chat(requester, span_danger("SDQL2: Unknown op [op]"))
+					to_chat(requester, span_danger("SDQL2: Unknown op [op]"), type = MESSAGE_TYPE_WARNING)
 					result = null
 		else
 			result = val
@@ -940,7 +940,7 @@ CAPABILITIES(/datum/SDQL2_query)
 				querys[querys_pos] = parsed_tree
 				querys_pos++
 			else //There was an error so don't run anything, and tell the user which query has errored.
-				to_chat(user, span_danger("Parsing error on [querys_pos]\th query. Nothing was executed."))
+				to_chat(user, span_danger("Parsing error on [querys_pos]\th query. Nothing was executed."), type = MESSAGE_TYPE_WARNING)
 				return list()
 			query_tree = list()
 			do_parse = 0
@@ -987,16 +987,16 @@ CAPABILITIES(/datum/SDQL2_query)
 		D = object
 
 	if (object == world && (!long || expression[start + 1] == ".") && !(expression[start] in exclude))
-		to_chat(user, span_danger("World variables are not allowed to be accessed. Use global."))
+		to_chat(user, span_danger("World variables are not allowed to be accessed. Use global."), type = MESSAGE_TYPE_WARNING)
 		return null
 
 	else if(expression [start] == "{" && long)
 		if(lowertext(copytext(expression[start + 1], 1, 3)) != "0x")
-			to_chat(user, span_danger("Invalid pointer syntax: [expression[start + 1]]"))
+			to_chat(user, span_danger("Invalid pointer syntax: [expression[start + 1]]"), type = MESSAGE_TYPE_WARNING)
 			return null
 		v = locate("\[[expression[start + 1]]]")
 		if(!v)
-			to_chat(user, span_danger("Invalid pointer: [expression[start + 1]]"))
+			to_chat(user, span_danger("Invalid pointer: [expression[start + 1]]"), type = MESSAGE_TYPE_WARNING)
 			return null
 		start++
 		long = start < expression.len
@@ -1045,7 +1045,7 @@ CAPABILITIES(/datum/SDQL2_query)
 			var/list/L = v
 			var/index = query.SDQL_expression(source, expression[start + 2])
 			if(isnum(index) && (!(round(index) == index) || L.len < index))
-				to_chat(user, span_danger("Invalid list index: [index]"))
+				to_chat(user, span_danger("Invalid list index: [index]"), type = MESSAGE_TYPE_WARNING)
 				return null
 			return L[index]
 	return v

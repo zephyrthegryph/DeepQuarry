@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Every chat message now lands in a real category; the Unsorted category is gone and uncategorised messages show under Info"
+  - bugfix: "Chat prints (metainfo, belly exports) now use the type the chat panel filters on"
+  - bugfix: "CentCom and Syndicate message notices to admins, and admin notices, are filed in admin categories"

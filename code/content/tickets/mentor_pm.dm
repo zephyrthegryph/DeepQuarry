@@ -8,7 +8,7 @@
 
 	//handle muting and automuting
 	if(prefs.muted & MUTE_ADMINHELP)
-		to_chat(src, span_danger("Error: Mentor-PM: You cannot send adminhelps (Muted)."))
+		to_chat(src, span_danger("Error: Mentor-PM: You cannot send adminhelps (Muted)."), type = MESSAGE_TYPE_WARNING)
 		return
 	if(handle_spam_prevention(MUTE_ADMINHELP))
 		return
@@ -140,7 +140,7 @@ ADMIN_VERB(cmd_mentor_ticket_panel, (R_ADMIN|R_SERVER|R_MOD|R_MENTOR), "Mentor T
 
 	//handle muting and automuting
 	if(prefs.muted & MUTE_ADMINHELP)
-		to_chat(src, span_danger("Error: Admin-PM: You cannot send adminhelps (Muted)."))
+		to_chat(src, span_danger("Error: Admin-PM: You cannot send adminhelps (Muted)."), type = MESSAGE_TYPE_WARNING)
 		return
 	if(handle_spam_prevention(MUTE_ADMINHELP))
 		return
@@ -247,7 +247,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 
 	//handle muting and automuting
 	if(prefs.muted & MUTE_ADMINHELP)
-		to_chat(src, span_danger("Error: You cannot request spice (muted from adminhelps)."))
+		to_chat(src, span_danger("Error: You cannot request spice (muted from adminhelps)."), type = MESSAGE_TYPE_WARNING)
 		return
 
 	open_request(src, /datum/prompt/choice/adminspice, PROC_REF(adminspice_answered), answerer = mob)
@@ -270,7 +270,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 /client/proc/adminspice_answered(datum/act/request/context)
 	if(!context.answer)
 		if(!isnull(context.request.value) && context.request.last_error == "muted")
-			to_chat(src, span_danger("Error: You cannot request spice (muted from adminhelps)."))
+			to_chat(src, span_danger("Error: You cannot request spice (muted from adminhelps)."), type = MESSAGE_TYPE_WARNING)
 		return
 	if(context.answer.value == "Yes")
 		message_admins("[ADMIN_FULLMONTY(src)] has requested the round be spiced up a little.")

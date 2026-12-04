@@ -205,7 +205,7 @@ CAPABILITIES(/datum/preferences)
 		return
 
 	if(!get_mob_by_key(client_ckey))
-		to_chat(user, span_danger("No mob exists for the given client!"))
+		to_chat(user, span_danger("No mob exists for the given client!"), type = MESSAGE_TYPE_WARNING)
 		return
 
 	// Open first; a cold preview is composed on a fresh tick and streamed into

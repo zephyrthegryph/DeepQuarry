@@ -1,6 +1,5 @@
 import { storage } from 'common/storage';
 import { gameAtom } from 'tgui-panel/game/atoms';
-import { settingsAtom } from 'tgui-panel/settings/atoms';
 import { store } from '../events/store';
 import {
   allChatAtom,
@@ -16,7 +15,7 @@ import {
 } from './atoms';
 import { saveLogMark } from './log';
 import { serializeMessage, unreadAfterBatch } from './model';
-import { chatRenderer } from './renderer';
+import { chatRenderer, PERSISTENT_MESSAGE_LIMIT } from './renderer';
 import type { SerializedMessage, StoredChatSettings } from './types';
 
 chatRenderer.events.on(
@@ -39,7 +38,6 @@ function updateMessageCount(countByType: Record<string, number>): void {
     store.get(currentPageIdAtom),
     store.get(scrollTrackingAtom),
     countByType,
-    store.get(settingsAtom).hideImportantInAdminTab,
   );
   if (!Object.keys(added).length) return;
   const draft = { ...pagesRecord };
@@ -59,7 +57,6 @@ export function saveChatToStorage(): void {
 }
 
 function saveChatMessages(): void {
-  const settings = store.get(settingsAtom);
   const game = store.get(gameAtom);
   const allChat = store.get(allChatAtom);
   storage.set('chat-state', allChat);
@@ -67,7 +64,7 @@ function saveChatMessages(): void {
   if (!game.databaseBackendEnabled) {
     const fromIndex = Math.max(
       0,
-      chatRenderer.messages.length - settings.persistentMessageLimit,
+      chatRenderer.messages.length - PERSISTENT_MESSAGE_LIMIT,
     );
 
     const messages = chatRenderer.messages

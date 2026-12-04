@@ -16,12 +16,10 @@ import {
 import { chatRenderer } from './renderer';
 import type { Page } from './types';
 
-type Props = {
-  fontSize?: string;
-  lineHeight: string | number;
-};
+/** The chat's line height (no setting changes it). */
+const CHAT_LINE_HEIGHT = 1.2;
 
-export function ChatPanel(props: Props) {
+export function ChatPanel() {
   const ref = useRef<HTMLDivElement>(null);
   const scrollTracking = useAtomValue(scrollTrackingAtom);
   // Page stuff
@@ -86,10 +84,9 @@ export function ChatPanel(props: Props) {
       // string) on one line, which widens the pane past the window.
       'overflow-wrap': 'anywhere',
       'white-space': 'pre-wrap',
-      'font-size': props.fontSize,
-      'line-height': props.lineHeight,
+      'line-height': CHAT_LINE_HEIGHT,
     });
-  }, [props.fontSize, props.lineHeight]);
+  }, []);
 
   return <div className="Chat" ref={ref} />;
 }

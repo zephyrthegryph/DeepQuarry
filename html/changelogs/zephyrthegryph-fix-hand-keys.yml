@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Q selects the left hand and E the right; pressing the key of the selected hand uses the item in it. X and Z no longer have a default binding."
+  - qol: "Left-clicking an item in your own hands or slots runs its alt action when it has one."
