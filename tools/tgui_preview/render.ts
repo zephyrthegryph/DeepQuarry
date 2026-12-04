@@ -9,7 +9,7 @@
  * <Window width height> (and to 360 px wide for `narrow`). Writes <out>/<Window>[.<variant>][@narrow].png, <out>/report.json and
  * <out>/index.html (the contact sheet: every shot with its problems). Problems: a JS exception, a console error, a blank render
  * (one colour covers >= 99% of the shot, or no text), a missing window export, horizontal overflow, elements running off the right edge.
- * --fit-fail makes `slack`/`overfull`/`cut-off` findings (space left over, content cut off, text clipped by its own box) fail the run too (tools/tgui_preview/prompts.ts uses it).
+ * `double-rule` (the title bar's rule and a framed section's border a few pixels under it) fails every run. --fit-fail makes `slack`/`overfull`/`cut-off`/`scroll-for-columns` findings (space left over, content cut off, text clipped by its own box, a list that scrolls with room for another column) fail the run too (tools/tgui_preview/prompts.ts uses it).
  * --baseline compares each shot with the same file there (pixel share differing by more than 16/255 in any channel, over
  * --threshold) and reports REGRESSED shots; --save-baseline copies this run's shots there. Exit 1 when anything failed.
  * The bundle (E:/dq-cache/tgui-preview/bundle) is rebuilt unless --reuse; sprites come from E:/dq-cache/tgui-preview/sprites
@@ -422,6 +422,31 @@ const PROBE = `(() => {
     if (!hasText && !hasThing && emptySections.length < 3) emptySections.push((title.textContent || '').trim().slice(0, 24));
     else if (!hasText && !hasThing) emptySections.push('');
   }
+  // A rule or glow drawn by the title bar with a framed section's own border a few pixels under it: two lines where one reads as
+  // the edge (the stray line under the bar). Reported with the gap between them.
+  let doubleRule = 0;
+  const bar = app.querySelector('.TitleBar');
+  if (bar) {
+    const bs = getComputedStyle(bar);
+    const barRule = (parseFloat(bs.borderBottomWidth) || 0) > 0 && bs.borderBottomStyle !== 'none';
+    const barBottom = bar.getBoundingClientRect().bottom;
+    if (barRule) {
+      for (const sec of app.querySelectorAll('.Section')) {
+        const top = sec.getBoundingClientRect().top;
+        if ((parseFloat(getComputedStyle(sec).borderTopWidth) || 0) > 0 && top >= barBottom - 1 && top - barBottom < 16) {
+          doubleRule = Math.round(top - barBottom);
+          break;
+        }
+      }
+    }
+  }
+  // A vertical scroll box (a list, or the window itself) while the window is narrower than the screen allows by a whole column:
+  // the list could have flowed into another column instead (interfaces/common/columns.ts).
+  let scrollsY = 0;
+  for (const el of app.querySelectorAll('*')) {
+    const cs = getComputedStyle(el);
+    if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.clientHeight > 0 && el.scrollHeight - el.clientHeight > 2) scrollsY = Math.max(scrollsY, el.scrollHeight - el.clientHeight);
+  }
   // Broken images (a sprite or asset that did not load) and text drawn under 10px (unreadable on a game client).
   let brokenImg = 0;
   for (const img of app.querySelectorAll('img')) if (img.complete && !img.naturalWidth && img.getBoundingClientRect().width) brokenImg++;
@@ -434,7 +459,7 @@ const PROBE = `(() => {
     if (r.width && parseFloat(getComputedStyle(n.parentElement).fontSize) < 10) { tiny++; if (tinyAt.length < 3) tinyAt.push(String(n.parentElement.className).split(' ')[0] || n.parentElement.tagName.toLowerCase()); }
   }
   return {
-    brokenImg, tiny, tinyAt, emptySections, cutOff: cutOff.slice(0, 4), cutOffCount: cutOff.length,
+    doubleRule, scrollsY, brokenImg, tiny, tinyAt, emptySections, cutOff: cutOff.slice(0, 4), cutOffCount: cutOff.length,
     fit: window.__tguiFit ? window.__tguiFit() : null,
     fitWidth: window.__tguiFitWidth ? window.__tguiFitWidth() : null,
     innerW: innerWidth,
@@ -650,6 +675,21 @@ async function runJob(page: { sessionId: string }, job: Job): Promise<Result> {
     if (slack > FIT_SLACK) problems.push(`slack:${slack}px`);
     else if (slack < -FIT_SLACK) problems.push(`overfull:${-slack}px`);
   }
+  if (probe.doubleRule > 0)
+    problems.push(`double-rule:${probe.doubleRule}px`);
+  // The window opens as wide as it wants and still scrolls: fine when the screen has no more room, a failure when another column
+  // of at least the narrowest width (COLUMN_MIN_WIDTH, 140 px) fits.
+  if (
+    flag('--fit-fail') &&
+    typeof probe.fit === 'number' &&
+    !job.narrow &&
+    !job.dock &&
+    probe.scrollsY > 0 &&
+    1920 * 0.9 - probe.innerW >= 140
+  )
+    problems.push(
+      `scroll-for-columns:${probe.scrollsY}px(${Math.round(1920 * 0.9 - probe.innerW)}px of width free)`,
+    );
   if (probe.cutOffCount)
     problems.push(`cut-off:${probe.cutOffCount}(${probe.cutOff.join(',')})`);
   if (probe.emptySections?.length)
@@ -781,6 +821,7 @@ process.exit(
           !(
             p.startsWith('slack') ||
             p.startsWith('overfull') ||
+            p.startsWith('scroll-for-columns') ||
             p.startsWith('cut-off')
           )),
     ),

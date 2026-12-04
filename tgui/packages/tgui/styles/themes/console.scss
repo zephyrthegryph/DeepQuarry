@@ -43,9 +43,11 @@
     background-image: none;
   }
 
+  // The window's top-level section is drawn as a framed panel a few pixels under the title bar, so a rule and glow of the bar's own
+  // would be a second line above the frame's: the bar is the panel colour on the darker window, which sets it off.
   .TitleBar {
-    border-bottom-width: console.$console-border-width;
-    box-shadow: console.$console-glow;
+    border-bottom: 0;
+    box-shadow: none;
   }
 
   .Section {

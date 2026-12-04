@@ -56,7 +56,13 @@ two-item, a 60-item and a long-labelled list; a multi-line entry) at the size ea
 - `cut-off:N(...)`: text clipped by its own box, which the fit height cannot see because it measures at the size the layout gave
   it: an `overflow:hidden` element or an entry field whose content is longer than it shows, and a section title running under the
   buttons drawn over its end (`Section__buttons` is absolutely placed);
-- the usual render problems (exception, blank, off the edge).
+- `scroll-for-columns:Npx(...)`: a list that scrolls although the window is still narrower than the screen allows by a whole column
+  (140 px). A long list flows into columns, top to bottom then left to right, and the window grows wider with each
+  (`interfaces/common/columns.ts` `planColumns`, `ColumnGrid.tsx`; used by `ListInputModal`, `CheckboxInput`, `BitfieldInput`); it
+  scrolls only when even a window 90% of the screen wide cannot hold the list. A new list prompt uses the same layout;
+- the usual render problems (exception, blank, off the edge), and `double-rule:Npx` (on every render, not only the prompts): the title
+  bar's own rule with a framed section's border a few pixels under it, the stray second line under the bar. The console theme's title
+  bar draws no rule or glow of its own (`styles/themes/console.scss`); the section frame below it is the edge.
 
 It also fails when a prompt keeps fewer than two presets, so the range it is judged over cannot quietly shrink. The same flag is on
 the renderer (`render.ts <Window> --fit-fail`) for any other window; without it `slack`, `overfull` and `cut-off` are reported only.
