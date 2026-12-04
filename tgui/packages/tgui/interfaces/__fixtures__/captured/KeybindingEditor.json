@@ -469,12 +469,6 @@
 			"command": "planedown"
 		},
 		{
-			"id": "interaction_menu",
-			"name": "Interaction menu (hovered or in front)",
-			"category": "Interaction",
-			"command": ".input-menu"
-		},
-		{
 			"id": "category_toggle",
 			"name": "Toggle (hovered or in front)",
 			"category": "Interaction",
@@ -595,8 +589,8 @@
 	],
 	"right_click_options": [
 		{
-			"id": "menu",
-			"name": "Menu (the interaction menu)"
+			"id": "none",
+			"name": "Nothing (containers still open)"
 		},
 		{
 			"id": "alternate",
@@ -845,7 +839,6 @@
 		"mentorsay": [
 			"F11"
 		],
-		"interaction_menu": [],
 		"category_toggle": [],
 		"category_open": [],
 		"category_eject": [],

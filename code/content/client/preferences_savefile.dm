@@ -44,6 +44,10 @@
 	lastnews		= sanitize_text(lastnews, initial(lastnews))
 	lastlorenews	= sanitize_text(lastlorenews, initial(lastlorenews))
 	key_bindings	= sanitize_keybinding_overrides(key_bindings)
+	// A binding no longer offered goes back to the default: a savefile from before the right-click popup's removal (2026-12) holds its "menu" choice,
+	// which is "nothing" now (containers still open on a right click; the popup's actions are the Inspect tab's). Written back on the next save.
+	if(!isnull(right_click_binding) && !(right_click_binding in RIGHT_CLICK_BINDINGS))
+		log_input("Preferences: [client_ckey || "an unknown player"]'s right-click binding \"[right_click_binding]\" is no longer offered; it is now \"[initial(right_click_binding)]\".")
 	right_click_binding	= text_or_null(sanitize_inlist(right_click_binding, RIGHT_CLICK_BINDINGS, initial(right_click_binding)))
 
 /datum/preferences/proc/save_early_prefs()

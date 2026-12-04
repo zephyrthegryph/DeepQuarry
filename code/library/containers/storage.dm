@@ -55,8 +55,8 @@ CAPABILITY_TYPE(storage, CAP_STORAGE, /datum/capability/lib/storage, key = NONE,
 		op("open", hand(), when(CAP_PROC(opens_by_hand)), label("Open"), then(CAP_PROC(open_or_unpocket))),
 		op("toggle_open", hand(), answers(INTENT_TOGGLE), label("Open"), then(CAP_PROC(toggle_window))),
 		op("empty_out", in_hand(), priority(OP_PRIORITY_PART), when(CAP_PROC(empties_in_hand)), label("Empty out"), then(CAP_PROC(empty_it))),
-		op("empty", menu(), when(CAP_PROC(empties_by_menu)), label("Empty contents"), then(CAP_PROC(empty_it))),
-		op("gather_mode", menu(), when(CAP_PROC(switches_gathering)), label("Switch gathering method"), needs(carried()), then(CAP_PROC(switch_gathering))), 		op("climb_in", item(/mob/living), gesture(GESTURE_DRAG), by(0), when(CAP_PROC(small_self_drag)), label("Climb in"), needs(req(CAP_PROC(creature_fits))), then(CAP_PROC(climb_in))))
+		op("empty", menu(by_key = TRUE), when(CAP_PROC(empties_by_menu)), label("Empty contents"), then(CAP_PROC(empty_it))),
+		op("gather_mode", menu(by_key = TRUE), when(CAP_PROC(switches_gathering)), label("Switch gathering method"), needs(carried()), then(CAP_PROC(switch_gathering))), 		op("climb_in", item(/mob/living), gesture(GESTURE_DRAG), by(0), when(CAP_PROC(small_self_drag)), label("Climb in"), needs(req(CAP_PROC(creature_fits))), then(CAP_PROC(climb_in))))
 
 // ---- a micro climbing in ----
 

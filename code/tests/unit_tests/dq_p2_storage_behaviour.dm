@@ -763,12 +763,12 @@
 	TEST_ASSERT_EQUAL(H.get_inactive_hand(), box, "and leaves it in that hand")
 	sb_right_click(H, box)
 	TEST_ASSERT(sb_is_open(H, box), "a right click opens it")
-	// the right-click menu still lists Open
+	// the Inspect actions still list Open
 	var/found = FALSE
 	for(var/list/row as anything in inspect_actions_data(H, box)["available"])
 		if(row["id"] == "storage.open")
 			found = TRUE
-	TEST_ASSERT(found, "the interaction menu offers Open for the carried box")
+	TEST_ASSERT(found, "the Inspect actions offer Open for the carried box")
 
 /// With an item in hand, a right click on a carried bag only opens it, and a single click puts the item in at once (no click is held for a double click).
 /datum/unit_test/dq_p2_storage/right_click_with_item_only_opens

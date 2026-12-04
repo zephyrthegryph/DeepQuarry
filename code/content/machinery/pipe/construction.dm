@@ -146,7 +146,7 @@ CAPABILITIES(/obj/item/pipe)
 	configure(item_combat(force = 7))
 	rotatable()
 	op("rotate", in_hand(), label("Rotate"), wait(0), then(PROC_REF(rotated)))
-	op("flip", menu(), label("Flip Pipe"), wait(0), needs(req(PROC_REF(actor_able), because = MSG(pipe_item/cannot_flip))), then(PROC_REF(flipped)))
+	op("flip", menu(inspect_only = TRUE), label("Flip Pipe"), wait(0), needs(req(PROC_REF(actor_able), because = MSG(pipe_item/cannot_flip))), then(PROC_REF(flipped)))
 	op("line", stack(/obj/item/stack/material, 1), label("Form material"), wait(0), needs(req(PROC_REF(unlined))), then(PROC_REF(lined)))
 	op("fasten", tool(TOOL_WRENCH), label("Fasten"), wait(0),
 		needs(req(PROC_REF(on_floor), because = MSG(pipe_item/not_on_floor)), req(PROC_REF(tile_free))),

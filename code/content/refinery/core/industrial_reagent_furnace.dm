@@ -22,7 +22,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/furnace)
 	without("reagent_refinery_set_transfer_amount")
 	climb()
 	owns_one(nameof(beaker), starts = /obj/item/reagent_containers/glass/beaker/bluespace)
-	op("furnace_flip", menu(), label("Flip Furnace Direction"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_flip)))
+	op("furnace_flip", menu(inspect_only = TRUE), label("Flip Furnace Direction"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_flip)))
 
 
 /obj/machinery/reagent_refinery/furnace/refinery_step()

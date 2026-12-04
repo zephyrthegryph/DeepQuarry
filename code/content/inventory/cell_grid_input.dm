@@ -13,15 +13,15 @@ CAPABILITIES_PART(/atom/movable/screen/grid_piece, grid_piece_input)
 	drag_over(PROC_REF(piece_dragging))
 	drag_onto(PROC_REF(piece_dropped))
 
-/// A plain right click on a container (a storage item, a machine with a grid) toggles its grid: the person's own, in the world, worn or in hand, instead of the
-/// interaction menu. A ghost or other non-living actor keeps the menu. A right click on a cell of an open grid (turning what is held) is not on the
-/// container, so it never reaches this.
+/// A plain right click on a container (a storage item, a machine with a grid) toggles its grid: the person's own, in the world, worn or in hand. A ghost or
+/// other non-living actor's right click goes on to its right-click binding (nothing by default). A right click on a cell of an open grid (turning what is
+/// held) is not on the container, so it never reaches this.
 /atom/movable/input_right_click(mob/user, params)
 	if(!isliving(user) || !cell_grid_of(src))
 		return FALSE
 	return toggle_cell_grid(user)
 
-/// Opens `user`'s window onto this holder's grid, or closes it when it is open (cell_grid.open: the same gates and reach as the menu's "Look inside").
+/// Opens `user`'s window onto this holder's grid, or closes it when it is open (cell_grid.open: the same gates and reach as the Inspect tab's "Look inside").
 /// TRUE when the right click was taken.
 /atom/movable/proc/toggle_cell_grid(mob/user)
 	if(cell_grid_close_if_open(src, user))

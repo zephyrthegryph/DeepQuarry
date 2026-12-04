@@ -137,10 +137,10 @@
 	TEST_ASSERT(!R.opened, "combat mode: the cover stays shut")
 	H.set_use_stance(I_HELP)
 
-/// The Menu lists the target's ops (op_menu()): what the actor can do as available, the rest as blocked with the reason, keyed by op key.
-/datum/unit_test/dq_interaction_menu_lists_ops
+/// The Inspect tab's actions list the target's ops (op_menu()): what the actor can do as available, the rest as blocked with the reason, keyed by op key.
+/datum/unit_test/dq_inspect_actions_list_ops
 
-/datum/unit_test/dq_interaction_menu_lists_ops/Run()
+/datum/unit_test/dq_inspect_actions_list_ops/Run()
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	var/obj/structure/closet/C = allocate(/obj/structure/closet, T)
@@ -156,16 +156,38 @@
 	for(var/list/row as anything in rows)
 		TEST_ASSERT_EQUAL(listed[row["key"]], row["enabled"] ? "ok" : row["reason"], "[row["key"]] is listed as the op menu says")
 
-/// A player's right-click on the map (the params a real client sent) is the Menu action: no op gesture takes it, the router turns it into
-/// INPUT_ACTION_MENU, and nothing before the router consumes it.
-/datum/unit_test/dq_right_click_routes_to_menu
+/// A player's plain right click on the map (the params a real client sent) on something that is not a container does nothing by default: no op gesture
+/// takes it, the router turns it into INPUT_ACTION_NONE (the popup it once opened is gone), and the adapter runs no handler for it. Bound to Alternate it is
+/// the Alt-click. A container's own right click (input_right_click(), the cell grid tests) comes before the router either way.
+/datum/unit_test/dq_right_click_does_nothing_by_default
 
-/datum/unit_test/dq_right_click_routes_to_menu/Run()
-	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
+/datum/unit_test/dq_right_click_does_nothing_by_default/Run()
+	var/turf/T = test_floor()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	var/params = "icon-x=20;icon-y=18;right=1;button=right;screen-loc=9:20,6:18"
 	TEST_ASSERT_NULL(op_gesture_of_params(params), "no op gesture answers a right-click: it goes on to the router")
-	TEST_ASSERT_EQUAL(GLOB.input_router.action_for_click(H, params), INPUT_ACTION_MENU, "a right-click is the Menu action by default")
+	TEST_ASSERT_EQUAL(GLOB.input_router.action_for_click(H, params), INPUT_ACTION_NONE, "a right-click is no action by default")
+	var/datum/input_adapter/adapter = H.input_adapter()
+	TEST_ASSERT_NULL(adapter.handler_for(INPUT_ACTION_NONE), "no mob proc runs for it")
+	var/obj/structure/girder/G = allocate(/obj/structure/girder, T)
+	TEST_ASSERT(!G.input_right_click(H, params), "a girder has no right click of its own")
+	TEST_ASSERT_NULL(GLOB.input_router.route_click(H, G, params), "routing the right click on it does nothing")
+	TEST_ASSERT_EQUAL(GLOB.input_router.classify(params2list(params), TYPE_TABLE_GET(adapter, adapter_click_table), INPUT_ACTION_ALTERNATE), INPUT_ACTION_ALTERNATE, "bound to Alternate, a right-click is the Alt-click")
+	TEST_ASSERT((INPUT_ACTION_NONE in RIGHT_CLICK_BINDINGS) && (INPUT_ACTION_ALTERNATE in RIGHT_CLICK_BINDINGS), "nothing and Alternate are the two choices")
+	TEST_ASSERT_EQUAL(length(RIGHT_CLICK_BINDINGS), 2, "the popup is no choice any more")
 	TEST_ASSERT_EQUAL(GLOB.input_router.action_for_click(H, "icon-x=20;icon-y=18;left=1;button=left"), INPUT_ACTION_USE, "a left click is still Use")
+
+/// A saved right-click binding the game no longer offers (the removed popup's "menu") loads as the default, nothing.
+/datum/unit_test/dq_right_click_saved_menu_migrates
+
+/datum/unit_test/dq_right_click_saved_menu_migrates/Run()
+	var/datum/preferences/dq_test_stub/P = allocate(/datum/preferences/dq_test_stub)
+	P.right_click_binding = "menu" // what a savefile from before the popup's removal holds
+	P.sanitize_early_prefs()
+	TEST_ASSERT_EQUAL(P.right_click_binding, INPUT_ACTION_NONE, "the old menu choice becomes nothing")
+	P.right_click_binding = INPUT_ACTION_ALTERNATE
+	P.sanitize_early_prefs()
+	TEST_ASSERT_EQUAL(P.right_click_binding, INPUT_ACTION_ALTERNATE, "the Alternate choice is kept")
 
 /// The screentip is what Click and Alt-click would do, under the target's name; a target no op answers shows nothing
 /// (a bare name at the top of the screen is not a screentip).

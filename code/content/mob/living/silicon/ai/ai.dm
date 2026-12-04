@@ -86,9 +86,9 @@ CAPABILITIES(/mob/living/silicon/ai)
 	op("holo_nom_menu", menu(button = "Hardlight Nom", bind = "ability_holo_nom_menu", desc = "Wrap up a person in hardlight holograms."), label("Hardlight Nom"), needs(req_self(), req(PROC_REF(holo_nom_menu_ready))), then(PROC_REF(holo_nom_menu_op)))
 	op("store_core", menu(button = "Store Core", bind = "ability_store_core", desc = "Enter intelligence storage. This is functionally equivalent to cryo or robotic storage, freeing up your job slot.", category = ABILITY_CATEGORY_GENERAL), label("Store Core"), needs(req_self(), req(PROC_REF(store_core_ready))), then(PROC_REF(store_core_op)))
 	// Local HUD questions are operations on the AI itself, independent of its wireless link.
-	op("hud_camera_list", menu(), label("Show Camera List"), authority(AUTH_REMOTE_ACCESS), by(0), ungated(), when(req(/atom/movable/screen, of = ON_HELD)), needs(req_self()),
+	op("hud_camera_list", menu(by_key = TRUE), label("Show Camera List"), authority(AUTH_REMOTE_ACCESS), by(0), ungated(), when(req(/atom/movable/screen, of = ON_HELD)), needs(req_self()),
 		asks(/datum/prompt/choice, fields = list("question" = "Pick Camera:", "title" = "Camera Choice", "choices" = computed(PROC_REF(hud_camera_choices)), "timeout" = 0), ends_on_no = TRUE, keeps = 0), then(PROC_REF(hud_camera_chosen)))
-	op("hud_camera_track", menu(), label("Track With Camera"), authority(AUTH_REMOTE_ACCESS), by(0), ungated(), when(req(/atom/movable/screen, of = ON_HELD)), needs(req_self()),
+	op("hud_camera_track", menu(by_key = TRUE), label("Track With Camera"), authority(AUTH_REMOTE_ACCESS), by(0), ungated(), when(req(/atom/movable/screen, of = ON_HELD)), needs(req_self()),
 		asks(/datum/prompt/choice, fields = list("question" = "Pick Mob:", "title" = "Mob Choice", "choices" = computed(PROC_REF(hud_track_choices)), "timeout" = 0), ends_on_no = TRUE, keeps = 0), then(PROC_REF(hud_track_chosen)))
 	configure(mob_kind(can_be_antagged = TRUE))
 	configure(mob_kind(can_be_antagged = TRUE, death_message = "gives one shrill beep before falling lifeless."))

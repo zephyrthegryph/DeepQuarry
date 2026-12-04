@@ -34,7 +34,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/personal)
 	click_order(BIND_ITEM, "swipe", "lock.toggle")
 	op("swipe", item(/obj/item), label("Swipe ID"), when(not(nameof(opened))), when(PROC_REF(carries_id)),
 		needs(req_is(nameof(broken), FALSE, because = MSG(secure_closet/broken)), req(PROC_REF(card_has_name)), req(PROC_REF(card_may_swipe))), then(PROC_REF(card_swiped)))
-	op("reset_lock", menu(), label("Reset Lock"), needs(req_capable(), req(PROC_REF(can_reset))), then(PROC_REF(lock_reset)))
+	op("reset_lock", menu(inspect_only = TRUE), label("Reset Lock"), needs(req_capable(), req(PROC_REF(can_reset))), then(PROC_REF(lock_reset)))
 
 /// The held item is, or carries, an ID card.
 /obj/structure/closet/secure_closet/personal/proc/carries_id(datum/act/op/A)

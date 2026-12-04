@@ -61,8 +61,8 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	var/lastlorenews //ID of last seen lore news article.
 	/// Keybinding overrides: profile -> (binding id -> list of keys). Null means all defaults.
 	var/list/key_bindings
-	/// What right-click does on the map: INPUT_ACTION_MENU (the interaction menu) or INPUT_ACTION_ALTERNATE.
-	var/right_click_binding = INPUT_ACTION_MENU
+	/// What a plain right click does on the map where nothing answers it itself (a container opens either way): INPUT_ACTION_NONE or INPUT_ACTION_ALTERNATE.
+	var/right_click_binding = INPUT_ACTION_NONE
 
 
 	///If they are currently in the process of swapping slots, don't let them open 999 windows for it and get confused

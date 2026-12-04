@@ -380,7 +380,7 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 
 CAPABILITIES(/obj/machinery/computer/ship/navigation)
 	setup(PROC_REF(hook_navigation_module))
-	op("ship_emote_beyond", menu(), ungated(), reach(REACH_ANY), label("Emote Beyond"), needs(req(PROC_REF(ship_emote_in_view)), req(PROC_REF(ship_emoter_capable)), req(PROC_REF(ship_emoter_not_muted))), asks(/datum/prompt/text, step = "message", fields = list("title" = "Emote Beyond", "question" = "Type a message to emote.", "encode" = FALSE, "timeout" = 0)), then(PROC_REF(emote_beyond_entered)))
+	op("ship_emote_beyond", menu(inspect_only = TRUE), ungated(), reach(REACH_ANY), label("Emote Beyond"), needs(req(PROC_REF(ship_emote_in_view)), req(PROC_REF(ship_emoter_capable)), req(PROC_REF(ship_emoter_not_muted))), asks(/datum/prompt/text, step = "message", fields = list("title" = "Emote Beyond", "question" = "Type a message to emote.", "encode" = FALSE, "timeout" = 0)), then(PROC_REF(emote_beyond_entered)))
 	owns_one(nameof(nav_tgui), starts = /datum/tgui_module/ship/nav)
 
 /obj/machinery/computer/ship/navigation/proc/hook_navigation_module()

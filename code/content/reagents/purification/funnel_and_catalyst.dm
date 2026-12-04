@@ -27,16 +27,16 @@ CAPABILITY_DEF(glass_purification, CAP_GLASS_PURIFICATION, key = NONE)
 	return list(
 		op("attach_funnel", item(/obj/item/chem_funnel), label("Fit the funnel"), \
 			needs(req(TYPE_PROC_REF(/obj/item/reagent_containers/glass, funnel_free))), then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, funnel_attached))),
-		op("remove_funnel", menu(), when(req_actor_kind(/mob/living)), label("Remove the funnel"), \
+		op("remove_funnel", menu(inspect_only = TRUE), when(req_actor_kind(/mob/living)), label("Remove the funnel"), \
 			needs(req_capable(), req(TYPE_PROC_REF(/obj/item/reagent_containers/glass, funnel_fitted), silent = TRUE)), then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, funnel_removed))),
 		op("attach_electrode", item(/obj/item/chem_electrode), label("Clip the electrodes on"), \
 			needs(req(TYPE_PROC_REF(/obj/item/reagent_containers/glass, electrode_free))), then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, electrode_attached))),
-		op("remove_electrode", menu(), when(req_actor_kind(/mob/living)), label("Take the electrodes off"), \
+		op("remove_electrode", menu(inspect_only = TRUE), when(req_actor_kind(/mob/living)), label("Take the electrodes off"), \
 			needs(req_capable(), req(TYPE_PROC_REF(/obj/item/reagent_containers/glass, electrode_fitted), silent = TRUE)), then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, electrode_removed))),
 		// Last of the item ops (the lowest tier of the band) and gated to what no other op of the glass takes: a funnel, an electrode pair and a container are never dropped in.
 		op("add_solid", item(/obj/item), stance(I_HELP), priority(OP_PRIORITY_DEFAULT), when(TYPE_PROC_REF(/obj/item/reagent_containers/glass, solid_fits)), label("Drop it in"), \
 			then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, solid_added))),
-		op("remove_solids", menu(), when(req_actor_kind(/mob/living)), label("Take out the solids"), \
+		op("remove_solids", menu(inspect_only = TRUE), when(req_actor_kind(/mob/living)), label("Take out the solids"), \
 			needs(req_capable(), req(TYPE_PROC_REF(/obj/item/reagent_containers/glass, solids_lying), silent = TRUE)), then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, solids_removed))))
 
 // ---- the funnel ----

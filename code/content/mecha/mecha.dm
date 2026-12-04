@@ -245,7 +245,7 @@ CAPABILITIES(/obj/mecha)
 	op("mecha_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle strafing"), then(PROC_REF(interaction_mecha_alt)))
 	// The pilot's buttons while in the seat (op_ability.dm: a piloted exosuit's button ops are its pilot's abilities; a feature this exosuit lacks,
 	// when(nameof(x_possible)), gives no button). Getting in is a drag of yourself onto it (mecha_drag); a passenger gets in from the Inspect actions.
-	op("mecha_enter_passenger", menu(), label("Enter Passenger Compartment"), then(PROC_REF(mecha_enter_passenger_op)))
+	op("mecha_enter_passenger", menu(inspect_only = TRUE), label("Enter Passenger Compartment"), then(PROC_REF(mecha_enter_passenger_op)))
 	op("mecha_sleeper_release", menu(button = "Sleeper eject"), label("Sleeper Eject"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot)), req(PROC_REF(sleeper_occupied), silent = TRUE)), then(PROC_REF(mecha_sleeper_release_op)))
 	op("mecha_eject", menu(button = "Eject"), label("Eject"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_eject_op)))
 	op("mecha_stats", menu(button = "View stats"), label("View Stats"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_stats_op)))

@@ -28,7 +28,7 @@ CAPABILITIES(/obj/machinery/optable)
 	op("optable_interaction_drag", item(/mob/living/carbon), gesture(GESTURE_DRAG), label("Lay on table"), needs(req_bolted()), then(PROC_REF(optable_interaction_drag)))
 	// The old attackby stopped every item here: the last resort, so a tool the machine answers itself (a wrench, a screwdriver) is not swallowed by it.
 	op("optable_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), needs(req_bolted()), then(PROC_REF(optable_interaction_item)))
-	op("optable_climb_onto", menu(), label("Climb On Table"), needs(req_bolted()), then(PROC_REF(optable_climb_onto)))
+	op("optable_climb_onto", menu(inspect_only = TRUE), label("Climb On Table"), needs(req_bolted()), then(PROC_REF(optable_climb_onto)))
 	ref_one(nameof(victim), /mob/living/carbon/human)
 
 /// A light blast may knock the table flat.

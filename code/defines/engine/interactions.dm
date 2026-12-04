@@ -9,6 +9,4 @@
 
 /// The keybinding id of a category key.
 #define INTERACTION_CATEGORY_BINDING(category) "category_[category]"
-/// The keybinding id of the Menu key.
-#define INTERACTION_MENU_BINDING "interaction_menu"
 

@@ -46,7 +46,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 		op("climb", item(/mob/living), gesture(GESTURE_DRAG), by(0), when(CAP_PROC(is_self_drag)), label("Climb"), \
 			needs(req(CAP_PROC(climber_ready)), req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(climb/no_hands)), req(CAP_PROC(climb_path_ready)), req(CAP_PROC(has_landing))), \
 			begins(MSG(climb/start)), wait(CAP_PROC(climb_time)), on_interrupt(CAP_PROC(climb_interrupted)), then(CAP_PROC(climb_over)), says(CAP_PROC(done_message)), logs(LOG_GAME)),
-		op("climb_menu", menu(), label("Climb"), \
+		op("climb_menu", menu(inspect_only = TRUE), label("Climb"), \
 			needs(req(CAP_PROC(climber_ready)), req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(climb/no_hands)), req(CAP_PROC(climb_path_ready)), req(CAP_PROC(has_landing))), \
 			begins(MSG(climb/start)), wait(CAP_PROC(climb_time)), on_interrupt(CAP_PROC(climb_interrupted)), then(CAP_PROC(climb_over)), says(CAP_PROC(done_message)), logs(LOG_GAME)))
 

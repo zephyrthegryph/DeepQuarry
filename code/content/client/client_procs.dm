@@ -400,7 +400,7 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 		ended_with(fakeConversations, src)
 		rel_set(src, nameof(fakeConversations), null)
 	// Every connection-scoped datum (panels, tgui windows, say/shock, tooltips, media, loot
-	// panel, interaction menu, keybind editor, ...) is owned by the session.
+	// panel, inspect panel, keybind editor, ...) is owned by the session.
 	ended_with(session, src)
 	rel_set(src, nameof(session), null)
 	..()

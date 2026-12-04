@@ -28,7 +28,7 @@ CAPABILITIES(/obj/structure/medical_stand)
 	owns_one(nameof(tank), /obj/item/tank, starts = nameof(spawn_type))
 	drag_onto(PROC_REF(stand_dropped), onto = /mob/living/carbon/human)
 	op("toggle_iv_mode", inputs(hand(), menu()), answers(INTENT_TOGGLE), label("Toggle IV Mode"), needs(req(PROC_REF(actor_is_living))), then(PROC_REF(medical_stand_toggle_mode_effect)))
-	op("set_iv_transfer", menu(), label("Set IV transfer amount"),
+	op("set_iv_transfer", menu(inspect_only = TRUE), label("Set IV transfer amount"),
 		asks(/datum/prompt/choice, fields = list("title" = computed(PROC_REF(stand_title)), "question" = "Amount per transfer from this:", "choices" = computed(PROC_REF(transfer_amount_choices)), "ask_flags" = ASK_NEAR_SUBJECT | ASK_CAPABLE, "timeout" = 0), step = "amount"),
 		then(PROC_REF(set_APTFT_effect)))
 	op("medical_stand_interaction_hand", hand(), ungated(),

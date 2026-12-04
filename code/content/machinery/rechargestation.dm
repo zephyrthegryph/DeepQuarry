@@ -292,7 +292,7 @@ CAPABILITIES(/obj/machinery/recharge_station)
 	op("recharge_station_insert_grab", inputs(item(/obj/item/grab), menu()), needs(req(/obj/item/grab, because = MSG(recharge_station/needs_grab)), req_adjacent(), req_capable()), priority(OP_PRIORITY_DEFAULT - 1), label("Put in recharger"), when(req(PROC_REF(is_vacant))), when(any_of(req_on_origin(ORIGIN_MENU), req(PROC_REF(grab_holds_living)))), needs(req(PROC_REF(grab_holds_living), because = MSG(recharge_station/needs_living_grab))), then(PROC_REF(interaction_insert_grab)))
 	op("recharge_station_drag_insert", inputs(item(/mob), menu()), needs(req(/mob, because = MSG(recharge_station/needs_mob)), req_adjacent(), req_capable()), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Put in recharger"), then(PROC_REF(interaction_drag_insert)))
 	op("recharge_station_eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject Recharger"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_eject)))
-	op("recharge_station_enter", menu(), label("Enter Recharger"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_enter)))
+	op("recharge_station_enter", menu(inspect_only = TRUE), label("Enter Recharger"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_enter)))
 	// Bumps and forced loading are physiological world transactions, not wireless input.
 	op("recharge_station_admit", ai(), ungated(), by(0), reach(REACH_ANY), needs(req(PROC_REF(station_empty), silent = TRUE), req(/mob/living, of = ON_ACTOR, silent = TRUE), req(PROC_REF(passenger_admission))), then(PROC_REF(admit_passenger)))
 

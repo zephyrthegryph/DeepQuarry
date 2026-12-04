@@ -4304,7 +4304,7 @@ i7 item and structure snapshots recorded an empty resolver row for every type an
 
 * **The Menu window lists the target's ops.** Its available and blocked lists came from the resolver, which listed nothing for any type; they are now
   the op engine's menu (`op_menu()`: enabled rows as available, the rest as blocked with the refusal), and a pick runs the op by key
-  (`perform_op(..., ORIGIN_MENU)`). The rows carry no key hints. Test: `dq_interaction_menu_lists_ops`.
+  (`perform_op(..., ORIGIN_MENU)`). The rows carry no key hints. Test: `dq_inspect_actions_list_ops`.
 * **The examine "Interactions" section is gone.** It was the resolver's list, empty for every type.
 * **The screentip shows the hovered atom's name**, as it already did for every type (the resolver never had a Click or Alt-click row to add).
 * **The "Act" command-bar verb is deleted.** It ran capability entries by action or name; none existed, so it could only answer "Unknown action".

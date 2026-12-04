@@ -367,7 +367,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	op("resleever_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(resleever_interaction_item)))
 	op("resleever_interaction_drag", item(/mob/living/carbon), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Put inside"), when(req_actor_kind(list(/mob/living/carbon/human, /mob/living/silicon/robot))), needs(req(PROC_REF(maintenance_panel_shut), because = /datum/msg/req_failed), req(PROC_REF(can_take_dragged_refusal))), then(PROC_REF(resleever_interaction_drag)))
 	op("resleever_verb_eject", inputs(hand(), menu(), ui_act("eject")), ungated(), answers(INTENT_EJECT), label("EJECT Occupant"), needs(req_adjacent(), req_capable()), then(PROC_REF(resleever_verb_eject)))
-	op("resleever_verb_move_inside", menu(), label("Move INSIDE"), needs(req_adjacent(), req_capable()), then(PROC_REF(resleever_verb_move_inside)))
+	op("resleever_verb_move_inside", menu(inspect_only = TRUE), label("Move INSIDE"), needs(req_adjacent(), req_capable()), then(PROC_REF(resleever_verb_move_inside)))
 	ref_one(nameof(sleever_occupant))
 
 /obj/machinery/transhuman/resleever/ui_prepare(mob/user, datum/tgui/ui)

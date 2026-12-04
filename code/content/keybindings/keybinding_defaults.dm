@@ -121,8 +121,7 @@
 		list("esay", "Event say", KEYBIND_CAT_ADMIN, "esay", null, KB_BOTH("F10")),
 		list("mentorsay", "Mentor chat", KEYBIND_CAT_ADMIN, "mentorsay", null, KB_BOTH("F11")),
 	)
-	// The interaction Menu and the interaction categories (code/datums/interactions/). Unbound by default.
-	. += list(list(INTERACTION_MENU_BINDING, "Interaction menu (hovered or in front)", KEYBIND_CAT_INTERACTION, ".input-menu", null, null))
+	// The interaction categories (code/content/interactions/clicks.dm). Unbound by default.
 	for(var/category in INTERACTION_CATEGORIES)
 		. += list(list(INTERACTION_CATEGORY_BINDING(category), "[capitalize(category)] (hovered or in front)", KEYBIND_CAT_INTERACTION, ".input-category [category]", null, null))
 	// Abilities: one row per ability op, unbound by default. Whether it's usable right now (grant, state, cost) is checked when the key is

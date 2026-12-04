@@ -181,10 +181,10 @@ CAPABILITY_DEF(attack_variants, CAP_ATTACK_VARIANTS, key = NONE)
 
 /datum/capability/def/attack_variants/entries()
 	return list(
-		op("disarm", menu(), label("Disarm"),
+		op("disarm", menu(inspect_only = TRUE), label("Disarm"),
 			needs(req(TYPE_PROC_REF(/mob/living, attack_variant_not_self), because = MSG(attack_variant/self))),
 			then(TYPE_PROC_REF(/mob/living, attack_variant_disarm))),
-		op("grab", menu(), label("Grab"),
+		op("grab", menu(inspect_only = TRUE), label("Grab"),
 			needs(req(TYPE_PROC_REF(/mob/living, attack_variant_not_self), because = MSG(attack_variant/self))),
 			then(TYPE_PROC_REF(/mob/living, attack_variant_grab))))
 

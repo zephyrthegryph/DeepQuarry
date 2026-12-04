@@ -87,7 +87,7 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 		op("put_in_grabbed", item(/obj/item/grab), label("Put inside"), global.tag(TAG_POD_ENTER),
 			needs(who), wait(enter_wait), begins(MSG(occupant_pod/begins_put_grabbed)), then(CAP_PROC(put_victim_in)), consumes(),
 			says(MSG(occupant_pod/puts_grabbed_in)), logs(LOG_GAME)),
-		op("climb_in", menu(), label("Move Inside"), global.tag(TAG_POD_ENTER),
+		op("climb_in", menu(inspect_only = TRUE), label("Move Inside"), global.tag(TAG_POD_ENTER),
 			needs(req_conscious(), who), wait(enter_wait), begins(MSG(occupant_pod/begins_climb)), then(CAP_PROC(put_victim_in)),
 			says(MSG(occupant_pod/climbs_in)), logs(LOG_GAME)),
 		op("eject", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject"), when(OCCUPANT_POD_OCCUPIED),

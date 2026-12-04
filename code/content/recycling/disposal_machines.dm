@@ -73,7 +73,7 @@ CAPABILITIES(/obj/machinery/disposal)
 	op("disposal_drag_insert", item(/atom/movable), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Insert"), then(PROC_REF(interaction_disposal_drag_insert)))
 	op("disposal_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_disposal_use)))
 	op("disposal_flush", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle flush"), then(PROC_REF(interaction_disposal_flush)))
-	op("disposal_force_eject", menu(), priority(OP_PRIORITY_DEFAULT - 1), label("Force Eject"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_disposal_force_eject)))
+	op("disposal_force_eject", menu(inspect_only = TRUE), priority(OP_PRIORITY_DEFAULT - 1), label("Force Eject"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_disposal_force_eject)))
 
 // C11: one slot, accepting anything (any movable dropped, thrown or grabbed
 // into the bin before a flush). Drop policy is left to this type's own

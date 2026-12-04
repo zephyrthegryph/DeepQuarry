@@ -1,5 +1,5 @@
 // Steady-state op cost: twenty crew on the station act every few ticks for minutes of mixed play (melee, an item used on a crewmate and on the
-// floor, a light switched in hand, a right-click menu, an examine, a scalpel on a crewmate (surgery), a wrench on a girder (construction)), each act through the path a player's input takes (op_resolve_click(),
+// floor, a light switched in hand, the Inspect tab's actions, an examine, a scalpel on a crewmate (surgery), a wrench on a girder (construction)), each act through the path a player's input takes (op_resolve_click(),
 // inspect_actions_data()). Reports the op system's milliseconds per tick and per act; a --profile run dumps the window's proc profile.
 //   tools/build/build.sh bench --scenario=op_steady [--arg=seconds=300] [--profile]
 

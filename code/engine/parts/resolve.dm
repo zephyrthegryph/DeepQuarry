@@ -176,7 +176,7 @@ GLOBAL_LIST_EMPTY(op_intents_none)
 			return GLOB.op_intents_examine
 		if(GESTURE_DRAG)
 			return GLOB.op_intents_drop_onto
-		// No intent of its own: the gesture is its own token, so only an op that pins it (gesture(GESTURE_CTRL)) answers it. A right click is never a player's gesture here (it opens the menu); a call that stands for one, the
+		// No intent of its own: the gesture is its own token, so only an op that pins it (gesture(GESTURE_CTRL)) answers it. A plain right click is never a player's gesture here (a container's own right click, else the player's binding); a call that stands for one, the
 		// secondary use of a tool (try_interaction()), resolves it so.
 		if(GESTURE_CTRL)
 			return GLOB.op_intents_ctrl

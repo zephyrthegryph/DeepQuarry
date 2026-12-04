@@ -100,7 +100,7 @@ CAPABILITIES(/obj/structure/closet)
 	op("break_out", ai(), label("Break out"), wait(PROC_REF(breakout_wait), keeps = TARGET_PRESENT | ALIVE),
 		needs(req_capable(), req(PROC_REF(can_break_out))),
 		begins(MSG(closet/break_begin)), then(PROC_REF(broke_out)), logs(LOG_GAME))
-	op("devour", menu(), label("Devour Occupants"), when(PROC_REF(actor_shut_in)),
+	op("devour", menu(inspect_only = TRUE), label("Devour Occupants"), when(PROC_REF(actor_shut_in)),
 		needs(req(PROC_REF(has_prey))),
 		asks(/datum/prompt/choice/prey),
 		then(PROC_REF(devoured)))

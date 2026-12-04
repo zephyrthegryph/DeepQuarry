@@ -46,7 +46,7 @@ CAPABILITY_TYPE(cell_grid, CAP_CELL_GRID, /datum/capability/lib/cell_grid, key =
 
 /datum/capability/lib/cell_grid/entries()
 	. = list(
-		op("open", menu(), when(CAP_PROC(opens_here)), label("Look inside"), then(CAP_PROC(open_for))),
+		op("open", menu(by_key = TRUE), when(CAP_PROC(opens_here)), label("Look inside"), then(CAP_PROC(open_for))),
 		// Taking a thing out through the grid, and putting one in, of a holder that keeps it in a var: the holder's own step (an open panel, a
 		// screwdriver turned) is the `access` requirement, the same one its own ops ask today.
 		op("take_out", ai(), takes("thing"), access || list(), then(CAP_PROC(grid_take_op))),

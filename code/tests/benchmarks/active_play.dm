@@ -282,7 +282,7 @@
 	for(var/kind in click_ms)
 		metric("ap_click_[kind]_us", click_rounds ? click_ms[kind] * 1000 / click_rounds : 0, "us")
 
-	// Menu read: the right-click menu of a crewmate (what the interaction menu's window data computes), with the menu cache cold (a state
+	// Menu read: the Inspect tab's actions on a crewmate (what inspect_actions_data() computes for a shift-click), with the menu cache cold (a state
 	// change of the target since the last read) and warm (read again at once).
 	var/menu_reads = 0
 	var/menu_cold_ms = 0

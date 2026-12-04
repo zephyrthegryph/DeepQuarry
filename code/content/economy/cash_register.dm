@@ -106,7 +106,7 @@ CAPABILITIES(/obj/machinery/cash_register)
 	op("cash_register_pay", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Pay / scan"), then(PROC_REF(interaction_pay)))
 	op("cash_register_open_box_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Open cash box"), then(PROC_REF(interaction_open_box_alt)))
 	op("cash_register_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
-	op("cash_register_open_box_verb", menu(), label("Open Cash Box"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_open_box_verb)))
+	op("cash_register_open_box_verb", menu(inspect_only = TRUE), label("Open Cash Box"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_open_box_verb)))
 	op("cash_register_drop", item(/obj), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Put on the register"), then(PROC_REF(interaction_drop)))
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 

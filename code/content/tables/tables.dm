@@ -88,7 +88,7 @@ CAPABILITIES(/obj/structure/table)
 	op("flip", inputs(hand(), menu()), gesture(GESTURE_ALT_RIGHT), label("Flip table"), when(req(PROC_REF(is_flippable))),
 		needs(req(PROC_REF(actor_can_flip)), req(PROC_REF(can_flip_away))),
 		then(PROC_REF(flip_over)), says(MSG(table/flipped)))
-	op("put_back", menu(), label("Put table back"), when(req(PROC_REF(is_flipped_up))),
+	op("put_back", menu(inspect_only = TRUE), label("Put table back"), when(req(PROC_REF(is_flipped_up))),
 		needs(req(PROC_REF(actor_can_flip)), req(PROC_REF(can_put_back))),
 		then(PROC_REF(put_back)), says(MSG(table/put_back)))
 	extend("flip", needs(req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = MSG(table/hands_busy))))

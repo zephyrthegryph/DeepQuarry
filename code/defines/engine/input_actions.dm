@@ -6,12 +6,10 @@
 // Target actions: run through the target's interactions.
 /// The default interaction. Left click.
 #define INPUT_ACTION_USE "use"
-/// The secondary interaction. Alt-click, and right-click when bound.
+/// The secondary interaction. Alt-click, and a plain right click when the player binds it so.
 #define INPUT_ACTION_ALTERNATE "alternate"
 /// Alt plus right-click: the secondary alternate interaction.
 #define INPUT_ACTION_ALTERNATE_SECONDARY "alternate_secondary"
-/// List every interaction, with availability and reasons: the interaction menu (code/content/interactions/menu.dm).
-#define INPUT_ACTION_MENU "menu"
 /// Examine. Shift-click.
 #define INPUT_ACTION_INSPECT "inspect"
 /// Move or transfer one thing onto another. Drag and drop.
@@ -31,7 +29,7 @@
 /// Ctrl+middle click: admins tag the datum, everyone else pulls.
 #define INPUT_ACTION_TAG "tag"
 
-/// The click is swallowed (the extra mouse buttons).
+/// The click is swallowed (the extra mouse buttons, and by default a plain right click on what no right click of its own answers: input_right_click()).
 #define INPUT_ACTION_NONE "none"
 /// Click-table marker: use whatever the player bound right-click to.
 #define INPUT_ACTION_RIGHT_CLICK_BINDING "right_click_binding"
@@ -51,8 +49,9 @@
 
 #define INTERACTION_CATEGORIES list(INTERACTION_CAT_TOGGLE, INTERACTION_CAT_OPEN, INTERACTION_CAT_EJECT, INTERACTION_CAT_INSERT, INTERACTION_CAT_LOCK, INTERACTION_CAT_CONFIGURE, INTERACTION_CAT_REPAIR, INTERACTION_CAT_MAINTAIN, INTERACTION_CAT_ATTACK)
 
-/// What right-click can be bound to: the interaction menu, or the Alternate action.
-#define RIGHT_CLICK_BINDINGS list(INPUT_ACTION_MENU, INPUT_ACTION_ALTERNATE)
+/// What a plain right click can be bound to: nothing (the default), or the Alternate action. Either way a container's own right click opens it first
+/// (atom/proc/input_right_click(), the inbox). The right-click interaction popup is gone (2026-12): its ops are the Inspect tab's actions.
+#define RIGHT_CLICK_BINDINGS list(INPUT_ACTION_NONE, INPUT_ACTION_ALTERNATE)
 
 // Keybinding profiles: which default set a mob gets.
 #define KEYBIND_PROFILE_DEFAULT "default"

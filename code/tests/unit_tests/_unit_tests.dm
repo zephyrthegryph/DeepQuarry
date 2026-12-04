@@ -573,6 +573,7 @@
 #include "dq_inspect_panel_tests.dm"
 #include "dq_ability_panel_tests.dm"
 #include "dq_menu_applicability_tests.dm"
+#include "dq_menu_orphan_guard.dm"
 #include "dq_menu_removal_engine_tests.dm"
 #include "dq_menu_wave_world_tests.dm"
 #include "dq_menu_wave_items_tests.dm"

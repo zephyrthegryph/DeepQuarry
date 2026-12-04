@@ -24,7 +24,7 @@ CAPABILITIES(/obj/structure/disposalconstruct)
 	param(nameof(dir), pos = 2)
 	param(nameof(flipped_at_make), pos = 3)
 	param(nameof(subtype_at_make), pos = 4)
-	op("flip", menu(), label("Flip Pipe"), needs(req_adjacent(), req_capable(), req_is(nameof(anchored), FALSE, because = MSG(disposalconstruct/unfasten_first))), then(PROC_REF(disposalconstruct_verb_flip)))
+	op("flip", menu(inspect_only = TRUE), label("Flip Pipe"), needs(req_adjacent(), req_capable(), req_is(nameof(anchored), FALSE, because = MSG(disposalconstruct/unfasten_first))), then(PROC_REF(disposalconstruct_verb_flip)))
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
 	op("use_welder", lit_welder(fuel = 0), label("Weld in place"), needs(req(PROC_REF(weld_refusal))), starts(PROC_REF(weld_started)), begins(PROC_REF(weld_begins)), wait(2 SECONDS), then(PROC_REF(welder_act_tool_done)))
 

@@ -142,14 +142,14 @@
 		pass_time(wait)
 	return result
 
-/// The player picks the line `op_key` of `target`'s right-click menu. Returns the op's result.
+/// The player picks the action `op_key` of `target`'s Inspect tab (by key, ORIGIN_MENU). Returns the op's result.
 /datum/unit_test/dq_gameplay/proc/menu_pick(mob/living/H, atom/target, op_key, wait = 1)
 	var/datum/op_result/result = test_menu(H, target, op_key)
 	if(wait)
 		pass_time(wait)
 	return result
 
-/// The lines of the right-click menu the player sees on `target`: list(list("id", "name", "enabled")), available ones first.
+/// The actions the player sees in `target`'s Inspect tab: list(list("id", "name", "enabled")), available ones first.
 /datum/unit_test/dq_gameplay/proc/menu_lines(mob/living/H, atom/target)
 	var/list/data = inspect_actions_data(H, target)
 	. = list()

@@ -1,4 +1,4 @@
-// Hands and the right-click menu: a player picks an item up with a click and drops it with the drop key; a wall's menu lists each
+// Hands and the Inspect tab's actions: a player picks an item up with a click and drops it with the drop key; a wall's Inspect actions list each
 // choice once, and every choice it offers does something the player can see.
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
@@ -24,7 +24,7 @@
 	TEST_ASSERT_NULL(H.get_active_hand(), "an item two tiles away is out of reach")
 	TEST_ASSERT_EQUAL(far.loc, tile(2, 4), "and stays where it is")
 
-/// A wall's right-click menu: each line once, and each available line, picked, does something the player can observe (a message,
+/// A wall's Inspect actions: each line once, and each available line, picked, does something the player can observe (a message,
 /// a question, a timed action, a change to the wall). A line that does nothing is a broken op.
 /datum/unit_test/dq_gameplay/wall_menu
 
@@ -34,7 +34,7 @@
 	var/turf/simulated/wall/W = spot[1]
 	var/mob/living/carbon/human/H = spawn_player(spot[2])
 	var/list/lines = menu_lines(H, W)
-	TEST_ASSERT(length(lines), "the wall has a right-click menu")
+	TEST_ASSERT(length(lines), "the wall has Inspect actions")
 	var/list/names = list()
 	var/list/seen = list()
 	for(var/list/line as anything in lines)

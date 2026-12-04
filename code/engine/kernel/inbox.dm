@@ -156,11 +156,11 @@ MSG_DEF_SELF(input/flood, "You are sending input faster than the server can take
 /datum/input_event/click/proc/native_args()
 	return list("location" = location, "control" = control, "params" = params)
 
-/// The target's own answer to a plain right click first (input_right_click(): a container toggles its grid instead of the interaction menu opening), then
+/// The target's own answer to a plain right click first (input_right_click(): a container toggles its grid), then
 /// the type's click_on() entry (a driver-built click is the ops' own and runs no declared entry), then the click router.
 /datum/input_event/click/resolve()
 	if(!driven && actor && target && input_click_right_plain(params) && target.input_right_click(actor, params))
-		log_input("Input: [key_name(actor)]'s right click on [target] ([target.type]) was answered by the target itself, not the interaction menu.")
+		log_input("Input: [key_name(actor)]'s right click on [target] ([target.type]) was answered by the target itself.")
 		return null
 	if(!driven && input_dispatch(target, actor, INPUT_CLICK_ON, params, null, FALSE, native_args()))
 		return null
@@ -676,13 +676,13 @@ SYSTEM_DEF(input)
 	var/list/mods = params2list(params)
 	return !!mods["right"] && !(mods["shift"] || mods["ctrl"] || mods["alt"] || mods["middle"])
 
-/// What a plain right click on this atom does by itself, instead of what the click router would do (the interaction menu): TRUE when it did it. Content
+/// What a plain right click on this atom does by itself, instead of what the click router would do (the player's right-click binding: nothing by default): TRUE when it did it. Content
 /// overrides it (a container toggles its cell grid, code/content/inventory/cell_grid_input.dm); the host answers nothing.
 /atom/proc/input_right_click(mob/user, params)
 	return FALSE
 
 /// A plain click: the left button (or none named, a driver's click) with no modifier key. Shift, ctrl and alt (examine, pull, the alt action), the
-/// middle button (point) and the right button (the menu) are clicks of their own, never the first half of a double click a type declares.
+/// middle button (point) and the right button (a container's own right click) are clicks of their own, never the first half of a double click a type declares.
 /proc/input_click_plain(params)
 	if(!params)
 		return TRUE

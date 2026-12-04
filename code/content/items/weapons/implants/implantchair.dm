@@ -30,7 +30,7 @@ CAPABILITIES(/obj/machinery/implantchair)
 	op("put_in", item(/obj/item/grab), label("Put in chair"), then(PROC_REF(interaction_insert)))
 	// the old verbs
 	op("get_out", inputs(hand(), menu(), ui_act("get_out")), ungated(), answers(INTENT_EJECT), label("Eject occupant"), needs(req_conscious()), then(PROC_REF(interaction_get_out)))
-	op("move_inside", menu(), label("Move Inside"), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
+	op("move_inside", menu(inspect_only = TRUE), label("Move Inside"), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
 	// a person dragging themselves onto the chair sits in it, as "Move Inside" does (the occupant cannot let themselves out: go_out())
 	op("climb_in", item(/mob/living/carbon), gesture(GESTURE_DRAG), label("Move Inside"), when(PROC_REF(self_dragged)), needs(req_conscious()), then(PROC_REF(interaction_move_inside)))
 	op("open_ui_impl", hand(), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))

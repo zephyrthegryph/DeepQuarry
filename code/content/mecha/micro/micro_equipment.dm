@@ -189,7 +189,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/drill/micro)
 	return 1
 
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop)
-	op("orescoop_empty_box", menu(), label("Empty Ore compartment"), needs(req_adjacent(), req_capable()), then(PROC_REF(orescoop_empty_box)))
+	op("orescoop_empty_box", menu(inspect_only = TRUE), label("Empty Ore compartment"), needs(req_adjacent(), req_capable()), then(PROC_REF(orescoop_empty_box)))
 
 /obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/proc/empty_ore_compartment()
 	if(contents_count(src) < 1)

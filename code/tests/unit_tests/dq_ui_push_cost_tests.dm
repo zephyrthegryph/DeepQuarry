@@ -129,7 +129,7 @@
 	TEST_NOTICE(src, "UI_PUSH_COST status: [length(json_encode(payload))] bytes/push, build [round(build_ms, 0.001)] ms/push, send (unchanged after the first) [round(send_ms, 0.001)] ms/push")
 
 
-/// The op menu read the Abilities tab, the right-click menu and the Inspect tab share: a first read (a build) and a second read of the
+/// The op menu read the Abilities tab and the Inspect tab's actions share: a first read (a build) and a second read of the
 /// unchanged menu (the cache), for a human's own menu and for another human as the target. A second read that rebuilds names what defeated the
 /// cache (a read_once() sample, or the read owner whose generation moved).
 /datum/unit_test/dq_ui_push_cost_op_menu
@@ -158,7 +158,7 @@
 		op_menu(H, target, null)
 	var/warm_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) / n
 	var/rebuilt = GLOB.op_menu_builds - builds - 1
-	// A build of the menu once the world's lazy tables are warm: what a right-click on a target not yet asked about costs.
+	// A build of the menu once the world's lazy tables are warm: what a shift-click (the Inspect actions) on a target not yet asked about costs.
 	started = TICK_USAGE_REAL
 	for(var/i in 1 to n)
 		op_menu_cache_clear()
@@ -166,14 +166,14 @@
 	var/build_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) / n
 	TEST_NOTICE(src, "UI_PUSH_COST op_menu [label]: warm build [round(build_ms, 0.01)] ms")
 	TEST_NOTICE(src, "UI_PUSH_COST op_menu [label]: [length(rows)] rows, first read [round(first_ms, 0.01)] ms, unchanged read [round(warm_ms, 0.01)] ms, [rebuilt]/[n] unchanged reads rebuilt[rebuilt ? " ([why_uncached(H, target)])" : ""]")
-	// The right-click menu's open: on a target not asked about yet (the menu is built), then again (the cached menu).
+	// The Inspect actions' read: on a target not asked about yet (the menu is built), then again (the cached menu).
 	op_menu_cache_clear()
 	started = TICK_USAGE_REAL
 	var/list/menu = inspect_actions_data(H, target)
 	var/cold_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 	started = TICK_USAGE_REAL
 	inspect_actions_data(H, target)
-	TEST_NOTICE(src, "UI_PUSH_COST right-click menu [label]: open [round(cold_ms, 0.01)] ms on a new target, [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - started), 0.01)] ms again, [length(json_encode(menu))] bytes")
+	TEST_NOTICE(src, "UI_PUSH_COST inspect actions [label]: read [round(cold_ms, 0.01)] ms on a new target, [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - started), 0.01)] ms again, [length(json_encode(menu))] bytes")
 	set_global(nameof(GLOB.op_menu_builds), GLOB.op_menu_builds)
 
 /// Why the cached menu of (H, target) was not used: the read_once() sampler, or the dependency whose generation moved.

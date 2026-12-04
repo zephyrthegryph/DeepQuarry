@@ -17,7 +17,7 @@
 	log_admin(report)
 	message_admins(report)
 
-/// The click limits (a minute's and a second's worth), the open interaction menu closing and the click notice on the client's mob.
+/// The click limits (a minute's and a second's worth) and the click notice on the client's mob.
 /client/input_click_allowed(atom/object, atom/location, control, params)
 	var/mcl = CONFIG_GET(number/minute_click_limit)
 	if (!check_rights_for(src, R_HOLDER) && mcl)
@@ -57,10 +57,6 @@
 		if (clicklimiter[SECOND_COUNT] > scl)
 			to_chat(src, span_danger("Your previous click was ignored because you've done too many in a second"))
 			return FALSE
-	// Any click on the map dismisses an open interaction menu, as one dismisses BYOND's native popup
-	// (a right-click then opens the new one).
-	if(interaction_menu?.visible)
-		interaction_menu.hide()
 	// Clients cannot be hooked: the click event is emitted on the client's mob.
 	if(mob)
 		PUBLISH(mob, client_click, target_ = object, location = location, control = control, params = params, user = mob)

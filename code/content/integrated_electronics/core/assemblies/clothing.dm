@@ -64,7 +64,7 @@ CAPABILITIES(/obj/item/clothing)
 	param(nameof(default_material), pos = 1)
 	op("clothing_accessory_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 3), label("Use"), then(PROC_REF(clothing_accessory_item)))
 	op("clothing_accessory_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 3), label("Use"), then(PROC_REF(clothing_accessory_hand)))
-	op("remove_accessory", menu(), label("Remove Accessory"), when(nameof(accessories)), needs(carried()), then(PROC_REF(accessory_removal_chosen)))
+	op("remove_accessory", menu(inspect_only = TRUE), label("Remove Accessory"), when(nameof(accessories)), needs(carried()), then(PROC_REF(accessory_removal_chosen)))
 	// Alt-click takes an accessory off while there is one; with none, the clothing's own toggle answers it (priority(OP_PRIORITY_DEFAULT - 4) on
 	// the coat buttons, a visor, a mask: the menu removal plan's item toggles).
 	op("clothing_remove_accessory_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 3), label("Remove accessory"), when(nameof(accessories)), then(PROC_REF(clothing_remove_accessory_alt)))

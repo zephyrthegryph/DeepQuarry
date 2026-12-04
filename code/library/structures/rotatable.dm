@@ -16,10 +16,10 @@ CAPABILITY_TYPE(rotatable, CAP_ROTATABLE, /datum/capability/lib/rotatable, key =
 	var/list/free = while_anchored ? null : needs(req_is(nameof(/atom/movable::anchored), FALSE, because = MSG(rotatable/fastened)))
 	// The Alt + right click: a hand on the holder, ungated (turning a machine needs no power and nothing of its own working).
 	var/list/alt_right = list(inputs(hand(), menu()), ungated(), gesture(GESTURE_ALT_RIGHT))
-	. = list(op("turn_around", only_flip ? alt_right : menu(), label("Turn Around"), free, then(CAP_PROC(turned_around))))
+	. = list(op("turn_around", only_flip ? alt_right : menu(inspect_only = TRUE), label("Turn Around"), free, then(CAP_PROC(turned_around))))
 	if(!only_flip)
 		. += op("clockwise", alt_right, label("Rotate Clockwise"), free, then(CAP_PROC(turned_clockwise)))
-		. += op("counterclockwise", menu(), label("Rotate Counter Clockwise"), free, then(CAP_PROC(turned_counterclockwise)))
+		. += op("counterclockwise", menu(inspect_only = TRUE), label("Rotate Counter Clockwise"), free, then(CAP_PROC(turned_counterclockwise)))
 
 /datum/capability/lib/rotatable/proc/turned_clockwise(datum/act/op/A)
 	return turned_by(A, 270)

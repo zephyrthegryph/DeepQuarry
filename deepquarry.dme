@@ -2558,7 +2558,6 @@
 #include "code\content\datacore\record_sorting.dm"
 #include "code\content\atom\adjacent.dm"
 #include "code\content\interactions\clicks.dm"
-#include "code\content\interactions\menu.dm"
 #include "code\content\interactions\presentation.dm"
 #include "code\content\interactions\shared_effects.dm"
 #include "code\content\interactions\tools.dm"

@@ -43,7 +43,7 @@ CAPABILITIES(/obj/structure/railing)
 	climb(delay = 3.4 SECONDS, vaulting = TRUE, climbed = PROC_REF(climbed_over))
 	op("slam", item(/obj/item), stance(I_HURT), label("Slam"), then(PROC_REF(interaction_slam)))
 	op("item", item(/obj/item), stance(I_HELP, I_DISARM, I_GRAB), label("Use"), then(PROC_REF(interaction_item)))
-	op("flip", menu(), label("Flip Railing"),
+	op("flip", menu(inspect_only = TRUE), label("Flip Railing"),
 		needs(req(PROC_REF(rotation_body_ready), silent = TRUE), req(PROC_REF(physical_contact), silent = TRUE), req(PROC_REF(free_limbs)), req(PROC_REF(awake_upright), silent = TRUE),
 			req_actor_kind(/mob/living/silicon/ai, not = TRUE, because = span_notice("You need hands for this.")),
 			req(PROC_REF(flip_size), silent = TRUE), req(PROC_REF(flip_unfastened)), req(PROC_REF(flip_space))), then(PROC_REF(railing_flip_effect)))

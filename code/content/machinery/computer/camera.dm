@@ -17,7 +17,7 @@
 CAPABILITIES(/obj/machinery/computer/security)
 	configure(light_glow(color = "#a91515"))
 	owns_one(nameof(camera), /datum/tgui_module/camera, starts = PROC_REF(make_camera))
-	op("station_map", menu(), label(".map"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_station_map)))
+	op("station_map", menu(inspect_only = TRUE), label(".map"), needs(req_adjacent(), req_capable()), then(PROC_REF(interaction_station_map)))
 	op("open_ui_impl", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	op("security_robot_use", remote(), when(req_actor_kind(/mob/living/silicon/robot)), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(security_robot_use)))
 

@@ -1,7 +1,7 @@
 // The simple_mob abilities that used to be verbs are menu ops now. Each op carries its old verb's guard as a requirement (a refusal is a
 // requirement, not a message-and-return in the handler), so these tests check the effect of a committed op and the refusal reason of a blocked one.
 
-/// Runs the menu op `key` for `actor` on itself, the way the context menu does.
+/// Runs the menu op `key` for `actor` on itself, the way its ability button or the Inspect tab does (by key, ORIGIN_MENU).
 /datum/unit_test/proc/dq_ability_menu_op(mob/actor, key)
 	return perform_op(actor, actor, key, null, ORIGIN_MENU)
 
@@ -106,10 +106,10 @@
 	var/datum/op_result/knock = dq_ability_menu_op(B, "knockout_victim")
 	TEST_ASSERT_EQUAL(knock?.outcome, ACT_REFUSED, "a borer inside a host cannot knock anyone out")
 
-/// menu(desc =) is the hover text a verb's `set desc` used to be: op_menu() carries it as the row's "desc" and the Menu's data passes it on.
-/datum/unit_test/dq_ability_ops_menu_desc_reaches_the_menu
+/// menu(desc =) is the hover text a verb's `set desc` used to be: op_menu() carries it as the row's "desc" and the Inspect actions' data passes it on.
+/datum/unit_test/dq_ability_ops_menu_desc_reaches_inspect
 
-/datum/unit_test/dq_ability_ops_menu_desc_reaches_the_menu/Run()
+/datum/unit_test/dq_ability_ops_menu_desc_reaches_inspect/Run()
 	var/mob/living/simple_mob/animal/space/bear/B = allocate(/mob/living/simple_mob/animal/space/bear, test_floor())
 	var/found = FALSE
 	for(var/list/row as anything in op_menu(B, B, null))
@@ -123,7 +123,7 @@
 	for(var/list/entry as anything in data["available"] + data["blocked"])
 		if(entry["id"] == "berserk" && istext(entry["desc"]))
 			menu_has_desc = TRUE
-	TEST_ASSERT(menu_has_desc, "the Menu's data passes the description on")
+	TEST_ASSERT(menu_has_desc, "the Inspect actions' data passes the description on")
 
 /// The AI's hardlight nom is refused while it has no hologram out, and the refusal says why.
 /datum/unit_test/dq_ability_ops_holo_nom_requires_hologram

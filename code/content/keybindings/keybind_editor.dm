@@ -50,7 +50,7 @@ CAPABILITIES(/datum/keybind_editor)
 			list("id" = KEYBIND_PROFILE_ROBOT, "name" = "Cyborg"),
 		),
 		"right_click_options" = list(
-			list("id" = INPUT_ACTION_MENU, "name" = "Menu (the interaction menu)"),
+			list("id" = INPUT_ACTION_NONE, "name" = "Nothing (containers still open)"),
 			list("id" = INPUT_ACTION_ALTERNATE, "name" = "Alternate (same as Alt-click)"),
 		),
 		"max_keys" = KEYBIND_MAX_KEYS,

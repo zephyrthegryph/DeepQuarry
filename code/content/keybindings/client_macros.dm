@@ -16,7 +16,7 @@
 /// What the player bound right-click to.
 /client/proc/right_click_binding()
 	var/binding = prefs?.right_click_binding
-	return (binding in RIGHT_CLICK_BINDINGS) ? binding : INPUT_ACTION_MENU
+	return (binding in RIGHT_CLICK_BINDINGS) ? binding : INPUT_ACTION_NONE
 
 /**
  * The winset() calls that put `macros` into the skin's macro set, replacing the
@@ -53,8 +53,8 @@
 	var/list/overrides = keybinding_overrides()
 	var/list/macros = keybinding_macros(profile, overrides)
 
-	// Right-click always reaches the router: Menu opens the interaction menu,
-	// which replaces BYOND's native verb popup.
+	// Right-click always reaches the input layer (BYOND's native verb popup stays off): a container opens on it, and anything else does what the
+	// player bound right-click to (nothing by default).
 	for(var/list/call_args as anything in keybinding_winset_calls(macros, keybind_macro_count))
 		winset(src, call_args[1], call_args[2])
 
@@ -93,5 +93,5 @@
 		lines += "\t[jointext(keys, ", ")] = [binding.name]"
 	lines += "<b>Mouse</b>"
 	lines += "\tClick = use; Shift+Click = examine; Alt+Click = alternate; Ctrl+Click = pull"
-	lines += "\tRight-click = [right_click_binding() == INPUT_ACTION_MENU ? "menu" : "alternate"]"
+	lines += "\tRight-click = open a container; elsewhere [right_click_binding() == INPUT_ACTION_ALTERNATE ? "alternate" : "nothing"]. Shift+Click's Inspect tab lists every action"
 	to_chat(src, span_purple(jointext(lines, "\n")))

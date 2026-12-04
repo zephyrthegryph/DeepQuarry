@@ -1,4 +1,4 @@
-// The right-click Menu shows only what makes sense for the actor: an op refused for who the actor is or what the target is (FAILS_HIDDEN) is left out,
+// The Inspect tab's actions (op_menu(), the list the right-click popup once showed) show only what makes sense for the actor: an op refused for who the actor is or what the target is (FAILS_HIDDEN) is left out,
 // an op refused for the state of things is listed greyed with the reason, and an op that asked (menu(hint_tool = TRUE)) is listed greyed
 // "needs a <tool>" while the tool is not held.
 
@@ -148,22 +148,22 @@ CAPABILITIES(/obj/dq_menu_probe)
 				TEST_ASSERT(row["reason"] != no_rights, "[actor.type] on [target.type]: \"[row["label"]]\" is not greyed for lacking admin rights")
 	TEST_ASSERT(checked, "the menus had rows to look at")
 
-/// The Menu's text is plain: markup in a description or reason is stripped and entities decoded, never sent as tags.
-/datum/unit_test/dq_interaction_menu_plain_text
+/// The Inspect actions' text is plain: markup in a description or reason is stripped and entities decoded, never sent as tags.
+/datum/unit_test/dq_inspect_actions_plain_text
 
-/datum/unit_test/dq_interaction_menu_plain_text/Run()
+/datum/unit_test/dq_inspect_actions_plain_text/Run()
 	TEST_ASSERT_EQUAL(inspect_plain("<span class='warning'>It&#39;s <b>shut</b>.</span>"), "It's shut.", "tags are stripped and entities decoded")
 	TEST_ASSERT_NULL(inspect_plain("<br>"), "markup alone leaves nothing")
 	TEST_ASSERT_NULL(inspect_plain(null), "no text stays none")
 
-/// A self Menu lists no legacy verbs (the user's own verbs are the verb panel's).
-/datum/unit_test/dq_interaction_menu_self_no_verbs
+/// The Inspect actions on oneself list no legacy verbs (the user's own verbs are the verb panel's).
+/datum/unit_test/dq_inspect_actions_self_no_verbs
 
-/datum/unit_test/dq_interaction_menu_self_no_verbs/Run()
+/datum/unit_test/dq_inspect_actions_self_no_verbs/Run()
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	var/list/own = inspect_actions_data(H, H)
-	TEST_ASSERT_EQUAL(length(own["verbs"]), 0, "a self menu lists no legacy verbs: [json_encode(own["verbs"])]")
+	TEST_ASSERT_EQUAL(length(own["verbs"]), 0, "the actions on oneself list no legacy verbs: [json_encode(own["verbs"])]")
 	TEST_ASSERT(inspect_is_self(H, H), "the user's own mob is self")
 	var/mob/living/carbon/human/other = allocate(/mob/living/carbon/human, T)
 	TEST_ASSERT(!inspect_is_self(H, other), "another mob is not self")
