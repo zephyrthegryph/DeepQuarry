@@ -333,6 +333,7 @@ CAPABILITIES(/transformation/stack/wood_sif__alien_wood_floor_tile)
 			subject = /datum/material/wood/sif,
 			max_made = 20,
 			pass_color = FALSE,
+			recycle = STACK_MATERIAL_SELF,
 			drops = list("wood floor tile", "large wood floor tile", "parquet wood floor tile", "tiled wood floor tile", "vertical wood floor tile", "vertical large wood floor tile", "wooden chair"))))
 
 /transformation/stack/wood_sif__large_alien_wood_floor_tile
@@ -341,7 +342,8 @@ CAPABILITIES(/transformation/stack/wood_sif__large_alien_wood_floor_tile)
 		chosen = chosen(title = "large alien wood floor tile",
 			subject = /datum/material/wood/sif,
 			max_made = 20,
-			pass_color = FALSE)))
+			pass_color = FALSE,
+			recycle = STACK_MATERIAL_SELF)))
 
 /transformation/stack/wood_sif__alien_wood_parquet_tile
 CAPABILITIES(/transformation/stack/wood_sif__alien_wood_parquet_tile)
@@ -349,7 +351,8 @@ CAPABILITIES(/transformation/stack/wood_sif__alien_wood_parquet_tile)
 		chosen = chosen(title = "alien wood parquet tile",
 			subject = /datum/material/wood/sif,
 			max_made = 20,
-			pass_color = FALSE)))
+			pass_color = FALSE,
+			recycle = STACK_MATERIAL_SELF)))
 
 /transformation/stack/wood_sif__tiled_alien_wood_floor_tile
 CAPABILITIES(/transformation/stack/wood_sif__tiled_alien_wood_floor_tile)
@@ -357,7 +360,8 @@ CAPABILITIES(/transformation/stack/wood_sif__tiled_alien_wood_floor_tile)
 		chosen = chosen(title = "tiled alien wood floor tile",
 			subject = /datum/material/wood/sif,
 			max_made = 20,
-			pass_color = FALSE)))
+			pass_color = FALSE,
+			recycle = STACK_MATERIAL_SELF)))
 
 /transformation/stack/wood_sif__vertical_alien_wood_floor_tile
 CAPABILITIES(/transformation/stack/wood_sif__vertical_alien_wood_floor_tile)
@@ -365,7 +369,8 @@ CAPABILITIES(/transformation/stack/wood_sif__vertical_alien_wood_floor_tile)
 		chosen = chosen(title = "vertical alien wood floor tile",
 			subject = /datum/material/wood/sif,
 			max_made = 20,
-			pass_color = FALSE)))
+			pass_color = FALSE,
+			recycle = STACK_MATERIAL_SELF)))
 
 /transformation/stack/wood_sif__vertical_large_alien_wood_floor_tile
 CAPABILITIES(/transformation/stack/wood_sif__vertical_large_alien_wood_floor_tile)
@@ -373,7 +378,8 @@ CAPABILITIES(/transformation/stack/wood_sif__vertical_large_alien_wood_floor_til
 		chosen = chosen(title = "vertical large alien wood floor tile",
 			subject = /datum/material/wood/sif,
 			max_made = 20,
-			pass_color = FALSE)))
+			pass_color = FALSE,
+			recycle = STACK_MATERIAL_SELF)))
 
 /datum/material/wood/hardwood
 	name = MAT_HARDWOOD

@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "Alien wood floor tiles are now recycled into alien wood instead of plain wood, so crafting and recycling them no longer duplicates material."
