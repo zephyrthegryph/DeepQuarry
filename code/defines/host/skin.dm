@@ -4,7 +4,6 @@
 
 // Windows
 #define SKIN_MAINWINDOW "mainwindow"
-#define SKIN_TGUI_SHOCK "tgui_shock"
 #define SKIN_ASSET_CACHE_BROWSER "asset_cache_browser"
 #define SKIN_OUTPUT_PANE "outputwindow"
 #define SKIN_STAT_PANE "statwindow"

@@ -106,8 +106,6 @@
 #define SC_DELETE_MESSAGE "sc_del"
 
 // General Message Options
-#define TASTE_FLAVOR "setflavor"
-#define SMELL_FLAVOR "setsmell"
 
 // General Examine Messages
 #define GENERAL_EXAMINE_NUTRI "en"

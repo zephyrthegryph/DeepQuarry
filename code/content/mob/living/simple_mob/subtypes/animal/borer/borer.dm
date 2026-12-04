@@ -418,7 +418,7 @@
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(isnewplayer(M))
 			continue
-		else if(M.stat == DEAD && M.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears))
+		else if(M.stat == DEAD && M.client)
 			to_chat(M, "[src.true_name] whispers to [host], \"[message]\"")
 
 /datum/decl/mob_organ_names/borer

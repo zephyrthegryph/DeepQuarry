@@ -345,55 +345,24 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 	else
 		return 1 //If we're in nullspace, then forget it.
 
-	//Remember the speech images so we can remove them later and they can get GC'd
-	var/list/images_to_clients = list()
-
-	//The 'post-say' static speech bubble
-	var/speech_bubble_test = say_test(message)
-	var/speech_type = bio.custom_speech_bubble
-	if(!speech_type || speech_type == "default")
-		speech_type = speech_bubble_appearance()
-	var/image/speech_bubble = generate_speech_bubble(src, "[speech_type][speech_bubble_test]")
-	var/sb_alpha = 255
-	var/atom/loc_before_turf = src
-	if(isbelly(loc))
-		speech_bubble.pixel_y = -13 //teehee
-	while(loc_before_turf && !isturf(loc_before_turf.loc))
-		loc_before_turf = loc_before_turf.loc
-		sb_alpha -= 50
-		if(sb_alpha < 0)
-			break
-	image_anchor(speech_bubble, loc_before_turf)
-	speech_bubble.alpha = CLAMP(sb_alpha, 0, 255)
-	images_to_clients[speech_bubble] = list()
-
 	//Main 'say' and 'whisper' message delivery
 	for(var/mob/M in listening)
 		if(QDELETED(M))
 			continue
 
 		// Ghosts don't hear whispers
-		if(whispering && isobserver(M) && (!M.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears) || \
-		(!(client?.prefs?.read_preference(/datum/preference/toggle/whisubtle_vis) || (isbelly(M.loc) && src == M.loc:owner))  && !check_rights_for(M.client, R_HOLDER))))
+		if(whispering && isobserver(M) && (!M.client || \
+		(!(isbelly(M.loc) && src == M.loc:owner) && !check_rights_for(M.client, R_HOLDER))))
 			M.show_message(span_game(span_say(span_name(src.name) + " [w_not_heard].")), 2)
 			continue
 
 		var/dst = get_dist(get_turf(M),get_turf(src))
-		var/runechat_enabled = M.client?.prefs?.read_preference(/datum/preference/toggle/runechat_mob)
 
 		if(dst <= message_range || (M.stat == DEAD && !STATE_GET(src, mob_misc, forbid_seeing_deadchat))) //Inside normal message range, or dead with ears (handled in the view proc)
-			if(M.hear_say(message_pieces, verb, italics, src, speech_sound, sound_vol))
-				if(M.client && !runechat_enabled)
-					var/image/I1 = listening[M] || speech_bubble
-					images_to_clients[I1] |= M.client
-					M << I1
+			M.hear_say(message_pieces, verb, italics, src, speech_sound, sound_vol)
 		if(whispering && !isobserver(M)) //Don't even bother with these unless whispering
 			if(dst > message_range && dst <= w_scramble_range) //Inside whisper scramble range
-				if(M.hear_say(stars_all(message_pieces), verb, italics, src, speech_sound, sound_vol*0.2))
-					if(M.client && !runechat_enabled)
-						var/image/I2 = listening[M] || speech_bubble
-						images_to_clients[I2] |= M.client
-						M << I2
+				M.hear_say(stars_all(message_pieces), verb, italics, src, speech_sound, sound_vol*0.2)
 			if(dst > w_scramble_range && dst <= world.view) //Inside whisper 'visible' range
 				M.show_message(span_game(span_say(span_name(name) + " [w_not_heard].")), 2)
 
@@ -404,10 +373,6 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 		var/dst = get_dist(get_turf(O),get_turf(src))
 		if(dst <= message_range)
 			O.hear_talk(src, message_pieces, verb)
-
-	// Remove the speech images later. The global owner: the images must leave the clients'
-	// screens even if the speaker is deleted first.
-	queue_speech_images(images_to_clients)
 
 	//Log the message to file
 	if(message_mode)

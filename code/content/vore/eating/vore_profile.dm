@@ -11,8 +11,8 @@
 	var/allowmobvore = TRUE				// Will simplemobs attempt to eat the mob?
 	var/permit_healbelly = TRUE
 	var/allowtemp = TRUE				// Can they be affected by belly temperature?
-	var/vore_taste = null				// What the character tastes like
-	var/vore_smell = null				// What the character smells like
+	var/vore_taste = VORE_FLAVOR_DEFAULT	// What the character tastes like
+	var/vore_smell = VORE_FLAVOR_DEFAULT	// What the character smells like
 	var/noisy = FALSE					// Toggle audible hunger.
 	var/show_vore_fx = TRUE				// Show belly fullscreens
 	var/selective_preference = DM_DEFAULT	// Preference for selective bellymode

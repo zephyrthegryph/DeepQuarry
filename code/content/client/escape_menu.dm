@@ -33,7 +33,7 @@ GLOBAL_LIST_INIT(escape_menu_targets, list(
 	"display" = list("section" = "Visual options", "label" = "Icon size, scaling and fullscreen", "icon" = "display", "tooltip" = "Opens the side panel's Game page: icon size, scaling mode, text mode and fullscreen.", "proc" = TYPE_PROC_REF(/client, open_display_options)),
 	"fit_viewport" = list("section" = "Visual options", "label" = "Fit viewport", "icon" = "expand", "tooltip" = "Fits the map's width to the viewport.", "command" = "fit-viewport", "stay" = TRUE),
 	"fullscreen" = list("section" = "Visual options", "label" = "Toggle fullscreen", "icon" = "window-maximize", "tooltip" = "Borderless fullscreen on or off (also in Game options).", "command" = "toggle-fullscreen", "stay" = TRUE),
-	"graphics" = list("section" = "Visual options", "label" = "FPS, UI scale and ambient occlusion", "icon" = "sliders", "tooltip" = "These are in the Game options window, under Gameplay and UI.", "command" = "game-options"),
+	"graphics" = list("section" = "Visual options", "label" = "FPS and UI scale", "icon" = "sliders", "tooltip" = "These are in the Game options window, under Gameplay and UI.", "command" = "game-options"),
 	"volume" = list("section" = "Sound", "label" = "Volume mixer", "icon" = "volume-high", "tooltip" = "Volume of each sound channel. The sound toggles are in Game options.", "proc" = TYPE_PROC_REF(/client, open_volume_panel)),
 	"wiki" = list("section" = "Help", "label" = "Station wiki", "icon" = "book", "tooltip" = "Every department's reference, guides and lore.", "command" = "station-wiki"),
 	"help" = list("section" = "Help", "label" = "Request help", "icon" = "circle-question", "tooltip" = "Ask the staff or a mentor for help.", "command" = "request-help"),

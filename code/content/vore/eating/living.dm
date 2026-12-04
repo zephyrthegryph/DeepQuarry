@@ -356,6 +356,13 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	var/datum/vore_preferences/P = client.prefs_vr
 
 	record_import(vore_prefs, P)
+	// The taste and smell are the character's own settings, not part of the vore save.
+	var/datum/preferences/character = client.prefs
+	if(character)
+		var/taste = "[character.read_preference(/datum/preference/text/living/vore_taste)]"
+		var/smell = "[character.read_preference(/datum/preference/text/living/vore_smell)]"
+		vore_prefs.vore_taste = taste
+		vore_prefs.vore_smell = smell
 	STATE_SET(src, spont_belly, spont_belly_rear, P.spont_belly_rear)
 	STATE_SET(src, spont_belly, spont_belly_left, P.spont_belly_left)
 	STATE_SET(src, spont_belly, spont_belly_front, P.spont_belly_front)
@@ -1224,10 +1231,6 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	if(!user)
 		CRASH("display_voreprefs() was called without an associated user.")
 	var/dat = "<br>" + span_bold("[src]'s vore preferences") + "<br><br>"
-	if(!client?.prefs?.read_preference(/datum/preference/toggle/show_ooc))
-		dat += span_red(span_bold("OOC DISABLED")) + "<br>"
-	if(!client?.prefs?.read_preference(/datum/preference/toggle/show_looc))
-		dat += span_red(span_bold("LOOC DISABLED")) + "<br>"
 	dat += span_bold("Devourable:") + " [vore_prefs.devourable ? span_green("Enabled") : span_red("Disabled")]<br>"
 	if(vore_prefs.devourable)
 		dat += span_bold("Healbelly permission:") + " [vore_prefs.permit_healbelly ? span_green("Allowed") : span_red("Disallowed")]<br>"

@@ -599,10 +599,10 @@ GLOBAL_LIST_INIT(dq_builtin_client_commands, list(".northeast", ".northwest", ".
 	TEST_ASSERT(!(ADMIN_CHANNEL in GLOB.chat_input_channels), "the admin channel is not a chat input channel")
 	var/datum/preferences/dq_test_stub/P = new()
 	var/list/save = list("TGUI_SAY" = 1, "TGUI_SAY_LIGHT_MODE" = 0, "tgui_say_height" = 1, "tgui_say_width" = 360, "tgui_say_emotes" = 1, "CHAT_INLINE_INPUT" = 1, "TGUI_SAY_PREVIEW" = 1)
-	save["CHAT_OOC"] = 1
+	save["client_fps"] = 30
 	P.drop_retired_player_keys(save)
 	TEST_ASSERT_EQUAL(length(save), 1, "an old save's say popup keys are dropped")
-	TEST_ASSERT(save["CHAT_OOC"] == 1, "a live setting is kept")
+	TEST_ASSERT(save["client_fps"] == 30, "a live setting is kept")
 
 /// The chat input row shows only the channels the speaker can use now, from the server: the lobby has OOC only; a body speaks, emotes,
 /// whispers and uses LOOC; Radio needs a headset.

@@ -252,7 +252,6 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	winset(src, null, list("browser-options" = "find,refresh"))
 
 	// Instantiate tgui panel
-	rel_set(src, nameof(tgui_shocker), new /datum/tgui_shock(src, SKIN_TGUI_SHOCK))
 	initialize_commandbar_spy()
 	rel_set(src, nameof(tgui_panel), new /datum/tgui_panel(src, SKIN_CHAT_BROWSER))
 
@@ -333,8 +332,6 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	stat_panel_open(src)
 	// The chat: a tgui window too (chat_ui.dm), docked in the column unless the player floated it.
 	chat_ui_open(src)
-
-	tgui_shocker.initialize()
 
 	rel_set(src, nameof(loot_panel), new /datum/lootpanel(src))
 

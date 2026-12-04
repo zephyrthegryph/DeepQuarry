@@ -31,3 +31,11 @@ export const windowflashing: FeatureToggle = {
   `,
   component: CheckboxInput,
 };
+
+export const BORDERLESS_FULLSCREEN: FeatureToggle = {
+  name: 'Borderless fullscreen',
+  category: 'UI',
+  description:
+    'Puts the game window in borderless fullscreen on the monitor it is on.',
+  component: CheckboxInput,
+};

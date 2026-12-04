@@ -54,9 +54,6 @@
 			nif_software = nifsofts
 			nif_savedata = M.nif.save_data.Copy()
 
-	if(istype(M,/mob) && !M.read_preference(/datum/preference/toggle/autotranscore))
-		do_notify = FALSE
-
 	STAMP(src, last_update, CLOCK_WORLD)
 
 	if(add_to_db)

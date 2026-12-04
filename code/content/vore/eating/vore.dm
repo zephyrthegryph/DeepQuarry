@@ -98,8 +98,6 @@
 	var/persistend_edit_mode = FALSE
 
 	var/list/belly_prefs
-	var/vore_taste = "nothing in particular"
-	var/vore_smell = "nothing in particular"
 
 	var/selective_preference = DM_DEFAULT
 	var/size_strip_preference = SIZESTRIP_NONE
@@ -152,6 +150,19 @@
 	path = "data/player_saves/[copytext(ckey,1,2)]/[ckey]/vore/[filename][slot].[ext]"
 
 
+/// Saves from before the taste and smell moved to the character settings: when the character's save has no value of its own, the
+/// vore save's text becomes it, once (the vore save stops holding them the next time it is written).
+/datum/vore_preferences/proc/migrate_flavor_to_character(list/json_from_file, datum/preferences/character)
+	if(!character)
+		return
+	var/static/list/moved = list("vore_taste" = /datum/preference/text/living/vore_taste, "vore_smell" = /datum/preference/text/living/vore_smell)
+	for(var/key in moved)
+		var/old_text = json_from_file[key]
+		if(!istext(old_text) || !length(old_text) || character.read_preference(moved[key]) != VORE_FLAVOR_DEFAULT)
+			continue
+		log_vore("[client_ckey]: [key] moves from the vore save to the character save of slot [slot].")
+		character.update_preference_by_type(moved[key], old_text)
+
 /datum/vore_preferences/proc/load_vore()
 	if(!client() || !client_ckey)
 		return FALSE //No client, how can we save?
@@ -183,8 +194,7 @@
 	digest_leave_remains = json_from_file["digest_leave_remains"]
 	allowmobvore = json_from_file["allowmobvore"]
 	allowtemp = json_from_file["allowtemp"]
-	vore_taste = json_from_file["vore_taste"]
-	vore_smell = json_from_file["vore_smell"]
+	migrate_flavor_to_character(json_from_file, client().prefs)
 	permit_healbelly = json_from_file["permit_healbelly"]
 	noisy = json_from_file["noisy"]
 	selective_preference = json_from_file["selective_preference"]
@@ -405,8 +415,6 @@
 			"digest_leave_remains"	= digest_leave_remains,
 			"allowmobvore"			= allowmobvore,
 			"allowtemp"				= allowtemp,
-			"vore_taste"			= vore_taste,
-			"vore_smell"			= vore_smell,
 			"permit_healbelly"		= permit_healbelly,
 			"noisy" 				= noisy,
 			"noisy_full" 			= noisy_full,

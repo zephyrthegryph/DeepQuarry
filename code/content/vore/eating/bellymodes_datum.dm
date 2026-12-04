@@ -75,7 +75,6 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 	// (/obj/belly/breath_quality_for()).
 	var/actual_tox = B.digest_tox > 0 ? L.injure(INJURY_TOXIN, B.digest_tox * delta_factor, source = B, flags = INJURE_CONTINUOUS) : 0
 	var/actual_clone = B.digest_clone > 0 ? L.injure(INJURY_CELLULAR, B.digest_clone * delta_factor, source = B, flags = INJURE_CONTINUOUS) : 0
-	L.attempt_multishock(SHOCKFLAG_DIGESTION)
 	// Send a message when a prey-thing goes down (crit, or knocked out of consciousness).
 	if(iscarbon(L) && L.stat != DEAD && ((!was_critical && L.is_critical()) || (oldstat == CONSCIOUS && L.stat == UNCONSCIOUS)))
 		to_chat(B.owner, span_notice("You feel [L] go still within your [lowertext(B.name)]."))

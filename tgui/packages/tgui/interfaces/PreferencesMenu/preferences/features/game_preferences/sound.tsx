@@ -23,7 +23,7 @@ export const SOUND_LOBBY: FeatureToggle = {
 
 export const sound_instruments: Feature<number> = {
   name: 'Instruments volume',
-  category: 'SOUND',
+  category: 'SOUNDS',
   description: 'Volume of instruments.',
   component: FeatureSliderInput,
 };

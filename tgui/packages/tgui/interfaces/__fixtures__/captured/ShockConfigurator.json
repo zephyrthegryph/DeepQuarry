@@ -1,9 +1,0 @@
-{
-	"port": 8765,
-	"connected": 0,
-	"intensity": 15,
-	"duration": 1,
-	"selectedDevice": -1,
-	"availableDevices": null,
-	"enabledFlags": 0
-}

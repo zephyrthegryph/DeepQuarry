@@ -18,10 +18,6 @@
 		to_chat(src, span_danger("You cannot send deadchat emotes (muted)."))
 		return
 
-	if(!client?.prefs?.read_preference(/datum/preference/toggle/show_dsay))
-		to_chat(src, span_danger("You have deadchat muted."))
-		return
-
 	if(!admin_require(client, R_HOLDER, "emote_dead", FALSE))
 		if(!CONFIG_GET(flag/dsay_allowed))
 			to_chat(src, span_danger("Deadchat is globally muted."))

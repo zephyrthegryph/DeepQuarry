@@ -1,7 +1,6 @@
 /**
  * The Inspect panel: examining something fills the "Inspect" tab of the stat panel (the right side panel) and switches
- * to it, instead of printing the examine text to chat. A player who prefers chat sets the "examine in chat"
- * preference (/datum/preference/toggle/examine_in_chat); nothing is lost either way.
+ * to it, instead of printing the examine text to chat.
  *
  * One panel per client (the client owns it). The data goes to the stat panel as an "update_inspect" message
  * (tgui-panel/statpanel); its buttons come back as "Inspect-Act" messages (/client/on_stat_panel_message). The target's
@@ -307,11 +306,11 @@ CAPABILITIES(/datum/inspect_portrait_job)
 		panel_lines += clean
 	return list(panel_lines, chat_lines)
 
-/// Whether this mob gets examines in the panel (a client that has not asked for chat) rather than as chat text.
+/// Whether this mob gets examines in the panel (any mob with a client) rather than as chat text.
 /mob/proc/examine_to_panel()
 	if(!client)
 		return FALSE
-	return !client.prefs?.read_preference(/datum/preference/toggle/examine_in_chat)
+	return TRUE
 
 /// Opens (or updates) this mob's Inspect panel on `A`. Links the panel cannot carry are printed to chat.
 /mob/proc/examine_in_panel(atom/A)

@@ -174,8 +174,6 @@ export const nutriTimeToText = {
 } as const;
 
 export const aestehticTabsToIcons = {
-  'Set Taste': 'grin-tongue',
-  'Set Smell': 'wind',
   'Set Nutrition Examine': 'flask',
   'Set Weight Examine': 'weight-hanging',
 } as const;

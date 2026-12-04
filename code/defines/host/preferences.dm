@@ -1,9 +1,3 @@
-// Modes for examine text output
-#define EXAMINE_MODE_SLIM		 "Slim"
-#define EXAMINE_MODE_VERBOSE	 "Verbose"
-#define EXAMINE_MODE_SWITCH_TO_PANEL "Switch To Panel"
-
-
 // Modes for parsing multilingual speech
 #define MULTILINGUAL_DEFAULT			"Default"
 #define MULTILINGUAL_SPACE				"Space"
@@ -89,12 +83,6 @@
 
 /// Will be put under the game preferences window.
 #define PREFERENCE_CATEGORY_GAME_PREFERENCES "game_preferences"
-
-/// The windows the Game Preferences window opens with a button.
-#define PREF_TOOL_VOLUME "volume"
-#define PREF_TOOL_KEYBINDS "keybinds"
-#define PREF_TOOL_SHOCK "shock"
-#define PREF_TOOL_IGNORE "ignore"
 
 /// These will show in the list to the right of the character preview.
 #define PREFERENCE_CATEGORY_SECONDARY_FEATURES "secondary_features"

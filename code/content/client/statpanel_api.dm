@@ -51,7 +51,7 @@
 	else if(REGISTRY_COUNT(REGISTRY_SDQL2_QUERIES) && target.stat_tab == "SDQL2")
 		set_SDQL2_tab(target)
 
-/datum/system/statpanels/proc/set_examine_tab(client/target, refresh_only = FALSE)
+/datum/system/statpanels/proc/set_examine_tab(client/target)
 	var/description_holders = target.description_holders
 	var/list/examine_update = list()
 
@@ -91,11 +91,7 @@
 	if(description_holders["antag"])
 		examine_update += span_red(span_bold("[description_holders["antag"]]")) + "<br />" //Red, malicious antag-related text
 
-	var/update_panel = FALSE
-	if(!refresh_only && target.prefs?.read_preference(/datum/preference/choiced/examine_mode) == EXAMINE_MODE_SWITCH_TO_PANEL)
-		update_panel = TRUE
-
-	target.stat_panel.send_message("update_examine", list("EX" = examine_update, "UPD" = update_panel))
+	target.stat_panel.send_message("update_examine", list("EX" = examine_update, "UPD" = FALSE))
 
 /// The portrait of what this mob's client is examining landed: the Examine tab swaps the placeholder for it in place (when it is still that atom).
 /mob/proc/examine_portrait_landed(datum/portrait/P)
@@ -106,4 +102,4 @@
 		return
 	set_cached_examine_icon(shown, P.picture, 50 SECONDS)
 	client.examine_icon = null
-	SSstatpanels.set_examine_tab(client, refresh_only = TRUE)
+	SSstatpanels.set_examine_tab(client)

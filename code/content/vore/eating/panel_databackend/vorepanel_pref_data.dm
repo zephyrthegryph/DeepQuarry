@@ -63,8 +63,6 @@
 		)
 	)
 
-#define SET_TASTE "Set Taste"
-#define SET_SMELL "Set Smell"
 #define SET_NUTRITION_EX "Set Nutrition Examine"
 #define SET_WEIGHT_EX "Set Weight Examine"
 
@@ -86,22 +84,12 @@
 
 /datum/vore_look/proc/compile_aesthetic_messages(mob/owner)
 	if(!aset_message_subtab)
-		set_aset_message_subtab(SET_TASTE)
+		set_aset_message_subtab(SET_NUTRITION_EX)
 	var/list/tab_data = list(
-		"possible_messages" = list(SET_TASTE, SET_SMELL, SET_NUTRITION_EX, SET_WEIGHT_EX),
+		"possible_messages" = list(SET_NUTRITION_EX, SET_WEIGHT_EX),
 		"aest_subtab" = aset_message_subtab
 		)
 	switch(aset_message_subtab)
-		if(SET_TASTE)
-			tab_data["max_length"] = FLAVOR_MAX
-			tab_data["active_message"] = owner.vore_prefs.vore_taste
-			tab_data["set_action"] = TASTE_FLAVOR
-			tab_data["tooltip"] = "What your character tastes like. This text will be printed to the pred after 'X tastes of...' so just put something like 'strawberries and cream'"
-		if(SET_SMELL)
-			tab_data["max_length"] = FLAVOR_MAX
-			tab_data["active_message"] = owner.vore_prefs.vore_smell
-			tab_data["set_action"] = SMELL_FLAVOR
-			tab_data["tooltip"] = "What your character smells like. This text will be printed to the pred after 'X smells of...' so just put something like 'strawberries and cream'"
 		if(SET_NUTRITION_EX)
 			tab_data["max_length"] = BELLIES_EXAMINE_MAX
 			tab_data["active_message"] = owner.vore_prefs.nutrition_messages
@@ -124,7 +112,5 @@
 			tab_data["button_tooltip"] = "the weight messages on examine." // those will automatically be preceeded by Enables / Disables!
 	return tab_data
 
-#undef SET_TASTE
-#undef SET_SMELL
 #undef SET_NUTRITION_EX
 #undef SET_WEIGHT_EX

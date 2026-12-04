@@ -30,10 +30,10 @@
 
 /datum/unit_test/dq_retired_player_keys_drop/Run()
 	var/datum/preferences/dq_test_stub/P = new()
-	var/list/save = list("SHOW_PROGRESS" = 1, "vvdark" = 0, "CHAT_OOC" = 1)
+	var/list/save = list("SHOW_PROGRESS" = 1, "vvdark" = 0, "client_fps" = 30)
 	P.drop_retired_player_keys(save)
 	TEST_ASSERT(!("SHOW_PROGRESS" in save) && !("vvdark" in save), "retired keys are dropped")
-	TEST_ASSERT(save["CHAT_OOC"] == 1, "a live setting is kept")
+	TEST_ASSERT(save["client_fps"] == 30, "a live setting is kept")
 	for(var/key in GLOB.preference_entries_by_key)
 		TEST_ASSERT(!(key in GLOB.retired_player_pref_keys) && !(key in GLOB.retired_character_pref_keys), "[key] is a live setting and is not retired")
 
@@ -279,3 +279,53 @@
 		var/list/thumbs = pref.get_pref_thumbnails(P)
 		var/list/none = islist(thumbs) ? thumbs[none_keys[type]] : null
 		TEST_ASSERT(islist(none) && length(none["layers"]), "[type]: [none_keys[type]] has the body's layers")
+
+/// The Game Options cleanup: a save from before it, holding every removed setting, still loads; the settings leave the save and have no preference left.
+/datum/unit_test/dq_game_options_cleanup_old_save_loads
+
+/datum/unit_test/dq_game_options_cleanup_old_save_loads/Run()
+	var/list/removed = list("AMBIENT_OCCLUSION_PREF", "AUTOTRANSCORE", "CHAT_DEAD", "CHAT_GHOSTEARS", "CHAT_LOOC", "CHAT_MENTION", "CHAT_OOC", "EXAMINE_MODE", "RUNECHAT_MOB", "SHOW_TYPING", "WHISUBTLE_VIS", "ignored_players")
+	var/list/raw = json_decode(file2text("code/tests/unit_tests/data/profile_saves/headless_preferences.json"))
+	var/datum/preferences/dq_test_stub/P = dq_palette_test_prefs()
+	TEST_ASSERT_NOTNULL(P.savefile, "the old save loads")
+	var/list/loaded = raw.Copy()
+	P.drop_retired_player_keys(loaded)
+	for(var/key in removed)
+		TEST_ASSERT(key in raw, "the fixture still holds [key], as an old save does")
+		TEST_ASSERT(!(key in loaded), "[key] leaves the save on load")
+		TEST_ASSERT(!(key in GLOB.preference_entries_by_key), "[key] is no longer a preference")
+	TEST_ASSERT(!isnull(loaded["client_fps"]), "a setting that is still live stays in the save")
+	TEST_ASSERT(P.load_character(1), "the character of the old save loads")
+	fdel(P.path)
+	qdel(P, TRUE)
+
+/// The taste and smell are character settings: an old vore save's text becomes the character's once, an existing player keeps it,
+/// the character's own text is never overwritten, and the value is on disk with the character.
+/datum/unit_test/dq_vore_flavor_moves_to_character
+
+/datum/unit_test/dq_vore_flavor_moves_to_character/Run()
+	var/datum/preferences/dq_test_stub/P = dq_palette_test_prefs()
+	var/datum/vore_preferences/old_save = allocate(/datum/vore_preferences)
+	TEST_ASSERT_EQUAL(P.read_preference(/datum/preference/text/living/vore_taste), VORE_FLAVOR_DEFAULT, "a character with none has the default")
+	old_save.migrate_flavor_to_character(list("vore_taste" = "strawberries", "vore_smell" = ""), P)
+	TEST_ASSERT_EQUAL(P.read_preference(/datum/preference/text/living/vore_taste), "strawberries", "the vore save's taste becomes the character's")
+	TEST_ASSERT_EQUAL(P.read_preference(/datum/preference/text/living/vore_smell), VORE_FLAVOR_DEFAULT, "an empty old text leaves the default")
+	P.save_character()
+	P.savefile.save()
+	var/datum/preferences/dq_test_stub/Q = allocate(/datum/preferences/dq_test_stub)
+	Q.path = P.path
+	Q.load_savefile()
+	TEST_ASSERT(Q.load_character(1), "the character loads again")
+	TEST_ASSERT_EQUAL(Q.read_preference(/datum/preference/text/living/vore_taste), "strawberries", "the taste is saved with the character")
+	// Once: the character's own text is not overwritten by a vore save that still holds an older one.
+	Q.update_preference_by_type(/datum/preference/text/living/vore_taste, "mine")
+	old_save.migrate_flavor_to_character(list("vore_taste" = "old"), Q)
+	TEST_ASSERT_EQUAL(Q.read_preference(/datum/preference/text/living/vore_taste), "mine", "a taste the character already has stays")
+	// The mob that gets the character's settings tastes of them.
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
+	var/datum/preference/text/living/vore_smell/smell = GLOB.preference_entries[/datum/preference/text/living/vore_smell]
+	smell.apply_pref_to(H, "pine")
+	TEST_ASSERT_EQUAL(H.vore_prefs.vore_smell, "pine", "the setting reaches the mob's vore record")
+	TEST_ASSERT(!("vore_taste" in old_save.vars) && !("vore_smell" in old_save.vars), "the vore save format no longer holds them")
+	fdel(P.path)
+	qdel(P, TRUE)

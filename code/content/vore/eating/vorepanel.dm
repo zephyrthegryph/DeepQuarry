@@ -92,8 +92,6 @@ CAPABILITIES(/datum/vore_look)
 	op("reloadprefs", ui_act("reloadprefs"), asks(/datum/prompt/choice/vore_reload_preferences, fields = list("question" = "Are you sure you want to reload character slot preferences? This will remove your current vore organs and eject their contents.", "title" = "Confirmation", "choices" = list("Reload", "Cancel"), "buttons" = TRUE), step = "reload"), then(PROC_REF(ui_act_reloadprefs)))
 	op("loadprefsfromslot", ui_act("loadprefsfromslot"), asks(/datum/prompt/choice/vore_load_preferences, fields = list("question" = "Are you sure you want to load another character slot's preferences? This will remove your current vore organs and eject their contents. This will not be immediately saved to your character slot, and you will need to save manually to overwrite your current bellies and preferences.", "title" = "Confirmation", "choices" = list("Load", "Cancel"), "buttons" = TRUE), step = "load"), then(PROC_REF(ui_act_loadprefsfromslot)))
 	op("exportpanel", ui_act("exportpanel"), then(PROC_REF(ui_act_exportpanel)))
-	op(TASTE_FLAVOR, ui_act(TASTE_FLAVOR, arg("val", schema_text(4096))), then(PROC_REF(ui_act_taste_flavor)))
-	op(SMELL_FLAVOR, ui_act(SMELL_FLAVOR, arg("val", schema_text(4096))), then(PROC_REF(ui_act_smell_flavor)))
 	op("toggle_dropnom_pred", ui_act("toggle_dropnom_pred"), then(PROC_REF(ui_act_toggle_dropnom_pred)))
 	op("toggle_dropnom_prey", ui_act("toggle_dropnom_prey"), then(PROC_REF(ui_act_toggle_dropnom_prey)))
 	op("toggle_afk_pred", ui_act("toggle_afk_pred"), then(PROC_REF(ui_act_toggle_afk_pred)))
@@ -534,16 +532,6 @@ CAPABILITIES(/datum/vore_look)
 
 	exportPanel.open_export_panel(user)
 
-	return TRUE
-
-/datum/vore_look/proc/ui_act_taste_flavor(datum/act/op/A, val)
-	host().vore_prefs.vore_taste = sanitize(val, FLAVOR_MAX, FALSE, TRUE, FALSE)
-	set_unsaved_changes(TRUE)
-	return TRUE
-
-/datum/vore_look/proc/ui_act_smell_flavor(datum/act/op/A, val)
-	host().vore_prefs.vore_smell = sanitize(val, FLAVOR_MAX, FALSE, TRUE, FALSE)
-	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_dropnom_pred(datum/act/op/A)

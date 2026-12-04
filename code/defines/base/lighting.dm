@@ -95,7 +95,6 @@ do { \
 	}; \
 } while (FALSE)
 
-//Fake ambient occlusion filter
 #define LIGHT_OK 0
 #define LIGHT_EMPTY 1
 #define LIGHT_BROKEN 2

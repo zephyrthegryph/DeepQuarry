@@ -83,14 +83,10 @@
 	TEST_ASSERT_EQUAL(length(chat_lines), 1, "only the line with a link is kept for chat")
 	TEST_ASSERT(findtext(chat_lines[1], "byond://"), "and it keeps its link")
 
-/// The chat preference is off by default (the panel is the default); a mob without a client never uses the panel, so its
-/// examine text stays in chat.
-/datum/unit_test/dq_inspect_panel/chat_preference_and_routing
+/// A mob without a client never uses the panel, so its examine text stays in chat.
+/datum/unit_test/dq_inspect_panel/chat_routing
 
-/datum/unit_test/dq_inspect_panel/chat_preference_and_routing/run_gate()
-	var/datum/preference/toggle/examine_in_chat/pref = GLOB.preference_entries[/datum/preference/toggle/examine_in_chat]
-	TEST_ASSERT(pref, "the examine-in-chat preference exists")
-	TEST_ASSERT(!pref.create_default_value(), "examining opens the panel unless the player asks for chat")
+/datum/unit_test/dq_inspect_panel/chat_routing/run_gate()
 	var/mob/living/carbon/human/viewer = allocate(/mob/living/carbon/human, tile(1, 1))
 	TEST_ASSERT(!viewer.examine_to_panel(), "a mob with no client keeps its examine text in chat")
 

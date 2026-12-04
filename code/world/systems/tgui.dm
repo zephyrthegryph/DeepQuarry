@@ -406,8 +406,7 @@ CAPABILITIES(/datum/system/tgui)
 	var/client/client = user?.client
 	if(!client)
 		return
-	// Only the pooled slots are torn down. Dedicated windows (tgui_shock,
-	// browseroutput, mapwindow.tooltip, rpane.mediapanel, lobby_browser, ...) share
+	// Only the pooled slots are torn down. Dedicated windows (browseroutput, mapwindow.tooltip, rpane.mediapanel, lobby_browser, ...) share
 	// this registry and must stay registered, exactly as reconcile_client_windows does.
 	for(var/i in 1 to TGUI_WINDOW_HARD_LIMIT)
 		var/window_id = TGUI_WINDOW_ID(i)

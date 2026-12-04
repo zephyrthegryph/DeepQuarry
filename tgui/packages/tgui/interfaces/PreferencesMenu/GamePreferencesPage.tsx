@@ -7,26 +7,18 @@ import {
   Input,
   Section,
   Stack,
+  Tabs,
   Tooltip,
 } from 'tgui-core/components';
 import type { PreferencesMenuActions } from '../generated/PreferencesMenu';
 import type { PreferencesMenuData } from './data';
 import features from './preferences/features';
 import { FeatureValueInput } from './preferences/features/base';
-import { TabbedMenu } from './TabbedMenu';
 
 type PreferenceChild = {
   name: string;
   children: ReactNode;
 };
-
-// The windows a button here opens; the values are the PREF_TOOL_* of code/defines/host/preferences.dm.
-const TOOLS = [
-  { tool: 'volume', label: 'Volume Mixer', icon: 'volume-high' },
-  { tool: 'keybinds', label: 'Keybindings', icon: 'keyboard' },
-  { tool: 'shock', label: 'MultiShock', icon: 'bolt' },
-  { tool: 'ignore', label: 'Ignore List', icon: 'user-slash' },
-];
 
 const binaryInsertPreference = (
   collection: PreferenceChild[],
@@ -119,6 +111,7 @@ export const GamePreferencesPage = (props) => {
 
   const [search, setSearch] = useState<string>('');
   const [searchVisible, setSearchVisible] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string>('');
 
   // For some reason, typescript thinks that this call to filter() can change the shape of the array
   const gamePreferenceEntries: [string, ReactNode[]][] = sortByName(
@@ -135,25 +128,18 @@ export const GamePreferencesPage = (props) => {
     ])
     .filter((item): item is [string, ReactNode[]] => item[1].length !== 0);
 
+  // The tab on show: the chosen one, or the first while the chosen one has no result for the search.
+  const activeEntry =
+    gamePreferenceEntries.find(([category]) => category === selectedCategory) ??
+    gamePreferenceEntries[0];
+  const activeCategory = activeEntry?.[0];
+  const activeChildren = activeEntry?.[1];
+
   return (
     <>
       {!gamePreferenceEntries.length && (
         <Section title="No Results">No results found.</Section>
       )}
-      <Section>
-        <Stack wrap>
-          {TOOLS.map((entry) => (
-            <Stack.Item key={entry.tool}>
-              <Button
-                icon={entry.icon}
-                onClick={() => act('open_tool', { tool: entry.tool })}
-              >
-                {entry.label}
-              </Button>
-            </Stack.Item>
-          ))}
-        </Stack>
-      </Section>
       <Box position="absolute" right={4} top={4} style={{ zIndex: '100' }}>
         {searchVisible && (
           <Input width={16} value={search} onChange={(val) => setSearch(val)} />
@@ -169,12 +155,26 @@ export const GamePreferencesPage = (props) => {
           }}
         />
       </Box>
-      <TabbedMenu
-        categoryEntries={gamePreferenceEntries}
-        contentProps={{
-          fontSize: 1.5,
-        }}
-      />
+      <Stack vertical fill>
+        <Stack.Item>
+          <Tabs fluid>
+            {gamePreferenceEntries.map(([category]) => (
+              <Tabs.Tab
+                key={category}
+                selected={category === activeCategory}
+                onClick={() => setSelectedCategory(category)}
+              >
+                {category}
+              </Tabs.Tab>
+            ))}
+          </Tabs>
+        </Stack.Item>
+        <Stack.Item grow basis={0} overflowY="auto" fontSize={1.5}>
+          <Section fill title={activeCategory}>
+            {activeChildren}
+          </Section>
+        </Stack.Item>
+      </Stack>
     </>
   );
 };

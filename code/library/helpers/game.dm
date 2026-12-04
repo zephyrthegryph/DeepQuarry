@@ -213,11 +213,6 @@
 
 	return hear
 
-/// Whether this ghost's player hears and sees everything (the Ghost ears setting, preferences/types/game/ghost.dm).
-/mob/proc/ghost_hears_all()
-	return FALSE
-
-
 //Uses dview to quickly return mobs and objects in view,
 // then adds additional mobs or objects if they are in range 'smartly',
 // based on their presence in lists of players or registered objects
@@ -265,8 +260,8 @@
 		var/mob/M = mob
 		if(M && M.stat == DEAD && remote_ghosts && !STATE_GET(M, mob_misc, forbid_seeing_deadchat))
 			switch(type)
-				if(1, 2) // audio and visual messages: the Ghost ears setting
-					if(M.ghost_hears_all())
+				if(1, 2) // audio and visual messages: a ghost with a player hears and sees everything
+					if(M.client)
 						mobs |= M
 
 	//For objects below the top level who still want to hear

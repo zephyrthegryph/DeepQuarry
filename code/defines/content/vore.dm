@@ -15,6 +15,8 @@
 #define BELLIES_MESSAGE_MAX 1024
 #define BELLIES_MESSAGE_COMBINED 1024 * 10 + 18
 #define FLAVOR_MAX 400
+/// What a character tastes and smells like until its player writes otherwise.
+#define VORE_FLAVOR_DEFAULT "nothing in particular"
 
 #define VORE_SC_MAX 2048
 #define VORE_SC_DESC_MAX 8192

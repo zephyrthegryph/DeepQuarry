@@ -516,8 +516,7 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 	for(var/mob/M as anything in vis_mobs)
 		if(isnewplayer(M))
 			continue
-		if(isobserver(M) && (!M.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears) || \
-		!L.client?.prefs?.read_preference(/datum/preference/toggle/whisubtle_vis) && !check_rights_for(M.client, R_HOLDER)))
+		if(isobserver(M) && (!M.client || !check_rights_for(M.client, R_HOLDER)))
 			M.show_message(undisplayed_message, 2)
 		else
 			M.show_message(message, 2)
@@ -970,8 +969,7 @@ MSG_DEF_SELF(ship_emote/incapable, "you can't do that right now")
 	for(var/mob/M as anything in vis_mobs)
 		if(isnewplayer(M))
 			continue
-		if(isobserver(M) && (!M.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears) || \
-		!L.client?.prefs?.read_preference(/datum/preference/toggle/whisubtle_vis) && !check_rights_for(M.client, R_HOLDER)))
+		if(isobserver(M) && (!M.client || !check_rights_for(M.client, R_HOLDER)))
 			M.show_message(undisplayed_message, 2)
 		else
 			M.show_message(message, 2)

@@ -118,6 +118,8 @@ export const PREF_KEY_LABELS: Record<string, string> = {
   ignore_shoes: 'Ignore Shoes',
   sensorpref: 'Sensor Default',
   vore_egg_type: 'Egg Type',
+  vore_taste: 'Taste',
+  vore_smell: 'Smell',
   directory_gendertag: 'Gender',
   directory_sexualitytag: 'Sexuality',
   flicker_time: 'Flicker Time',

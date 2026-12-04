@@ -94,13 +94,6 @@ CAPABILITIES(/datum/plane_holder)
 		stack_trace("Tried to alter [which] in plane_holder on [my_mob]!")
 	PM.set_desired_alpha(new_alpha)
 
-/datum/plane_holder/proc/set_ao(which = null, enabled = FALSE)
-	ASSERT(which)
-	var/atom/movable/screen/plane_master/PM = plane_masters[which]
-	if(!PM)
-		stack_trace("Tried to set_ao [which] in plane_holder on [my_mob]!")
-	PM.set_ambient_occlusion(enabled)
-
 /datum/plane_holder/proc/alter_values(which = null, list/values = null)
 	ASSERT(which)
 	var/atom/movable/screen/plane_master/PM = plane_masters[which]
@@ -150,11 +143,6 @@ CAPABILITIES(/datum/plane_holder)
 	if(new_alpha != alpha)
 		new_alpha = sanitize_integer(new_alpha, 0, 255, 255)
 		return ..(new_alpha)
-
-/atom/movable/screen/plane_master/proc/set_ambient_occlusion(enabled = FALSE)
-	filters -= AMBIENT_OCCLUSION
-	if(enabled)
-		filters += AMBIENT_OCCLUSION
 
 /atom/movable/screen/plane_master/proc/alter_plane_values()
 	return //Stub

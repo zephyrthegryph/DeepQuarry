@@ -126,7 +126,7 @@
 		if(!(A?.flag_check(AREA_BLOCK_SUIT_SENSORS)) && isbelly(loc))
 			if(!isbelly(loc) || !vore_prefs.vore_death_privacy)
 				for(var/mob/observer/dead/O in REGISTRY_MEMBERS(REGISTRY_MOBS))
-					if(O.client?.prefs?.read_preference(/datum/preference/toggle/show_dsay))
+					if(O.client)
 						to_chat(O, span_deadsay(span_bold("[src]") + " has died in " + span_bold(strip_improper("[A]")) + ". [ghost_follow_link(src, O)] "))
 
 	SSmobs.report_death(src)

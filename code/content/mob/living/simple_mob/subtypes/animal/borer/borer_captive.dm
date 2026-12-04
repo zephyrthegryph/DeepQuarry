@@ -30,7 +30,7 @@ CAPABILITIES(/mob/living/captive_brain)
 		for (var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 			if (isnewplayer(M))
 				continue
-			else if(M.stat == DEAD && M.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears))
+			else if(M.stat == DEAD && M.client)
 				to_chat(M, "The captive mind of [src] whispers, \"[message]\"")
 
 /mob/living/captive_brain/me_verb(message as text)

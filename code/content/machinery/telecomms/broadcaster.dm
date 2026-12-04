@@ -386,7 +386,7 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 			continue
 
 		// Ghosts hearing all radio chat don't want syndicate intercepts (duplicates) or the blacklisted channels
-		if(ghost_blacklisted && isobserver(R) && (data == DATA_ANTAG || istype(R, /mob/observer/dead)) && R.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears))
+		if(ghost_blacklisted && isobserver(R) && (data == DATA_ANTAG || istype(R, /mob/observer/dead)) && R.client)
 			continue
 
 		// --- Check for compression ---

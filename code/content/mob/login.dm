@@ -94,18 +94,13 @@ ACTION(mob_login, FIXED, notice = /datum/notice/mob_login)
 	login_ms["eye, click catcher, colour, planes, vis"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - login_step)
 	login_step = TICK_USAGE_REAL
 
-	// AO support
-	var/ao_enabled = client.prefs?.read_preference(/datum/preference/toggle/ambient_occlusion)
-	plane_holder.set_ao(VIS_OBJS, ao_enabled)
-	plane_holder.set_ao(VIS_MOBS, ao_enabled)
-
 	// Status indicators
 	var/status_enabled = TRUE
 	plane_holder.set_vis(VIS_STATUS, status_enabled)
 
 	// Write this mob's keybinding profile (default or cyborg) into the skin's macro set.
 	client.apply_keybindings()
-	login_ms["ao, status, keybindings"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - login_step)
+	login_ms["status, keybindings"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - login_step)
 	login_step = TICK_USAGE_REAL
 
 

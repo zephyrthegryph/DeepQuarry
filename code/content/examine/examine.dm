@@ -91,16 +91,12 @@ SCHEMA(/atom, description_fluff, schema_text())
 	results += embedded_info(src, A)
 
 	var/final_string = span_infoplain("[jointext(results, "<br>")]")
-	if(ismob(A) || client?.prefs?.read_preference(/datum/preference/choiced/examine_mode) == EXAMINE_MODE_VERBOSE) // mob descriptions matter more than others, & it looks weird to have dropdowns outside the box.
-		final_string = examine_block(final_string)
+	final_string = examine_block(final_string)
 	to_chat(src, final_string)
 	update_examine_panel(A)
 
 /proc/embedded_info(mob/source, atom/A)
 	. = ""
-	if(!(source.client?.prefs?.read_preference(/datum/preference/choiced/examine_mode) == EXAMINE_MODE_VERBOSE))
-		return
-	//do pref check here
 	var/desc_info_temp = A.get_mechanics_info()
 	if(desc_info_temp)
 		. += span_details("ℹ️ | Information", desc_info_temp)

@@ -60,10 +60,6 @@
 			to_chat(src, span_danger("Deadchat is globally muted."))
 			return
 
-	if(!client?.prefs?.read_preference(/datum/preference/toggle/show_dsay))
-		to_chat(src, span_danger("You have deadchat muted."))
-		return
-
 	message = encode_html_emphasis(message)
 
 	say_dead_direct("[pick("complains","moans","whines","laments","blubbers")], " + span_message("\"[message]\""), src)
@@ -530,8 +526,8 @@
 				continue
 			if(src.client && M && !(get_z(src) == get_z(M)))
 				message = span_multizsay("[message]")
-			if(isobserver(M) && (!M.read_preference(/datum/preference/toggle/ghost_ears) || \
-			(!(read_preference(/datum/preference/toggle/whisubtle_vis) || (isbelly(M.loc) && src == M.loc:owner)) && !check_rights_for(M.client, R_HOLDER))))
+			if(isobserver(M) && (!M.client || \
+			(!(isbelly(M.loc) && src == M.loc:owner) && !check_rights_for(M.client, R_HOLDER))))
 				M.show_message(undisplayed_message, 2)
 			else
 				M.show_message(message, 2)
@@ -731,9 +727,8 @@
 		for (var/mob/G in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 			if (isnewplayer(G))
 				continue
-			else if(isobserver(G) &&  G.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears) && \
-			G.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears))
-				if(client?.prefs?.read_preference(/datum/preference/toggle/whisubtle_vis) || check_rights_for(G.client, R_HOLDER))
+			else if(isobserver(G) && G.client)
+				if(check_rights_for(G.client, R_HOLDER))
 					to_chat(G, span_psay("[formatted_name] thinks, \"[message]\""))
 		M.log_talk("(PSAY) [message]", LOG_SAY, color="#d900ff")
 	else		//There wasn't anyone to send the message to, pred or prey, so let's just say it instead and correct our psay just in case.
@@ -839,9 +834,8 @@
 		for (var/mob/G in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 			if (isnewplayer(G))
 				continue
-			else if(isobserver(G) && G.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears) && \
-			G.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears))
-				if(client?.prefs?.read_preference(/datum/preference/toggle/whisubtle_vis) || check_rights_for(G.client, R_HOLDER))
+			else if(isobserver(G) && G.client)
+				if(check_rights_for(G.client, R_HOLDER))
 					to_chat(G, span_pemote("[formatted_name] [message]"))
 		M.log_talk(message, LOG_SAY, color="#d900ff")
 	else	//There wasn't anyone to send the message to, pred or prey, so let's just emote it instead and correct our psay just in case.

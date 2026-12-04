@@ -123,9 +123,8 @@
 	for (var/mob/G in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if (isnewplayer(G))
 			continue
-		else if(isobserver(G) && G.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears))
-			if((client?.prefs?.read_preference(/datum/preference/toggle/whisubtle_vis) || check_rights_for(G.client, R_HOLDER)) && \
-			G.client?.prefs?.read_preference(/datum/preference/toggle/ghost_ears))
+		else if(isobserver(G) && G.client)
+			if(check_rights_for(G.client, R_HOLDER))
 				to_chat(G, span_filter_say(span_cult("[src.name]'s screen prints, \"[message]\"")))
 
 /mob/living/silicon/pai/proc/pai_nom(mob/living/T)

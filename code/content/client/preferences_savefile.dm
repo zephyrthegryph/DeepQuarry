@@ -364,6 +364,20 @@ GLOBAL_LIST_INIT(retired_player_pref_keys, list(
 	"tgui_say_width",
 	"tgui_swapped_buttons",
 	"tooltipstyle",
+	// The Game Options cleanup: always on, always off or fixed to the default.
+	"AMBIENT_OCCLUSION_PREF", // ambient occlusion is gone
+	"AUTOTRANSCORE", // the transcore is always notified
+	"CHAT_DEAD", // deadchat is always shown
+	"CHAT_GHOSTEARS", // ghosts always hear everything
+	"CHAT_LOOC", // LOOC is always shown
+	"CHAT_MENTION", // name mentions are always emphasized
+	"CHAT_OOC", // OOC is always shown
+	"EXAMINE_IN_CHAT", // examining always opens the Inspect panel
+	"EXAMINE_MODE", // examining is always the verbose block
+	"RUNECHAT_MOB", // runechat is always on
+	"SHOW_TYPING", // the typing indicator is always shown
+	"WHISUBTLE_VIS", // ghosts never see whispers and subtles
+	"ignored_players", // the ignore list is gone
 ))
 
 /// Character settings that were deleted. A slot that still holds one drops it on load.

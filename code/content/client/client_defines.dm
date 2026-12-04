@@ -193,7 +193,6 @@ CAPABILITIES(/client)
 	// The connection-scoped datums the session owns, and the skybox screen: the client names them (relations proposal wave 5).
 	ref_one(nameof(volume_panel))
 	ref_one(nameof(loot_panel))
-	ref_one(nameof(tgui_shocker))
 	ref_one(nameof(stat_panel))
 	ref_one(nameof(chat_ui_window))
 	owns_one(nameof(chat_history), /datum/chat_history)

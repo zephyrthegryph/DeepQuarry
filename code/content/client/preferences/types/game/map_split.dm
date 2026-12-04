@@ -18,6 +18,11 @@
 /datum/preference/numeric/map_split/create_default_value()
 	return 0
 
+/// The splitter's width is kept for the client (chat page reports), not a setting the player picks: it has no row in Game Options.
+/datum/preference/numeric/map_split/is_accessible(datum/preferences/preferences)
+	..()
+	return FALSE
+
 /datum/preference/numeric/map_split/apply_to_client(client/client, value)
 	client.map_split_apply()
 

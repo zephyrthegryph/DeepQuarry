@@ -170,7 +170,6 @@
 			loaded.vars[key] = json[key]
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
 	record_import(H.vore_prefs, loaded)
-	TEST_ASSERT_EQUAL(H.vore_prefs.vore_taste, json["vore_taste"], "the mob tastes as saved")
 	TEST_ASSERT_EQUAL(H.vore_prefs.digestable, json["digestable"], "and is as digestable as saved")
 
 	var/datum/vore_preferences/saved = allocate(/datum/vore_preferences)
@@ -178,7 +177,7 @@
 	var/list/moved = list()
 	var/compared = 0
 	for(var/field in record_fields(H.vore_prefs))
-		if(!(field in json))
+		if(!(field in json) || !(field in saved.vars)) // the taste and smell are character settings now, not in the vore save
 			continue
 		compared++
 		if(json_encode(saved.vars[field]) != json_encode(json[field]))
