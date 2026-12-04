@@ -578,44 +578,33 @@ function dragEndHandler(event): void {
   dockIfOverPanel([event.screenX * ratioNow(), event.screenY * ratioNow()]);
 }
 
-/** How much of a window must lie over the column for it to dock: this share of its area, or of its width. */
-export const DOCK_OVERLAP = 0.6;
+/** Half the width of the seam's hit zone, in CSS px: the pointer must be within this of the column's left edge. */
+export const SEAM_ZONE_CSS = 8;
 
 /**
- * Whether a window at `win` (its own rect, screen pixels) is mostly over
- * the column: at least DOCK_OVERLAP of its area or of its width overlaps
- * `column`. The cursor does not count, so a big window docks only when
- * most of it is in, a small one when it is in.
+ * Whether the pointer (screen pixels) is right over the seam: the column's
+ * left edge, the boundary between the map and the side panes. The zone is
+ * SEAM_ZONE_CSS either side of the line at the current scale (`ratio`), and
+ * as tall as the column. Where the window lies does not count, so passing
+ * over or near the column never docks; only a drop on the seam does.
  */
-export function overlapsColumn(column: Rect, win: Rect): boolean {
-  if (win.w <= 0 || win.h <= 0) return false;
-  const w =
-    Math.min(win.x + win.w, column.x + column.w) - Math.max(win.x, column.x);
-  const h =
-    Math.min(win.y + win.h, column.y + column.h) - Math.max(win.y, column.y);
-  if (w <= 0 || h <= 0) return false;
-  return (w * h) / (win.w * win.h) >= DOCK_OVERLAP || w / win.w >= DOCK_OVERLAP;
+export function pointerOnSeam(
+  column: Rect | null,
+  pointer: [number, number],
+  ratio: number,
+): boolean {
+  if (!column) return false;
+  const zone = SEAM_ZONE_CSS * ratio;
+  return (
+    Math.abs(pointer[0] - column.x) <= zone &&
+    pointer[1] >= column.y &&
+    pointer[1] <= column.y + column.h
+  );
 }
 
 /**
- * Whether a drop of the window at `win` is worth asking the server about:
- * mostly over the column (overlapsColumn), or always when the column could
- * not be measured (the page then decides).
- */
-export function dropNeedsCheck(column: Rect | null, win: Rect): boolean {
-  return !column || overlapsColumn(column, win);
-}
-
-/** The window's own rect: its place and size (screen pixels). */
-function windowRect(): Rect {
-  const [x, y] = getWindowPosition();
-  const [w, h] = getWindowSize();
-  return { x, y, w, h };
-}
-
-/**
- * A floating window's titlebar drag ended: when most of the window is over
- * the right-hand column, the server asks the column's page where in its
+ * A floating window's titlebar drag ended: when the pointer is right over
+ * the seam (pointerOnSeam), the server asks the column's page where in its
  * window list the point falls, and docks the window there
  * (doc/rewrite/proposals/window_system.md section 12). A drop anywhere else
  * sends nothing, and a window that may not dock (config.window.dockable
@@ -626,8 +615,8 @@ async function dockIfOverPanel(pointer: [number, number]): Promise<void> {
     return;
   }
   const column = await measureColumn(await mainBounds());
-  if (!dropNeedsCheck(column, windowRect())) {
-    logger.log('drop outside the column', pointer);
+  if (!pointerOnSeam(column, pointer, ratioNow())) {
+    logger.log('drop off the seam', pointer);
     return;
   }
   Byond.sendMessage('wm/dropped', {
@@ -654,11 +643,6 @@ export function pointInColumn(
   return { x: Math.round(px), y: Math.round(py) };
 }
 
-/** Whether the drop hint is up for a drag now: the column is known and most of the window is over it. */
-export function hintWanted(column: Rect | null, win: Rect): boolean {
-  return !!column && overlapsColumn(column, win);
-}
-
 /** Tells the column page where the dragged window would land (a point), or that there is no landing (null). Sent only on a change of shown or hidden, and on each new point. */
 function sendDropHint(point: { x: number; y: number } | null): void {
   if (!point && !hintShown) return;
@@ -666,11 +650,11 @@ function sendDropHint(point: { x: number; y: number } | null): void {
   Byond.sendMessage('wm/drophint', { pointer: point });
 }
 
-/** While a drag runs: shows the page's drop hint when the window may dock and most of it is over the column, else takes it down. */
-function updateDropHint(win: Rect, pointer: [number, number]): void {
+/** While a drag runs: shows the page's drop hint only while the window may dock and the pointer is on the seam, else takes it down. */
+function updateDropHint(pointer: [number, number]): void {
   if (
     !store.get(configAtom)?.window?.dockable ||
-    !hintWanted(columnRect, win)
+    !pointerOnSeam(columnRect, pointer, ratioNow())
   ) {
     sendDropHint(null);
     return;
@@ -699,10 +683,7 @@ function dragMoveHandler(event: MouseEvent): void {
   // density), its size is put back in the same transaction.
   const frame = dragFrame(pos, heldSize, getWindowSize());
   setWindowPositionBatched(pos);
-  updateDropHint({ x: pos[0], y: pos[1], w: heldSize[0], h: heldSize[1] }, [
-    event.screenX * ratioNow(),
-    event.screenY * ratioNow(),
-  ]);
+  updateDropHint([event.screenX * ratioNow(), event.screenY * ratioNow()]);
   if (frame.drift) {
     if (!driftLogged) {
       driftLogged = true;
