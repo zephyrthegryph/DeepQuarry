@@ -1,154 +1,22 @@
 {
-	"active_slot": 1,
-	"window": 0,
-	"character_profiles": [
-		"Pin Tester",
-		null,
-		null
-	],
+	"window": 1,
 	"character_preferences": {
-		"game_preferences": {}
-	},
-	"saved_notification": false,
-	"character_preview_version": 1,
-	"character_preview_assets": {
-		"south": null,
-		"north": null,
-		"east": null,
-		"west": null,
-		"bg": null
-	},
-	"dq_server_profile": {
-		"pre_backend_ms": 0,
-		"preview_render_ms": 0
-	},
-	"dq_cache_key": "fixture",
-	"dq_active_category": "vore",
-	"dq_category_index": [
-		"identity",
-		"appearance",
-		"vore",
-		"game"
-	],
-	"dq_structure_version": 1,
-	"dq_category_patch": {},
-	"dq_values": {},
-	"dq_color_links": {},
-	"dq_editor_data": {
-		"birthday": null,
-		"body_markings": null,
-		"ear_secondary": null,
-		"faction_affiliations": null,
-		"flavor": null,
-		"language": null,
-		"loadout": null,
-		"mind_body": null,
-		"nif_status": null,
-		"occupation": null,
-		"organs": null,
-		"persistence": null,
-		"robot_chassis": null,
-		"species_picker": null,
-		"trait_picker": null,
-		"vore_messages": null,
-		"vore_prefs": {
-			"prefs": {
-				"digestable": 1,
-				"devourable": 1,
-				"resizable": 1,
-				"feeding": 1,
-				"absorbable": 1,
-				"digest_leave_remains": 0,
-				"allowmobvore": 1,
-				"allowtemp": 1,
-				"permit_healbelly": 1,
-				"show_vore_fx": 1,
-				"can_be_drop_prey": 1,
-				"can_be_drop_pred": 0,
-				"can_be_afk_prey": 1,
-				"can_be_afk_pred": 1,
-				"latejoin_vore": 1,
-				"latejoin_prey": 0,
-				"no_spawnpred_warning": 0,
-				"no_spawnprey_warning": 0,
-				"no_spawnpred_warning_time": 15,
-				"no_spawnprey_warning_time": 15,
-				"no_spawnpred_warning_save": 0,
-				"no_spawnprey_warning_save": 0,
-				"allow_spontaneous_tf": 0,
-				"step_mechanics_active": 1,
-				"pickup_mechanics_active": 1,
-				"strip_mechanics_active": 1,
-				"contaminate_worn_items": 1,
-				"noisy": 0,
-				"liq_rec": 0,
-				"liq_giv": 0,
-				"liq_apply": 1,
-				"autotransferable": 1,
-				"noisy_full": 0,
-				"allow_mind_transfer": 0,
-				"drop_vore": 1,
-				"slip_vore": 1,
-				"stumble_vore": 1,
-				"throw_vore": 1,
-				"phase_vore": 1,
-				"food_vore": 1,
-				"consume_liquid_belly": 0,
-				"digest_pain": 1,
-				"eating_privacy_global": 0,
-				"vore_death_privacy": 0,
-				"allow_mimicry": 1,
-				"soulcatcher_allow_capture": 1,
-				"soulcatcher_allow_transfer": 0,
-				"soulcatcher_allow_takeover": 0,
-				"soulcatcher_allow_deletion": 0,
-				"max_voreoverlay_alpha": 255,
-				"dropdown_preferences": {
-					"strip_active": 0,
-					"selective_active": "Default"
-				}
-			},
-			"spont": {
-				"active_belly": "Stomach",
-				"bellies": [
-					{
-						"name": "Stomach",
-						"display_name": ""
-					},
-					{
-						"name": "Gullet",
-						"display_name": ""
-					}
-				],
-				"spont_rear": null,
-				"spont_front": "Gullet",
-				"spont_left": null,
-				"spont_right": null
-			}
+		"game_preferences": {
+			"client_fps": -1,
+			"UI_style": "Midnight",
+			"ui_scale": 1,
+			"BORDERLESS_FULLSCREEN": 0,
+			"screentips_optin": 1,
+			"windowflashing": 1,
+			"TGUI_ENABLE_SPELLCHECK": 1,
+			"BrowserDevTools": 0,
+			"SOUND_LOBBY": 1,
+			"SOUND_MIDI": 1,
+			"media_volume": 60,
+			"sound_instruments": 50,
+			"SOUND_MENTORHELP": 1,
+			"VISIBLE_TUMMIES": 1,
+			"MicroPickup": 0
 		}
-	},
-	"dq_editor_versions": {
-		"vore_prefs": 1
-	},
-	"dq_editor_static_patch": null,
-	"dq_catalog_build_ms": 0,
-	"dq_text_markers": {},
-	"dq_categories": [
-		{
-			"category": "vore",
-			"groups": [
-				{
-					"group": "",
-					"items": [
-						{
-							"type": "editor",
-							"key": "vore_prefs",
-							"sort_order": 10,
-							"display_name": null
-						}
-					]
-				}
-			]
-		}
-	]
+	}
 }

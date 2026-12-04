@@ -3,30 +3,30 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import fixture from './__fixtures__/windows/EscapeMenu.json';
-import { EscapeMenuContent, keyLabel } from './EscapeMenu';
+import { EscapeMenuContent } from './EscapeMenu';
 
 afterEach(cleanup);
 
 function renderMenu() {
   const opened: string[] = [];
   const calls: string[] = [];
-  render(
+  const { container } = render(
     <EscapeMenuContent
       sections={fixture.sections}
-      keys={fixture.keys}
       onOpen={(id) => opened.push(id)}
       onResume={() => calls.push('resume')}
       onDisconnect={() => calls.push('disconnect')}
     />,
   );
-  return { opened, calls };
+  return { opened, calls, container };
 }
 
 describe('EscapeMenu', () => {
-  it('renders every section the server sends, with its buttons', () => {
-    renderMenu();
+  it('renders every button the server sends as one plain list: no headings, no helper text', () => {
+    const { container } = renderMenu();
+    expect(container.querySelector('.Section')).toBeNull();
     for (const section of fixture.sections) {
-      expect(screen.getByText(section.name)).toBeTruthy();
+      expect(screen.queryByText(section.name)).toBeNull();
       for (const button of section.buttons) {
         expect(screen.getByText(button.label)).toBeTruthy();
       }
@@ -53,10 +53,5 @@ describe('EscapeMenu', () => {
     fireEvent.click(screen.getByText('Disconnect'));
     expect(calls).toEqual(['resume', 'disconnect']);
     expect(opened).toEqual([]);
-  });
-
-  it('names the Escape key the way a player reads it', () => {
-    expect(keyLabel(['ESCAPE'])).toBe('Esc');
-    expect(keyLabel(['ESCAPE', 'F10'])).toBe('Esc or F10');
   });
 });

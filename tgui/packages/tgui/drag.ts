@@ -11,7 +11,11 @@ import { mainBounds, measureColumn } from 'tgui-panel/layout/geometry';
 import type { Rect } from 'tgui-panel/layout/model';
 import { configAtom, store } from './events/store';
 import { centeredIn, dragFrame, mapRect } from './floatPlacement';
-import { measureMinSize, RESIZE_FLOOR, resizeLimit } from './layouts/fitWindow';
+import {
+  measureMinSize,
+  RESTORE_FLOOR,
+  resizeLimit,
+} from './layouts/fitWindow';
 import { createLogger } from './logging';
 import { snapToScreen } from './snap';
 
@@ -48,6 +52,8 @@ let driftLogged = false;
 let size: Point;
 /** The smallest the window may be dragged to (physical px): what its content needs, measured as the resize drag began. */
 let resizeMin: Point = [150, 50];
+/** Whether the window was the player's own size before this resize drag began: a click on a grip that moved nothing keeps it. */
+let sizedBeforeResize = false;
 
 export type ResolvedWindowGeometry = Partial<{
   pos: Point;
@@ -56,10 +62,44 @@ export type ResolvedWindowGeometry = Partial<{
 
 type StoredWindowGeometry = {
   pos: Point;
-  size: Point;
+  size?: Point;
   /** The player resized this window: its size is theirs, and auto-fit (layouts/fitWindow.ts) leaves it alone. */
   sized?: boolean;
+  /** The pixel density the geometry was saved at: physical px of another density mean something else now. */
+  dpr?: number;
 };
+
+/**
+ * What a saved geometry is allowed to restore (physical px, `dpr` now). A size is the player's only when they resized the window
+ * (`sized`): an automatic fit's size is never kept, so a size measured before the content arrived, at another scale or squeezed
+ * by a transient state cannot come back. A kept size under the window floor (RESTORE_FLOOR) is discarded, as is everything saved
+ * at another pixel density. Null when nothing is left to restore.
+ */
+export function usableStoredGeometry(
+  stored: StoredWindowGeometry | null | undefined,
+  dpr: number,
+): StoredWindowGeometry | null {
+  if (!stored || !Array.isArray(stored.pos) || !Array.isArray(stored.size)) {
+    return null;
+  }
+  if (stored.dpr !== undefined && Math.abs(stored.dpr - dpr) > 0.01) {
+    return null;
+  }
+  const finite = (v: Point) => v.every((n) => Number.isFinite(n));
+  if (!finite(stored.pos)) return null;
+  const sizeOk =
+    !!stored.sized &&
+    finite(stored.size) &&
+    stored.size[0] >= RESTORE_FLOOR[0] * dpr &&
+    stored.size[1] >= RESTORE_FLOOR[1] * dpr;
+  // Without a size of the player's own the window opens at its fitted or declared size; only where it sat is kept.
+  return {
+    pos: stored.pos,
+    size: sizeOk ? stored.size : undefined,
+    sized: sizeOk,
+    dpr: stored.dpr,
+  };
+}
 
 /** The player resized this window in this session (a resize drag), or a saved size says they did. */
 let userSized = false;
@@ -77,7 +117,10 @@ async function readStoredGeometry(
   key: string,
 ): Promise<StoredWindowGeometry | null> {
   const query = storage.get(key).then((value) => {
-    const geometry = (value as StoredWindowGeometry | undefined) || null;
+    const geometry = usableStoredGeometry(
+      value as StoredWindowGeometry | undefined,
+      ratioNow(),
+    );
     geometryCache.set(key, geometry);
     return geometry;
   });
@@ -271,6 +314,7 @@ export async function storeWindowGeometry(): Promise<void> {
     pos: getWindowPosition(),
     size: getWindowSize(),
     sized: windowUserSized(),
+    dpr: ratioNow(),
   };
   geometryCache.set(windowKey, geometry);
   storage.set(windowKey, geometry);
@@ -302,22 +346,35 @@ export async function recallWindowGeometry(
   options: RecallOptions = {},
   preapplied?: ResolvedWindowGeometry,
 ): Promise<ResolvedWindowGeometry> {
+  // The server's pre-applied geometry is where this interface was last revealed, not where the player left it: a window moved or sized
+  // after its reveal would come back there. What the player kept (usableStoredGeometry) wins; the pre-applied one stands only without.
   if (preapplied) {
-    // The server has already applied this exact native geometry while the
-    // pooled shell was hidden. Preserve the normal scale/drag initialization,
-    // but skip persistent storage and coordinate recomputation.
-    if (!options.scale) {
-      document.body.style.zoom = `${100 / window.devicePixelRatio}%`;
-      document.documentElement.style.setProperty(
-        '--scaling-amount',
-        window.devicePixelRatio.toString(),
-      );
-    } else {
-      document.body.style.zoom = '';
-      document.documentElement.style.setProperty('--scaling-amount', null);
+    const kept =
+      geometryCache.get(windowKey) ??
+      (await prepareWindowGeometry(windowKey)) ??
+      geometryCache.get(windowKey) ??
+      null;
+    if (!kept) {
+      // The server has already applied this exact native geometry while the
+      // pooled shell was hidden. Preserve the normal scale/drag initialization,
+      // but skip persistent storage and coordinate recomputation.
+      if (!options.scale) {
+        document.body.style.zoom = `${100 / window.devicePixelRatio}%`;
+        document.documentElement.style.setProperty(
+          '--scaling-amount',
+          window.devicePixelRatio.toString(),
+        );
+      } else {
+        document.body.style.zoom = '';
+        document.documentElement.style.setProperty('--scaling-amount', null);
+      }
+      await setupDrag();
+      return preapplied;
     }
-    await setupDrag();
-    return preapplied;
+    logger.log('kept geometry wins over the pre-applied one', {
+      kept,
+      preapplied,
+    });
   }
   let geometry = geometryCache.get(windowKey);
   if (geometry === undefined) {
@@ -668,8 +725,8 @@ function resizeMinimum(current: Point): Point {
     screen: number,
   ) => Math.round(resizeLimit(measured, now / ratio, floor, screen) * ratio);
   const result: Point = [
-    limit(min?.width, current[0], RESIZE_FLOOR[0], window.screen.availWidth),
-    limit(min?.height, current[1], RESIZE_FLOOR[1], window.screen.availHeight),
+    limit(min?.width, current[0], RESTORE_FLOOR[0], window.screen.availWidth),
+    limit(min?.height, current[1], RESTORE_FLOOR[1], window.screen.availHeight),
   ];
   logger.log('resize minimum', { content: min, limit: result, ratio });
   return result;
@@ -704,6 +761,7 @@ export const resizeStartHandler =
   (event: MouseEvent): void => {
     resizeMatrix = [x, y];
     logger.log('resize start', resizeMatrix);
+    sizedBeforeResize = userSized;
     userSized = true;
     resizing = true;
     dragPointOffset = vecSubtract(
@@ -727,6 +785,14 @@ function resizeEndHandler(event: MouseEvent): void {
   document.removeEventListener('mousemove', resizeMoveHandler);
   document.removeEventListener('mouseup', resizeEndHandler);
   resizing = false;
+  // A grip pressed and released without moving is not a size the player chose: the fit keeps following the content.
+  if (
+    size &&
+    Math.abs(size[0] - initialSize[0]) <= 3 &&
+    Math.abs(size[1] - initialSize[1]) <= 3
+  ) {
+    userSized = sizedBeforeResize;
+  }
   storeWindowGeometry();
 }
 
