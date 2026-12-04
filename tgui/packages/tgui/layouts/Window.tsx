@@ -492,9 +492,9 @@ function NativeWindow(props: Props) {
   // Auto-fit (fitWindow.ts): the window's height follows its content, on open and as the content changes.
   useLayoutEffect(() => {
     const rest = restRef.current;
-    // Read by the render checks (tools/tgui_preview): whether this window fits itself.
+    // Read by the render checks (tools/tgui_preview): whether this window fits itself (a fitContent prompt fits on open).
     document.documentElement.dataset.tguiAutofit =
-      autoFit && !fitContent && !fitted ? 'on' : 'off';
+      autoFit && !fitted ? 'on' : 'off';
     document.documentElement.dataset.tguiDeclaredWidth = String(width ?? '');
     if (
       !autoFit ||

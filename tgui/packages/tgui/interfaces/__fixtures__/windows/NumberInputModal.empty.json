@@ -1,0 +1,11 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"init_value": 1,
+	"max_value": 100,
+	"min_value": 0,
+	"message": "",
+	"round_value": true,
+	"title": "Amount",
+	"timeout": null
+}

@@ -1,0 +1,11 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"max_length": 200,
+	"message": "You are about to scrap the whole expedition manifest. Every route the survey team plotted, every sample tag and every crew assignment on it will be lost. Describe the reason for the change below.",
+	"multiline": false,
+	"placeholder": "",
+	"title": "Reason",
+	"spellcheck": true,
+	"timeout": null
+}

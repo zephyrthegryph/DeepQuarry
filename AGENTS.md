@@ -380,7 +380,8 @@ Always enter through `build.sh`/`build.bat`: they pin `DQ_BUILD_ROOT` to their o
 `tools/build/build.sh lint` checks Biome and TypeScript. Interfaces live in
 `tgui/packages/tgui/interfaces/`. A UI is an `interface()` in the type's `CAPABILITIES` block, a
 `ui_data(datum/act/eval/A)` output and ops with `ui_act()`; each op keeps its old action name so TSX does
-not change (doc §13, §19).
+not change (doc §13, §19). A window's opening size is checked by rendering: `tools/build/build.sh tgui-fit` renders the prompt windows
+and their presets in headless Chrome and fails on empty space, cut-off content or clipped text (`doc/tgui_preview.md`).
 
 **Render a window in one command:** `bun tools/tgui_preview/render.ts <Window>` (headless Chrome, real sprites, standard and narrow
 width; PNGs and a contact sheet in `E:/dq-cache/tgui-preview/runs/latest/`; no name renders every window; `--baseline <dir>` diffs).

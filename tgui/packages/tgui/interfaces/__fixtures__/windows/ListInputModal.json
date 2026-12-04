@@ -1,9 +1,14 @@
 {
-	"init_value": "Medical",
-	"items": ["Engineering", "Medical", "Security", "Science"],
-	"large_buttons": false,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"init_value": "Engineering",
+	"items": [
+		"Engineering",
+		"Medical",
+		"Security",
+		"Science"
+	],
 	"message": "Choose a department to page.",
-	"swapped_buttons": false,
 	"title": "Page department",
 	"timeout": 60
 }

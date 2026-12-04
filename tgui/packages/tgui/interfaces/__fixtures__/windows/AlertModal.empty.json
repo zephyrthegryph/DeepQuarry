@@ -1,0 +1,11 @@
+{
+	"autofocus": true,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"timeout": null,
+	"buttons": [
+		"Ok"
+	],
+	"message": "",
+	"title": "Notice"
+}

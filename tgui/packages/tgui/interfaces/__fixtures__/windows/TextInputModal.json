@@ -1,0 +1,11 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"max_length": 40,
+	"message": "What should the new channel be called?",
+	"multiline": false,
+	"placeholder": "",
+	"title": "Channel name",
+	"spellcheck": true,
+	"timeout": null
+}

@@ -40,6 +40,30 @@ The render check reports `slack:Npx` / `slack-x:Npx` (space under or beside the 
 window could still grow) over 16 px, at the window's own width and docked (`--widths std,dock`: `?dock=1` renders the window
 in the real column above a stand-in for the chat).
 
+## Prompt size check
+
+```sh
+bash tools/build/build.sh tgui-fit            # or: bun tools/tgui_preview/prompts.ts [--reuse]
+```
+
+The prompt windows (`AlertModal`, `TextInputModal`, `NumberInputModal`, `ListInputModal`, `KeyComboModal`, `BitfieldInput`,
+`CheckboxInput`, `ColorPickerModal`: everything `tgui_alert()` / `tgui_input_*()` opens) are rendered with every preset
+(`__fixtures__/windows/<Window>.<variant>.json`: an empty, short and long message; two, three, many and long-labelled buttons; a
+two-item, a 60-item and a long-labelled list; a multi-line entry) at the size each opens at, and the check fails on any of:
+
+- `slack:Npx` / `slack-x:Npx`: more than 16 px of empty space under or beside the content (a fixed size where the content wanted less);
+- `overfull:Npx` / `overfull-x:Npx`: content cut off or scrolling while the window could still grow;
+- `cut-off:N(...)`: text clipped by its own box, which the fit height cannot see because it measures at the size the layout gave
+  it: an `overflow:hidden` element or an entry field whose content is longer than it shows, and a section title running under the
+  buttons drawn over its end (`Section__buttons` is absolutely placed);
+- the usual render problems (exception, blank, off the edge).
+
+It also fails when a prompt keeps fewer than two presets, so the range it is judged over cannot quietly shrink. The same flag is on
+the renderer (`render.ts <Window> --fit-fail`) for any other window; without it `slack`, `overfull` and `cut-off` are reported only.
+A prompt must be sized by its content: a new prompt window, or a new kind of call (a long message, many buttons), gets a preset
+in the same change. Presets are modelled on real calls (`code/library/ui/tgui_input/`, `tgui_alert(...)` in `code/`); the DM side
+always sends `large_buttons` and `swapped_buttons` true.
+
 ## Regression mode
 
 ```sh

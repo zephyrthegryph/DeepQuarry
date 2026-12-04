@@ -1,0 +1,14 @@
+{
+	"items": [
+		"Alpha",
+		"Bravo",
+		"Charlie"
+	],
+	"min_checked": 0,
+	"max_checked": 50,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"message": "",
+	"title": "Pick",
+	"timeout": null
+}

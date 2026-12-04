@@ -9,6 +9,7 @@
  * <Window width height> (and to 360 px wide for `narrow`). Writes <out>/<Window>[.<variant>][@narrow].png, <out>/report.json and
  * <out>/index.html (the contact sheet: every shot with its problems). Problems: a JS exception, a console error, a blank render
  * (one colour covers >= 99% of the shot, or no text), a missing window export, horizontal overflow, elements running off the right edge.
+ * --fit-fail makes `slack`/`overfull`/`cut-off` findings (space left over, content cut off, text clipped by its own box) fail the run too (tools/tgui_preview/prompts.ts uses it).
  * --baseline compares each shot with the same file there (pixel share differing by more than 16/255 in any channel, over
  * --threshold) and reports REGRESSED shots; --save-baseline copies this run's shots there. Exit 1 when anything failed.
  * The bundle (E:/dq-cache/tgui-preview/bundle) is rebuilt unless --reuse; sprites come from E:/dq-cache/tgui-preview/sprites
@@ -382,6 +383,33 @@ const PROBE = `(() => {
       offenders.push(el);
     }
   }
+  // Text cut off inside its own box: an overflow:hidden element or an entry field whose content is longer or taller than it shows, and a
+  // section title running under the buttons drawn over its end (Section__buttons is absolutely placed, so the title leaves no room for it).
+  // The fit height cannot see either: it measures the content at the size the layout gave it.
+  const cutOff = [];
+  for (const el of app.querySelectorAll('*')) {
+    const r = el.getBoundingClientRect();
+    if (!(r.width && r.height) || /Layout|Window/.test(String(el.className))) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden') continue;
+    const field = el.tagName === 'TEXTAREA' || el.tagName === 'INPUT';
+    const hidesY = cs.overflowY === 'hidden' || cs.overflowY === 'clip';
+    const hidesX = cs.overflowX === 'hidden' || cs.overflowX === 'clip';
+    if (!field && !hidesX && !hidesY) continue;
+    const over = Math.max(hidesY || field ? el.scrollHeight - el.clientHeight : 0, hidesX || field ? el.scrollWidth - el.clientWidth : 0);
+    if (over > 2 && (el.textContent || el.value || '').trim()) cutOff.push((el.className && String(el.className).split(' ')[0]) || el.tagName.toLowerCase());
+  }
+  for (const head of app.querySelectorAll('.Section__title')) {
+    const btn = head.querySelector(':scope > .Section__buttons');
+    const text = head.querySelector(':scope > .Section__titleText');
+    if (!btn || !text) continue;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const b = btn.getBoundingClientRect();
+    for (const t of range.getClientRects()) {
+      if (t.width && b.width && t.right > b.left + 1 && t.left < b.right - 1 && t.bottom > b.top + 1 && t.top < b.bottom - 1) { cutOff.push('title-under-buttons'); break; }
+    }
+  }
   // Sections with a title and nothing in them: an empty list with no word saying so (the wiki style says it: EmptyState).
   const emptySections = [];
   for (const sec of app.querySelectorAll('.Section')) {
@@ -406,7 +434,7 @@ const PROBE = `(() => {
     if (r.width && parseFloat(getComputedStyle(n.parentElement).fontSize) < 10) { tiny++; if (tinyAt.length < 3) tinyAt.push(String(n.parentElement.className).split(' ')[0] || n.parentElement.tagName.toLowerCase()); }
   }
   return {
-    brokenImg, tiny, tinyAt, emptySections,
+    brokenImg, tiny, tinyAt, emptySections, cutOff: cutOff.slice(0, 4), cutOffCount: cutOff.length,
     fit: window.__tguiFit ? window.__tguiFit() : null,
     fitWidth: window.__tguiFitWidth ? window.__tguiFitWidth() : null,
     innerW: innerWidth,
@@ -622,6 +650,8 @@ async function runJob(page: { sessionId: string }, job: Job): Promise<Result> {
     if (slack > FIT_SLACK) problems.push(`slack:${slack}px`);
     else if (slack < -FIT_SLACK) problems.push(`overfull:${-slack}px`);
   }
+  if (probe.cutOffCount)
+    problems.push(`cut-off:${probe.cutOffCount}(${probe.cutOff.join(',')})`);
   if (probe.emptySections?.length)
     problems.push(
       `empty-section:${probe.emptySections.length}(${probe.emptySections.filter(Boolean).join(',')})`,
@@ -738,6 +768,7 @@ for (const r of bad)
 console.log(
   `${results.length} shots in ${elapsed.toFixed(1)} s, ${bad.length} with problems; ${missingSprites.size} sprite states missing. ${path.join(out, 'index.html')}`,
 );
+const fitFails = flag('--fit-fail');
 process.exit(
   bad.some((r) =>
     r.problems.some(
@@ -746,9 +777,12 @@ process.exit(
         p !== 'h-scroll' &&
         !p.startsWith('off-right') &&
         !p.startsWith('empty-section') &&
-        !p.startsWith('slack') &&
-        !p.startsWith('overfull-x') &&
-        !p.startsWith('overfull'),
+        (fitFails ||
+          !(
+            p.startsWith('slack') ||
+            p.startsWith('overfull') ||
+            p.startsWith('cut-off')
+          )),
     ),
   )
     ? 1

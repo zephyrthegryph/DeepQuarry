@@ -3854,6 +3854,14 @@ export const TguiTestTarget = new Juke.Target({
   executes: () => bun('tgui:test'),
 });
 
+// The window-size check for the prompt windows and their presets (tools/tgui_preview/prompts.ts, doc/tgui_preview.md): renders them in
+// headless Chrome and fails on empty space, cut-off content or clipped text. Needs Chrome or Edge, so it is not part of lint or tgui-test.
+export const TguiFitTarget = new Juke.Target({
+  dependsOn: [BunTarget],
+  executes: () =>
+    Juke.exec('bun', ['tools/tgui_preview/prompts.ts'], { cwd: './', shell: true }),
+});
+
 export const BiomeCheckTarget = new Juke.Target({
   dependsOn: [BunTarget, BiomeInstallTarget, GenTarget],
   executes: () => bunRoot('tgui:lint'),

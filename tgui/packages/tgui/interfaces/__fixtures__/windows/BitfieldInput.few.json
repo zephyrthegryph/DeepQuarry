@@ -1,0 +1,17 @@
+{
+	"title": "Door flags",
+	"flags": [
+		{
+			"name": "Opaque",
+			"bit": 1,
+			"checked": true,
+			"editable": true
+		},
+		{
+			"name": "Airtight",
+			"bit": 2,
+			"checked": false,
+			"editable": true
+		}
+	]
+}

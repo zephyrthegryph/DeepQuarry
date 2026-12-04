@@ -21,6 +21,11 @@ export const removeAllSkiplines = (toSanitize: string) => {
   return toSanitize.replace(/[\r\n]+/, '');
 };
 
+/** The narrowest the entry field is drawn: a prompt for text opens wide enough to type in, whatever the message. */
+const TEXT_FIELD_MIN_WIDTH = '280px';
+/** The least height a multi-line entry has (about four lines): the window fits its content, so a field that only fills has none to give. */
+const MULTILINE_MIN_HEIGHT = '76px';
+
 export const TextInputModal = (props) => {
   const { act, data } = useBackend<TextInputData, TextInputModalActions>();
   const { large_buttons, max_length, multiline, timeout, title, spellcheck } =
@@ -70,14 +75,15 @@ export const TextInputModal = (props) => {
             <Stack.Item>
               <Label>{message}</Label>
             </Stack.Item>
-            <Stack.Item grow>
+            <Stack.Item grow minWidth={TEXT_FIELD_MIN_WIDTH}>
               <TextArea
                 autoFocus
                 autoSelect
                 fluid
                 spellcheck={!!spellcheck}
                 userMarkup={{ u: '_', i: '|', b: '+' }}
-                height={multiline || input.length >= 30 ? '100%' : '1.8rem'}
+                height={visualMultiline ? '100%' : '1.8rem'}
+                minHeight={visualMultiline ? MULTILINE_MIN_HEIGHT : undefined}
                 maxLength={max_length ?? undefined}
                 onEscape={() => act('cancel')}
                 onChange={onType}

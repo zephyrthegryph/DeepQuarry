@@ -1,0 +1,11 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"init_value": 3,
+	"max_value": 20,
+	"min_value": 0,
+	"message": "The quartermaster has already signed off on the cargo split, so the stores will be released to the outbound hauler at the next dock window whether or not the manifest still exists. Enter how many crates to release.",
+	"round_value": true,
+	"title": "Release",
+	"timeout": null
+}
