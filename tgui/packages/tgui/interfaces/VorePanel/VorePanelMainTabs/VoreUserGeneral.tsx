@@ -23,7 +23,6 @@ export const VoreUserGeneral = (props: {
     <Section fill>
       <Stack vertical fill>
         {!!general_pref_data && (
-          <>
             <Stack.Item grow>
               <VoreUserPreferencesAesthetic
                 editMode={editMode}
@@ -37,7 +36,6 @@ export const VoreUserGeneral = (props: {
                 presets={presets}
               />
             </Stack.Item>
-          </>
         )}
         <Stack.Divider />
         <Stack.Item>

@@ -390,7 +390,6 @@ export const DQCharacterSetup = () => {
       <Window.Content>
         <CharacterSetupColumns
           main={
-            <>
             <Stack fill vertical>
               <Stack.Item>
                 <Box
@@ -455,10 +454,8 @@ export const DQCharacterSetup = () => {
                 </Section>
               </Stack.Item>
             </Stack>
-            </>
           }
           side={
-            <>
             <Stack fill vertical>
               <Stack.Item grow>
                 <Section fill fitted>
@@ -475,7 +472,6 @@ export const DQCharacterSetup = () => {
                 </Button>
               </Stack.Item>
             </Stack>
-            </>
           }
         />
       </Window.Content>
