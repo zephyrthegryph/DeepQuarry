@@ -21,10 +21,6 @@ const NATIVE_MENU_COMMANDS = [
   '.winset "mapwindow.map.zoom-mode=distort"',
   '.winset "mapwindow.map.zoom-mode=normal"',
   '.winset "mapwindow.map.zoom-mode=blur"',
-  'request-help',
-  'hotkeys-help',
-  'character-setup',
-  'game-options',
 ];
 
 describe('stat panel menu', () => {
@@ -45,9 +41,25 @@ describe('stat panel menu', () => {
     );
   });
 
-  it('the station wiki stays reachable: the Status quick row and the Help section', () => {
-    expect(QUICK_ITEMS.map((item) => item.command)).toContain('station-wiki');
-    expect(HELP_ITEMS.map((item) => item.command)).toContain('station-wiki');
+  it('the Status quick row is Ghost and OOC Escape only', () => {
+    expect(QUICK_ITEMS.map((item) => item.command)).toEqual([
+      'ghost',
+      'ooc-escape',
+    ]);
+  });
+
+  it('admin help, the wiki, the key list and character setup are in the escape menu, not the side panel', () => {
+    const commands = allCommands();
+    for (const gone of [
+      'request-help',
+      'station-wiki',
+      'hotkeys-help',
+      'character-setup',
+      'game-options',
+    ]) {
+      expect(commands).not.toContain(gone);
+      expect(HELP_ITEMS.map((item) => item.command)).not.toContain(gone);
+    }
   });
 
   it('the menu bar and link strip left the skin', () => {

@@ -1,6 +1,6 @@
 // The escape menu: what the Escape key opens when the player is not in a mode Escape cancels. One shared window object. It holds
-// navigation and session actions only (Resume, Game options, Character setup, Disconnect): every game setting is in the Game options window,
-// and help, the wiki and the key list are in the side panel's Status and Menu pages, so nothing lives here twice. Disconnect asks first.
+// navigation and session actions only (Resume, Game options, Character setup, Hotkeys, Wiki, Admin help, Disconnect): every game setting is in
+// the Game options window, and the side panel's Status tab holds Ghost and OOC Escape, so nothing lives here twice. Disconnect asks first.
 //
 // What Escape cancels first, in order (mob/proc/escape_cancel_mode()): aiming at someone, gun aim mode, throw mode,
 // an admin's spawn-panel placement mode. A focused tgui window or the chat input row never sends Escape to the macro at all: tgui keeps the
@@ -27,6 +27,9 @@ CAPABILITIES(/datum/escape_menu)
 GLOBAL_LIST_INIT(escape_menu_targets, list(
 	"game_options" = list("section" = "Game", "label" = "Game options", "icon" = "gear", "command" = "game-options"),
 	"character_setup" = list("section" = "Game", "label" = "Character setup", "icon" = "user", "command" = "character-setup"),
+	"hotkeys" = list("section" = "Game", "label" = "Hotkeys", "icon" = "keyboard", "command" = "keybindings"),
+	"wiki" = list("section" = "Help", "label" = "Wiki", "icon" = "book", "command" = "station-wiki"),
+	"admin_help" = list("section" = "Help", "label" = "Admin help", "icon" = "circle-question", "command" = "request-help"),
 ))
 
 /datum/escape_menu/ui_static_data(datum/act/eval/A)

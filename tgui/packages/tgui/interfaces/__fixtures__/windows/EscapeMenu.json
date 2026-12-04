@@ -4,7 +4,15 @@
 			"name": "Game",
 			"buttons": [
 				{ "id": "game_options", "label": "Game options", "icon": "gear" },
-				{ "id": "character_setup", "label": "Character setup", "icon": "user" }
+				{ "id": "character_setup", "label": "Character setup", "icon": "user" },
+				{ "id": "hotkeys", "label": "Hotkeys", "icon": "keyboard" }
+			]
+		},
+		{
+			"name": "Help",
+			"buttons": [
+				{ "id": "wiki", "label": "Wiki", "icon": "book" },
+				{ "id": "admin_help", "label": "Admin help", "icon": "circle-question" }
 			]
 		}
 	]

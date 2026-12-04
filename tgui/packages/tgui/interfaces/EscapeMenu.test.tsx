@@ -55,8 +55,14 @@ describe('EscapeMenu', () => {
     expect(opened).toEqual([]);
   });
 
-  it('holds navigation only: no setting or tool the Game options window or the side panel already has', () => {
+  it('holds navigation only: no setting or tool the Game options window or the side panel already has, in the order Hotkeys, Wiki, Admin help', () => {
     const labels = fixture.sections.flatMap((s) => s.buttons.map((b) => b.label));
-    expect(labels).toEqual(['Game options', 'Character setup']);
+    expect(labels).toEqual([
+      'Game options',
+      'Character setup',
+      'Hotkeys',
+      'Wiki',
+      'Admin help',
+    ]);
   });
 });

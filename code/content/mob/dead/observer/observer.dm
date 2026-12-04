@@ -230,7 +230,7 @@ Works together with spawning an observer, noted above.
 This is the proc mobs get to turn into a ghost. Forked from ghostize due to compatibility issues.
 */
 /mob/living/verb/ghost()
-	set category = VERB_CAT_OOC_GAME
+	set hidden = TRUE // the Status tab's Ghost button runs it by name (tgui-panel/statpanel/menu.ts)
 	set name = "Ghost"
 	set desc = "Relinquish your life and enter the land of the dead."
 

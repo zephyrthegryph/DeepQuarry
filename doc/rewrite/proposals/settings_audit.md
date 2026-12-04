@@ -364,7 +364,6 @@ Admin verbs live in the admin verb browser and are out of scope. Panel is the ve
 | `/client/verb/use_ability_slot` | .use-ability-slot | no | `code/content/keybindings/abilities.dm:16` | KEEP | keep |
 | `/client/verb/moveKeyDown` | KeyDown | no | `code/content/keybindings/bindings_movekeys.dm:2` | KEEP | keep |
 | `/client/verb/moveKeyUp` | KeyUp | no | `code/content/keybindings/bindings_movekeys.dm:33` | KEEP | keep |
-| `/client/verb/hotkeys_help` | hotkeys-help | no | `code/content/keybindings/client_macros.dm:75` | KEEP | keep |
 | `/client/verb/input_category` | .input-category | no | `code/content/keybindings/hover.dm:36` | KEEP | keep |
 | `/mob/verb/combat_mode_key` | .combat-mode | no | `code/content/mob/combat_mode.dm:93` | KEEP | keep |
 | `/mob/verb/attack_variant_key` | .attack-variant | no | `code/content/mob/combat_mode.dm:107` | KEEP | keep |

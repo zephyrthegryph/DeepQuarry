@@ -20,6 +20,13 @@
 		rel_set(src, nameof(keybind_editor), new /datum/keybind_editor(src))
 	keybind_editor.tgui_interact(mob)
 
+/// The escape menu's Hotkeys button runs this by name ("keybindings"); the Game options window opens the same editor.
+/client/verb/open_keybindings()
+	set name = "Keybindings"
+	set hidden = TRUE
+
+	open_keybind_editor()
+
 CAPABILITIES(/datum/keybind_editor)
 	interface("KeybindingEditor", state = nameof(GLOB.tgui_always_state))
 	ui_shape(bindings = list_of(row(id = schema_text(), name = schema_text(), category = schema_text(), command = schema_text())), profiles = list_of(row(id = schema_text(), name = schema_text())), right_click_options = list_of(row(id = schema_text(), name = schema_text())), max_keys = int(), profile = schema_text(), keys = map_of(schema_text(), list_of(schema_text())), customised = list_of(schema_text()), right_click = schema_text())

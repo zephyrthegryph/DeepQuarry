@@ -41,19 +41,25 @@
 /datum/unit_test/dq_escape_menu_targets_exist/Run()
 	var/list/names = dq_command_verb_names()
 	var/list/rows = GLOB.escape_menu_targets
-	TEST_ASSERT_EQUAL(length(rows), 2, "the menu holds Game options and Character setup (Resume and Disconnect are the window's own)")
+	TEST_ASSERT_EQUAL(jointext(escape_row_ids(rows), ","), "game_options,character_setup,hotkeys,wiki,admin_help", "the menu holds Game options, Character setup, Hotkeys, Wiki and Admin help in that order (Resume and Disconnect are the window's own)")
 	for(var/id in rows)
 		var/list/row = rows[id]
 		var/command = row["command"]
 		var/problem = dq_command_problem(command, names)
 		TEST_ASSERT(!problem, "[id]: the command [command] [problem]")
-		TEST_ASSERT(command in list("game-options", "character-setup"), "[id]: [command] is navigation, not a setting or a duplicate of the side panel")
+		TEST_ASSERT(command in list("game-options", "character-setup", "keybindings", "station-wiki", "request-help"), "[id]: [command] is navigation, not a setting or a duplicate of the side panel")
 	var/list/shown = list()
 	for(var/list/section as anything in escape_menu_sections())
 		for(var/list/button as anything in section["buttons"])
 			TEST_ASSERT(rows[button["id"]], "the window's button [button["id"]] is a menu target")
 			shown += button["id"]
 	TEST_ASSERT_EQUAL(length(shown), length(rows), "the window shows every button once")
+
+/datum/unit_test/proc/escape_row_ids(list/rows)
+	var/list/keys = list()
+	for(var/id in rows)
+		keys += id
+	return keys
 
 /// Game options opens the volume mixer and the keybinding editor through its open_tool op (the escape menu no longer does).
 /datum/unit_test/dq_game_options_open_tool_names

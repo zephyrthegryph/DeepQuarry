@@ -71,27 +71,3 @@
 			rel_clear(mob, nameof(/mob::hovered_atom_view))
 		clear_screentip()
 
-/// Lists the current bindings in chat. Replaces the old hand-written hotkey help.
-/client/verb/hotkeys_help()
-	set name = "hotkeys-help"
-	set hidden = TRUE
-
-	var/profile = mob?.keybind_profile() || KEYBIND_PROFILE_DEFAULT
-	var/list/overrides = keybinding_overrides()
-	var/list/lines = list("<b>Your keybindings</b> ([profile == KEYBIND_PROFILE_ROBOT ? "cyborg" : "default"]). Change them with the Keybindings verb.")
-	var/last_category
-	for(var/id in GLOB.keybindings)
-		var/datum/keybinding/binding = GLOB.keybindings[id]
-		if(binding.category == KEYBIND_CAT_ADMIN && !check_rights_for(src, R_HOLDER))
-			continue
-		var/list/keys = keybinding_keys(binding, profile, overrides)
-		if(!length(keys))
-			continue
-		if(binding.category != last_category)
-			last_category = binding.category
-			lines += "<b>[last_category]</b>"
-		lines += "\t[jointext(keys, ", ")] = [binding.name]"
-	lines += "<b>Mouse</b>"
-	lines += "\tClick = use; Shift+Click = examine; Alt+Click = alternate; Ctrl+Click = pull"
-	lines += "\tRight-click = open a container; elsewhere [right_click_binding() == INPUT_ACTION_ALTERNATE ? "alternate" : "nothing"]. Shift+Click's Inspect tab lists every action"
-	to_chat(src, span_purple(jointext(lines, "\n")))

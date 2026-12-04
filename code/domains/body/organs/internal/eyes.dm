@@ -11,8 +11,6 @@
 /obj/item/organ/internal/eyes/robotize()
 	..()
 	name = "optical sensor"
-	grant(src, granted_verb(/obj/item/organ/internal/eyes/proc/change_eye_color), src)
-	organ_verbs = list(/obj/item/organ/internal/eyes/proc/change_eye_color)
 	handle_organ_mod_special()
 
 /obj/item/organ/internal/eyes/robot
@@ -26,12 +24,45 @@
 CAPABILITIES(/obj/item/organ/internal/eyes/grey/colormatch)
 	after_init(0, then(PROC_REF(match_blood_color)))
 
-/obj/item/organ/internal/eyes/proc/change_eye_color()
-	set name = "Change Eye Color"
-	set desc = "Changes your robotic eye color instantly."
-	set category = VERB_CAT_IC_SETTINGS
-	set src in usr
+/// Robotic eyes let their owner pick the eye colour from the Abilities tab (the General section; no hotkey). The organ is the source, so
+/// the ability goes when the eyes are removed or stop being robotic.
+/obj/item/organ/internal/eyes/handle_organ_mod_special(removed = FALSE)
+	..()
+	if(!istype(owner))
+		return
+	if(!removed && robotic == ORGAN_ROBOT && check_verb_compatability())
+		grant(owner, robotic_eyes(), src)
+	else
+		revoke(owner, robotic_eyes(), src)
 
+CAPABILITY_DEF(robotic_eyes, CAP_ROBOTIC_EYES, key = NONE)
+
+/datum/capability/def/robotic_eyes/entries()
+	return list(
+		op("change_eye_color", label("Change Eye Color"), menu(button = "Change Eye Color", desc = "Changes your robotic eye color instantly.", category = ABILITY_CATEGORY_GENERAL),
+			needs(req_self(), req(TYPE_PROC_REF(/mob/living/carbon/human, ability_has_eyes))),
+			asks(/datum/prompt/color, fields = list("title" = "Eye Color", "question" = "Pick a new color for your eyes.", "default" = computed(TYPE_PROC_REF(/mob/living/carbon/human, ability_eye_color_now)), "timeout" = 0), step = "color"),
+			then(TYPE_PROC_REF(/mob/living/carbon/human, ability_change_eye_color))))
+
+/mob/living/carbon/human/proc/ability_has_eyes(datum/act/op/A)
+	return istype(organ_in(O_EYES), /obj/item/organ/internal/eyes) ? null : /datum/msg/req_failed
+
+/mob/living/carbon/human/proc/ability_eye_color_now(datum/act/op/A)
+	var/obj/item/organ/internal/eyes/E = organ_in(O_EYES)
+	return istype(E) ? E.eye_rgb() : rgb(0, 0, 0)
+
+/mob/living/carbon/human/proc/ability_change_eye_color(datum/act/op/A)
+	var/obj/item/organ/internal/eyes/E = organ_in(O_EYES)
+	var/new_color = A.step_value("color")
+	if(!istype(E) || !new_color)
+		log_input("Eye color: [key_name(src)] picked no colour or has no eyes.")
+		return OP_FAILED
+	E.apply_eye_color(new_color)
+	log_input("Eye color: [key_name(src)] changed their eye colour to [new_color].")
+	return OP_OK
+
+/// Asks the owner for a new eye colour (the makeover kit opens this beside its appearance window).
+/obj/item/organ/internal/eyes/proc/change_eye_color()
 	if(!owner)
 		return
 	open_request(src, /datum/prompt/color/eye_color, PROC_REF(eye_color_picked), answerer = owner, default = eye_rgb())
@@ -53,15 +84,18 @@ CAPABILITIES(/obj/item/organ/internal/eyes/grey/colormatch)
 /obj/item/organ/internal/eyes/proc/eye_color_picked(datum/act/request/A)
 	if(!A.answer)
 		return
-	var/new_color = A.answer.value
-	if(new_color && owner)
-		// input() supplies us with a hex color, which we can't use, so we convert it to rbg values.
-		var/list/new_color_rgb_list = hex2rgb(new_color)
-		// First, update mob vars.
-		owner.looks.set_eyes_color(rgb(new_color_rgb_list[1], new_color_rgb_list[2], new_color_rgb_list[3]))
-		// Now sync the organ's eye_colour list.
-		update_colour()
-		// Finally, update the eye icon on the mob.
+	apply_eye_color(A.answer.value)
+
+/// Sets the owner's eye colour to the hex colour `new_color` and syncs the organ's own colour list.
+/obj/item/organ/internal/eyes/proc/apply_eye_color(new_color)
+	if(!new_color || !owner)
+		return
+	// input() supplies us with a hex color, which we can't use, so we convert it to rbg values.
+	var/list/new_color_rgb_list = hex2rgb(new_color)
+	// First, update mob vars.
+	owner.looks.set_eyes_color(rgb(new_color_rgb_list[1], new_color_rgb_list[2], new_color_rgb_list[3]))
+	// Now sync the organ's eye_colour list.
+	update_colour()
 
 /obj/item/organ/internal/eyes/replaced(mob/living/carbon/human/target)
 

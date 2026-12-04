@@ -668,7 +668,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 //
 /mob/living/proc/escapeOOC()
 	set name = "OOC Escape"
-	set category = VERB_CAT_OOC_VORE
+	set hidden = TRUE // the Status tab's OOC Escape button runs it by name (tgui-panel/statpanel/menu.ts)
 
 	return vore_escape_stage(list())
 
