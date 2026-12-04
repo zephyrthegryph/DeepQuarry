@@ -93,7 +93,7 @@ etc.). Highlights:
 
 - **ALL** TGUI files require TypeScript with properly defined types.
 - Run `tools/build/build.sh lint tgui-test` (and `bin/tgui-fix.cmd` to auto-fix)
-  before submitting.
+  before submitting. If you changed window sizing or a prompt window, also run `tools/build/build.sh tgui-fit` (renders the prompts and checks their sizes).
 
 ### Pull Requests
 

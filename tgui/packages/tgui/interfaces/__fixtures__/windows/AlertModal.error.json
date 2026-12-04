@@ -1,0 +1,11 @@
+{
+	"autofocus": true,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"timeout": null,
+	"buttons": [
+		"Ok"
+	],
+	"message": "The query to load your existing playtime failed. Screenshot this, give the screenshot to a developer, and reconnect, otherwise you may lose any recorded play hours (which may limit access to jobs). ERROR: 1146 Table 'deepquarry.player_playtime' doesn't exist",
+	"title": "PROBLEMS!!"
+}

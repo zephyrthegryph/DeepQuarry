@@ -1,0 +1,11 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"init_value": 101.325,
+	"max_value": 4500,
+	"min_value": 0,
+	"message": "Set the pressure target (kPa).",
+	"round_value": false,
+	"title": "Pressure",
+	"timeout": null
+}

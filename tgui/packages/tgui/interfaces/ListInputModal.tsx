@@ -1,9 +1,17 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
 import { Autofocus, Button, Input, Section, Stack } from 'tgui-core/components';
 import { isAlphabetic, isNumeric, KEY } from 'tgui-core/keys';
 
+import { ColumnGrid } from './common/ColumnGrid';
+import {
+  planColumns,
+  rowsFor,
+  screenSize,
+  stepAcrossColumns,
+  widestLabel,
+} from './common/columns';
 import { InputButtons } from './common/InputButtons';
 import { Loader } from './common/Loader';
 import type {
@@ -12,6 +20,14 @@ import type {
 } from './generated/ListInputModal';
 
 type ListInputData = ListInputModalData;
+
+/** One row of the list: a transparent button, 22 px tall. The window around the list: its frame, message, search field and buttons. */
+const ROW_HEIGHT = 22;
+const CHROME_W = 64;
+const CHROME_H = 190;
+/** A button's own padding on both sides of its text. */
+const ITEM_PADDING = 24;
+const SINGLE_COLUMN_WIDTH = 325;
 
 export const ListInputModal = (props) => {
   const { act, data } = useBackend<ListInputData, ListInputModalActions>();
@@ -26,12 +42,36 @@ export const ListInputModal = (props) => {
   const [selected, setSelected] = useState(items.indexOf(init_value));
   const [searchBarVisible, setSearchBarVisible] = useState(items.length > 9);
   const [searchQuery, setSearchQuery] = useState('');
+  // A long list lays out in columns (common/columns.ts): the column count follows the whole list, so the window does not change
+  // width as a search narrows it; the rows follow what is shown.
+  const plan = useMemo(() => {
+    const [screenW, screenH] = screenSize();
+    return planColumns({
+      count: items.length,
+      itemWidth: widestLabel(items, ITEM_PADDING),
+      rowHeight: ROW_HEIGHT,
+      chromeW: CHROME_W,
+      chromeH: CHROME_H,
+      screenW,
+      screenH,
+    });
+  }, [items]);
   // User presses up or down on keyboard
   // Simulates clicking an item
 
   const onArrowKey = (key: KEY) => {
     const len = filteredItems.length - 1;
-    if (key === KEY.Down) {
+    if (key === KEY.Left || key === KEY.Right) {
+      // Across the columns, in the same row (a single column has nowhere to go).
+      const next = stepAcrossColumns(
+        selected,
+        filteredItems.length,
+        rows,
+        key === KEY.Right ? 1 : -1,
+      );
+      setSelected(next);
+      document!.getElementById(next.toString())?.scrollIntoView();
+    } else if (key === KEY.Down) {
       if (selected === null || selected === len) {
         setSelected(0);
         document!.getElementById('0')?.scrollIntoView();
@@ -91,6 +131,7 @@ export const ListInputModal = (props) => {
   const filteredItems = items.filter((item) =>
     item?.toLowerCase().includes(searchQuery.toLowerCase()),
   );
+  const rows = rowsFor(filteredItems.length, plan.cols);
   // Dynamically changes the window height based on the message.
   const windowHeight =
     325 + Math.ceil(message.length / 3) + (large_buttons ? 5 : 0);
@@ -102,6 +143,16 @@ export const ListInputModal = (props) => {
   function handleKeyDown<T>(event: React.KeyboardEvent<T>) {
     const key = event.key;
     if (key === KEY.Down || key === KEY.Up) {
+      event.preventDefault();
+      onArrowKey(key);
+    }
+    // Left and right move across the columns; in the search field with something typed they keep moving its caret.
+    if (
+      (key === KEY.Left || key === KEY.Right) &&
+      plan.cols > 1 &&
+      (!(event.target instanceof HTMLInputElement) ||
+        event.target.value === '')
+    ) {
       event.preventDefault();
       onArrowKey(key);
     }
@@ -120,7 +171,12 @@ export const ListInputModal = (props) => {
   }
 
   return (
-    <Window fitContent title={title} width={325} height={windowHeight}>
+    <Window
+      fitContent
+      title={title}
+      width={plan.cols > 1 ? plan.width : SINGLE_COLUMN_WIDTH}
+      height={windowHeight}
+    >
       {!!timeout && <Loader value={timeout} />}
       <Window.Content
         onKeyDown={(event) => {
@@ -150,6 +206,8 @@ export const ListInputModal = (props) => {
             <Stack.Item grow>
               <ListDisplay
                 filteredItems={filteredItems}
+                plan={plan}
+                rows={rows}
                 onClick={onClick}
                 onFocusSearch={onFocusSearch}
                 searchBarVisible={searchBarVisible}
@@ -186,8 +244,15 @@ export const ListInputModal = (props) => {
  */
 const ListDisplay = (props) => {
   const { act } = useBackend<ListInputData, ListInputModalActions>();
-  const { filteredItems, onClick, onFocusSearch, searchBarVisible, selected } =
-    props;
+  const {
+    filteredItems,
+    onClick,
+    onFocusSearch,
+    plan,
+    rows,
+    searchBarVisible,
+    selected,
+  } = props;
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     const key = event.key;
@@ -198,8 +263,9 @@ const ListDisplay = (props) => {
   }
 
   return (
-    <Section fill scrollable>
+    <Section fill scrollable={plan.scrolls}>
       <Autofocus />
+      <ColumnGrid cols={plan.cols} rows={rows} colWidth={plan.colWidth}>
       {filteredItems.map((item, index) => {
         return (
           <Button
@@ -226,6 +292,7 @@ const ListDisplay = (props) => {
           </Button>
         );
       })}
+      </ColumnGrid>
     </Section>
   );
 };

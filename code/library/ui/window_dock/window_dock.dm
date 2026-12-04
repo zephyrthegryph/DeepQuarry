@@ -25,6 +25,7 @@ GLOBAL_LIST_INIT(window_dock_never_docked, list(
 	"PlayerPanel" = TRUE,
 	"ViewVariables" = TRUE,
 	"SpawnPanel" = TRUE,
+	"EscapeMenu" = TRUE,
 ))
 
 /// Interfaces that open docked in the right-hand column until the player floats them (the saved layout then says).

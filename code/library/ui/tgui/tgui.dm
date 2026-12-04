@@ -87,7 +87,9 @@
 		rel_set(src, nameof(window), window)
 		src.window_key = window.id
 	else
-		src.window_key = "[REF(src_object)]-main"
+		// One saved place and size per interface, shared by every instance of it: a key per object (its ref) never matched the next
+		// object's window, so no size was ever recalled, and each new key pushed a saved one out of the page's recent list.
+		src.window_key = "[interface]-main"
 
 /**
  * public

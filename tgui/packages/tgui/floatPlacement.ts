@@ -89,3 +89,32 @@ export function dragFrame(
   if (drift) out.size = `${Math.round(held[0])}x${Math.round(held[1])}`;
   return out;
 }
+
+export type Box = { x: number; y: number; w: number; h: number };
+
+/**
+ * The play area: the main window's client area left of the right-hand column (the whole client area when the column cannot be
+ * measured or lies outside it). Screen pixels.
+ */
+export function mapRect(client: Box, column: Box | null): Box {
+  if (!column || column.x <= client.x || column.x >= client.x + client.w) {
+    return client;
+  }
+  return { ...client, w: column.x - client.x };
+}
+
+/**
+ * The window place (top-left) that centres a window of `size` on `area`, kept inside `screen` (a window larger than the screen sits
+ * at its top-left). Screen pixels.
+ */
+export function centeredIn(area: Box, size: Pair, screen?: Box | null): Pair {
+  let x = area.x + (area.w - size[0]) / 2;
+  let y = area.y + (area.h - size[1]) / 2;
+  if (screen) {
+    x = Math.min(x, screen.x + screen.w - size[0]);
+    y = Math.min(y, screen.y + screen.h - size[1]);
+    x = Math.max(x, screen.x);
+    y = Math.max(y, screen.y);
+  }
+  return [Math.round(x), Math.round(y)];
+}

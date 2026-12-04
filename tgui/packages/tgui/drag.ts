@@ -10,7 +10,8 @@ import { vecAdd, vecMultiply, vecScale, vecSubtract } from 'tgui-core/vector';
 import { mainBounds, measureColumn } from 'tgui-panel/layout/geometry';
 import type { Rect } from 'tgui-panel/layout/model';
 import { configAtom, store } from './events/store';
-import { dragFrame } from './floatPlacement';
+import { centeredIn, dragFrame, mapRect } from './floatPlacement';
+import { measureMinSize, RESIZE_FLOOR, resizeLimit } from './layouts/fitWindow';
 import { createLogger } from './logging';
 import { snapToScreen } from './snap';
 
@@ -45,6 +46,8 @@ let heldSize: Point = [0, 0];
 let heldNative: string | undefined;
 let driftLogged = false;
 let size: Point;
+/** The smallest the window may be dragged to (physical px): what its content needs, measured as the resize drag began. */
+let resizeMin: Point = [150, 50];
 
 export type ResolvedWindowGeometry = Partial<{
   pos: Point;
@@ -142,6 +145,10 @@ function flushWinsetNow(): void {
 
 // Set the window key
 export function setWindowKey(key: string): void {
+  if (key !== windowKey) {
+    // A pooled window page serves one interface after another: that the player sized the last one says nothing of this one.
+    userSized = false;
+  }
   windowKey = key;
 }
 
@@ -642,6 +649,55 @@ function dragMoveHandler(event: MouseEvent): void {
   }
 }
 
+/**
+ * The smallest size (physical px) a resize drag may reach: the rendered content's own minimum (a window shrunk under it cuts its
+ * content off), never past where the window already is (layouts/fitWindow.ts resizeLimit).
+ */
+function resizeMinimum(current: Point): Point {
+  const ratio = ratioNow();
+  let min: { width: number; height: number } | null = null;
+  try {
+    min = measureMinSize(document, window.innerWidth);
+  } catch (error) {
+    logger.error('failed to measure the window minimum', error);
+  }
+  const limit = (
+    measured: number | undefined,
+    now: number,
+    floor: number,
+    screen: number,
+  ) => Math.round(resizeLimit(measured, now / ratio, floor, screen) * ratio);
+  const result: Point = [
+    limit(min?.width, current[0], RESIZE_FLOOR[0], window.screen.availWidth),
+    limit(min?.height, current[1], RESIZE_FLOOR[1], window.screen.availHeight),
+  ];
+  logger.log('resize minimum', { content: min, limit: result, ratio });
+  return result;
+}
+
+/**
+ * Where (native pixels) a window of `size` (physical px) sits centred over the play area: the main window's client area left of the
+ * right-hand column, kept on the screen. Null when the main window cannot be measured (the caller keeps its own placement).
+ */
+export async function centerOverMap(size: Point): Promise<Point | null> {
+  const main = await mainBounds();
+  if (!main) {
+    return null;
+  }
+  const column = await measureColumn(main);
+  await setupDrag();
+  const origin = getScreenOrigin();
+  const area = mapRect(main.client, column);
+  const [x, y] = centeredIn(area, size, {
+    x: origin[0],
+    y: origin[1],
+    w: getScreenSize()[0],
+    h: getScreenSize()[1],
+  });
+  logger.log('centred over the map', { area, size, at: [x, y] });
+  return vecAdd([x, y], screenOffset) as Point;
+}
+
 // Start resizing the window
 export const resizeStartHandler =
   (x: number, y: number) =>
@@ -655,6 +711,7 @@ export const resizeStartHandler =
       getWindowPosition(),
     ) as Point;
     initialSize = getWindowSize();
+    resizeMin = resizeMinimum(initialSize);
     // Focus click target
     (event.target as HTMLElement)?.focus();
     document.addEventListener('mousemove', resizeMoveHandler);
@@ -690,7 +747,7 @@ function resizeMoveHandler(event: MouseEvent): void {
     number,
   ];
   // Sane window size values
-  size[0] = Math.max(size[0], 150 * ratioNow());
-  size[1] = Math.max(size[1], 50 * ratioNow());
+  size[0] = Math.max(size[0], resizeMin[0]);
+  size[1] = Math.max(size[1], resizeMin[1]);
   setWindowSizeBatched(size);
 }

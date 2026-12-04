@@ -1,0 +1,11 @@
+{
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"max_length": null,
+	"message": "",
+	"multiline": false,
+	"placeholder": "",
+	"title": "Name",
+	"spellcheck": true,
+	"timeout": null
+}

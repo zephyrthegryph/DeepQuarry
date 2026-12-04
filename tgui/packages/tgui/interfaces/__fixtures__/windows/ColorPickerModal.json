@@ -1,0 +1,10 @@
+{
+	"autofocus": true,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"title": "Pick a color",
+	"default_color": "#6a8fb5",
+	"message": "Choose the light color.",
+	"presets": null,
+	"timeout": null
+}

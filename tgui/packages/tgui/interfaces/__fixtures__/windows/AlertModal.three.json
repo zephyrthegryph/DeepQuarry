@@ -1,0 +1,13 @@
+{
+	"autofocus": true,
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"timeout": 30,
+	"buttons": [
+		"Yes",
+		"No",
+		"Never for this round"
+	],
+	"message": "Would you like to play as a Pathfinder?",
+	"title": "Pathfinder request"
+}

@@ -6,7 +6,10 @@ import {
   fitOverflow,
   fitTarget,
   fitWidthTarget,
+  measureMinSize,
   measureNaturalBottom,
+  raiseToContent,
+  resizeLimit,
 } from './fitWindow';
 
 describe('fitOverflow', () => {
@@ -109,5 +112,45 @@ describe('fitWidthTarget (auto-fit width)', () => {
   it('grows past the declared width only when the wrapped content does not fit, up to the screen', () => {
     expect(fitWidthTarget({ max: 1400, min: 700 }, 450, 1728)).toBe(700);
     expect(fitWidthTarget({ max: 4000, min: 3000 }, 450, 1728)).toBe(1728);
+  });
+});
+
+describe('resizeLimit', () => {
+  it('holds a drag to the content minimum', () => {
+    expect(resizeLimit(300, 500, 150, 1800)).toBe(300);
+  });
+  it('never goes under the floor or over the screen', () => {
+    expect(resizeLimit(40, 500, 150, 1800)).toBe(150);
+    expect(resizeLimit(null, 500, 150, 1800)).toBe(150);
+    expect(resizeLimit(5000, 9000, 150, 1800)).toBe(1800);
+  });
+  it('does not push a window already under its minimum up when the drag starts', () => {
+    expect(resizeLimit(300, 260, 150, 1800)).toBe(260);
+    expect(resizeLimit(300, 100, 150, 1800)).toBe(150);
+  });
+});
+
+describe('raiseToContent', () => {
+  it('leaves a size that holds the content', () => {
+    expect(
+      raiseToContent([400, 300], { width: 200, height: 100 }, [1800, 900]),
+    ).toEqual([400, 300]);
+  });
+  it('raises each side that is under the content, up to the screen', () => {
+    expect(
+      raiseToContent([200, 80], { width: 320, height: 150 }, [1800, 900]),
+    ).toEqual([320, 150]);
+    expect(
+      raiseToContent([200, 80], { width: 4000, height: 2000 }, [1800, 900]),
+    ).toEqual([1800, 900]);
+  });
+  it('keeps the size when the content cannot be measured', () => {
+    expect(raiseToContent([200, 80], null, [1800, 900])).toEqual([200, 80]);
+  });
+});
+
+describe('measureMinSize', () => {
+  it('is null for a window with nothing to measure', () => {
+    expect(measureMinSize(document.createElement('div'))).toBeNull();
   });
 });

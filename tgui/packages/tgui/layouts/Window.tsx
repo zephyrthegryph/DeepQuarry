@@ -17,11 +17,12 @@ import {
 import { UI_DISABLED, UI_INTERACTIVE } from 'tgui/constants';
 import { type Box, Button, KeyListener } from 'tgui-core/components';
 import type { KeyEvent } from 'tgui-core/events';
-import { KEY_ALT } from 'tgui-core/keycodes';
+import { KEY_ALT, KEY_ESCAPE } from 'tgui-core/keycodes';
 import { type BooleanLike, classes } from 'tgui-core/react';
 import { decodeHtmlEntities } from 'tgui-core/string';
 import { useBackend } from '../backend';
 import {
+  centerOverMap as centerOverMapPlace,
   dragStartHandler,
   growWindowHeight,
   type ResolvedWindowGeometry,
@@ -36,6 +37,7 @@ import {
 import { EmbeddedContext } from '../embedded';
 import { suspendStart } from '../events/handlers/suspense';
 import { parseFloatAt, underPointer } from '../floatPlacement';
+import { listenForKeyEvents } from '../hotkeys';
 import { createLogger } from '../logging';
 import { profileStartup } from '../profiling/hooks';
 import { profileTransition } from '../profiling/transitions';
@@ -49,7 +51,9 @@ import {
   fitWidthTarget,
   measureFitHeight,
   measureFitWidth,
+  measureMinSize,
   measureNaturalBottom,
+  raiseToContent,
 } from './fitWindow';
 import { Layout } from './Layout';
 import { TitleBar } from './TitleBar';
@@ -112,6 +116,8 @@ type Props = Partial<{
   autoFit: boolean;
   /** The shortest the auto-fit may make the window (CSS px of window height). */
   minHeight: number;
+  /** Opens centred over the play area (the map pane, not the whole main window or the screen), whatever place was kept for it. */
+  centerOverMap: boolean;
   scrollbars: boolean;
 }> &
   PropsWithChildren;
@@ -158,21 +164,77 @@ function EmbeddedWindow(props: Props) {
   );
 }
 
+/**
+ * Runs `measure` in the window's own layout, not the narrow one (styles/dq/narrow.scss): the narrow layout is for a window squeezed
+ * below what the measures here give.
+ */
+function inWideLayout<T>(measure: () => T): T {
+  const root = document.documentElement;
+  const wasNarrow = root.classList.contains('tgui-narrow');
+  root.classList.remove('tgui-narrow');
+  try {
+    return measure();
+  } finally {
+    if (wasNarrow) root.classList.add('tgui-narrow');
+  }
+}
+
 /** The opening size (CSS px) a window fits to: its content's width and then its height at that width, clamped to the screen. */
 function openingFit(
   declaredWidth: number,
   minHeight?: number,
 ): [number, number] | null {
-  // Measured in the window's own layout, not the narrow one (styles/dq/narrow.scss): the narrow layout is for a window
-  // squeezed below what this measures.
-  const root = document.documentElement;
-  const wasNarrow = root.classList.contains('tgui-narrow');
-  root.classList.remove('tgui-narrow');
-  try {
-    return openingFitIn(declaredWidth, minHeight);
-  } finally {
-    if (wasNarrow) root.classList.add('tgui-narrow');
-  }
+  return inWideLayout(() => openingFitIn(declaredWidth, minHeight));
+}
+
+/**
+ * A window size (physical px) raised to what the rendered content needs at that width (measureMinSize), so no recalled, kept or
+ * declared size opens with the content cut off. The size itself when it holds the content or the window cannot be measured.
+ */
+function raisedToContent(size: [number, number]): [number, number] {
+  const dpr = window.devicePixelRatio || 1;
+  const css: [number, number] = [size[0] / dpr, size[1] / dpr];
+  const min = inWideLayout(() => measureMinSize(document, css[0]));
+  const screen: [number, number] = [
+    Math.floor((window.screen?.availWidth || 1920) * 0.9),
+    Math.floor((window.screen?.availHeight || 1080) * 0.9),
+  ];
+  const raised = raiseToContent(css, min, screen);
+  if (raised[0] === css[0] && raised[1] === css[1]) return size;
+  logger.log('raised to its content', { from: css, to: raised, min });
+  return [Math.round(raised[0] * dpr), Math.round(raised[1] * dpr)];
+}
+
+/** What Escape does in a window: close it, as its close button does, unless the page already took the key. */
+export function escapeClosesWindow(key: KeyEvent, canClose: boolean): boolean {
+  return (
+    canClose &&
+    key.isDown() &&
+    key.code === KEY_ESCAPE &&
+    !key.hasModifierKeys() &&
+    !key.repeat &&
+    !key.event.defaultPrevented
+  );
+}
+
+/**
+ * Escape closes the focused window. The key never reaches the game while a window has focus (hotkeys.ts keeps it), so the game's
+ * escape menu stays for when none does. A text field takes its own Escape first (it blurs; the page's key events never see a key typed
+ * in one), so the next Escape closes the window; a control that handles Escape itself prevents the default and keeps it.
+ */
+function EscapeCloses(props: { canClose: boolean }) {
+  const { canClose } = props;
+  useEffect(
+    () =>
+      listenForKeyEvents((key) => {
+        if (!escapeClosesWindow(key, canClose)) return;
+        logger.log('escape: closing the window');
+        key.event.preventDefault();
+        suspendStart();
+      }),
+    [canClose],
+  );
+  return null;
 }
 
 function openingFitIn(
@@ -203,6 +265,7 @@ function NativeWindow(props: Props) {
     fitContent,
     autoFit = true,
     minHeight,
+    centerOverMap,
     scrollbars = true,
   } = props;
 
@@ -331,7 +394,7 @@ function NativeWindow(props: Props) {
         });
         // Fit before showing (fitWindow.ts): measured at the width being fitted to, whatever the hidden shell's own size, so
         // the window opens at its content's size instead of opening at its declared size and jumping.
-        if (autoFit && !fitContent && !fitted && !windowUserSized() && width) {
+        if (autoFit && !fitted && !windowUserSized() && width) {
           const fitted0 = openingFit(width, minHeight);
           if (fitted0) {
             intrinsicWidth.current = fitted0[0];
@@ -341,6 +404,20 @@ function NativeWindow(props: Props) {
               size: [fitted0[0] * dpr, fitted0[1] * dpr],
             };
             logger.log('fit: opening at', fitted0, '(CSS px)');
+          }
+        }
+        // Never open with the content cut off, whatever size was recalled, kept from the column or declared.
+        if (!fitted && geometry?.size) {
+          geometry = { ...geometry, size: raisedToContent(geometry.size) };
+        }
+        // Centred over the play area, whatever place was kept (a window floated from the column keeps the pointer's).
+        if (centerOverMap && !under && geometry?.size) {
+          const centred = await centerOverMapPlace(geometry.size);
+          if (cancelled) {
+            return;
+          }
+          if (centred) {
+            geometry = { ...geometry, pos: centred };
           }
         }
         const revealed = await revealWindow(
@@ -376,6 +453,7 @@ function NativeWindow(props: Props) {
     };
   }, [
     canClose,
+    centerOverMap,
     config.interface?.name,
     config.window?.generation,
     config.window?.key,
@@ -414,9 +492,9 @@ function NativeWindow(props: Props) {
   // Auto-fit (fitWindow.ts): the window's height follows its content, on open and as the content changes.
   useLayoutEffect(() => {
     const rest = restRef.current;
-    // Read by the render checks (tools/tgui_preview): whether this window fits itself.
+    // Read by the render checks (tools/tgui_preview): whether this window fits itself (a fitContent prompt fits on open).
     document.documentElement.dataset.tguiAutofit =
-      autoFit && !fitContent && !fitted ? 'on' : 'off';
+      autoFit && !fitted ? 'on' : 'off';
     document.documentElement.dataset.tguiDeclaredWidth = String(width ?? '');
     if (
       !autoFit ||
@@ -487,6 +565,7 @@ function NativeWindow(props: Props) {
       className={classes(['Window', readOnly && 'Window--readonly'])}
       theme={theme}
     >
+      <EscapeCloses canClose={!!canClose} />
       {!fitted && (
         <TitleBar
           className="Window__titleBar"

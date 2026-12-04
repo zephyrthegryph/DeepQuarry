@@ -1,9 +1,12 @@
 {
 	"autofocus": true,
-	"buttons": ["Yes", "No"],
+	"large_buttons": true,
+	"swapped_buttons": true,
+	"timeout": 30,
+	"buttons": [
+		"Yes",
+		"No"
+	],
 	"message": "Are you sure you want to leave the cryo bay?",
-	"large_buttons": false,
-	"swapped_buttons": false,
-	"title": "Confirm",
-	"timeout": 30
+	"title": "Confirm"
 }

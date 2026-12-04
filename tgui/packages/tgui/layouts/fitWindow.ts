@@ -102,6 +102,7 @@ function withReleased<T>(
   root: HTMLElement,
   rootCss: string,
   measure: () => T,
+  collapseScrollers = false,
 ): T {
   const saved: [HTMLElement, string][] = [];
   const release = (el: HTMLElement, css: string) => {
@@ -114,7 +115,13 @@ function withReleased<T>(
     const style = getComputedStyle(el);
     const scroller = style.overflowY === 'auto' || style.overflowY === 'scroll';
     // Percentage and flex heights resolve against a parent that is no longer fixed; a scroll box shows all it holds.
-    if (scroller) {
+    if (scroller && collapseScrollers) {
+      // The least the content needs: a scroll box can be dragged down to nothing, it holds no fixed height of its own.
+      release(
+        el,
+        ';overflow:hidden !important;max-height:0 !important;min-height:0 !important;height:0 !important;flex:none !important',
+      );
+    } else if (scroller) {
       release(
         el,
         ';overflow:visible !important;max-height:none !important;height:auto !important;flex-basis:auto !important' +
@@ -219,4 +226,73 @@ export function fitWidthTarget(
     Math.min(FIT_MIN_WIDTH, declared),
     Math.min(declared, want.max),
   );
+}
+
+/**
+ * The smallest a window may be dragged to (CSS px), measured from its rendered content: `width` is the content with every line
+ * wrapped as far as it goes (measureFitWidth's min), `height` the content at `widthCss` with every scroll box shrunk to nothing
+ * (what is left is what cannot scroll: headers, buttons, fixed rows). Null when the window cannot be measured (a map view).
+ */
+export function measureMinSize(
+  scope: Document | Element = document,
+  widthCss?: number,
+  originLeft = 0,
+): { width: number; height: number } | null {
+  const found = fitRoot(scope);
+  if (!found) return null;
+  const { content, root } = found;
+  const widths = measureFitWidth(scope, originLeft);
+  if (!widths) return null;
+  const at = Math.max(widths.min, widthCss ?? widths.min);
+  const side = sideSpace(content, root, originLeft);
+  const rootCss = `;width:${Math.max(0, at - side)}px !important;flex:none !important`;
+  const height = withReleased(
+    content,
+    root,
+    rootCss,
+    () => {
+      const box = root.getBoundingClientRect();
+      const pad =
+        Number.parseFloat(getComputedStyle(content).paddingBottom) || 0;
+      const margin =
+        Number.parseFloat(getComputedStyle(root).marginBottom) || 0;
+      return Math.ceil(box.top + box.height + margin + pad);
+    },
+    true,
+  );
+  return { width: widths.min, height };
+}
+
+/** The shortest a window may be dragged to (CSS px) whatever its content measures: a title bar and a line. */
+export const RESIZE_FLOOR: [number, number] = [150, 50];
+
+/**
+ * The limit one side of a resize drag keeps: the content's `measured` minimum, never below `floor`, never above `screen`, and never
+ * above where the window already is (`current`), so starting a drag on a window squeezed under its content's size does not make it jump.
+ * All the same unit.
+ */
+export function resizeLimit(
+  measured: number | null | undefined,
+  current: number,
+  floor: number,
+  screen: number,
+): number {
+  const wanted = Math.min(screen, Math.max(floor, measured ?? 0));
+  return Math.min(wanted, Math.max(floor, current));
+}
+
+/**
+ * The size an opening window is raised to when its content cannot fit in it: each side at least the content's `min` (CSS px), up to
+ * `screen`. A size that already holds the content is returned as it is.
+ */
+export function raiseToContent(
+  size: [number, number],
+  min: { width: number; height: number } | null,
+  screen: [number, number],
+): [number, number] {
+  if (!min) return size;
+  return [
+    Math.max(size[0], Math.min(screen[0], min.width)),
+    Math.max(size[1], Math.min(screen[1], min.height)),
+  ];
 }

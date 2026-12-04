@@ -1,12 +1,10 @@
 // The escape menu (code/content/client/escape_menu.dm): what the Escape key opens when the player is not aiming, throwing or in a menu.
 // Every button opens a window that already exists (Game options, the keybinding editor, the volume mixer, the side panel's display
-// controls, the wiki); the server sends the sections and their buttons, so this page only lays them out. Escape here closes it again:
-// a focused tgui window keeps the key (hotkeys.ts), so the game's Escape macro never sees it.
-import { useEffect } from 'react';
+// controls, the wiki); the server sends the sections and their buttons, so this page only lays them out. Escape here closes it again
+// like any window: a focused tgui window keeps the key (hotkeys.ts), so the game's Escape macro never sees it.
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
 import { Box, Button, Section, Stack } from 'tgui-core/components';
-import { isEscape } from 'tgui-core/keys';
 import type { EscapeMenuActions, EscapeMenuData } from './generated/EscapeMenu';
 
 type MenuSection = EscapeMenuData['sections'][number];
@@ -85,19 +83,9 @@ export function EscapeMenuContent(props: ContentProps) {
 export const EscapeMenu = () => {
   const { act, data } = useBackend<EscapeMenuData, EscapeMenuActions>();
 
-  // Escape closes the menu (Resume).
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (isEscape(event.key)) {
-        act('resume');
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
+  // Escape closes the menu like any window (layouts/Window.tsx EscapeCloses); it opens centred over the map, where the player is looking.
   return (
-    <Window title="Menu" width={360} height={720}>
+    <Window title="Menu" width={360} height={720} centerOverMap>
       <Window.Content scrollable>
         <EscapeMenuContent
           sections={data.sections ?? []}
