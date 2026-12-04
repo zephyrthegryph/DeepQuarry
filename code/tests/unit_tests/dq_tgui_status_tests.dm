@@ -120,6 +120,9 @@
 /datum/tgui_window/column_part/dq_hosted/host()
 	return dq_host
 
+/datum/tgui_window/column_part/dq_hosted/reachable()
+	return !!dq_host
+
 /// A column window cannot answer before its column page has loaded: its ping timer waits for the page, then counts as any window's does.
 /datum/unit_test/engine/tgui_ping_timeout_waits_for_column_page
 /datum/unit_test/engine/tgui_ping_timeout_waits_for_column_page/run_engine(list/made)
@@ -132,15 +135,84 @@
 	part.dq_host = page
 	var/datum/tgui/dq_status_probe/ui = new(user, host, "Probe", null, null, null, null, part)
 	ui.arm_ping_timeout()
-	scheduler_advance(TGUI_PING_TIMEOUT / 10 + 1)
+	scheduler_advance(TGUI_COLUMN_PING_TIMEOUT / 10 + 1)
 	TEST_ASSERT_EQUAL(ui.probe_closed, 0, "a column window is not a zombie while its column page is still loading")
-	scheduler_advance(TGUI_PING_TIMEOUT / 10 + 1)
+	scheduler_advance(TGUI_COLUMN_PING_TIMEOUT / 10 + 1)
 	TEST_ASSERT_EQUAL(ui.probe_closed, 0, "nor at the next check while the page still loads")
 	page.status = TGUI_WINDOW_READY
-	scheduler_advance(TGUI_PING_TIMEOUT / 10 + 1)
+	scheduler_advance(TGUI_COLUMN_PING_TIMEOUT / 10 + 1)
 	TEST_ASSERT_EQUAL(ui.probe_closed, 1, "once the page has loaded, a window that never answered is closed")
 	qdel(ui)
 	qdel(part)
+	qdel(page)
+
+/// The column page reloads and opens the window again with a new document: the timer of the first document must not kill the second,
+/// which has had no time of its own.
+/datum/unit_test/engine/tgui_ping_timeout_times_the_current_document
+/datum/unit_test/engine/tgui_ping_timeout_times_the_current_document/run_engine(list/made)
+	var/turf/start = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
+	var/obj/item/host = allocate(/obj/item, start)
+	var/datum/tgui_window/page = new(null, "dq-column-page")
+	page.status = TGUI_WINDOW_READY
+	var/datum/tgui_window/column_part/dq_hosted/part = new(null, "dq-column-part")
+	part.dq_host = page
+	var/datum/tgui/dq_status_probe/ui = new(user, host, "Probe", null, null, null, null, part)
+	part.acquire_lock(ui, null)
+	part.document_id = "first-document"
+	ui.arm_ping_timeout()
+	scheduler_advance(TGUI_COLUMN_PING_TIMEOUT / 10 - 1)
+	part.initialize()
+	TEST_ASSERT(part.document_id != "first-document", "the window was opened again with a new document")
+	scheduler_advance(2)
+	TEST_ASSERT_EQUAL(ui.probe_closed, 0, "the first document's timer does not kill the new document")
+	scheduler_advance(TGUI_COLUMN_PING_TIMEOUT / 10 + 1)
+	TEST_ASSERT_EQUAL(ui.probe_closed, 1, "the new document gets its own time, and is closed once that passes unanswered")
+	qdel(ui)
+	qdel(part)
+	qdel(page)
+
+/// The stat panel and the chat are never closed by the zombie timer, a status check or a page's suspend: the timer opens them in the
+/// page again, each round later than the last, until they answer.
+/datum/unit_test/engine/tgui_core_columns_are_never_closed
+/datum/unit_test/engine/tgui_core_columns_are_never_closed/run_engine(list/made)
+	var/turf/start = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
+	var/obj/item/host = allocate(/obj/item, start)
+	var/datum/tgui_window/page = new(null, "dq-column-page")
+	page.status = TGUI_WINDOW_READY
+	var/list/cores = list()
+	for(var/interface in list("StatPanel", "Chat"))
+		var/datum/tgui_window/column_part/dq_hosted/part = new(null, "dq-core-[interface]")
+		part.dq_host = page
+		var/datum/tgui/dq_status_probe/ui = new(user, host, interface, null, null, null, null, part)
+		part.acquire_lock(ui, null)
+		part.document_id = "first-[interface]"
+		ui.arm_ping_timeout()
+		cores[interface] = ui
+	// The rounds fall at 10 s, then 20 s and 30 s later (the backoff doubles up to its cap).
+	var/list/waits = list(TGUI_COLUMN_PING_TIMEOUT / 10 + 1, TGUI_COLUMN_PING_TIMEOUT / 10 * 2, TGUI_PING_BACKOFF_MAX / 10)
+	for(var/round in 1 to 3)
+		scheduler_advance(waits[round])
+		for(var/interface in cores)
+			var/datum/tgui/dq_status_probe/ui = cores[interface]
+			TEST_ASSERT_EQUAL(ui.probe_closed, 0, "the zombie timer never closes [interface] (round [round])")
+			TEST_ASSERT_EQUAL(ui.ping_rounds, round, "[interface] is opened again each round that finds it unanswered")
+			TEST_ASSERT(ui.window().document_id != "first-[interface]", "[interface] was opened in the page again with a new document")
+	for(var/interface in cores)
+		var/datum/tgui/dq_status_probe/ui = cores[interface]
+		user.forceMove(locate(start.x + 5, start.y, start.z))
+		ui.process()
+		TEST_ASSERT_EQUAL(ui.probe_closed, 0, "a status check out of range does not close [interface]")
+		TEST_ASSERT_EQUAL(ui.on_message("suspend", list(), list()), TRUE, "a suspend is consumed")
+		TEST_ASSERT_EQUAL(ui.probe_closed, 0, "a suspend from the page does not close [interface]")
+		ui.on_message("ready", list(), list())
+		TEST_ASSERT_EQUAL(ui.ping_rounds, 0, "an answer ends the backoff")
+	for(var/interface in cores)
+		var/datum/tgui/dq_status_probe/ui = cores[interface]
+		var/datum/tgui_window/part = ui.window()
+		qdel(ui)
+		qdel(part)
 	qdel(page)
 
 /// An idle server runs no tgui work: with no autoupdating window the work item is parked and the system never fires.

@@ -192,7 +192,15 @@ export class ColumnHost {
       type: 'open',
       window: { id: wid, iface: '', title: '', kind: 'tgui', at, height },
     });
+    reportBreadcrumb(
+      'column-mount',
+      `${wid} ${payload?.kind ?? ''} ${payload?.document ?? ''}`.trim(),
+    );
     sendFor(wid, 'ready');
+    reportBreadcrumb(
+      'column-ready-sent',
+      `${wid} ${payload?.document ?? ''}`.trim(),
+    );
     reportBreadcrumb(
       'column-open',
       `${wid} ${payload?.kind ?? ''} ${payload?.document ?? ''}`.trim(),

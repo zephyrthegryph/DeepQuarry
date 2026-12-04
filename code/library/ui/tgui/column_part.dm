@@ -47,6 +47,8 @@
 	at = null
 	height = null
 	log_tgui_lifecycle(client(), "Column window opened ([kind], [document_id]).", window = src)
+	// A new document for the window: the zombie timer of the one it replaced no longer counts, and the new one starts now.
+	locked_by()?.ping_new_document()
 
 /// Everything this window sends leaves through the column page, tagged with its id.
 /// A column window's message is the panel page's `col/msg {wid, type, payload}`: the payload JSON nested in one envelope, url-encoded

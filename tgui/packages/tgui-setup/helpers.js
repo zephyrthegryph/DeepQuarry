@@ -54,6 +54,48 @@
     Byond.crumb('dom-content-loaded');
   });
 
+  // Early lifecycle report, from the page's own setup script: the bundle's reporter (tgui/errors.ts) can only speak once the bundle has
+  // run, so a bundle that never ran left no trace at all. These go to the server's tgui log as plain `log` messages (ns "lifecycle"):
+  // script start, DOMContentLoaded, and, if the bundle has not started by then, a line saying so with the page's trail.
+  const crumbText = function () {
+    return Byond.crumbs
+      .slice(-12)
+      .map(function (c) {
+        return c.stage + '@' + c.at + (c.detail ? '(' + c.detail + ')' : '');
+      })
+      .join(' ');
+  };
+  const reportEarly = function (what) {
+    try {
+      Byond.sendMessage({
+        type: 'log',
+        ns: 'lifecycle',
+        message: what + ' | ' + crumbText(),
+      });
+    } catch (e) {
+      // The reporter must never be what breaks the page.
+    }
+  };
+  Byond.reportEarly = reportEarly;
+  const bundleStarted = function () {
+    return Byond.crumbs.some(function (c) {
+      return c.stage === 'bundle-start';
+    });
+  };
+  setTimeout(function () {
+    reportEarly('script-start');
+  }, 0);
+  document.addEventListener('DOMContentLoaded', function () {
+    reportEarly('dom-content-loaded');
+  });
+  [4000, 12000].forEach(function (wait) {
+    setTimeout(function () {
+      if (!bundleStarted()) {
+        reportEarly('bundle-not-started after ' + wait + 'ms');
+      }
+    }, wait);
+  });
+
   // Trident engine version
   Byond.TRIDENT = (function () {
     const groups = navigator.userAgent.match(/Trident\/(\d+).+?;/i);

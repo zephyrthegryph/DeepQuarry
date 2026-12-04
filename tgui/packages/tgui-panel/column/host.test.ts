@@ -25,6 +25,30 @@ const forWindow = (wid: string) =>
   sent.filter((m) => m.type === 'col/msg' && m.payload.wid === wid);
 
 describe('the column page', () => {
+  it('reports each column window it mounts and the ready it sends for it', () => {
+    const crumbs: any[] = [];
+    const before = byond.crumb;
+    byond.crumbs = [];
+    byond.crumb = (stage: string, detail?: string) =>
+      crumbs.push({ stage, detail });
+    try {
+      const host = new ColumnHost();
+      host.receive('col/open', {
+        wid: 'col-9',
+        kind: 'tgui',
+        document: 'col-9-1-1',
+      });
+      const stages = crumbs.map((c) => c.stage);
+      expect(stages).toContain('column-mount');
+      expect(stages).toContain('column-ready-sent');
+      expect(crumbs.find((c) => c.stage === 'column-ready-sent').detail).toBe(
+        'col-9 col-9-1-1',
+      );
+    } finally {
+      byond.crumb = before;
+    }
+  });
+
   it('starts empty: the chat and the stat panel are server windows like any other', () => {
     const host = new ColumnHost();
     expect(Object.keys(host.state.windows)).toEqual([]);

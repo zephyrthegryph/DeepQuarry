@@ -28,6 +28,10 @@
 	var/autoupdate = FALSE
 	/// If the UI has been initialized yet.
 	var/initialized = FALSE
+	/// Zombie timer rounds that found a core column window still unanswered (the backoff of its re-open).
+	var/ping_rounds = 0
+	/// The document of the window's page the armed zombie timer is timing (a column window's page changes when the column page reloads).
+	var/ping_document
 	/// Time of opening the window.
 	var/opened_at = 0
 	/// Stops further updates when close() was called.
@@ -517,7 +521,7 @@
 		return
 	// Update status only
 	var/needs_update = process_status()
-	if(status <= STATUS_CLOSE)
+	if(status <= STATUS_CLOSE && !keeps_open("status check"))
 		close()
 		return
 	if(needs_update)
@@ -548,9 +552,36 @@
 		return FALSE
 	return TRUE
 
-/// Arms the one zombie-window timer (cancelled when the window reports ready, or closes).
+/// Arms the one zombie-window timer (cancelled when the window reports ready, or closes). It times the document the window holds now:
+/// a column window gets longer than a native one, its page may still be starting, and a core column window backs off each round.
 /datum/tgui/proc/arm_ping_timeout()
-	after(src, TGUI_PING_TIMEOUT, PROC_REF(ping_timeout), key = "ping", clock = CLOCK_WORLD)
+	ping_document = window()?.document_id
+	var/delay = TGUI_PING_TIMEOUT
+	if(istype(window(), /datum/tgui_window/column_part))
+		delay = TGUI_COLUMN_PING_TIMEOUT
+	if(ping_rounds)
+		delay = min(delay * (2 ** ping_rounds), TGUI_PING_BACKOFF_MAX)
+	after(src, delay, PROC_REF(ping_timeout), key = "ping", clock = CLOCK_WORLD)
+
+/// The window holds a new document (the column page reloaded and the window was opened in it again): the old document's timer is
+/// void, the new one starts now, when the page that must answer is up.
+/datum/tgui/proc/ping_new_document()
+	if(closing || initialized || QDELETED(src))
+		return
+	log_tgui_lifecycle(user, "Ping timer restarted for [interface]: window [window()?.id] now holds document [window()?.document_id] (was [ping_document || "none"]).", window = window(), context = "tgui/ping_timeout")
+	ping_rounds = 0
+	arm_ping_timeout()
+
+/// Whether this UI is one of the two columns the player must always have (the stat panel and the chat): nothing closes them.
+/datum/tgui/proc/core_column()
+	return !!(GLOB.window_dock_always_docked[interface] || GLOB.window_dock_always_open[interface])
+
+/// A close that comes from a check (status, a stale timer) is refused for a core column: logged, and the caller carries on.
+/datum/tgui/proc/keeps_open(why)
+	if(!core_column())
+		return FALSE
+	log_tgui_lifecycle(user, "Core column [interface] kept open: [why] (window [window()?.id], status [status]).", window = window(), context = "tgui/keeps_open")
+	return TRUE
 
 /// Sends the window its current status and data.
 /datum/tgui/proc/send_status_update()
@@ -576,6 +607,23 @@
 			log_tgui_lifecycle(user, "Ping timer deferred: column window [part.id] ([interface]) waits on its column page [host.id], still loading; opened_at [opened_at] world.time [world.time].", context = "tgui/ping_timeout")
 			arm_ping_timeout()
 			return
+		// The timer was armed for an earlier document: the page has since been given a new one, which has had no time of its own yet.
+		if(part.document_id != ping_document)
+			log_tgui_lifecycle(user, "Ping timer fired for document [ping_document || "none"] but [part.id] holds [part.document_id]: timing the new one.", window = part, context = "tgui/ping_timeout")
+			arm_ping_timeout()
+			return
+	// The stat panel and the chat are never closed: an unanswered one is logged and opened in the page again, each round later than the last.
+	if(core_column())
+		ping_rounds++
+		log_tgui_lifecycle(user, "Core column [interface] has not answered (round [ping_rounds]): window [window()?.id] status [window()?.status] host status [istype(part) ? part.host()?.status : "none"] opened_at [opened_at] world.time [world.time]; opening it again, not closing it.", window = window(), context = "tgui/ping_timeout")
+		if(istype(part))
+			var/rounds = ping_rounds
+			part.reinitialize() // a new document restarts the timer (ping_new_document()); the backoff stays
+			ping_rounds = rounds
+		else if(window())
+			window().send_message("ping")
+		arm_ping_timeout()
+		return
 	log_tgui_lifecycle(user, "Error: Zombie window detected, killing it with fire. window_id: [window()?.id] interface: [interface] window status: [window()?.status] opened_at: [opened_at] world.time: [world.time]", context = "tgui/ping_timeout")
 	close(can_be_suspended = FALSE)
 
@@ -616,7 +664,9 @@
 			if(initialized)
 				send_full_update()
 			initialized = TRUE
+			ping_rounds = 0
 			cancel_after(src, "ping")
+			log_tgui_lifecycle(user, "UI [interface] reported ready: window [window()?.id] document [window()?.document_id].", window = window(), context = "tgui/ready")
 		if("wm/dock", "wm/float", "wm/floated", "wm/geometry", "wm/dropped", "wm/drophint", "wm/view", "wm/log")
 			dock_message(type, payload)
 		if("wm/error")
@@ -625,6 +675,8 @@
 			initialized = TRUE
 			cancel_after(src, "ping")
 		if("suspend")
+			if(keeps_open("the page asked to suspend it"))
+				return TRUE
 			close(can_be_suspended = TRUE)
 			return TRUE
 		if("close")

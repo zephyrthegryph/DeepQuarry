@@ -52,6 +52,8 @@
 	var/initial_inline_html
 	var/initial_inline_js
 	var/initial_inline_css
+	/// Times the ready watch opened this window's page again because it said nothing (ready_watch()).
+	var/ready_watch_rounds = 0
 
 	var/list/oversized_payloads
 	/// The JSON of the last message sent under each skip-same key (send_message's `same_key`), so a push that would hand the page what it
@@ -252,6 +254,20 @@
 	// The page may have reported ready before the last probe answered: what it was sent while it waited goes out now.
 	if(status == TGUI_WINDOW_READY)
 		flush_message_queue()
+	else if(!pooled)
+		// A dedicated browser (the lobby, the chat page, the media panel) that never says anything leaves no trace and no recovery.
+		after(src, TGUI_READY_WATCH, PROC_REF(ready_watch), key = "ready_watch", clock = CLOCK_WORLD, with = list(document_id))
+
+/// A dedicated window's page has said nothing since it opened: logged, and opened again (twice at most; a page that is only slow
+/// answers the first and the watch ends).
+/datum/tgui_window/proc/ready_watch(for_document)
+	if(for_document != document_id || status != TGUI_WINDOW_LOADING || !reachable())
+		return
+	log_tgui_lifecycle(client(), "Page of [id] has sent nothing [DisplayTimeText(TGUI_READY_WATCH)] after it opened ([document_id]): status [status], queued [length(message_queue)], watch round [ready_watch_rounds].", window = src, context = "tgui/ready_watch")
+	if(ready_watch_rounds >= 2)
+		return
+	ready_watch_rounds++
+	reinitialize()
 
 /// The last probe may answer after the page already reported ready; any other state means the open was superseded.
 /datum/tgui_window/proc/open_current_or_ready(for_document)
@@ -632,6 +648,10 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 		if(suspend_generation && suspend_generation != generation)
 			log_tgui_lifecycle(client(), "Ignored stale suspend for generation [suspend_generation]; current generation is [generation].", window = src)
 			return
+	if(type == "ready")
+		ready_watch_rounds = 0
+		cancel_after(src, "ready_watch")
+		log_tgui_lifecycle(client(), "Page reported ready: [id] document [document_id], status [status], queued [length(message_queue)].", window = src, context = "tgui/ready")
 	// Status can be READY if user has refreshed the window.
 	if(type == "ready" && status == TGUI_WINDOW_READY)
 		// Resend the assets
@@ -641,8 +661,9 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 	// being suspended.
 	if(type == "log" && href_list["fatal"])
 		fatally_errored = TRUE
-	// Mark window as ready since we received this message from somewhere
-	became_ready()
+	// Mark window as ready since we received this message from somewhere (a page's early lifecycle line says only how far it got)
+	if(!(type == "log" && href_list["ns"] == "lifecycle"))
+		became_ready()
 	if(type == "ready" && !client().tgui_chunk_warm_started)
 		var/chunk_base_url = asset_generation()?.get_chunk_base_url()
 		if((findtext(chunk_base_url, "http://") == 1 || findtext(chunk_base_url, "https://") == 1) && length(asset_generation()?.chunk_files))

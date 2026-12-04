@@ -298,6 +298,14 @@ CAPABILITIES(/datum/window_dock)
 			part.reinitialize()
 		else
 			left_closed += label
+	// The stat panel and the chat are always there: one that has no open window (closed by something that should not have) opens again.
+	if(player?.mob)
+		if(!player.stat_panel_ui || !SStgui.get_open_ui(player.mob, player.stat_panel_ui))
+			reopened += "stat panel (no open window)"
+			stat_panel_open(player)
+		if(!player.chat_ui || !SStgui.get_open_ui(player.mob, player.chat_ui))
+			reopened += "chat (no open window)"
+			chat_ui_open(player)
 	log_tgui(player, "Column page loaded: reopened [length(reopened) ? jointext(reopened, ", ") : "none"]; left closed [length(left_closed) ? jointext(left_closed, ", ") : "none"]; stat panel window [player?.stat_panel?.id || "none"] status [player?.stat_panel?.status].", context = "column_page")
 
 /// The column page's message for one of its windows (`col/msg`): handed to that window as if its own page sent it. Only a column part of

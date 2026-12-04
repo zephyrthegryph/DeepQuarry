@@ -101,7 +101,7 @@ SYSTEM_DEF(ui_push)
 		return FALSE
 	if(view_hidden && (owed & (UI_PUSH_DATA|UI_PUSH_INTERACT)))
 		view_stale = TRUE // docked off screen: no ui_data() until shown (window_dock.dm)
-		if(process_status() && status <= STATUS_CLOSE)
+		if(process_status() && status <= STATUS_CLOSE && !keeps_open("status check while hidden"))
 			close()
 		return FALSE
 	if(owed & UI_PUSH_INTERACT)
@@ -109,7 +109,7 @@ SYSTEM_DEF(ui_push)
 		process(TRUE)
 		return TRUE
 	var/was = status
-	if(process_status() && status <= STATUS_CLOSE)
+	if(process_status() && status <= STATUS_CLOSE && !keeps_open("status check"))
 		log_tgui(user, "status [was] -> [status]: closing", context = "ui_push/push_coalesced")
 		close()
 		return FALSE

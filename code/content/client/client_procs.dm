@@ -25,6 +25,7 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 
 	var/mob/user = topic_actor() //stops us calling Topic for somebody else's client. Also helps prevent a null actor
 	if(!user)
+		tgui_topic_dropped(src, href_list, "no acting mob (the topic's caller is not the client's mob)")
 		return
 
 	#if defined(TOPIC_DEBUGGING)
@@ -38,6 +39,7 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 
 	// Rate limiting: every topic counts against a budget the server picks from what it knows about the window, never from what the client says
 	if(topic_limited(topic_rate_class(href_list, src)))
+		tgui_topic_dropped(src, href_list, "per-minute topic budget")
 		return
 
 	//search the href for script injection

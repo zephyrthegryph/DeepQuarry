@@ -1,0 +1,7 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The stat panel and chat are never closed by the zombie-window timer or a status check; an unanswered one is opened in the column page again with backoff"
+  - bugfix: "A column window's zombie timer now times the document the column page was last given, so a page reload no longer gets the new document killed"
+  - bugfix: "A dedicated browser window (lobby, media panel) that says nothing after opening is logged and opened again"
+  - code_imp: "Pages report their script start, DOMContentLoaded and a missing bundle to tgui.log from the setup script; the server logs every ready and dropped tgui topic"

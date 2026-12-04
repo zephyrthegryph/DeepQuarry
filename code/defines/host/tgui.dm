@@ -5,6 +5,12 @@
 
 /// Maximum ping timeout allowed to detect zombie windows
 #define TGUI_PING_TIMEOUT (4 SECONDS)
+/// A column window's page may be loading its bundle on a cold start: it gets longer before it counts as unanswered.
+#define TGUI_COLUMN_PING_TIMEOUT (10 SECONDS)
+/// The longest wait between two rounds of a core column's (stat panel, chat) re-open.
+#define TGUI_PING_BACKOFF_MAX (30 SECONDS)
+/// A browser window nobody holds (the lobby, the media panel) that has said nothing this long after it opened is logged, and opened again.
+#define TGUI_READY_WATCH (8 SECONDS)
 /// Used for rate-limiting to prevent DoS by excessively refreshing a TGUI window
 #define TGUI_REFRESH_FULL_UPDATE_COOLDOWN (1 SECONDS)
 

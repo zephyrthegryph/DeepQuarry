@@ -246,6 +246,17 @@ GLOBAL_LIST_INIT(stat_panel_message_types, list("ready", "ping", "log", "Update-
 		return TOPIC_RATE_STAT_PANEL
 	return TOPIC_RATE_NORMAL
 
+/// A tgui message the server dropped before any window saw it (no usr, the per-minute budget): one line in tgui.log, so a page whose
+/// reports never arrive is distinguishable from a page that sent none. Counted per client and logged at most once a minute.
+/proc/tgui_topic_dropped(client/C, list/href_list, why)
+	if(!C || !href_list["tgui"])
+		return
+	C.tgui_topics_dropped++
+	if(!COOLDOWN_FINISHED(C, tgui_drop_log))
+		return
+	COOLDOWN_START(C, tgui_drop_log, 1 MINUTES)
+	log_tgui_lifecycle(C, "Dropped tgui topic '[tgui_client_text(href_list["type"], 40)]' from window [tgui_client_text(href_list["window_id"], 80)] ([why]); [C.tgui_topics_dropped] dropped on this connection so far.", context = "tgui/topic_dropped")
+
 /**
  * Middleware for /client/Topic.
  *
