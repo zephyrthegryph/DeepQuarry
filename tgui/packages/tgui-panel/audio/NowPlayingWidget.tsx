@@ -13,11 +13,12 @@ import {
   Stack,
 } from 'tgui-core/components';
 
-import { metaAtom, playingAtom, volumeAtom } from './atoms';
-import { player, setMusicVolume } from './handlers';
+import { useSettings } from '../settings/use-settings';
+import { metaAtom, playingAtom } from './atoms';
+import { player } from './handlers';
 
 export function NowPlayingWidget(props) {
-  const volume = useAtomValue(volumeAtom);
+  const { settings, updateSettings } = useSettings();
   const meta = useAtomValue(metaAtom);
   const {
     album = 'Unknown Album',
@@ -97,11 +98,16 @@ export function NowPlayingWidget(props) {
           tickWhileDragging
           minValue={0}
           maxValue={1}
-          value={volume}
+          value={settings.adminMusicVolume}
           step={0.0025}
           stepPixelSize={1}
           format={(value) => `${(value * 100).toFixed()}%`}
-          onChange={(e, value) => setMusicVolume(value)}
+          onChange={(e, value) => {
+            updateSettings({
+              adminMusicVolume: value,
+            });
+            player.setVolume(value);
+          }}
         />
       </Stack.Item>
     </Stack>

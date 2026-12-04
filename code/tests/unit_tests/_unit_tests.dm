@@ -194,6 +194,7 @@
 #include "vore_tests.dm"
 #include "dq_c6_machine_parts_tests.dm"
 #include "dq_admin_accessors_tests.dm"
+#include "dq_attack_log_recipients.dm"
 #include "dq_admin_verb_browser_tests.dm"
 #include "dq_verb_menu_ops_tests.dm"
 #include "dq_item_use_in_hand.dm"

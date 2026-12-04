@@ -173,7 +173,11 @@ class StorageProxy implements StorageBackend {
                   const hub = new HubStorageBackend();
 
                   // Migrate these existing settings from byondstorage to the IFrame
-                  for (const setting of ['chat-messages', 'music-volume']) {
+                  for (const setting of [
+                    'panel-settings',
+                    'chat-state',
+                    'chat-messages',
+                  ]) {
                     const settings = await hub.get(setting);
                     if (settings !== undefined) {
                       await iframe.set(setting, settings);

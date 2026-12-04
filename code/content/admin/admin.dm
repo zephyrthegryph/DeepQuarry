@@ -13,9 +13,11 @@ GLOBAL_VAR_INIT(floorIsLava, 0)
 					html = msg, // its links carry HREF_TOKEN_PLACEHOLDER, which the chat system fills with each admin's own token
 					confidential = TRUE)
 
-/// Attack messages are not sent to the admins' chat (the per-admin switch that turned them on is gone; it defaulted to off). The attack itself is logged by its caller.
+/// Attack messages go to every admin and moderator's chat, always: there is no preference to switch them (the attack itself is logged by its caller).
 /proc/msg_admin_attack(text)
-	return
+	var/rendered = span_filter_attacklog(span_log_message(span_prefix("ATTACK:") + span_message("[text]")))
+	for(var/client/C in attack_log_recipients())
+		to_chat(C, type = MESSAGE_TYPE_ATTACKLOG, html = rendered, confidential = TRUE)
 
 /proc/admin_notice(message, rights)
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
@@ -1478,3 +1480,16 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	if(!user)
 		return
 	world.push_usr(actor, new /datum/callback(SSadmin_verbs, TYPE_PROC_REF(/datum/system/admin_verbs, dynamic_invoke_verb)), user, src.type, A.answer)
+
+/// The clients msg_admin_attack() tells: those whose admin record holds R_ADMIN or R_MOD.
+/proc/attack_log_recipients()
+	RETURN_TYPE(/list)
+	var/list/recipients = list()
+	for(var/client/C in GLOB.admins)
+		if(admin_holder_of(C)?.receives_attack_logs())
+			recipients += C
+	return recipients
+
+/// Whether this admin record is one attack messages are shown to.
+/datum/admins/proc/receives_attack_logs()
+	return check_for_rights(R_ADMIN|R_MOD)

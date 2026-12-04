@@ -5,11 +5,10 @@
  */
 
 import { useAtom, useAtomValue } from 'jotai';
-import { useEffect } from 'react';
 import { Pane } from 'tgui/layouts';
 import { Button, Section, Stack } from 'tgui-core/components';
-import { visibleAtom } from './audio/atoms';
-import { loadMusicVolume } from './audio/handlers';
+import { playingAtom, visibleAtom } from './audio/atoms';
+import { MusicButton } from './audio/MusicButton';
 import { NowPlayingWidget } from './audio/NowPlayingWidget';
 import { ChatPanel, ScrollToBottom } from './chat/ChatPanel';
 import { ChatTabs } from './chat/ChatTabs';
@@ -20,16 +19,16 @@ import { useKeepAlive } from './game/use-keep-alive';
 import { ChatInput } from './input/ChatInput';
 import { PingIndicator } from './ping/PingIndicator';
 import { useAutoReconnect } from './reconnect';
-import { CHAT_SETTINGS } from './settings/fixed';
-import { applyPanelLook } from './settings/helpers';
+import { settingsVisibleAtom } from './settings/atoms';
+import { SettingsPanel } from './settings/SettingsPanel';
+import { useSettings } from './settings/use-settings';
 
 export function Panel(props) {
-  const [audioVisible, setAudioVisible] = useAtom(visibleAtom);
+  const audioVisible = useAtomValue(visibleAtom);
+  const audioPlaying = useAtomValue(playingAtom);
   const game = useAtomValue(gameAtom);
-  useEffect(applyPanelLook, []);
-  useEffect(() => {
-    void loadMusicVolume();
-  }, []);
+  const { settings } = useSettings();
+  const [settingsVisible, setSettingsVisible] = useAtom(settingsVisibleAtom);
   useChatPersistence();
   useAutoReconnect(!!game.connectionLostAt || !!game.roundRestartedAt);
   useChatScanlines();
@@ -44,31 +43,35 @@ export function Panel(props) {
             <div className="ChatDragRow">
               <ChatTabs>
                 <PingIndicator />
+                <MusicButton />
                 <Button
-                  selected={audioVisible}
-                  icon="music"
-                  tooltip="Music player"
+                  icon={settingsVisible ? 'times' : 'cog'}
+                  selected={settingsVisible}
+                  tooltip={settingsVisible ? 'Close settings' : 'Open settings'}
                   tooltipPosition="bottom-start"
-                  onClick={() => {
-                    setAudioVisible((v) => !v);
-                  }}
+                  onClick={() => setSettingsVisible((v) => !v)}
                 />
               </ChatTabs>
             </div>
           </Section>
         </Stack.Item>
-        {audioVisible && (
+        {audioVisible && audioPlaying && (
           <Stack.Item>
             <Section>
               <NowPlayingWidget />
             </Section>
           </Stack.Item>
         )}
+        {settingsVisible && (
+          <Stack.Item>
+            <SettingsPanel />
+          </Stack.Item>
+        )}
         <Stack.Item grow>
           <Section fill fitted position="relative">
             {/* fitted: no Window__contentPadding (a 0.5rem margin all round, 0.5rem under the last line); .Chat pads itself. */}
             <Pane.Content fitted scrollable id="chat-pane">
-              <ChatPanel lineHeight={CHAT_SETTINGS.lineHeight} />
+              <ChatPanel lineHeight={settings.lineHeight} />
             </Pane.Content>
             <ScrollToBottom />
           </Section>

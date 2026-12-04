@@ -1,18 +1,23 @@
 import { storage } from 'common/storage';
 import { gameAtom } from 'tgui-panel/game/atoms';
-import { CHAT_SETTINGS } from 'tgui-panel/settings/fixed';
+import { settingsAtom } from 'tgui-panel/settings/atoms';
 import { store } from '../events/store';
 import {
+  allChatAtom,
   chatLoadedAtom,
   chatPagesAtom,
   chatPagesRecordAtom,
   currentPageIdAtom,
+  exportEndAtom,
+  exportStartAtom,
+  lastRoundIDAtom,
   scrollTrackingAtom,
+  storedRoundsAtom,
 } from './atoms';
 import { saveLogMark } from './log';
 import { serializeMessage, unreadAfterBatch } from './model';
 import { chatRenderer } from './renderer';
-import type { SerializedMessage } from './types';
+import type { SerializedMessage, StoredChatSettings } from './types';
 
 chatRenderer.events.on(
   'batchProcessed',
@@ -34,7 +39,7 @@ function updateMessageCount(countByType: Record<string, number>): void {
     store.get(currentPageIdAtom),
     store.get(scrollTrackingAtom),
     countByType,
-    CHAT_SETTINGS.hideImportantInAdminTab,
+    store.get(settingsAtom).hideImportantInAdminTab,
   );
   if (!Object.keys(added).length) return;
   const draft = { ...pagesRecord };
@@ -48,12 +53,21 @@ function updateMessageCount(countByType: Record<string, number>): void {
 }
 
 export function saveChatToStorage(): void {
+  saveChatMessages();
+  const allChat = store.get(allChatAtom);
+  saveChatState(allChat);
+}
+
+function saveChatMessages(): void {
+  const settings = store.get(settingsAtom);
   const game = store.get(gameAtom);
+  const allChat = store.get(allChatAtom);
+  storage.set('chat-state', allChat);
 
   if (!game.databaseBackendEnabled) {
     const fromIndex = Math.max(
       0,
-      chatRenderer.messages.length - CHAT_SETTINGS.persistentMessageLimit,
+      chatRenderer.messages.length - settings.persistentMessageLimit,
     );
 
     const messages = chatRenderer.messages
@@ -88,4 +102,30 @@ export function rebuildRoundTracking(archived: SerializedMessage[]) {
   }
 
   return { storedRounds, storedLines, lastId };
+}
+
+export function purgeMessageArchive() {
+  chatRenderer.purgeMessageArchive();
+  store.set(lastRoundIDAtom, null);
+  store.set(storedRoundsAtom, 0);
+  store.set(exportStartAtom, 0);
+  store.set(exportEndAtom, 0);
+}
+
+export function saveChatState(state: StoredChatSettings): void {
+  // Avoid persisting frequently-changing unread counts.
+  const pageById = Object.fromEntries(
+    Object.entries(state.pageById).map(([id, page]) => [
+      id,
+      {
+        ...page,
+        unreadCount: 0,
+      },
+    ]),
+  );
+
+  storage.set('chat-state', {
+    ...state,
+    pageById,
+  });
 }
