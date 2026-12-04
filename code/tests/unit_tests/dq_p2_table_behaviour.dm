@@ -847,18 +847,22 @@
 		TEST_ASSERT(!p2_table_flipped(T), "[path] is still flat")
 		qdel(T)
 
-/// Somebody standing on a flipped table's tile does not stop it being put back: the old check looked for mobs with oview(src, 0), which never sees
-/// the tile's own contents, so it never refused. Pinned as it is, not fixed.
-/datum/unit_test/dq_p2_table/someone_on_the_tile_does_not_stop_the_put_back
+/// Somebody standing on a flipped table's tile stops it being put back (it will not stand up under them); once they step off, it stands up.
+/datum/unit_test/dq_p2_table/someone_on_the_tile_stops_the_put_back
 
-/datum/unit_test/dq_p2_table/someone_on_the_tile_does_not_stop_the_put_back/run_gate()
+/datum/unit_test/dq_p2_table/someone_on_the_tile_stops_the_put_back/run_gate()
 	var/turf/at = floor_at(1, 1)
 	var/obj/structure/table/T = allocate(/obj/structure/table/steel, at)
 	var/mob/living/carbon/human/H = actor(floor_at(1, 0))
 	TEST_ASSERT(p2_table_menu(H, T, "Flip table"), "flipped")
 	var/mob/living/carbon/human/other = actor(at)
 	TEST_ASSERT_EQUAL(other.loc, at, "somebody is standing on its tile")
-	TEST_ASSERT(p2_table_menu(H, T, "Put table back"), "the menu offers the put back")
+	var/datum/op_result/refused = test_menu(H, T, "put_back")
+	TEST_ASSERT_EQUAL(refused?.outcome, ACT_REFUSED, "the put back is refused while they stand there")
+	TEST_ASSERT_EQUAL(refused?.reason, /datum/msg/table/wont_budge, "because it won't budge")
+	TEST_ASSERT(p2_table_flipped(T), "and it is still on its side")
+	other.forceMove(floor_at(2, 1))
+	TEST_ASSERT(p2_table_menu(H, T, "Put table back"), "the menu offers the put back once they have left")
 	TEST_ASSERT(!p2_table_flipped(T), "and it stood up")
 
 /// A flipped table blocks what comes at it from the front and lets everything leave behind it; an upright one stops those who are not on a table.
