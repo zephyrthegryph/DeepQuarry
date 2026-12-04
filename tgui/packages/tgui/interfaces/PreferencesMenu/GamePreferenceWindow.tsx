@@ -34,7 +34,7 @@ export const GamePreferenceWindow = (props: {
   }
 
   return (
-    <Window title="Game Preferences" width={920} height={770}>
+    <Window title="Game Preferences" width={560} height={520}>
       <Window.Content>
         <Stack vertical fill>
           {/* <Stack.Item>

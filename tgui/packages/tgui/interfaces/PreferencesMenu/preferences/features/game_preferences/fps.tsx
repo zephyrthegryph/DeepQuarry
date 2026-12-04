@@ -50,6 +50,7 @@ const FpsInput = (props: FeatureValueProps<number, number, FpsServerData>) => {
 
 export const client_fps: Feature<number, number, FpsServerData> = {
   name: 'FPS',
-  category: 'GAMEPLAY',
+  category: 'Interface',
+  group: 'Display',
   component: FpsInput,
 };

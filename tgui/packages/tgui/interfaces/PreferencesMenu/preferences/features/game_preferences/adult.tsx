@@ -4,7 +4,8 @@ import { CheckboxInput, type FeatureToggle } from '../base';
 
 export const VISIBLE_TUMMIES: FeatureToggle = {
   name: 'Visible Stomach Sprites',
-  category: 'ADULT CONTENT',
+  category: 'Adult content',
+  group: 'Visibility and interaction',
   description: 'Enable Seeing the various stomach sprites.',
   component: CheckboxInput,
 };

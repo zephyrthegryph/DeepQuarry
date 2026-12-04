@@ -6,6 +6,7 @@ import {
   pointInColumn,
   resizeStartHandler,
   setWindowKey,
+  usableStoredGeometry,
   windowUserSized,
 } from './drag';
 
@@ -104,5 +105,58 @@ describe('what the player sized', () => {
       Byond.winset = saved.winset;
       Byond.winget = saved.winget;
     }
+  });
+});
+
+describe('usableStoredGeometry', () => {
+  const saved = {
+    pos: [100, 80] as [number, number],
+    size: [500, 700] as [number, number],
+  };
+
+  it('keeps the size only of a window the player sized', () => {
+    expect(usableStoredGeometry({ ...saved, sized: true }, 1)?.size).toEqual([
+      500, 700,
+    ]);
+    // An automatic fit's size (measured before the content arrived, at another scale) never comes back; the place does.
+    const unsized = usableStoredGeometry({ ...saved, sized: false }, 1);
+    expect(unsized?.size).toBeUndefined();
+    expect(unsized?.pos).toEqual([100, 80]);
+    expect(usableStoredGeometry(saved, 1)?.size).toBeUndefined();
+  });
+
+  it('discards a size under the window floor', () => {
+    const tiny = usableStoredGeometry(
+      { pos: [0, 0], size: [150, 40], sized: true },
+      1,
+    );
+    expect(tiny?.size).toBeUndefined();
+    expect(tiny?.sized).toBe(false);
+    // The floor is in CSS px: the same window at twice the density needs twice the physical px.
+    expect(
+      usableStoredGeometry({ pos: [0, 0], size: [300, 200], sized: true }, 2)
+        ?.size,
+    ).toBeUndefined();
+    expect(
+      usableStoredGeometry({ pos: [0, 0], size: [400, 240], sized: true }, 2)
+        ?.size,
+    ).toEqual([400, 240]);
+  });
+
+  it('discards what was saved at another pixel density', () => {
+    expect(
+      usableStoredGeometry({ ...saved, sized: true, dpr: 1.5 }, 1),
+    ).toBeNull();
+    expect(
+      usableStoredGeometry({ ...saved, sized: true, dpr: 1 }, 1)?.size,
+    ).toEqual([500, 700]);
+  });
+
+  it('discards garbage', () => {
+    expect(usableStoredGeometry(null, 1)).toBeNull();
+    expect(usableStoredGeometry({} as any, 1)).toBeNull();
+    expect(
+      usableStoredGeometry({ pos: [Number.NaN, 0], size: [500, 500] }, 1),
+    ).toBeNull();
   });
 });

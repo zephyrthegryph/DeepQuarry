@@ -263,8 +263,11 @@ export function measureMinSize(
   return { width: widths.min, height };
 }
 
-/** The shortest a window may be dragged to (CSS px) whatever its content measures: a title bar and a line. */
-export const RESIZE_FLOOR: [number, number] = [150, 50];
+/**
+ * The smallest a window is ever dragged to or restored at (CSS px [width, height]) whatever its content measures: below it a
+ * window is a sliver nobody can use (a list that scrolls measures near nothing, so its content minimum alone allowed that).
+ */
+export const RESTORE_FLOOR: [number, number] = [200, 120];
 
 /**
  * The limit one side of a resize drag keeps: the content's `measured` minimum, never below `floor`, never above `screen`, and never

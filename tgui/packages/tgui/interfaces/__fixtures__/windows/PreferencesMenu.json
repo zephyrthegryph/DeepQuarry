@@ -1,0 +1,22 @@
+{
+	"window": 1,
+	"character_preferences": {
+		"game_preferences": {
+			"client_fps": -1,
+			"UI_style": "Midnight",
+			"ui_scale": 1,
+			"BORDERLESS_FULLSCREEN": 0,
+			"screentips_optin": 1,
+			"windowflashing": 1,
+			"TGUI_ENABLE_SPELLCHECK": 1,
+			"BrowserDevTools": 0,
+			"SOUND_LOBBY": 1,
+			"SOUND_MIDI": 1,
+			"media_volume": 60,
+			"sound_instruments": 50,
+			"SOUND_MENTORHELP": 1,
+			"VISIBLE_TUMMIES": 1,
+			"MicroPickup": 0
+		}
+	}
+}

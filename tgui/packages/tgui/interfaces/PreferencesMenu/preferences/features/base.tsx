@@ -35,7 +35,10 @@ export type Feature<
 > = {
   name: string;
   component: FeatureValue<TReceiving, TSending, TServerData>;
+  /** The tab it sits on in the Game options window (gameOptionsLayout.ts TAB_ORDER). */
   category?: string;
+  /** The panel it is grouped into on that tab: settings that belong together share one (GROUP_ORDER). */
+  group?: string;
   description?: string;
 };
 
