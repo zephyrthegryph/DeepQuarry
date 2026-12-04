@@ -40,8 +40,6 @@
 
 /datum/unit_test/dq_menu_orphan_guard/Run()
 	var/started = REALTIMEOFDAY
-	var/list/old_capture = GLOB.declare_report_capture
-	GLOB.declare_report_capture = list() // a table that reports while it builds is dq_declare_every_block_compiles' failure, not this one's
 	var/list/orphans = list()
 	var/list/stale = list()
 	var/list/inspect_only = list()
@@ -95,7 +93,6 @@
 				by_key[where] = TRUE
 			else
 				orphans[where] = TRUE
-	GLOB.declare_report_capture = old_capture
 	log_test("dq_menu_orphan_guard: read [menu_ops] menu() ops in [tables] tables in [(REALTIMEOFDAY - started) / 10] s ([fixtures] test fixture ops skipped): [length(inspect_only)] Inspect-only, [length(by_key)] picked by key, [length(orphans)] orphaned, [length(stale)] stale opt-ins")
 	for(var/where in inspect_only)
 		log_test("MENU INSPECT-ONLY|[where]")
@@ -118,7 +115,7 @@ CAPABILITIES(/obj/dq_orphan_probe)
 	op("alt", menu(), answers(INTENT_TOGGLE), label("Alt"), then(PROC_REF(probe_done)))
 	op("clicked", inputs(hand(), menu()), label("Clicked"), then(PROC_REF(probe_done)))
 	op("named", menu(), label("Named"), then(PROC_REF(probe_done)))
-	op("stale", inputs(hand(), menu(inspect_only = TRUE)), label("Stale"), then(PROC_REF(probe_done)))
+	op("stale", inputs(hand(), menu(inspect_only = TRUE)), answers(INTENT_EJECT), label("Stale"), then(PROC_REF(probe_done)))
 	op("hinted", inputs(tool(TOOL_WELDER), menu(hint_tool = TRUE)), label("Hinted"), then(PROC_REF(probe_done)))
 	op("scripted", inputs(ai(), menu()), label("Scripted"), then(PROC_REF(probe_done)))
 	double_click_on("named")

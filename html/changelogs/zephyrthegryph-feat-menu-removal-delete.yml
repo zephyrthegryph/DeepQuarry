@@ -4,3 +4,4 @@ changes:
   - rscdel: "The right-click interaction popup is gone. Right click opens containers; on anything else it does nothing unless you bind it to Alternate (Keybindings). Every action the popup listed is in the shift-click Inspect tab's Actions list."
   - qol: "A saved right-click choice of the old popup now loads as the new default (nothing)."
   - code_imp: "A unit test fails on any op whose only player input is a plain menu() unless it says it is Inspect-only (menu(inspect_only = TRUE)) or picked by key (menu(by_key = TRUE))."
+  - qol: "Alt + right-click on a flipped table puts it back (the same gesture flips a standing one)."

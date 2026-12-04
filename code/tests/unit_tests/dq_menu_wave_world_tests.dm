@@ -79,11 +79,18 @@
 /datum/unit_test/dq_menu_removal/table_flip_alt_right/run_gate()
 	var/turf/T = dq_containment_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
-	var/obj/structure/table/standard/table = allocate(/obj/structure/table/standard, get_step(T, EAST))
+	var/obj/structure/table/steel/table = allocate(/obj/structure/table/steel, get_step(T, EAST)) // a sturdy one: a standard table can break when flipped (take_damage in flip())
 	TEST_ASSERT_EQUAL(table.flipped, 0, "the table stands")
 	var/datum/op_result/result = test_click(user, table, null, GESTURE_ALT_RIGHT)
 	TEST_ASSERT_EQUAL(result?.key, "flip", "the Alt + right click flips it: [explain_click(user, table, null, GESTURE_ALT_RIGHT)]")
 	TEST_ASSERT_EQUAL(table.flipped, 1, "it lies on its side")
+	// the same gesture on the flipped table puts it back (put_back's own input; the Inspect tab is not its only home)
+	TEST_ASSERT(!QDELETED(table), "the flipped table is still there (integrity [table.get_integrity()] of [table.max_integrity], at [table.loc], user at [user.loc])")
+	if(QDELETED(table))
+		return
+	var/datum/op_result/back = test_click(user, table, null, GESTURE_ALT_RIGHT)
+	TEST_ASSERT_EQUAL(back?.key, "put_back", "the Alt + right click on a flipped table puts it back: [explain_click(user, table, null, GESTURE_ALT_RIGHT)]")
+	TEST_ASSERT_EQUAL(table.flipped, 0, "it stands again")
 
 /// A carried bag's grid window has an Empty button (and a Gather one): pressing it dumps what the bag holds on the floor.
 /datum/unit_test/dq_menu_removal/container_empty_button
