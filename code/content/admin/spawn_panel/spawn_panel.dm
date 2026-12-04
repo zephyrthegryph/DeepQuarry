@@ -74,6 +74,14 @@ CAPABILITIES(/datum/spawnpanel)
 	if (precise_mode && precise_mode != PRECISE_MODE_OFF)
 		toggle_precise_mode(PRECISE_MODE_OFF, user)
 
+/// The Escape key (escape_menu.dm): leaves precise mode. TRUE if it was on.
+/datum/spawnpanel/proc/escape_cancel(mob/user)
+	if(!precise_mode || precise_mode == PRECISE_MODE_OFF)
+		return FALSE
+	toggle_precise_mode(PRECISE_MODE_OFF, user)
+	SStgui.update_uis(src)
+	return TRUE
+
 /datum/spawnpanel/proc/ui_gate(datum/act/op/A)
 	var/mob/user = A.actor
 	if(!check_rights_for(user.client, R_SPAWN))

@@ -125,6 +125,14 @@ describe('stat panel store', () => {
     expect(sent).toContainEqual(['Set-Tab', { tab: 'Inspect' }]);
   });
 
+  it('the escape menu shows the Game view, and only views the client has', () => {
+    const { store } = setup();
+    store.receive('show_view', { view: 'Game' });
+    expect(store.state.view).toBe('Game');
+    store.receive('show_view', { view: 'Server' });
+    expect(store.state.view).toBe('Game');
+  });
+
   it('an inspect refresh keeps the current tab', () => {
     const { store } = setup();
     store.receive('update_inspect', { data: { target: 'Pen' }, switch: false });

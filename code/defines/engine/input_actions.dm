@@ -72,6 +72,16 @@
 #define KEYBIND_CAT_ADMIN "Admin"
 #define KEYBIND_CAT_ABILITIES "Abilities"
 
+// What one press of the Escape key (the escape_menu binding) did (code/content/client/escape_menu.dm).
+/// It cancelled a mode the player was in (aiming, throw mode, the interaction menu, an admin placement mode).
+#define ESCAPE_CANCELLED "cancelled"
+/// It opened the escape menu.
+#define ESCAPE_MENU_OPENED "opened"
+/// It closed the escape menu.
+#define ESCAPE_MENU_CLOSED "closed"
+/// The keybinding id of the Escape key's row.
+#define ESCAPE_MENU_BINDING "escape_menu"
+
 /// The one skin macro set every client uses; bindings are added to it with winset.
 #define KEYBIND_MACRO_SET "default"
 /// Prefix of the macro elements created per client.
