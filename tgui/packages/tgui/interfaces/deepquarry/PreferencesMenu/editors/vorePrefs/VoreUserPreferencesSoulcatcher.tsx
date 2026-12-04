@@ -1,8 +1,8 @@
 import { Section, Stack } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 
-import type { LocalPrefs } from '../types';
-import { VoreUserPreferenceItem } from '../VorePanelElements/VoreUserPreferenceItem';
+import type { LocalPrefs } from '../../../../VorePanel/types';
+import { VoreUserPreferenceItem } from '../../../../VorePanel/VorePanelElements/VoreUserPreferenceItem';
 
 export const VoreUserPreferencesSoulcatcher = (props: {
   soulcatcher_allow_capture: BooleanLike;

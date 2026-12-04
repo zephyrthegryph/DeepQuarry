@@ -1,10 +1,10 @@
 import { Section, Stack } from 'tgui-core/components';
-import { stripModeModel } from '../constants';
-import type { DropdownPrefernces, LocalPrefs } from '../types';
+import { stripModeModel } from '../../../../VorePanel/constants';
+import type { DropdownPrefernces, LocalPrefs } from '../../../../VorePanel/types';
 import {
   VoreUserPreferenceDropdown,
   VoreUserPreferenceItem,
-} from '../VorePanelElements/VoreUserPreferenceItem';
+} from '../../../../VorePanel/VorePanelElements/VoreUserPreferenceItem';
 
 export const VoreUserPreferencesMechanical = (props: {
   preferences: LocalPrefs;

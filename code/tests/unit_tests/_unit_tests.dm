@@ -750,6 +750,7 @@
 #include "interim_board_game_subactions.dm"
 #include "interim_preference_editor_actions.dm"
 #include "interim_vore_panel_attributes.dm"
+#include "dq_vore_prefs_character_tab.dm"
 #include "dq_vore_spont_belly_select.dm"
 #include "dq_change_baseline_skip.dm"
 #include "interim_armor_lifecycle.dm"

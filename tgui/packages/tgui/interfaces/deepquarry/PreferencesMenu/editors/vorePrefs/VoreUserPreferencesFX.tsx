@@ -1,9 +1,9 @@
 import { LabeledList, Section } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 
-import type { LocalPrefs } from '../types';
-import { VorePanelEditNumber } from '../VorePanelElements/VorePanelEditNumber';
-import { VoreUserPreferenceItem } from '../VorePanelElements/VoreUserPreferenceItem';
+import type { LocalPrefs } from '../../../../VorePanel/types';
+import { VorePanelEditNumber } from '../../../../VorePanel/VorePanelElements/VorePanelEditNumber';
+import { VoreUserPreferenceItem } from '../../../../VorePanel/VorePanelElements/VoreUserPreferenceItem';
 
 export const VoreUserPreferencesFX = (props: {
   preferences: LocalPrefs;

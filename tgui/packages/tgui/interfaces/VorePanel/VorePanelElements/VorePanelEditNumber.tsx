@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { useBackend } from 'tgui/backend';
+import { useVoreAct } from './voreAct';
 import { Box, type Floating, NumberInput, Stack } from 'tgui-core/components';
 import { round, toFixed } from 'tgui-core/math';
 import { VorePanelTooltip } from './VorePanelTooltip';
@@ -35,7 +35,7 @@ export const VorePanelEditNumber = (
     digits: number;
   }>,
 ) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     action,

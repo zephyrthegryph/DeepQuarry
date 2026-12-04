@@ -7,20 +7,16 @@
 #define VORE_INSIDE_TAB 1
 #define SOULCATCHER_TAB 2
 #define GENERAL_TAB 3
-#define PREFERENCE_TAB 4
 
 /// The mob's vore panel (LK_VORE_PANEL, gone with the mob), or null.
 /mob/proc/vore_panel()
 	RETURN_TYPE(/datum/vore_look)
 	return link_get(src, LK_VORE_PANEL)
 
-/mob/proc/insidePanel()
-	set name = "Vore Panel"
-	set hidden = TRUE // the HUD's vore panel button opens it
-
-	if(ticker_current_state() == GAME_STATE_STARTUP)
-		return
-
+/// The mob's vore panel, made when it has none (a non-living mob starts its vore first). The Vore Panel verb and the vore tab of
+/// character setup act through it: its handlers are the one place a vore preference is changed.
+/mob/proc/vore_panel_ensure()
+	RETURN_TYPE(/datum/vore_look)
 	if(!isliving(src))
 		init_vore(TRUE)
 
@@ -30,8 +26,16 @@
 			log_vore("[src] ([type], [REF(src)]) didn't have a vorePanel and tried to use the verb.")
 		panel = new /datum/vore_look(src)
 		link_make(src, LK_VORE_PANEL, panel)
+	return panel
 
-	panel.tgui_interact(src)
+/mob/proc/insidePanel()
+	set name = "Vore Panel"
+	set hidden = TRUE // the HUD's vore panel button opens it
+
+	if(ticker_current_state() == GAME_STATE_STARTUP)
+		return
+
+	vore_panel_ensure().tgui_interact(src)
 
 /mob/proc/updateVRPanel() //Panel popup update call from belly events.
 	var/datum/vore_look/panel = vore_panel()
@@ -68,7 +72,7 @@
 
 CAPABILITIES(/datum/vore_look)
 	interface("VorePanel", title = "Vore Panel", state = nameof(GLOB.tgui_vorepanel_state))
-	ui_shape(vore_words = map_of(schema_text(), list_of(schema_text())), min_belly_name = int(), max_belly_name = int(), unsaved_changes = bool(), active_tab = int(), presets = schema_text(), persist_edit_mode = bool(), inside = row(), host_mobtype = nullable(row(is_cyborg = bool(), is_vore_simple_mob = bool())), show_pictures = nullable(bool()), icon_overflow = nullable(bool()), prey_abilities = nullable(list_of(row())), intent_data = nullable(row()), our_bellies = nullable(list_of(row())), selected = nullable(row()), soulcatcher = nullable(row()), abilities = nullable(row()), prefs = nullable(row()), general_pref_data = nullable(row()), active_vore_tab = nullable(int()))
+	ui_shape(vore_words = map_of(schema_text(), list_of(schema_text())), min_belly_name = int(), max_belly_name = int(), unsaved_changes = bool(), active_tab = int(), presets = schema_text(), persist_edit_mode = bool(), inside = row(), host_mobtype = nullable(row(is_cyborg = bool(), is_vore_simple_mob = bool())), show_pictures = nullable(bool()), icon_overflow = nullable(bool()), prey_abilities = nullable(list_of(row())), intent_data = nullable(row()), our_bellies = nullable(list_of(row())), selected = nullable(row()), soulcatcher = nullable(row()), abilities = nullable(row()), general_pref_data = nullable(row()), active_vore_tab = nullable(int()))
 	op("set_attribute", ui_act("set_attribute", arg("attribute", schema_text(4096)), arg("val"), arg("msgtype")), then(PROC_REF(ui_act_set_attribute)))
 	op("liq_set_attribute", ui_act("liq_set_attribute", arg("attribute", schema_text(4096)), arg("val"), arg("msgtype")), then(PROC_REF(ui_act_liq_set_attribute)))
 	op("change_tab", ui_act("change_tab", arg("tab", num())), then(PROC_REF(ui_act_change_tab)))
@@ -280,7 +284,6 @@ CAPABILITIES(/datum/vore_look)
 	data["selected"] = null
 	data["soulcatcher"] = null
 	data["abilities"] = null
-	data["prefs"] = null
 	data["general_pref_data"] = null
 
 	switch(active_tab)
@@ -315,13 +318,6 @@ CAPABILITIES(/datum/vore_look)
 			data["our_bellies"] = get_vorebellies(host(), FALSE)
 			data["soulcatcher"] = get_soulcatcher_data(host())
 			data["abilities"] = get_ability_data(host())
-
-		if(PREFERENCE_TAB)
-			// Preference data, we only ever need that when we go to the pref page!
-			data["prefs"] = get_preference_data(host())
-			// Content Data
-			data["show_pictures"] = show_pictures
-			data["icon_overflow"] = icon_overflow
 
 		if(GENERAL_TAB)
 			data["general_pref_data"] = get_general_data(host())
@@ -536,175 +532,175 @@ CAPABILITIES(/datum/vore_look)
 
 /datum/vore_look/proc/ui_act_toggle_dropnom_pred(datum/act/op/A)
 	host().vore_prefs.can_be_drop_pred = !host().vore_prefs.can_be_drop_pred
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.can_be_drop_pred = host().vore_prefs.can_be_drop_pred
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_dropnom_prey(datum/act/op/A)
 	host().vore_prefs.can_be_drop_prey = !host().vore_prefs.can_be_drop_prey
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.can_be_drop_prey = host().vore_prefs.can_be_drop_prey
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_afk_pred(datum/act/op/A)
 	host().vore_prefs.can_be_afk_pred = !host().vore_prefs.can_be_afk_pred
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.can_be_afk_pred = host().vore_prefs.can_be_afk_pred
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_afk_prey(datum/act/op/A)
 	host().vore_prefs.can_be_afk_prey = !host().vore_prefs.can_be_afk_prey
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.can_be_afk_prey = host().vore_prefs.can_be_afk_prey
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_latejoin_vore(datum/act/op/A)
 	host().vore_prefs.latejoin_vore = !host().vore_prefs.latejoin_vore
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.latejoin_vore = host().vore_prefs.latejoin_vore
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_latejoin_prey(datum/act/op/A)
 	host().vore_prefs.latejoin_prey = !host().vore_prefs.latejoin_prey
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.latejoin_prey = host().vore_prefs.latejoin_prey
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_allow_spontaneous_tf(datum/act/op/A)
 	host().vore_prefs.allow_spontaneous_tf = !host().vore_prefs.allow_spontaneous_tf
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.allow_spontaneous_tf = host().vore_prefs.allow_spontaneous_tf
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_digest(datum/act/op/A)
 	host().vore_prefs.set_digestable(!host().vore_prefs.digestable)
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.digestable = host().vore_prefs.digestable
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_allowtemp(datum/act/op/A)
 	host().vore_prefs.allowtemp = !host().vore_prefs.allowtemp
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.allowtemp = host().vore_prefs.allowtemp
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_global_privacy(datum/act/op/A)
 	host().vore_prefs.eating_privacy_global = !host().vore_prefs.eating_privacy_global
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.eating_privacy_global = host().vore_prefs.eating_privacy_global
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_death_privacy(datum/act/op/A)
 	host().vore_prefs.vore_death_privacy = !host().vore_prefs.vore_death_privacy
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.vore_death_privacy = host().vore_prefs.vore_death_privacy
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_mimicry(datum/act/op/A)
 	host().vore_prefs.allow_mimicry = !host().vore_prefs.allow_mimicry
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.allow_mimicry = host().vore_prefs.allow_mimicry
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_devour(datum/act/op/A)
 	host().vore_prefs.set_devourable(!host().vore_prefs.devourable)
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.devourable = host().vore_prefs.devourable
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_resize(datum/act/op/A)
 	host().vore_prefs.resizable = !host().vore_prefs.resizable
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.resizable = host().vore_prefs.resizable
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_feed(datum/act/op/A)
 	host().vore_prefs.feeding = !host().vore_prefs.feeding
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.feeding = host().vore_prefs.feeding
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_absorbable(datum/act/op/A)
 	host().vore_prefs.set_absorbable(!host().vore_prefs.absorbable)
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.absorbable = host().vore_prefs.absorbable
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_leaveremains(datum/act/op/A)
 	host().vore_prefs.digest_leave_remains = !host().vore_prefs.digest_leave_remains
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.digest_leave_remains = host().vore_prefs.digest_leave_remains
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_mobvore(datum/act/op/A)
 	host().vore_prefs.allowmobvore = !host().vore_prefs.allowmobvore
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.allowmobvore = host().vore_prefs.allowmobvore
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_steppref(datum/act/op/A)
 	host().vore_prefs.step_mechanics_pref = !host().vore_prefs.step_mechanics_pref
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.step_mechanics_pref = host().vore_prefs.step_mechanics_pref
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_pickuppref(datum/act/op/A)
 	host().vore_prefs.pickup_pref = !host().vore_prefs.pickup_pref
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.pickup_pref = host().vore_prefs.pickup_pref
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_strippref(datum/act/op/A)
 	host().vore_prefs.set_strip_pref(!host().vore_prefs.strip_pref)
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.strip_pref = host().vore_prefs.strip_pref
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_contaminate_pref(datum/act/op/A)
 	host().vore_prefs.set_contaminate_pref(!host().vore_prefs.contaminate_pref)
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.contaminate_pref = host().vore_prefs.contaminate_pref
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_allow_mind_transfer(datum/act/op/A)
 	host().vore_prefs.allow_mind_transfer = !host().vore_prefs.allow_mind_transfer
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.allow_mind_transfer = host().vore_prefs.allow_mind_transfer
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_healbelly(datum/act/op/A)
 	host().vore_prefs.set_permit_healbelly(!host().vore_prefs.permit_healbelly)
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.permit_healbelly = host().vore_prefs.permit_healbelly
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_fx(datum/act/op/A)
 	host().vore_prefs.show_vore_fx = !host().vore_prefs.show_vore_fx
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.show_vore_fx = host().vore_prefs.show_vore_fx
 	if (isbelly(host().loc))
 		var/obj/belly/B = host().loc
@@ -725,7 +721,7 @@ CAPABILITIES(/datum/vore_look)
 /datum/vore_look/proc/ui_act_set_max_voreoverlay_alpha(datum/act/op/A, val)
 	var/new_alpha = CLAMP(val, 0, 255)
 	host().vore_prefs.max_voreoverlay_alpha = new_alpha
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.max_voreoverlay_alpha = host().vore_prefs.max_voreoverlay_alpha
 	if (isbelly(host().loc))
 		var/obj/belly/B = host().loc
@@ -736,21 +732,21 @@ CAPABILITIES(/datum/vore_look)
 
 /datum/vore_look/proc/ui_act_toggle_liq_rec(datum/act/op/A)
 	host().vore_prefs.receive_reagents = !host().vore_prefs.receive_reagents
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.receive_reagents = host().vore_prefs.receive_reagents
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_liq_giv(datum/act/op/A)
 	host().vore_prefs.give_reagents = !host().vore_prefs.give_reagents
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.give_reagents = host().vore_prefs.give_reagents
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_liq_apply(datum/act/op/A)
 	host().vore_prefs.apply_reagents = !host().vore_prefs.apply_reagents
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.apply_reagents = host().vore_prefs.apply_reagents
 	set_unsaved_changes(TRUE)
 	return TRUE
@@ -759,7 +755,7 @@ CAPABILITIES(/datum/vore_look)
 	var/mob/vore_host = host()
 	var/new_autotransfer = !STATE_PEEK(vore_host, movable_misc, autotransferable)
 	STATE_SET(vore_host, movable_misc, autotransferable, new_autotransfer)
-	if(vore_host.client.prefs_vr)
+	if(vore_host.client?.prefs_vr)
 		vore_host.client.prefs_vr.autotransferable = new_autotransfer
 	set_unsaved_changes(TRUE)
 	return TRUE
@@ -772,49 +768,49 @@ CAPABILITIES(/datum/vore_look)
 
 /datum/vore_look/proc/ui_act_toggle_drop_vore(datum/act/op/A)
 	host().vore_prefs.drop_vore = !host().vore_prefs.drop_vore
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.drop_vore = host().vore_prefs.drop_vore
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_slip_vore(datum/act/op/A)
 	host().vore_prefs.slip_vore = !host().vore_prefs.slip_vore
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.slip_vore = host().vore_prefs.slip_vore
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_stumble_vore(datum/act/op/A)
 	host().vore_prefs.stumble_vore = !host().vore_prefs.stumble_vore
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.stumble_vore = host().vore_prefs.stumble_vore
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_throw_vore(datum/act/op/A)
 	host().vore_prefs.throw_vore = !host().vore_prefs.throw_vore
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.throw_vore = host().vore_prefs.throw_vore
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_phase_vore(datum/act/op/A)
 	host().vore_prefs.phase_vore = !host().vore_prefs.phase_vore
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.phase_vore = host().vore_prefs.phase_vore
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_food_vore(datum/act/op/A)
 	host().vore_prefs.food_vore = !host().vore_prefs.food_vore
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.food_vore = host().vore_prefs.food_vore
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_consume_liquid_belly(datum/act/op/A)
 	host().vore_prefs.consume_liquid_belly = !host().vore_prefs.consume_liquid_belly
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.consume_liquid_belly = host().vore_prefs.consume_liquid_belly
 	set_unsaved_changes(TRUE)
 	return TRUE
@@ -829,7 +825,7 @@ CAPABILITIES(/datum/vore_look)
 	if(new_selective_preference == host().vore_prefs.selective_preference)
 		return FALSE
 	host().vore_prefs.selective_preference = new_selective_preference
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.selective_preference = host().vore_prefs.selective_preference
 	set_unsaved_changes(TRUE)
 	return TRUE
@@ -840,7 +836,7 @@ CAPABILITIES(/datum/vore_look)
 	if(new_size_strip_pref == host().vore_prefs.size_strip_preference)
 		return FALSE
 	host().vore_prefs.size_strip_preference = new_size_strip_pref
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.size_strip_preference = host().vore_prefs.size_strip_preference
 	set_unsaved_changes(TRUE)
 	return TRUE
@@ -888,14 +884,14 @@ CAPABILITIES(/datum/vore_look)
 		host().vore_prefs.belly_rub_target = null
 	else
 		host().vore_prefs.belly_rub_target = rub_target
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.belly_rub_target = host().vore_prefs.belly_rub_target
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_no_latejoin_vore_warning(datum/act/op/A)
 	host().vore_prefs.no_latejoin_vore_warning = !host().vore_prefs.no_latejoin_vore_warning
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.no_latejoin_vore_warning = host().vore_prefs.no_latejoin_vore_warning
 	if(host().vore_prefs.no_latejoin_vore_warning_persists)
 		set_unsaved_changes(TRUE)
@@ -903,7 +899,7 @@ CAPABILITIES(/datum/vore_look)
 
 /datum/vore_look/proc/ui_act_toggle_no_latejoin_prey_warning(datum/act/op/A)
 	host().vore_prefs.no_latejoin_prey_warning = !host().vore_prefs.no_latejoin_prey_warning
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.no_latejoin_prey_warning = host().vore_prefs.no_latejoin_prey_warning
 	if(host().vore_prefs.no_latejoin_prey_warning_persists)
 		set_unsaved_changes(TRUE)
@@ -911,7 +907,7 @@ CAPABILITIES(/datum/vore_look)
 
 /datum/vore_look/proc/ui_act_adjust_no_latejoin_vore_warning_time(datum/act/op/A, new_pred_time)
 	host().vore_prefs.no_latejoin_vore_warning_time = new_pred_time
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.no_latejoin_vore_warning_time = host().vore_prefs.no_latejoin_vore_warning_time
 	if(host().vore_prefs.no_latejoin_vore_warning_persists)
 		set_unsaved_changes(TRUE)
@@ -919,7 +915,7 @@ CAPABILITIES(/datum/vore_look)
 
 /datum/vore_look/proc/ui_act_adjust_no_latejoin_prey_warning_time(datum/act/op/A, new_prey_time)
 	host().vore_prefs.no_latejoin_prey_warning_time = new_prey_time
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.no_latejoin_prey_warning_time = host().vore_prefs.no_latejoin_prey_warning_time
 	if(host().vore_prefs.no_latejoin_prey_warning_persists)
 		set_unsaved_changes(TRUE)
@@ -927,14 +923,14 @@ CAPABILITIES(/datum/vore_look)
 
 /datum/vore_look/proc/ui_act_toggle_no_latejoin_vore_warning_persists(datum/act/op/A)
 	host().vore_prefs.no_latejoin_vore_warning_persists = !host().vore_prefs.no_latejoin_vore_warning_persists
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.no_latejoin_vore_warning_persists = host().vore_prefs.no_latejoin_vore_warning_persists
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_no_latejoin_prey_warning_persists(datum/act/op/A)
 	host().vore_prefs.no_latejoin_prey_warning_persists = !host().vore_prefs.no_latejoin_prey_warning_persists
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.no_latejoin_prey_warning_persists = host().vore_prefs.no_latejoin_prey_warning_persists
 	set_unsaved_changes(TRUE)
 	return TRUE
@@ -942,21 +938,21 @@ CAPABILITIES(/datum/vore_look)
 
 /datum/vore_look/proc/ui_act_toggle_soulcatcher_allow_capture(datum/act/op/A)
 	host().vore_prefs.soulcatcher_pref_flags ^= SOULCATCHER_ALLOW_CAPTURE
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.soulcatcher_pref_flags = host().vore_prefs.soulcatcher_pref_flags
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_soulcatcher_allow_transfer(datum/act/op/A)
 	host().vore_prefs.soulcatcher_pref_flags ^= SOULCATCHER_ALLOW_TRANSFER
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.soulcatcher_pref_flags = host().vore_prefs.soulcatcher_pref_flags
 	set_unsaved_changes(TRUE)
 	return TRUE
 
 /datum/vore_look/proc/ui_act_toggle_soulcatcher_allow_takeover(datum/act/op/A)
 	host().vore_prefs.soulcatcher_pref_flags ^= SOULCATCHER_ALLOW_TAKEOVER
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.soulcatcher_pref_flags = host().vore_prefs.soulcatcher_pref_flags
 	set_unsaved_changes(TRUE)
 	return TRUE
@@ -971,7 +967,7 @@ CAPABILITIES(/datum/vore_look)
 		if(2)
 			host().vore_prefs.soulcatcher_pref_flags &= ~(SOULCATCHER_ALLOW_DELETION)
 			host().vore_prefs.soulcatcher_pref_flags &= ~(SOULCATCHER_ALLOW_DELETION_INSTANT)
-	if(host().client.prefs_vr)
+	if(host().client?.prefs_vr)
 		host().client.prefs_vr.soulcatcher_pref_flags = host().vore_prefs.soulcatcher_pref_flags
 	set_unsaved_changes(TRUE)
 	return TRUE
@@ -1922,7 +1918,6 @@ CAPABILITIES(/datum/vore_look)
 #undef VORE_BELLY_TAB
 #undef VORE_INSIDE_TAB
 #undef SOULCATCHER_TAB
-#undef PREFERENCE_TAB
 #undef GENERAL_TAB
 
 

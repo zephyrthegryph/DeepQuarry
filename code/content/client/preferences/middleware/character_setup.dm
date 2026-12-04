@@ -21,6 +21,7 @@ GLOBAL_LIST_INIT(dq_category_order, list(
 	"traits",
 	"mind_body",
 	"factions",
+	"vore",
 	"game",
 ))
 

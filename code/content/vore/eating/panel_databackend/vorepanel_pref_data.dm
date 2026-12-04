@@ -75,11 +75,6 @@
 		"vore_sprite_color" = owner.vore_prefs.vore_sprite_color,
 		"vore_sprite_multiply" = owner.vore_prefs.vore_sprite_multiply,
 		"vore_icon_options" = living_rules_of(owner).vore_icon_bellies,
-		// spont options
-		"spont_rear" = STATE_GET(owner, spont_belly, spont_belly_rear),
-		"spont_front" = STATE_GET(owner, spont_belly, spont_belly_front),
-		"spont_left" = STATE_GET(owner, spont_belly, spont_belly_left),
-		"spont_right" = STATE_GET(owner, spont_belly, spont_belly_right)
 	)
 
 /datum/vore_look/proc/compile_aesthetic_messages(mob/owner)

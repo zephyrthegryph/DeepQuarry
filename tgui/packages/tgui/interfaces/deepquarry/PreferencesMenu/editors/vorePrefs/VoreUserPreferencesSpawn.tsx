@@ -1,9 +1,9 @@
-import { useBackend } from 'tgui/backend';
+import { useVoreAct } from '../../../../VorePanel/VorePanelElements/voreAct';
 import { Button, NumberInput, Section, Stack } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
 
-import type { LocalPrefs } from '../types';
-import { VoreUserPreferenceItem } from '../VorePanelElements/VoreUserPreferenceItem';
+import type { LocalPrefs } from '../../../../VorePanel/types';
+import { VoreUserPreferenceItem } from '../../../../VorePanel/VorePanelElements/VoreUserPreferenceItem';
 
 export const VoreUserPreferencesSpawn = (props: {
   latejoin_vore: BooleanLike;
@@ -14,7 +14,7 @@ export const VoreUserPreferencesSpawn = (props: {
   no_spawnprey_warning_save: BooleanLike;
   preferences: LocalPrefs;
 }) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
   const {
     latejoin_vore,
     no_spawnpred_warning_time,

@@ -1,12 +1,12 @@
-import { Section } from 'tgui-core/components';
+import { Box } from 'tgui-core/components';
 
-import type { LocalPrefs, PrefData } from '../types';
-import { VoreUserPreferencesDevouring } from '../VoreUserPreferencesTabs/VoreUserPreferencesDevouring';
-import { VoreUserPreferencesFX } from '../VoreUserPreferencesTabs/VoreUserPreferencesFX';
-import { VoreUserPreferencesMechanical } from '../VoreUserPreferencesTabs/VoreUserPreferencesMechanical';
-import { VoreUserPreferencesSoulcatcher } from '../VoreUserPreferencesTabs/VoreUserPreferencesSoulcatcher';
-import { VoreUserPreferencesSpawn } from '../VoreUserPreferencesTabs/VoreUserPreferencesSpawn';
-import { VoreUserPreferencesSpontaneous } from '../VoreUserPreferencesTabs/VoreUserPreferencesSpontaneous';
+import type { LocalPrefs, PrefData } from '../../../../VorePanel/types';
+import { VoreUserPreferencesDevouring } from './VoreUserPreferencesDevouring';
+import { VoreUserPreferencesFX } from './VoreUserPreferencesFX';
+import { VoreUserPreferencesMechanical } from './VoreUserPreferencesMechanical';
+import { VoreUserPreferencesSoulcatcher } from './VoreUserPreferencesSoulcatcher';
+import { VoreUserPreferencesSpawn } from './VoreUserPreferencesSpawn';
+import { VoreUserPreferencesSpontaneous } from './VoreUserPreferencesSpontaneous';
 
 export const VoreUserPreferences = (props: { prefs: PrefData }) => {
   const { prefs } = props;
@@ -758,7 +758,7 @@ export const VoreUserPreferences = (props: { prefs: PrefData }) => {
   };
 
   return (
-    <Section scrollable fill>
+    <Box>
       <VoreUserPreferencesMechanical
         preferences={preferences}
         dropdownPreferences={dropdown_preferences}
@@ -791,6 +791,6 @@ export const VoreUserPreferences = (props: { prefs: PrefData }) => {
         show_vore_fx={show_vore_fx}
         max_voreoverlay_alpha={max_voreoverlay_alpha}
       />
-    </Section>
+    </Box>
   );
 };

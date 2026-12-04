@@ -24,7 +24,6 @@ export type BellyManagementData = {
  * Consumed by VoreUserPreferences and VoreUserGeneral tabs.
  */
 export type VorePreferencesData = {
-  prefs?: PrefData | null;
   general_pref_data?: GeneralPrefData | null;
 };
 
@@ -437,10 +436,6 @@ export type GeneralPrefData = {
   vore_sprite_color: Record<string, string | undefined>;
   vore_sprite_multiply: Record<string, BooleanLike>;
   vore_icon_options: string[];
-  spont_rear: string | null;
-  spont_front: string | null;
-  spont_left: string | null;
-  spont_right: string | null;
 };
 
 export type AestMessageData = {

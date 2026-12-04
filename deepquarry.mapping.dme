@@ -5347,6 +5347,7 @@
 #include "code\content\client\preferences\editors\trait_picker.dm"
 #include "code\content\client\preferences\editors\underwear.dm"
 #include "code\content\client\preferences\editors\vore_messages.dm"
+#include "code\content\client\preferences\editors\vore_prefs.dm"
 #include "code\content\client\preferences\middleware\random.dm"
 #include "code\content\client\preferences\types\character\antagonism.dm"
 #include "code\content\client\preferences\types\character\background.dm"

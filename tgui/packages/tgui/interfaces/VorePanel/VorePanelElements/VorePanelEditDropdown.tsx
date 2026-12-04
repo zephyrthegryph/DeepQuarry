@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { useBackend } from 'tgui/backend';
+import { useVoreAct } from './voreAct';
 import { Box, Dropdown, type Floating, Stack } from 'tgui-core/components';
 
 import type { DropdownEntry } from '../types';
@@ -30,7 +30,7 @@ export const VorePanelEditDropdown = (
     tooltipPosition: ComponentProps<typeof Floating>['placement'];
   }>,
 ) => {
-  const { act } = useBackend();
+  const act = useVoreAct();
 
   const {
     entry,

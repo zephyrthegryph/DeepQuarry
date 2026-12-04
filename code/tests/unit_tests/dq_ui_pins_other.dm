@@ -172,8 +172,6 @@
 	snap("soulcatcher tab")
 	panel.ui_act_change_tab(A, 3)
 	snap("general tab")
-	panel.ui_act_change_tab(A, 4)
-	snap("preference tab")
 	panel.ui_act_change_tab(A, 0)
 	snap("back to belly tab")
 	A.release()

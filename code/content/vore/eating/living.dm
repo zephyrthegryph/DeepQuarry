@@ -312,6 +312,25 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	return TRUE
 
+/// Copies the mob's vore settings (the preferences, not the bellies or the soulcatcher) into the vore save P.
+/mob/proc/export_vore_settings(datum/vore_preferences/P)
+	record_export(vore_prefs, P)
+	P.set_spont_belly_rear(vore_spont_name(src, "rear"))
+	P.set_spont_belly_left(vore_spont_name(src, "left"))
+	P.set_spont_belly_front(vore_spont_name(src, "front"))
+	P.set_spont_belly_right(vore_spont_name(src, "right"))
+	P.autotransferable = !!STATE_PEEK(src, movable_misc, autotransferable)
+
+/// Writes only the vore settings of this mob to the client's vore save (the bellies the save holds stay as they were saved). Refused
+/// for a body that is not the character in the slot (a simple mob, a mob of another name), like the Vore Panel's own save asks about.
+/mob/proc/save_vore_settings()
+	if(!client?.prefs_vr)
+		return FALSE
+	if(!isnewplayer(src) && (real_name != client.prefs.read_preference(/datum/preference/name/real_name) || (!ishuman(src) && !issilicon(src))))
+		return FALSE
+	export_vore_settings(client.prefs_vr)
+	return client.prefs_vr.save_vore()
+
 /mob/proc/copy_to_prefs_vr()
 	if(!client || !client.prefs_vr)
 		to_chat(src,span_warning("You attempted to save your vore prefs but somehow you're in this character without a client.prefs_vr variable. Tell a dev."))
@@ -319,12 +338,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	var/datum/vore_preferences/P = client.prefs_vr
 
-	record_export(vore_prefs, P)
-	P.set_spont_belly_rear(vore_spont_name(src, "rear"))
-	P.set_spont_belly_left(vore_spont_name(src, "left"))
-	P.set_spont_belly_front(vore_spont_name(src, "front"))
-	P.set_spont_belly_right(vore_spont_name(src, "right"))
-	P.autotransferable = !!STATE_PEEK(src, movable_misc, autotransferable)
+	export_vore_settings(P)
 
 	var/list/serialized = list()
 	for(var/obj/belly/B as anything in src.vore_organs)

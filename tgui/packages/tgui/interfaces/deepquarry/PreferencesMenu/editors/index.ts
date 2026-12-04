@@ -23,6 +23,7 @@ import { RobotChassisPicker } from './RobotChassisPicker';
 import { SpeciesPicker } from './SpeciesPicker';
 import { TraitPicker } from './TraitPicker';
 import { VoreMessagesEditor } from './VoreMessagesEditor';
+import { VorePrefsEditor } from './VorePrefsEditor';
 
 type EditorDataMap = PreferencesMenuData['dq_editor_data'];
 type EditorStaticMap = NonNullable<
@@ -68,6 +69,7 @@ export const PREF_EDITORS: {
   species_picker: SpeciesPicker,
   trait_picker: TraitPicker,
   vore_messages: VoreMessagesEditor,
+  vore_prefs: VorePrefsEditor,
 };
 
 /// A key the server sent is a string: this is the one place it meets the per-editor payload types. An editor

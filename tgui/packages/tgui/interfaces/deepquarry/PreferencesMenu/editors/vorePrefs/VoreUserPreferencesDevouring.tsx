@@ -1,12 +1,12 @@
 import { Section, Stack } from 'tgui-core/components';
 import type { BooleanLike } from 'tgui-core/react';
-import { selectiveModeModel } from '../constants';
+import { selectiveModeModel } from '../../../../VorePanel/constants';
 
-import type { DropdownPrefernces, LocalPrefs } from '../types';
+import type { DropdownPrefernces, LocalPrefs } from '../../../../VorePanel/types';
 import {
   VoreUserPreferenceDropdown,
   VoreUserPreferenceItem,
-} from '../VorePanelElements/VoreUserPreferenceItem';
+} from '../../../../VorePanel/VorePanelElements/VoreUserPreferenceItem';
 
 export const VoreUserPreferencesDevouring = (props: {
   devourable: BooleanLike;

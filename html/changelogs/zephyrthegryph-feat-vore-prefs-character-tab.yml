@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "The vore preferences (what may be done to you, spontaneous vore and its bellies, soulcatcher, spawn and vore FX settings) moved from the Vore Panel to a Vore tab in character setup, and save as you change them."
+  - refactor: "The Vore Panel no longer has a Preferences tab; its General tab keeps the examine messages and vore sprites."
