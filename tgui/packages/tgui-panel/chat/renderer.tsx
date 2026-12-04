@@ -12,7 +12,6 @@ import { EventEmitter } from 'tgui-core/events';
 import { classes } from 'tgui-core/react';
 import { store } from '../events/store';
 import { scrollTrackingAtom } from './atoms';
-import { exportToDisk } from './chatExport';
 import {
   IMAGE_RETRY_DELAY,
   IMAGE_RETRY_LIMIT,
@@ -32,7 +31,7 @@ import {
   serializeMessage,
   typeIsImportant,
 } from './model';
-import { highlightNode, linkifyNode } from './replaceInTextNode';
+import { linkifyNode } from './replaceInTextNode';
 import {
   anchoredScrollTop,
   type ResizeSnapshot,
@@ -61,14 +60,6 @@ export const TGUI_CHAT_ATTRIBUTES_TO_PROPS = {
   position: 'position',
   content: 'content',
 };
-
-function createHighlightNode(text: string, color: string): HTMLElement {
-  const node = document.createElement('span');
-  node.className = 'Chat__highlight';
-  node.setAttribute('style', `background-color:${color}`);
-  node.textContent = text;
-  return node;
-}
 
 function interleaveMessage(
   node: HTMLElement,
@@ -182,17 +173,6 @@ class ChatRenderer {
   scrollTracking: boolean;
   handleScroll: (type: any) => void;
   ensureScrollTracking: () => void;
-  highlightParsers:
-    | {
-        highlightWords: string[];
-        highlightRegex: RegExp;
-        highlightColor: string;
-        highlightWholeMessage: boolean;
-        highlightBlacklist: boolean;
-        blacklistregex: RegExp;
-        enabled: boolean;
-      }[]
-    | null;
   databaseBackendEnabled: boolean;
   lastScrollHeight: number;
   sizeSnapshot: ResizeSnapshot;
@@ -351,141 +331,6 @@ class ChatRenderer {
         this.rootNode.style.setProperty(key, style[key]);
       }
     }
-  }
-
-  setHighlight(highlightSettings, highlightSettingById) {
-    this.highlightParsers = null;
-    if (!highlightSettings) {
-      return;
-    }
-    highlightSettings.forEach((id) => {
-      const setting = highlightSettingById[id];
-      const text = setting.highlightText;
-      const blacklist = setting.blacklistText;
-      const highlightColor = setting.highlightColor;
-      const highlightBlacklist = setting.highlightBlacklist;
-      const highlightWholeMessage = setting.highlightWholeMessage;
-      const matchWord = setting.matchWord;
-      const matchCase = setting.matchCase;
-      const enabled = setting.enabled;
-      const allowedRegex = /^[a-zа-яё0-9_\-$/^[\s\]\\]+$/gi;
-      const regexEscapeCharacters = /[!#$%^&*)(+=.<>{}[\]:;'"|~`_\-\\/]/g;
-      // Reset lastIndex so it does not mess up the next word
-      allowedRegex.lastIndex = 0;
-      const lines = String(text)
-        .split(',')
-        .map((str) => str.trim())
-        .filter(
-          (str) =>
-            // Must be longer than one character
-            str &&
-            str.length > 1 &&
-            // Must be alphanumeric (with some punctuation)
-            allowedRegex.test(str),
-        );
-      let highlightWords;
-      let highlightRegex;
-      // Nothing to match, reset highlighting
-      if (lines.length === 0) {
-        return;
-      }
-      // Reset lastIndex so it does not mess up the next word
-      allowedRegex.lastIndex = 0;
-      const blacklistLines = String(blacklist)
-        .split(',')
-        .map((str) => str.trim())
-        .filter(
-          (str) =>
-            // Must be longer than one character
-            str &&
-            str.length > 1 &&
-            // Must be alphanumeric (with some punctuation)
-            allowedRegex.test(str),
-        );
-      let blacklistregex;
-      if (highlightBlacklist && blacklistLines.length > 0) {
-        const blacklistRegexExpressions: string[] = [];
-        for (let line of blacklistLines) {
-          // Regex expression syntax is /[exp]/
-          if (line.charAt(0) === '/' && line.charAt(line.length - 1) === '/') {
-            const expr = line.substring(1, line.length - 1);
-            // Check if this is more than one character
-            if (/^(\[.*\]|\\.|.)$/.test(expr)) {
-              continue;
-            }
-            blacklistRegexExpressions.push(expr);
-          } else {
-            // We're not going to let regex characters fuck up our RegEx operation.
-            line = line.replace(regexEscapeCharacters, '\\$&');
-
-            blacklistRegexExpressions.push(`^${line}`);
-          }
-        }
-        const regexStrBL = blacklistRegexExpressions.join('|');
-        const flagsBL = 'i';
-        // We wrap this in a try-catch to ensure that broken regex doesn't break
-        // the entire chat.
-        try {
-          blacklistregex = new RegExp(`(${regexStrBL})`, flagsBL);
-        } catch {
-          // We just reset it if it's invalid.
-          blacklistregex = null;
-        }
-      }
-      const regexExpressions: string[] = [];
-      // Organize each highlight entry into regex expressions and words
-      for (let line of lines) {
-        // Regex expression syntax is /[exp]/
-        if (line.charAt(0) === '/' && line.charAt(line.length - 1) === '/') {
-          const expr = line.substring(1, line.length - 1);
-          // Check if this is more than one character
-          if (/^(\[.*\]|\\.|.)$/.test(expr)) {
-            continue;
-          }
-          regexExpressions.push(expr);
-        } else {
-          // Lazy init
-          if (!highlightWords) {
-            highlightWords = [];
-          }
-          // We're not going to let regex characters fuck up our RegEx operation.
-          line = line.replace(regexEscapeCharacters, '\\$&');
-
-          highlightWords.push(line);
-        }
-      }
-      const regexStr = regexExpressions.join('|');
-      const flags = `g${matchCase ? '' : 'i'}`;
-      // We wrap this in a try-catch to ensure that broken regex doesn't break
-      // the entire chat.
-      try {
-        // setting regex overrides matchword
-        if (regexStr) {
-          highlightRegex = new RegExp(`(${regexStr})`, flags);
-        } else {
-          const pattern = `${matchWord ? '\\b' : ''}(${highlightWords.join(
-            '|',
-          )})${matchWord ? '\\b' : ''}`;
-          highlightRegex = new RegExp(pattern, flags);
-        }
-      } catch {
-        // We just reset it if it's invalid.
-        highlightRegex = null;
-      }
-      // Lazy init
-      if (!this.highlightParsers) {
-        this.highlightParsers = [];
-      }
-      this.highlightParsers.push({
-        enabled,
-        highlightWords,
-        highlightRegex,
-        highlightColor,
-        highlightWholeMessage,
-        highlightBlacklist,
-        blacklistregex,
-      });
-    });
   }
 
   scrollToBottom() {
@@ -762,35 +607,6 @@ class ChatRenderer {
           );
         }
 
-        // Highlight text
-        if (!message.avoidHighlighting && this.highlightParsers) {
-          this.highlightParsers
-            .filter((parser) => parser.enabled)
-            .forEach((parser) => {
-              const ourUser = node.getElementsByClassName('name');
-              const isEmote = node.getElementsByClassName('emote');
-              if (
-                !(
-                  parser.highlightBlacklist &&
-                  parser.blacklistregex &&
-                  ((ourUser.length > 0 &&
-                    parser.blacklistregex.test(ourUser[0].textContent)) ||
-                    (isEmote.length > 0 &&
-                      parser.blacklistregex.test(isEmote[0].textContent)))
-                )
-              ) {
-                const highlighted = highlightNode(
-                  node,
-                  parser.highlightRegex,
-                  parser.highlightWords,
-                  (text) => createHighlightNode(text, parser.highlightColor),
-                );
-                if (highlighted && parser.highlightWholeMessage) {
-                  node.className += ' ChatMessage--highlighted';
-                }
-              }
-            });
-        }
         // Linkify text
         const linkifyNodes = node.querySelectorAll('.linkify');
         for (let i = 0; i < linkifyNodes.length; ++i) {
@@ -978,97 +794,6 @@ class ChatRenderer {
       (message) => message.node !== 'pruned',
     );
     logger.log(`Cleared chat`);
-  }
-
-  saveToDisk(
-    logLineCount: number = 0,
-    startLine: number = 0,
-    endLine: number = 0,
-    startRound: number = 0,
-    endRound: number = 0,
-  ) {
-    // Compile currently loaded stylesheets as CSS text
-    let cssText = '';
-    const styleSheets = document.styleSheets;
-    for (let i = 0; i < styleSheets.length; i++) {
-      const cssRules = styleSheets[i].cssRules;
-      for (let i = 0; i < cssRules.length; i++) {
-        const rule = cssRules[i];
-        if (rule && typeof rule.cssText === 'string') {
-          cssText += `${rule.cssText}\n`;
-        }
-      }
-    }
-    cssText += 'body, html { background-color: #141414 }\n';
-    // Compile chat log as HTML text
-
-    if (this.databaseBackendEnabled) {
-      exportToDisk(
-        cssText,
-        startRound,
-        endRound,
-        this.prependTimestamps,
-        this.page,
-      );
-    } else {
-      // Fetch from chat storage
-      let messagesHtml = '';
-      let tmpMsgArray: SerializedMessage[] = [];
-      if (startLine || endLine) {
-        if (!endLine) {
-          tmpMsgArray = this.archivedMessages.slice(startLine);
-        } else {
-          tmpMsgArray = this.archivedMessages.slice(startLine, endLine);
-        }
-        if (logLineCount > 0) {
-          tmpMsgArray = tmpMsgArray.slice(-logLineCount);
-        }
-      } else if (logLineCount > 0) {
-        tmpMsgArray = this.archivedMessages.slice(-logLineCount);
-      } else {
-        tmpMsgArray = this.archivedMessages;
-      }
-
-      // for (let message of this.visibleMessages) { // TODO: Actually having a better message archiving maybe for exports?
-      for (const message of tmpMsgArray) {
-        // Filter messages according to active tab for export
-        if (this.page && canPageAcceptType(this.page, message.type)) {
-          messagesHtml += `${message.html}\n`;
-        }
-        // if (message.node) {
-        //  messagesHtml += message.node.outerHTML + '\n';
-        // }
-      }
-
-      // Create a page
-      const pageHtml =
-        '<!doctype html>\n' +
-        '<html>\n' +
-        '<head>\n' +
-        '<title>SS13 Chat Log</title>\n' +
-        '<style>\n' +
-        cssText +
-        '</style>\n' +
-        '</head>\n' +
-        '<body>\n' +
-        '<div class="Chat">\n' +
-        messagesHtml +
-        '</div>\n' +
-        '</body>\n' +
-        '</html>\n';
-      // Create and send a nice blob
-      const blob = new Blob([pageHtml], { type: 'text/plain' });
-      const timestamp = new Date()
-        .toISOString()
-        .substring(0, 19)
-        .replace(/[-:]/g, '')
-        .replace('T', '-');
-      Byond.saveBlob(blob, `ss13-chatlog-${timestamp}.html`, '.html');
-    }
-  }
-
-  purgeMessageArchive() {
-    this.archivedMessages = [];
   }
 
   getStoredMessages() {

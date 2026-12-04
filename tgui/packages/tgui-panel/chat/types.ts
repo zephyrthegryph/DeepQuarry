@@ -1,9 +1,3 @@
-import * as z from 'zod/mini';
-
-export type ChatPages = {
-  chatPages: Record<string, Page>;
-};
-
 export type SerializedMessage = {
   type: string;
   createdAt: number;
@@ -13,7 +7,6 @@ export type SerializedMessage = {
   html: string;
   times: number;
   node?: HTMLElement | string;
-  avoidHighlighting: boolean;
 }>;
 
 export type Page = {
@@ -25,13 +18,3 @@ export type Page = {
   hideUnreadCount: boolean;
   createdAt: number;
 };
-
-export const storedSettingsSchema = z.object({
-  version: z.number(),
-  scrollTracking: z.boolean(),
-  currentPageId: z.string(),
-  pages: z.array(z.string()),
-  pageById: z.record(z.string(), z.any()),
-});
-
-export type StoredChatSettings = z.infer<typeof storedSettingsSchema>;

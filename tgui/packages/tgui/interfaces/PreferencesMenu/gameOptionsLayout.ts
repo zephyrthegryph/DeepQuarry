@@ -1,5 +1,5 @@
 // How the Game options window arranges the game preferences: one tab per category, in a fixed order, and on a tab one panel per group
-// of settings that belong together (display, windows, music, chat, ...). The features name their own category and group
+// of settings that belong together (display, windows, music, ...). The features name their own category and group
 // (preferences/features/base.tsx); this decides the order and drops what a search does not match.
 
 /** The tabs, left to right. A category not listed follows them alphabetically. */
@@ -15,7 +15,6 @@ export const GROUP_ORDER = [
   'Music and media',
   'Volume',
   'Alerts',
-  'Chat',
   'Visibility and interaction',
 ];
 

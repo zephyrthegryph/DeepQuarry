@@ -231,6 +231,19 @@ export function resizeWindowHeightBy(deltaCss: number): void {
   setWindowSizeBatched([width, next]);
 }
 
+/** Auto-fit: changes the window's width and height by CSS-px deltas (either sign) in one resize; never marks the size as the player's. */
+export function resizeWindowBy(deltaWidthCss: number, deltaHeightCss: number): void {
+  const [width, height] = getWindowSize();
+  const next: Point = [
+    Math.max(Math.round(120 * ratioNow()), Math.round(width + deltaWidthCss * ratioNow())),
+    Math.max(Math.round(50 * ratioNow()), Math.round(height + deltaHeightCss * ratioNow())),
+  ];
+  logger.log(
+    `fit: window size ${width}x${height} -> ${next[0]}x${next[1]} (native px)`,
+  );
+  setWindowSizeBatched(next);
+}
+
 // Set window position
 export function setWindowPosition(vec: Point): void {
   const byondPos = vecAdd(vec, screenOffset);

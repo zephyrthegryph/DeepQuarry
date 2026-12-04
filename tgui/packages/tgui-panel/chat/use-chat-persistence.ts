@@ -5,21 +5,18 @@ import { useEffect } from 'react';
 import type { UserData } from 'tgui-panel/game/types';
 import { store } from '../events/store';
 import { gameAtom } from '../game/atoms';
-import { settingsAtom, settingsLoadedAtom } from '../settings/atoms';
+import { CHAT_SETTINGS } from '../settings/fixed';
 import {
-  allChatAtom,
   chatLoadedAtom,
   lastRoundIDAtom,
   storedLinesAtom,
   storedRoundsAtom,
-  versionAtom,
 } from './atoms';
 import { rebuildRoundTracking, saveChatToStorage } from './helpers';
 import { claimLogLoad, logLoadedNow, registerLogLoader } from './log';
-import { startChatStateMigration } from './migration';
 import { createMessage } from './model';
 import { chatRenderer } from './renderer';
-import type { SerializedMessage, StoredChatSettings } from './types';
+import type { SerializedMessage } from './types';
 
 // Tags that may introduce script execution or navigation vectors.
 const FORBID_TAGS = ['a', 'iframe', 'link', 'script', 'style', 'video'];
@@ -34,122 +31,63 @@ const SANITIZE_CONFIG: Parameters<typeof DOMPurify.sanitize>[1] = {
   FORBID_ATTR: ['data-component', 'style'],
 };
 
-/**
- * Custom hook that initializes chat from local storage and periodically saves
- * it back
- */
+/** Hands the renderer the chat's fixed limits (settings/fixed.ts). */
+function applyChatSettings(
+  roundId: number | null,
+  databaseBackendEnabled: boolean,
+): void {
+  chatRenderer.setVisualChatLimits(
+    CHAT_SETTINGS.visibleMessageLimit,
+    CHAT_SETTINGS.combineMessageLimit,
+    CHAT_SETTINGS.combineIntervalLimit,
+    CHAT_SETTINGS.logEnable,
+    CHAT_SETTINGS.logLimit,
+    CHAT_SETTINGS.storedTypes,
+    roundId,
+    CHAT_SETTINGS.prependTimestamps,
+    CHAT_SETTINGS.hideImportantInAdminTab,
+    CHAT_SETTINGS.interleave,
+    CHAT_SETTINGS.interleaveColor,
+    databaseBackendEnabled,
+    CHAT_SETTINGS.ttsVoice,
+    CHAT_SETTINGS.ttsCategories,
+  );
+}
+
+/** Initializes the chat and periodically saves its log back to local storage */
 export function useChatPersistence() {
-  const version = useAtomValue(versionAtom);
-  const settings = useAtomValue(settingsAtom);
-  const allChat = useAtomValue(allChatAtom);
   const game = useAtomValue(gameAtom);
 
   const [loaded, setLoaded] = useAtom(chatLoadedAtom);
-  const settingsLoaded = useAtomValue(settingsLoadedAtom);
 
-  /** Loads chat + chat settings */
+  /** Sets the chat's fixed limits and marks the chat ready */
   useEffect(() => {
-    if (!loaded && settingsLoaded) {
-      async function initChatState(): Promise<void> {
-        console.log('Initializing chat');
+    if (loaded) return;
+    applyChatSettings(game.roundId, game.databaseBackendEnabled);
+    setLoaded(true);
+  }, [loaded]);
 
-        const [state] = await Promise.all([storage.get('chat-state')]);
-
-        chatRenderer.setVisualChatLimits(
-          settings.visibleMessageLimit,
-          settings.combineMessageLimit,
-          settings.combineIntervalLimit,
-          settings.logEnable,
-          settings.logLimit,
-          settings.storedTypes,
-          game.roundId,
-          settings.prependTimestamps,
-          settings.hideImportantInAdminTab,
-          settings.interleave,
-          settings.interleaveColor,
-          game.databaseBackendEnabled,
-          settings.ttsVoice,
-          settings.ttsCategories,
-        );
-        loadChatState(state);
-        setLoaded(true);
-      }
-
-      initChatState();
-    }
-  }, [loaded, settings, settingsLoaded]);
-
-  /** Apply user settings */
+  /** Follows the round and the log backend, which can change after the first load */
   useEffect(() => {
     if (!loaded) return;
+    applyChatSettings(game.roundId, game.databaseBackendEnabled);
+  }, [game.roundId, game.databaseBackendEnabled]);
 
-    chatRenderer.setVisualChatLimits(
-      settings.visibleMessageLimit,
-      settings.combineMessageLimit,
-      settings.combineIntervalLimit,
-      settings.logEnable,
-      settings.logLimit,
-      settings.storedTypes,
-      game.roundId,
-      settings.prependTimestamps,
-      settings.hideImportantInAdminTab,
-      settings.interleave,
-      settings.interleaveColor,
-      game.databaseBackendEnabled,
-      settings.ttsVoice,
-      settings.ttsCategories,
-    );
-  }, [settings]);
-
-  /** Periodically saves chat + chat settings */
+  /** Periodically saves the chat log */
   useEffect(() => {
     let saveInterval: NodeJS.Timeout;
 
-    if (loaded && settings.saveInterval) {
+    if (loaded) {
       saveInterval = setInterval(() => {
         // Whichever page shows the chat (the column, or its floating window) keeps the stored log.
         if (!game.databaseBackendEnabled) {
           saveChatToStorage();
         }
-      }, settings.saveInterval * 1000);
+      }, CHAT_SETTINGS.saveInterval * 1000);
     }
 
     return () => clearInterval(saveInterval);
-  }, [loaded, settings.saveInterval]);
-
-  /** Saves chat settings shortly after any settings change */
-  useEffect(() => {
-    let timeout: NodeJS.Timeout;
-
-    if (loaded) {
-      timeout = setTimeout(() => {
-        // Avoid persisting frequently-changing unread counts.
-        const pageById = Object.fromEntries(
-          Object.entries(allChat.pageById).map(([id, page]) => [
-            id,
-            {
-              ...page,
-              unreadCount: 0,
-            },
-          ]),
-        );
-
-        storage.set('chat-state', {
-          ...allChat,
-          pageById,
-        });
-      }, 750);
-    }
-
-    return () => clearTimeout(timeout);
-  }, [
-    loaded,
-    allChat.pages,
-    allChat.currentPageId,
-    allChat.pageById[allChat.currentPageId]?.name,
-    allChat.pageById[allChat.currentPageId]?.acceptedTypes,
-    allChat.pageById[allChat.currentPageId]?.hideUnreadCount,
-  ]);
+  }, [loaded]);
 
   /** Update our round ID information */
   useEffect(() => {
@@ -225,11 +163,11 @@ export function useChatPersistence() {
 
       chatRenderer.archivedMessages = archived;
       if (
-        settings.logRetainRounds > 0 &&
-        storedRounds.length > settings.logRetainRounds
+        CHAT_SETTINGS.logRetainRounds > 0 &&
+        storedRounds.length > CHAT_SETTINGS.logRetainRounds
       ) {
         chatRenderer.archivedMessages = chatRenderer.archivedMessages.slice(
-          storedLines[storedRounds.length - settings.logRetainRounds],
+          storedLines[storedRounds.length - CHAT_SETTINGS.logRetainRounds],
         );
       }
     }
@@ -244,7 +182,7 @@ export function useChatPersistence() {
 
     await new Promise<void>((resolve) => {
       fetch(
-        `${game.chatlogApiEndpoint}/api/logs/${userData.ckey}/${settings.persistentMessageLimit}`,
+        `${game.chatlogApiEndpoint}/api/logs/${userData.ckey}/${CHAT_SETTINGS.persistentMessageLimit}`,
         {
           method: 'GET',
           headers: {
@@ -281,19 +219,6 @@ export function useChatPersistence() {
     });
 
     return messages;
-  }
-
-  function loadChatState(state: StoredChatSettings | null) {
-    // Empty settings, set defaults
-    if (!state) {
-      console.log('Initialized chat with default settings');
-    } else if (state && 'version' in state && state.version === version) {
-      console.log('Loaded chat state from storage:', state);
-      startChatStateMigration(state);
-    } else {
-      // Discard incompatible versions
-      console.log('Discarded incompatible chat state from storage:', state);
-    }
   }
 
   function handleMessages(messages: SerializedMessage[]): void {

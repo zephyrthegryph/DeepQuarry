@@ -732,7 +732,7 @@ Notes: use the category helper when one exists, `WARNING()` for a broken invaria
 #### `METRICS_EVENT(kind, category, signature, ckey, message, payload)` and `/datum/metrics_source`
 Need: record a framework event, or sample a gauge every 10 s for the admin viewer.
 Defined: `code/defines/engine/metrics.dm:39`; `/datum/metrics_source` at `code/content/metrics/metrics_sources.dm:7`
-Example: `METRICS_EVENT(METRICS_EVENT_ADMIN_VERB, category, "[src.type]", user.ckey, name, null)`, `code/content/admin/admin.dm:1293`
+Example: `METRICS_EVENT(METRICS_EVENT_ADMIN_VERB, category, "[src.type]", user.ckey, name, null)`, `code/content/admin/admin.dm:1288`
 Replaces / bans: metrics SQL written elsewhere.
 Notes: to measure something new add a `/datum/metrics_source` with `collect()`; events come from single framework points only.
 
@@ -991,7 +991,7 @@ Notes: do not add a global list of instances; use a registry.
 #### `REGISTRY_MEMBERS(id)`, `REGISTRY_COPY(id)`, `DECLARE_REGISTRY(PATH, ID)`
 Need: "all live instances of kind X".
 Defined: `code/defines/engine/registries.dm:23`, `DECLARE_REGISTRY` at `code/defines/engine/lifecycle_decl.dm:42`
-Example: `for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))`, `code/content/admin/admin.dm:28`
+Example: `for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))`, `code/content/admin/admin.dm:21`
 Replaces / bans: `GLOB.x += src` lists and `GLOBAL_LIST_BOILERPLATE()` (the `registry` lint).
 Notes: membership follows the lifecycle, so nobody adds or removes by hand. `REGISTRY_MEMBERS` is read-only; `REGISTRY_COPY` before anything that may delete members.
 

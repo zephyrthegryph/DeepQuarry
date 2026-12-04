@@ -28,6 +28,7 @@ import {
   type ResolvedWindowGeometry,
   recallWindowGeometry,
   resizeStartHandler,
+  resizeWindowBy,
   resizeWindowHeightBy,
   setWindowKey,
   setWindowPosition,
@@ -48,11 +49,13 @@ import {
   FIT_MIN_HEIGHT,
   fitOverflow,
   fitTarget,
+  fitWidthDelta,
   fitWidthTarget,
   measureFitHeight,
   measureFitWidth,
   measureMinSize,
   measureNaturalBottom,
+  raiseDelta,
   raiseToContent,
 } from './fitWindow';
 import { Layout } from './Layout';
@@ -114,6 +117,12 @@ type Props = Partial<{
    * whatever it is given (a camera or map view).
    */
   autoFit: boolean;
+  /**
+   * A window whose content changes shape by tab or page names the one on show here. Each time it changes the window refits its
+   * width as well as its height to the new content (and one the player sized is only raised to the content's minimum, never
+   * shrunk). Without it the width is fitted on open only.
+   */
+  fitKey: string;
   /** The shortest the auto-fit may make the window (CSS px of window height). */
   minHeight: number;
   /** Opens centred over the play area (the map pane, not the whole main window or the screen), whatever place was kept for it. */
@@ -266,6 +275,7 @@ function NativeWindow(props: Props) {
     framed,
     fitContent,
     autoFit = true,
+    fitKey,
     minHeight,
     centerOverMap,
     scrollbars = true,
@@ -491,6 +501,8 @@ function NativeWindow(props: Props) {
     return () => observer.disconnect();
   }, [fitContent, suspended, isReadyToRender]);
 
+  // The fitKey the window was last fitted to (the width is refitted when it changes).
+  const fittedKey = useRef<string | undefined>(fitKey);
   // Auto-fit (fitWindow.ts): the window's height follows its content, on open and as the content changes.
   useLayoutEffect(() => {
     const rest = restRef.current;
@@ -511,14 +523,46 @@ function NativeWindow(props: Props) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const fit = () => {
       timer = undefined;
-      if (windowUserSized()) return;
-      const want = measureFitHeight(document);
+      const screenW = Math.floor((window.screen?.availWidth || 1920) * 0.9);
+      const screenH = Math.floor((window.screen?.availHeight || 1080) * 0.9);
+      const keyChanged = fitKey !== undefined && fitKey !== fittedKey.current;
+      if (windowUserSized()) {
+        // The player's own size is kept; a new tab only raises it to what that tab's content needs.
+        if (!keyChanged) return;
+        fittedKey.current = fitKey;
+        const min = inWideLayout(() =>
+          measureMinSize(document, window.innerWidth),
+        );
+        const [dw, dh] = raiseDelta(
+          min,
+          [window.innerWidth, window.innerHeight],
+          [screenW, screenH],
+        );
+        logger.log('fit: sized by the player, raised for', fitKey, { dw, dh });
+        if (dw !== 0 || dh !== 0) resizeWindowBy(dw, dh);
+        return;
+      }
+      // A new tab or page: the width follows its content, and the height is measured at the width it will have.
+      let dw = 0;
+      if (keyChanged && width) {
+        fittedKey.current = fitKey;
+        const wantW = inWideLayout(() => measureFitWidth(document));
+        if (wantW) {
+          dw = fitWidthDelta(wantW, width, screenW, window.innerWidth);
+          if (dw !== 0) intrinsicWidth.current = window.innerWidth + dw;
+        }
+      }
+      const at = dw !== 0 ? window.innerWidth + dw : undefined;
+      const want = inWideLayout(() => measureFitHeight(document, 0, at));
       if (want === null) return;
       const delta = fitTarget(want, window.innerHeight, {
         min: minHeight,
-        max: Math.floor((window.screen?.availHeight || 1080) * 0.9),
+        max: screenH,
       });
-      if (delta !== 0) resizeWindowHeightBy(delta);
+      if (dw !== 0) {
+        logger.log('fit: tab', fitKey, { dw, dh: delta });
+        resizeWindowBy(dw, delta);
+      } else if (delta !== 0) resizeWindowHeightBy(delta);
     };
     const later = () => {
       if (timer === undefined) timer = setTimeout(fit, 60);
@@ -546,6 +590,7 @@ function NativeWindow(props: Props) {
     revealedGeometry,
     minHeight,
     width,
+    fitKey,
   ]);
 
   const fancy = config.window?.fancy;
