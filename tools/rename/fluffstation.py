@@ -851,6 +851,9 @@ def main():
     if os.path.exists(applied_file):
         applied = {ln.strip() for ln in open(applied_file, encoding='utf8') if ln.strip()}
     problems = [p for p in problems if not (p[0] in ('DM-IDENT', 'DM-PATH', 'DM-BUILTIN') and p[1] in applied)]
+    if args.apply and not [p for p in problems]:
+        with open(applied_file, 'w', encoding='utf8', newline='\n') as fh:           # what this run renames is applied from now on
+            fh.write('\n'.join(sorted(applied | set(token_map))) + '\n')
     print('tokens renamed: %d underscore, %d kebab; paths renamed: %d' % (len(token_map), len(kebab_map), len(path_map)))
     by_kind = collections.Counter(p[0] for p in problems)
     print('problems:', dict(by_kind))

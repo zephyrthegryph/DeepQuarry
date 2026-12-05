@@ -1,5 +1,5 @@
 author: "zephyrthegryph"
 delete-after: true
 changes:
-  - refactor: "The project is now named FluffStation: the manifest is fluffstation.dme, the old dq_ prefix is dropped from code, tests, tools and TGUI, and the CHOMP names became Fluff."
+  - refactor: "The project is now named FluffStation: the manifest is fluffstation.dme, the old dq_ prefix is dropped from code, tests, tools and TGUI, and the FLUFF names became Fluff."
   - server: "Tool scripts lost their prefix (tools/lane_pool.sh, land.sh, test_server.sh, focused_test.sh); the tool cache root is E:/fluff-cache and the environment variables lost their old prefix."

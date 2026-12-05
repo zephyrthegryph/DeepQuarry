@@ -1482,7 +1482,10 @@ dq_cell_sustained_draw_is_a_rate
 dq_cell_test
 dq_cf_global_hit
 dq_cg_breath
+dq_cg_emissive
 dq_cg_floor
+dq_cg_mask_alpha
+dq_cg_matrix_apply
 dq_cg_plate
 dq_chameleon_choices_built_at_boot
 dq_change_baseline_skip
@@ -1719,6 +1722,8 @@ dq_clothing_override_beats_generated
 dq_clothing_unrecoloured_is_unchanged
 dq_cmp_category_entries
 dq_cmp_group_by_sort_priority
+dq_color_glow_level_scales_the_mask
+dq_color_glow_slot_linked_marking_real_save
 dq_color_links
 dq_color_slot_type
 dq_column_send_cost
@@ -2501,6 +2506,7 @@ dq_emergency_light_dims_once
 dq_emergency_light_discharge_is_timer_driven
 dq_emergency_return_ends_round
 dq_emergency_station_fallback_is_playable
+dq_emissive_mob_sorts_over_floor_blockers
 dq_emit_abnormalities
 dq_emit_external_organs
 dq_emit_identity
@@ -3071,11 +3077,13 @@ dq_global_read_draw_binds_on_holder
 dq_global_read_relation_write_rechecks_req
 dq_global_read_tests
 dq_global_read_wanted_issue_refreshes_window
+dq_glow_alpha
 dq_glow_batch_parity
 dq_glow_batch_probe
 dq_glow_batch_tests
 dq_glow_drawn
 dq_glow_legacy_set
+dq_glow_of
 dq_glow_probe
 dq_glow_shape_key_from_rust_matches_dm
 dq_golden_text

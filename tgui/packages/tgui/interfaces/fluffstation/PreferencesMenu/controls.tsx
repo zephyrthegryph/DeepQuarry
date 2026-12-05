@@ -300,16 +300,47 @@ export const SliderBox = ({
       if (rounded !== serverValue) onCommit(rounded);
     }, 150);
   };
+  const box = useRef<HTMLDivElement | null>(null);
+  // The slider moves by whole steps from where the drag began and reports only the position of the last mouse move it
+  // saw, so a quick flick past the end can stop a step or two short (a Glow of 2 instead of 0). Let go beyond an end of
+  // the bar and it is that end.
+  const grab = () => {
+    const release = (e: MouseEvent) => {
+      document.removeEventListener('mouseup', release);
+      const rect = box.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return;
+      const end = sliderEndBeyond(e.clientX, rect.left, rect.right, min, max);
+      if (end === null) return;
+      // After the slider's own release has reported its stale value.
+      setTimeout(() => change(end), 0);
+    };
+    document.addEventListener('mouseup', release);
+  };
   return (
-    <Slider
-      minValue={min}
-      maxValue={max}
-      step={step}
-      value={local}
-      format={format}
-      animated={false}
-      tickWhileDragging
-      onChange={(_, v) => change(v)}
-    />
+    <div ref={box} onMouseDownCapture={grab}>
+      <Slider
+        minValue={min}
+        maxValue={max}
+        step={step}
+        value={local}
+        format={format}
+        animated={false}
+        tickWhileDragging
+        onChange={(_, v) => change(v)}
+      />
+    </div>
   );
 };
+
+/// The end of a slider bar that a mouse released at `x` is beyond (`min` left of `left`, `max` right of `right`), else null.
+export function sliderEndBeyond(
+  x: number,
+  left: number,
+  right: number,
+  min: number,
+  max: number,
+): number | null {
+  if (x <= left) return min;
+  if (x >= right) return max;
+  return null;
+}

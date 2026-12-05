@@ -611,7 +611,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	. = list()
 	if(tint)
 		. += human_layer_image(location, state, alpha = transparent ? 180 : 255, color = human_tint(tint, ICON_ADD), flags = flags)
-	. += emissive_appearance(location, state, alpha = glow_level_alpha(transparent ? level * 180 / 255 : level), appearance_flags = KEEP_APART)
+	. += emissive_appearance(location, state, EMISSIVE_MOB_LAYER, glow_level_alpha(transparent ? level * 180 / 255 : level), KEEP_APART)
 
 /mob/living/carbon/human/proc/modifier_look()
 	return body_effect_overlays()

@@ -1,0 +1,5 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "A colour glow level now scales how bright the part glows in the dark; any level above 0 used to light it fully"
+  - bugfix: "The Glow slider reaches 0 when released past the left end of the bar"

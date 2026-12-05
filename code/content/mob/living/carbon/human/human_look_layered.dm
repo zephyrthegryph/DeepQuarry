@@ -179,7 +179,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 		var/level = levels[i]
 		if(!part || level <= 0)
 			continue
-		var/mutable_appearance/glow = emissive_appearance(part.icon, part.icon_state, alpha = glow_level_alpha(level), appearance_flags = KEEP_APART)
+		var/mutable_appearance/glow = emissive_appearance(part.icon, part.icon_state, EMISSIVE_MOB_LAYER, glow_level_alpha(level), KEEP_APART)
 		glow.pixel_x = pixel_x
 		glow.pixel_y = pixel_y
 		. += glow
