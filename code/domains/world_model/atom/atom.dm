@@ -400,15 +400,15 @@ SETTER(/atom, invisibility)
 	if(flags & NOBLOODY)
 		return 0
 
-	set_was_bloodied(src, TRUE)
+	assign_was_bloodied(src, TRUE)
 	if(!get_blood_color(src))
-		set_blood_color(src, SYNTH_BLOOD_COLOUR)
+		assign_blood_color(src, SYNTH_BLOOD_COLOUR)
 	if(istype(M))
 		if (!istype(M.dna, /datum/dna))
 			rel_set(M, nameof(M.dna), new /datum/dna(null))
 			M.dna.set_real_name(M.real_name)
 		M.check_dna()
-		set_blood_color(src, M.species.get_blood_colour(M))
+		assign_blood_color(src, M.species.get_blood_colour(M))
 	. = 1
 	return 1
 
@@ -770,9 +770,9 @@ PROC_SUMMARY(/atom/proc/get_oversized_icon_offsets) // sampled: where a message 
 		remove_atom_colour(WASHABLE_COLOUR_PRIORITY)
 
 	forensic_data?.wash(clean_types)
-	set_blood_color(src, null)
+	assign_blood_color(src, null)
 	set_germs(0)
-	set_fluorescent(src, 0)
+	assign_fluorescent(src, 0)
 
 /// Its icon state (after() target for a state that reverts, like a flash of a sprite).
 /atom/proc/set_icon_state(new_state)

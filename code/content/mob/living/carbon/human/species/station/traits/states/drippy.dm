@@ -46,7 +46,7 @@
 	B.desc = "It's thick and gooey. Perhaps it's the chef's cooking?"
 	B.set_dryname("dried something")
 	B.set_drydesc("It's dry and crusty. The janitor isn't doing their job.")
-	set_fluorescent(B, 0)
+	assign_fluorescent(B, 0)
 	B.set_invisibility(INVISIBILITY_NONE)
 
 /datum/trait_state/drippy/proc/create_color(datum/act/notice/A)

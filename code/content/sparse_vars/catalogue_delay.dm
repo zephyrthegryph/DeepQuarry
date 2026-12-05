@@ -18,5 +18,5 @@ GLOBAL_LIST_EMPTY(_catalogue_delay_resolved)
 		return override
 	return _resolve_typed_default(type, GLOB.catalogue_delay_by_type, GLOB._catalogue_delay_resolved, 5 SECONDS)
 
-/proc/set_catalogue_delay(atom/a, delay)
+/proc/assign_catalogue_delay(atom/a, delay)
 	STATE_SET(a, atom_misc, catalogue_delay, delay)

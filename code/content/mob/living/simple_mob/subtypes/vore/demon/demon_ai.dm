@@ -114,7 +114,7 @@
 	if(get_cloaked(src))
 		return
 	set_alpha_source(SRC_ALPHA_CREATURE_CLOAK, cloaked_alpha/255, animate_time = 1 SECOND)
-	set_cloaked(src, TRUE)
+	assign_cloaked(src, TRUE)
 
 
 /mob/living/simple_mob/vore/demonAI/uncloak()
@@ -122,7 +122,7 @@
 	if(!get_cloaked(src))
 		return
 	clear_alpha_source(SRC_ALPHA_CREATURE_CLOAK, animate_time = 1 SECOND)
-	set_cloaked(src, FALSE)
+	assign_cloaked(src, FALSE)
 
 // Check if cloaking if possible.
 /mob/living/simple_mob/vore/demonAI/proc/can_cloak()

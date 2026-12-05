@@ -443,7 +443,7 @@ CAPABILITIES(/datum/secrets_menu)
 		return FALSE
 	for(var/species in GLOB.all_species)
 		var/datum/species/S = GLOB.all_species[species]
-		set_blood_color(S, "rainbow")
+		assign_blood_color(S, "rainbow")
 	for(var/obj/effect/decal/cleanable/blood/B in world)
 		B.set_basecolor("rainbow")
 	if(holder())

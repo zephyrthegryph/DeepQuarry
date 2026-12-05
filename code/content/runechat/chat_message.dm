@@ -122,7 +122,7 @@ CAPABILITIES(/datum/chatmessage)
 	if(!get_chat_color(target) || get_chat_color_name(target) != target.name)
 		var/c = colorize_string(target.name)
 		var/cd = colorize_string(target.name, 0.85, 0.85)
-		set_chat_color_cache(target, c, target.name, cd)
+		assign_chat_color_cache(target, c, target.name, cd)
 
 	// Get rid of any URL schemes that might cause BYOND to automatically wrap something in an anchor tag
 	var/static/regex/url_scheme = new(@"[A-Za-z][A-Za-z0-9+-\.]*:\/\/", "g")

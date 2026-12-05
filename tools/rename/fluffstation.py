@@ -67,6 +67,11 @@ OVERRIDES = {
     # --- DM: dropping the prefix would land on an existing definition (type var/proc, global proc, type path) ---
     'dq_active_category': 'open_category', 'dq_actor_can_act': 'actor_may_act', 'dq_armor': 'make_armor',
     'dq_burn': 'burn_tracker', 'dq_burn_state': 'burn_tracker_state', 'dq_cache_key': 'catalog_cache_key',
+    # a global proc named set_<x> would shadow the setter the build generates for a state field or var <x>: assign_<x> instead
+    'dq_set_belly_cycles': 'assign_belly_cycles', 'dq_set_blood_color': 'assign_blood_color', 'dq_set_catalogue_delay': 'assign_catalogue_delay',
+    'dq_set_chat_color_cache': 'assign_chat_color_cache', 'dq_set_cloaked': 'assign_cloaked', 'dq_set_cloaked_selfimage': 'assign_cloaked_selfimage',
+    'dq_set_fluorescent': 'assign_fluorescent', 'dq_set_forensic_data': 'assign_forensic_data', 'dq_set_hovering': 'assign_hovering',
+    'dq_set_moved_recently': 'assign_moved_recently', 'dq_set_parachute': 'assign_parachute', 'dq_set_was_bloodied': 'assign_was_bloodied',
     'dq_count_of': 'count_entries_of', 'dq_faction_data': 'faction_data_row', 'dq_fixture': 'fixture_reagents',
     'dq_flag': 'flag_seen', 'set_dq_flag': 'set_flag_seen', 'dq_get_cloaked_selfimage': 'cloaked_selfimage_of',
     'dq_get_material': 'material_of_part', 'dq_has_tag': 'datum_has_tag', 'dq_holder': 'holder_structure',
@@ -478,6 +483,30 @@ PATCHES = [
 ]
 
 
+ASSIGN_PROCS = ('belly_cycles', 'blood_color', 'catalogue_delay', 'chat_color_cache', 'cloaked', 'cloaked_selfimage', 'fluorescent',
+                'forensic_data', 'hovering', 'moved_recently', 'parachute', 'was_bloodied')
+RE_ASSIGN_CALL = re.compile(r'(?<![A-Za-z0-9_.])set_(' + '|'.join(ASSIGN_PROCS) + r')(?=\()')
+
+
+def fix_assign_procs():
+    """A re-run on a tree an older version renamed: the global dq_set_<x> procs were spelled set_<x> there, which shadows the generated
+    setter of <x>. A call through a dot is the generated setter and stays."""
+    n = 0
+    for f in tracked_files():
+        if not f.endswith('.dm') or excluded(f):
+            continue
+        full = os.path.join(ROOT, f)
+        t = open(full, encoding='utf8', errors='surrogateescape', newline='').read()
+        if 'set_' not in t:
+            continue
+        u = RE_ASSIGN_CALL.sub(lambda m: 'assign_' + m.group(1), t)
+        if u != t:
+            with open(full, 'w', encoding='utf8', errors='surrogateescape', newline='') as fh:
+                fh.write(u)
+            n += 1
+    return n
+
+
 def apply_patches(xf):
     for path, old, new, why in PATCHES:
         cur = path if os.path.exists(os.path.join(ROOT, path)) else '/'.join(xf(seg, path_mode=True) for seg in path.split('/'))
@@ -806,6 +835,7 @@ def main():
         subprocess.check_call(['git', 'mv', '-k', f, nf], cwd=ROOT)
         moved += 1
     apply_patches(xf)
+    print('assign procs fixed in %d files' % fix_assign_procs())
     write_env_registry(sorted({final_map[t] for t in env_like if t in final_map and token_map.get(t) is not None}))
     post_steps()
     run_generators()

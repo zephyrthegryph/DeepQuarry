@@ -73,7 +73,7 @@ MATERIAL_MIX(/obj/item/radio/electropack, list(MAT_STEEL = 10000,MAT_GLASS = 250
 		if(istype(T, /turf))
 			var/shock_dir = STATE_PEEK(M, movement_log, last_move)
 			if(!get_moved_recently(M) && shock_dir)
-				set_moved_recently(M, TRUE)
+				assign_moved_recently(M, TRUE)
 				step(M, shock_dir)
 				after(M, 5 SECONDS, GLOBAL_PROC_REF(set_moved_recently), with = list(M, FALSE))
 		to_chat(M, span_danger("You feel a sharp shock!"), type = MESSAGE_TYPE_WARNING)

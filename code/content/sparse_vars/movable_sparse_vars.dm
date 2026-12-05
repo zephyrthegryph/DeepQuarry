@@ -27,7 +27,7 @@
 
 /proc/get_belly_cycles(atom/movable/am)
 	return STATE_PEEK(am, movable_misc, belly_cycles)
-/proc/set_belly_cycles(atom/movable/am, v)
+/proc/assign_belly_cycles(atom/movable/am, v)
 	STATE_SET(am, movable_misc, belly_cycles, v)
 
 // recursive_listeners is read+written using LAZY* semantics.
@@ -54,7 +54,7 @@
 
 /proc/get_moved_recently(atom/movable/am)
 	return STATE_PEEK(am, movement_log, moved_recently)
-/proc/set_moved_recently(atom/movable/am, v)
+/proc/assign_moved_recently(atom/movable/am, v)
 	STATE_SET(am, movement_log, moved_recently, v)
 
 /proc/get_affected_dynamic_lights(atom/movable/am)
@@ -77,17 +77,17 @@
 
 /proc/cloaked_selfimage_of(atom/movable/am)
 	return STATE_PEEK(am, cloak, cloak_selfimage)
-/proc/set_cloaked_selfimage(atom/movable/am, v)
+/proc/assign_cloaked_selfimage(atom/movable/am, v)
 	STATE_SET(am, cloak, cloak_selfimage, v)
 
 /proc/get_cloaked(atom/movable/am)
 	return STATE_PEEK(am, cloak, cloaked)
-/proc/set_cloaked(atom/movable/am, v)
+/proc/assign_cloaked(atom/movable/am, v)
 	STATE_SET(am, cloak, cloaked, v)
 
 /proc/get_parachute(atom/movable/am)
 	return STATE_PEEK(am, airborne, parachute)
-/proc/set_parachute(atom/movable/am, v)
+/proc/assign_parachute(atom/movable/am, v)
 	STATE_SET(am, airborne, parachute, v)
 
 // Per-type-default resolver: walk the type hierarchy once per concrete
@@ -125,7 +125,7 @@
 		return STATE_PEEK(am, airborne, hovering)
 	return ismob(am) ? movement_of(am).hovering : FALSE // the type's mob_movement() trait
 
-/proc/set_hovering(atom/movable/am, v)
+/proc/assign_hovering(atom/movable/am, v)
 	if(isnull(v) && !(!isnull(STATE_PEEK(am, airborne, hovering))))
 		return
 	STATE_SET(am, airborne, hovering, v ? TRUE : FALSE)

@@ -30,7 +30,7 @@ GLOBAL_LIST_INIT(blood_color_by_type, list(
 /proc/get_was_bloodied(atom/a)
 	return a.forensic_was_bloodied
 
-/proc/set_was_bloodied(atom/a, v)
+/proc/assign_was_bloodied(atom/a, v)
 	a.set_forensic_was_bloodied(v)
 
 GLOBAL_LIST_EMPTY(_blood_color_resolved)
@@ -41,19 +41,19 @@ GLOBAL_LIST_EMPTY(_blood_color_resolved)
 		return a.forensic_blood_color
 	return _resolve_typed_default(a.type, GLOB.blood_color_by_type, GLOB._blood_color_resolved, null)
 
-/proc/set_blood_color(atom/a, color)
+/proc/assign_blood_color(atom/a, color)
 	a.set_forensic_blood_color(color)
 
 /proc/get_forensic_data(atom/a)
 	return a.forensic_data
 
-/proc/set_forensic_data(atom/a, datum/forensics_crime/fd)
+/proc/assign_forensic_data(atom/a, datum/forensics_crime/fd)
 	rel_set(a, nameof(/atom::forensic_data), fd)
 
 /proc/get_fluorescent(atom/a)
 	return a.forensic_fluorescent
 
-/proc/set_fluorescent(atom/a, v)
+/proc/assign_fluorescent(atom/a, v)
 	a.set_forensic_fluorescent(v)
 
 CAPABILITIES_PART(/atom, forensics)

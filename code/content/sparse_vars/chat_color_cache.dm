@@ -13,7 +13,7 @@
 /proc/get_chat_color_darkened(atom/a)
 	return STATE_PEEK(a, chat_tint, chat_color_darkened)
 
-/proc/set_chat_color_cache(atom/a, color, color_name, darkened)
+/proc/assign_chat_color_cache(atom/a, color, color_name, darkened)
 	STATE_SET(a, chat_tint, chat_color, color)
 	STATE_SET(a, chat_tint, chat_color_name, color_name)
 	STATE_SET(a, chat_tint, chat_color_darkened, darkened)

@@ -20,19 +20,19 @@
 	if(GLOB.chem_trace)
 		log_world("CHEM: sterilizine stings [M] for [sting] pain (removed [removed])")
 	for(var/obj/item/I in contents_of(M))
-		set_was_bloodied(I, null)
-	set_was_bloodied(M, null)
+		assign_was_bloodied(I, null)
+	assign_was_bloodied(M, null)
 
 /datum/reagent/sterilizine/touch_obj(obj/O)
 	..()
 	O.adjust_germ_level(-volume * 200)
-	set_was_bloodied(O, null)
+	assign_was_bloodied(O, null)
 
 /datum/reagent/sterilizine/touch_turf(turf/T)
 	..()
 	T.adjust_germ_level(-volume * 200)
 	for(var/obj/item/I in turf_contents_of_type(T, /obj/item))
-		set_was_bloodied(I, null)
+		assign_was_bloodied(I, null)
 	for(var/obj/effect/decal/cleanable/blood/B in turf_contents_of_type(T, /obj/effect/decal/cleanable/blood))
 		dissolved(B)
 

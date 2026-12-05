@@ -497,7 +497,7 @@ CAPABILITIES(/obj/item/storage/backpack/purse)
 
 /obj/item/storage/backpack/parachute/handleParachute()
 	set_packed(FALSE)
-	set_parachute(src, FALSE)	//If you get_parachute(src) in, the get_parachute(src) has probably been used.
+	assign_parachute(src, FALSE)	//If you get_parachute(src) in, the get_parachute(src) has probably been used.
 
 MSG_DEF_SELF(parachute/worn, "How do you expect to work on it while it's on your back?")
 MSG_DEF(parachute/packed, "You finish packing %T%!", "%U% finishes packing %T%!")
@@ -519,12 +519,12 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 
 /obj/item/storage/backpack/parachute/proc/pack_it(datum/act/op/A)
 	set_packed(TRUE)
-	set_parachute(src, TRUE)
+	assign_parachute(src, TRUE)
 	return OP_OK
 
 /obj/item/storage/backpack/parachute/proc/unpack_it(datum/act/op/A)
 	set_packed(FALSE)
-	set_parachute(src, FALSE)
+	assign_parachute(src, FALSE)
 	return OP_OK
 
 /obj/item/storage/backpack/satchel/ranger

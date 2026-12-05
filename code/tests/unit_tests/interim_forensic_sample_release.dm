@@ -39,16 +39,16 @@
 
 /datum/unit_test/uv_light_shows_washed_blood/Run()
 	var/obj/item/pen/item = allocate(/obj/item/pen, test_floor())
-	set_was_bloodied(item, TRUE)
-	set_fluorescent(item, 1)
+	assign_was_bloodied(item, TRUE)
+	assign_fluorescent(item, 1)
 	var/datum/look/unlit = new
 	item.draw(unlit)
 	var/unlit_count = length(unlit.overlays)
-	set_fluorescent(item, 2)
+	assign_fluorescent(item, 2)
 	var/datum/look/lit = new
 	item.draw(lit)
 	TEST_ASSERT_EQUAL(length(lit.overlays), unlit_count + 1, "a UV-lit item that was bloodied draws the blood glow")
-	set_fluorescent(item, 1)
+	assign_fluorescent(item, 1)
 	var/datum/look/after = new
 	item.draw(after)
 	TEST_ASSERT_EQUAL(length(after.overlays), unlit_count, "the glow goes with the light")

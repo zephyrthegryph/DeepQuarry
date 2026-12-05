@@ -391,8 +391,8 @@
 	var/before = C.rx?.look_key
 	C.init_forensic_data().add_blooddna(null, null)
 	TEST_ASSERT(C.forensic_data?.has_blooddna(), "the garment carries blood DNA")
-	set_was_bloodied(C, TRUE)
-	set_blood_color(C, "#aa0000")
+	assign_was_bloodied(C, TRUE)
+	assign_blood_color(C, "#aa0000")
 	refresh_flush()
 	TEST_ASSERT(C.rx?.look_key != before, "a bloodied garment draws its stain from the tracked blood colour, without add_blood() adding an overlay")
 

@@ -37,12 +37,12 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 
 /obj/effect/decal/cleanable/blood/reveal_blood()
 	if(!get_fluorescent(src))
-		set_fluorescent(src, 1)
+		assign_fluorescent(src, 1)
 		set_basecolor(COLOR_LUMINOL)
 
 /obj/effect/decal/cleanable/blood/wash(clean_types)
 	. = ..()
-	set_fluorescent(src, 0)
+	assign_fluorescent(src, 0)
 	if(invisibility != INVISIBILITY_MAXIMUM)
 		set_invisibility(INVISIBILITY_MAXIMUM)
 		set_amount(0)
@@ -107,7 +107,7 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 	if(perp.get_equipped_item(SLOT_ID_SHOES) && !perp?.buckled_to())//Adding blood to shoes
 		var/obj/item/clothing/shoes/S = perp.get_equipped_item(SLOT_ID_SHOES)
 		if(istype(S))
-			set_blood_color(S, basecolor)
+			assign_blood_color(S, basecolor)
 			S.track_blood = max(amount,S.track_blood)
 			transfer_blooddna_to(S)
 

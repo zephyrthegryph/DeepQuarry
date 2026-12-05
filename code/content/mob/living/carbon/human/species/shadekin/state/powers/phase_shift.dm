@@ -276,7 +276,7 @@ CAPABILITY_DEF(shadekin_phase, CAP_SHADEKIN_PHASE, key = NONE)
 
 		set_can_pull_size(0)
 		set_can_pull_mobs(MOB_PULL_NONE)
-		set_hovering(src, TRUE)
+		assign_hovering(src, TRUE)
 		set_canmove(FALSE)
 
 		// change

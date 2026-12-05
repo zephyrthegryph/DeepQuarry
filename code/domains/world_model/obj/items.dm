@@ -558,8 +558,8 @@ ACTION(mob_equipped_item, obj/item/equipped_item, slot, FIXED, notice = /datum/n
 
 /obj/item/reveal_blood()
 	if(get_was_bloodied(src) && !get_fluorescent(src))
-		set_fluorescent(src, 1)
-		set_blood_color(src, COLOR_LUMINOL)
+		assign_fluorescent(src, 1)
+		assign_blood_color(src, COLOR_LUMINOL)
 
 /// An item shows its own blood and gurgle residue as layers of its look, drawn from the tracked blood colour, the forensics record and the gurgled state.
 /obj/item/draw(datum/look/look)

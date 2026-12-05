@@ -207,7 +207,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army/pyro)
 	if(!get_cloaked(src))
 		return
 	clear_alpha_source(SRC_ALPHA_CREATURE_CLOAK, animate_time = 1 SECOND)
-	set_cloaked(src, FALSE)
+	assign_cloaked(src, FALSE)
 
 /mob/living/simple_mob/animal/space/mouse_army/stealth/break_cloak()
 	uncloak()

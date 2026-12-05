@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 
 /obj/item/clothing/shoes/wash()
 	. = ..()
-	set_blood_color(src, null)
+	assign_blood_color(src, null)
 	track_blood = 0
 
 /obj/item/clothing/shoes/proc/handle_movement(turf/walking, running, mob/living/carbon/human/pred)

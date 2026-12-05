@@ -147,7 +147,7 @@
 		// If the prey can't pass the filter of at least one transfer location, skip it
 		if(ismob(M) && !(autotransfer_filter(M, autotransfer_secondary_whitelist, autotransfer_secondary_blacklist) || autotransfer_filter(M, autotransfer_whitelist, autotransfer_blacklist))) continue
 		if(isitem(M) && !(autotransfer_filter(M, autotransfer_secondary_whitelist_items, autotransfer_secondary_blacklist_items) || autotransfer_filter(M, autotransfer_whitelist_items, autotransfer_blacklist_items))) continue
-		set_belly_cycles(M, get_belly_cycles(M) + 1)
+		assign_belly_cycles(M, get_belly_cycles(M) + 1)
 		if(get_belly_cycles(M) < autotransferwait / 60)
 			continue
 		autotransferables += M

@@ -228,14 +228,14 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/vox)
 	if(get_cloaked(src))
 		return
 	set_alpha_source(SRC_ALPHA_CREATURE_CLOAK, cloaked_alpha/255, animate_time = 1 SECOND)
-	set_cloaked(src, TRUE)
+	assign_cloaked(src, TRUE)
 
 /mob/living/simple_mob/mechanical/cyber_horror/tajaran/uncloak()
 	COOLDOWN_START(src, uncloak_cooldown, cloak_cooldown)
 	if(!get_cloaked(src))
 		return
 	clear_alpha_source(SRC_ALPHA_CREATURE_CLOAK, animate_time = 1 SECOND)
-	set_cloaked(src, FALSE)
+	assign_cloaked(src, FALSE)
 
 /mob/living/simple_mob/mechanical/cyber_horror/tajaran/proc/can_cloak()
 	if(stat)

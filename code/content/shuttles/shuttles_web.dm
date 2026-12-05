@@ -346,7 +346,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 	var/datum/shuttle/autodock/web_shuttle/WS = shuttles_shuttles()[shuttle_tag]
 	if(!WS.can_cloak)
 		return
-	set_cloaked(WS, !get_cloaked(WS))
+	assign_cloaked(WS, !get_cloaked(WS))
 	if(get_cloaked(WS))
 		to_chat(user, span_danger("Ship stealth systems have been activated. The station will not be warned of our arrival."), type = MESSAGE_TYPE_INFO)
 	else

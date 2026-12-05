@@ -762,8 +762,8 @@ CAPABILITIES(/atom/movable/overlay)
 /atom/movable/proc/cloak_begin()
 	if(get_cloaked(src))
 		return FALSE
-	set_cloaked(src, TRUE)
-	set_cloaked_selfimage(src, get_cloaked_selfimage())
+	assign_cloaked(src, TRUE)
+	assign_cloaked_selfimage(src, get_cloaked_selfimage())
 	return TRUE
 
 /atom/movable/proc/cloak_finish()
@@ -774,7 +774,7 @@ CAPABILITIES(/atom/movable/overlay)
 /atom/movable/proc/uncloak()
 	if(!get_cloaked(src))
 		return FALSE
-	set_cloaked(src, FALSE)
+	assign_cloaked(src, FALSE)
 	. = TRUE // We did work
 
 	var/static/animation_time = 1 SECOND
@@ -782,7 +782,7 @@ CAPABILITIES(/atom/movable/overlay)
 	var/image/csi = cloaked_selfimage_of(src)
 	if(csi)
 		spent(csi)
-		set_cloaked_selfimage(src, null)
+		assign_cloaked_selfimage(src, null)
 
 	//Needs to be first so people can actually see the effect, so become uninvisible first
 	set_plane(initial(plane))
