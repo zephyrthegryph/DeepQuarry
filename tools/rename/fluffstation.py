@@ -485,7 +485,7 @@ PATCHES = [
 
 ASSIGN_PROCS = ('belly_cycles', 'blood_color', 'catalogue_delay', 'chat_color_cache', 'cloaked', 'cloaked_selfimage', 'fluorescent',
                 'forensic_data', 'hovering', 'moved_recently', 'parachute', 'was_bloodied')
-RE_ASSIGN_CALL = re.compile(r'(?<![A-Za-z0-9_.])set_(' + '|'.join(ASSIGN_PROCS) + r')(?=\()')
+RE_ASSIGN_CALL = re.compile(r'(?<![A-Za-z0-9_.])set_(' + '|'.join(ASSIGN_PROCS) + r')(?=\()|(?<=GLOBAL_PROC_REF\()set_(' + '|'.join(ASSIGN_PROCS) + r')(?=\))')
 
 
 def fix_assign_procs():
@@ -499,7 +499,7 @@ def fix_assign_procs():
         t = open(full, encoding='utf8', errors='surrogateescape', newline='').read()
         if 'set_' not in t:
             continue
-        u = RE_ASSIGN_CALL.sub(lambda m: 'assign_' + m.group(1), t)
+        u = RE_ASSIGN_CALL.sub(lambda m: 'assign_' + (m.group(1) or m.group(2)), t)
         if u != t:
             with open(full, 'w', encoding='utf8', errors='surrogateescape', newline='') as fh:
                 fh.write(u)
