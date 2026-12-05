@@ -9,6 +9,14 @@
 		if(I.plane == PLANE_EMISSIVE && islist(I.color) && I.color[17] > 0)
 			. += I
 
+/// The glowing overlays of the mob's own list (ACCESSORY_BLOCKER_LAYER) that are the eyes': the head's eye sprite on the emissive plane.
+/datum/unit_test/proc/cg_eye_glow(mob/living/carbon/human/H, list/layers)
+	. = list()
+	var/obj/item/organ/external/head/head_organ = H.limb_tagged(BP_HEAD)
+	for(var/image/I in cg_emissive(layers[ACCESSORY_BLOCKER_LAYER]))
+		if(head_organ && I.icon == head_organ.eye_icon_location && I.icon_state == head_organ.eye_icon)
+			. += I
+
 /// A slot saved with the Glowing Eyes trait loads without it, and its eye colour glows fully. A slot without it glows nowhere.
 /datum/unit_test/color_glow_trait_save_migrates
 
@@ -79,8 +87,9 @@
 	H.looks.set_skin_glow(25)
 	refresh_flush()
 	layers = H.look_layers()
-	var/list/eyes = cg_emissive(layers[EYES_LAYER])
-	TEST_ASSERT_EQUAL(length(eyes), 1, "glowing eyes draw one emissive overlay")
+	TEST_ASSERT(!length(cg_emissive(layers[EYES_LAYER])), "the eye glow is not inside the eyes layer's picture")
+	var/list/eyes = cg_eye_glow(H, layers)
+	TEST_ASSERT_EQUAL(length(eyes), 1, "glowing eyes draw one emissive overlay among the mob's own")
 	var/image/eye = eyes[1]
 	TEST_ASSERT_EQUAL(emissive_strength_of(eye.color), glow_level_alpha(50), "at half the strength")
 	TEST_ASSERT(length(cg_emissive(layers[HAIR_LAYER])) == 0, "the hair group itself stays on the lit plane")
@@ -319,8 +328,11 @@
 	TEST_ASSERT_EQUAL(H.looks.eyes_glow, 100, "the eyes on Tertiary take its level")
 	var/obj/item/organ/external/head/head_organ = H.limb_tagged(BP_HEAD)
 	log_test("eyes: head [head_organ] eye_icon [head_organ?.eye_icon] at [head_organ?.eye_icon_location], should_have_organ [H.should_have_organ(O_EYES)], dispersed [H.species.dispersed_eyes]")
-	var/list/eyes = cg_emissive(H.look_layers()[EYES_LAYER])
-	TEST_ASSERT_EQUAL(length(eyes), 1, "the glowing eyes draw one emissive overlay")
+	var/list/layers = H.look_layers()
+	TEST_ASSERT(!length(cg_emissive(layers[EYES_LAYER])), "the eye glow is not inside the eyes layer, where the mob's buffer would take it")
+	var/list/eyes = cg_eye_glow(H, layers)
+	TEST_ASSERT_EQUAL(length(eyes), 1, "the glowing eyes draw one emissive overlay among the mob's own, with the marking glows")
+	TEST_ASSERT(eyes[1] in layers[ACCESSORY_BLOCKER_LAYER], "in the list of the mob's own overlays")
 	var/image/eye = eyes[1]
 	log_test("eye glow: [eye.icon] [eye.icon_state] layer [eye.layer] plane [eye.plane] strength [emissive_strength_of(eye.color)]")
 	TEST_ASSERT_EQUAL(emissive_strength_of(eye.color), 255, "at the Tertiary level")

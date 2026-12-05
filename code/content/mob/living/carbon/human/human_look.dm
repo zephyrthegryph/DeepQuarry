@@ -71,6 +71,9 @@
 	var/list/tail = tail_look(drawing)
 	var/list/blockers = list() // the emissive blockers and glows of the body, hair, tail, wings and bellies: overlays of the mob itself, never nested in a group
 	blockers += body_glow_look(look)
+	var/list/eye_glow = eyes_glow_look(look)
+	if(eye_glow)
+		blockers += eye_glow
 	blockers += hair[3]
 	for(var/list/tail_part as anything in tail)
 		if(tail_part[1] == ACCESSORY_BLOCKER_LAYER)
@@ -589,9 +592,8 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 		parts += human_part(initial(style.icon), states[i])
 		levels += glows[i] * alpha / 255
 
-/// The glow of the eyes: the head's eye sprite again on the emissive plane at the eye colour's level (looks.eyes_glow), so the eyes show in the dark. A species
-/// whose eyes are not an organ draws no eyes of its own, so the glow also draws them, in the eye colour. Plain eyes are drawn by the head itself.
-/mob/living/carbon/human/proc/eyes_look(datum/look/look)
+/// The head the eyes are drawn on, or null when they glow nowhere: no glow level, a head or mask item that hides the eyes, a species with no eyes, no head or a stump.
+/mob/living/carbon/human/proc/glowing_eyes_head()
 	if(!looks.eyes_glow)
 		return null
 	var/obj/item/head_item = get_equipped_item(SLOT_ID_HEAD)
@@ -601,16 +603,40 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	var/obj/item/organ/external/head/head_organ = limb_tagged(BP_HEAD)
 	if(!head_organ || head_organ.is_stump() || !head_organ.eye_icon)
 		return null
-	var/tint = null
-	if(species.dispersed_eyes && !findtext(head_organ.eye_icon, regex("-colored"))) // the colour the body would not draw
-		tint = looks.eyes_color
-	return human_look_icon("eyes|[head_organ.eye_icon_location]|[head_organ.eye_icon]|[tint]|[head_organ.transparent]|[overlay_flags()]|[looks.eyes_glow]", "build_eyes_look", head_organ.eye_icon_location, head_organ.eye_icon, tint, head_organ.transparent, overlay_flags(), looks.eyes_glow)
+	return head_organ
 
-/// The glowing eyes: the head's eye sprite on the emissive plane at `level`, and in `tint` on the body when the body draws none. A cache builder (eyes_look()).
-/mob/living/carbon/human/proc/build_eyes_look(location, state, tint, transparent, flags, level)
+/// The colour the body would not draw the eyes in: the eye colour for a species whose eyes are not an organ and whose head icon is not coloured, else null.
+/mob/living/carbon/human/proc/eyes_tint(obj/item/organ/external/head/head_organ)
+	if(species.dispersed_eyes && !findtext(head_organ.eye_icon, regex("-colored")))
+		return looks.eyes_color
+	return null
+
+/// The eyes the body draws none of: a species whose eyes are not an organ draws no eyes of its own, so a glowing character's eyes are drawn here, in the eye colour,
+/// in the mob's picture. Plain eyes are drawn by the head itself. The glow is not here (eyes_glow_look()): an emissive overlay inside the picture is taken into its buffer.
+/mob/living/carbon/human/proc/eyes_look(datum/look/look)
+	var/obj/item/organ/external/head/head_organ = glowing_eyes_head()
+	if(!head_organ)
+		return null
+	var/tint = eyes_tint(head_organ)
+	if(!tint)
+		return null
+	return human_look_icon("eyes|[head_organ.eye_icon_location]|[head_organ.eye_icon]|[tint]|[head_organ.transparent]|[overlay_flags()]", "build_eyes_look", head_organ.eye_icon_location, head_organ.eye_icon, tint, head_organ.transparent, overlay_flags())
+
+/// The glow of the eyes: the head's eye sprite again on the emissive plane at the eye colour's level (looks.eyes_glow), so the eyes show in the dark. A list of the
+/// mob's own overlays, kept apart from its picture like the other glows (the blockers list of look_layers()).
+/mob/living/carbon/human/proc/eyes_glow_look(datum/look/look)
+	var/obj/item/organ/external/head/head_organ = glowing_eyes_head()
+	if(!head_organ)
+		return null
+	return human_look_icon("eyes_glow|[head_organ.eye_icon_location]|[head_organ.eye_icon]|[head_organ.transparent]|[looks.eyes_glow]", "build_eyes_glow_look", head_organ.eye_icon_location, head_organ.eye_icon, head_organ.transparent, looks.eyes_glow)
+
+/// The eyes in `tint` on the body, for a body that draws none. A cache builder (eyes_look()).
+/mob/living/carbon/human/proc/build_eyes_look(location, state, tint, transparent, flags)
+	return human_layer_image(location, state, alpha = transparent ? 180 : 255, color = human_tint(tint, ICON_ADD), flags = flags)
+
+/// The glowing eyes: the head's eye sprite on the emissive plane at `level`. A cache builder (eyes_glow_look()).
+/mob/living/carbon/human/proc/build_eyes_glow_look(location, state, transparent, level)
 	. = list()
-	if(tint)
-		. += human_layer_image(location, state, alpha = transparent ? 180 : 255, color = human_tint(tint, ICON_ADD), flags = flags)
 	. += emissive_appearance(location, state, EMISSIVE_MOB_LAYER, glow_level_alpha(transparent ? level * 180 / 255 : level), KEEP_APART)
 
 /mob/living/carbon/human/proc/modifier_look()
@@ -742,7 +768,8 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 /// Which of the ten idle loops (`<tail>_idle0` to `<tail>_idle9`, same frames at shifted delays) this human's animated species tail
 /// plays until an emote picks another: fixed per mob, so a crowd does not wag in step, and the same on every redraw.
 /mob/living/carbon/human/proc/tail_idle_variant()
-	return hex2num(copytext(md5("ef[src]"), 1, 3)) % 10
+	return hex2num(copytext(md5("
+ef[src]"), 1, 3)) % 10
 
 /// A custom or prosthetic tail's image at `layer`, or null.
 /// `dirs`: only those facings are drawn (tail_part()); null draws every facing.
