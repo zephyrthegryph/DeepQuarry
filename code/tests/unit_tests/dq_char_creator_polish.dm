@@ -54,3 +54,41 @@
 	P.set_character_preview_b64(list("south" = "x"))
 	TEST_ASSERT(!P.dq_ensure_character_preview("test"), "a window opened with cached frames queues none")
 	fdel(P.path)
+
+/// A window that never got the frames of the version it was announced asks for them: the op marks them unsent again, and with none cached it renders.
+/datum/unit_test/dq_character_preview_resend_op
+
+/datum/unit_test/dq_character_preview_resend_op/Run()
+	var/datum/preferences/dq_test_stub/P = dq_palette_test_prefs()
+	P.set_character_preview_b64(list("south" = "x"))
+	P.set_dq_preview_unsent(FALSE)
+	P.ui_act_dq_resend_preview(null)
+	TEST_ASSERT(P.dq_preview_unsent, "the cached frames ride the next push to every open window")
+	P.set_character_preview_b64(null)
+	P.set_dq_preview_unsent(FALSE)
+	P.ui_act_dq_resend_preview(null)
+	TEST_ASSERT(!P.dq_preview_unsent, "with no frames cached nothing is marked: a render is queued instead")
+	fdel(P.path)
+
+/// A cyborg's looks have no colour palette (it links organic colour fields); an organic body keeps it.
+/datum/unit_test/dq_robot_look_has_no_palette
+
+/datum/unit_test/dq_robot_look_has_no_palette/Run()
+	TEST_ASSERT("palette" in GLOB.dq_group_order["appearance"], "the palette group is an appearance group")
+	var/datum/preferences/dq_test_stub/human = dq_palette_test_prefs()
+	var/datum/preference_middleware/character_setup/human_setup = new(human)
+	TEST_ASSERT("palette" in dq_test_group_names(human_setup), "an organic body offers the palette")
+	var/datum/preferences/dq_test_stub/robot = dq_palette_test_prefs(list("play_mode" = "robot"))
+	var/datum/preference_middleware/character_setup/robot_setup = new(robot)
+	var/list/robot_groups = dq_test_group_names(robot_setup)
+	TEST_ASSERT(length(robot_groups), "a robot look still has groups (the chassis)")
+	TEST_ASSERT(!("palette" in robot_groups), "a robot look has no palette: [json_encode(robot_groups)]")
+	fdel(human.path)
+	fdel(robot.path)
+
+/proc/dq_test_group_names(datum/preference_middleware/character_setup/setup)
+	var/list/names = list()
+	for(var/list/category as anything in setup.dq_build_category_structure(null, FALSE))
+		for(var/list/group as anything in category["groups"])
+			names += group["group"]
+	return names

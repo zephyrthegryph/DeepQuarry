@@ -55,6 +55,7 @@ GLOBAL_LIST_INIT(dq_robot_mode_hidden_groups, list(
 	"markings",
 	"organs",
 	"body",     // All body-group prefs (skin_color, eyes_color, digitigrade, synth_color/markings) are organic-only.
+	"palette",  // The five named colours link organic colour fields; a chassis look has none, so the palette is not offered.
 	"preview",  // Animations toggle / preview_loadout / preview_job don't apply to chassis-sprite previews.
 	"nif",      // Cyborgs don't have NIFs (those are neural interfaces for organic brains).
 	"pai",      // Cyborgs aren't pAIs.

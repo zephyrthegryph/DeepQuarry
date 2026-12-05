@@ -9,6 +9,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useBackend } from 'tgui/backend';
+import { gameDataAtom, store } from 'tgui/events/store';
 import { Window } from 'tgui/layouts';
 import { Box, Button, Section, Stack, Tabs } from 'tgui-core/components';
 import { createLogger } from '../../../logging';
@@ -19,6 +20,14 @@ import {
 } from './colors';
 import type { EditorDataCache, EditorStaticCache } from './editors';
 import { labelForCategory } from './labels';
+import {
+  heldPreviewFrames,
+  PREVIEW_RESEND_AFTER_MS,
+  previewResendDue,
+  reportPreviewImage,
+  resetPreviewFrames,
+  takePreviewFrames,
+} from './previewFrames';
 import type {
   CharacterPreviewAssets,
   CharacterSetupData,
@@ -39,7 +48,6 @@ const editorDataCache: EditorDataCache = {};
 /// the categories it is answering for, and the preview only when it changed.
 const valuesCache: Record<string, unknown> = {};
 const colorLinksCache: Record<string, string> = {};
-let previewCache: CharacterPreviewAssets = {};
 /// The tabs whose prefetch has been requested ("owner|structure version|tab"): one tab per request, so no answer is huge.
 const prefetchRequested = new Set<string>();
 
@@ -131,11 +139,20 @@ const PreviewPane = ({ assets }: { assets: CharacterPreviewAssets }) => {
                 <img
                   src={`data:image/png;base64,${assets[dir]}`}
                   alt=""
+                  onError={(e) =>
+                    reportPreviewImage(
+                      dir,
+                      'failed',
+                      e.currentTarget,
+                      assets[dir] ?? '',
+                    )
+                  }
                   onLoad={(e) => {
                     // The server bakes the body size into the sprite; keep it. A slot holds the largest body
                     // (PREVIEW_MAX_SCALE x 32 px tall), so a normal body is that fraction of it and a bigger one fills more.
                     const img = e.currentTarget;
                     img.style.height = `${(100 * img.naturalHeight) / (32 * PREVIEW_MAX_SCALE)}%`;
+                    reportPreviewImage(dir, 'loaded', img, assets[dir] ?? '');
                   }}
                   style={{
                     height: `${100 / PREVIEW_MAX_SCALE}%`,
@@ -198,6 +215,7 @@ export const DQCharacterSetup = () => {
     clearRecord(editorDataCache);
     clearRecord(valuesCache);
     clearRecord(colorLinksCache);
+    resetPreviewFrames();
     prefetchRequested.clear();
   }
   const structureVersion = data.dq_structure_version ?? 1;
@@ -226,19 +244,36 @@ export const DQCharacterSetup = () => {
   Object.assign(editorDataCache, answered(data.dq_editor_data));
   Object.assign(valuesCache, data.dq_values ?? {});
   Object.assign(colorLinksCache, data.dq_color_links ?? {});
-  if (data.character_preview_assets) {
-    previewCache = data.character_preview_assets;
-  }
+  // The frames are kept as each message is stored (below), not only when a render happens to see one: a render
+  // that skips a message would lose the only one that carried them. This covers the message being rendered.
+  takePreviewFrames(data);
 
   const categoryIndex = data.dq_category_index ?? Object.keys(categoryCache);
   const values = valuesCache;
-  const previewAssets = previewCache;
+  const previewAssets = heldPreviewFrames();
   const [selected, setSelected] = useState<string | null>(null);
   const colorTools = {
     slots: slotColors(values),
     links: colorLinksCache,
   };
   const requestedAt = useRef<Record<string, number>>({});
+  // Keep the frames of every message as it is stored, rendered or not, and ask for them again when this window
+  // was announced a version it never received (see previewFrames.ts).
+  useEffect(
+    () =>
+      store.sub(gameDataAtom, () => {
+        takePreviewFrames(store.get(gameDataAtom));
+      }),
+    [],
+  );
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (previewResendDue(Date.now())) {
+        act('dq_resend_preview');
+      }
+    }, PREVIEW_RESEND_AFTER_MS);
+    return () => clearTimeout(timer);
+  });
   const selectCategory = (category: string) => {
     setSelected(category);
     requestedAt.current[category] = performance.now();

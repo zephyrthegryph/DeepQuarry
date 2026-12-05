@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The character preview in character setup no longer stays empty: the window keeps the preview frames of every update it receives and asks for them again when it missed a version"
+  - bugfix: "Character setup logs what the preview images did (loaded, failed, sizes) to tgui.log"
+  - qol: "Robot looks no longer show the colour palette option"
