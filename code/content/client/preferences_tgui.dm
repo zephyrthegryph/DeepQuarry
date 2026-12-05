@@ -173,6 +173,17 @@
 		update_tgui_static_data(A.actor)
 	return OP_OK
 
+/// A window announced a preview version it never received the frames of (it drained its queued messages in one go and rendered only the
+/// frameless last one, or its page was replaced): the frames go out again to every open window, or are rendered if there are none yet.
+/datum/preferences/proc/ui_act_dq_resend_preview(datum/act/op/A)
+	log_world("preferences preview ([client_ckey]): a window asked for the frames again (version [dq_preview_version], frames cached [!!character_preview_b64], windows open [length(open_tguis)])")
+	if(!character_preview_b64)
+		dq_ensure_character_preview("window request")
+		return OP_OK
+	set_dq_preview_unsent(TRUE)
+	dq_schedule_data_push()
+	return OP_OK
+
 // Pref-value actions
 
 /datum/preferences/proc/ui_act_set_preference(datum/act/op/A, preference, value_arg)
