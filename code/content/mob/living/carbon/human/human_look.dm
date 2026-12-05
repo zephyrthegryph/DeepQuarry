@@ -69,7 +69,9 @@
 	.[HAIR_ACCESSORY_LAYER] = hair[2]
 	.[EYES_LAYER] = eyes_look(look)
 	var/list/tail = tail_look(drawing)
-	var/list/blockers = list() // the emissive blockers of the tail, wings and bellies: overlays of the mob itself, never nested in a group
+	var/list/blockers = list() // the emissive blockers and glows of the body, hair, tail, wings and bellies: overlays of the mob itself, never nested in a group
+	blockers += body_glow_look(look)
+	blockers += hair[3]
 	for(var/list/tail_part as anything in tail)
 		if(tail_part[1] == ACCESSORY_BLOCKER_LAYER)
 			blockers += tail_part[2]
@@ -77,9 +79,11 @@
 			.[tail_part[1]] = tail_part[2]
 	.[WING_LAYER] = wing_look(FALSE)
 	blockers += wing_blockers(FALSE)
+	blockers += wing_glow_look(FALSE)
 	if(wing_style?.multi_dir)
 		.[WING_LOWER_LAYER] = wing_look(TRUE)
 		blockers += wing_blockers(TRUE)
+		blockers += wing_glow_look(TRUE)
 	.[VORE_BELLY_LAYER] = vore_belly_look()
 	blockers += vore_belly_blockers()
 	.[VORE_TAIL_LAYER] = vore_tail_look()
@@ -276,6 +280,36 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	Cutter.Blend("#000000", ICON_MULTIPLY)	// Black again.
 	return list(Cutter, tail_style.offset_x, tail_style.offset_y)
 
+/// The emissive glow of the body: each visible limb's sprite at the skin colour's level and each marking at its own, as overlays of the mob itself (empty when nothing
+/// glows). A taur's cut legs are left out (their sprite is cut to the body the taur stands in for). A far limb glows through the body: its level is the body's.
+/mob/living/carbon/human/proc/body_glow_look(datum/look/look)
+	var/glowing = looks.skin_glow > 0
+	var/marking_key = ""
+	for(var/obj/item/organ/external/part in organs)
+		for(var/marking in part.markings)
+			var/glow = part.markings[marking]["glow"]
+			if(glow && part.markings[marking]["on"])
+				glowing = TRUE
+				marking_key += "[part.organ_tag][marking][glow],"
+	if(!glowing)
+		return list()
+	var/skeleton = has_mutation(SKELETON)
+	var/list/key_result = body_icon_key(look)
+	return human_look_icon("body_glow|[key_result[1]]|[skeleton]|[looks.skin_glow]|[marking_key]", "build_body_glow_look", skeleton)
+
+/// A cache builder (body_glow_look()): the glow overlays of every visible limb.
+/mob/living/carbon/human/proc/build_body_glow_look(skeleton)
+	var/list/parts = list()
+	var/list/levels = list()
+	var/cut = body_taur_cuts()
+	for(var/obj/item/organ/external/part in organs)
+		if(part.is_stump() || limb_hidden(part))
+			continue
+		if(cut && (part.organ_tag in list(BP_L_LEG, BP_R_LEG, BP_L_FOOT, BP_R_FOOT)))
+			continue
+		part.layered_glow_parts(skeleton, looks.skin_glow, parts, levels)
+	return human_glow_overlays(parts, levels)
+
 /// What the body look does besides drawing: a taur or a long tail moves the whole mob (its offsets are the mob's), a rideable taur is mountable,
 /// and a shadekin recomputes what its body changes. Effects run once the look is applied, outside the draw.
 /mob/living/carbon/human/proc/look_body_effects(datum/look/look, list/body)
@@ -425,7 +459,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 
 /// Hair, facial hair and ears as one image, and the hair accessory: list(hair, accessory). Masks and helmets that block hair hide them.
 /mob/living/carbon/human/proc/hair_look(datum/look/look)
-	. = list(null, null)
+	. = list(null, null, list())
 	var/obj/item/organ/external/head/head_organ = limb_tagged(BP_HEAD)
 	if(!head_organ || head_organ.is_stump())
 		return
@@ -454,6 +488,9 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 			hair_key = "[hair_name]|[looks.hair_color]|[looks.grad_style]|[looks.grad_color]"
 	var/ears_key = ears_look_key(block_head_hair)
 	.[1] = human_look_icon("hair|[facial_key]|[hair_key]|[ears_key]|[head_organ.transparent]|[head_organ.head_offset]", "build_hair_look", facial_key, hair_key, block_head_hair, head_organ.transparent, head_organ.head_offset)
+	var/glow_key = "[looks.hair_glow]|[looks.facial_glow]|[looks.ears_glow]|[looks.ears_glow2]|[looks.ears_glow3]|[looks.ears2_glow]|[looks.ears2_glow2]|[looks.ears2_glow3]"
+	if(glow_key != "0|0|0|0|0|0|0|0")
+		.[3] = human_look_icon("hair_glow|[facial_key]|[hair_key]|[ears_key]|[head_organ.transparent]|[head_organ.head_offset]|[glow_key]", "build_hair_glow_look", facial_key, hair_key, block_head_hair, head_organ.transparent, head_organ.head_offset)
 
 /// The hair, facial hair and ears as one group of tinted layers (the client draws them over each other), or null when there is none. A cache builder (hair_look()).
 /mob/living/carbon/human/proc/build_hair_look(facial_key, hair_key, block_head_hair, transparent, head_offset)
@@ -523,9 +560,39 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	if(ear_secondary_style)
 		. += "|2|[ear_secondary_style.type]|[jointext(ear_secondary_colors || list(), ",")]|[looks.ears_color]|[looks.ears_color2]|[looks.ears_color3]|[looks.ears_alpha2]"
 
-/// Glowing eyes, above the lighting plane. Plain eyes are drawn by the head itself.
+/// The hair, facial hair and ears as emissive glow (a list of the mob's own overlays, empty when none of them glows). A cache builder (hair_look()).
+/mob/living/carbon/human/proc/build_hair_glow_look(facial_key, hair_key, block_head_hair, transparent, head_offset)
+	var/list/parts = list()
+	var/list/levels = list()
+	var/fade = transparent ? 120 / 255 : 1 // a see-through head's hair is faded as the hair is
+	if(length(facial_key) && looks.facial_glow)
+		var/datum/sprite_accessory/facial_hair_style = GLOB.facial_hair_styles_list[looks.facial_style]
+		parts += human_part(facial_hair_style.icon, "[facial_hair_style.icon_state]_s")
+		levels += looks.facial_glow * fade
+	if(length(hair_key) && looks.hair_glow)
+		var/datum/sprite_accessory/hair/hair_style = GLOB.hair_styles_list[splittext(hair_key, "|")[1]]
+		parts += human_part(hair_style.icon, "[hair_style.icon_state]_s")
+		levels += looks.hair_glow * fade
+	if(!block_head_hair)
+		if(ear_style)
+			ear_glow_parts(ear_style, list(looks.ears_glow, looks.ears_glow2, looks.ears_glow3), looks.ears_alpha, parts, levels)
+		if(ear_secondary_style)
+			ear_glow_parts(ear_secondary_style, list(looks.ears2_glow, looks.ears2_glow2, looks.ears2_glow3), looks.ears_alpha2, parts, levels)
+	return human_glow_overlays(parts, levels, 0, head_offset)
+
+/// One ear style's sprite and its two extra overlays with their glow levels (each faded by the ears' opacity), added to `parts` and `levels`.
+/mob/living/carbon/human/proc/ear_glow_parts(datum/sprite_accessory/ears/style, list/glows, alpha, list/parts, list/levels)
+	var/list/states = list(initial(style.icon_state), style.extra_overlay, style.extra_overlay2)
+	for(var/i in 1 to length(states))
+		if(!states[i] || !glows[i])
+			continue
+		parts += human_part(initial(style.icon), states[i])
+		levels += glows[i] * alpha / 255
+
+/// The glow of the eyes: the head's eye sprite again on the emissive plane at the eye colour's level (looks.eyes_glow), so the eyes show in the dark. A species
+/// whose eyes are not an organ draws no eyes of its own, so the glow also draws them, in the eye colour. Plain eyes are drawn by the head itself.
 /mob/living/carbon/human/proc/eyes_look(datum/look/look)
-	if(!species.has_glowing_eyes)
+	if(!looks.eyes_glow)
 		return null
 	var/obj/item/head_item = get_equipped_item(SLOT_ID_HEAD)
 	var/obj/item/mask_item = get_equipped_item(SLOT_ID_MASK)
@@ -534,20 +601,17 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	var/obj/item/organ/external/head/head_organ = limb_tagged(BP_HEAD)
 	if(!head_organ || head_organ.is_stump() || !head_organ.eye_icon)
 		return null
-	var/obj/item/organ/internal/eyes/eyes = eyes_organ(look)
 	var/tint = null
-	if(!findtext(head_organ.eye_icon, regex("-colored")))
-		if(species.dispersed_eyes) // Set so all species who would lack eye organs still have glowing eyes colored correctly
-			tint = "blend|[looks.eyes_color]"
-		else if(eyes)
-			tint = "add|[eyes.eye_rgb()]"
-		else
-			tint = "add|[rgb(128,0,0)]"
-	return human_look_icon("eyes|[head_organ.eye_icon_location]|[head_organ.eye_icon]|[tint]|[head_organ.transparent]|[overlay_flags()]", "build_eyes_look", head_organ.eye_icon_location, head_organ.eye_icon, tint, head_organ.transparent, overlay_flags())
+	if(species.dispersed_eyes && !findtext(head_organ.eye_icon, regex("-colored"))) // the colour the body would not draw
+		tint = looks.eyes_color
+	return human_look_icon("eyes|[head_organ.eye_icon_location]|[head_organ.eye_icon]|[tint]|[head_organ.transparent]|[overlay_flags()]|[looks.eyes_glow]", "build_eyes_look", head_organ.eye_icon_location, head_organ.eye_icon, tint, head_organ.transparent, overlay_flags(), looks.eyes_glow)
 
-/// The glowing eyes: the head's eye sprite, tinted, on the plane above the lighting. A cache builder (eyes_look()).
-/mob/living/carbon/human/proc/build_eyes_look(location, state, tint, transparent, flags)
-	return human_layer_image(location, state, plane = PLANE_LIGHTING_ABOVE, alpha = transparent ? 180 : 255, color = tint ? human_tint(splittext(tint, "|")[2], ICON_ADD) : null, flags = flags)
+/// The glowing eyes: the head's eye sprite on the emissive plane at `level`, and in `tint` on the body when the body draws none. A cache builder (eyes_look()).
+/mob/living/carbon/human/proc/build_eyes_look(location, state, tint, transparent, flags, level)
+	. = list()
+	if(tint)
+		. += human_layer_image(location, state, alpha = transparent ? 180 : 255, color = human_tint(tint, ICON_ADD), flags = flags)
+	. += emissive_appearance(location, state, alpha = dq_glow_alpha(transparent ? level * 180 / 255 : level), appearance_flags = KEEP_APART)
 
 /mob/living/carbon/human/proc/modifier_look()
 	return body_effect_overlays()
@@ -585,6 +649,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 		if(clipped)
 			. += list(list(TAIL_UPPER_LAYER, clipped))
 			. += list(list(ACCESSORY_BLOCKER_LAYER, get_tail_blockers(null, look)))
+			. += list(list(ACCESSORY_BLOCKER_LAYER, get_tail_glow(null, look)))
 		return
 	var/list/lower_dirs = tail_lower_dirs()
 	var/list/upper_dirs = GLOB.cardinal - lower_dirs
@@ -597,6 +662,7 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 		if(tail_image)
 			. += list(list(tail_layer, tail_image))
 			. += list(list(ACCESSORY_BLOCKER_LAYER, get_tail_blockers(dirs, look)))
+			. += list(list(ACCESSORY_BLOCKER_LAYER, get_tail_glow(dirs, look)))
 	if(length(.))
 		return
 	var/species_tail = species.get_tail(src) // Species tail icon_state prefix.
@@ -727,6 +793,36 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 	var/offset = istaurtail(tail_style) || islongtail(tail_style)
 	return human_accessory_blockers(tail_style_parts(loaf, wag, dirs), offset ? tail_style.offset_x : 0, offset ? tail_style.offset_y : 0)
 
+/// The tail's emissive glow facing `dirs` (a list of the mob's own overlays; empty for a tail that does not glow, or none drawn).
+/mob/living/carbon/human/proc/get_tail_glow(list/dirs = null, datum/look/look = null)
+	if(!(looks.tail_glow || looks.tail_glow2 || looks.tail_glow3))
+		return list()
+	var/obj/item/suit = get_equipped_item(SLOT_ID_SUIT)
+	if(!tail_style || (suit && (worn_of(suit).hides & HIDETAIL) && !istaurtail(tail_style)) || tail_hidden)
+		return list()
+	var/loaf = tail_style.can_loaf && resting
+	var/wag = wagging && tail_style.ani_state
+	return human_look_icon("tail_glow|[tail_style.type]|[loaf]|[wag]|[looks.tail_glow]|[looks.tail_glow2]|[looks.tail_glow3]|[looks.tail_alpha]|[dirs ? jointext(dirs, ",") : "all"]|[tail_bake_token(dirs, tail_style_specs(loaf, wag), look)]", "build_tail_glow", loaf, wag, dirs)
+
+/// A cache builder (get_tail_glow()): the sprite of the tail and of its two extra overlays at each colour channel's level, faded as the tail is.
+/mob/living/carbon/human/proc/build_tail_glow(loaf, wag, list/dirs)
+	var/tail_file = loaf ? tail_style.icon_loaf : tail_style.icon
+	var/mode = tail_style.color_blend_mode
+	var/list/states = list(wag ? tail_style.ani_state : tail_style.icon_state, tail_style.extra_overlay ? (wag ? tail_style.extra_overlay_w : tail_style.extra_overlay) : null, tail_style.extra_overlay2 ? (wag ? tail_style.extra_overlay2_w : tail_style.extra_overlay2) : null)
+	var/list/glows = list(looks.tail_glow, looks.tail_glow2, looks.tail_glow3)
+	var/list/parts = list()
+	var/list/levels = list()
+	for(var/i in 1 to length(states))
+		if(!states[i] || !glows[i])
+			continue
+		var/image/part = tail_part(tail_file, states[i], dirs, null, mode)
+		if(!part) // the facings are still baking: left out until they land
+			continue
+		parts += part
+		levels += glows[i] * looks.tail_alpha / 255
+	var/offset = istaurtail(tail_style) || islongtail(tail_style)
+	return human_glow_overlays(parts, levels, offset ? tail_style.offset_x : 0, offset ? tail_style.offset_y : 0)
+
 /// The wings (`under_layer`: the half drawn behind the body, for wings drawn in two halves), or null.
 /mob/living/carbon/human/proc/wing_look(under_layer)
 	var/layer = BODY_LAYER + (under_layer ? WING_LOWER_LAYER : WING_LAYER)
@@ -764,6 +860,32 @@ GLOBAL_LIST_EMPTY(human_look_recent)
 /// A cache builder (wing_blockers()): the shape of each part of the wings.
 /mob/living/carbon/human/proc/build_wing_blockers(under_layer, flap)
 	return human_accessory_blockers(wing_style_parts(under_layer, flap), -wing_style.wing_offset, 0, looks.wing_alpha)
+
+/// The emissive glow of the wings (`under_layer`: the half drawn behind the body): a list of the mob's own overlays, empty for wings that do not glow or none drawn.
+/mob/living/carbon/human/proc/wing_glow_look(under_layer)
+	if(!(looks.wing_glow || looks.wing_glow2 || looks.wing_glow3))
+		return list()
+	var/obj/item/suit = get_equipped_item(SLOT_ID_SUIT)
+	if(!wing_style || (suit && (worn_of(suit).hides & HIDETAIL)) || wings_hidden)
+		return list()
+	var/flap = flapping && wing_style.ani_state
+	return human_look_icon("wing_glow|[wing_style.type]|[under_layer]|[flap]|[looks.wing_glow]|[looks.wing_glow2]|[looks.wing_glow3]|[looks.wing_alpha]", "build_wing_glow", under_layer, flap)
+
+/// A cache builder (wing_glow_look()): the wings' sprite and its two extra overlays at each colour channel's level, faded as the wings are.
+/mob/living/carbon/human/proc/build_wing_glow(under_layer, flap)
+	var/wing_state = flap ? wing_style.ani_state : wing_style.icon_state
+	if(wing_style.multi_dir)
+		wing_state += "_[under_layer ? "back" : "front"]"
+	var/list/states = list(wing_state, wing_style.extra_overlay, wing_style.extra_overlay2 ? (wing_style.ani_state ? wing_style.extra_overlay2_w : wing_style.extra_overlay2) : null)
+	var/list/glows = list(looks.wing_glow, looks.wing_glow2, looks.wing_glow3)
+	var/list/parts = list()
+	var/list/levels = list()
+	for(var/i in 1 to length(states))
+		if(!states[i] || !glows[i])
+			continue
+		parts += human_part(wing_style.icon, states[i])
+		levels += glows[i] * looks.wing_alpha / 255
+	return human_glow_overlays(parts, levels, -wing_style.wing_offset, 0)
 
 /// The ears overlay: the prosthetic's, or the chosen ears and secondary ears in their colours. The voodoo doll draws the ears from it; the human draws them as layers (ears_parts()).
 /mob/living/carbon/human/proc/get_ears_overlay(block_head_hair)

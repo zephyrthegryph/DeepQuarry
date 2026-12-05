@@ -31,6 +31,26 @@
 	var/wing_color2 = "#1e1e1e"
 	var/wing_color3 = "#1e1e1e"
 	var/wing_alpha = 255
+	/// How strongly each colour glows (0-100, the emissive level): the eyes, hair, facial hair, skin, and each colour channel of the ears,
+	/// second ears, tail and wings. A glowing part is drawn again on the emissive plane at this strength (human_glow_overlays()).
+	var/eyes_glow = 0
+	/// The eyes' level the character was made with: what the eye glow toggle restores.
+	var/eyes_glow_base = 0
+	var/hair_glow = 0
+	var/facial_glow = 0
+	var/skin_glow = 0
+	var/ears_glow = 0
+	var/ears_glow2 = 0
+	var/ears_glow3 = 0
+	var/ears2_glow = 0
+	var/ears2_glow2 = 0
+	var/ears2_glow3 = 0
+	var/tail_glow = 0
+	var/tail_glow2 = 0
+	var/tail_glow3 = 0
+	var/wing_glow = 0
+	var/wing_glow2 = 0
+	var/wing_glow3 = 0
 
 TRACKED_DATA(/datum/record/appearance, hair_style)
 TRACKED_DATA(/datum/record/appearance, hair_color)
@@ -55,6 +75,23 @@ TRACKED_DATA(/datum/record/appearance, wing_color)
 TRACKED_DATA(/datum/record/appearance, wing_color2)
 TRACKED_DATA(/datum/record/appearance, wing_color3)
 TRACKED_DATA(/datum/record/appearance, wing_alpha)
+TRACKED_DATA(/datum/record/appearance, eyes_glow)
+TRACKED_DATA(/datum/record/appearance, eyes_glow_base)
+TRACKED_DATA(/datum/record/appearance, hair_glow)
+TRACKED_DATA(/datum/record/appearance, facial_glow)
+TRACKED_DATA(/datum/record/appearance, skin_glow)
+TRACKED_DATA(/datum/record/appearance, ears_glow)
+TRACKED_DATA(/datum/record/appearance, ears_glow2)
+TRACKED_DATA(/datum/record/appearance, ears_glow3)
+TRACKED_DATA(/datum/record/appearance, ears2_glow)
+TRACKED_DATA(/datum/record/appearance, ears2_glow2)
+TRACKED_DATA(/datum/record/appearance, ears2_glow3)
+TRACKED_DATA(/datum/record/appearance, tail_glow)
+TRACKED_DATA(/datum/record/appearance, tail_glow2)
+TRACKED_DATA(/datum/record/appearance, tail_glow3)
+TRACKED_DATA(/datum/record/appearance, wing_glow)
+TRACKED_DATA(/datum/record/appearance, wing_glow2)
+TRACKED_DATA(/datum/record/appearance, wing_glow3)
 
 /mob/living/carbon/human
 	/// The character's chosen look (a profile record, built before init).

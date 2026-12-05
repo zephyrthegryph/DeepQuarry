@@ -753,9 +753,9 @@ CAPABILITIES(/datum/shred_limb_review)
 /mob/living/carbon/human/proc/toggle_eye_glow()
 	set name = "Toggle Eye Glowing"
 
-	rel_private(src, nameof(species)) // per-mob change: never mutate the shared species
-	species.set_has_glowing_eyes(!species.has_glowing_eyes)
-	to_chat(src, "Your eyes [species.has_glowing_eyes ? "are now" : "are no longer"] glowing.")
+	// Off is level 0; on is the level the character was made with, or full for one made without a glow.
+	looks.set_eyes_glow(looks.eyes_glow ? 0 : (looks.eyes_glow_base || 100))
+	to_chat(src, "Your eyes [looks.eyes_glow ? "are now" : "are no longer"] glowing.")
 
 MSG_DEF_SELF(human/cocoon_no_space, "You don't have enough space to spin a cocoon!")
 MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current state."))

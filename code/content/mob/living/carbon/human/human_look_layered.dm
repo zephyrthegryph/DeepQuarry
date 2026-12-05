@@ -168,6 +168,22 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 		blocker.pixel_y = pixel_y
 		. += blocker
 
+/// The emissive glow of `parts`: each part's shape again on the emissive plane (so it shows in the dark), at its own level (0-100, `levels` in step with
+/// `parts`; a part at 0 is left out), offset as the accessory is. A list of the mob's own overlays, kept apart from the mob's picture like the blockers
+/// (a mob that is drawn as one picture would otherwise take them into its own buffer). Built inside a cache builder; the result is shared.
+/proc/human_glow_overlays(list/parts, list/levels, pixel_x = 0, pixel_y = 0)
+	READS_FROM()
+	. = list()
+	for(var/i in 1 to length(parts))
+		var/image/part = parts[i]
+		var/level = levels[i]
+		if(!part || level <= 0)
+			continue
+		var/mutable_appearance/glow = emissive_appearance(part.icon, part.icon_state, alpha = dq_glow_alpha(level), appearance_flags = KEEP_APART)
+		glow.pixel_x = pixel_x
+		glow.pixel_y = pixel_y
+		. += glow
+
 /// The body as one blank image carrying a tinted overlay per limb part. A cache builder (body_look()): every input is in its key.
 /// `husk`: the body is toned grey-brown with the species' husk marks inset; `whole_transparent`: every limb is see-through, so the body is faded as one picture.
 /mob/living/carbon/human/proc/build_layered_body_look(template, hulk, skeleton, husk = FALSE, whole_transparent = FALSE)
@@ -309,7 +325,8 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 	return (istype(src, /obj/item/organ/external/leg) || istype(src, /obj/item/organ/external/foot)) && owner.looks.digitigrade
 
 /// The limb's markings, tinted (a prosthetic's own sprite carries its own, unless `always`: the head draws its markings after the eyes and lips whatever it is made of).
-/obj/item/organ/external/proc/layered_marking_parts(always = FALSE)
+/// `glows`, when given, takes each part's marking glow level (0-100) in step with the parts.
+/obj/item/organ/external/proc/layered_marking_parts(always = FALSE, list/glows = null)
 	. = list()
 	if(!always && layered_forced_icon() && !(model && owner))
 		return
@@ -322,6 +339,20 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 		if(check_digi && !(mark_style.digitigrade_acceptance & (digitigrade ? MARKING_DIGITIGRADE_ONLY : MARKING_NONDIGI_ONLY)))
 			continue
 		. += human_part(digitigrade ? mark_style.digitigrade_icon : mark_style.icon, "[mark_style.icon_state]-[organ_tag]", markings[M]["color"], mark_style.color_blend_mode)
+		glows?.Add(markings[M]["glow"] || 0)
+
+/// This limb's emissive glow: its sprite at the body's skin level and each marking at its own, added to `parts` and `levels` (human_glow_overlays()).
+/obj/item/organ/external/proc/layered_glow_parts(skeleton, skin_level, list/parts, list/levels)
+	if(skin_level)
+		var/image/base = layered_base(skeleton)
+		if(base)
+			parts += base
+			levels += skin_level * layered_alpha(skeleton, FALSE) / 255
+	var/list/marking_levels = list()
+	var/list/marks = layered_marking_parts(glows = marking_levels)
+	for(var/i in 1 to length(marks))
+		parts += marks[i]
+		levels += marking_levels[i]
 
 /obj/item/organ/external/proc/layered_surface_parts()
 	. = list()

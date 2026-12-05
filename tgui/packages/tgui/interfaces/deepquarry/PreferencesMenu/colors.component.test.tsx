@@ -119,3 +119,31 @@ describe('ColorField popup', () => {
     await waitFor(() => expect(isClosed()).toBe(true));
   });
 });
+
+describe('ColorField glow slider', () => {
+  it('shows a Glow slider in the popup only for a colour that can glow', () => {
+    render(wrap(<ColorField color="#999999" onPick={() => {}} />));
+    open();
+    expect(document.querySelector('.dq-glow-slider')).toBeNull();
+    cleanup();
+    render(
+      wrap(<ColorField color="#999999" glowKey="eyes_color" onPick={() => {}} />),
+    );
+    open();
+    expect(document.querySelector('.dq-glow-slider')).not.toBeNull();
+    expect(screen.getByText('Glow')).toBeTruthy();
+  });
+
+  it('says in the swatch tooltip how much the colour glows', () => {
+    render(
+      <ColorToolsContext.Provider
+        value={{ slots, links: {}, glow: { eyes_color: 40 } }}
+      >
+        <ColorField color="#999999" glowKey="eyes_color" onPick={() => {}} />
+      </ColorToolsContext.Provider>,
+    );
+    expect(document.querySelector('.dq-swatch')!.getAttribute('title')).toContain(
+      'glow 40%',
+    );
+  });
+});

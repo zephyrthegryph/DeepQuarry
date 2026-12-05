@@ -111,6 +111,7 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 	tag_pref(., /datum/preference/numeric/human/ears_alpha, "appearance", "ears")
 	tag_pref(., /datum/preference/numeric/human/ears_alpha/secondary, "appearance", "ears")
 	tag_pref(., /datum/preference/ear_secondary_colors, "appearance", "ears", PREF_WIDGET_HIDDEN)
+	tag_pref(., /datum/preference/color_glow, "appearance", "ears", PREF_WIDGET_HIDDEN)
 	// Tail
 	tag_pref(., /datum/preference/text/human/tail_style, "appearance", "tail")
 	tag_pref(., /datum/preference/color/human/tail_color1, "appearance", "tail")

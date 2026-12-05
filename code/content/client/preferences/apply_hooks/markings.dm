@@ -23,6 +23,7 @@
 
 	var/priority = 0
 	var/list/body_markings = preferences.read_preference(/datum/preference/body_markings)
+	var/list/glows = preferences.read_preference(/datum/preference/color_glow)
 	for(var/M in body_markings)
 		priority += 1
 		var/datum/sprite_accessory/marking/mark_datum = GLOB.body_marking_styles_list[M]
@@ -38,6 +39,7 @@
 					"datum" = mark_datum,
 					"priority" = priority,
 					"on" = body_markings[M][BP]["on"],
+					"glow" = dq_glow_of(glows, dq_glow_marking_key(M)),
 				)
 				O.set_markings_at(M, entry)
 	STATE_SET(target, human_misc, markings_len, priority)

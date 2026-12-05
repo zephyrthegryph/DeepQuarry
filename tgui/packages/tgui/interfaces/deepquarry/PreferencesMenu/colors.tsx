@@ -5,6 +5,8 @@
 //    name; choosing one links the field to the slot and it follows it) and a Custom button, a colour picker for a
 //    free colour. A palette slot itself (`ownsColor`) skips the list and opens the picker.
 //  - ColorStrip: a body part's colour fields and opacity.
+//  - Glow: a field given a `glowKey` has a Glow slider in its popup (its emissive level, 0-100: the part is drawn
+//    again on the emissive plane at that strength). The levels reach every field through ColorTools.glow.
 //  - PaletteSlots: the slots themselves, each editable through its ColorField.
 //
 // The palette reaches every field through ColorToolsContext, which DQCharacterSetup fills from the cached values.
@@ -55,6 +57,23 @@ export type ColorTools = {
   slots: Record<SlotName, string>;
   /// Pref key -> the slot it links to ("" or absent: its own colour).
   links: Record<string, string>;
+  /// Colour key -> its glow level (0-100); a colour that is not listed does not glow.
+  glow?: Record<string, number>;
+};
+
+/// The glow editor's key (/datum/preference_editor/color_glow) and the highest level.
+export const GLOW_EDITOR = 'color_glow';
+export const GLOW_MAX = 100;
+
+/// A colour's glow level from the levels the server sent: whole, 0 to GLOW_MAX, 0 when missing.
+export const glowLevel = (
+  levels: Record<string, number> | undefined,
+  key: string | undefined,
+): number => {
+  const level = key ? Number(levels?.[key]) : 0;
+  return Number.isFinite(level)
+    ? Math.min(GLOW_MAX, Math.max(0, Math.round(level)))
+    : 0;
 };
 
 /// The slots' colours from the preference values.
@@ -71,9 +90,29 @@ export const slotColors = (
 export const ColorToolsContext = createContext<ColorTools>({
   slots: {} as Record<SlotName, string>,
   links: {},
+  glow: {},
 });
 
 export const useColorTools = () => useContext(ColorToolsContext);
+
+/// The colour prefs that can glow (the server's dq_glow_fields): a colour field outside this set has no Glow slider.
+export const GLOW_PREF_KEYS: Record<string, true> = Object.fromEntries(
+  [
+    'eyes_color',
+    'hair_color',
+    'facial_color',
+    'skin_color',
+    'ears_color1',
+    'ears_color2',
+    'ears_color3',
+    'tail_color1',
+    'tail_color2',
+    'tail_color3',
+    'wing_color1',
+    'wing_color2',
+    'wing_color3',
+  ].map((key) => [key, true]),
+);
 
 const HEX = /^#[0-9a-f]{6}$/i;
 export const normalizeHex = (value: unknown): string | null => {
@@ -188,6 +227,7 @@ export const ColorField = ({
   ownsColor,
   showHex,
   extra,
+  glowKey,
 }: {
   color: string;
   label?: string;
@@ -198,8 +238,12 @@ export const ColorField = ({
   showHex?: boolean;
   /// Extra rows for the popup (e.g. a pref's "unset" action).
   extra?: ReactNode;
+  /// The key this colour's glow level is kept under: gives the popup a Glow slider.
+  glowKey?: string;
 }) => {
-  const { slots } = useColorTools();
+  const { act } = useBackend();
+  const { slots, glow } = useColorTools();
+  const glowNow = glowLevel(glow, glowKey);
   const hex = normalizeHex(color) ?? '#000000';
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState(!!ownsColor);
@@ -310,6 +354,32 @@ export const ColorField = ({
               }}
             />
           )}
+          {glowKey && (
+            <Box
+              mt={0.4}
+              className="dq-glow-slider"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.4em' }}
+            >
+              <Label fontSize="0.85em" style={{ flex: '0 0 auto' }}>
+                Glow
+              </Label>
+              <Box style={{ flex: 1, minWidth: '6em', fontSize: '1.15em' }}>
+                <SliderBox
+                  serverValue={glowNow}
+                  min={0}
+                  max={GLOW_MAX}
+                  step={1}
+                  onCommit={(level) =>
+                    act('dq_editor_action', {
+                      editor: GLOW_EDITOR,
+                      action: 'set_glow',
+                      params: { key: glowKey, level },
+                    })
+                  }
+                />
+              </Box>
+            </Box>
+          )}
           {extra}
         </Box>
       }
@@ -319,7 +389,10 @@ export const ColorField = ({
         className="dq-swatch"
         onClick={() => setOpenState(!open)}
         data-link={pickedSlot ?? 'custom'}
-        title={label ? `${label}: ${hex}` : hex}
+        title={
+          (label ? `${label}: ${hex}` : hex) +
+          (glowNow ? ` (glow ${glowNow}%)` : '')
+        }
         style={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -330,7 +403,14 @@ export const ColorField = ({
           background: 'rgba(255,255,255,0.06)',
         }}
       >
-        <span style={swatchStyle(hex)} />
+        <span
+          style={{
+            ...swatchStyle(hex),
+            ...(glowNow
+              ? { boxShadow: `0 0 ${(glowNow / 40).toFixed(2)}em ${hex}` }
+              : {}),
+          }}
+        />
         {showHex && <span style={{ fontFamily: 'monospace' }}>{hex}</span>}
         {label && !showHex && (
           <span style={{ color: 'rgba(255,255,255,0.9)' }}>{label}</span>
@@ -373,6 +453,7 @@ export const PrefColorField = ({
       onPick={write}
       onLink={linkable ? write : undefined}
       linked={slotOf(link)}
+      glowKey={ownsColor || !(prefKey in GLOW_PREF_KEYS) ? undefined : prefKey}
     />
   );
 };
@@ -410,6 +491,7 @@ export const ColorStrip = ({
             color={String(values[c.key] ?? '#000000')}
             label={c.label || undefined}
             linked={slotOf(links[c.key])}
+            glowKey={c.key in GLOW_PREF_KEYS ? c.key : undefined}
             onLink={(slot) =>
               act('dq_update_preference', { key: c.key, value: slot })
             }

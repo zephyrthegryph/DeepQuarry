@@ -84,6 +84,7 @@ const CARD_KEYS: Record<CardId, string[]> = {
     'wing_alpha',
     'digitigrade',
     'ear_secondary',
+    'color_glow',
   ],
   markings: ['body_markings'],
   organs: ['organs'],
@@ -521,6 +522,7 @@ const SecondEarCell = ({
       {shown && (
         <ColorField
           color={color ?? fallback ?? '#ffffff'}
+          glowKey={`ear_secondary_color${index}`}
           onPick={(hex) => send('set_color', { index, color: hex })}
         />
       )}

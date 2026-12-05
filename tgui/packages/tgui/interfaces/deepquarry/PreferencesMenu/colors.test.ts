@@ -61,3 +61,23 @@ describe('no paint mode', () => {
     expect(names.some((n) => /brush|paint/i.test(n))).toBe(false);
   });
 });
+
+describe('glow levels', () => {
+  it('reads a level as a whole number from 0 to 100', () => {
+    expect(colors.glowLevel({ eyes_color: 60 }, 'eyes_color')).toBe(60);
+    expect(colors.glowLevel({ eyes_color: 140 }, 'eyes_color')).toBe(100);
+    expect(colors.glowLevel({ eyes_color: -5 }, 'eyes_color')).toBe(0);
+    expect(colors.glowLevel({ eyes_color: 33.6 }, 'eyes_color')).toBe(34);
+  });
+  it('is 0 for a colour with no level', () => {
+    expect(colors.glowLevel({}, 'hair_color')).toBe(0);
+    expect(colors.glowLevel(undefined, 'hair_color')).toBe(0);
+    expect(colors.glowLevel({ hair_color: 50 }, undefined)).toBe(0);
+  });
+  it('names the colour fields that can glow, and not the palette slots or the gradient', () => {
+    expect(colors.GLOW_PREF_KEYS.eyes_color).toBe(true);
+    expect(colors.GLOW_PREF_KEYS.wing_color3).toBe(true);
+    expect(colors.GLOW_PREF_KEYS.palette_primary).toBeUndefined();
+    expect(colors.GLOW_PREF_KEYS.grad_color).toBeUndefined();
+  });
+});
