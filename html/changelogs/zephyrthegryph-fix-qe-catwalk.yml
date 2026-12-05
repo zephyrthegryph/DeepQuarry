@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "The left hand is now drawn on the left of the hotbar and the right hand on the right, so Q and E act on the hand on their side of the screen."
