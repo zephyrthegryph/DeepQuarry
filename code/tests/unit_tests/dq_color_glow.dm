@@ -6,7 +6,7 @@
 	. = list()
 	var/list/entries = islist(entry) ? entry : list(entry)
 	for(var/image/I in entries)
-		if(I.plane == PLANE_EMISSIVE && islist(I.color) && I.color[17] == 1)
+		if(I.plane == PLANE_EMISSIVE && islist(I.color) && I.color[17] > 0)
 			. += I
 
 /// A slot saved with the Glowing Eyes trait loads without it, and its eye colour glows fully. A slot without it glows nowhere.
@@ -82,15 +82,15 @@
 	var/list/eyes = dq_cg_emissive(layers[EYES_LAYER])
 	TEST_ASSERT_EQUAL(length(eyes), 1, "glowing eyes draw one emissive overlay")
 	var/image/eye = eyes[1]
-	TEST_ASSERT_EQUAL(eye.alpha, dq_glow_alpha(50), "at half the strength")
+	TEST_ASSERT_EQUAL(emissive_strength_of(eye.color), dq_glow_alpha(50), "at half the strength")
 	TEST_ASSERT(length(dq_cg_emissive(layers[HAIR_LAYER])) == 0, "the hair group itself stays on the lit plane")
 	var/list/others = dq_cg_emissive(layers[ACCESSORY_BLOCKER_LAYER])
 	var/hair_alpha_seen = FALSE
 	var/skin_alpha_seen = FALSE
 	for(var/image/I in others)
-		if(I.alpha == 255)
+		if(emissive_strength_of(I.color) == 255)
 			hair_alpha_seen = TRUE
-		if(I.alpha == dq_glow_alpha(25))
+		if(emissive_strength_of(I.color) == dq_glow_alpha(25))
 			skin_alpha_seen = TRUE
 	TEST_ASSERT(hair_alpha_seen, "full hair glow is an overlay at full alpha")
 	TEST_ASSERT(skin_alpha_seen, "and the skin's limbs are overlays at a quarter")
@@ -151,7 +151,7 @@
 	refresh_flush()
 	var/list/hair_alphas = list()
 	for(var/image/I in dq_cg_emissive(H.look_layers()[ACCESSORY_BLOCKER_LAYER]))
-		hair_alphas += I.alpha
+		hair_alphas += emissive_strength_of(I.color)
 	TEST_ASSERT(dq_glow_alpha(60) in hair_alphas, "the hair's emissive overlay is drawn at the slot's level")
 	// A change of the slot's level is a different cached look, drawn again.
 	editor.write_level(P, "slot:secondary", 100)
@@ -159,7 +159,7 @@
 	refresh_flush()
 	hair_alphas = list()
 	for(var/image/I in dq_cg_emissive(H.look_layers()[ACCESSORY_BLOCKER_LAYER]))
-		hair_alphas += I.alpha
+		hair_alphas += emissive_strength_of(I.color)
 	TEST_ASSERT(255 in hair_alphas, "raising the slot redraws the hair at the new level")
 	TEST_ASSERT(!(dq_glow_alpha(60) in hair_alphas), "and the old level is gone")
 	// Unlinked, the field is back on its own level.
@@ -202,7 +202,7 @@
 		log_test("marking glow: emissive overlay [I.icon] [I.icon_state] alpha [I.alpha]")
 		TEST_ASSERT(I.icon_state in marking_states, "the emissive plane holds only the marking, not [I.icon_state] of [I.icon]")
 		TEST_ASSERT(!(I.icon_state in limb_states), "no bare limb sprite ([I.icon_state]) is on the emissive plane")
-		TEST_ASSERT_EQUAL(I.alpha, dq_glow_alpha(80), "at the marking's level")
+		TEST_ASSERT_EQUAL(emissive_strength_of(I.color), dq_glow_alpha(80), "at the marking's level")
 	TEST_ASSERT_EQUAL(length(glows), length(marking_states), "one overlay per marked limb")
 	test_driver_end()
 
@@ -228,7 +228,7 @@
 		for(var/image/I in dq_cg_emissive(layers[layer]))
 			if(findtext("[I.icon_state]", "vulp_fullchestplus"))
 				marking_overlays++
-				TEST_ASSERT_EQUAL(I.alpha, 255, "the marking glows at Secondary's level")
+				TEST_ASSERT_EQUAL(emissive_strength_of(I.color), 255, "the marking glows at Secondary's level")
 				continue
 			TEST_ASSERT(I.plane == PLANE_EMISSIVE && layer == EYES_LAYER, "only the marking and the eyes glow, not [I.icon_state] of [I.icon]")
 	TEST_ASSERT_EQUAL(marking_overlays, 2, "the torso and groin zones of the marking glow, and nothing else of the body")
@@ -267,3 +267,37 @@
 		var/obj/O = path
 		if(initial(O.plane) <= MOB_PLANE && initial(O.layer) >= EMISSIVE_MOB_LAYER)
 			TEST_FAIL("[path] (plane [initial(O.plane)], layer [initial(O.layer)]) would sort over a mob's emissive overlays")
+
+/// One pixel (r, g, b, a, each 0-1) through a 20-entry colour matrix, the way BYOND applies it: row i of the first sixteen entries is what input channel i adds to each output channel, the last four are added.
+/datum/unit_test/proc/dq_cg_matrix_apply(list/matrix, r, g, b, a)
+	var/list/in_px = list(r, g, b, a)
+	. = list(0, 0, 0, 0)
+	for(var/out in 1 to 4)
+		var/sum = matrix[16 + out]
+		for(var/inp in 1 to 4)
+			sum += in_px[inp] * matrix[4 * (inp - 1) + out]
+		.[out] = sum
+
+/// What the emissive plane's mask leaves of an opaque white sprite pixel drawn with `matrix` (the overlay's colour): the opacity of the hole it cuts in the darkness.
+/datum/unit_test/proc/dq_cg_mask_alpha(list/matrix)
+	var/list/px = dq_cg_matrix_apply(matrix, 1, 1, 1, 1)
+	return dq_cg_matrix_apply(GLOB.em_mask_matrix, px[1], px[2], px[3], px[4])[4]
+
+/// A glow level is the opacity of the hole its overlay cuts in the darkness: 2% is barely there, 100% is fully lit, a blocker cuts nothing. (Strength used to ride on the atom's
+/// alpha, which the mask ignores, so any level above 0 lit the part fully.)
+/datum/unit_test/dq_color_glow_level_scales_the_mask
+
+/datum/unit_test/dq_color_glow_level_scales_the_mask/Run()
+	for(var/level in list(0, 1, 2, 10, 25, 50, 80, 100))
+		var/mutable_appearance/glow = emissive_appearance('icons/effects/effects.dmi', "nothing", EMISSIVE_MOB_LAYER, dq_glow_alpha(level), KEEP_APART)
+		TEST_ASSERT_EQUAL(glow.alpha, 255, "the overlay is drawn opaque at level [level]; its strength is in the colour")
+		var/expected = level / 100
+		var/got = dq_cg_mask_alpha(glow.color)
+		TEST_ASSERT(abs(got - expected) <= 1 / 255 + 0.0001, "level [level] cuts a hole of [expected], not [got]")
+		TEST_ASSERT_EQUAL(emissive_strength_of(glow.color), dq_glow_alpha(level), "level [level]: the strength reads back")
+	TEST_ASSERT(dq_cg_mask_alpha(GLOB.emissive_color) == 1, "an emissive at full strength cuts a fully opaque hole")
+	TEST_ASSERT_EQUAL(dq_cg_mask_alpha(GLOB.em_block_color), 0, "a blocker cuts no hole, whatever its alpha")
+	var/list/half_blocker = dq_cg_matrix_apply(GLOB.em_block_color, 1, 1, 1, 0.3)
+	TEST_ASSERT_EQUAL(dq_cg_matrix_apply(GLOB.em_mask_matrix, half_blocker[1], half_blocker[2], half_blocker[3], half_blocker[4])[4], 0, "a translucent blocker cuts no hole either")
+	var/list/low = dq_cg_matrix_apply(emissive_color_at(5), 1, 1, 1, 1)
+	TEST_ASSERT_EQUAL(low[4], 1, "a weak emissive stays opaque, so over a blocker it shows at its own strength")

@@ -7,6 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { ColorField, ColorToolsContext, slotColors } from './colors';
+import { SliderBox, sliderEndBeyond } from './controls';
 
 afterEach(cleanup);
 
@@ -221,5 +222,25 @@ describe('ColorField glow of a palette slot', () => {
     );
     open();
     expect(document.querySelector('.dq-glow-slider')).not.toBeNull();
+  });
+});
+
+describe('SliderBox ends', () => {
+  it('names the end a release beyond the bar lands on', () => {
+    expect(sliderEndBeyond(90, 100, 300, 0, 100)).toBe(0);
+    expect(sliderEndBeyond(100, 100, 300, 0, 100)).toBe(0);
+    expect(sliderEndBeyond(301, 100, 300, 0, 100)).toBe(100);
+    expect(sliderEndBeyond(200, 100, 300, 0, 100)).toBeNull();
+  });
+
+  it('commits the minimum when a drag that stopped short is released left of the bar', async () => {
+    const commits: number[] = [];
+    render(<SliderBox serverValue={50} min={0} max={100} step={1} onCommit={(v) => commits.push(v)} />);
+    const wrapper = document.querySelector('.Slider')!.parentElement!;
+    wrapper.getBoundingClientRect = () =>
+      ({ left: 100, right: 300, width: 200, top: 0, bottom: 10, height: 10, x: 100, y: 0 }) as DOMRect;
+    fireEvent.mouseDown(document.querySelector('.Slider')!, { screenX: 200 });
+    fireEvent.mouseUp(document, { clientX: 20 });
+    await waitFor(() => expect(commits).toEqual([0]), { timeout: 1000 });
   });
 });
