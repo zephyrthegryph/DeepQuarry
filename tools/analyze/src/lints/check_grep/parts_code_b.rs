@@ -316,7 +316,7 @@ pub fn parts() -> Vec<Part> {
             "equip slot ids",
             "a numeric equip slot. Use SLOT_ID_* ids and get_equipped_item()/inventory_slot_id().",
             Files::Code,
-            line(r#"(\bslot_(l_hand|r_hand|back|belt|wear_id|s_store|l_store|r_store|glasses|wear_mask|gloves|head|shoes|wear_suit|w_uniform|l_ear|r_ear|legs|tie|handcuffed|legcuffed|in_backpack)\b[^"]|\b(SLOT_TOTAL|get_inventory_slot|get_item_by_slot|slot_num|slot_id)\b)"#),
+            line(r#"(\bslot_(l_hand|r_hand|back|belt|wear_id|s_store|l_store|r_store|glasses|wear_mask|gloves|head|shoes|wear_suit|w_uniform|l_ear|r_ear|legs|tie|handcuffed|legcuffed|in_backpack)\b[^"]|\b(SLOT_TOTAL|get_inventory_slot|get_item_by_slot|legacy_slot_num|legacy_slot_id)\b)"#),
         )
         .allow(Allow::Strict),
         Part::new(

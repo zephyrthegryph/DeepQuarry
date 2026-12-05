@@ -1470,7 +1470,7 @@ banned = [
   "can_accept_item = recyclers ask recycle_refusal(O): null or a reason; a conveyed item it does not take goes to divert_item() (doc/rewrite/proposals/admission.md wave 6)",
   "ignore_obstruction = an equip that leaves the covering check out passes authority = a /datum/authority_grant with SKIP_COVERING (skip_authority(), GLOB.authority_dressing) (doc/rewrite/proposals/admission.md wave 6b)",
   "ignore_obstructions = equip_to_slot_if_possible(authority =): GLOB.authority_dressing skips the covering check, null checks everything (doc/rewrite/proposals/admission.md wave 6b)",
-  "equip_refusal = the equip pipeline is the item's equip_refusal(M, slot, go_over_slot, actor, authority) (doc/rewrite/proposals/admission.md wave 6b)",
+  "legacy_equip_refusal = the equip pipeline is the item's equip_refusal(M, slot, go_over_slot, actor, authority) (doc/rewrite/proposals/admission.md wave 6b)",
   "equip_item_refusal = the item's own wearer constraints are wearer_constraint_refusal(M, slot, actor) (doc/rewrite/proposals/admission.md wave 6b)",
   "is_alien_whitelisted = alien_whitelist_refusal(C, species): null or the reason (doc/rewrite/proposals/admission.md wave 7, D7)",
   "is_job_whitelisted = job_whitelist_refusal(M, rank): null or the reason (doc/rewrite/proposals/admission.md wave 7, D7)",

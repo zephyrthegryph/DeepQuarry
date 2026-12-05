@@ -479,6 +479,9 @@ PATCHES = [
     ('code/tests/unit_tests/run_circle_cost.dm', '"dq test: a slow notice line', '"test: a slow notice line', 'a test message'),
     ('maps/southern_cross/southern_cross-1.dmm', '\n"pprobe" = (', '\n"dqp" = (', 'a map key code is not a name: put it back (a re-run of an older version)'),
     ('maps/southern_cross/southern_cross-1.dmm', '\npprobe\n', '\ndqp\n', 'same'),
+    ('tools/analyze/src/lints/check_grep/parts_code_b.rs', '|slot_num|slot_id)\\b)"#)', '|legacy_slot_num|legacy_slot_id)\\b)"#)',
+     'the lint banned the deleted dq_slot_num/dq_slot_id; the bare names are live (a re-run of an older version)'),
+    ('tools/ci/lint_scopes.toml', '"equip_refusal = the equip pipeline', '"legacy_equip_refusal = the equip pipeline', 'the deleted dq_equip_refusal, as above'),
     ('tools/lib/dq_lock.sh', 'for the dq_* scripts', 'for the tool scripts', 'doc'),
 ]
 
@@ -691,6 +694,9 @@ def main():
         n = OVERRIDES.get(tk)
         if n is None:
             n = default_new(tk)
+        if (n is not None and tk.startswith('dq_') and 'dm' not in tok_fams[tk] and n in dm_idents
+                and not OVERRIDES.get(tk)):
+            n = 'legacy_' + n          # a deleted form only a lint rule or a doc still names: stripping its prefix would ban a live name
         if n is not None and tk in fixture_toks and not n.startswith(FIXTURE_MARK):
             n = FIXTURE_MARK + n
         if n is not None:
