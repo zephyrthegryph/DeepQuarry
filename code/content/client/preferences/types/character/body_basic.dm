@@ -49,7 +49,7 @@
 	return "Bald"
 
 /datum/preference/text/human/h_style/get_pref_choices(datum/preferences/preferences)
-	return GLOB.hair_styles_list ? assoc_to_keys(GLOB.hair_styles_list) : null
+	return dq_none_first_choices(GLOB.hair_styles_list, "Bald")
 
 /datum/preference/text/human/h_style/get_pref_thumbnails(datum/preferences/preferences)
 	return dq_none_style_thumb(sprite_accessory_thumbs(GLOB.hair_styles_list, "_s"), "Bald", preferences)
@@ -69,7 +69,7 @@
 	return "Shaved"
 
 /datum/preference/text/human/f_style/get_pref_choices(datum/preferences/preferences)
-	return GLOB.facial_hair_styles_list ? assoc_to_keys(GLOB.facial_hair_styles_list) : null
+	return dq_none_first_choices(GLOB.facial_hair_styles_list, "Shaved")
 
 /datum/preference/text/human/f_style/get_pref_thumbnails(datum/preferences/preferences)
 	return dq_none_style_thumb(sprite_accessory_thumbs(GLOB.facial_hair_styles_list, "_s"), "Shaved", preferences)

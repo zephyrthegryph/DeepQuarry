@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MarkingPicker } from './BodyMarkingsEditor';
+import { MarkingPicker, previewMarkingLayers } from './BodyMarkingsEditor';
 
 afterEach(cleanup);
 
@@ -19,9 +19,7 @@ const STYLES = {
   'Scar, Left Hand': style('Scar, Left Hand', 'Scars', ['l_hand']),
   'Scar, Chin': style('Scar, Chin', 'Scars', ['head']),
   'Scar, Cheek (Left)': style('Scar, Cheek (Left)', 'Scars', ['head']),
-  'Scar, Muzzle (Teshari)': style('Scar, Muzzle (Teshari)', 'Scars', [
-    'head',
-  ]),
+  'Scar, Muzzle (Teshari)': style('Scar, Muzzle (Teshari)', 'Scars', ['head']),
   Spots: style('Spots', 'Full-body patterns', ['head', 'torso', 'l_arm']),
 };
 
@@ -109,5 +107,41 @@ describe('MarkingPicker', () => {
     expect(listed().map((t) => t.replace(/L hand$/, ''))).toEqual([
       'Scar, Left Hand',
     ]);
+  });
+});
+
+describe('marking try-on preview', () => {
+  const meta = (icon: string, icon_state: string) => ({
+    ...style(icon_state, 'Scars', ['head']),
+    icon,
+    icon_state,
+  });
+  const styles = {
+    Worn: meta('worn.dmi', 'worn'),
+    Candidate: meta('cand.dmi', 'cand'),
+  };
+
+  it('stacks the worn markings in their colour and the candidate in white on top', () => {
+    const layers = previewMarkingLayers(
+      [['Worn', { color: '#ff0000', head: { color: '#ff0000', on: 1 } }]],
+      styles,
+      'Candidate',
+    );
+    expect(layers).toEqual([
+      { icon: 'worn.dmi', icon_state: 'worn', color: '#ff0000' },
+      { icon: 'cand.dmi', icon_state: 'cand', color: '#ffffff' },
+    ]);
+  });
+
+  it('shows no candidate when nothing is pointed at', () => {
+    expect(previewMarkingLayers([], styles, null)).toEqual([]);
+  });
+
+  it('carries none of the removed hint texts', () => {
+    picker({ body: [] });
+    expect(screen.queryByText('Point at a marking to try it on')).toBeNull();
+    expect(
+      screen.queryByText('On this character', { exact: false }),
+    ).toBeNull();
   });
 });

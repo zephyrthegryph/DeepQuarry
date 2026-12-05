@@ -20,7 +20,7 @@
 	pref_keys = list("body_markings")
 
 /// The wire shape of /datum/preference_editor/body_markings's build_ui_data() (an empty assoc list encodes as [] in JSON).
-UI_SCHEMA(pref_editor_body_markings, row(markings = map_of(schema_text(), map_of(schema_text(), one_of(row(color = schema_text(), on = num()), schema_text()))), links = map_of(schema_text(), map_of(schema_text(), schema_text())), species = nullable(schema_text()), incompatible = list_of(schema_text())))
+UI_SCHEMA(pref_editor_body_markings, row(markings = map_of(schema_text(), map_of(schema_text(), one_of(row(color = schema_text(), on = num()), schema_text()))), links = map_of(schema_text(), map_of(schema_text(), schema_text())), species = nullable(schema_text()), incompatible = list_of(schema_text()), body = list_of(row(icon = schema_text(), icon_state = schema_text(), color = nullable(schema_text()), blend = schema_text())), hair = nullable(row(icon = schema_text(), icon_state = schema_text(), color = schema_text(), blend = schema_text()))))
 /// ...and of its build_ui_static_data().
 UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema_text(), row(name = schema_text(), category = schema_text(), body_parts = list_of(schema_text()), icon = schema_text(), icon_state = schema_text())), categories = list_of(schema_text())))
 
@@ -50,6 +50,9 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 		"links" = links,
 		"species" = S?.name,
 		"incompatible" = dq_incompatible_markings(preferences),
+		// The try-on preview beside the marking list draws the character's own body and hair.
+		"body" = dq_own_body_layers(preferences),
+		"hair" = dq_own_hair_layer(preferences),
 	)
 
 /// Names of the markings the character's species (or custom base) cannot wear, the ones

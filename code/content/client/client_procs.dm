@@ -926,6 +926,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	prefs.current_window = PREFERENCE_TAB_CHARACTER_PREFERENCES
 	prefs.update_tgui_static_data(mob)
 	prefs.tgui_interact(mob)
+	prefs.dq_ensure_character_preview("character setup verb")
 
 /client/verb/game_options()
 	set name = "Game Options"

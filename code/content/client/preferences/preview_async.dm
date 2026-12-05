@@ -521,7 +521,12 @@ CAPABILITIES(/datum/dq_preview_poll)
 /// Applies a finished render if it's still the latest one. Returns TRUE if applied.
 /datum/preferences/proc/dq_apply_preview_result(generation, list/result)
 	if(generation != dq_preview_generation)
+		log_world("preferences preview ([client_ckey]): a finished render (generation [generation]) was dropped, the latest is [dq_preview_generation]")
 		return FALSE
+	var/list/frame_keys = list()
+	for(var/frame_key in result)
+		frame_keys += "[frame_key]"
+	log_world("preferences preview ([client_ckey]): render applied (generation [generation], frames [jointext(frame_keys, ",")], windows open [length(open_tguis)])")
 	LAZYINITLIST(character_preview_b64)
 	for(var/key in result)
 		set_character_preview_b64_at(key, result[key])

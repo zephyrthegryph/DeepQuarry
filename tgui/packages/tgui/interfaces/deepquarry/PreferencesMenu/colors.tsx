@@ -208,8 +208,9 @@ export const ColorField = ({
     if (!value) setCustom(!!ownsColor);
   };
   const trigger = useRef<HTMLSpanElement>(null);
-  // Floating takes no click or dismiss handling of its own once `handleOpen` is given (it passes no interactions),
-  // so the swatch toggles the popup and a press anywhere else closes it.
+  // The swatch toggles the popup and a press anywhere else (or Escape) closes it. `disabled` matters: with `handleOpen`
+  // Floating still registers floating-ui's hover handler on the swatch, which closes a popup that was opened without a
+  // pointer event as soon as the pointer leaves the swatch, i.e. on the way to the popup. Disabled, it registers no hover.
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => {
@@ -222,8 +223,15 @@ export const ColorField = ({
       }
       setOpenState(false);
     };
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenState(false);
+    };
     document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
+    document.addEventListener('keydown', onEscape);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', onEscape);
+    };
   }, [open]);
   const pickedSlot = linked ?? null;
   const rows = paletteRows(slots, hex, pickedSlot, !!onLink);
@@ -231,6 +239,7 @@ export const ColorField = ({
     <Floating
       placement="bottom-start"
       handleOpen={open}
+      disabled
       onOpenChange={setOpenState}
       contentStyles={{
         zIndex: 60,

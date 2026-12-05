@@ -213,8 +213,18 @@ CAPABILITIES(/datum/preferences)
 	set_current_window(PREFERENCE_TAB_CHARACTER_PREFERENCES)
 	set_dq_open_requested_at(REALTIMEOFDAY)
 	tgui_interact(user)
-	if(!character_preview_b64)
-		after(src, 0, TYPE_PROC_REF(/datum/preferences, update_preview_icon_lazy), key = "preferences_preview_lazy")
+	dq_ensure_character_preview("lobby ShowChoices")
+
+/// Every way of opening the character setup window calls this after tgui_interact(): a window opened with no preview rendered yet shows an empty
+/// pane, because only a render fills character_preview_b64 and only a changed preference starts one. The escape menu's Character setup verb used to open the window
+/// alone, so a player who had not touched a preference this session (every in-round player) never got a preview. TRUE when a render was queued.
+/datum/preferences/proc/dq_ensure_character_preview(source)
+	if(character_preview_b64)
+		log_world("preferences preview ([client_ckey]): window opened from [source], frames already cached (version [dq_preview_version], unsent=[dq_preview_unsent])")
+		return FALSE
+	log_world("preferences preview ([client_ckey]): window opened from [source] with no frames yet, rendering")
+	after(src, 0, TYPE_PROC_REF(/datum/preferences, update_preview_icon_lazy), key = "preferences_preview_lazy")
+	return TRUE
 
 // asset-based character preview. update_character_previews
 // flattens the mannequin (one frame per cardinal direction) plus the BG

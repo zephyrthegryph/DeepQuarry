@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { ColorField, ColorToolsContext, slotColors } from './colors';
 
 afterEach(cleanup);
@@ -75,5 +81,41 @@ describe('ColorField popup', () => {
     expect(document.querySelectorAll('.dq-slot-choice').length).toBe(0);
     fireEvent.click(screen.getByText('Apply'));
     expect(picked).toEqual(['#111111']);
+  });
+
+  it('stays open while the pointer leaves the swatch for the popup, and closes on Escape or an outside press', async () => {
+    render(
+      wrap(<ColorField color="#999999" onPick={() => {}} onLink={() => {}} />),
+    );
+    const swatch = document.querySelector('.dq-swatch')!;
+    // Floating keeps a closing popup mounted for its fade-out, so "open" is mounted and not closing.
+    const state = () =>
+      document
+        .querySelector('.dq-color-popup')
+        ?.closest('.Floating')
+        ?.getAttribute('data-transition');
+    const isOpen = () => !!state() && state() !== 'close';
+    const isClosed = () => !state() || state() === 'close';
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
+    open();
+    await waitFor(() => expect(isOpen()).toBe(true));
+    // The pointer leaves the swatch toward the popup, over the gap, then onto the popup.
+    fireEvent.mouseLeave(swatch);
+    fireEvent.mouseOut(swatch);
+    fireEvent.mouseMove(document.body);
+    await settle();
+    expect(isOpen()).toBe(true);
+    const popup = document.querySelector('.dq-color-popup')!;
+    fireEvent.mouseEnter(popup);
+    fireEvent.mouseLeave(popup);
+    await settle();
+    expect(isOpen()).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(isClosed()).toBe(true));
+    await settle();
+    open();
+    await waitFor(() => expect(isOpen()).toBe(true));
+    fireEvent.mouseDown(document.body);
+    await waitFor(() => expect(isClosed()).toBe(true));
   });
 });

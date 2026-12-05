@@ -102,3 +102,23 @@ describe('thumbLayers', () => {
     expect(thumbLayers({}, 'fox')).toBeNull();
   });
 });
+
+describe('a style list that names its none style None first', () => {
+  it('lists None first and keeps the saved value', () => {
+    const hair: PrefWidgetItem = {
+      ...item('Bald'),
+      key: 'hair_style_name',
+      choices: { Bald: 'None', Afro: 'Afro', Bob: 'Bob' },
+    };
+    const picks: string[] = [];
+    render(<ThumbgridPicker item={hair} onPick={(v) => picks.push(v)} />);
+    expect(screen.getByText('None')).toBeTruthy();
+    fireEvent.click(screen.getByText('Change'));
+    const labels = [
+      ...document.querySelectorAll('[style*="max-height"] .Button'),
+    ].map((b) => b.textContent);
+    expect(labels).toEqual(['None', 'Afro', 'Bob']);
+    fireEvent.click(optionButton('Afro') as Element);
+    expect(picks).toEqual(['Afro']);
+  });
+});
