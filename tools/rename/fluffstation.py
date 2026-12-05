@@ -72,6 +72,9 @@ OVERRIDES = {
     'dq_set_chat_color_cache': 'assign_chat_color_cache', 'dq_set_cloaked': 'assign_cloaked', 'dq_set_cloaked_selfimage': 'assign_cloaked_selfimage',
     'dq_set_fluorescent': 'assign_fluorescent', 'dq_set_forensic_data': 'assign_forensic_data', 'dq_set_hovering': 'assign_hovering',
     'dq_set_moved_recently': 'assign_moved_recently', 'dq_set_parachute': 'assign_parachute', 'dq_set_was_bloodied': 'assign_was_bloodied',
+    # the accessors the build generates from a lazy slot's name (<slot>_of, _peek, _clear) follow the renamed slot
+    'dq_burn_of': 'burn_tracker_of', 'dq_burn_clear': 'burn_tracker_clear', 'dq_tab_of': 'tab_slot_of', 'dq_tab_peek': 'tab_slot_peek',
+    'dq_vitals_clear': 'vitals_slot_clear',
     'dq_count_of': 'count_entries_of', 'dq_faction_data': 'faction_data_row', 'dq_fixture': 'fixture_reagents',
     'dq_flag': 'flag_seen', 'set_dq_flag': 'set_flag_seen', 'dq_get_cloaked_selfimage': 'cloaked_selfimage_of',
     'dq_get_material': 'material_of_part', 'dq_has_tag': 'datum_has_tag', 'dq_holder': 'holder_structure',
@@ -556,6 +559,29 @@ def run_generators():
             print('%s: exit %d' % (g, rc))
 
 
+# A re-run on a tree an older version renamed: names the build derives from another (renamed) name, fixed inside the one file that uses them.
+RE_RUN_FIXES = [
+    ('code/tests/unit_tests/lazy_state_tests.dm', r'(?<![A-Za-z0-9_.])burn_of\(', 'burn_tracker_of('),
+    ('code/tests/unit_tests/lazy_state_tests.dm', r'(?<![A-Za-z0-9_.])burn_clear\(', 'burn_tracker_clear('),
+    ('code/tests/unit_tests/lazy_state_tests.dm', r'(?<![A-Za-z0-9_.])tab_peek\(', 'tab_slot_peek('),
+    ('code/tests/unit_tests/lazy_state_tests.dm', r'(?<![A-Za-z0-9_.])tab_of\(', 'tab_slot_of('),
+    ('code/tests/unit_tests/construction_assembly_tests.dm', r'\bSTAGE_LONG_S(\d+)\b', r'STAGE_LONG_STAGE_S\1'),
+]
+
+
+def apply_re_run_fixes():
+    for path, rx, repl in RE_RUN_FIXES:
+        full = os.path.join(ROOT, path)
+        if not os.path.exists(full):
+            continue
+        t = open(full, encoding='utf8', errors='surrogateescape', newline='').read()
+        u = re.sub(rx, repl, t)
+        if u != t:
+            with open(full, 'w', encoding='utf8', errors='surrogateescape', newline='') as fh:
+                fh.write(u)
+            print('re-run fix: %s %s' % (path, rx))
+
+
 CARGO_WORKSPACES = ('tools/dmb', 'tools/analyze', 'tools/mapcore', 'verdigris')
 
 
@@ -710,6 +736,11 @@ def main():
         if (n is not None and tk.startswith('dq_') and 'dm' not in tok_fams[tk] and n in dm_idents
                 and not OVERRIDES.get(tk)):
             n = 'legacy_' + n          # a deleted form only a lint rule or a doc still names: stripping its prefix would ban a live name
+        if n is not None and tk not in OVERRIDES and tk.isupper() and 'DQ_' in tk:
+            for old, new in OVERRIDES.items():            # STAGE_DEF(dq_long, s0) defines STAGE_DQ_LONG_S0: it follows the renamed stage
+                if old.startswith('dq_') and ('_' + old.upper() + '_') in ('_' + tk + '_'):
+                    n = ('_' + tk + '_').replace('_' + old.upper() + '_', '_' + new.upper() + '_')[1:-1]
+                    break
         if n is not None and tk in fixture_toks and not n.startswith(FIXTURE_MARK):
             n = FIXTURE_MARK + n
         if n is not None:
@@ -854,6 +885,7 @@ def main():
         subprocess.check_call(['git', 'mv', '-k', f, nf], cwd=ROOT)
         moved += 1
     apply_patches(xf)
+    apply_re_run_fixes()
     print('assign procs fixed in %d files' % fix_assign_procs())
     write_env_registry(sorted({final_map[t] for t in env_like if t in final_map and token_map.get(t) is not None}))
     post_steps()

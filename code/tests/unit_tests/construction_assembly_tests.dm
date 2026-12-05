@@ -378,21 +378,21 @@ STAGE_DEF(long_stage, s15)
 
 /datum/unit_test/construction_long_ladder/Run()
 	var/datum/capability/construction/def = construction(
-		start(STAGE_LONG_S0),
-		stage(STAGE_LONG_S1, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S2, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S3, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S4, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S5, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S6, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S7, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S8, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S9, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S10, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S11, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S12, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S13, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S14, item(/obj/item/p2_scrap), undo = NO_UNDO),
-		stage(STAGE_LONG_S15, item(/obj/item/p2_scrap), undo = NO_UNDO))
+		start(STAGE_LONG_STAGE_S0),
+		stage(STAGE_LONG_STAGE_S1, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S2, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S3, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S4, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S5, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S6, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S7, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S8, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S9, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S10, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S11, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S12, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S13, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S14, item(/obj/item/p2_scrap), undo = NO_UNDO),
+		stage(STAGE_LONG_STAGE_S15, item(/obj/item/p2_scrap), undo = NO_UNDO))
 	TEST_ASSERT_NOTNULL(def?.graph, "the long ladder compiles")
 	TEST_ASSERT_EQUAL(length(def.graph.edges), 15, "all fifteen stages became edges")
