@@ -377,6 +377,8 @@ def proj_new(tok):
 def make_transform(token_map, kebab_map, is_dmm=False):
     def tok_sub(m):
         t = m.group(0)
+        if is_dmm and '_' not in t:
+            return t                                     # a bare word in a map is a key code, never a name
         return token_map.get(t, t)
 
     def kebab_sub(m):
@@ -470,6 +472,8 @@ PATCHES = [
     ('code/tests/unit_tests/contract_tests.dm', ':DQ Lifecycle Test"', ':FluffStation Lifecycle Test"', 'a test board name'),
     ('code/tests/unit_tests/metrics_tests.dm', '"dq metrics test runtime"', '"metrics test runtime"', 'a test message'),
     ('code/tests/unit_tests/run_circle_cost.dm', '"dq test: a slow notice line', '"test: a slow notice line', 'a test message'),
+    ('maps/southern_cross/southern_cross-1.dmm', '\n"pprobe" = (', '\n"dqp" = (', 'a map key code is not a name: put it back (a re-run of an older version)'),
+    ('maps/southern_cross/southern_cross-1.dmm', '\npprobe\n', '\ndqp\n', 'same'),
     ('tools/lib/dq_lock.sh', 'for the dq_* scripts', 'for the tool scripts', 'doc'),
 ]
 
